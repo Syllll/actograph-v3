@@ -921,6 +921,7 @@ export default {
       loadError: 'Impossible de charger les chroniques',
       pickTwoDifferent: 'Veuillez sélectionner deux chroniques différentes',
       mergeError: 'Erreur lors de la fusion des chroniques',
+      observableConflict: 'Les différences de définition de l’observable « {observable} » empêchent d’associer ses relevés lors de la fusion. Dans les protocoles des deux chroniques, comparez son type (continu ou discret) et les catégories où il figure ({categories}).',
     },
     saveAs: {
       title: 'Dupliquer la chronique',

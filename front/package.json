@@ -105,6 +105,7 @@
       "**/src-electron/**/*.test.ts",
       "**/src/pages/userspace/observation/_components/readings-side/**/*.test.ts",
       "**/src/pages/userspace/home/_components/active-chronicle/**/*.test.ts",
+      "**/src/pages/userspace/home/_components/my-observations/**/*.test.ts",
       "**/src/pages/userspace/observation/_components/*.test.ts",
       "**/src/composables/use-chronicle-actions/**/*.test.ts"
     ],

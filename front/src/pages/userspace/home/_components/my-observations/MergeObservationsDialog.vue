@@ -23,8 +23,8 @@
           dense
           :placeholder="$t('dialogs.mergeObservation.firstPlaceholder')"
           :loading="state.observationsLoading"
-          :disable="state.observationsLoading"
-          :rules="[validateObservationId]"
+          :disable="state.observationsLoading || state.merging"
+          :rules="[validateFirstObservationId]"
         />
         <q-select
           v-model="state.sourceObservationId2"
@@ -37,14 +37,17 @@
           dense
           :placeholder="$t('dialogs.mergeObservation.secondPlaceholder')"
           :loading="state.observationsLoading"
-          :disable="state.observationsLoading"
-          :rules="[validateObservationId]"
+          :disable="state.observationsLoading || state.merging"
+          :rules="[validateSecondObservationId]"
+          :error="duplicateSelection"
+          :error-message="duplicateSelection ? $t('dialogs.mergeObservation.pickTwoDifferent') : undefined"
         />
         <q-input
           v-model="state.name"
           :placeholder="$t('dialogs.mergeObservation.mergedNamePlaceholder')"
           outlined
           dense
+          :disable="state.merging"
           :rules="[validateName]"
         />
         <q-input
@@ -52,20 +55,33 @@
           :placeholder="$t('dialogs.mergeObservation.descriptionPlaceholder')"
           outlined
           dense
+          :disable="state.merging"
           type="textarea"
           :rows="4"
         />
+        <div v-if="state.mergeError !== null" class="text-negative" role="alert">
+          <div class="text-weight-medium">{{ $t('dialogs.mergeObservation.mergeError') }}</div>
+          <div v-if="state.mergeError">{{ state.mergeError }}</div>
+        </div>
       </div>
     </DDialogCard>
   </q-dialog>
 </template>
 
 <script lang="ts">
-import { defineComponent, reactive, nextTick, ref, onMounted, onUnmounted, computed } from 'vue';
+import { defineComponent, reactive, nextTick, ref, onMounted, onUnmounted, computed, watch } from 'vue';
+import { isAxiosError } from 'axios';
 import { useI18n } from 'vue-i18n';
 import { useDialogPluginComponent, useQuasar } from 'quasar';
 import { DDialogCard } from '@lib-improba/components';
 import { observationService } from '@services/observations/index.service';
+
+interface MergeErrorResponse {
+  code?: string;
+  observableName?: string;
+  categoryNames?: string[];
+  message?: string | string[];
+}
 
 export default defineComponent({
   name: 'MergeObservationsDialog',
@@ -112,7 +128,15 @@ export default defineComponent({
       observations: [] as { id: number; name: string }[],
       observationsLoading: false,
       merging: false,
+      mergeError: null as string | null,
     });
+
+    watch(
+      () => [state.sourceObservationId1, state.sourceObservationId2],
+      () => {
+        state.mergeError = null;
+      },
+    );
 
     const observationOptions = computed(() =>
       state.observations.map((obs) => ({
@@ -121,11 +145,43 @@ export default defineComponent({
       }))
     );
 
-    const validateObservationId = (val: number | null | undefined): boolean | string =>
-      (val !== null && val !== undefined) || t('dialogs.mergeObservation.firstRequired');
+    const validateFirstObservationId = (val: number | null): boolean | string =>
+      Number.isInteger(val) || t('dialogs.mergeObservation.firstRequired');
+
+    const validateSecondObservationId = (val: number | null): boolean | string =>
+      Number.isInteger(val) || t('dialogs.mergeObservation.secondRequired');
+
+    const duplicateSelection = computed(
+      () => state.sourceObservationId1 !== null && state.sourceObservationId1 === state.sourceObservationId2,
+    );
 
     const validateName = (val: string | null | undefined): boolean | string =>
       Boolean(val && val.trim().length > 0) || t('dialogs.mergeObservation.nameRequired');
+
+    const getMergeErrorDetail = (error: unknown): string => {
+      if (!isAxiosError<MergeErrorResponse>(error) || !error.response) return '';
+      const { data, status } = error.response;
+      if (status < 400 || status >= 500) return '';
+
+      if (
+        data?.code === 'MERGE_OBSERVABLE_CONFLICT' &&
+        typeof data.observableName === 'string' &&
+        Array.isArray(data.categoryNames) &&
+        data.categoryNames.length > 0 &&
+        data.categoryNames.every((name) => typeof name === 'string')
+      ) {
+        return t('dialogs.mergeObservation.observableConflict', {
+          observable: data.observableName,
+          categories: data.categoryNames.join(', '),
+        });
+      }
+
+      const message = data?.message;
+      if (typeof message === 'string') return message.trim();
+      return Array.isArray(message)
+        ? message.filter((part) => typeof part === 'string' && part.trim()).join(' ')
+        : '';
+    };
 
     const handleDialogHide = async () => {
       if (!isMounted.value) return;
@@ -143,23 +199,17 @@ export default defineComponent({
         return (
           !!state.name &&
           state.name.trim().length > 0 &&
-          state.sourceObservationId1 !== null &&
-          state.sourceObservationId1 !== undefined &&
-          state.sourceObservationId2 !== null &&
-          state.sourceObservationId2 !== undefined &&
-          state.sourceObservationId1 !== state.sourceObservationId2
+          Number.isInteger(state.sourceObservationId1) &&
+          Number.isInteger(state.sourceObservationId2) &&
+          !duplicateSelection.value
         );
       },
 
       onOKClick: async () => {
         if (!methods.isValid || state.merging) return;
 
-        if (state.sourceObservationId1 === state.sourceObservationId2) {
-          $q.notify({ type: 'negative', message: t('dialogs.mergeObservation.pickTwoDifferent') });
-          return;
-        }
-
         state.merging = true;
+        state.mergeError = null;
         try {
           const mergedObservation = await observationService.merge({
             sourceObservationId1: state.sourceObservationId1!,
@@ -170,11 +220,7 @@ export default defineComponent({
           onDialogOK(mergedObservation);
         } catch (error) {
           console.error('MergeObservationsDialog: merge failed', error);
-          $q.notify({
-            type: 'negative',
-            message: t('dialogs.mergeObservation.mergeError'),
-            caption: error instanceof Error ? error.message : t('common.unknownError'),
-          });
+          state.mergeError = getMergeErrorDetail(error);
         } finally {
           state.merging = false;
         }
@@ -185,11 +231,13 @@ export default defineComponent({
       dialogRef,
       state,
       observationOptions,
+      duplicateSelection,
       methods,
       handleDialogHide,
       onOKClick: methods.onOKClick,
       onCancelClick: onDialogCancel,
-      validateObservationId,
+      validateFirstObservationId,
+      validateSecondObservationId,
       validateName,
     };
   },

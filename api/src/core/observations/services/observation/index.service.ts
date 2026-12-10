@@ -10,7 +10,6 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import { BaseService } from '@utils/services/base.service';
 import {
   Observation,
@@ -22,7 +21,6 @@ import {
   ProtocolItemTypeEnum,
   ProtocolItemActionEnum,
   ReadingTypeEnum,
-  type IReading,
   type IGraphPreferences,
   resolvePortableGraphPreferencesOnImport,
 } from '@actograph/core';
@@ -45,11 +43,12 @@ import { Import } from './import';
 import { Protocol, ProtocolItem } from '../../entities/protocol.entity';
 import { Reading } from '../../entities/reading.entity';
 import { ActivityGraph } from '../../entities/activity-graph.entity';
-import { IsNull } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import {
   lockActiveObservationWrite,
   withObservationWriteLocks,
 } from '../observation-write-lock';
+import { mergeProtocolItems } from './merge-protocol-items';
 
 @Injectable()
 export class ObservationService extends BaseService<
@@ -406,12 +405,6 @@ export class ObservationService extends BaseService<
     return savedObservation;
   }
 
-  /**
-   * Merge two observations into a new one.
-   * - Combines protocols (union of categories by name, merge observables for common categories)
-   * - Copies all readings from both observations
-   * - Creates a new activity graph (generated from data)
-   */
   public async merge(options: {
     userId: number;
     sourceObservationId1: number;
@@ -419,279 +412,131 @@ export class ObservationService extends BaseService<
     name: string;
     description?: string;
   }): Promise<Observation> {
-    const user = options.userId;
+    const { userId, sourceObservationId1, sourceObservationId2 } = options;
+    const sourceIds = [sourceObservationId1, sourceObservationId2];
+    const connection = this.observationRepository.manager.connection;
 
-    // Load both observations with protocol and readings
-    const obs1 = await this.findOne(options.sourceObservationId1, {
-      relations: ['protocol', 'readings', 'user'],
-    });
-    const obs2 = await this.findOne(options.sourceObservationId2, {
-      relations: ['protocol', 'readings', 'user'],
-    });
-
-    if (!obs1 || !obs2) {
-      throw new NotFoundException('One or both observations not found');
-    }
-
-    // Verify ownership
-    if (obs1.user?.id !== user || obs2.user?.id !== user) {
-      throw new UnauthorizedException(
-        'You cannot merge observations you do not own',
-      );
-    }
-
-    if (obs1.id === obs2.id) {
-      throw new BadRequestException(
-        'Cannot merge an observation with itself',
-      );
-    }
-
-    if ([...(obs1.readings ?? []), ...(obs2.readings ?? [])].some(
-      (reading) => !Number.isFinite(new Date(reading.dateTime).getTime()),
-    )) {
-      throw new BadRequestException('Correct invalid reading timestamps before merging observations');
-    }
-
-    // Create the new observation
-    const mergedObservation = await this.create({
-      userId: user,
-      name: options.name,
-      description: options.description,
-      protocol: this.mergeProtocols(obs1, obs2),
-      readings: [],
-      activityGraph: {},
-    });
-
-    // Copy readings from both observations
-    const allReadings: {
-      id: number;
-      name: string;
-      description?: string;
-      type: ReadingTypeEnum;
-      dateTime: Date;
-      sortOrder?: number | null;
-    }[] = [];
-
-    if (obs1.readings) {
-      for (const r of obs1.readings) {
-        allReadings.push({
-          id: r.id,
-          name: r.name ?? '',
-          description: r.description ?? '',
-          type: r.type,
-          dateTime: r.dateTime,
-          sortOrder: r.sortOrder,
+    return withObservationWriteLocks(connection, sourceIds, () =>
+      connection.transaction(async (manager) => {
+        const owners = await manager.find(Observation, {
+          where: { id: In(sourceIds) },
+          relations: ['user'],
+          select: { id: true, user: { id: true } },
         });
-      }
-    }
-    if (obs2.readings) {
-      for (const r of obs2.readings) {
-        allReadings.push({
-          id: r.id,
-          name: r.name ?? '',
-          description: r.description ?? '',
-          type: r.type,
-          dateTime: r.dateTime,
-          sortOrder: r.sortOrder,
-        });
-      }
-    }
-
-    if (allReadings.length > 0) {
-      const sortedReadings = allReadings.sort(
-        (a, b) =>
-          a.dateTime.getTime() - b.dateTime.getTime() ||
-          (a.sortOrder ?? a.id) - (b.sortOrder ?? b.id) ||
-          a.id - b.id,
-      );
-      const { correctedReadings } = autoCorrectReadings(
-        sortedReadings.map((reading) => ({
-          name: reading.name,
-          description: reading.description,
-          type: reading.type,
-          dateTime: reading.dateTime,
-        })) as IReading[],
-        true,
-      );
-
-      await this.readingService.createMany(
-        correctedReadings.map((reading, index) => ({
-          name: reading.name ?? '',
-          description: reading.description ?? '',
-          observationId: mergedObservation.id,
-          type: reading.type,
-          sortOrder: index,
-          dateTime:
-            reading.dateTime instanceof Date
-              ? reading.dateTime
-              : new Date(reading.dateTime),
-        })),
-      );
-    }
-
-    return mergedObservation;
-  }
-
-  /**
-   * Merge protocols from two observations.
-   * - Takes all categories from observation 1
-   * - Adds categories from observation 2 that don't exist (by name)
-   * - For common categories (same name), merges observables (adds observables from obs2 that don't exist by name)
-   */
-  private mergeProtocols(
-    obs1: Pick<Observation, 'protocol'>,
-    obs2: Pick<Observation, 'protocol'>,
-  ): {
-    name?: string;
-    description?: string;
-    categories?: {
-      name: string;
-      description?: string;
-      action?: string;
-      meta?: Record<string, any>;
-      graphPreferences?: IGraphPreferences;
-      observables?: {
-        name: string;
-        description?: string;
-        action?: string;
-        meta?: Record<string, any>;
-        order?: number;
-        graphPreferences?: IGraphPreferences;
-      }[];
-    }[];
-  } {
-    const items1 = this.parseProtocolItems(obs1.protocol?.items);
-    const items2 = this.parseProtocolItems(obs2.protocol?.items);
-
-    const mergedCategories: ProtocolItem[] = [];
-
-    // Process categories from obs1
-    for (const cat1 of items1) {
-      if (cat1.type !== ProtocolItemTypeEnum.Category) continue;
-      const cat2 = items2.find(
-        (c) => c.type === ProtocolItemTypeEnum.Category && c.name === cat1.name,
-      );
-      const mergedCategory = this.mergeCategory(cat1, cat2);
-      mergedCategories.push(mergedCategory);
-    }
-
-    // Add categories from obs2 that don't exist in obs1
-    for (const cat2 of items2) {
-      if (cat2.type !== ProtocolItemTypeEnum.Category) continue;
-      const exists = mergedCategories.some((c) => c.name === cat2.name);
-      if (!exists) {
-        mergedCategories.push(this.cloneCategoryWithNewIds(cat2));
-      }
-    }
-
-    const portableCategories = this.portableizeMergedCategoryGraphPreferences(
-      mergedCategories,
-    );
-
-    // Convert to the format expected by create()
-    return {
-      categories: portableCategories.map((cat) => ({
-        name: cat.name,
-        description: cat.description ?? undefined,
-        action: cat.action,
-        meta: cat.meta ?? undefined,
-        graphPreferences: cat.graphPreferences ?? undefined,
-        observables: (cat.children ?? []).map((o) => ({
-          name: o.name,
-          description: o.description ?? undefined,
-          action: o.action,
-          meta: o.meta ?? undefined,
-          order: o.order,
-          graphPreferences: o.graphPreferences ?? undefined,
-        })),
-      })),
-    };
-  }
-
-  private parseProtocolItems(itemsStr: string | undefined): ProtocolItem[] {
-    if (!itemsStr) return [];
-    try {
-      return JSON.parse(itemsStr);
-    } catch {
-      return [];
-    }
-  }
-
-  private mergeCategory(
-    cat1: ProtocolItem,
-    cat2: ProtocolItem | undefined,
-  ): ProtocolItem {
-    const base = this.cloneCategoryWithNewIds(cat1);
-    if (!cat2?.children) return base;
-
-    const existingNames = new Set(
-      (base.children ?? []).map((o) => o.name.toLowerCase()),
-    );
-    for (const obs of cat2.children) {
-      if (obs.type === ProtocolItemTypeEnum.Observable) {
-        if (!existingNames.has(obs.name.toLowerCase())) {
-          base.children = base.children ?? [];
-          base.children.push({
-            ...obs,
-            id: randomUUID(),
-          });
-          existingNames.add(obs.name.toLowerCase());
+        if (owners.length !== new Set(sourceIds).size) {
+          throw new NotFoundException('One or both observations not found');
         }
-      }
-    }
-    return base;
-  }
+        if (owners.some((owner) => owner.user?.id !== userId)) {
+          throw new UnauthorizedException('You cannot merge observations you do not own');
+        }
+        if (sourceObservationId1 === sourceObservationId2) {
+          throw new BadRequestException('Cannot merge an observation with itself');
+        }
 
-  private cloneCategoryWithNewIds(cat: ProtocolItem): ProtocolItem {
-    return {
-      ...cat,
-      id: randomUUID(),
-      children: (cat.children ?? []).map((o) => ({
-        ...o,
-        id: randomUUID(),
-      })),
-    };
-  }
+        // Lock in ID order so concurrent merges can read consistent sources.
+        for (const id of [...sourceIds].sort((a, b) => a - b)) {
+          await lockActiveObservationWrite(manager, id);
+        }
 
-  /**
-   * Après clone avec nouveaux UUID, les supportCategoryId internes sont invalides.
-   * On les convertit en supportCategoryName pour que create() les résolve correctement.
-   */
-  private portableizeMergedCategoryGraphPreferences(
-    categories: ProtocolItem[],
-  ): ProtocolItem[] {
-    const categoryIdToName = new Map(
-      categories.map((category) => [category.id, category.name]),
+        const sources = await manager.find(Observation, {
+          where: { id: In(sourceIds) },
+          relations: ['protocol', 'readings', 'user'],
+        });
+        const left = sources.find((observation) => observation.id === sourceObservationId1);
+        const right = sources.find((observation) => observation.id === sourceObservationId2);
+        if (!left || !right) {
+          throw new NotFoundException('One or both observations not found');
+        }
+        if (left.user?.id !== userId || right.user?.id !== userId) {
+          throw new UnauthorizedException('You cannot merge observations you do not own');
+        }
+
+        const sourceReadings = [...(left.readings ?? []), ...(right.readings ?? [])];
+        if (sourceReadings.some((reading) => !Number.isFinite(reading.dateTime?.getTime()))) {
+          throw new BadRequestException('Correct invalid reading timestamps before merging observations');
+        }
+        sourceReadings.sort(
+          (a, b) =>
+            a.dateTime.getTime() - b.dateTime.getTime() ||
+            (a.sortOrder ?? a.id) - (b.sortOrder ?? b.id) ||
+            a.id - b.id,
+        );
+        const { correctedReadings } = autoCorrectReadings(
+          sourceReadings.map(({ name, description, type, dateTime }) => ({
+            name,
+            description,
+            type,
+            dateTime,
+          })),
+          true,
+        );
+
+        const items = mergeProtocolItems(
+          this.parseProtocolItems(left.protocol),
+          this.parseProtocolItems(right.protocol),
+        );
+        const observation = await manager.save(
+          Observation,
+          manager.create(Observation, {
+            user: { id: userId },
+            name: options.name,
+            description: options.description,
+            type: ObservationType.Normal,
+          }),
+        );
+        await manager.save(
+          Protocol,
+          manager.create(Protocol, {
+            observation: { id: observation.id },
+            name: 'Protocol - ' + observation.name,
+            items: JSON.stringify(items),
+          }),
+        );
+        await manager.save(
+          ActivityGraph,
+          manager.create(ActivityGraph, { observation: { id: observation.id } }),
+        );
+        if (correctedReadings.length) {
+          const readings = correctedReadings.map((reading, index) =>
+            manager.create(Reading, {
+              observation: { id: observation.id },
+              name: reading.name ?? null,
+              description: reading.description ?? null,
+              type: reading.type,
+              dateTime: reading.dateTime,
+              sortOrder: index,
+            }),
+          );
+          await manager.save(Reading, readings, { chunk: 500 });
+        }
+        return observation;
+      }),
     );
+  }
 
-    const portableize = (
-      graphPreferences?: IGraphPreferences,
-    ): IGraphPreferences | undefined => {
-      if (!graphPreferences?.supportCategoryId) {
-        return graphPreferences;
-      }
-
-      const supportCategoryName = categoryIdToName.get(
-        graphPreferences.supportCategoryId,
+  private parseProtocolItems(protocol?: Protocol): ProtocolItem[] {
+    if (!protocol) return [];
+    let items: unknown;
+    try {
+      items = JSON.parse(protocol.items);
+    } catch {
+      throw new BadRequestException('Un des protocoles à fusionner est illisible.');
+    }
+    const isProtocolItems = (value: unknown): value is ProtocolItem[] =>
+      Array.isArray(value) &&
+      value.every(
+        (item) =>
+          item &&
+          typeof item.id === 'string' &&
+          typeof item.name === 'string' &&
+          (item.action == null || typeof item.action === 'string') &&
+          (item.type === ProtocolItemTypeEnum.Category ||
+            item.type === ProtocolItemTypeEnum.Observable) &&
+          (item.children === undefined || isProtocolItems(item.children)),
       );
-      if (!supportCategoryName) {
-        return graphPreferences;
-      }
-
-      const { supportCategoryId: _removed, ...rest } = graphPreferences;
-      return {
-        ...rest,
-        supportCategoryName,
-      };
-    };
-
-    return categories.map((category) => ({
-      ...category,
-      graphPreferences: portableize(category.graphPreferences),
-      children: (category.children ?? []).map((observable) => ({
-        ...observable,
-        graphPreferences: portableize(observable.graphPreferences),
-      })),
-    }));
+    if (!isProtocolItems(items)) {
+      throw new BadRequestException('Un des protocoles à fusionner est illisible.');
+    }
+    return items;
   }
 }

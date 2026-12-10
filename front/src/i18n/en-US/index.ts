@@ -913,6 +913,7 @@ export default {
       loadError: 'Could not load chronicles',
       pickTwoDifferent: 'Please select two different chronicles',
       mergeError: 'Error merging chronicles',
+      observableConflict: 'Differences in how the protocols define “{observable}” prevent the merge from matching its readings. In both protocols, compare the observable’s type (continuous or discrete) and the categories where it appears ({categories}).',
     },
     saveAs: {
       title: 'Duplicate chronicle',
