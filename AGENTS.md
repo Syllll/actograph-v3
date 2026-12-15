@@ -76,8 +76,7 @@ Must be created from `.env.example` before first run. For local SQLite dev:
 - `cd front && yarn lint` : ESLint for frontend; also `yarn typecheck` and `yarn test --runInBand`
 - `cd packages/core && yarn test` — Jest unit tests (`@actograph/core` ; `moduleFileExtensions` met `.ts` avant `.js` pour éviter de résoudre d’anciens `.js` voisins dans `src/`)
 - `cd api && yarn test --runInBand` : Jest unit tests, including the app HTML status page, desktop HTTP guard and license activation
-- API lint (`yarn lint:fix`) requires `eslint-plugin-prettier` which is missing from `package.json`. The API also has many pre-existing formatting issues.
-- `packages/core` lint has pre-existing errors in the vendored `qtdatastream` library.
+- Both `api` and `packages/core` provide `yarn lint` for read-only checks and `yarn lint:fix` for automatic fixes.
 
 ## Gotchas
 

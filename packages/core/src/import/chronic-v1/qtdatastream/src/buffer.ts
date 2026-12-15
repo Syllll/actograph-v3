@@ -24,41 +24,35 @@ export class CustomBuffer {
   }
 
   remaining() {
-    // @ts-ignore
     if (this.read_offset >= this.buffer.length) return null;
     return this.buffer.slice(this.read_offset);
   }
 
   readInt8() {
-    // @ts-ignore
     const result = this.buffer.readInt8(this.read_offset);
     this.read_offset += 1;
     return result;
   }
 
   readInt16BE() {
-    // @ts-ignore
     const result = this.buffer.readInt16BE(this.read_offset);
     this.read_offset += 2;
     return result;
   }
 
   readUInt16BE() {
-    // @ts-ignore
     const result = this.buffer.readUInt16BE(this.read_offset);
     this.read_offset += 2;
     return result;
   }
 
   readInt32BE() {
-    // @ts-ignore
     const result = this.buffer.readInt32BE(this.read_offset);
     this.read_offset += 4;
     return result;
   }
 
   readUInt32BE() {
-    // @ts-ignore
     const result = this.buffer.readUInt32BE(this.read_offset);
     this.read_offset += 4;
     return result;
@@ -77,14 +71,12 @@ export class CustomBuffer {
   }
 
   readDoubleBE() {
-    // @ts-ignore
     const result = this.buffer.readDoubleBE(this.read_offset);
     this.read_offset += 8;
     return result;
   }
 
-  // @ts-ignore
-  slice(size: any) {
+  slice(size: number) {
     const result = this.buffer.slice(this.read_offset, this.read_offset + size);
     this.read_offset += size;
     return result;
@@ -108,4 +100,3 @@ export default {
   CustomBuffer,
   ReadBuffer,
 };
-

@@ -56,7 +56,7 @@ describe('ChronicV1Parser - import .chronic v1', () => {
       expect(normalized.observation.name).toBe('decrochage gruau');
       expect(normalized.observation.mode).toBe('calendar');
       expect(normalized.protocol?.categories?.length ?? 0).toBe(1);
-      expect(normalized.readings.length).toBeGreaterThan(0);
+      expect(normalized.readings).toHaveLength(93);
 
       const firstReading = normalized.readings[0];
       expect(firstReading).toBeDefined();
