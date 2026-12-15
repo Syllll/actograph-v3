@@ -1,150 +1,82 @@
 import { ReadingTypeEnum } from '../enums/reading-type.enum';
 import type { IReading } from '../types/reading.types';
+import { getReadingTimeMs, sortReadingsByTime } from './reading-order';
 
-function getReadingTimeMs(reading: IReading): number {
-  return new Date(reading.dateTime).getTime();
+function lastStopIndex(sorted: IReading[]): number {
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (sorted[i].type === ReadingTypeEnum.STOP) return i;
+  }
+  return -1;
 }
 
-function sortReadingsByTime(readings: IReading[]): IReading[] {
-  return [...readings]
-    .filter((reading) => Number.isFinite(getReadingTimeMs(reading)))
-    .sort((a, b) => getReadingTimeMs(a) - getReadingTimeMs(b));
-}
-
-function readingKey(reading: IReading): string {
-  const id = reading.id ?? reading.tempId ?? '';
-  return `${id}:${getReadingTimeMs(reading)}:${reading.type}:${reading.name ?? ''}`;
-}
-
-/**
- * Returns the last STOP reading in chronological order.
- */
 export function getLastStopReading(readings: IReading[]): IReading | null {
   const sorted = sortReadingsByTime(readings);
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const reading = sorted[i];
-    if (reading?.type === ReadingTypeEnum.STOP) {
-      return reading;
-    }
-  }
-  return null;
+  return sorted[lastStopIndex(sorted)] ?? null;
 }
 
-/**
- * True when a new session START exists strictly after the last STOP.
- */
+function hasRestart(sorted: IReading[], stopIndex: number): boolean {
+  if (stopIndex < 0) return false;
+  for (let i = stopIndex + 1; i < sorted.length; i++) {
+    if (sorted[i].type === ReadingTypeEnum.START) return true;
+  }
+  return false;
+}
+
+/** A START may follow a STOP even when both share the same millisecond. */
 export function hasSessionStartAfterLastStop(readings: IReading[]): boolean {
-  const lastStop = getLastStopReading(readings);
-  if (!lastStop) {
-    return false;
-  }
-  const stopTime = getReadingTimeMs(lastStop);
-  return sortReadingsByTime(readings).some(
-    (reading) =>
-      reading.type === ReadingTypeEnum.START && getReadingTimeMs(reading) > stopTime
-  );
+  const sorted = sortReadingsByTime(readings);
+  return hasRestart(sorted, lastStopIndex(sorted));
 }
 
-/**
- * Time bounds for graph display.
- * - Starts at first START (or earliest reading if none).
- * - Ends at last STOP, unless a new session STARTed after that STOP:
- *   then extends to the latest reading (in-progress session).
- */
+function displayBounds(sorted: IReading[]): { startMs: number; endMs: number } | null {
+  if (!sorted.length) return null;
+  const firstStart = sorted.find((reading) => reading.type === ReadingTypeEnum.START);
+  const stop = lastStopIndex(sorted);
+  const end = stop < 0 || hasRestart(sorted, stop) ? sorted.length - 1 : stop;
+  return {
+    startMs: getReadingTimeMs(firstStart ?? sorted[0]),
+    endMs: getReadingTimeMs(sorted[end]),
+  };
+}
+
 export function getGraphDisplayTimeBounds(
   readings: IReading[]
 ): { startMs: number; endMs: number } | null {
-  const sorted = sortReadingsByTime(readings);
-  if (!sorted.length) {
-    return null;
-  }
-
-  const firstStart = sorted.find((r) => r.type === ReadingTypeEnum.START);
-  const startMs = firstStart
-    ? getReadingTimeMs(firstStart)
-    : getReadingTimeMs(sorted[0]!);
-
-  const lastReadingMs = getReadingTimeMs(sorted[sorted.length - 1]!);
-  const lastStop = getLastStopReading(readings);
-
-  if (!lastStop) {
-    return { startMs, endMs: lastReadingMs };
-  }
-
-  const stopMs = getReadingTimeMs(lastStop);
-  const endMs = hasSessionStartAfterLastStop(readings) ? lastReadingMs : stopMs;
-
-  return { startMs, endMs };
+  return displayBounds(sortReadingsByTime(readings));
 }
 
-/**
- * Readings used for graph rendering, scoped to completed sessions up to the last STOP,
- * plus any in-progress session that STARTed after that STOP.
- * Readings between a STOP and the next START (without a new session) are excluded.
- */
-export function filterReadingsForGraphDisplay(readings: IReading[]): IReading[] {
-  if (!readings?.length) {
-    return readings ?? [];
-  }
-
-  const bounds = getGraphDisplayTimeBounds(readings);
-  if (!bounds) {
-    return [];
-  }
-
+/** Compute bounds and content from one sorted snapshot for both statistics and rendering. */
+export function getGraphDisplayScope(readings: IReading[]) {
   const sorted = sortReadingsByTime(readings);
-  const result: IReading[] = [];
+  const bounds = displayBounds(sorted);
+  if (!bounds) return { scopedReadings: [], bounds };
+
   let inOrphanZone = false;
-
-  for (const reading of sorted) {
+  const scopedReadings = sorted.filter((reading) => {
     const timeMs = getReadingTimeMs(reading);
-    if (timeMs < bounds.startMs || timeMs > bounds.endMs) {
-      continue;
-    }
-
+    if (timeMs < bounds.startMs || timeMs > bounds.endMs) return false;
     if (reading.type === ReadingTypeEnum.STOP) {
       inOrphanZone = true;
-      result.push(reading);
-      continue;
+      return true;
     }
-
-    if (reading.type === ReadingTypeEnum.START) {
-      inOrphanZone = false;
-      result.push(reading);
-      continue;
-    }
-
-    if (inOrphanZone) {
-      continue;
-    }
-
-    result.push(reading);
-  }
-
-  return result;
+    if (reading.type === ReadingTypeEnum.START) inOrphanZone = false;
+    return !inOrphanZone;
+  });
+  return { scopedReadings, bounds };
 }
 
-/**
- * True when readings exist after the last STOP that are excluded from graph display
- * (orphans after a completed session, or between STOP and the next START).
- */
+export function filterReadingsForGraphDisplay(readings: IReading[]): IReading[] {
+  if (!readings?.length) return readings ?? [];
+  return getGraphDisplayScope(readings).scopedReadings;
+}
+
+/** Flag orphan readings between sessions as well as after the final STOP. */
 export function hasReadingsAfterLastStop(readings: IReading[]): boolean {
-  const lastStop = getLastStopReading(readings);
-  if (!lastStop) {
-    return false;
+  let stopped = false;
+  for (const reading of sortReadingsByTime(readings)) {
+    if (reading.type === ReadingTypeEnum.STOP) stopped = true;
+    else if (reading.type === ReadingTypeEnum.START) stopped = false;
+    else if (stopped) return true;
   }
-
-  const stopTime = getReadingTimeMs(lastStop);
-  const sorted = sortReadingsByTime(readings);
-  const shownKeys = new Set(filterReadingsForGraphDisplay(readings).map(readingKey));
-
-  return sorted.some((reading) => {
-    if (getReadingTimeMs(reading) <= stopTime) {
-      return false;
-    }
-    if (reading.type === ReadingTypeEnum.START) {
-      return false;
-    }
-    return !shownKeys.has(readingKey(reading));
-  });
+  return false;
 }

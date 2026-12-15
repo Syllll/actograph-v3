@@ -1,14 +1,7 @@
-import {
-  DateModeEnum,
-  License,
-  LicenseTypeEnum,
-} from '@core/security/entities/license.entity';
-import { LicenseRepository } from '@core/security/repositories/license.repository';
 import { BadRequestException, forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { BaseService } from '@utils/services/base.service';
-import { Observation } from '../entities/observation.entity';
-import { ObservationRepository } from '../repositories/obsavation.repository';
+import { readingsForCopy } from './reading-copy';
 import { ReadingRepository } from '../repositories/reading.repository';
 import { Reading } from '../entities/reading.entity';
 import { ReadingTypeEnum } from '@actograph/core';
@@ -178,13 +171,13 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
             const readingKey = reading.tempId
               ? key(reading.observationId, reading.tempId)
               : null;
-            if (readingKey && existingByKey.has(readingKey)) {
-              positions.push(existingByKey.get(readingKey)!);
-              continue;
-            }
-            if (readingKey && pendingByKey.has(readingKey)) {
-              positions.push(pendingByKey.get(readingKey)!);
-              continue;
+            if (readingKey) {
+              const known =
+                existingByKey.get(readingKey) ?? pendingByKey.get(readingKey);
+              if (known !== undefined) {
+                positions.push(known);
+                continue;
+              }
             }
             const entity = repository.create({
               name: reading.name,
@@ -245,17 +238,13 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       return;
     }
 
-    let offsetMs = 0;
-    if (options.rebaseLastReadingToNow) {
-      const lastReadingTime = Math.max(
-        ...readings.map((r) => new Date(r.dateTime).getTime()),
-      );
-      offsetMs = Date.now() - lastReadingTime;
-    }
+    const ordered = readingsForCopy(readings);
+    const offsetMs = options.rebaseLastReadingToNow
+      ? Date.now() - ordered[ordered.length - 1].dateTime.getTime()
+      : 0;
 
-    // Clone the readings
-    const clonedReadings = await this.createMany(
-      readings.map((r) => {
+    await this.createMany(
+      ordered.map((r) => {
         return {
           name: r.name ?? '',
           description: r.description ?? '',

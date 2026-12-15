@@ -1,52 +1,38 @@
 import type { IReading } from '../types/reading.types';
 import { ReadingTypeEnum } from '../enums/reading-type.enum';
+import { getReadingTimeMs, sortReadingsByTime } from './reading-order';
 
-function getReadingTimeMs(reading: IReading): number {
-  return new Date(reading.dateTime).getTime();
-}
-
-function sortReadingsByTime(readings: IReading[]): IReading[] {
-  return [...readings]
-    .filter((reading) => Number.isFinite(getReadingTimeMs(reading)))
-    .sort((a, b) => getReadingTimeMs(a) - getReadingTimeMs(b));
+function lastSessionMarker(sorted: IReading[]): ReadingTypeEnum | undefined {
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const { type } = sorted[i];
+    if (type === ReadingTypeEnum.START || type === ReadingTypeEnum.STOP) return type;
+  }
+  return undefined;
 }
 
 /** Statistics remain provisional until the observation's last session has a STOP. */
 export function hasMissingStopReading(readings: IReading[]): boolean {
-  if (readings.length === 0) return false;
-  const validReadings = sortReadingsByTime(readings);
-  return !validReadings.some((reading) => reading.type === ReadingTypeEnum.STOP)
-    || isRecordingActiveFromReadings(validReadings);
+  return (
+    readings.length > 0 && lastSessionMarker(sortReadingsByTime(readings)) !== ReadingTypeEnum.STOP
+  );
 }
 
-/**
- * True when the chronologically last START/STOP marker is a START (recording active).
- */
 export function isRecordingActiveFromReadings(readings: IReading[]): boolean {
-  const startStopReadings = sortReadingsByTime(readings).filter(
-    (reading) =>
-      reading.type === ReadingTypeEnum.START ||
-      reading.type === ReadingTypeEnum.STOP
-  );
-
-  if (startStopReadings.length === 0) {
-    return false;
-  }
-
-  return startStopReadings[startStopReadings.length - 1]!.type === ReadingTypeEnum.START;
+  return lastSessionMarker(sortReadingsByTime(readings)) === ReadingTypeEnum.START;
 }
 
 /**
  * True when recording is active and the last pause marker is an unmatched PAUSE_START.
  */
 export function isRecordingPausedFromReadings(readings: IReading[]): boolean {
-  if (!isRecordingActiveFromReadings(readings)) {
+  const sorted = sortReadingsByTime(readings);
+  if (lastSessionMarker(sorted) !== ReadingTypeEnum.START) {
     return false;
   }
 
   let paused = false;
 
-  for (const reading of sortReadingsByTime(readings)) {
+  for (const reading of sorted) {
     if (
       reading.type === ReadingTypeEnum.START ||
       reading.type === ReadingTypeEnum.STOP
@@ -70,7 +56,8 @@ export function getActiveRecordingElapsedMs(
   readings: IReading[],
   nowMs: number = Date.now(),
 ): number {
-  if (!isRecordingActiveFromReadings(readings)) {
+  const sorted = sortReadingsByTime(readings);
+  if (lastSessionMarker(sorted) !== ReadingTypeEnum.START) {
     return 0;
   }
 
@@ -78,7 +65,7 @@ export function getActiveRecordingElapsedMs(
   let runningFromMs: number | null = null;
   let elapsedMs = 0;
 
-  for (const reading of sortReadingsByTime(readings)) {
+  for (const reading of sorted) {
     const timeMs = getReadingTimeMs(reading);
 
     if (reading.type === ReadingTypeEnum.START) {

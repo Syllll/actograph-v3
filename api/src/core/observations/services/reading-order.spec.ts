@@ -38,6 +38,20 @@ describe('manual reading ordering', () => {
     if (dataSource?.isInitialized) await dataSource.destroy();
   });
 
+  async function exportCurrentObservation() {
+    const source = await dataSource.getRepository(Observation).findOneOrFail({
+      where: { id: observationId },
+      relations: ['readings'],
+    });
+    const exporter = new Export(
+      { findOne: async () => source } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+    return exporter.exportObservation(observationId, 1);
+  }
+
   it('persists a copied reading between equal timestamps across pages and updates', async () => {
     const sameTime = new Date('2026-10-20T08:00:00.000Z');
     const [first, last] = await service.createMany([
@@ -45,7 +59,13 @@ describe('manual reading ordering', () => {
       { observationId, name: 'B', type: ReadingTypeEnum.DATA, dateTime: sameTime, sortOrder: 1 },
     ]);
     const [copy] = await service.createMany([
-      { observationId, name: first.name!, type: first.type, dateTime: first.dateTime, sortOrder: 1 },
+      {
+        observationId,
+        name: first.name ?? '',
+        type: first.type,
+        dateTime: first.dateTime,
+        sortOrder: 1,
+      },
     ]);
     await service.updateMany([{ id: last.id, sortOrder: 2 }], observationId);
 
@@ -80,6 +100,56 @@ describe('manual reading ordering', () => {
       { observationId },
     );
     expect(page.results.map((reading) => reading.id)).toEqual([saved[1].id]);
+  });
+
+  it('orders mixed legacy and explicit positions across pages, copies and exports', async () => {
+    const dateTime = new Date('2026-10-20T08:00:00.000Z');
+    await service.createMany([
+      { observationId, name: 'Legacy', type: ReadingTypeEnum.DATA, dateTime },
+      {
+        observationId,
+        name: 'First',
+        type: ReadingTypeEnum.START,
+        dateTime,
+        sortOrder: 0,
+      },
+      {
+        observationId,
+        name: 'Last',
+        type: ReadingTypeEnum.STOP,
+        dateTime,
+        sortOrder: 3,
+      },
+    ]);
+    const pageNames = async (id: number, order: 'ASC' | 'DESC') => {
+      const names = [];
+      for (let offset = 0; offset < 3; offset++) {
+        const page = await service.findAndPaginateWithOptions(
+          { limit: 1, offset, orderBy: 'dateTime', order },
+          { observationId: id },
+        );
+        names.push(page.results[0].name);
+      }
+      return names;
+    };
+    const expected = ['First', 'Legacy', 'Last'];
+    expect(await pageNames(observationId, 'ASC')).toEqual(expected);
+    expect(await pageNames(observationId, 'DESC')).toEqual(
+      [...expected].reverse(),
+    );
+
+    const target = await dataSource.manager.save(
+      dataSource.manager.create(Observation, { name: 'Copie' }),
+    );
+    await service.cloneAndAttributeToObservation({
+      observationIdToCopyFrom: observationId,
+      observationIdToCopyTo: target.id,
+    });
+    expect(await pageNames(target.id, 'ASC')).toEqual(expected);
+
+    const copy = await exportCurrentObservation();
+    expect(copy.readings?.map((row) => row.name)).toEqual(expected);
+    expect(copy.readings?.map((row) => row.sortOrder)).toEqual([0, 1, 2]);
   });
 
   it('preserves equal-time order when cloning an observation', async () => {
@@ -119,6 +189,56 @@ describe('manual reading ordering', () => {
     expect((await dataSource.getRepository(Reading).findOneByOrFail({ id: reading.id })).sortOrder).toBe(0);
   });
 
+  it('keeps unnamed markers and comments in a .jchronic round trip', async () => {
+    const repository = dataSource.getRepository(Reading);
+    const dateTime = new Date('2026-10-20T08:00:00.000Z');
+    await repository.save([
+      {
+        observation: { id: observationId },
+        name: null,
+        type: ReadingTypeEnum.STOP,
+        dateTime,
+        sortOrder: 2,
+      },
+      {
+        observation: { id: observationId },
+        name: '',
+        description: 'Note',
+        type: ReadingTypeEnum.DATA,
+        dateTime,
+        sortOrder: 1,
+      },
+      {
+        observation: { id: observationId },
+        name: null,
+        type: ReadingTypeEnum.START,
+        dateTime,
+        sortOrder: 0,
+      },
+    ]);
+    const file = JSON.stringify(await exportCurrentObservation());
+    const { readings } = normalizeJchronicData(parseJchronicFile(file));
+    expect(readings.map((row) => row.type)).toEqual([
+      ReadingTypeEnum.START,
+      ReadingTypeEnum.DATA,
+      ReadingTypeEnum.STOP,
+    ]);
+    expect(readings[1]).toMatchObject({ name: '', description: 'Note' });
+    const target = await dataSource.manager.save(
+      dataSource.manager.create(Observation, { name: 'Copie' }),
+    );
+    await service.createMany(
+      readings.map((row) => ({ ...row, observationId: target.id })),
+    );
+    const copy = await repository.find({
+      where: { observation: { id: target.id } },
+      order: { sortOrder: 'ASC' },
+    });
+    expect(copy.map((row) => row.type)).toEqual(
+      readings.map((row) => row.type),
+    );
+  });
+
   it('round-trips equal-time order through .jchronic export, parse, import and GET', async () => {
     const dateTime = new Date('2026-10-20T08:00:00.000Z');
     await service.createMany([
@@ -126,27 +246,19 @@ describe('manual reading ordering', () => {
       { observationId, name: 'A bis', type: ReadingTypeEnum.DATA, dateTime, sortOrder: 1 },
       { observationId, name: 'B', type: ReadingTypeEnum.DATA, dateTime, sortOrder: 2 },
     ]);
-    const source = await dataSource.getRepository(Observation).findOneOrFail({
-      where: { id: observationId },
-      relations: ['readings'],
-    });
-    const exporter = new Export(
-      { findOne: async () => source } as any,
-      {} as any,
-      {} as any,
-      {} as any,
-    );
-    const file = JSON.stringify(await exporter.exportObservation(observationId, 1));
+    const file = JSON.stringify(await exportCurrentObservation());
     const normalized = normalizeJchronicData(parseJchronicFile(file));
     expect(normalized.readings?.map((reading) => reading.sortOrder)).toEqual([0, 1, 2]);
 
     const target = await dataSource.manager.save(
       dataSource.manager.create(Observation, { name: 'Importée' }),
     );
-    await service.createMany(normalized.readings!.map((reading) => ({
-      ...reading,
-      observationId: target.id,
-    })));
+    await service.createMany(
+      normalized.readings.map((reading) => ({
+        ...reading,
+        observationId: target.id,
+      })),
+    );
     const page = await service.findAndPaginateWithOptions(
       { limit: 2, offset: 0, orderBy: 'dateTime', order: 'ASC' },
       { observationId: target.id },

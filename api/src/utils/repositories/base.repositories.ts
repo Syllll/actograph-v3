@@ -4,14 +4,12 @@ import {
   SelectQueryBuilder,
   WhereExpression,
   FindOneOptions,
-  FindOptionsWhere,
   ObjectLiteral,
   DeepPartial,
   SaveOptions,
 } from 'typeorm';
 
-import { BaseEntity } from './../entities/base.entity';
-import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 
 export enum OperatorEnum {
   LIKE = 'LIKE',
@@ -129,6 +127,14 @@ export class BaseRepository<
     return results;
   }
 
+  protected addSecondaryOrder(
+    qb: SelectQueryBuilder<Entity>,
+    field: string,
+    order: 'ASC' | 'DESC',
+  ): void {
+    qb.addOrderBy(`${this.metadata.tableName}.${field}`, order);
+  }
+
   async findAndFilter(
     whereObject: IWhereObject,
     relations: string[] = [],
@@ -159,7 +165,7 @@ export class BaseRepository<
     );
     qb.orderBy(orderTargetField, order);
     for (const field of additionalOrderBy) {
-      qb.addOrderBy(`${tableName}.${field}`, order);
+      this.addSecondaryOrder(qb, field, order);
     }
 
     // If a relation is too long, we may use an alias to avoid any conflict/bug.

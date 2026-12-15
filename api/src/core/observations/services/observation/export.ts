@@ -2,8 +2,12 @@ import { ObservationService } from './index.service';
 import { ObservationRepository } from '../../repositories/obsavation.repository';
 import { ProtocolService } from '../protocol/index.service';
 import { ReadingService } from '../reading.service';
+import { readingsForCopy } from '../reading-copy';
 import { NotFoundException } from '@nestjs/common';
-import { ObservationModeEnum, portableizeGraphPreferencesForExport } from '@actograph/core';
+import {
+  ObservationModeEnum,
+  portableizeGraphPreferencesForExport,
+} from '@actograph/core';
 
 /**
  * Format d'export d'une observation pour le fichier .jchronic
@@ -154,15 +158,14 @@ export class Export {
     // ÉTAPE 4 : Traiter les readings si présents
     // Les readings sont déjà chargés via la relation, on les formate pour l'export
     if (observation.readings && observation.readings.length > 0) {
-      exportData.readings = observation.readings
-        // Filtrer les readings invalides (sans nom)
-        .filter((reading) => reading.name)
-        // Mapper chaque reading en retirant l'ID et en formatant la date
-        .map((reading) => ({
-          name: reading.name!, // Le ! est sûr car on a filtré les valeurs nulles
-          description: reading.description || undefined,
-          type: reading.type, // Type du reading (start, stop, pause_start, pause_end, data)
-          dateTime: reading.dateTime.toISOString(), // Format ISO 8601 pour portabilité
+      // Preserve unnamed session markers and comments. Mobile clients also
+      // rely on array order when they do not store sortOrder separately.
+      exportData.readings = readingsForCopy(observation.readings).map(
+        (reading) => ({
+          name: reading.name ?? '',
+          description: reading.description ?? undefined,
+          type: reading.type,
+          dateTime: reading.dateTime.toISOString(),
           ...(reading.sortOrder != null ? { sortOrder: reading.sortOrder } : {}),
         }));
     }

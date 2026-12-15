@@ -1,3 +1,4 @@
+import { compareReadingsByTime } from '../utils/reading-order';
 import {
   BackgroundPatternEnum,
   DisplayModeEnum,
@@ -26,7 +27,7 @@ const integer = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const optionalText = (value: unknown): boolean =>
   value === undefined || value === null || typeof value === 'string';
-const enumValue = (value: unknown, values: object): boolean =>
+const enumValue = <T extends object>(value: unknown, values: T): value is T[keyof T] =>
   Object.values(values).includes(value);
 
 /** Require an explicit timezone and reject calendar overflow instead of JS date coercion. */
@@ -60,21 +61,13 @@ export function createReadingsExchange(
   readings: readonly IReading[],
   mode: ObservationModeEnum,
 ): ReadingExchangeDocument {
-  const ordered = readings
-    .map((reading, index) => ({ reading, index }))
-    .sort(
-      (a, b) =>
-        a.reading.dateTime.getTime() - b.reading.dateTime.getTime() ||
-        (a.reading.sortOrder ?? a.reading.id ?? a.index) -
-          (b.reading.sortOrder ?? b.reading.id ?? b.index) ||
-        a.index - b.index,
-    );
+  const ordered = [...readings].sort(compareReadingsByTime);
   return {
     format: 'actograph-tabular',
     version: 1,
     kind: 'readings',
     mode,
-    readings: ordered.map(({ reading }, order) => ({
+    readings: ordered.map((reading, order) => ({
       order,
       type: reading.type,
       name: reading.name ?? null,
@@ -100,11 +93,14 @@ export function createProtocolExchange(items: readonly IProtocolItem[]): Protoco
   const clone = (nodes: readonly IProtocolItem[]): IProtocolItem[] =>
     nodes.map((item) => {
       const result = JSON.parse(JSON.stringify(item)) as IProtocolItem;
-      result.id = ids.get(item.id)!;
+      const id = ids.get(item.id);
+      if (!id) throw new Error('Référence de protocole absente.');
+      result.id = id;
       if (result.graphPreferences?.supportCategoryId) {
         const sourceReference = result.graphPreferences.supportCategoryId;
-        if (!ids.has(sourceReference)) ids.set(sourceReference, `missing-support-${++next}`);
-        result.graphPreferences.supportCategoryId = ids.get(sourceReference)!;
+        const reference = ids.get(sourceReference) ?? `missing-support-${++next}`;
+        ids.set(sourceReference, reference);
+        result.graphPreferences.supportCategoryId = reference;
       }
       if (item.children) result.children = clone(item.children);
       return result;
@@ -149,10 +145,11 @@ export function diagnoseProtocolCorrespondence(
   for (const reading of readings) {
     if (reading.type !== ReadingTypeEnum.DATA || reading.name?.startsWith('#')) continue;
     const name = reading.name ?? '';
-    if (!name || !counts.has(name)) {
+    const count = counts.get(name) ?? 0;
+    if (!name || !count) {
       unknownReadingCount++;
       unknownNames.add(name);
-    } else if (counts.get(name)! > 1) {
+    } else if (count > 1) {
       ambiguousReadingCount++;
       ambiguousNames.add(name);
     }
@@ -180,8 +177,7 @@ function validateReadings(
   }
   const orders = new Set<number>();
   const signatures = new Set<string>();
-  let session = false,
-    paused = false;
+  const markers: { time: number; order: number; type: ReadingTypeEnum; row: number }[] = [];
   value.readings.forEach((reading: unknown, index: number) => {
     const row = index + 3;
     if (!isObject(reading)) {
@@ -191,8 +187,9 @@ function validateReadings(
     if (!integer(reading.order) || orders.has(reading.order))
       errors.push({ code: 'order', message: 'Ordre entier positif ou nul et unique requis.', row });
     else orders.add(reading.order);
-    if (!enumValue(reading.type, ReadingTypeEnum))
-      errors.push({ code: 'type', message: 'Type de relevé inconnu.', row });
+    const type = reading.type;
+    const typeValid = enumValue(type, ReadingTypeEnum);
+    if (!typeValid) errors.push({ code: 'type', message: 'Type de relevé inconnu.', row });
     if (!optionalText(reading.name) || !optionalText(reading.description))
       errors.push({ code: 'text', message: 'Libellé et commentaire doivent être du texte.', row });
     const timeValid =
@@ -206,6 +203,14 @@ function validateReadings(
         message: 'Temps invalide : millisecondes entières ou date ISO avec fuseau requis.',
         row,
       });
+    if (timeValid && typeValid && integer(reading.order) && type !== ReadingTypeEnum.DATA) {
+      markers.push({
+        time: typeof reading.time === 'number' ? reading.time : Date.parse(String(reading.time)),
+        order: reading.order,
+        type,
+        row,
+      });
+    }
     const signature = JSON.stringify([
       reading.time,
       reading.type,
@@ -215,22 +220,29 @@ function validateReadings(
     if (signatures.has(signature))
       warnings.push({ code: 'duplicate', message: 'Doublon potentiel conservé.', row });
     signatures.add(signature);
+  });
+
+  // Check the effective chronology while reporting original file rows.
+  markers.sort((a, b) => a.time - b.time || a.order - b.order);
+  let session = false,
+    paused = false;
+  for (const { type, row } of markers) {
     let inconsistent = false;
-    if (reading.type === ReadingTypeEnum.START) {
+    if (type === ReadingTypeEnum.START) {
       inconsistent = session;
       session = true;
       paused = false;
     }
-    if (reading.type === ReadingTypeEnum.STOP) {
+    if (type === ReadingTypeEnum.STOP) {
       inconsistent = !session;
       session = false;
       paused = false;
     }
-    if (reading.type === ReadingTypeEnum.PAUSE_START) {
+    if (type === ReadingTypeEnum.PAUSE_START) {
       inconsistent = !session || paused;
       paused = true;
     }
-    if (reading.type === ReadingTypeEnum.PAUSE_END) {
+    if (type === ReadingTypeEnum.PAUSE_END) {
       inconsistent = !session || !paused;
       paused = false;
     }
@@ -240,7 +252,7 @@ function validateReadings(
         message: 'Marqueur de session incohérent, conservé sans correction.',
         row,
       });
-  });
+  }
   if (session)
     warnings.push({
       code: 'session_open',

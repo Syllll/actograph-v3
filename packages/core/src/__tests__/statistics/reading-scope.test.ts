@@ -34,3 +34,15 @@ describe('scopeReadingsForStatistics', () => {
     expect(observationEnd).toEqual(new Date('2024-01-01T11:30:00Z'));
   });
 });
+
+it('keeps elapsed time and events after a simultaneous stop and restart', () => {
+  const readings = [
+    { type: ReadingTypeEnum.START, dateTime: new Date(0), id: 1 },
+    { type: ReadingTypeEnum.START, dateTime: new Date(100), id: 3 },
+    { type: ReadingTypeEnum.STOP, dateTime: new Date(100), id: 2 },
+    { type: ReadingTypeEnum.DATA, dateTime: new Date(200), id: 4 },
+  ];
+  const result = scopeReadingsForStatistics(readings);
+  expect(result.observationEnd).toEqual(new Date(200));
+  expect(result.scopedReadings.map((reading) => reading.id)).toEqual([1, 2, 3, 4]);
+});

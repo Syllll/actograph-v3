@@ -109,7 +109,9 @@ describe('tabular exchange lossless documents', () => {
   });
 
   it('preserves empty categories, explicit versus inherited preferences, meta and support references', () => {
-    const items = [category('empty'), category('activity', [observable('A')])];
+    const child = observable('A');
+    child.graphPreferences = { color: '#ff00ff' };
+    const items = [category('empty'), category('activity', [child])];
     items[0].description = null;
     items[0].meta = { custom: ['001', null] };
     items[1].graphPreferences = {
@@ -117,7 +119,6 @@ describe('tabular exchange lossless documents', () => {
       supportCategoryId: 'empty',
       displayMode: DisplayModeEnum.Background,
     };
-    items[1].children![0].graphPreferences = { color: '#ff00ff' };
     const before = JSON.stringify(items);
     const document = createProtocolExchange(items);
     expect(document.items[0].id).toBe('item-1');
@@ -134,7 +135,7 @@ describe('tabular exchange lossless documents', () => {
     expect(imported.items[0].meta).toEqual(items[0].meta);
     expect(imported.items[0].graphPreferences).toBeUndefined();
     expect(imported.items[1].graphPreferences).toEqual(document.items[1].graphPreferences);
-    expect(imported.items[1].children![0].graphPreferences).toEqual({ color: '#ff00ff' });
+    expect(imported.items[1].children?.[0].graphPreferences).toEqual({ color: '#ff00ff' });
     expect(JSON.stringify(items)).toBe(before);
   });
 
@@ -392,4 +393,41 @@ describe('ActoGraph V1 text export compatibility (DataList.cc and mode converter
       parseLegacyReadingsText(legacy(0, 'data\t\t0 0 00:00:00.000\t\tA', 'continued name')),
     ).toThrow(ExchangeParseError);
   });
+});
+
+describe('session diagnostics for reordered imports', () => {
+  const headers = ['order', 'type', 'name', 'time_ms'];
+  it('resolves simultaneous markers by explicit order without changing the document', () => {
+    const doc = parseExchangeTable(
+      [headers, ['1', 'stop', '', '0'], ['0', 'start', '', '0']],
+      'readings',
+      chrono,
+    ) as ReadingExchangeDocument;
+    expect(validateExchangeDocument(doc).warnings).toEqual([]);
+    expect(doc.readings.map((row) => row.order)).toEqual([1, 0]);
+  });
+
+  it('reports the original row of a misplaced marker even after sorting', () => {
+    const doc = parseExchangeTable(
+      [headers, ['1', 'start', '', '1000'], ['0', 'start', '', '0']],
+      'readings',
+      chrono,
+    );
+    expect(validateExchangeDocument(doc).warnings).toContainEqual(
+      expect.objectContaining({ code: 'session', row: 3 }),
+    );
+  });
+});
+
+it('checks session chronology before using order to break ties', () => {
+  const doc = parseExchangeTable(
+    [
+      ['order', 'type', 'name', 'time_ms'],
+      ['0', 'stop', '', '1500'],
+      ['1', 'start', '', '0'],
+    ],
+    'readings',
+    chrono,
+  );
+  expect(validateExchangeDocument(doc).warnings).toEqual([]);
 });

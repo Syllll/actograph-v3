@@ -123,3 +123,14 @@ describe('hasMissingStopReading', () => {
     expect(hasMissingStopReading([start, { ...stop, dateTime: new Date(NaN) }])).toBe(true);
   });
 });
+
+it('resolves simultaneous session markers by explicit order, then legacy ID', () => {
+  const dateTime = new Date(1000);
+  const stop = { type: ReadingTypeEnum.STOP, dateTime, id: 2 };
+  const start = { type: ReadingTypeEnum.START, dateTime, id: 1 };
+  expect(isRecordingActiveFromReadings([stop, start])).toBe(false);
+  const readings = [{ ...start, sortOrder: 3 }, stop];
+  expect(isRecordingActiveFromReadings(readings)).toBe(true);
+  expect(hasMissingStopReading(readings)).toBe(true);
+  expect(getActiveRecordingElapsedMs(readings, 1500)).toBe(500);
+});

@@ -1,9 +1,4 @@
 import {
-  DateModeEnum,
-  License,
-  LicenseTypeEnum,
-} from '@core/security/entities/license.entity';
-import {
   BadRequestException,
   Injectable,
   NotFoundException,
@@ -11,12 +6,11 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { BaseService } from '@utils/services/base.service';
-import {
-  Observation,
-} from '../../entities/observation.entity';
+import { Observation } from '../../entities/observation.entity';
 import {
   ObservationType,
   ObservationModeEnum,
+  compareReadingsByTime,
   autoCorrectReadings,
   ProtocolItemTypeEnum,
   ProtocolItemActionEnum,
@@ -25,13 +19,6 @@ import {
   resolvePortableGraphPreferencesOnImport,
 } from '@actograph/core';
 import { ObservationRepository } from '../../repositories/obsavation.repository';
-import {
-  IConditions,
-  IPaginationOptions,
-  IPaginationOutput,
-  OperatorEnum,
-  TypeEnum,
-} from '@utils/repositories/base.repositories';
 import { Find } from './find';
 import { Check } from './check';
 import { ActivityGraphService } from '../activity-graph.service';
@@ -455,12 +442,7 @@ export class ObservationService extends BaseService<
         if (sourceReadings.some((reading) => !Number.isFinite(reading.dateTime?.getTime()))) {
           throw new BadRequestException('Correct invalid reading timestamps before merging observations');
         }
-        sourceReadings.sort(
-          (a, b) =>
-            a.dateTime.getTime() - b.dateTime.getTime() ||
-            (a.sortOrder ?? a.id) - (b.sortOrder ?? b.id) ||
-            a.id - b.id,
-        );
+        sourceReadings.sort(compareReadingsByTime);
         const { correctedReadings } = autoCorrectReadings(
           sourceReadings.map(({ name, description, type, dateTime }) => ({
             name,
