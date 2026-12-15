@@ -50,11 +50,15 @@ export class Observation extends BaseEntity {
 
   /**
    * Type d'observation (Example ou Normal)
-   * 
+   *
    * Note: `type: 'text'` est requis pour la compatibilité SQLite.
    * SQLite ne supporte pas les enums natifs.
    */
-  @Column({ type: 'text', enum: ObservationType, default: ObservationType.Normal })
+  @Column({
+    type: 'text',
+    enum: ObservationType,
+    default: ObservationType.Normal,
+  })
   type!: ObservationType;
 
   /**
@@ -74,7 +78,7 @@ export class Observation extends BaseEntity {
 
   /**
    * Mode d'observation (Calendar ou Chronometer)
-   * 
+   *
    * Note: `type: 'text'` est requis pour la compatibilité SQLite.
    * SQLite ne supporte pas les enums natifs.
    */

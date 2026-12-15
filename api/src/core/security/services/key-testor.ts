@@ -113,7 +113,8 @@ export class KeyTestor {
       // Loop on all the characters of the string
       for (let i = 0; i < s.length; i++) {
         // Fix: Match C++ byte casting behavior
-        right = right + (s.charCodeAt(i) & 0xff);
+        const code: byte = s.charCodeAt(i) & 0xff;
+        right += code;
 
         if (right > 0x00ff) {
           right -= 0x00ff;
@@ -142,6 +143,11 @@ export class KeyTestor {
    * @returns The calculated key byte
    */
   private pkvGetKeyByte(seed: ulint, a: ulint, b: ulint, c: ulint): ulint {
+    // CI replaces both method bodies and matches their exact signatures.
+    void seed;
+    void a;
+    void b;
+    void c;
     return 0;
   }
 
@@ -152,6 +158,8 @@ export class KeyTestor {
    * @returns The status of the key
    */
   private pkvCheckKey(s: string, blackListedKeys: string[] = []): KeyStatus {
+    void s;
+    void blackListedKeys;
     return KeyStatus.GOOD;
   }
 }

@@ -1,10 +1,10 @@
 /**
  * Événement émis lorsqu'un nouvel utilisateur est créé
- * 
+ *
  * Cet événement est émis après qu'un nouvel utilisateur ait été créé
  * dans la base de données. Peut être utilisé pour envoyer des emails
  * de bienvenue, créer des ressources associées, etc.
- * 
+ *
  * @module AuthJwtUserCreatedEvent
  */
 import { UserJwt } from '../entities/user-jwt.entity';
@@ -20,4 +20,4 @@ export class AuthJwtUserCreatedEvent {
     this.user = user;
     // console.log('mailPasswordForgot');
   }
-} 
+}

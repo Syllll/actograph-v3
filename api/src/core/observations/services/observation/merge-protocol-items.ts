@@ -1,3 +1,4 @@
+import { omit } from '@utils/general/omit';
 import {
   normalizeProtocolItemAction,
   ProtocolItemTypeEnum,
@@ -71,9 +72,10 @@ function prepareSource(items: ProtocolItem[]) {
   };
 
   const withoutReferences = (item: ProtocolItem): unknown => {
-    const { id, children, action, graphPreferences, ...fields } = item;
-    const { supportCategoryId, supportCategoryName, ...preferences } =
-      graphPreferences ?? {};
+    const { children, action, graphPreferences, ...fields } = omit(item, 'id');
+    const preferences = graphPreferences
+      ? omit(graphPreferences, 'supportCategoryId', 'supportCategoryName')
+      : {};
     return {
       ...fields,
       action: normalizeProtocolItemAction(action),

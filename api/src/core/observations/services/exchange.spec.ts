@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { omit } from '@utils/general/omit';
 import { ok } from 'node:assert/strict';
 import {
   createProtocolExchange,
@@ -207,7 +208,7 @@ describe('tabular observation exchange', () => {
     expect(rows.slice(1).every((reading) => reading.tempId === null)).toBe(
       true,
     );
-    const { observation: _initialObservation, ...initialFields } = initial;
+    const initialFields = omit(initial, 'observation');
     expect(rows[0]).toEqual(initialFields);
   });
 
@@ -631,7 +632,7 @@ describe('tabular observation exchange', () => {
         confirmReplace: true,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
-    const { observation: _originalObservation, ...originalFields } = original;
+    const originalFields = omit(original, 'observation');
     expect(await storedRows()).toEqual([originalFields]);
     expect(await db.getRepository(Observation).count()).toBe(1);
   });
@@ -644,9 +645,12 @@ describe('tabular observation exchange', () => {
     expect(
       (await service.preview(observationId, userId, input(mismatch))).canApply,
     ).toBe(false);
-    await db.manager.save(db.manager.create(Observation, {
-      id: observationId, meta: { entryMode: 'live' },
-    }));
+    await db.manager.save(
+      db.manager.create(Observation, {
+        id: observationId,
+        meta: { entryMode: 'live' },
+      }),
+    );
     await saveReading(row(null, ReadingTypeEnum.START));
     const preview = await service.preview(observationId, userId, input());
     expect(preview.canApply).toBe(false);
@@ -718,7 +722,7 @@ describe('tabular observation exchange', () => {
       }),
     ).rejects.toThrow('simulated disk failure');
     jest.restoreAllMocks();
-    const { observation: _initialObservation, ...initialFields } = initial;
+    const initialFields = omit(initial, 'observation');
     expect(await storedRows()).toEqual([initialFields]);
     expect(await db.getRepository(Observation).count()).toBe(1);
     expect(await db.getRepository(Protocol).count()).toBe(1);

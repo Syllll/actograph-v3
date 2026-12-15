@@ -11,12 +11,12 @@ import {
 
 /**
  * Format d'export d'une observation pour le fichier .jchronic
- * 
+ *
  * IMPORTANT : Ce format ne contient AUCUN ID de base de données pour permettre :
  * - La réimportation sans conflits d'IDs
  * - La portabilité entre différentes instances de l'application
  * - La compatibilité avec les futures versions
- * 
+ *
  * Structure :
  * - version : Version du format d'export (pour compatibilité future)
  * - exportedAt : Date/heure de l'export (ISO 8601)
@@ -64,14 +64,14 @@ export class Export {
 
   /**
    * Exporte une observation au format .jchronic
-   * 
+   *
    * Processus d'export :
    * 1. Récupération de l'observation avec ses relations (protocol, readings)
    * 2. Vérification des permissions (l'observation doit appartenir à l'utilisateur)
    * 3. Construction de l'objet d'export sans IDs
    * 4. Traitement récursif des items du protocole pour retirer les IDs
    * 5. Formatage des dates en ISO 8601
-   * 
+   *
    * @param observationId ID de l'observation à exporter
    * @param userId ID de l'utilisateur (pour vérifier les permissions)
    * @returns Données au format JSON pour l'export (sans IDs)
@@ -127,8 +127,10 @@ export class Export {
     // ÉTAPE 3 : Traiter le protocole si présent
     // Le protocole est stocké séparément, on doit le charger explicitement
     if (observation.protocol && observation.protocol.id) {
-      const protocol = await this.protocolService.findOne(observation.protocol.id);
-      
+      const protocol = await this.protocolService.findOne(
+        observation.protocol.id,
+      );
+
       if (protocol && protocol.name) {
         // Les items du protocole sont stockés en JSON dans la colonne items
         // Structure : tableau de catégories, chaque catégorie peut avoir des enfants (observables)
@@ -166,8 +168,11 @@ export class Export {
           description: reading.description ?? undefined,
           type: reading.type,
           dateTime: reading.dateTime.toISOString(),
-          ...(reading.sortOrder != null ? { sortOrder: reading.sortOrder } : {}),
-        }));
+          ...(reading.sortOrder != null
+            ? { sortOrder: reading.sortOrder }
+            : {}),
+        }),
+      );
     }
 
     return exportData;
@@ -175,21 +180,21 @@ export class Export {
 
   /**
    * Retire récursivement les IDs des items du protocole et de leurs enfants
-   * 
+   *
    * Cette fonction traite la structure hiérarchique du protocole :
    * - Les catégories (type: 'category') peuvent contenir des enfants (observables)
    * - Les observables (type: 'observable') sont des feuilles de l'arbre
-   * 
+   *
    * Pour chaque item :
    * 1. On crée un nouvel objet sans le champ 'id'
    * 2. On conserve tous les autres champs (type, name, description, action, order, meta)
    * 3. Si l'item a des enfants, on les traite récursivement
-   * 
+   *
    * Pourquoi retirer les IDs ?
    * - Les IDs sont spécifiques à une instance de base de données
    * - Lors de l'import, de nouveaux IDs seront générés
    * - Cela évite les conflits et permet la portabilité
-   * 
+   *
    * @param items Items du protocole avec IDs (peut contenir des catégories avec enfants)
    * @returns Items du protocole sans IDs, structure hiérarchique préservée
    */

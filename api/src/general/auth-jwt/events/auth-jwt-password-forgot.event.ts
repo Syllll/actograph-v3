@@ -1,9 +1,9 @@
 /**
  * Événement émis lorsqu'un utilisateur demande une réinitialisation de mot de passe
- * 
+ *
  * Cet événement est émis après qu'un token de réinitialisation ait été généré
  * et sauvegardé pour l'utilisateur.
- * 
+ *
  * @module AuthJwtPasswordForgotEvent
  */
 import { UserJwt } from '../entities/user-jwt.entity';
@@ -19,4 +19,4 @@ export class AuthJwtPasswordForgotEvent {
     this.user = user;
     // console.log('mailPasswordForgot');
   }
-} 
+}

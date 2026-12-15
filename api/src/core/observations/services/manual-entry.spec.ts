@@ -33,11 +33,16 @@ describe('manual entry observation persistence', () => {
     await dataSource.initialize();
     const user = await dataSource.manager.save(new User({ firstname: 'Test' }));
     userId = user.id;
-    readings = new ReadingService(new ReadingRepository(Reading, dataSource.manager), {} as any);
+    readings = new ReadingService(
+      new ReadingRepository(Reading, dataSource.manager),
+      {} as any,
+    );
     observations = new ObservationService(
       new ObservationRepository(Observation, dataSource.manager),
       new ProtocolService(new ProtocolRepository(Protocol, dataSource.manager)),
-      new ActivityGraphService(new ActivityGraphRepository(ActivityGraph, dataSource.manager)),
+      new ActivityGraphService(
+        new ActivityGraphRepository(ActivityGraph, dataSource.manager),
+      ),
       readings,
     );
   });
@@ -56,53 +61,87 @@ describe('manual entry observation persistence', () => {
         meta: { entryMode: 'manual', timeZone: 'Europe/Paris' },
         protocol: { name: 'Protocole manuel' },
       });
-      const reloaded = await dataSource.getRepository(Observation).findOneByOrFail({ id: created.id });
+      const reloaded = await dataSource
+        .getRepository(Observation)
+        .findOneByOrFail({ id: created.id });
       expect(reloaded.mode).toBe(mode);
-      expect(reloaded.meta).toMatchObject({ entryMode: 'manual', timeZone: 'Europe/Paris' });
-      expect(await dataSource.getRepository(Reading).count({ where: { observation: { id: created.id } } })).toBe(0);
+      expect(reloaded.meta).toMatchObject({
+        entryMode: 'manual',
+        timeZone: 'Europe/Paris',
+      });
+      expect(
+        await dataSource
+          .getRepository(Reading)
+          .count({ where: { observation: { id: created.id } } }),
+      ).toBe(0);
 
       const initialDate = new Date('2026-10-20T08:12:13.456Z');
       const correctedDate = new Date('2026-10-20T08:13:14.789Z');
-      const [reading] = await readings.createMany([{
-        observationId: created.id,
-        tempId: 'manual-reading',
-        name: 'Assis',
-        type: ReadingTypeEnum.DATA,
-        dateTime: initialDate,
-        sortOrder: 0,
-      }]);
-      await readings.updateMany([{
-        id: reading.id,
-        name: 'Debout',
-        dateTime: correctedDate,
-      }], created.id);
-      const edited = await dataSource.getRepository(Reading).findOneByOrFail({ id: reading.id });
+      const [reading] = await readings.createMany([
+        {
+          observationId: created.id,
+          tempId: 'manual-reading',
+          name: 'Assis',
+          type: ReadingTypeEnum.DATA,
+          dateTime: initialDate,
+          sortOrder: 0,
+        },
+      ]);
+      await readings.updateMany(
+        [
+          {
+            id: reading.id,
+            name: 'Debout',
+            dateTime: correctedDate,
+          },
+        ],
+        created.id,
+      );
+      const edited = await dataSource
+        .getRepository(Reading)
+        .findOneByOrFail({ id: reading.id });
       expect(edited.name).toBe('Debout');
       expect(edited.dateTime.getTime()).toBe(correctedDate.getTime());
       expect(edited.sortOrder).toBe(0);
 
-      const exported = await observations.export.exportObservation(created.id, userId);
+      const exported = await observations.export.exportObservation(
+        created.id,
+        userId,
+      );
       expect(exported.observation.mode).toBe(mode);
       expect(exported.observation.meta).toMatchObject({ entryMode: 'manual' });
       expect(exported.readings).toEqual([
-        expect.objectContaining({ name: 'Debout', dateTime: correctedDate.toISOString(), sortOrder: 0 }),
+        expect.objectContaining({
+          name: 'Debout',
+          dateTime: correctedDate.toISOString(),
+          sortOrder: 0,
+        }),
       ]);
       const imported = await observations.import.importFromFile(
         JSON.stringify(exported),
         'manual.jchronic',
         userId,
       );
-      const importedObservation = await dataSource.getRepository(Observation).findOneByOrFail({ id: imported.id });
+      const importedObservation = await dataSource
+        .getRepository(Observation)
+        .findOneByOrFail({ id: imported.id });
       expect(importedObservation.mode).toBe(mode);
-      expect(importedObservation.meta).toMatchObject({ entryMode: 'manual', timeZone: 'Europe/Paris' });
+      expect(importedObservation.meta).toMatchObject({
+        entryMode: 'manual',
+        timeZone: 'Europe/Paris',
+      });
       const importedReadings = await dataSource.getRepository(Reading).find({
         where: { observation: { id: imported.id } },
       });
       expect(importedReadings).toHaveLength(1);
       expect(importedReadings[0].name).toBe('Debout');
-      expect(importedReadings[0].dateTime.getTime()).toBe(correctedDate.getTime());
+      expect(importedReadings[0].dateTime.getTime()).toBe(
+        correctedDate.getTime(),
+      );
       expect(importedReadings[0].sortOrder).toBe(0);
-      expect(importedReadings.some((row) => row.type === ReadingTypeEnum.START)).toBe(false);
+      expect(
+        importedReadings.some((row) => row.type === ReadingTypeEnum.START),
+      ).toBe(false);
     },
   );
 
@@ -112,14 +151,19 @@ describe('manual entry observation persistence', () => {
       name: 'Observation historique',
       mode: ObservationModeEnum.Calendar,
     });
-    const exported = await observations.export.exportObservation(created.id, userId);
+    const exported = await observations.export.exportObservation(
+      created.id,
+      userId,
+    );
     expect(exported.observation.meta).toBeUndefined();
     const imported = await observations.import.importFromFile(
       JSON.stringify(exported),
       'legacy.jchronic',
       userId,
     );
-    const reloaded = await dataSource.getRepository(Observation).findOneByOrFail({ id: imported.id });
+    const reloaded = await dataSource
+      .getRepository(Observation)
+      .findOneByOrFail({ id: imported.id });
     expect(reloaded.meta).toBeNull();
     expect(reloaded.mode).toBe(ObservationModeEnum.Calendar);
   });

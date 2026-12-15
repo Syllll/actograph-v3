@@ -221,9 +221,7 @@ export class UserService extends BaseService<User, UserRepository> {
    * @param username - Le nom d'utilisateur à rechercher
    * @returns La liste des utilisateurs trouvés ou undefined
    */
-  async findWithUsername(
-    username: string,
-  ): Promise<User[] | undefined> {
+  async findWithUsername(username: string): Promise<User[] | undefined> {
     const users = await this.repository.find({
       relations: ['userJwt'],
       where: {

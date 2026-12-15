@@ -7,9 +7,7 @@ export const sortArray = <T extends any[]>(array: T, prop: string): T =>
 /**
  * Removes duplicates, if present
  */
-export const removeDuplicates = <T extends unknown>(target: T[]): T[] => [
-  ...new Set(target),
-];
+export const removeDuplicates = <T>(target: T[]): T[] => [...new Set(target)];
 
 export const sum = (array: number[]): number =>
   array.reduce((a, b) => a + b, 0);

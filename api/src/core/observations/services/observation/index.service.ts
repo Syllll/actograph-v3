@@ -1,3 +1,4 @@
+import { omit } from '@utils/general/omit';
 import {
   BadRequestException,
   Injectable,
@@ -75,29 +76,35 @@ export class ObservationService extends BaseService<
     this.import = new Import(this);
   }
 
-  public async update(id: number, updateData: Partial<Observation>): Promise<Observation> {
+  public async update(
+    id: number,
+    updateData: Partial<Observation>,
+  ): Promise<Observation> {
     if (!(await this.findOne(id))) {
       throw new NotFoundException('Observation not found');
     }
     return withObservationWriteLocks(
       this.observationRepository.manager.connection,
       [id],
-      () => this.observationRepository.manager.transaction(async (manager) => {
-        await lockActiveObservationWrite(manager, id);
-        const result = await manager.update(
-          Observation,
-          { id, deletedAt: IsNull() },
-          updateData,
-        );
-        if (result.affected === 0) {
-          throw new NotFoundException('Observation not found');
-        }
-        const updatedObservation = await manager.findOneBy(Observation, { id });
-        if (!updatedObservation) {
-          throw new NotFoundException('Observation not found');
-        }
-        return updatedObservation;
-      }),
+      () =>
+        this.observationRepository.manager.transaction(async (manager) => {
+          await lockActiveObservationWrite(manager, id);
+          const result = await manager.update(
+            Observation,
+            { id, deletedAt: IsNull() },
+            updateData,
+          );
+          if (result.affected === 0) {
+            throw new NotFoundException('Observation not found');
+          }
+          const updatedObservation = await manager.findOneBy(Observation, {
+            id,
+          });
+          if (!updatedObservation) {
+            throw new NotFoundException('Observation not found');
+          }
+          return updatedObservation;
+        }),
     );
   }
 
@@ -173,15 +180,15 @@ export class ObservationService extends BaseService<
       })`;
     }
 
-    const {
-      id: _sourceId,
-      protocol: _sourceProtocol,
-      activityGraph: _sourceActivityGraph,
-      createdAt: _sourceCreatedAt,
-      updatedAt: _sourceUpdatedAt,
-      deletedAt: _sourceDeletedAt,
-      ...observationFields
-    } = observation;
+    const observationFields = omit(
+      observation,
+      'id',
+      'protocol',
+      'activityGraph',
+      'createdAt',
+      'updatedAt',
+      'deletedAt',
+    );
 
     const _clonedObservation = this.observationRepository.create({
       ...observationFields,
@@ -258,7 +265,7 @@ export class ObservationService extends BaseService<
       dateTime: Date;
       sortOrder?: number | null;
     }[];
-    activityGraph?: {};
+    activityGraph?: object;
   }) {
     const observation = this.observationRepository.create({
       user: {
@@ -414,10 +421,14 @@ export class ObservationService extends BaseService<
           throw new NotFoundException('One or both observations not found');
         }
         if (owners.some((owner) => owner.user?.id !== userId)) {
-          throw new UnauthorizedException('You cannot merge observations you do not own');
+          throw new UnauthorizedException(
+            'You cannot merge observations you do not own',
+          );
         }
         if (sourceObservationId1 === sourceObservationId2) {
-          throw new BadRequestException('Cannot merge an observation with itself');
+          throw new BadRequestException(
+            'Cannot merge an observation with itself',
+          );
         }
 
         // Lock in ID order so concurrent merges can read consistent sources.
@@ -429,18 +440,33 @@ export class ObservationService extends BaseService<
           where: { id: In(sourceIds) },
           relations: ['protocol', 'readings', 'user'],
         });
-        const left = sources.find((observation) => observation.id === sourceObservationId1);
-        const right = sources.find((observation) => observation.id === sourceObservationId2);
+        const left = sources.find(
+          (observation) => observation.id === sourceObservationId1,
+        );
+        const right = sources.find(
+          (observation) => observation.id === sourceObservationId2,
+        );
         if (!left || !right) {
           throw new NotFoundException('One or both observations not found');
         }
         if (left.user?.id !== userId || right.user?.id !== userId) {
-          throw new UnauthorizedException('You cannot merge observations you do not own');
+          throw new UnauthorizedException(
+            'You cannot merge observations you do not own',
+          );
         }
 
-        const sourceReadings = [...(left.readings ?? []), ...(right.readings ?? [])];
-        if (sourceReadings.some((reading) => !Number.isFinite(reading.dateTime?.getTime()))) {
-          throw new BadRequestException('Correct invalid reading timestamps before merging observations');
+        const sourceReadings = [
+          ...(left.readings ?? []),
+          ...(right.readings ?? []),
+        ];
+        if (
+          sourceReadings.some(
+            (reading) => !Number.isFinite(reading.dateTime?.getTime()),
+          )
+        ) {
+          throw new BadRequestException(
+            'Correct invalid reading timestamps before merging observations',
+          );
         }
         sourceReadings.sort(compareReadingsByTime);
         const { correctedReadings } = autoCorrectReadings(
@@ -476,7 +502,9 @@ export class ObservationService extends BaseService<
         );
         await manager.save(
           ActivityGraph,
-          manager.create(ActivityGraph, { observation: { id: observation.id } }),
+          manager.create(ActivityGraph, {
+            observation: { id: observation.id },
+          }),
         );
         if (correctedReadings.length) {
           const readings = correctedReadings.map((reading, index) =>
@@ -502,7 +530,9 @@ export class ObservationService extends BaseService<
     try {
       items = JSON.parse(protocol.items);
     } catch {
-      throw new BadRequestException('Un des protocoles à fusionner est illisible.');
+      throw new BadRequestException(
+        'Un des protocoles à fusionner est illisible.',
+      );
     }
     const isProtocolItems = (value: unknown): value is ProtocolItem[] =>
       Array.isArray(value) &&
@@ -517,7 +547,9 @@ export class ObservationService extends BaseService<
           (item.children === undefined || isProtocolItems(item.children)),
       );
     if (!isProtocolItems(items)) {
-      throw new BadRequestException('Un des protocoles à fusionner est illisible.');
+      throw new BadRequestException(
+        'Un des protocoles à fusionner est illisible.',
+      );
     }
     return items;
   }

@@ -1,13 +1,13 @@
 /**
  * Service pour la gestion des utilisateurs JWT
- * 
+ *
  * Ce service gère toutes les opérations liées aux utilisateurs :
  * - Création et authentification
  * - Gestion des tokens JWT
  * - Activation de comptes
  * - Réinitialisation de mots de passe
  * - Envoi d'emails
- * 
+ *
  * @module UserJwtService
  */
 import {
@@ -54,7 +54,7 @@ export class SuccessResponse {
 
 /**
  * Service de gestion des utilisateurs JWT
- * 
+ *
  * Fournit toutes les méthodes nécessaires pour gérer les utilisateurs
  * et l'authentification JWT.
  */
@@ -70,10 +70,10 @@ export class UserJwtService {
 
   /**
    * Crée un nouvel utilisateur
-   * 
+   *
    * Hash le mot de passe avec bcrypt (10 rounds) et crée l'utilisateur
    * dans la base de données. Émet un événement si demandé.
-   * 
+   *
    * @param userCreateDto - Données du nouvel utilisateur
    * @param emitUserCreateSignal - Si true, émet un événement 'authJwt.userCreated'
    * @returns { id: number, username: string } - Informations de l'utilisateur créé
@@ -115,10 +115,10 @@ export class UserJwtService {
 
   /**
    * Génère un token JWT pour un utilisateur
-   * 
+   *
    * Crée un token JWT contenant l'ID et le nom d'utilisateur.
    * Le token expire après 1 heure (3600 secondes).
-   * 
+   *
    * @param user - Utilisateur pour lequel générer le token
    * @returns Token JWT signé
    */
@@ -196,10 +196,10 @@ export class UserJwtService {
 
   /**
    * Active un compte utilisateur avec un token d'activation
-   * 
+   *
    * Trouve l'utilisateur correspondant au token d'activation
    * et active son compte. Émet un événement après activation.
-   * 
+   *
    * @param activationToken - Token d'activation unique
    * @returns { success: boolean, message: string, errors: string[] }
    */
@@ -246,10 +246,10 @@ export class UserJwtService {
 
   /**
    * Trouve un utilisateur par son nom d'utilisateur (insensible à la casse)
-   * 
+   *
    * Recherche un utilisateur activé uniquement.
    * La recherche est insensible à la casse (majuscules/minuscules).
-   * 
+   *
    * @param username - Nom d'utilisateur à rechercher
    * @returns Utilisateur trouvé ou null
    */
@@ -267,10 +267,10 @@ export class UserJwtService {
 
   /**
    * Authentifie un utilisateur avec son nom d'utilisateur et son mot de passe
-   * 
+   *
    * Compare le mot de passe fourni avec le hash stocké en base de données
    * en utilisant bcrypt. Retourne l'utilisateur complet si l'authentification réussit.
-   * 
+   *
    * @param username - Nom d'utilisateur
    * @param password - Mot de passe en clair
    * @returns Utilisateur authentifié
@@ -303,7 +303,7 @@ export class UserJwtService {
 
   /**
    * Trouve un utilisateur par son ID
-   * 
+   *
    * @param id - ID de l'utilisateur
    * @returns Utilisateur trouvé
    * @throws {NotFoundException} - Si l'utilisateur n'existe pas
@@ -319,10 +319,10 @@ export class UserJwtService {
 
   /**
    * Envoie un email de réinitialisation de mot de passe
-   * 
+   *
    * Génère un token de réinitialisation unique, le sauvegarde pour l'utilisateur,
    * émet un événement, et envoie un email via SendGrid avec le lien de réinitialisation.
-   * 
+   *
    * @param email - Email/nom d'utilisateur de l'utilisateur
    * @param resetPasswordUrl - URL complète du lien de réinitialisation (doit inclure le token)
    * @returns Utilisateur avec le token de réinitialisation généré
@@ -402,7 +402,7 @@ export class UserJwtService {
 
   /**
    * Trouve un utilisateur par son token de réinitialisation de mot de passe
-   * 
+   *
    * @param token - Token de réinitialisation
    * @returns Utilisateur correspondant au token
    * @throws {NotFoundException} - Si aucun utilisateur ne correspond au token
@@ -421,10 +421,10 @@ export class UserJwtService {
 
   /**
    * Change le mot de passe d'un utilisateur à partir d'un token de réinitialisation
-   * 
+   *
    * Trouve l'utilisateur avec le token, puis change son mot de passe
    * et supprime le token de réinitialisation.
-   * 
+   *
    * @param token - Token de réinitialisation
    * @param password - Nouveau mot de passe en clair
    * @returns { user: UserJwt } - Utilisateur avec le mot de passe changé
@@ -443,10 +443,10 @@ export class UserJwtService {
 
   /**
    * Change le mot de passe d'un utilisateur par son ID
-   * 
+   *
    * Hash le nouveau mot de passe avec bcrypt et supprime le token
    * de réinitialisation s'il existe.
-   * 
+   *
    * @param userId - ID de l'utilisateur
    * @param password - Nouveau mot de passe en clair
    * @returns { user: UserJwt } - Utilisateur avec le mot de passe changé
@@ -478,7 +478,7 @@ export class UserJwtService {
 
   /**
    * Sauvegarde un utilisateur (création ou mise à jour)
-   * 
+   *
    * @param userJwt - Utilisateur à sauvegarder
    * @returns Utilisateur sauvegardé
    */
@@ -488,14 +488,14 @@ export class UserJwtService {
 
   /**
    * Supprime logiquement un utilisateur (soft delete)
-   * 
+   *
    * L'utilisateur n'est pas physiquement supprimé de la base de données,
    * mais marqué comme supprimé.
-   * 
+   *
    * @param userJwt - Utilisateur à supprimer
    * @returns Utilisateur supprimé logiquement
    */
   async softRemove(userJwt: UserJwt) {
     return await this.userJwtRepository.softRemove(userJwt);
   }
-} 
+}

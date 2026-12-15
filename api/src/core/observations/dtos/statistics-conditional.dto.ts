@@ -1,4 +1,11 @@
-import { IsString, IsEnum, IsOptional, IsArray, ValidateNested, IsNotEmpty } from 'class-validator';
+import {
+  IsString,
+  IsEnum,
+  IsOptional,
+  IsArray,
+  ValidateNested,
+  IsNotEmpty,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { Expose } from 'class-transformer';
 import { CategoryStatisticsDto } from './statistics-category.dto';
@@ -60,4 +67,3 @@ export class ConditionalStatisticsDto {
   @Expose()
   filteredDuration!: number; // Total duration matching the conditions
 }
-

@@ -213,9 +213,10 @@ export class ObservationController extends BaseController {
   @Post()
   @UseGuards(JwtAuthGuard)
   @Roles(UserRoleEnum.User)
-  async create(@Req() req: any,
-  @Body() body: ICreateObservationDto,
-): Promise<Observation> {
+  async create(
+    @Req() req: any,
+    @Body() body: ICreateObservationDto,
+  ): Promise<Observation> {
     const user = req.user;
 
     const observation = await this.observationService.create({
@@ -229,17 +230,17 @@ export class ObservationController extends BaseController {
       readings: [],
       activityGraph: {},
     });
-    
+
     return observation;
   }
 
   /**
    * Endpoint pour exporter une observation au format .jchronic
-   * 
+   *
    * IMPORTANT : Cette route doit être définie AVANT la route @Get(':id')
    * car NestJS évalue les routes dans l'ordre de déclaration.
    * Sinon, '/25/export' serait interprété comme '/:id' avec id='25/export'
-   * 
+   *
    * Processus :
    * 1. Vérification de l'authentification (JWT)
    * 2. Vérification des permissions (rôle User)
@@ -249,7 +250,7 @@ export class ObservationController extends BaseController {
    *    - Retire tous les IDs
    *    - Formate les données pour l'export
    * 4. Retourne les données JSON au frontend
-   * 
+   *
    * @param id ID de l'observation à exporter
    * @param req Request contenant l'utilisateur authentifié
    * @returns Données d'export au format IChronicExport (sans IDs)
@@ -330,7 +331,8 @@ export class ObservationController extends BaseController {
     // Update only provided fields
     const updateData: Partial<Observation> = {};
     if (body.name !== undefined) updateData.name = body.name;
-    if (body.description !== undefined) updateData.description = body.description;
+    if (body.description !== undefined)
+      updateData.description = body.description;
     if (body.videoPath !== undefined) updateData.videoPath = body.videoPath;
     if (body.mode !== undefined) updateData.mode = body.mode;
     // meta : fusion (shallow) avec le meta existant pour ne pas écraser les
@@ -342,7 +344,10 @@ export class ObservationController extends BaseController {
       };
     }
 
-    const updatedObservation = await this.observationService.update(id, updateData);
+    const updatedObservation = await this.observationService.update(
+      id,
+      updateData,
+    );
     return updatedObservation;
   }
 
@@ -362,10 +367,7 @@ export class ObservationController extends BaseController {
 
     // Vérifier l'extension du fichier
     const fileName = file.originalname.toLowerCase();
-    if (
-      !fileName.endsWith('.jchronic') &&
-      !fileName.endsWith('.chronic')
-    ) {
+    if (!fileName.endsWith('.jchronic') && !fileName.endsWith('.chronic')) {
       throw new BadRequestException(
         'Invalid file format. Expected .jchronic or .chronic file',
       );

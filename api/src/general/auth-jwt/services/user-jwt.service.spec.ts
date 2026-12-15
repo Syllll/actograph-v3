@@ -38,9 +38,12 @@ describe('UserJwtService - createNewTokenFromPreviousOne', () => {
   function signToken(expSecondsFromNow: number | null): string {
     if (expSecondsFromNow === null) {
       // Pas d'exp : token "valide" (exp dans le futur par défaut via expiresIn)
-      return jwtService.sign({ id: user.id, username: user.username }, {
-        expiresIn: '3600s',
-      });
+      return jwtService.sign(
+        { id: user.id, username: user.username },
+        {
+          expiresIn: '3600s',
+        },
+      );
     }
     // Token avec une exp arbitraire (passée ou future) injectée dans le payload.
     return jwt.sign(
@@ -82,7 +85,11 @@ describe('UserJwtService - createNewTokenFromPreviousOne', () => {
 
   it('refuse (null) un token à la signature invalide', async () => {
     const forged = jwt.sign(
-      { id: user.id, username: user.username, exp: Math.floor(Date.now() / 1000) + 600 },
+      {
+        id: user.id,
+        username: user.username,
+        exp: Math.floor(Date.now() / 1000) + 600,
+      },
       'wrong-secret',
     );
 
@@ -106,12 +113,13 @@ describe('UserJwtService - createNewTokenFromPreviousOne', () => {
     process.env.JWT_REFRESH_GRACE_PERIOD_SECONDS = '';
     const expiredTenMinutesAgo = Math.floor(Date.now() / 1000) - 600;
     const withinDefault = signToken(expiredTenMinutesAgo);
-    const refreshed = await service.createNewTokenFromPreviousOne(withinDefault);
+    const refreshed = await service.createNewTokenFromPreviousOne(
+      withinDefault,
+    );
     expect(refreshed).toBeTruthy();
 
     // ...mais un token expiré depuis 25h est refusé.
-    const expiredTwentyFiveHoursAgo =
-      Math.floor(Date.now() / 1000) - 25 * 3600;
+    const expiredTwentyFiveHoursAgo = Math.floor(Date.now() / 1000) - 25 * 3600;
     const beyondDefault = signToken(expiredTwentyFiveHoursAgo);
     const refused = await service.createNewTokenFromPreviousOne(beyondDefault);
     expect(refused).toBeNull();

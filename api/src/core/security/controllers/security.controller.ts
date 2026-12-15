@@ -55,10 +55,7 @@ export class SecurityController extends BaseController {
   @Post('electron/determine-access')
   @UseGuards(JwtAuthGuard, UserRolesGuard)
   @Roles(UserRoleEnum.User)
-  async electronDetermineAccess(
-    @Req() req: any,
-    @Body() body: { key: string },
-  ): Promise<{
+  async electronDetermineAccess(@Req() req: any): Promise<{
     nextStep:
       | 'choose-access-type'
       | 'use-student-access'
@@ -116,7 +113,7 @@ export class SecurityController extends BaseController {
   }
 
   @Get('electron/local-user-name')
-  async electronLocalUserName(@Req() req: any) {
+  async electronLocalUserName() {
     const mode = getMode();
     if (mode !== 'electron') {
       throw new InternalServerErrorException(

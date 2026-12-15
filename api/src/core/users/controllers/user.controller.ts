@@ -68,7 +68,9 @@ export class UserController extends BaseController {
     const currentUser = req.user;
     const isAdmin = currentUser?.roles?.includes(UserRoleEnum.Admin);
     if (!isAdmin && requestedUser.id !== currentUser?.id) {
-      throw new ForbiddenException('Cannot generate a reset token for another user');
+      throw new ForbiddenException(
+        'Cannot generate a reset token for another user',
+      );
     }
 
     const resetPasswordToken =

@@ -33,4 +33,3 @@ export class CategoryStatisticsSummaryDto {
   @Expose()
   totalDuration!: number; // Total duration of "on" state for all observables in this category
 }
-

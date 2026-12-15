@@ -22,4 +22,4 @@ export const removeFile = async (path: string) => {
 };
 
 export const exists = async (path: string) =>
-  !!(await fs.promises.stat(path).catch((e) => false));
+  !!(await fs.promises.stat(path).catch(() => false));

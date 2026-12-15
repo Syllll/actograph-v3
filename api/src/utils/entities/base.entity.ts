@@ -1,7 +1,6 @@
 import { GROUP_ADMIN } from '@users/serializationGroups/groups';
 import { Expose } from 'class-transformer';
 import {
-  BaseEntity as TOBaseEntity,
   CreateDateColumn,
   DeleteDateColumn,
   PrimaryGeneratedColumn,

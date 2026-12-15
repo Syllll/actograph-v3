@@ -19,7 +19,9 @@ import {
   ConditionalStatisticsDto,
 } from '../dtos/statistics-conditional.dto';
 
-function parseProtocolItems(protocol: { items: string } | null | undefined): ProtocolItem[] {
+function parseProtocolItems(
+  protocol: { items: string } | null | undefined,
+): ProtocolItem[] {
   if (!protocol?.items) {
     return [];
   }
@@ -27,7 +29,9 @@ function parseProtocolItems(protocol: { items: string } | null | undefined): Pro
     const parsed = JSON.parse(protocol.items);
     return Array.isArray(parsed) ? parsed : [];
   } catch (error) {
-    throw new NotFoundException('Protocol data is corrupted and cannot be parsed');
+    throw new NotFoundException(
+      'Protocol data is corrupted and cannot be parsed',
+    );
   }
 }
 
@@ -36,9 +40,7 @@ function parseProtocolItems(protocol: { items: string } | null | undefined): Pro
  * Video timestamps can be outside [START, STOP] (e.g. negative -2ms bug), causing wrong totals.
  * Returns { normalizedReadings, observationStart, observationEnd } or null if no valid bounds.
  */
-function normalizeReadingsForStatistics(
-  readings: IReading[],
-): {
+function normalizeReadingsForStatistics(readings: IReading[]): {
   normalizedReadings: IReading[];
   observationStart: Date;
   observationEnd: Date;
@@ -86,21 +88,32 @@ export class StatisticsService {
   async getGeneralStatistics(
     observationId: number,
   ): Promise<GeneralStatisticsDto> {
-    this.logger.debug(`Calculating general statistics for observation ${observationId}`);
-    
-    const observation = await this.observationRepository.findOneFromId(observationId, {
-      relations: ['readings', 'protocol'],
-    });
+    this.logger.debug(
+      `Calculating general statistics for observation ${observationId}`,
+    );
+
+    const observation = await this.observationRepository.findOneFromId(
+      observationId,
+      {
+        relations: ['readings', 'protocol'],
+      },
+    );
 
     if (!observation) {
       this.logger.warn(`Observation ${observationId} not found`);
       throw new NotFoundException('Observation not found');
     }
-    
-    this.logger.debug(`Found observation ${observationId} with ${observation.readings?.length || 0} readings`);
+
+    this.logger.debug(
+      `Found observation ${observationId} with ${
+        observation.readings?.length || 0
+      } readings`,
+    );
 
     if (!observation.readings || observation.readings.length === 0) {
-      this.logger.debug(`Observation ${observationId} has no readings, returning empty statistics`);
+      this.logger.debug(
+        `Observation ${observationId} has no readings, returning empty statistics`,
+      );
       return {
         totalDuration: 0,
         totalReadings: 0,
@@ -116,14 +129,15 @@ export class StatisticsService {
 
     // Normalize readings for video mode (clamp DATA timestamps to observation bounds)
     const normalized = normalizeReadingsForStatistics(observation.readings);
-    const readingsToUse = normalized?.normalizedReadings ?? observation.readings;
+    const readingsToUse =
+      normalized?.normalizedReadings ?? observation.readings;
 
     // Use core function to calculate statistics
     const stats = calculateGeneralStatistics(readingsToUse, protocolItems);
 
     this.logger.debug(
       `General statistics calculated for observation ${observationId}: ` +
-      `duration=${stats.observationDuration}ms, readings=${stats.totalReadings}, pauses=${stats.pauseCount}, categories=${stats.categories.length}`
+        `duration=${stats.observationDuration}ms, readings=${stats.totalReadings}, pauses=${stats.pauseCount}, categories=${stats.categories.length}`,
     );
 
     return stats;
@@ -137,11 +151,16 @@ export class StatisticsService {
     categoryId: string,
   ): Promise<CategoryStatisticsDto> {
     try {
-      this.logger.debug(`Calculating category statistics for observation ${observationId}, category ${categoryId}`);
-      
-      const observation = await this.observationRepository.findOneFromId(observationId, {
-        relations: ['readings', 'protocol'],
-      });
+      this.logger.debug(
+        `Calculating category statistics for observation ${observationId}, category ${categoryId}`,
+      );
+
+      const observation = await this.observationRepository.findOneFromId(
+        observationId,
+        {
+          relations: ['readings', 'protocol'],
+        },
+      );
 
       if (!observation) {
         this.logger.warn(`Observation ${observationId} not found`);
@@ -149,21 +168,30 @@ export class StatisticsService {
       }
 
       if (!observation.protocol || !observation.readings) {
-        this.logger.warn(`Observation ${observationId} missing protocol or readings`);
+        this.logger.warn(
+          `Observation ${observationId} missing protocol or readings`,
+        );
         throw new NotFoundException('Protocol or readings not found');
       }
 
       const protocolItems = parseProtocolItems(observation.protocol);
       const category = protocolItems.find(
-        (item) => item.id === categoryId && item.type === ProtocolItemTypeEnum.Category,
+        (item) =>
+          item.id === categoryId && item.type === ProtocolItemTypeEnum.Category,
       );
 
       if (!category) {
-        this.logger.warn(`Category ${categoryId} not found in observation ${observationId}`);
+        this.logger.warn(
+          `Category ${categoryId} not found in observation ${observationId}`,
+        );
         throw new NotFoundException('Category not found');
       }
-      
-      this.logger.debug(`Found category "${category.name}" with ${category.children?.length || 0} observables`);
+
+      this.logger.debug(
+        `Found category "${category.name}" with ${
+          category.children?.length || 0
+        } observables`,
+      );
 
       // Normalize readings for video mode (clamp DATA timestamps, use min START / max STOP)
       const normalized = normalizeReadingsForStatistics(observation.readings);
@@ -188,14 +216,16 @@ export class StatisticsService {
 
       this.logger.debug(
         `Category statistics calculated for observation ${observationId}, category ${categoryId}: ` +
-        `observables: ${result.observables.length}, ` +
-        `total category duration: ${result.totalCategoryDuration}ms, pause duration: ${result.pauseDuration}ms`
+          `observables: ${result.observables.length}, ` +
+          `total category duration: ${result.totalCategoryDuration}ms, pause duration: ${result.pauseDuration}ms`,
       );
 
       return result;
     } catch (error) {
       this.logger.error(
-        `Error calculating category statistics for observation ${observationId}, category ${categoryId}: ${error instanceof Error ? error.message : String(error)}`,
+        `Error calculating category statistics for observation ${observationId}, category ${categoryId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
         error instanceof Error ? error.stack : undefined,
       );
       throw error;
@@ -211,14 +241,17 @@ export class StatisticsService {
   ): Promise<ConditionalStatisticsDto> {
     this.logger.debug(
       `Calculating conditional statistics for observation ${observationId}, ` +
-      `target category: ${request.targetCategoryId}, ` +
-      `condition groups: ${request.conditionGroups.length}, ` +
-      `group operator: ${request.groupOperator}`
+        `target category: ${request.targetCategoryId}, ` +
+        `condition groups: ${request.conditionGroups.length}, ` +
+        `group operator: ${request.groupOperator}`,
     );
-    
-    const observation = await this.observationRepository.findOneFromId(observationId, {
-      relations: ['readings', 'protocol'],
-    });
+
+    const observation = await this.observationRepository.findOneFromId(
+      observationId,
+      {
+        relations: ['readings', 'protocol'],
+      },
+    );
 
     if (!observation) {
       this.logger.warn(`Observation ${observationId} not found`);
@@ -226,7 +259,9 @@ export class StatisticsService {
     }
 
     if (!observation.protocol || !observation.readings) {
-      this.logger.warn(`Observation ${observationId} missing protocol or readings`);
+      this.logger.warn(
+        `Observation ${observationId} missing protocol or readings`,
+      );
       throw new NotFoundException('Protocol or readings not found');
     }
 
@@ -234,14 +269,12 @@ export class StatisticsService {
 
     // Normalize readings for video mode (clamp DATA timestamps to observation bounds)
     const normalized = normalizeReadingsForStatistics(observation.readings);
-    const readingsToUse = normalized?.normalizedReadings ?? observation.readings;
+    const readingsToUse =
+      normalized?.normalizedReadings ?? observation.readings;
 
     // Use core function to calculate conditional statistics
-    const { categoryStatistics: targetCategoryStats, filteredPeriods } = calculateConditionalStatistics(
-      readingsToUse,
-      protocolItems,
-      request,
-    );
+    const { categoryStatistics: targetCategoryStats, filteredPeriods } =
+      calculateConditionalStatistics(readingsToUse, protocolItems, request);
 
     // Calculate filtered duration from the filtered periods
     const filteredDuration = filteredPeriods.reduce(
@@ -251,8 +284,8 @@ export class StatisticsService {
 
     this.logger.debug(
       `Conditional statistics calculated for observation ${observationId}: ` +
-      `filtered periods: ${filteredPeriods.length}, filtered duration: ${filteredDuration}ms, ` +
-      `target category observables: ${targetCategoryStats.observables.length}`
+        `filtered periods: ${filteredPeriods.length}, filtered duration: ${filteredDuration}ms, ` +
+        `target category observables: ${targetCategoryStats.observables.length}`,
     );
 
     return {
@@ -262,4 +295,3 @@ export class StatisticsService {
     };
   }
 }
-

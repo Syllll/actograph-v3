@@ -18,7 +18,7 @@ export class Reading extends BaseEntity {
 
   /**
    * Type de reading (START, STOP, PAUSE_START, PAUSE_END, DATA)
-   * 
+   *
    * Note: `type: 'text'` est requis pour la compatibilité SQLite.
    * SQLite ne supporte pas les enums natifs, donc on stocke la valeur
    * comme texte tout en gardant la validation TypeScript via l'enum.

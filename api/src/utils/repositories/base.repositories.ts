@@ -275,7 +275,7 @@ export class BaseRepository<
       // If the condition is a standard condition, we will add it to the where request
       else {
         // Construct a condition name that is unique to avoir any name conflict
-        let myCondName = `myCond_${recursionIndex}_${i}_${cond.key?.replace(
+        const myCondName = `myCond_${recursionIndex}_${i}_${cond.key?.replace(
           /\./g,
           '_',
         )}`;
@@ -399,23 +399,44 @@ export class BaseRepository<
     return output;
   }
 
-  override async save<T extends DeepPartial<Entity>>(entities: T[], options: SaveOptions & { reload: false; }): Promise<T[]>;
-  override async save<T extends DeepPartial<Entity>>(entities: T[], options?: SaveOptions): Promise<(T & Entity)[]>;
-  override async save<T extends DeepPartial<Entity>>(entity: T, options: SaveOptions & { reload: false; }): Promise<T>;
-  override async save<T extends DeepPartial<Entity>>(entity: T, options?: SaveOptions): Promise<T & Entity>;
-  override async save<T extends DeepPartial<Entity>>(entityOrEntities: T | T[], options?: SaveOptions): Promise<T | T & Entity | T[] | (T & Entity)[]> {
+  override async save<T extends DeepPartial<Entity>>(
+    entities: T[],
+    options: SaveOptions & { reload: false },
+  ): Promise<T[]>;
+  override async save<T extends DeepPartial<Entity>>(
+    entities: T[],
+    options?: SaveOptions,
+  ): Promise<(T & Entity)[]>;
+  override async save<T extends DeepPartial<Entity>>(
+    entity: T,
+    options: SaveOptions & { reload: false },
+  ): Promise<T>;
+  override async save<T extends DeepPartial<Entity>>(
+    entity: T,
+    options?: SaveOptions,
+  ): Promise<T & Entity>;
+  override async save<T extends DeepPartial<Entity>>(
+    entityOrEntities: T | T[],
+    options?: SaveOptions,
+  ): Promise<T | (T & Entity) | T[] | (T & Entity)[]> {
     // Get the many to many relations
-    const manyToManyRelationsPropertyNames = this.metadata.relations.filter(relation => relation.isManyToMany).map(relation => relation.propertyName);
-    
+    const manyToManyRelationsPropertyNames = this.metadata.relations
+      .filter((relation) => relation.isManyToMany)
+      .map((relation) => relation.propertyName);
+
     const dealWithManyToManyRelations = async (entity: Entity) => {
       // does entity define one or more many to many relations?
-      const hasManyToManyRelations = manyToManyRelationsPropertyNames.some(relation => entity[relation]);
+      const hasManyToManyRelations = manyToManyRelationsPropertyNames.some(
+        (relation) => entity[relation],
+      );
       if (!hasManyToManyRelations) {
         return entity;
       }
 
       // List all the many to many relations that are not null
-      const manyToManyRelations = manyToManyRelationsPropertyNames.filter(relation => entity[relation]);
+      const manyToManyRelations = manyToManyRelationsPropertyNames.filter(
+        (relation) => entity[relation],
+      );
 
       await this.saveAndSyncManyToManyRelations({
         entity: entity,
@@ -427,11 +448,11 @@ export class BaseRepository<
       }
 
       return entity;
-    }
+    };
 
     if (Array.isArray(entityOrEntities)) {
       const entities = await Promise.all(
-        (entityOrEntities as any[]).map(dealWithManyToManyRelations)
+        (entityOrEntities as any[]).map(dealWithManyToManyRelations),
       );
       return super.save(entities as any, options);
     } else {
@@ -458,13 +479,19 @@ export class BaseRepository<
     for (const relation of relations) {
       // For this relation, find what we need to add and/or remove
       const relationEntity = entityWithRelations[relation];
-      const relationEntityIds = relationEntity.map((relation: any) => relation.id);
+      const relationEntityIds = relationEntity.map(
+        (relation: any) => relation.id,
+      );
 
       // Find the ids that are in the entity.relations but not in the relationEntityIds
-      const idsToAdd = entity[relation].filter((id: any) => !relationEntityIds.includes(id));
-      
+      const idsToAdd = entity[relation].filter(
+        (id: any) => !relationEntityIds.includes(id),
+      );
+
       // Find the ids that are in the relationEntityIds but not in the entity.relations
-      const idsToRemove = relationEntityIds.filter((id: any) => !entity[relation].includes(id));
+      const idsToRemove = relationEntityIds.filter(
+        (id: any) => !entity[relation].includes(id),
+      );
 
       // Using the query builder, add the ids to the relation
       const qb = this.createQueryBuilder(this.metadata.tableName);
@@ -472,7 +499,7 @@ export class BaseRepository<
 
       // Using the query builder, remove the ids from the relation
       qb.relation(relation).of(entity.id).remove(idsToRemove);
- 
+
       // Save the entity
       await qb.execute();
     }

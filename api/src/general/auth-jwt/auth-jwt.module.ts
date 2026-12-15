@@ -1,10 +1,10 @@
 /**
  * Module d'authentification JWT
- * 
+ *
  * Ce module gère l'authentification basée sur les JSON Web Tokens (JWT).
  * Il fournit les fonctionnalités de connexion, déconnexion, inscription,
  * et gestion des tokens JWT.
- * 
+ *
  * @module AuthJwtModule
  */
 import { Module } from '@nestjs/common';
@@ -33,4 +33,4 @@ import { TypeOrmExModule } from 'src/database/typeorm-ex.module';
   // Export du service pour utilisation dans d'autres modules
   exports: [UserJwtService],
 })
-export class AuthJwtModule {} 
+export class AuthJwtModule {}

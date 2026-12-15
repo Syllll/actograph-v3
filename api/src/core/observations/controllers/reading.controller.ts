@@ -112,7 +112,6 @@ export class UpdateReadingDto {
   sortOrder?: number | null;
 }
 
-
 export class CreateReadingsDto {
   @IsArray()
   @ValidateNested({ each: true })
@@ -129,7 +128,7 @@ export class UpdateReadingsDto {
   @ValidateNested({ each: true })
   @Type(() => UpdateReadingDto)
   readings!: UpdateReadingDto[];
-  
+
   @IsNumber()
   @IsNotEmpty()
   observationId!: number;
@@ -205,7 +204,14 @@ export class ReadingController extends BaseController {
   @UseGuards(JwtAuthGuard, UserRolesGuard)
   @Roles(UserRoleEnum.User)
   async createMany(
-    @Body(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })) body: CreateReadingsDto,
+    @Body(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    body: CreateReadingsDto,
     @Req() req: any,
   ) {
     const user = req.user;
@@ -215,19 +221,26 @@ export class ReadingController extends BaseController {
       userId: user.id,
     });
 
-    return this.readingService.createMany(body.readings.map((reading) => ({
-      ...reading,
-      observationId: body.observationId,
-    })
-  ))
-  ;
+    return this.readingService.createMany(
+      body.readings.map((reading) => ({
+        ...reading,
+        observationId: body.observationId,
+      })),
+    );
   }
 
   @Patch()
   @UseGuards(JwtAuthGuard, UserRolesGuard)
   @Roles(UserRoleEnum.User)
   async updateMany(
-    @Body(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true })) body: UpdateReadingsDto,
+    @Body(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    body: UpdateReadingsDto,
     @Req() req: any,
   ) {
     const user = req.user;
@@ -239,22 +252,25 @@ export class ReadingController extends BaseController {
     });
 
     // Check all the readings are associated with the observation
-    const observation = await this.observationService.findOne(body.observationId, {
-      relations: ['readings'],
-    });
+    const observation = await this.observationService.findOne(
+      body.observationId,
+      {
+        relations: ['readings'],
+      },
+    );
     if (!observation || !observation.readings) {
       throw new NotFoundException('Observation not found');
     }
-    
+
     // Filter readings that have an id (persisted readings)
     const readingsWithId = body.readings.filter((r) => r.id);
     if (readingsWithId.length === 0) {
       // No readings to update (all are new readings without id)
       return [];
     }
-    
-    const readings = observation.readings.filter((reading) => 
-      readingsWithId.some((r) => r.id === reading.id)
+
+    const readings = observation.readings.filter((reading) =>
+      readingsWithId.some((r) => r.id === reading.id),
     );
     if (readings.length !== readingsWithId.length) {
       throw new NotFoundException('Some readings were not found');
@@ -263,7 +279,8 @@ export class ReadingController extends BaseController {
     // Update the readings
     // Only update readings that have an id (persisted readings)
     // Convert dateTime strings to Date objects for the service
-    return this.readingService.updateMany(readingsWithId.map((reading) => ({
+    return this.readingService.updateMany(
+      readingsWithId.map((reading) => ({
         ...reading,
         // dateTime is already a string from the DTO (@IsDateString()), convert to Date
         dateTime: new Date(reading.dateTime),
@@ -278,10 +295,7 @@ export class ReadingController extends BaseController {
   @Post('delete')
   @UseGuards(JwtAuthGuard, UserRolesGuard)
   @Roles(UserRoleEnum.User)
-  async deleteMany(
-    @Body() body: DeleteReadingsDto,
-    @Req() req: any,
-  ) {
+  async deleteMany(@Body() body: DeleteReadingsDto, @Req() req: any) {
     const user = req.user;
 
     await this.observationService.check.canUserAccessObservation({
@@ -290,22 +304,29 @@ export class ReadingController extends BaseController {
     });
 
     // Check all the readings are associated with the observation
-    const observation = await this.observationService.findOne(body.observationId, {
-      relations: ['readings'],
-    });
+    const observation = await this.observationService.findOne(
+      body.observationId,
+      {
+        relations: ['readings'],
+      },
+    );
     if (!observation || !observation.readings) {
       throw new NotFoundException('Observation not found');
     }
-    const readings = observation.readings.filter((reading) => body.ids.includes(reading.id));
+    const readings = observation.readings.filter((reading) =>
+      body.ids.includes(reading.id),
+    );
     if (readings.length !== body.ids.length) {
       throw new NotFoundException('Some readings were not found');
     }
 
     // Delete the readings
-    return this.readingService.removeMany(body.ids.map(id => {
-      return {
-        id,
-      }
-    }));
+    return this.readingService.removeMany(
+      body.ids.map((id) => {
+        return {
+          id,
+        };
+      }),
+    );
   }
 }

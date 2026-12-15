@@ -18,7 +18,7 @@ export enum DateModeEnum {
 export class License extends BaseEntity {
   /**
    * Type de licence (Student, Ultimate, Support)
-   * 
+   *
    * Note: `type: 'text'` est requis pour la compatibilité SQLite.
    * SQLite ne supporte pas les enums natifs.
    */
@@ -31,7 +31,7 @@ export class License extends BaseEntity {
 
   /**
    * Mode de calcul de la date d'expiration (Duration ou Date)
-   * 
+   *
    * Note: `type: 'text'` est requis pour la compatibilité SQLite.
    */
   @Column({

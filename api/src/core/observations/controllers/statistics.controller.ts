@@ -87,4 +87,3 @@ export class StatisticsController extends BaseController {
     return await this.statisticsService.getConditionalStatistics(id, request);
   }
 }
-

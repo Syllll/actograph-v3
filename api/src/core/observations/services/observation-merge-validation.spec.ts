@@ -25,7 +25,11 @@ describe('chronicle merge in SQLite', () => {
   let sourceRight: Observation;
 
   const time = new Date('2026-10-21T08:00:00.123Z');
-  const category = (id: string, name: string, observableName = 'Même observable'): ProtocolItem => ({
+  const category = (
+    id: string,
+    name: string,
+    observableName = 'Même observable',
+  ): ProtocolItem => ({
     id,
     name,
     type: ProtocolItemTypeEnum.Category,
@@ -74,13 +78,19 @@ describe('chronicle merge in SQLite', () => {
     );
 
     userId = (await db.manager.save(new User({ firstname: 'Owner' }))).id;
-    const items = JSON.stringify([category('cat-a', 'Activités'), category('cat-b', 'Postures')]);
+    const items = JSON.stringify([
+      category('cat-a', 'Activités'),
+      category('cat-b', 'Postures'),
+    ]);
     const makeSource = async (label: string, sortOrder: number) => {
       const observation = await db.manager.save(
         db.manager.create(Observation, { name: label, user: { id: userId } }),
       );
       await db.manager.save(
-        db.manager.create(Protocol, { observation: { id: observation.id }, items }),
+        db.manager.create(Protocol, {
+          observation: { id: observation.id },
+          items,
+        }),
       );
       await db.manager.save(
         db.manager.create(Reading, {
@@ -104,7 +114,9 @@ describe('chronicle merge in SQLite', () => {
   });
 
   it('merges identical protocols with duplicate observable names across categories', async () => {
-    const sourceProtocols = await db.manager.find(Protocol, { order: { id: 'ASC' } });
+    const sourceProtocols = await db.manager.find(Protocol, {
+      order: { id: 'ASC' },
+    });
     const result = await merge();
     const destination = await db.manager.findOneOrFail(Observation, {
       where: { id: result.id },
@@ -143,10 +155,22 @@ describe('chronicle merge in SQLite', () => {
       ReadingTypeEnum.STOP,
     ]);
     expect(readings.slice(0, 2)).toMatchObject([
-      { name: 'Même observable', description: 'Seconde chronique', dateTime: time, tempId: null },
-      { name: 'Même observable', description: 'Première chronique', dateTime: time, tempId: null },
+      {
+        name: 'Même observable',
+        description: 'Seconde chronique',
+        dateTime: time,
+        tempId: null,
+      },
+      {
+        name: 'Même observable',
+        description: 'Première chronique',
+        dateTime: time,
+        tempId: null,
+      },
     ]);
-    const storedProtocols = await db.manager.find(Protocol, { order: { id: 'ASC' } });
+    const storedProtocols = await db.manager.find(Protocol, {
+      order: { id: 'ASC' },
+    });
     expect(storedProtocols.slice(0, 2)).toEqual(sourceProtocols);
   });
 
@@ -182,17 +206,25 @@ describe('chronicle merge in SQLite', () => {
       categoryNames: ['Posture', 'Activité'],
     });
     await expectNoDestination();
-    expect(await db.manager.find(Protocol, { order: { id: 'ASC' } })).toEqual(protocols);
+    expect(await db.manager.find(Protocol, { order: { id: 'ASC' } })).toEqual(
+      protocols,
+    );
   });
 
   it.each([
-    '{invalid', '{"items":[]}', '[null]',
+    '{invalid',
+    '{"items":[]}',
+    '[null]',
     '[{"name":"Activité","type":"category","children":[]}]',
     JSON.stringify([{ ...category('a', 'Activités'), action: 42 }]),
   ])(
     'rejects an unreadable protocol (%s) before creating the destination',
     async (items) => {
-      await db.manager.update(Protocol, { observation: { id: sourceRight.id } }, { items });
+      await db.manager.update(
+        Protocol,
+        { observation: { id: sourceRight.id } },
+        { items },
+      );
       await expect(merge()).rejects.toBeInstanceOf(BadRequestException);
       await expectNoDestination();
     },
@@ -210,11 +242,19 @@ describe('chronicle merge in SQLite', () => {
   });
 
   it('checks access, existence and that the sources differ', async () => {
-    const otherUser = await db.manager.save(new User({ firstname: 'Other owner' }));
-    await db.manager.update(Observation, sourceRight.id, { user: { id: otherUser.id } });
+    const otherUser = await db.manager.save(
+      new User({ firstname: 'Other owner' }),
+    );
+    await db.manager.update(Observation, sourceRight.id, {
+      user: { id: otherUser.id },
+    });
     await expect(merge()).rejects.toBeInstanceOf(UnauthorizedException);
-    await expect(merge([sourceLeft.id, sourceRight.id + 1])).rejects.toBeInstanceOf(NotFoundException);
-    await expect(merge([sourceLeft.id, sourceLeft.id])).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      merge([sourceLeft.id, sourceRight.id + 1]),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(merge([sourceLeft.id, sourceLeft.id])).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     await expectNoDestination();
   });
 

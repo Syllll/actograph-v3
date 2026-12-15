@@ -23,13 +23,16 @@ import {
 import { randomUUID } from 'node:crypto';
 import { UpdateProtocolItemGraphPreferencesDto } from '../../dtos/protocol-item-graph-preferences.dto';
 import { IsNull } from 'typeorm';
-import { lockActiveObservationWrite, withObservationWriteLocks } from '../observation-write-lock';
+import {
+  lockActiveObservationWrite,
+  withObservationWriteLocks,
+} from '../observation-write-lock';
 
 export class Items {
   constructor(
     private readonly protocolService: ProtocolService,
     private readonly protocolRepository: ProtocolRepository,
-  ) { }
+  ) {}
 
   public getItemsAsJson(itemsStr: string | undefined): ProtocolItem[] {
     if (!itemsStr) {
@@ -41,8 +44,15 @@ export class Items {
     return JSON.parse(itemsStr);
   }
 
-  private async saveActiveItems(protocol: Partial<Protocol>, originalItems: string | undefined): Promise<void> {
-    if (protocol.id == null || protocol.items == null || originalItems == null) {
+  private async saveActiveItems(
+    protocol: Partial<Protocol>,
+    originalItems: string | undefined,
+  ): Promise<void> {
+    if (
+      protocol.id == null ||
+      protocol.items == null ||
+      originalItems == null
+    ) {
       throw new NotFoundException('Protocol was not found');
     }
     const source = await this.protocolRepository.findOne({
@@ -50,7 +60,8 @@ export class Items {
       relations: ['observation'],
     });
     const observationId = source?.observation?.id;
-    if (observationId == null) throw new NotFoundException('Observation not found');
+    if (observationId == null)
+      throw new NotFoundException('Observation not found');
     const connection = this.protocolRepository.manager.connection;
     await withObservationWriteLocks(connection, [observationId], () =>
       connection.transaction(async (manager) => {
@@ -63,7 +74,9 @@ export class Items {
           { items: protocol.items },
         );
         if (!result.affected) {
-          throw new ConflictException('Le protocole a changé. Actualisez-le avant de recommencer.');
+          throw new ConflictException(
+            'Le protocole a changé. Actualisez-le avant de recommencer.',
+          );
         }
       }),
     );
@@ -234,8 +247,9 @@ export class Items {
     order?: number;
     meta?: Record<string, any>;
   }) {
+    const { protocolId, categoryId, order, ...categoryUpdates } = options;
     // Find the protocol
-    const protocol = await this.protocolService.findOne(options.protocolId, {
+    const protocol = await this.protocolService.findOne(protocolId, {
       relations: ['user'],
     });
     if (!protocol) {
@@ -248,9 +262,7 @@ export class Items {
     const categories = this.getItemsAsJson(protocol.items);
 
     // Find the category to edit
-    const categoryIndex = categories.findIndex(
-      (c) => c.id === options.categoryId,
-    );
+    const categoryIndex = categories.findIndex((c) => c.id === categoryId);
 
     if (categoryIndex === -1) {
       throw new NotFoundException('Category was not found');
@@ -258,28 +270,28 @@ export class Items {
 
     /**
      * Création d'une copie de la catégorie avec les propriétés mises à jour
-     * 
+     *
      * IMPORTANT: Protection contre l'écrasement des valeurs existantes
-     * 
+     *
      * 1. Exclusion des propriétés techniques (categoryId, protocolId) qui ne font
      *    pas partie des données de la catégorie elle-même
-     * 
+     *
      * 2. Filtrage des valeurs undefined pour éviter d'écraser les valeurs existantes
      *    lors d'une mise à jour partielle (ex: mise à jour uniquement de meta.position)
-     * 
+     *
      * Cela garantit que :
      * - Les champs non fournis (undefined) ne remplacent pas les valeurs existantes
      * - Les valeurs existantes (nom, description, action, children, etc.) sont préservées
      * - Seuls les champs explicitement fournis sont mis à jour
-     * 
+     *
      * Exemple : Si options = { meta: { position: {...} } }, le nom, la description
      * et les autres champs de la catégorie restent inchangés.
      */
-    const { categoryId, protocolId, order, ...categoryUpdates } = options;
-    void order; // handled separately for reordering below
     // Filter out undefined values to avoid overwriting existing values
     const filteredUpdates = Object.fromEntries(
-      Object.entries(categoryUpdates).filter(([_, value]) => value !== undefined)
+      Object.entries(categoryUpdates).filter(
+        ([, value]) => value !== undefined,
+      ),
     );
     if (options.meta !== undefined) {
       filteredUpdates.meta = {
@@ -293,7 +305,10 @@ export class Items {
     };
 
     // Coherence rule: discrete categories cannot use Background/Frieze display modes.
-    if (normalizeProtocolItemAction(updatedCategory.action) === ProtocolItemActionEnum.Discrete) {
+    if (
+      normalizeProtocolItemAction(updatedCategory.action) ===
+      ProtocolItemActionEnum.Discrete
+    ) {
       updatedCategory.graphPreferences = {
         ...(updatedCategory.graphPreferences || {}),
         displayMode: DisplayModeEnum.Normal,
@@ -302,8 +317,8 @@ export class Items {
     }
 
     // Handle order change if specified
-    if (options.order !== undefined && options.order !== categoryIndex) {
-      let newOrder = options.order;
+    if (order !== undefined && order !== categoryIndex) {
+      let newOrder = order;
 
       // Validate and adjust the order if needed
       if (newOrder < 0) {
@@ -329,9 +344,7 @@ export class Items {
     await this.saveActiveItems(protocol, originalItems);
 
     // Find the new index of the category (in case order changed)
-    const newCategoryIndex = categories.findIndex(
-      (c) => c.id === options.categoryId,
-    );
+    const newCategoryIndex = categories.findIndex((c) => c.id === categoryId);
 
     // Return the updated category
     return categories[newCategoryIndex];
@@ -375,9 +388,7 @@ export class Items {
     // Check for duplicate observable names across all categories
     for (const cat of categories) {
       if (cat.children) {
-        const existing = cat.children.find(
-          (c) => c.name === options.name,
-        );
+        const existing = cat.children.find((c) => c.name === options.name);
         if (existing) {
           throw new ConflictException(
             `Un observable avec le nom "${options.name}" existe déjà dans la catégorie "${cat.name}"`,
@@ -481,8 +492,9 @@ export class Items {
     description?: string;
     order?: number;
   }) {
+    const { protocolId, observableId, order, ...observableUpdates } = options;
     // Find the protocol
-    const protocol = await this.protocolService.findOne(options.protocolId, {
+    const protocol = await this.protocolService.findOne(protocolId, {
       relations: [],
     });
     if (!protocol) {
@@ -496,7 +508,7 @@ export class Items {
 
     // Find the category
     const categoryIndex = categories.findIndex((c) =>
-      c.children?.find((o) => o.id === options.observableId),
+      c.children?.find((o) => o.id === observableId),
     );
 
     if (categoryIndex === -1) {
@@ -512,7 +524,7 @@ export class Items {
 
     // Find the observable
     const observableIndex = category.children.findIndex(
-      (o) => o.id === options.observableId,
+      (o) => o.id === observableId,
     );
 
     if (observableIndex === -1) {
@@ -524,7 +536,7 @@ export class Items {
       for (const cat of categories) {
         if (cat.children) {
           const existing = cat.children.find(
-            (c) => c.name === options.name && c.id !== options.observableId,
+            (c) => c.name === options.name && c.id !== observableId,
           );
           if (existing) {
             throw new ConflictException(
@@ -536,12 +548,10 @@ export class Items {
     }
 
     // Create a copy of the observable to edit
-    const { protocolId, observableId, order, ...observableUpdates } = options;
-    void protocolId;
-    void observableId;
-    void order; // handled separately for reordering below
     const filteredObservableUpdates = Object.fromEntries(
-      Object.entries(observableUpdates).filter(([_, value]) => value !== undefined),
+      Object.entries(observableUpdates).filter(
+        ([, value]) => value !== undefined,
+      ),
     );
     const updatedObservable = {
       ...category.children[observableIndex],
@@ -549,8 +559,8 @@ export class Items {
     };
 
     // Handle order change if specified
-    if (options.order !== undefined && options.order !== observableIndex) {
-      let newOrder = options.order;
+    if (order !== undefined && order !== observableIndex) {
+      let newOrder = order;
 
       // Validate and adjust the order if needed
       if (newOrder < 0) {
@@ -577,7 +587,7 @@ export class Items {
 
     // Find the new index of the observable (in case order changed)
     const newObservableIndex = category.children.findIndex(
-      (o) => o.id === options.observableId,
+      (o) => o.id === observableId,
     );
 
     // Return the updated observable
@@ -639,7 +649,10 @@ export class Items {
 
     // Coherence rule: supportCategoryId only applies to categories in Background mode.
     if (isGraphCategoryType(targetItem.type)) {
-      if (normalizeProtocolItemAction(targetItem.action) === ProtocolItemActionEnum.Discrete) {
+      if (
+        normalizeProtocolItemAction(targetItem.action) ===
+        ProtocolItemActionEnum.Discrete
+      ) {
         normalizedPreferences.displayMode = DisplayModeEnum.Normal;
         normalizedPreferences.supportCategoryId = null;
       }
@@ -656,7 +669,10 @@ export class Items {
         normalizedPreferences.supportCategoryId = null;
       }
       if (normalizedPreferences.supportCategoryId) {
-        const supportItem = findItem(items, normalizedPreferences.supportCategoryId);
+        const supportItem = findItem(
+          items,
+          normalizedPreferences.supportCategoryId,
+        );
         if (
           !supportItem ||
           !isEligibleBackgroundSupportCategory(targetItem.id, supportItem)
@@ -675,14 +691,16 @@ export class Items {
       targetItem.graphPreferences.color = normalizedPreferences.color;
     }
     if (normalizedPreferences.strokeWidth !== undefined) {
-      targetItem.graphPreferences.strokeWidth = normalizedPreferences.strokeWidth;
+      targetItem.graphPreferences.strokeWidth =
+        normalizedPreferences.strokeWidth;
     }
     if (normalizedPreferences.backgroundPattern !== undefined) {
       targetItem.graphPreferences.backgroundPattern =
         normalizedPreferences.backgroundPattern;
     }
     if (normalizedPreferences.displayMode !== undefined) {
-      targetItem.graphPreferences.displayMode = normalizedPreferences.displayMode;
+      targetItem.graphPreferences.displayMode =
+        normalizedPreferences.displayMode;
     }
     if (normalizedPreferences.supportCategoryId !== undefined) {
       targetItem.graphPreferences.supportCategoryId =
@@ -795,6 +813,9 @@ export class Items {
     }
 
     // Merge category preferences with observable-specific overrides.
-    return mergeGraphPreferences(category?.graphPreferences, observable.graphPreferences);
+    return mergeGraphPreferences(
+      category?.graphPreferences,
+      observable.graphPreferences,
+    );
   }
 }

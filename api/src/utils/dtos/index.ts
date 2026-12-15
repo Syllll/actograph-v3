@@ -1,4 +1,4 @@
-import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+import { createParamDecorator } from '@nestjs/common';
 import { IPaginationOptions } from '@utils/repositories/base.repositories';
 import { Transform } from 'class-transformer';
 import { IsNumber, IsOptional, IsString, ValidateIf } from 'class-validator';
@@ -8,67 +8,71 @@ import {
   ParseStringOrUndefinedPipe,
 } from '@utils/pipes';
 
-export const PaginationQueries = createParamDecorator(
-  async (data: any, ctx: ExecutionContext) => {
-    const parseIntOrUndefinedPipe = new ParseIntOrUndefinedPipe();
-    const parseStringOrUndefinedPipe = new ParseStringOrUndefinedPipe();
-    const parseFilterPipe = new ParseFilterPipe();
+export const PaginationQueries = createParamDecorator(async () => {
+  const parseIntOrUndefinedPipe = new ParseIntOrUndefinedPipe();
+  const parseStringOrUndefinedPipe = new ParseStringOrUndefinedPipe();
+  const parseFilterPipe = new ParseFilterPipe();
 
-    const limit = parseIntOrUndefinedPipe.transform('limit', {
-      type: 'query',
-      metatype: Number,
-      data: 'limit',
-    });
+  const limit = parseIntOrUndefinedPipe.transform('limit', {
+    type: 'query',
+    metatype: Number,
+    data: 'limit',
+  });
 
-    const offset = parseIntOrUndefinedPipe.transform('offset', {
-      type: 'query',
-      metatype: Number,
-      data: 'offset',
-    });
+  const offset = parseIntOrUndefinedPipe.transform('offset', {
+    type: 'query',
+    metatype: Number,
+    data: 'offset',
+  });
 
-    const orderBy = parseStringOrUndefinedPipe.transform('orderBy', {
-      type: 'query',
-      metatype: String,
-      data: 'orderBy',
-    });
+  const orderBy = parseStringOrUndefinedPipe.transform('orderBy', {
+    type: 'query',
+    metatype: String,
+    data: 'orderBy',
+  });
 
-    const order = parseStringOrUndefinedPipe.transform('order', {
-      type: 'query',
-      metatype: String,
-      data: 'order',
-      choices: ['ASC', 'DESC'],
-    });
+  const order = parseStringOrUndefinedPipe.transform('order', {
+    type: 'query',
+    metatype: String,
+    data: 'order',
+    choices: ['ASC', 'DESC'],
+  });
 
-    const q = parseFilterPipe.transform('q', {
-      type: 'query',
-      metatype: String,
-      data: 'q',
-    });
+  const q = parseFilterPipe.transform('q', {
+    type: 'query',
+    metatype: String,
+    data: 'q',
+  });
 
-    return {
-      limit: limit || 10,
-      offset: offset || 0,
-      orderBy: orderBy || 'id',
-      order: order || 'DESC',
-      q,
-    };
-  },
-);
+  return {
+    limit: limit || 10,
+    offset: offset || 0,
+    orderBy: orderBy || 'id',
+    order: order || 'DESC',
+    q,
+  };
+});
 
 export class PaginationDto {
-  @IsNumber()
-  @IsOptional()
-  @Transform(({ value }) => Number(value), { toClassOnly: true })
-  limit: number = 100;
+  constructor() {
+    this.limit = 100;
+    this.offset = 0;
+    this.orderBy = 'id';
+  }
 
   @IsNumber()
   @IsOptional()
   @Transform(({ value }) => Number(value), { toClassOnly: true })
-  offset: number = 0;
+  limit: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Transform(({ value }) => Number(value), { toClassOnly: true })
+  offset: number;
 
   @IsString()
   @IsOptional()
-  orderBy: string = 'id';
+  orderBy: string;
 
   @ValidateIf((o) => o.order === 'ASC' || o.order === 'DESC')
   @IsOptional()
@@ -98,5 +102,10 @@ export class PaginationDto {
 export class PaginationWithSearchDto extends PaginationDto {
   @IsString()
   @IsOptional()
-  q: string = '*';
+  q: string;
+
+  constructor() {
+    super();
+    this.q = '*';
+  }
 }

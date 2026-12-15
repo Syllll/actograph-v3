@@ -1,4 +1,10 @@
-import { BadRequestException, forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { BaseService } from '@utils/services/base.service';
 import { readingsForCopy } from './reading-copy';
@@ -14,7 +20,10 @@ import {
   TypeEnum,
 } from '@utils/repositories/base.repositories';
 import { ObservationService } from './observation/index.service';
-import { lockActiveObservationWrite, withObservationWriteLocks } from './observation-write-lock';
+import {
+  lockActiveObservationWrite,
+  withObservationWriteLocks,
+} from './observation-write-lock';
 
 @Injectable()
 export class ReadingService extends BaseService<Reading, ReadingRepository> {

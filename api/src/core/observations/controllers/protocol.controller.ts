@@ -26,10 +26,7 @@ import { UserRolesGuard } from '@users/guards/user-roles.guard';
 import { SearchQueryParams, ISearchQueryParams } from '@utils/decorators';
 import { ParseEnumArrayPipe, ParseFilterPipe } from '@utils/pipes';
 import { IPaginationOutput } from '@utils/repositories/base.repositories';
-import {
-  ProtocolItemActionEnum,
-  ProtocolItemTypeEnum,
-} from '@actograph/core';
+import { ProtocolItemActionEnum, ProtocolItemTypeEnum } from '@actograph/core';
 import {
   Protocol,
   ProtocolItem,
@@ -136,10 +133,7 @@ export class ProtocolController extends BaseController {
   @Post('clone')
   @UseGuards(JwtAuthGuard, UserRolesGuard)
   @Roles(UserRoleEnum.User, ...allMainUsers)
-  async cloneProtocol(
-    @Req() req: any,
-    @Body() body: CloneProtocolDto,
-  ) {
+  async cloneProtocol(@Req() req: any, @Body() body: CloneProtocolDto) {
     const user = req.user;
 
     // Vérifier que source et cible sont différentes
@@ -168,9 +162,7 @@ export class ProtocolController extends BaseController {
     );
 
     if (!sourceObservation || !sourceObservation.protocol) {
-      throw new NotFoundException(
-        'Source observation or protocol not found',
-      );
+      throw new NotFoundException('Source observation or protocol not found');
     }
 
     // Cloner le protocole
@@ -268,16 +260,16 @@ export class ProtocolController extends BaseController {
     if (body.type === ProtocolItemTypeEnum.Category) {
       /**
        * IMPORTANT: Mise à jour partielle des catégories
-       * 
+       *
        * Pour éviter d'écraser les valeurs existantes lors d'une mise à jour partielle
        * (ex: mise à jour uniquement de la position dans meta), on ne passe que les
        * champs qui sont explicitement fournis dans le body (pas undefined).
-       * 
+       *
        * Cela garantit que :
        * - Les champs non fournis (undefined) ne sont pas envoyés au service
        * - Les valeurs existantes (nom, description, action, etc.) sont préservées
        * - Seuls les champs fournis sont mis à jour
-       * 
+       *
        * Exemple : Si on envoie seulement { meta: { position: { x: 100, y: 200 } } },
        * le nom, la description et les autres champs restent inchangés.
        */
@@ -286,11 +278,12 @@ export class ProtocolController extends BaseController {
         categoryId: id,
       };
       if (body.name !== undefined) categoryUpdates.name = body.name;
-      if (body.description !== undefined) categoryUpdates.description = body.description;
+      if (body.description !== undefined)
+        categoryUpdates.description = body.description;
       if (body.action !== undefined) categoryUpdates.action = body.action;
       if (body.order !== undefined) categoryUpdates.order = body.order;
       if (body.meta !== undefined) categoryUpdates.meta = body.meta;
-      
+
       output = await this.protocolService.items.editCategory(categoryUpdates);
     } else if (body.type === ProtocolItemTypeEnum.Observable) {
       /**
@@ -314,7 +307,9 @@ export class ProtocolController extends BaseController {
       }
       if (body.order !== undefined) observableUpdates.order = body.order;
 
-      output = await this.protocolService.items.editObservable(observableUpdates);
+      output = await this.protocolService.items.editObservable(
+        observableUpdates,
+      );
     } else {
       throw new BadRequestException('Invalid item type');
     }
@@ -348,7 +343,9 @@ export class ProtocolController extends BaseController {
     });
   }
 
-  @Get('observable/:protocolId/:observableId/graph-preferences-with-inheritance')
+  @Get(
+    'observable/:protocolId/:observableId/graph-preferences-with-inheritance',
+  )
   @UseGuards(JwtAuthGuard)
   async getObservableGraphPreferencesWithInheritance(
     @Param('protocolId', ParseIntPipe) protocolId: number,
@@ -368,10 +365,12 @@ export class ProtocolController extends BaseController {
       userId: user.id,
     });
 
-    return await this.protocolService.items.getObservableGraphPreferencesWithInheritance({
-      protocolId: protocolId,
-      observableId,
-    });
+    return await this.protocolService.items.getObservableGraphPreferencesWithInheritance(
+      {
+        protocolId: protocolId,
+        observableId,
+      },
+    );
   }
 
   // Post to add a new protocol item

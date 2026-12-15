@@ -1,7 +1,6 @@
 import {
   ValidatorConstraint,
   ValidatorConstraintInterface,
-  ValidationArguments,
   registerDecorator,
   ValidationOptions,
 } from 'class-validator';
@@ -14,15 +13,11 @@ import {
  */
 @ValidatorConstraint({ name: 'isPlainObject', async: false })
 export class IsPlainObjectConstraint implements ValidatorConstraintInterface {
-  validate(value: unknown, _args: ValidationArguments): boolean {
-    return (
-      value !== null &&
-      typeof value === 'object' &&
-      !Array.isArray(value)
-    );
+  validate(value: unknown): boolean {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
   }
 
-  defaultMessage(_args: ValidationArguments): string {
+  defaultMessage(): string {
     return '$property must be a plain object (arrays and null are not allowed)';
   }
 }

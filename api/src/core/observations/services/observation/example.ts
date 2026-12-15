@@ -1,12 +1,15 @@
-import {
-  Observation,
-} from '@core/observations/entities/observation.entity';
+import { Observation } from '@core/observations/entities/observation.entity';
 import { ObservationRepository } from '@core/observations/repositories/obsavation.repository';
 import { ActivityGraphService } from '../activity-graph.service';
 import { ProtocolService } from '../protocol/index.service';
 import { ReadingService } from '../reading.service';
 import { ObservationService } from './index.service';
-import { ObservationType, ObservationModeEnum, ReadingTypeEnum, ProtocolItemActionEnum } from '@actograph/core';
+import {
+  ObservationType,
+  ObservationModeEnum,
+  ReadingTypeEnum,
+  ProtocolItemActionEnum,
+} from '@actograph/core';
 import { NotFoundException } from '@nestjs/common';
 
 interface ExampleDefinition {
@@ -104,7 +107,7 @@ export class Example {
    * This function creates an example observation with a protocol and a few readings
    * The example observation is loaded when the application is opened to great the user.
    */
-  public async createExampleObservation(options?: {}) {
+  public async createExampleObservation() {
     // First create the observation entity
     const observationObj = this.observationRepository.create({
       name: 'Example Observation',

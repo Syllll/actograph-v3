@@ -24,4 +24,3 @@ export class GlobalMonthlyStatisticsDto {
   @Expose()
   totalReadings!: number;
 }
-

@@ -39,4 +39,3 @@ export class ObservableStatisticsDto {
   @Expose()
   onCount!: number; // Number of times the observable was turned "on"
 }
-
