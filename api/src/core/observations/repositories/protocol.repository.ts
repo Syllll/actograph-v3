@@ -1,10 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
-import {
-  BaseRepository,
-  IWhereObject,
-  OperatorEnum,
-  TypeEnum,
-} from '../../../utils/repositories/base.repositories';
+import { BaseRepository } from '../../../utils/repositories/base.repositories';
 
 import { CustomRepository } from 'src/database/typeorm-ex.decorator';
 import { Protocol } from '../entities/protocol.entity';

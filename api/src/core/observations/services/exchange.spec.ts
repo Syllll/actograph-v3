@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { ok } from 'node:assert/strict';
 import {
   createProtocolExchange,
   createReadingsExchange,
@@ -262,6 +263,7 @@ describe('tabular observation exchange', () => {
   it.each(['add', 'replace'] as const)(
     'keeps existing graphic settings and inherited absence in %s, and remaps new support references',
     async (mode) => {
+      ok(originalItems[0].children?.length);
       const body: PreviewExchangeDto = {
         kind: 'protocol',
         mode,
@@ -272,7 +274,7 @@ describe('tabular observation exchange', () => {
             graphPreferences: { color: '#abcdef' },
             children: [
               {
-                ...originalItems[0].children![0],
+                ...originalItems[0].children[0],
                 id: 'source-obs',
                 graphPreferences: { color: '#abcdef' },
               },
@@ -446,9 +448,10 @@ describe('tabular observation exchange', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(await db.getRepository(Observation).count()).toBe(1);
     const result = await apply(body);
-    expect(result.backup?.name).toContain('sauvegarde avant import');
+    ok(result.backup);
+    expect(result.backup.name).toContain('sauvegarde avant import');
     const backup = await db.getRepository(Observation).findOneOrFail({
-      where: { id: result.backup!.id, user: { id: userId } },
+      where: { id: result.backup.id, user: { id: userId } },
       relations: ['readings', 'protocol', 'activityGraph'],
     });
     expect(backup).toMatchObject({
@@ -463,7 +466,7 @@ describe('tabular observation exchange', () => {
       description: 'Préférences',
     });
     expect(backup.readings).toHaveLength(1);
-    expect(backup.readings![0]).toMatchObject({
+    expect(backup.readings?.[0]).toMatchObject({
       name: before.name,
       dateTime: before.dateTime,
       description: before.description,
@@ -506,15 +509,16 @@ describe('tabular observation exchange', () => {
       mode: 'replace',
       document: createProtocolExchange([]),
     });
+    ok(result.backup);
     const backupRows = await db.getRepository(Reading).find({
-      where: { observation: { id: result.backup!.id } },
+      where: { observation: { id: result.backup.id } },
       order: { id: 'ASC' },
     });
     expect(backupRows.every((reading) => reading.id > 1000)).toBe(true);
     expect(backupRows.map((reading) => reading.sortOrder)).toEqual([0, 1]);
-    expect(
-      (await service.snapshot(result.backup!.id, userId)).readings,
-    ).toEqual(sourceSnapshot.readings);
+    expect((await service.snapshot(result.backup.id, userId)).readings).toEqual(
+      sourceSnapshot.readings,
+    );
     expect(await storedRows()).toEqual(sourceRows);
   });
 

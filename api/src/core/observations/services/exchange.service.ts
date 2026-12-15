@@ -1,4 +1,5 @@
 import {
+  compareReadingsByTime,
   createProtocolExchange,
   createReadingsExchange,
   diagnoseProtocolCorrespondence,
@@ -221,12 +222,7 @@ export class ExchangeService {
       relations: ['readings', 'protocol', 'activityGraph'],
     });
     if (!observation) throw new NotFoundException('Observation not found');
-    observation.readings?.sort(
-      (a, b) =>
-        a.dateTime.getTime() - b.dateTime.getTime() ||
-        (a.sortOrder ?? a.id) - (b.sortOrder ?? b.id) ||
-        a.id - b.id,
-    );
+    observation.readings?.sort(compareReadingsByTime);
     return observation;
   }
 

@@ -45,14 +45,10 @@ export function calculateGeneralStatistics(
     };
   }
 
-  const sortedReadings = [...scopedReadings].sort(
-    (a, b) => a.dateTime.getTime() - b.dateTime.getTime(),
-  );
-
   const totalDuration =
     observationEnd.getTime() - observationStart.getTime();
 
-  const pausePeriods = calculatePausePeriods(sortedReadings);
+  const pausePeriods = calculatePausePeriods(scopedReadings);
   const pauseDuration = pausePeriods.reduce(
     (sum, period) => sum + (period.end.getTime() - period.start.getTime()),
     0,
@@ -64,7 +60,7 @@ export function calculateGeneralStatistics(
 
   const categories = calculateCategorySummaries(
     protocolItems,
-    sortedReadings,
+    scopedReadings,
     pausePeriods,
     observationEnd,
     includePauses,

@@ -95,9 +95,9 @@ describe('category-statistics', () => {
         0,
       );
 
-      expect(stats.observationDuration).toBe(9 * 60 * 1000);
-      expect(totalObservableDuration).toBeLessThan(stats.observationDuration!);
-      expect(stats.observationDuration! - totalObservableDuration).toBe(1 * 60 * 1000);
+      const expectedDuration = 9 * 60 * 1000;
+      expect(stats.observationDuration).toBe(expectedDuration);
+      expect(expectedDuration - totalObservableDuration).toBe(60 * 1000);
     });
 
     it('should include pauses in total duration and on durations when includePauses is true', () => {

@@ -1,13 +1,11 @@
 import { Inject, Module, OnModuleInit, forwardRef } from '@nestjs/common';
 import { AuthJwtModule } from 'src/general/auth-jwt/auth-jwt.module';
-import * as os from 'os';
 import { getMode } from 'config/mode';
 import { UserController } from './controllers/user.controller';
 import { AdminUserController } from './controllers/admin/admin-user.controller';
 import { UserCreatedListener } from './listeners/userCreated.listener';
 import { UserRepository } from './repositories/user.repository';
 import { UserService } from './services/user.service';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { TypeOrmExModule } from 'src/database/typeorm-ex.module';
 import { UserRoleEnum } from './utils/user-role.enum';
 import { JwtStrategy } from './jwt.strategy';

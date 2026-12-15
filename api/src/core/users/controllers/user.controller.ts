@@ -3,14 +3,10 @@ import {
   Controller,
   DefaultValuePipe,
   Get,
-  Post,
   Param,
   Patch,
-  Query,
   Req,
   UseGuards,
-  HttpException,
-  HttpStatus,
   NotFoundException,
   InternalServerErrorException,
   ForbiddenException,
@@ -27,14 +23,8 @@ import { Roles } from '../utils/roles.decorator';
 
 // import { UserPatchDto } from '../entities/user.entity';
 import { User } from '../entities/user.entity';
-import { UserUpdateCurrentDto, UserUpdateDto } from '../dtos/user-patch.dto';
-import { UserCreateDto } from '../dtos/user-create.dto';
+import { UserUpdateCurrentDto } from '../dtos/user-patch.dto';
 import { ChoosePasswordDto } from '../dtos/choose-password.dto';
-import {
-  IPaginationOptions,
-  IPaginationOutput,
-} from '@utils/repositories/base.repositories';
-import { ParseEnumArrayPipe, ParseIncludePipe } from '@utils/pipes';
 import { UserJwtService } from '@auth-jwt/services/user-jwt.service';
 
 /**

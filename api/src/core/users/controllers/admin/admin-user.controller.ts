@@ -6,19 +6,12 @@ import {
   Post,
   Body,
   UseGuards,
-  ClassSerializerInterceptor,
-  UseInterceptors,
   Param,
-  SerializeOptions,
   Query,
   DefaultValuePipe,
   Patch,
   Delete,
   NotFoundException,
-  ValidationPipe,
-  ExecutionContext,
-  createParamDecorator,
-  // Req,
 } from '@nestjs/common';
 
 import { UserRolesGuard } from '@users/guards/user-roles.guard';
@@ -27,26 +20,15 @@ import { JwtAuthGuard } from '@users/guards/jwt-auth.guard';
 import { BaseController } from '@utils/controllers/base.controller';
 import { Roles } from '@users/utils/roles.decorator';
 import { UserRoleEnum } from '@users/utils/user-role.enum';
-import { GROUP_ADMIN } from '@users/serializationGroups/groups';
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { ParseEnumArrayPipe } from '@utils/pipes/ParseEnumArray.pipe';
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { ParseFilterPipe } from '@utils/pipes/ParseFilter.pipe';
-import {
-  IPaginationOutput,
-  IPaginationOptions,
-  IConditions,
-  OperatorEnum,
-  TypeEnum,
-} from '@utils/repositories/base.repositories';
+import { IPaginationOutput } from '@utils/repositories/base.repositories';
 
-import { User, allRelations } from '../../entities/user.entity';
+import { User } from '../../entities/user.entity';
 import { UserService } from '../../services/user.service';
 import { UserJwtService } from '@auth-jwt/services/user-jwt.service';
 import { AdminUserUpdateDto } from '../../dtos/admin/admin-user-patch.dto';
-import { PaginationDto } from '@utils/dtos';
 import { ISearchQueryParams, SearchQueryParams } from '@utils/decorators';
-import { ParseStringOrUndefinedPipe } from '@utils/pipes';
 
 /**
  * Controller pour les endpoints d'administration des utilisateurs.

@@ -90,8 +90,8 @@ function prepareSource(items: ProtocolItem[]) {
     const sameSupportDefinitions =
       support &&
       categoriesByName
-        .get(support.name)!
-        .filter((category) =>
+        .get(support.name)
+        ?.filter((category) =>
           isDeepStrictEqual(supportDefinition, withoutReferences(category)),
         );
     return {

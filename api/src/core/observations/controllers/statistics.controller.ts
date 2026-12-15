@@ -7,7 +7,6 @@ import {
   ParseIntPipe,
   Req,
   UseGuards,
-  NotFoundException,
 } from '@nestjs/common';
 import { BaseController } from '@utils/controllers/base.controller';
 import { JwtAuthGuard } from '@users/guards/jwt-auth.guard';

@@ -22,9 +22,9 @@ export function parseLegacyReadingsText(
   options: LegacyReadingsOptions = {},
 ): ReadingExchangeDocument {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
-  const fail = (message: string, row?: number): never => {
+  function fail(message: string, row?: number): never {
     throw new ExchangeParseError([{ code: 'legacy', message, ...(row ? { row } : {}) }]);
-  };
+  }
   if (
     !isLegacyReadingsText(text) ||
     lines[1]?.trim() !== '# Data mod (0: chronometer, 1: calendar)' ||
@@ -36,7 +36,8 @@ export function parseLegacyReadingsText(
   const mode = modeCode === '0' ? ObservationModeEnum.Chronometer : ObservationModeEnum.Calendar;
   if (options.mode !== undefined && options.mode !== mode)
     fail('Le mode du fichier V1 ne correspond pas à celui de la chronique.', 3);
-  if (mode === ObservationModeEnum.Calendar && !options.timeZone)
+  const timeZone = options.timeZone ?? '';
+  if (mode === ObservationModeEnum.Calendar && !timeZone)
     fail('Choisissez explicitement le fuseau horaire du fichier calendrier V1.');
   const aliases: Record<string, ReadingTypeEnum> = {
     start: ReadingTypeEnum.START,
@@ -62,9 +63,8 @@ export function parseLegacyReadingsText(
     if (!type) fail(`Type de relevé V1 non pris en charge : ${flag}`, index + 1);
     let time: string | number;
     if (mode === ObservationModeEnum.Chronometer) {
-      const match = /^(\d+) ([0-6]) ([01]\d|2[0-3]):([0-5]\d):([0-5]\d)\.(\d{3})$/.exec(timeText);
-      if (!match) fail('Durée V1 invalide : semaines jours HH:mm:ss.zzz attendu.', index + 1);
-      const parts = match!;
+      const parts = /^(\d+) ([0-6]) ([01]\d|2[0-3]):([0-5]\d):([0-5]\d)\.(\d{3})$/.exec(timeText);
+      if (!parts) fail('Durée V1 invalide : semaines jours HH:mm:ss.zzz attendu.', index + 1);
       time =
         (((Number(parts[1]) * 7 + Number(parts[2])) * 24 + Number(parts[3])) * 60 +
           Number(parts[4])) *
@@ -74,10 +74,10 @@ export function parseLegacyReadingsText(
     } else {
       if (!/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}\.\d{3}$/.test(timeText))
         fail('Horodatage calendrier V1 invalide.', index + 1);
-      const date = parseCalendarDateTimeInTimeZone(timeText, options.timeZone!, 'reject');
+      const date = parseCalendarDateTimeInTimeZone(timeText, timeZone, 'reject');
       if (!date)
         fail('Date V1 invalide, heure inexistante ou ambiguë dans le fuseau choisi.', index + 1);
-      time = date!.toISOString();
+      time = date.toISOString();
     }
     readings.push({ order: readings.length, type, name, description: null, time });
   }

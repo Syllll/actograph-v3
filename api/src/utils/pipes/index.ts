@@ -1,4 +1,3 @@
-import { ParseDatePipe } from './ParseDate.pipe';
 export { ParseEnumPipe } from './ParseEnum.pipe';
 export { ParseEnumArrayPipe } from './ParseEnumArray.pipe';
 export { ParseFilterPipe } from './ParseFilter.pipe';

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { ok } from 'node:assert/strict';
 import { ProtocolItemTypeEnum, ReadingTypeEnum } from '@actograph/core';
 import {
   BadRequestException,
@@ -116,8 +117,13 @@ describe('chronicle merge in SQLite', () => {
       user: { id: userId },
       activityGraph: { id: expect.any(Number) },
     });
-    const mergedItems = JSON.parse(destination.protocol!.items) as ProtocolItem[];
-    expect(mergedItems.map((item) => [item.name, item.children?.[0].name])).toEqual([
+    ok(destination.protocol);
+    const mergedItems = JSON.parse(
+      destination.protocol.items,
+    ) as ProtocolItem[];
+    expect(
+      mergedItems.map((item) => [item.name, item.children?.[0].name]),
+    ).toEqual([
       ['Activités', 'Même observable'],
       ['Postures', 'Même observable'],
     ]);
@@ -126,7 +132,10 @@ describe('chronicle merge in SQLite', () => {
     expect(ids).not.toContain('cat-a');
     expect(ids).not.toContain('cat-b-observable');
 
-    const readings = destination.readings!.sort((a, b) => a.sortOrder! - b.sortOrder!);
+    ok(destination.readings);
+    const readings = destination.readings.sort(
+      (a, b) => (a.sortOrder ?? -1) - (b.sortOrder ?? -1),
+    );
     expect(readings.map((reading) => reading.sortOrder)).toEqual([0, 1, 2]);
     expect(readings.map((reading) => reading.type)).toEqual([
       ReadingTypeEnum.DATA,

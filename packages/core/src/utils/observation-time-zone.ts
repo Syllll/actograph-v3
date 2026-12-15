@@ -80,7 +80,7 @@ export function getObservationTimeZone(meta: unknown): string | undefined {
 
 export function getLocalTimeZone(): string {
   const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return isValidTimeZone(local) ? getFormatter(local)!.resolvedOptions().timeZone : 'UTC';
+  return getFormatter(local)?.resolvedOptions().timeZone ?? 'UTC';
 }
 
 /** Calendar fields in the requested IANA zone; omitted or invalid zones use device-local fields. */
@@ -168,7 +168,8 @@ export function parseCalendarDateTimeInTimeZone(
   timeZone: string,
   disambiguation: RepeatedTimeDisambiguation = 'earlier',
 ): Date | null {
-  if (!isValidTimeZone(timeZone)) return null;
+  const formatter = timeZone && getFormatter(timeZone);
+  if (!formatter) return null;
   if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(wallText)) {
     const explicit = new Date(wallText);
     return Number.isFinite(explicit.getTime()) ? explicit : null;
@@ -176,7 +177,6 @@ export function parseCalendarDateTimeInTimeZone(
 
   const wanted = parseWallText(wallText);
   if (!wanted) return null;
-  const formatter = getFormatter(timeZone)!;
   const wallAsUtc = Date.UTC(wanted.year, wanted.month - 1, wanted.day, wanted.hour, wanted.minute, wanted.second, wanted.millisecond);
   const offsets = new Set<number>();
   for (let delta = -48 * 60; delta <= 48 * 60; delta += 180) {
@@ -192,5 +192,5 @@ export function parseCalendarDateTimeInTimeZone(
     .sort((a, b) => a.getTime() - b.getTime());
 
   if (matches.length === 0 || (matches.length > 1 && disambiguation === 'reject')) return null;
-  return disambiguation === 'later' ? matches[matches.length - 1]! : matches[0]!;
+  return disambiguation === 'later' ? matches[matches.length - 1] : matches[0];
 }

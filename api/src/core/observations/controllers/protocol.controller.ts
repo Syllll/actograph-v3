@@ -10,11 +10,7 @@ import {
   Query,
   Req,
   UseGuards,
-  HttpException,
-  HttpStatus,
   NotFoundException,
-  InternalServerErrorException,
-  UnauthorizedException,
   ParseIntPipe,
   BadRequestException,
 } from '@nestjs/common';
@@ -22,7 +18,6 @@ import { JwtAuthGuard } from '@users/guards/jwt-auth.guard';
 import { allMainUsers, UserRoleEnum } from '@users/utils/user-role.enum';
 import { Roles } from '@users/utils/roles.decorator';
 import { BaseController } from '@utils/controllers/base.controller';
-import { getMode } from 'config/mode';
 import { ObservationService } from '../services/observation/index.service';
 import { ProtocolService } from '../services/protocol/index.service';
 import { ReadingService } from '../services/reading.service';

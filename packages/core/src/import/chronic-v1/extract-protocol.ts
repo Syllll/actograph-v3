@@ -30,7 +30,8 @@ export function extractChronicV1Protocol(chronic: IChronicV1): ProtocolExchangeD
   const items = (normalized.categories ?? []).map((category, index): IProtocolItem => {
     const raw = source.children[index];
     const legacyMeta = (node: IProtocolNodeV1): Record<string, unknown> => {
-      const { children: _children, ...attributes } = node;
+      const attributes: Partial<IProtocolNodeV1> = { ...node };
+      delete attributes.children;
       return { legacyV1: attributes };
     };
     return {
@@ -56,10 +57,11 @@ export function extractChronicV1Protocol(chronic: IChronicV1): ProtocolExchangeD
     };
   });
   for (const item of items) {
-    const supportName = item.graphPreferences?.supportCategoryName;
-    if (!supportName) continue;
+    const preferences = item.graphPreferences;
+    if (!preferences?.supportCategoryName) continue;
+    const supportName = preferences.supportCategoryName;
     const matches = items.filter((candidate) => candidate.name === supportName);
-    if (matches.length === 1) item.graphPreferences!.supportCategoryId = matches[0].id;
+    if (matches.length === 1) preferences.supportCategoryId = matches[0].id;
   }
   const document = createProtocolExchange(items);
   assertValidExchangeDocument(document);

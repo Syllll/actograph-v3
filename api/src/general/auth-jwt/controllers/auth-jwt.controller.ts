@@ -18,11 +18,9 @@ import {
   Post,
   Req,
   Res,
-  UseGuards,
   HttpStatus,
   UnauthorizedException,
 } from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
 import { InjectRepository } from '@nestjs/typeorm';
 import { BaseController } from '@utils/controllers/base.controller';
 import { UserJwtRepository } from '../repositories/user.repository';

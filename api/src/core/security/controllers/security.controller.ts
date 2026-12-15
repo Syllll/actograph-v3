@@ -1,25 +1,17 @@
 import {
   Body,
   Controller,
-  DefaultValuePipe,
   Get,
   Post,
-  Param,
-  Patch,
-  Query,
   Req,
   UseGuards,
-  HttpException,
-  HttpStatus,
-  NotFoundException,
   InternalServerErrorException,
-  UnauthorizedException,
   forwardRef,
   Inject,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '@users/guards/jwt-auth.guard';
 import { UserRolesGuard } from '@users/guards/user-roles.guard';
-import { allMainUsers, UserRoleEnum } from '@users/utils/user-role.enum';
+import { UserRoleEnum } from '@users/utils/user-role.enum';
 import { Roles } from '@users/utils/roles.decorator';
 import { BaseController } from '@utils/controllers/base.controller';
 import { UserService } from 'src/core/users/services/user.service';

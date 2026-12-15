@@ -7,7 +7,7 @@
  * @module UserJwt
  */
 import { Column, Entity, Index } from 'typeorm';
-import { IsEmail, IsNotEmpty, IsOptional, IsBoolean } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsBoolean } from 'class-validator';
 
 import { BaseEntity } from '@utils/entities/base.entity';
 

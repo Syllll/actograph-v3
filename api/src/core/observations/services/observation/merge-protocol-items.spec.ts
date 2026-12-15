@@ -20,6 +20,11 @@ const observable = (id: string, name: string): ProtocolItem => ({
   type: ProtocolItemTypeEnum.Observable,
 });
 
+function childrenOf(item: ProtocolItem): ProtocolItem[] {
+  if (!item.children) throw new Error(`Missing children for ${item.name}`);
+  return item.children;
+}
+
 function captureConflict(
   left: ProtocolItem[],
   right: ProtocolItem[],
@@ -60,12 +65,12 @@ it('preserves identical homonymous categories and ordered observables with diffe
       ...left[0],
       id: expect.any(String),
       graphPreferences: { color: '#ffffff', supportCategoryId: merged[1].id },
-      children: [{ ...left[0].children![0], id: expect.any(String) }],
+      children: [{ ...childrenOf(left[0])[0], id: expect.any(String) }],
     },
     {
       ...left[1],
       id: expect.any(String),
-      children: left[1].children!.map((item) => ({
+      children: childrenOf(left[1]).map((item) => ({
         ...item,
         id: expect.any(String),
       })),
@@ -73,7 +78,7 @@ it('preserves identical homonymous categories and ordered observables with diffe
   ]);
   const mergedIds = merged.flatMap((item) => [
     item.id,
-    ...item.children!.map(({ id }) => id),
+    ...childrenOf(item).map(({ id }) => id),
   ]);
   expect(new Set(mergedIds).size).toBe(5);
   expect(
@@ -81,7 +86,7 @@ it('preserves identical homonymous categories and ordered observables with diffe
   ).toBe(false);
   expect(left).toEqual(tree('left-'));
   expect(right).toEqual(tree('right-'));
-  expect(merged[1].children![0].meta).not.toBe(left[1].children![0].meta);
+  expect(childrenOf(merged[1])[0].meta).not.toBe(childrenOf(left[1])[0].meta);
 });
 
 it('preserves the same observable ambiguity within and across categories', () => {
@@ -95,9 +100,9 @@ it('preserves the same observable ambiguity within and across categories', () =>
   const merged = mergeProtocolItems(tree('left-'), tree('right-'));
 
   expect(
-    merged.map((item) => item.children!.map((child) => child.name)),
+    merged.map((item) => childrenOf(item).map((child) => child.name)),
   ).toEqual([['Repos', 'Repos'], ['Repos']]);
-  expect(merged[0].children![1].description).toBe(
+  expect(childrenOf(merged[0])[1].description).toBe(
     'Une deuxième occurrence importée',
   );
 });
@@ -123,7 +128,10 @@ it('uses the first description and appends distinct names including case variant
 
   const [merged] = mergeProtocolItems(left, right);
   expect(merged.description).toBe(left[0].description);
-  expect(merged.children!.map(({ name }) => name)).toEqual(['Assis', 'assis']);
+  expect(childrenOf(merged).map(({ name }) => name)).toEqual([
+    'Assis',
+    'assis',
+  ]);
 });
 
 it('remaps a link from an appended category to a category matched with the first source', () => {
@@ -173,7 +181,7 @@ it('matches distinct homonymous categories reordered across sources with differe
   ];
 
   const merged = mergeProtocolItems(left, right);
-  expect(merged.map((item) => item.children![0].name)).toEqual([
+  expect(merged.map((item) => childrenOf(item)[0].name)).toEqual([
     'Assis',
     'Debout',
   ]);
@@ -190,10 +198,12 @@ it('preserves both category actions when homonymous categories contain distinct 
   ];
 
   const merged = mergeProtocolItems(left, right);
-  expect(merged.map((item) => [item.children![0].name, item.action])).toEqual([
-    ['Debout', undefined],
-    ['Assis', ProtocolItemActionEnum.Discrete],
-  ]);
+  expect(merged.map((item) => [childrenOf(item)[0].name, item.action])).toEqual(
+    [
+      ['Debout', undefined],
+      ['Assis', ProtocolItemActionEnum.Discrete],
+    ],
+  );
 });
 
 it.each([

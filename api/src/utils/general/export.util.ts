@@ -1,6 +1,3 @@
-import * as fs from 'fs';
-import * as Excel from 'exceljs';
-import { Row, Worksheet } from 'exceljs';
 import { Workbook } from 'exceljs';
 
 /*

@@ -373,10 +373,6 @@ export function calculateConditionalStatistics(
   const { scopedReadings, observationStart, observationEnd } =
     scopeReadingsForStatistics(readings);
 
-  const sortedReadings = [...scopedReadings].sort(
-    (a, b) => a.dateTime.getTime() - b.dateTime.getTime(),
-  );
-
   let filteredPeriods: IPeriod[] = [];
   if (request.conditionGroups.length === 0) {
     if (observationStart && observationEnd) {
@@ -389,7 +385,7 @@ export function calculateConditionalStatistics(
     }
   } else {
     filteredPeriods = applyConditions(
-      sortedReadings,
+      scopedReadings,
       request.conditionGroups,
       request.groupOperator,
       protocolItems,
@@ -404,7 +400,7 @@ export function calculateConditionalStatistics(
   const targetCategoryStats = calculateCategoryStatisticsForPeriods(
     protocolItems,
     request.targetCategoryId,
-    sortedReadings,
+    scopedReadings,
     filteredPeriods,
     includePauses,
   );

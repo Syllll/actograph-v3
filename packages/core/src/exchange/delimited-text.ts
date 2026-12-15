@@ -14,8 +14,11 @@ export function parseDelimitedText(text: string): string[][] {
     if (firstLine[index] === '"') {
       if (quoted && firstLine[index + 1] === '"') index++;
       else quoted = !quoted;
-    } else if (!quoted && counts.has(firstLine[index]))
-      counts.set(firstLine[index], counts.get(firstLine[index])! + 1);
+    } else if (!quoted) {
+      const char = firstLine[index];
+      const count = counts.get(char);
+      if (count !== undefined) counts.set(char, count + 1);
+    }
   }
   const delimiter = [...counts].sort((a, b) => b[1] - a[1])[0][0];
   const result: string[][] = [];

@@ -38,7 +38,8 @@ export function prepareExchangeProtocol(
       const id = match?.id ?? randomUUID();
       references.set(source.id, id);
       if (match && mode === 'add') {
-        const target = output.find((item) => item.id === match.id)!;
+        const target = output.find((item) => item.id === match.id);
+        if (!target) throw new Error('Missing local protocol item');
         if (source.children)
           target.children = merge(match.children ?? [], source.children);
         continue;
@@ -78,11 +79,11 @@ export function prepareExchangeProtocol(
   const items = merge(existing, incoming);
   for (const item of flattenProtocol(items)) {
     if (preserved.has(item)) continue;
-    const supportId = item.graphPreferences?.supportCategoryId;
+    const preferences = item.graphPreferences;
+    if (!preferences?.supportCategoryId) continue;
     // The map only contains exchange references, never imported database IDs.
-    if (supportId && references.has(supportId)) {
-      item.graphPreferences!.supportCategoryId = references.get(supportId)!;
-    }
+    const target = references.get(preferences.supportCategoryId);
+    if (target) preferences.supportCategoryId = target;
   }
   return { items, added };
 }

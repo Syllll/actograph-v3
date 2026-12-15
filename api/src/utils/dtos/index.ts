@@ -1,20 +1,7 @@
-import {
-  BadRequestException,
-  createParamDecorator,
-  DefaultValuePipe,
-  ExecutionContext,
-  ParseIntPipe,
-} from '@nestjs/common';
+import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 import { IPaginationOptions } from '@utils/repositories/base.repositories';
 import { Transform } from 'class-transformer';
-import {
-  IsNumber,
-  IsOptional,
-  IsString,
-  IsEnum,
-  IsArray,
-  ValidateIf,
-} from 'class-validator';
+import { IsNumber, IsOptional, IsString, ValidateIf } from 'class-validator';
 import {
   ParseFilterPipe,
   ParseIntOrUndefinedPipe,

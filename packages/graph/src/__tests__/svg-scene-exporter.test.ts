@@ -1,3 +1,8 @@
+// Pixi checks the user agent on import, including under Node 20.
+if (typeof navigator === 'undefined') {
+  Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Node.js' }, configurable: true });
+}
+
 // Triangulation is used by the GPU renderer, not by SVG serialization.
 jest.mock(require.resolve('earcut', { paths: [require.resolve('pixi.js')] }), () => ({ __esModule: true, default: () => [] }));
 

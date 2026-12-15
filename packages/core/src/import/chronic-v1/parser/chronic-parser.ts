@@ -75,8 +75,7 @@ export class ChronicV1Parser {
         this.readingParser.parseFromBuffer(customBuffer);
       const hasSaveFile = types.QBool.read(customBuffer);
       const saveFile = types.QString.read(customBuffer);
-      const modeManager: IChronicV1['modeManager'] | undefined =
-        this.modeManagerParser.parseFromBuffer(customBuffer);
+      const modeManager = this.modeManagerParser.parseFromBuffer(customBuffer);
 
       // Queue dépendant de la version : graphManager (v1), + autoPosButtons et
       // buttonsWidth (v2/v3), + extensionData (v3). Tous non essentiels à l'import
@@ -126,11 +125,11 @@ export class ChronicV1Parser {
       return {
         version,
         name,
-        protocol: protocol!,
-        reading: reading!,
+        protocol,
+        reading,
         hasSaveFile,
         saveFile,
-        modeManager: modeManager!,
+        modeManager,
         graphManager,
         autoPosButtons,
         extensionData,

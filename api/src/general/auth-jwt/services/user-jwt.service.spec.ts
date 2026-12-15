@@ -1,3 +1,4 @@
+import { ok } from 'node:assert/strict';
 import { JwtService } from '@nestjs/jwt';
 import { UnauthorizedException } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
@@ -52,8 +53,8 @@ describe('UserJwtService - createNewTokenFromPreviousOne', () => {
     const token = signToken(null);
     const refreshed = await service.createNewTokenFromPreviousOne(token);
 
-    expect(refreshed).toBeTruthy();
-    const decoded = jwtService.decode(refreshed!) as { id: number };
+    ok(refreshed);
+    const decoded = jwtService.decode(refreshed) as { id: number };
     expect(decoded.id).toBe(user.id);
     expect(findOneFromId).toHaveBeenCalledWith(user.id);
   });
@@ -64,8 +65,8 @@ describe('UserJwtService - createNewTokenFromPreviousOne', () => {
     const token = signToken(expiredTenMinutesAgo);
 
     const refreshed = await service.createNewTokenFromPreviousOne(token);
-    expect(refreshed).toBeTruthy();
-    const decoded = jwtService.decode(refreshed!) as { id: number };
+    ok(refreshed);
+    const decoded = jwtService.decode(refreshed) as { id: number };
     expect(decoded.id).toBe(user.id);
   });
 
