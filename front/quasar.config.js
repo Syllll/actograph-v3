@@ -39,6 +39,34 @@ const MAC_NOTARIZE_API_READY =
 const MAC_NOTARIZE_READY =
   MAC_CERT_AVAILABLE && (MAC_NOTARIZE_PASSWORD_READY || MAC_NOTARIZE_API_READY);
 
+// Vite 2 uses Sass.render and Quasar 2.15 injects two imports in each style
+// block. Keep application diagnostics visible until those tools are upgraded.
+const sassOptions = {
+  silenceDeprecations: ['legacy-js-api'],
+  verbose: true, // Quasar would otherwise exhaust Sass's warning limit.
+  logger: {
+    warn(message, { deprecationType, span, stack }) {
+      const id = deprecationType?.id;
+      if (
+        id === 'import' &&
+        (span?.text === "'src/css/quasar.variables.scss'" ||
+          span?.text === "'quasar/src/css/variables.sass'")
+      ) {
+        return;
+      }
+      if (
+        id === 'global-builtin' &&
+        span?.url?.pathname.includes('/node_modules/quasar/')
+      ) {
+        return;
+      }
+
+      const label = id ? `DEPRECATION WARNING [${id}]` : 'WARNING';
+      console.warn(`${label}: ${message}\n${stack || span?.url || ''}`);
+    },
+  },
+};
+
 module.exports = configure(function (/* ctx */) {
   return {
     // https://v2.quasar.dev/quasar-cli-vite/prefetch-feature
@@ -89,7 +117,13 @@ module.exports = configure(function (/* ctx */) {
       // polyfillModulePreload: true,
       // distDir
 
-      extendViteConf(viteConf, { isServer, isClient }) {
+      extendViteConf(viteConf) {
+        viteConf.css ??= {};
+        const options = (viteConf.css.preprocessorOptions ??= {});
+        for (const syntax of ['scss', 'sass']) {
+          options[syntax] = { ...options[syntax], ...sassOptions };
+        }
+
         Object.assign(viteConf.resolve.alias, {
           '~': path.resolve(__dirname, './src'),
           '@boot': path.resolve(__dirname, './src/boot'),
@@ -149,10 +183,6 @@ module.exports = configure(function (/* ctx */) {
           { server: false },
         ],
       ],
-      // Prefer dart-sass over deprecated node-sass for speed and compatibility
-      scss: {
-        additionalData: '',
-      },
       env: {
         // dev
         API_URL: process.env.API_URL, // 'http://localhost:3000',
@@ -162,8 +192,8 @@ module.exports = configure(function (/* ctx */) {
         DEFAULT_COLOR_MODE: process.env.DEFAULT_COLOR_MODE || 'light',
         AMCHART5_LICENCE_KEY: process.env.AMCHART5_LICENCE_KEY,
       },
-      beforeBuild: (ctx) => {
-        if (ctx.dev) {
+      beforeBuild: ({ quasarConf }) => {
+        if (!quasarConf.ctx.mode.electron) {
           return;
         }
 

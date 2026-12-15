@@ -1,16 +1,15 @@
 // app global css in SCSS form
 
 // Import skss
-@import './../../lib-improba/css/skss/main';
+@use './../../lib-improba/css/skss/main';
 
 // CSS coming from the improba library
-@import './../../lib-improba/css/mixins';
-@import './../../lib-improba/css/layout';
-@import './../../lib-improba/css/forms';
-@import './../../lib-improba/css/interactions';
+@use './../../lib-improba/css/layout';
+@use './../../lib-improba/css/forms';
+@use './../../lib-improba/css/interactions';
 
-@import './colors';
-@import './dialogs';
+@use './colors';
+@use './dialogs';
 
 // Observation page toolbar track: Rec, Terminer, chips and the readings
 // search share one height and one vertical axis. Fill vs ghost is a modifier,

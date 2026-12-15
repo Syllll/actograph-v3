@@ -1,5 +1,6 @@
 @use "sass:color" as color;
 @use "sass:map";
+@use './presets' as *;
 
 @mixin setGlobalColors($light, $dark, $name) {
   @include setGlobalClass($name, $light, 'body--light');

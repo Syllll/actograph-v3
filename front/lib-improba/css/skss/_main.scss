@@ -1,6 +1,5 @@
-@import './presets';
+@forward './presets';
+@forward './mixins';
 
-@import './mixins';
-
-@import './qol';
-@import './typography';
+@use './qol';
+@use './typography';

@@ -2,22 +2,22 @@
 // Defines used to setup light and dark themes
 // ******************************
 
-@use "sass:color" as color;
-
-@import './skss/presets';
-@import './skss/mixins';
+@use 'sass:color';
+@use 'sass:math';
+@use './skss/mixins' as *;
 
 // Helper functions to replicate lighten() and darken() behavior exactly
 // lighten($color, $amount) increases HSL lightness by $amount percentage points
 @function lighten-compat($color, $amount) {
-  $percent: if(unitless($amount), $amount * 1%, $amount);
-  @return color.adjust($color, $lightness: $percent);
+  @if math.is-unitless($amount) {
+    $amount: $amount * 1%;
+  }
+  @return color.adjust($color, $lightness: $amount);
 }
 
 // darken($color, $amount) decreases HSL lightness by $amount percentage points
 @function darken-compat($color, $amount) {
-  $percent: if(unitless($amount), -$amount * 1%, -$amount);
-  @return color.adjust($color, $lightness: $percent);
+  @return lighten-compat($color, -$amount);
 }
 
 @mixin defineColorLight($name, $color) {
