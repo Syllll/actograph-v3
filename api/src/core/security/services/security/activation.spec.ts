@@ -7,7 +7,10 @@ import { KeyTestor } from '../key-testor';
 import { LicenseService } from '../license/license.service';
 import { SecurityService } from './index.service';
 
-jest.mock('config/mode', () => ({ getMode: () => 'electron' }));
+jest.mock('config/mode', () => ({
+  getMode: () => 'electron',
+  isWebMode: () => false,
+}));
 jest.mock('config/path', () => ({ getConfigPath: jest.fn() }));
 
 describe('desktop license activation', () => {

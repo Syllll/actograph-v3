@@ -1,16 +1,13 @@
-// ormconfig-migrations.ts
 import 'reflect-metadata';
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { typeOrmConfig } from './typeorm.config';
+import { isWebMode } from './mode';
+import { validateWebDatabase } from './web-database';
 
-// import { config } from 'dotenv';
-// config();
+if (isWebMode()) validateWebDatabase(process.env);
 
-// export = typeOrmConfig;
-
-const dataSource = new DataSource({
-  ...(typeOrmConfig as any)
-}
-)
-
-export default dataSource
+// Les commandes show et generate ne doivent jamais appliquer les migrations.
+export default new DataSource({
+  ...(typeOrmConfig as DataSourceOptions),
+  migrationsRun: false,
+});

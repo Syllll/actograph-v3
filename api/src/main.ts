@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { LogLevel, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { urlencoded, json } from 'express';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -63,7 +63,10 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     abortOnError: false,
-    ...(isDesktop ? {} : { bodyParser: false }),
+    ...(!isDesktop && {
+      bodyParser: false,
+      logger: ['log', 'error', 'warn'] as LogLevel[],
+    }),
   });
   // Register CORS before authentication so file: renderers can preflight and
   // read error responses as well as successful responses.
@@ -106,14 +109,8 @@ async function bootstrap() {
       // (used alongside `whilelist: true`)
       forbidNonWhitelisted: true,
       forbidUnknownValues: true,
-      // TODO: to verify
       enableDebugMessages: isDesktop,
-      // groups: []
-      // disableErrorMessages: true,
-      // validationError: {
-      //   target: false,
-      //   value: false,
-      // },
+      ...(!isDesktop && { validationError: { target: false, value: false } }),
     }),
   );
   const server = isDesktop
@@ -126,7 +123,10 @@ async function bootstrap() {
   server.setTimeout(1000 * 60 * 3); // 3 min // 600,000=> 10Min, 1200,000=>20Min, 1800,000=>30Min
 }
 void bootstrap().catch(async (error: unknown) => {
-  console.error('Backend bootstrap failed', error);
+  console.error(
+    'Backend bootstrap failed',
+    isDesktop ? error : error instanceof Error ? error.name : 'Error',
+  );
   if (process.connected) {
     await new Promise<void>((resolve) => {
       process.send?.(

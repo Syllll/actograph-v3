@@ -11,9 +11,19 @@ import { DataSource } from 'typeorm';
 import { AllEntities } from '../../database/all-entities';
 import { AllMigrations } from '../../database/all-migrations';
 import { configureWebHttp } from '../../web-http';
+import * as webAccounts from './repositories/web-account.repository';
 import { WebAccountService } from './services/web-account.service';
+import {
+  WEB_AUDIENCE,
+  WebClaims,
+  WebSessionService,
+} from './services/web-session.service';
 
-describe('Web API with site identities and SQLite migrations', () => {
+const usePostgres = process.env.ACTOGRAPH_PG_TEST === '1';
+
+describe(`Web API with site identities on ${
+  usePostgres ? 'PostgreSQL' : 'SQLite'
+}`, () => {
   const originalEnv = process.env;
   const dir = mkdtempSync(join(tmpdir(), 'actograph-session-'));
   let app: NestExpressApplication;
@@ -30,15 +40,33 @@ describe('Web API with site identities and SQLite migrations', () => {
   const refresh = (token: string) =>
     http.post('/auth-jwt/refreshToken').send({ token });
   const count = async (table: string) =>
-    (await db.query(`SELECT count(*) AS n FROM "${table}"`))[0].n;
+    Number((await db.query(`SELECT count(*) AS n FROM "${table}"`))[0].n);
+  const parameter = () => db.driver.createParameter('', 0);
   const site = jest.spyOn(axios, 'get');
 
   beforeAll(async () => {
+    if (
+      usePostgres &&
+      (originalEnv.DB_NAME !== 'actograph_ci' ||
+        originalEnv.DB_HOST !== '127.0.0.1')
+    ) {
+      throw new Error(
+        'ACTOGRAPH_PG_TEST requires an empty actograph_ci database on 127.0.0.1',
+      );
+    }
     process.env = {
       NODE_ENV: 'test',
       JWT_SECRET: 'isolated-test-key',
-      DB_TYPE: 'better-sqlite3',
-      DB_NAME: join(dir, 'test.sqlite'),
+      ...(usePostgres
+        ? {
+            DB_TYPE: 'postgres',
+            DB_HOST: originalEnv.DB_HOST,
+            DB_PORT: originalEnv.DB_PORT,
+            DB_NAME: originalEnv.DB_NAME,
+            DB_USERNAME: originalEnv.DB_USERNAME,
+            DB_PASSWORD: originalEnv.DB_PASSWORD,
+          }
+        : { DB_TYPE: 'better-sqlite3', DB_NAME: join(dir, 'test.sqlite') }),
       ACTOGRAPH_SITE_API_URL: 'https://site.invalid/api/',
       ADMINUSER_LOGIN: 'must-not-exist',
       ADMINUSER_PASSWORD: 'must-not-exist',
@@ -61,26 +89,26 @@ describe('Web API with site identities and SQLite migrations', () => {
 
     // Base déjà migrée côté bureau, avec un nom identique à celui que
     // suggérait le premier plan pour l'étudiant 42.
-    const desktop = await new DataSource({
-      type: 'better-sqlite3',
-      database: join(dir, 'test.sqlite'),
-      entities: AllEntities,
-      migrations: AllMigrations,
-      migrationsTableName: 'migrations_typeorm',
-      migrationsRun: true,
-    }).initialize();
-    await desktop.query(
-      `INSERT INTO "user-jwt" (username,password) VALUES ('aio-42','disabled')`,
-    );
-    await desktop.query(
-      `INSERT INTO users(userJwtId,roles) VALUES (1,'admin')`,
-    );
-    expect(
-      await desktop.query(
-        "SELECT name FROM sqlite_master WHERE name LIKE 'web_%'",
-      ),
-    ).toEqual([]);
-    await desktop.destroy();
+    if (!usePostgres) {
+      const desktop = await new DataSource({
+        type: 'better-sqlite3',
+        database: join(dir, 'test.sqlite'),
+        entities: AllEntities,
+        migrations: AllMigrations,
+        migrationsTableName: 'migrations_typeorm',
+        migrationsRun: true,
+      }).initialize();
+      try {
+        await seedLocalAdmin(desktop);
+        expect(
+          await desktop.query(
+            "SELECT name FROM sqlite_master WHERE name LIKE 'web_%'",
+          ),
+        ).toEqual([]);
+      } finally {
+        await desktop.destroy();
+      }
+    }
 
     const { AppModule } = await import('../../app.module');
     const module = await Test.createTestingModule({
@@ -100,6 +128,10 @@ describe('Web API with site identities and SQLite migrations', () => {
     );
     await app.listen(0, '127.0.0.1');
     db = app.get(DataSource);
+    if (usePostgres) {
+      expect(await count('users')).toBe(0);
+      await seedLocalAdmin(db);
+    }
     accounts = app.get(WebAccountService);
     jwt = app.get(JwtService);
     http = request(app.getHttpServer());
@@ -112,10 +144,21 @@ describe('Web API with site identities and SQLite migrations', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('enables WAL and exposes only the intended controllers', async () => {
-    expect(await db.query('PRAGMA journal_mode')).toEqual([
-      { journal_mode: 'wal' },
-    ]);
+  async function seedLocalAdmin(database: DataSource): Promise<void> {
+    await database.query(
+      `INSERT INTO "user-jwt" (username,password) VALUES ('aio-42','disabled')`,
+    );
+    await database.query(
+      `INSERT INTO users("userJwtId",roles) VALUES (1,'admin')`,
+    );
+  }
+
+  it('exposes only the intended controllers', async () => {
+    if (!usePostgres) {
+      expect(await db.query('PRAGMA journal_mode')).toEqual([
+        { journal_mode: 'wal' },
+      ]);
+    }
     expect(await count('users')).toBe(1);
     await http
       .get('/security/say-hi')
@@ -255,6 +298,33 @@ describe('Web API with site identities and SQLite migrations', () => {
     }
   });
 
+  it('requires a valid web JWT expiry and checks the session again before deleting the account', async () => {
+    const siteId = Number.MAX_SAFE_INTEGER;
+    const original = jwt.decode(await login(siteId)) as WebClaims;
+    const token = await login(siteId);
+    const currentClaims = jwt.decode(token) as WebClaims;
+    expect(currentClaims.id).toBe(original.id);
+    expect(currentClaims.sid).not.toBe(original.sid);
+
+    await expect(
+      accounts.deleteCurrent(original.id, original.sid),
+    ).rejects.toMatchObject({ status: 401 });
+    await app.get(WebSessionService).revoke(original.sid);
+    await current(token).expect(200);
+
+    const { id, sid, exp } = currentClaims;
+    for (const claims of [
+      { id, sid },
+      { id: -1, sid, exp },
+      { id, sid: 'incorrect', exp },
+      { id, sid, exp: exp + 0.1 },
+    ]) {
+      const signed = jwt.sign(claims, { audience: WEB_AUDIENCE });
+      await current(signed).expect(401);
+      await refresh(signed).expect(401);
+    }
+  });
+
   it('permits a classroom behind one IP while limiting each site account', async () => {
     const tokens = await Promise.all(
       Array.from({ length: 50 }, (_, i) => login(100 + i)),
@@ -314,7 +384,7 @@ describe('Web API with site identities and SQLite migrations', () => {
   }, 15000);
 
   it('limits non-session JSON bodies before parsing or routing', async () => {
-    const payload = Buffer.alloc(25 * 1024 * 1024 + 1, ' ');
+    const payload = ' '.repeat(25 * 1024 * 1024 + 1);
     await http
       .post('/observations')
       .set('Content-Type', 'application/json')
@@ -336,13 +406,16 @@ describe('Web API with site identities and SQLite migrations', () => {
     const active = await clone();
     const hidden = await clone();
     await db.query(
-      "UPDATE observations SET deletedAt=datetime('now') WHERE id=?",
+      `UPDATE observations SET "deletedAt" = CURRENT_TIMESTAMP WHERE id = ${parameter()}`,
       [hidden],
     );
-    await db.query('UPDATE protocols SET userId=NULL WHERE observationId=?', [
-      hidden,
+    await db.query(
+      `UPDATE protocols SET "userId" = NULL WHERE "observationId" = ${parameter()}`,
+      [hidden],
+    );
+    await db.query(`INSERT INTO protocols ("userId") VALUES (${parameter()})`, [
+      user.id,
     ]);
-    await db.query('INSERT INTO protocols (userId) VALUES (?)', [user.id]);
     return { token, user, active, hidden };
   }
 
@@ -372,16 +445,32 @@ describe('Web API with site identities and SQLite migrations', () => {
     const before = await inventory();
     expect(before.readings).toBeGreaterThan(baseline.readings);
     expect(before.protocols).toBe(baseline.protocols + 3);
-    await db.query(
-      "CREATE TRIGGER reject_delete BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'rollback'); END",
-    );
+    if (usePostgres) {
+      await db.query(`
+        CREATE FUNCTION reject_delete() RETURNS trigger LANGUAGE plpgsql
+        AS $$ BEGIN RAISE EXCEPTION 'rollback'; END; $$
+      `);
+      await db.query(`
+        CREATE TRIGGER reject_delete BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION reject_delete()
+      `);
+    } else {
+      await db.query(
+        "CREATE TRIGGER reject_delete BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'rollback'); END",
+      );
+    }
     try {
-      await expect(accounts.deleteCurrent(owner.user.id)).rejects.toThrow(
+      const { sid } = jwt.decode(owner.token) as WebClaims;
+      await expect(accounts.deleteCurrent(owner.user.id, sid)).rejects.toThrow(
         'rollback',
       );
       expect(await inventory()).toEqual(before);
     } finally {
-      await db.query('DROP TRIGGER reject_delete');
+      if (usePostgres) {
+        await db.query('DROP TRIGGER reject_delete ON users');
+        await db.query('DROP FUNCTION reject_delete()');
+      } else {
+        await db.query('DROP TRIGGER reject_delete');
+      }
     }
 
     await http.delete('/users/current').expect(401);
@@ -397,7 +486,9 @@ describe('Web API with site identities and SQLite migrations', () => {
       .get('/observations/' + other.active)
       .set('Authorization', 'Bearer ' + other.token)
       .expect(200);
-    expect(await db.query('PRAGMA foreign_key_check')).toEqual([]);
+    if (!usePostgres) {
+      expect(await db.query('PRAGMA foreign_key_check')).toEqual([]);
+    }
 
     const again = await login(801);
     expect((await current(again).expect(200)).body.id).not.toBe(owner.user.id);
@@ -406,6 +497,35 @@ describe('Web API with site identities and SQLite migrations', () => {
       .set('Authorization', 'Bearer ' + again)
       .expect(200, []);
   });
+
+  it('commits inactive accounts in bounded batches and resumes after the last batch', async () => {
+    const now = Date.now();
+    const before = await count('web_identities');
+    await accounts.write(async (manager) => {
+      for (let n = 0; n <= webAccounts.PURGE_BATCH_SIZE; n++) {
+        await accounts.signIn(
+          manager,
+          {
+            id: 10000 + n,
+            firstname: null,
+            lastname: null,
+          },
+          now - 60 * 86400000,
+        );
+      }
+    });
+    const batches = jest.spyOn(webAccounts, 'findInactiveWebAccounts');
+    try {
+      expect(await accounts.purge(45, now)).toBe(
+        webAccounts.PURGE_BATCH_SIZE + 1,
+      );
+      expect(batches).toHaveBeenCalledTimes(2);
+      expect(await count('web_identities')).toBe(before);
+      expect(await accounts.purge(45, now)).toBe(0);
+    } finally {
+      batches.mockRestore();
+    }
+  }, 15000);
 
   it('purges only inactive web accounts, retaining the latest sign-in and desktop data', async () => {
     const now = Date.now();
@@ -420,20 +540,26 @@ describe('Web API with site identities and SQLite migrations', () => {
       expect(await accounts.purge(-1)).toBe(0);
       expect(await accounts.purge(30)).toBe(1);
       expect(
-        await db.query('SELECT id FROM users WHERE id=?', [inactive.user.id]),
-      ).toEqual([]);
-      expect(
-        await db.query('SELECT id FROM observations WHERE userId=?', [
+        await db.query(`SELECT id FROM users WHERE id = ${parameter()}`, [
           inactive.user.id,
         ]),
       ).toEqual([]);
       expect(
-        await db.query('SELECT id FROM protocols WHERE userId=?', [
-          inactive.user.id,
-        ]),
+        await db.query(
+          `SELECT id FROM observations WHERE "userId" = ${parameter()}`,
+          [inactive.user.id],
+        ),
+      ).toEqual([]);
+      expect(
+        await db.query(
+          `SELECT id FROM protocols WHERE "userId" = ${parameter()}`,
+          [inactive.user.id],
+        ),
       ).toEqual([]);
       expect(await db.query('SELECT id FROM users WHERE id=1')).toHaveLength(1);
-      expect(await db.query('PRAGMA foreign_key_check')).toEqual([]);
+      if (!usePostgres) {
+        expect(await db.query('PRAGMA foreign_key_check')).toEqual([]);
+      }
       await current(token).expect(200);
       await http
         .get('/observations/' + recent.active)
@@ -443,4 +569,83 @@ describe('Web API with site identities and SQLite migrations', () => {
       clock.mockRestore();
     }
   });
+
+  if (usePostgres) {
+    it('preserves a replacement session while stale logout and account deletion are in flight', async () => {
+      const oldToken = await login(903);
+      const { id } = jwt.decode(oldToken) as WebClaims;
+      const sessions = app.get(WebSessionService);
+      const findSite = webAccounts.findSiteId;
+      const findSessionSite = webAccounts.findSessionSiteId;
+      let logoutReached!: () => void;
+      const waitingLogout = new Promise<void>((resolve) => {
+        logoutReached = resolve;
+      });
+      let finishLogout!: () => void;
+      const replacementReady = new Promise<void>((resolve) => {
+        finishLogout = resolve;
+      });
+      const logoutQuery = jest
+        .spyOn(webAccounts, 'findSessionSiteId')
+        .mockImplementationOnce(async (manager, sid) => {
+          const siteId = await findSessionSite(manager, sid);
+          logoutReached();
+          await replacementReady;
+          return siteId;
+        });
+      let replacement = '';
+      const deletionQuery = jest
+        .spyOn(webAccounts, 'findSiteId')
+        .mockImplementationOnce(async (manager, userId) => {
+          const siteId = await findSite(manager, userId);
+          await waitingLogout;
+          replacement = await login(903);
+          finishLogout();
+          return siteId;
+        });
+      try {
+        const claims = jwt.decode(oldToken) as WebClaims;
+        await Promise.all([
+          sessions.revoke(claims.sid),
+          http
+            .delete('/users/current')
+            .set('Authorization', 'Bearer ' + oldToken)
+            .expect(401),
+        ]);
+        expect((await current(replacement).expect(200)).body.id).toBe(id);
+      } finally {
+        logoutReached();
+        finishLogout();
+        logoutQuery.mockRestore();
+        deletionQuery.mockRestore();
+      }
+    });
+
+    it('rechecks inactivity when a login commits after the purge reads its candidates', async () => {
+      const now = Date.now();
+      const clock = jest
+        .spyOn(Date, 'now')
+        .mockReturnValue(now - 31 * 86400000);
+      const findInactive = webAccounts.findInactiveWebAccounts;
+      const candidates = jest.spyOn(webAccounts, 'findInactiveWebAccounts');
+      try {
+        const { id } = jwt.decode(await login(902)) as WebClaims;
+        clock.mockReturnValue(now);
+        let token = '';
+        candidates.mockImplementationOnce(async (manager, cutoff) => {
+          const inactive = await findInactive(manager, cutoff);
+          expect(inactive).toEqual(
+            expect.arrayContaining([expect.objectContaining({ userId: id })]),
+          );
+          token = await login(902);
+          return inactive;
+        });
+        expect(await accounts.purge(30, now)).toBe(0);
+        expect((await current(token).expect(200)).body.id).toBe(id);
+      } finally {
+        candidates.mockRestore();
+        clock.mockRestore();
+      }
+    });
+  }
 });

@@ -6,12 +6,22 @@ import { Observation } from '../entities/observation.entity';
 
 const DEFAULT_OBSERVATION_QUOTA = 50;
 
-/** Reserve space while holding the same transaction that inserts the chronicle. */
-export async function assertObservationQuota(
+// Account removal takes the same locks in the same order: owner before
+// observations. A concurrent quota check waits even for an empty library.
+export async function lockObservationOwner(
   manager: EntityManager,
   userId: number,
 ): Promise<void> {
   if (!isWebMode()) return;
+  if (manager.connection.options.type === 'postgres') {
+    const owner = await manager.findOne(User, {
+      select: { id: true },
+      where: { id: userId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!owner) throw new NotFoundException('User not found');
+    return;
+  }
 
   // Acquire a write lock before counting. The user's row is also the lock
   // target when there are no observations yet.
@@ -27,7 +37,16 @@ export async function assertObservationQuota(
     { updatedAt: () => updatedAt },
   );
   if (!owner.affected) throw new NotFoundException('User not found');
+}
 
+/** Reserve space while holding the same transaction that inserts the chronicle. */
+export async function assertObservationQuota(
+  manager: EntityManager,
+  userId: number,
+): Promise<void> {
+  if (!isWebMode()) return;
+
+  await lockObservationOwner(manager, userId);
   const configured = Number(process.env.WEB_MAX_OBSERVATIONS_PER_USER);
   const limit =
     Number.isSafeInteger(configured) && configured > 0

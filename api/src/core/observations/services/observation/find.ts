@@ -1,4 +1,3 @@
-import { validateWebPaginationSort } from '../web-pagination';
 import { EntityManager } from 'typeorm';
 import { Observation } from '@core/observations/entities/observation.entity';
 import {
@@ -86,7 +85,6 @@ export class Find {
       observationId?: number;
     },
   ): Promise<IPaginationOutput<Observation>> {
-    validateWebPaginationSort(paginationOptions, this.observationRepository);
     const relations = [
       ...(paginationOptions.relations || []),
       ...(searchOptions?.includes || []),
@@ -125,6 +123,7 @@ export class Find {
           type: TypeEnum.AND,
           key: 'name',
           operator: OperatorEnum.LIKE,
+          caseless: true,
           value: searchOptions.searchString,
         });
       }

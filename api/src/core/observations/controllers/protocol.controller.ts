@@ -1,3 +1,4 @@
+import { IsEntityId } from '../dtos/is-entity-id';
 import {
   Body,
   Controller,
@@ -65,7 +66,7 @@ class AddProtocolItemDto {
   meta?: Record<string, any>;
 
   @IsNotEmpty()
-  @IsNumber()
+  @IsEntityId()
   protocolId!: number;
 
   @IsOptional()
@@ -87,7 +88,7 @@ class EditProtocolItemDto {
   id!: string;
 
   @IsNotEmpty()
-  @IsNumber()
+  @IsEntityId()
   protocolId!: number;
 
   @IsOptional()

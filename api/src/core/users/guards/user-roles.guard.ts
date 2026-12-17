@@ -2,24 +2,20 @@ import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
 import { UserRoleEnum } from '../utils/user-role.enum';
-import { UserService } from '@users/services/user.service';
 
 /**
  * Guard pour vérifier les rôles des utilisateurs.
  * Vérifie si l'utilisateur authentifié a les rôles requis pour accéder à une route.
- * Les rôles requis sont définis via le décorateur @Roles() sur les méthodes de contrôleur.
+ * Les rôles requis sont définis via le décorateur @Roles() sur la méthode ou sa classe.
  *
  * Règles de vérification :
- * - Si aucun rôle n'est spécifié, l'accès est public (tout le monde peut accéder)
+ * - Sans rôle déclaré, l’authentification reste requise
  * - Les administrateurs ont toujours accès à toutes les routes
  * - Un utilisateur doit avoir au moins un des rôles autorisés
  */
 @Injectable()
 export class UserRolesGuard implements CanActivate {
-  constructor(
-    private readonly reflector: Reflector,
-    private readonly userService: UserService,
-  ) {}
+  constructor(private readonly reflector: Reflector) {}
 
   /**
    * Vérifie si l'utilisateur peut accéder à la route en fonction de ses rôles.
@@ -27,18 +23,17 @@ export class UserRolesGuard implements CanActivate {
    * @param context - Le contexte d'exécution de la requête
    * @returns true si l'utilisateur a les permissions nécessaires, false sinon
    */
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const handler = context.getHandler();
-    const authorizedRoles = this.reflector.get<string[]>('roles', handler);
-    // If not roles, everyone can access (= public)
-    if (!authorizedRoles) return true;
+  canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest();
-
     if (!request.user) return false;
 
-    const roles = request.user.roles;
-
-    return this.matchRoles(authorizedRoles, roles);
+    const authorizedRoles = this.reflector.getAllAndOverride<string[]>(
+      'roles',
+      [context.getHandler(), context.getClass()],
+    );
+    return (
+      !authorizedRoles || this.matchRoles(authorizedRoles, request.user.roles)
+    );
   }
 
   /**
@@ -54,7 +49,7 @@ export class UserRolesGuard implements CanActivate {
     authorizedRoles: string[],
     userRoles: string[] | undefined,
   ): boolean {
-    if (!userRoles || userRoles.length === 0) return false;
+    if (!Array.isArray(userRoles) || userRoles.length === 0) return false;
     // Les administrateurs ont toujours accès
     if (userRoles.includes(UserRoleEnum.Admin)) return true;
     // L'utilisateur doit avoir au moins un des rôles autorisés

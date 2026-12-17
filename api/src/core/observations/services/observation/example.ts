@@ -10,12 +10,13 @@ import {
   ReadingTypeEnum,
   ProtocolItemActionEnum,
 } from '@actograph/core';
+import { EntityManager, IsNull } from 'typeorm';
 import { NotFoundException } from '@nestjs/common';
 
 interface ExampleDefinition {
   key: string;
   version: string;
-  create: () => Promise<void>;
+  create: (manager?: EntityManager) => Promise<void>;
 }
 
 export class Example {
@@ -29,12 +30,12 @@ export class Example {
     {
       key: 'default',
       version: 'v0.0.1',
-      create: () => this.createExampleObservation(),
+      create: (manager) => this.createExampleObservation(manager),
     },
     {
       key: 'faire-le-cafe',
       version: 'v0.0.2',
-      create: () => this.createFaireLeCafeExampleObservation(),
+      create: (manager) => this.createFaireLeCafeExampleObservation(manager),
     },
   ];
 
@@ -47,12 +48,24 @@ export class Example {
   ) {}
 
   public async checkExampleAndRecreateItIfNeeded() {
+    const connection = this.observationRepository.manager.connection;
+    if (connection.options.type !== 'postgres') return this.seedExamples();
+    return connection.transaction('READ COMMITTED', async (manager) => {
+      await this.observationRepository.lockExampleInitialization(manager);
+      await this.seedExamples(manager);
+    });
+  }
+
+  private async seedExamples(manager?: EntityManager) {
+    const repository =
+      manager?.getRepository(Observation) ?? this.observationRepository;
     for (const example of this.examples) {
       // Find the example observation by its key (and type).
-      const observation = await this.observationRepository.findOne({
+      const observation = await repository.findOne({
         where: {
           type: ObservationType.Example,
           exampleKey: example.key,
+          ...(manager && { user: IsNull() }),
         },
       });
 
@@ -60,7 +73,7 @@ export class Example {
         console.info(
           `Example observation "${example.key}" not found, creating it...`,
         );
-        await example.create();
+        await example.create(manager);
         continue;
       }
 
@@ -72,8 +85,8 @@ export class Example {
         );
         // Use ObservationService.delete to clean protocol / activity graph /
         // readings first; a raw repository.delete hits SQLite FK constraints.
-        await this.observationService.delete(observation.id);
-        await example.create();
+        await this.observationService.delete(observation.id, manager);
+        await example.create(manager);
       }
     }
   }
@@ -107,9 +120,11 @@ export class Example {
    * This function creates an example observation with a protocol and a few readings
    * The example observation is loaded when the application is opened to great the user.
    */
-  public async createExampleObservation() {
+  public async createExampleObservation(manager?: EntityManager) {
+    const repository =
+      manager?.getRepository(Observation) ?? this.observationRepository;
     // First create the observation entity
-    const observationObj = this.observationRepository.create({
+    const observationObj = repository.create({
       name: 'Example Observation',
       description: 'This the exemple observation. v0.0.1',
       type: ObservationType.Example,
@@ -117,61 +132,88 @@ export class Example {
     });
 
     // Save the observation in the db
-    const observation = await this.observationRepository.save(observationObj);
+    const observation = await repository.save(observationObj);
 
     // ********** Create the protocol **********
 
-    const protocol = await this.protocolService.create({
-      name: 'Example Protocol',
-      description: 'This is an example protocol',
-      observationId: observation.id,
-    });
+    const protocol = await this.protocolService.create(
+      {
+        name: 'Example Protocol',
+        description: 'This is an example protocol',
+        observationId: observation.id,
+      },
+      manager,
+    );
 
     // Add the position category
-    const positionCategory = await this.protocolService.items.addCategory({
-      protocolId: protocol.id,
-      order: 0,
-      name: 'Position',
-      description: 'This is the position category',
-    });
-    await this.protocolService.items.addObservable({
-      protocolId: protocol.id,
-      categoryId: positionCategory.id,
-      name: 'Debout',
-    });
-    await this.protocolService.items.addObservable({
-      protocolId: protocol.id,
-      categoryId: positionCategory.id,
-      name: 'Assis',
-    });
-    await this.protocolService.items.addObservable({
-      protocolId: protocol.id,
-      categoryId: positionCategory.id,
-      name: 'Autre Position',
-    });
+    const positionCategory = await this.protocolService.items.addCategory(
+      {
+        protocolId: protocol.id,
+        order: 0,
+        name: 'Position',
+        description: 'This is the position category',
+      },
+      manager,
+    );
+    await this.protocolService.items.addObservable(
+      {
+        protocolId: protocol.id,
+        categoryId: positionCategory.id,
+        name: 'Debout',
+      },
+      manager,
+    );
+    await this.protocolService.items.addObservable(
+      {
+        protocolId: protocol.id,
+        categoryId: positionCategory.id,
+        name: 'Assis',
+      },
+      manager,
+    );
+    await this.protocolService.items.addObservable(
+      {
+        protocolId: protocol.id,
+        categoryId: positionCategory.id,
+        name: 'Autre Position',
+      },
+      manager,
+    );
 
     // Add the action category
-    const actionCategory = await this.protocolService.items.addCategory({
-      protocolId: protocol.id,
-      order: 1,
-      name: 'Action',
-      description: 'This is the action category',
-    });
-    await this.protocolService.items.addObservable({
-      protocolId: protocol.id,
-      categoryId: actionCategory.id,
-      name: 'Chercher',
-    });
-    await this.protocolService.items.addObservable({
-      protocolId: protocol.id,
-      categoryId: actionCategory.id,
-      name: 'Se lever',
-    });
-    await this.protocolService.items.addObservable({
-      protocolId: protocol.id,
-      categoryId: actionCategory.id,
-      name: 'Autre Action',
-    });
+    const actionCategory = await this.protocolService.items.addCategory(
+      {
+        protocolId: protocol.id,
+        order: 1,
+        name: 'Action',
+        description: 'This is the action category',
+      },
+      manager,
+    );
+    await this.protocolService.items.addObservable(
+      {
+        protocolId: protocol.id,
+        categoryId: actionCategory.id,
+        name: 'Chercher',
+      },
+      manager,
+    );
+    await this.protocolService.items.addObservable(
+      {
+        protocolId: protocol.id,
+        categoryId: actionCategory.id,
+        name: 'Se lever',
+      },
+      manager,
+    );
+    await this.protocolService.items.addObservable(
+      {
+        protocolId: protocol.id,
+        categoryId: actionCategory.id,
+        name: 'Autre Action',
+      },
+      manager,
+    );
 
     // ********** Create the readings **********
 
@@ -190,7 +232,7 @@ export class Example {
     // - Autre Position
     // - End
 
-    await this.readingService.createMany([
+    const readings = [
       {
         name: 'Start',
         type: ReadingTypeEnum.START,
@@ -269,12 +311,16 @@ export class Example {
         observationId: observation.id,
         dateTime: new Date('2025/01/01 12:00:12'),
       },
-    ]);
+    ];
+    await this.readingService.createMany(readings, manager);
 
     // Create the activity graph
-    await this.activityGraphService.create({
-      observationId: observation.id,
-    });
+    await this.activityGraphService.create(
+      {
+        observationId: observation.id,
+      },
+      manager,
+    );
   }
 
   /**
@@ -288,9 +334,11 @@ export class Example {
    * students (all reading names reference observables that exist in the
    * protocol).
    */
-  public async createFaireLeCafeExampleObservation() {
+  public async createFaireLeCafeExampleObservation(manager?: EntityManager) {
+    const repository =
+      manager?.getRepository(Observation) ?? this.observationRepository;
     // First create the observation entity
-    const observationObj = this.observationRepository.create({
+    const observationObj = repository.create({
       name: 'Exemple Faire le café',
       description: 'Exemple Faire le café. v0.0.2',
       type: ObservationType.Example,
@@ -299,66 +347,87 @@ export class Example {
     });
 
     // Save the observation in the db
-    const observation = await this.observationRepository.save(observationObj);
+    const observation = await repository.save(observationObj);
 
     // ********** Create the protocol **********
 
-    const protocol = await this.protocolService.create({
-      name: 'Exemple Faire le café',
-      description: 'This is an example protocol',
-      observationId: observation.id,
-    });
+    const protocol = await this.protocolService.create(
+      {
+        name: 'Exemple Faire le café',
+        description: 'This is an example protocol',
+        observationId: observation.id,
+      },
+      manager,
+    );
 
     // Add the "Lieu" category (continuous)
-    const lieuCategory = await this.protocolService.items.addCategory({
-      protocolId: protocol.id,
-      order: 0,
-      name: 'Lieu',
-      description: 'This is the position category',
-      action: ProtocolItemActionEnum.Continuous,
-    });
-    for (const name of ['Cuisine', 'Salon', 'Autre Lieu']) {
-      await this.protocolService.items.addObservable({
+    const lieuCategory = await this.protocolService.items.addCategory(
+      {
         protocolId: protocol.id,
-        categoryId: lieuCategory.id,
-        name,
-      });
+        order: 0,
+        name: 'Lieu',
+        description: 'This is the position category',
+        action: ProtocolItemActionEnum.Continuous,
+      },
+      manager,
+    );
+    for (const name of ['Cuisine', 'Salon', 'Autre Lieu']) {
+      await this.protocolService.items.addObservable(
+        {
+          protocolId: protocol.id,
+          categoryId: lieuCategory.id,
+          name,
+        },
+        manager,
+      );
     }
 
     // Add the "Action" category (continuous)
-    const actionCategory = await this.protocolService.items.addCategory({
-      protocolId: protocol.id,
-      order: 1,
-      name: 'Action',
-      description: 'This is the action category',
-      action: ProtocolItemActionEnum.Continuous,
-    });
+    const actionCategory = await this.protocolService.items.addCategory(
+      {
+        protocolId: protocol.id,
+        order: 1,
+        name: 'Action',
+        description: 'This is the action category',
+        action: ProtocolItemActionEnum.Continuous,
+      },
+      manager,
+    );
     for (const name of [
       'Préparer le café',
       'Verser le café',
       'Boire le café',
       'Autre Action',
     ]) {
-      await this.protocolService.items.addObservable({
-        protocolId: protocol.id,
-        categoryId: actionCategory.id,
-        name,
-      });
+      await this.protocolService.items.addObservable(
+        {
+          protocolId: protocol.id,
+          categoryId: actionCategory.id,
+          name,
+        },
+        manager,
+      );
     }
 
     // Add the "Evènements" category (discrete)
-    const evenementsCategory = await this.protocolService.items.addCategory({
-      protocolId: protocol.id,
-      order: 2,
-      name: 'Evènements',
-      action: ProtocolItemActionEnum.Discrete,
-    });
-    for (const name of ['Téléphone', 'Sifflement cafetière']) {
-      await this.protocolService.items.addObservable({
+    const evenementsCategory = await this.protocolService.items.addCategory(
+      {
         protocolId: protocol.id,
-        categoryId: evenementsCategory.id,
-        name,
-      });
+        order: 2,
+        name: 'Evènements',
+        action: ProtocolItemActionEnum.Discrete,
+      },
+      manager,
+    );
+    for (const name of ['Téléphone', 'Sifflement cafetière']) {
+      await this.protocolService.items.addObservable(
+        {
+          protocolId: protocol.id,
+          categoryId: evenementsCategory.id,
+          name,
+        },
+        manager,
+      );
     }
 
     // ********** Create the readings **********
@@ -366,7 +435,7 @@ export class Example {
     // observables du protocole (Lieu/Action/Evènements) ou à des marqueurs
     // (Start/End/Pause).
 
-    await this.readingService.createMany([
+    const readings = [
       {
         name: 'Start',
         type: ReadingTypeEnum.START,
@@ -445,11 +514,15 @@ export class Example {
         observationId: observation.id,
         dateTime: new Date('2025-01-01T11:00:12.000Z'),
       },
-    ]);
+    ];
+    await this.readingService.createMany(readings, manager);
 
     // Create the activity graph
-    await this.activityGraphService.create({
-      observationId: observation.id,
-    });
+    await this.activityGraphService.create(
+      {
+        observationId: observation.id,
+      },
+      manager,
+    );
   }
 }

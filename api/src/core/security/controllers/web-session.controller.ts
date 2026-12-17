@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -8,8 +9,9 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { IsString, Matches, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsString, Matches, MaxLength } from 'class-validator';
 import { WEB_SESSION_PATH } from '../../../web-http';
+import { PublicWebRoute } from '@users/guards/web-route.guard';
 import { JwtAuthGuard } from '@users/guards/jwt-auth.guard';
 import { WebSessionService, WebUser } from '../services/web-session.service';
 import { WebAccountService } from '../services/web-account.service';
@@ -23,6 +25,7 @@ class ExchangeDto {
 
 class RefreshDto {
   @IsString()
+  @IsNotEmpty()
   @MaxLength(8192)
   token!: string;
 }
@@ -37,18 +40,21 @@ export class WebSessionController {
   ) {}
 
   @Get('security/say-hi')
+  @PublicWebRoute()
   health(): string {
     return 'hi';
   }
 
   @Post(WEB_SESSION_PATH)
   @HttpCode(200)
+  @PublicWebRoute()
   exchange(@Body() body: ExchangeDto) {
     return this.sessions.exchange(body.siteToken);
   }
 
   @Post('auth-jwt/refreshToken')
   @HttpCode(200)
+  @PublicWebRoute()
   refresh(@Body() body: RefreshDto) {
     return this.sessions.refresh(body.token);
   }
@@ -69,7 +75,16 @@ export class WebSessionController {
   @Delete('users/current')
   @UseGuards(JwtAuthGuard)
   @HttpCode(204)
-  deleteCurrent(@Req() req: { user: WebUser }) {
-    return this.accounts.deleteCurrent(req.user.id);
+  deleteCurrent(@Req() req: { user: WebUser; query: object; body?: object }) {
+    // Refuser une cible fournie par le client plutôt que de supprimer son
+    // compte courant sur une requête ambiguë.
+    if (
+      Array.isArray(req.body) ||
+      Object.keys(req.query).length ||
+      Object.keys(req.body ?? {}).length
+    ) {
+      throw new BadRequestException('Account deletion takes no parameters');
+    }
+    return this.accounts.deleteCurrent(req.user.id, req.user.sid);
   }
 }

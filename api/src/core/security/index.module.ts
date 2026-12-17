@@ -1,3 +1,6 @@
+import { APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { WebRouteGuard } from '@users/guards/web-route.guard';
+import { WebNumberPipe } from '@utils/pipes/web-number.pipe';
 import { forwardRef, Module } from '@nestjs/common';
 import { UsersModule } from '@users/users.module';
 import { SecurityController } from './controllers/security.controller';
@@ -24,7 +27,14 @@ import { WebRetentionTask } from '../cron-tasks/web-retention.task';
     SecurityService,
     LicenseService,
     ...(isWebMode()
-      ? [WebSessionService, WebAccountService, WebJwtStrategy, WebRetentionTask]
+      ? [
+          WebSessionService,
+          WebAccountService,
+          WebJwtStrategy,
+          WebRetentionTask,
+          { provide: APP_GUARD, useClass: WebRouteGuard },
+          { provide: APP_PIPE, useClass: WebNumberPipe },
+        ]
       : []),
   ],
   exports: [SecurityService, LicenseService],

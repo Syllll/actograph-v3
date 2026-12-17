@@ -26,6 +26,9 @@ const nativeModules = [
 // - Modules that have issues with bundling
 const externalModules = [
   ...nativeModules,
+  // PostgreSQL belongs to the web server only.
+  'pg',
+  'pg-native',
   // NestJS optional dependencies that we don't use
   '@nestjs/microservices',
   '@nestjs/websockets',

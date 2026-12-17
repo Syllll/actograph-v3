@@ -1,14 +1,24 @@
-import { HttpException, HttpStatus } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  Catch,
+  ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  Logger,
+} from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { ErrorRequestHandler, json, RequestHandler, urlencoded } from 'express';
+import { ErrorRequestHandler, json, RequestHandler, Response } from 'express';
+import { QueryFailedError } from 'typeorm';
+import { validateWebDatabase } from '../config/web-database';
 
 export const WEB_SESSION_PATH = '/security/web/session';
 
 export function validateWebConfig(env: NodeJS.ProcessEnv) {
-  if (env.DB_TYPE !== 'better-sqlite3' || !env.DB_NAME?.trim()) {
-    throw new Error('Web mode requires DB_TYPE=better-sqlite3 and DB_NAME');
+  validateWebDatabase(env);
+  if ((env.JWT_SECRET?.trim().length ?? 0) < 32) {
+    throw new Error('JWT_SECRET must be at least 32 characters long');
   }
-  for (const key of ['JWT_SECRET', 'ACTOGRAPH_SITE_API_URL', 'FRONTEND_URL']) {
+  for (const key of ['ACTOGRAPH_SITE_API_URL', 'FRONTEND_URL']) {
     if (!env[key]?.trim()) throw new Error('Missing ' + key);
   }
   for (const key of ['ACTOGRAPH_SITE_API_URL', 'FRONTEND_URL']) {
@@ -90,19 +100,67 @@ const headers: RequestHandler = (req, res, next) => {
 const parserError: ErrorRequestHandler = (error, _req, res, next) => {
   if (res.headersSent) return next(error);
   // SyntaxError peut contenir un extrait du JSON, y compris un jeton.
-  const status = error.status === 413 ? 413 : 400;
+  const status = [413, 415].includes(error.status) ? error.status : 400;
   res
     .status(status)
     .json({ message: status === 413 ? 'Payload too large' : 'Invalid body' });
 };
 
-export function configureWebHttp(app: NestExpressApplication) {
+// Ne jamais journaliser une requête TypeORM, ses paramètres ou son détail SQL.
+@Catch(QueryFailedError)
+class WebQueryErrorFilter implements ExceptionFilter {
+  catch(error: QueryFailedError, host: ArgumentsHost) {
+    const code = error.driverError?.code;
+    Logger.error(
+      typeof code === 'string' && /^[A-Z0-9]{5}$/.test(code)
+        ? 'Database error (SQLSTATE ' + code + ')'
+        : 'Database error',
+      'WebAPI',
+    );
+    host.switchToHttp().getResponse<Response>().status(500).json({
+      message: 'Internal server error',
+    });
+  }
+}
+
+function webRequestPolicy(origin: string | undefined): RequestHandler {
+  return (req, res, next) => {
+    if (req.headers.origin !== undefined && req.headers.origin !== origin) {
+      res.status(403).json({ message: 'Forbidden origin' });
+      return;
+    }
+    const hasBody =
+      req.headers['transfer-encoding'] ||
+      Number(req.headers['content-length']) > 0;
+    const upload =
+      req.method === 'POST' &&
+      /^\/observations\/(import|\d+\/exchange\/legacy-protocol)\/?$/i.test(
+        req.path,
+      );
+    if (
+      hasBody &&
+      !req.is('application/json') &&
+      !(upload && req.is('multipart/form-data'))
+    ) {
+      res.status(415).json({ message: 'Unsupported media type' });
+      return;
+    }
+    next();
+  };
+}
+
+export function configureWebHttp(
+  app: NestExpressApplication,
+  origin = process.env.FRONTEND_URL,
+) {
+  app.useGlobalFilters(new WebQueryErrorFilter());
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(headers);
   // Une salle de cours peut partager une même IP. Les limites plus fines
   // portent sur les comptes vérifiés dans WebSessionService.
   app.use(perIp(18000));
+  app.use(webRequestPolicy(origin));
   const exchanges = perIp(180);
   app.use(WEB_SESSION_PATH, ((req, res, next) => {
     if (req.method === 'POST') return exchanges(req, res, next);
@@ -111,10 +169,8 @@ export function configureWebHttp(app: NestExpressApplication) {
   app.use('/auth-jwt/refreshToken', perIp(1800));
   app.use(
     [WEB_SESSION_PATH, '/auth-jwt/refreshToken'],
-    json({ limit: '16kb' }),
-    urlencoded({ extended: false, limit: '16kb' }),
+    json({ limit: '16kb', inflate: false }),
   );
-  app.use(json({ limit: '25mb' }));
-  app.use(urlencoded({ extended: false, limit: '25mb' }));
+  app.use(json({ limit: '25mb', inflate: false }));
   app.use(parserError);
 }

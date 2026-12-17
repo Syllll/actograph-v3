@@ -9,7 +9,8 @@ import {
   SaveOptions,
 } from 'typeorm';
 
-import { NotFoundException } from '@nestjs/common';
+import { isWebMode } from 'config/mode';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 export enum OperatorEnum {
   LIKE = 'LIKE',
@@ -148,6 +149,27 @@ export class BaseRepository<
   ): Promise<IPaginationOutput<Entity>> {
     const tableName = this.metadata.tableName;
 
+    if (isWebMode()) {
+      // QueryBuilder parameterizes values, but SQL identifiers must come from
+      // metadata. Relation properties and hidden fields are not sort keys.
+      const fields = this.metadata.ownColumns
+        .filter((column) => column.isSelect && !column.isVirtual)
+        .map((column) => column.propertyName);
+      if (
+        [orderBy, ...additionalOrderBy].some((field) => !fields.includes(field))
+      ) {
+        throw new BadRequestException('Invalid sort column');
+      }
+      if (order !== 'ASC' && order !== 'DESC') {
+        throw new BadRequestException('Invalid sort direction');
+      }
+      // DISTINCT pagination and the subsequent entity fetch need the same
+      // total order, including for chronicle names and tied timestamps.
+      if (orderBy !== 'id' && !additionalOrderBy.includes('id')) {
+        additionalOrderBy = [...additionalOrderBy, 'id'];
+      }
+    }
+
     const qb = this.createQueryBuilder(tableName);
     if (select)
       qb.select(
@@ -177,7 +199,7 @@ export class BaseRepository<
     };
 
     // Loop on all relations to add them to the query
-    for (const relation of relations) {
+    for (const relation of new Set(relations)) {
       const reducedRelation = useAliases ? toAlias(relation) : relation;
       const relationSplitted = relation.split('.');
 
@@ -336,16 +358,13 @@ export class BaseRepository<
         // Special cases for: CONTAINS, IN, EXISTS, NOT EXISTS, IS NULL
         // We will override the standard case values
         if (cond.operator === OperatorEnum.CONTAINS && cond.key) {
-          const isSqlite = (process.env.DB_TYPE || '').includes('sqlite');
-          if (isSqlite) {
+          // TypeORM simple-array (users.roles) is comma-separated text on
+          // both drivers, not a native PostgreSQL array.
+          if (this.manager.connection.options.type === 'postgres') {
+            whereContent = `:${myCondName} = ANY(string_to_array(${formattedTableNameAndCondKey}, ','))`;
+          } else {
             whereContent = `',' || ${formattedTableNameAndCondKey} || ',' LIKE :${myCondName}`;
             whereOptions[myCondName] = `%,${cond.value},%`;
-          } else {
-            if (typeof cond.value === 'string') {
-              formattedTableNameAndCondKey = `${formattedTableNameAndCondKey}::text[]`;
-            }
-            whereContent = `${formattedTableNameAndCondKey} @> ARRAY [:${myCondName}]`;
-            whereOptions[myCondName] = cond.value;
           }
         } else if (cond.operator === OperatorEnum.IN && cond.key) {
           if (!Array.isArray(cond.value)) {

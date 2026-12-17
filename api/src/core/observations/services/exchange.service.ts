@@ -29,11 +29,14 @@ import { ActivityGraph } from '../entities/activity-graph.entity';
 import { Observation } from '../entities/observation.entity';
 import { Protocol, ProtocolItem } from '../entities/protocol.entity';
 import { Reading } from '../entities/reading.entity';
-import { assertObservationQuota } from './observation-quota';
+import {
+  assertObservationQuota,
+  lockObservationOwner,
+} from './observation-quota';
 import { flattenProtocol, prepareExchangeProtocol } from './exchange-protocol';
 import {
   lockActiveObservationWrite,
-  withObservationWriteLocks,
+  withObservationWriteTransaction,
 } from './observation-write-lock';
 
 type Diagnostic = ExchangeDiagnostic & { severity: 'error' | 'warning' };
@@ -191,6 +194,7 @@ export class ExchangeService {
           revision: this.revision(updated),
         };
       },
+      body,
     );
   }
 
@@ -198,18 +202,32 @@ export class ExchangeService {
     observationId: number,
     userId: number,
     action: (manager: EntityManager, observation: Observation) => Promise<T>,
+    applying?: ApplyExchangeDto,
   ): Promise<T> {
-    return withObservationWriteLocks(this.dataSource, [observationId], () =>
-      this.dataSource.transaction(async (manager) => {
+    return withObservationWriteTransaction(
+      this.dataSource,
+      [observationId],
+      async (manager) => {
         // Check ownership before obtaining a write lock, then read again under
         // the same database lock as reading writes and observation deletion.
-        await this.loadOwned(manager, observationId, userId);
+        const owned = await manager.findOne(Observation, {
+          select: { id: true },
+          where: { id: observationId, user: { id: userId } },
+        });
+        if (!owned) throw new NotFoundException('Observation not found');
+        if (
+          manager.connection.options.type === 'postgres' &&
+          (applying?.mode === 'replace' || applying?.kind === 'protocol')
+        ) {
+          // A backup or a new protocol references the user as well.
+          await lockObservationOwner(manager, userId);
+        }
         await lockActiveObservationWrite(manager, observationId);
         return action(
           manager,
           await this.loadOwned(manager, observationId, userId),
         );
-      }),
+      },
     );
   }
 

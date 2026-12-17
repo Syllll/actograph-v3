@@ -38,7 +38,10 @@ import {
   withObservationWriteLocks,
   withObservationWriteTransaction,
 } from '../observation-write-lock';
-import { assertObservationQuota } from '../observation-quota';
+import {
+  assertObservationQuota,
+  lockObservationOwner,
+} from '../observation-quota';
 import { mergeProtocolItems } from './merge-protocol-items';
 
 interface CreateObservationOptions {
@@ -178,33 +181,38 @@ export class ObservationService extends BaseService<
     await this.readingService.removeAllForObservation(<number>observation.id);
   }
 
-  public override async delete(id: number): Promise<Observation | undefined> {
-    return withObservationWriteLocks(
-      this.observationRepository.manager.connection,
-      [id],
-      () =>
-        this.observationRepository.manager.transaction(async (manager) => {
-          await lockActiveObservationWrite(manager, id);
-          const observation = await manager.findOne(Observation, {
-            where: { id },
-          });
-          if (!observation) {
-            throw new NotFoundException('Observation not found');
-          }
+  public override async delete(
+    id: number,
+    transaction?: EntityManager,
+  ): Promise<Observation | undefined> {
+    const remove = async (manager: EntityManager) => {
+      await lockActiveObservationWrite(manager, id);
+      const observation = await manager.findOne(Observation, {
+        where: { id },
+      });
+      if (!observation) {
+        throw new NotFoundException('Observation not found');
+      }
 
-          // Every write uses the transaction manager: a failed child or observation
-          // deletion must leave the entire chronicle available for retry.
-          const childrenCriteria = {
-            observation: { id },
-            deletedAt: IsNull(),
-          };
-          await manager.softDelete(Reading, childrenCriteria);
-          await manager.softDelete(Protocol, childrenCriteria);
-          await manager.softDelete(ActivityGraph, childrenCriteria);
-          await manager.softDelete(Observation, id);
-          return observation;
-        }),
-    );
+      // Every write uses the transaction manager: a failed child or observation
+      // deletion must leave the entire chronicle available for retry.
+      const childrenCriteria = {
+        observation: { id },
+        deletedAt: IsNull(),
+      };
+      await manager.softDelete(Reading, childrenCriteria);
+      await manager.softDelete(Protocol, childrenCriteria);
+      await manager.softDelete(ActivityGraph, childrenCriteria);
+      await manager.softDelete(Observation, id);
+      return observation;
+    };
+    return transaction
+      ? remove(transaction)
+      : withObservationWriteTransaction(
+          this.observationRepository.manager.connection,
+          [id],
+          remove,
+        );
   }
 
   public async clone(observationId: number, newUserId: number) {
@@ -225,6 +233,25 @@ export class ObservationService extends BaseService<
     const relations = ['protocol', 'activityGraph'];
     const repository =
       manager?.getRepository(Observation) ?? this.observationRepository;
+    if (manager?.connection.options.type === 'postgres') {
+      // Hold the owner row first, then a shared lock on the source across
+      // protocol, graph and reading copies. Other clones may share this lock.
+      await lockObservationOwner(manager, newUserId);
+      const source = await manager
+        .createQueryBuilder(Observation, 'source')
+        .select('source.id')
+        .where('source.id = :observationId', { observationId })
+        .andWhere(
+          '(source.user = :newUserId OR (source.user IS NULL AND source.type = :example))',
+          {
+            newUserId,
+            example: ObservationType.Example,
+          },
+        )
+        .setLock('pessimistic_read')
+        .getOne();
+      if (!source) throw new NotFoundException('Observation not found');
+    }
     const observation = manager
       ? await repository.findOne({
           where: { id: observationId },
@@ -509,8 +536,10 @@ export class ObservationService extends BaseService<
     const sourceIds = [sourceObservationId1, sourceObservationId2];
     const connection = this.observationRepository.manager.connection;
 
-    return withObservationWriteLocks(connection, sourceIds, () =>
-      connection.transaction(async (manager) => {
+    return withObservationWriteTransaction(
+      connection,
+      sourceIds,
+      async (manager) => {
         const owners = await manager.find(Observation, {
           where: { id: In(sourceIds) },
           relations: ['user'],
@@ -533,6 +562,7 @@ export class ObservationService extends BaseService<
           );
         }
 
+        await assertObservationQuota(manager, userId);
         // Lock in ID order so concurrent merges can read consistent sources.
         for (const id of [...sourceIds].sort((a, b) => a - b)) {
           await lockActiveObservationWrite(manager, id);
@@ -588,7 +618,6 @@ export class ObservationService extends BaseService<
           this.parseProtocolItems(left.protocol),
           this.parseProtocolItems(right.protocol),
         );
-        await assertObservationQuota(manager, userId);
         const observation = await manager.save(
           Observation,
           manager.create(Observation, {
@@ -626,7 +655,7 @@ export class ObservationService extends BaseService<
           await manager.save(Reading, readings, { chunk: 500 });
         }
         return observation;
-      }),
+      },
     );
   }
 

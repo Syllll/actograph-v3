@@ -1,4 +1,3 @@
-import { validateWebPaginationSort } from '../web-pagination';
 import { ProtocolRepository } from '@core/observations/repositories/protocol.repository';
 import { ProtocolService } from './index.service';
 import { Protocol } from '@core/observations/entities/protocol.entity';
@@ -49,7 +48,6 @@ export class Find {
       observationId?: number;
     },
   ): Promise<IPaginationOutput<Protocol>> {
-    validateWebPaginationSort(paginationOptions, this.protocolRepository);
     const relations = [
       ...(paginationOptions.relations || []),
       ...(searchOptions?.includes || []),
@@ -92,6 +90,7 @@ export class Find {
           type: TypeEnum.AND,
           key: 'observation.name',
           operator: OperatorEnum.LIKE,
+          caseless: true,
           value: searchOptions.searchString,
         });
       }

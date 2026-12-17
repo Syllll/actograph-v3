@@ -1,5 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { isWebMode } from 'config/mode';
+import { Observation } from '../../entities/observation.entity';
+import { lockObservationOwner } from '../observation-quota';
 import { EntityManager } from 'typeorm';
 import { BaseService } from '@utils/services/base.service';
 import { Protocol } from '../../entities/protocol.entity';
@@ -54,10 +57,27 @@ export class ProtocolService extends BaseService<Protocol, ProtocolRepository> {
     },
     manager?: EntityManager,
   ) {
+    // Whole-chronicle copies already check ownership and may read a public
+    // example. A standalone protocol copy must own both chronicles.
+    const standalone = !manager && isWebMode();
     const clone = async (manager: EntityManager) => {
+      if (standalone) {
+        await lockObservationOwner(manager, options.newUserId);
+        const target = await manager.findOne(Observation, {
+          select: { id: true },
+          where: {
+            id: options.observationIdToCopyTo,
+            user: { id: options.newUserId },
+          },
+        });
+        if (!target) throw new NotFoundException('Observation not found');
+      }
       await lockActiveObservationWrite(manager, options.observationIdToCopyTo);
       const repository = manager.getRepository(Protocol);
-      const protocol = await repository.findOneBy({ id: options.protocolId });
+      const protocol = await repository.findOneBy({
+        id: options.protocolId,
+        ...(standalone && { observation: { user: { id: options.newUserId } } }),
+      });
       if (!protocol) {
         throw new NotFoundException('Protocol not found');
       }

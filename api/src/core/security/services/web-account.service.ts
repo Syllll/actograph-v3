@@ -5,6 +5,21 @@ import { UserJwt } from '@auth-jwt/entities/user-jwt.entity';
 import { User } from '@users/entities/user.entity';
 import { UserRoleEnum } from '@users/utils/user-role.enum';
 import { withObservationWriteTransaction } from '@core/observations/services/observation-write-lock';
+import {
+  createWebIdentity,
+  deleteExpiredWebSessions,
+  deleteWebAccountData,
+  findActiveWebSession,
+  findInactiveWebAccounts,
+  findSiteId,
+  findWebAccountJwtId,
+  findWebUserId,
+  isWebAccountInactive,
+  lockSiteIdentity,
+  lockWebPurge,
+  PURGE_BATCH_SIZE,
+  recordWebLogin,
+} from '../repositories/web-account.repository';
 
 export interface SiteUser {
   id: number;
@@ -18,8 +33,12 @@ const DAY = 86_400_000;
 export class WebAccountService {
   constructor(private readonly db: DataSource) {}
 
-  // Une seule connexion SQLite pour les écritures métier et les sessions.
   write<T>(operation: (manager: EntityManager) => Promise<T>): Promise<T> {
+    if (this.db.options.type === 'postgres') {
+      // Relire les données validées après l'attente du verrou d'identité.
+      return this.db.transaction('READ COMMITTED', operation);
+    }
+    // Partager la file de la connexion SQLite avec les écritures métier.
     return withObservationWriteTransaction(this.db, [], operation);
   }
 
@@ -28,18 +47,12 @@ export class WebAccountService {
     site: SiteUser,
     now: number,
   ): Promise<number> {
-    const [existing] = await manager.query(
-      'SELECT userId FROM web_identities WHERE siteId = ?',
-      [site.id],
-    );
+    const userId = await findWebUserId(manager, site.id);
     const profile = { firstname: site.firstname, lastname: site.lastname };
-    if (existing) {
-      await manager.update(User, existing.userId, profile);
-      await manager.query(
-        'UPDATE web_identities SET lastLoginAt = ? WHERE userId = ?',
-        [now, existing.userId],
-      );
-      return existing.userId;
+    if (userId !== undefined) {
+      await manager.update(User, userId, profile);
+      await recordWebLogin(manager, userId, now);
+      return userId;
     }
 
     // Aucun rapprochement sur le nom de connexion. Le marqueur ! ne peut
@@ -54,10 +67,7 @@ export class WebAccountService {
       roles: [UserRoleEnum.User],
       userJwt,
     });
-    await manager.query(
-      'INSERT INTO web_identities(userId, siteId, lastLoginAt) VALUES (?, ?, ?)',
-      [user.id, site.id, now],
-    );
+    await createWebIdentity(manager, user.id, site.id, now);
     return user.id;
   }
 
@@ -86,54 +96,60 @@ export class WebAccountService {
     };
   }
 
-  async deleteCurrent(userId: number): Promise<void> {
-    await this.write((manager) => this.erase(manager, userId));
+  async deleteCurrent(userId: number, sid: string): Promise<void> {
+    await this.write(async (manager) => {
+      const siteId = await findSiteId(manager, userId);
+      if (siteId === undefined) throw new UnauthorizedException();
+      await lockSiteIdentity(manager, siteId);
+      if (!(await findActiveWebSession(manager, userId, sid, Date.now()))) {
+        throw new UnauthorizedException();
+      }
+      await this.erase(manager, userId);
+    });
   }
 
   async purge(
     retentionDays: number | undefined,
     now = Date.now(),
   ): Promise<number> {
-    return this.write(async (manager) => {
-      await manager.query('DELETE FROM web_sessions WHERE expiresAt <= ?', [
-        now,
-      ]);
-      // Sans durée validée, seule l'expiration des sessions est active.
-      if (
-        !Number.isSafeInteger(retentionDays) ||
-        !retentionDays ||
-        retentionDays < 1
-      )
-        return 0;
-      const inactive: { userId: number }[] = await manager.query(
-        'SELECT userId FROM web_identities WHERE lastLoginAt <= ?',
-        [now - retentionDays * DAY],
-      );
-      for (const { userId } of inactive) await this.erase(manager, userId);
-      return inactive.length;
-    });
+    const cutoff =
+      retentionDays && retentionDays > 0 && Number.isSafeInteger(retentionDays)
+        ? now - retentionDays * DAY
+        : undefined;
+    let erased = 0;
+    if (cutoff !== undefined && Number.isSafeInteger(cutoff)) {
+      // Un verrou d’identité par compte jusqu'au COMMIT. Borner la durée et
+      // le nombre de verrous, même après une longue période sans purge.
+      let hasMore = true;
+      while (hasMore) {
+        const batch = await this.write(async (manager) => {
+          await lockWebPurge(manager);
+          const candidates = await findInactiveWebAccounts(manager, cutoff);
+          let removed = 0;
+          for (const { userId, siteId } of candidates) {
+            await lockSiteIdentity(manager, siteId);
+            if (await isWebAccountInactive(manager, userId, cutoff)) {
+              await this.erase(manager, userId);
+              removed++;
+            }
+          }
+          return { removed, hasMore: candidates.length === PURGE_BATCH_SIZE };
+        });
+        erased += batch.removed;
+        hasMore = batch.hasMore;
+      }
+    }
+    // Sans durée validée, seule l’expiration des sessions est active.
+    await this.write((manager) => deleteExpiredWebSessions(manager, now));
+    return erased;
   }
 
   private async erase(manager: EntityManager, userId: number): Promise<void> {
-    const [account] = await manager.query(
-      'SELECT u.userJwtId FROM users u JOIN web_identities w ON w.userId = u.id WHERE u.id = ?',
-      [userId],
-    );
-    if (!account) throw new UnauthorizedException();
-
-    // Les anciennes migrations utilisent NO ACTION. Inclure les suppressions
-    // logiques et les protocoles rattachés uniquement via une chronique.
-    for (const table of ['readings', 'activity-graphs', 'protocols']) {
-      await manager.query(
-        `DELETE FROM "${table}" WHERE observationId IN (SELECT id FROM observations WHERE userId = ?)`,
-        [userId],
-      );
-    }
-    await manager.query('DELETE FROM protocols WHERE userId = ?', [userId]);
-    await manager.query('DELETE FROM observations WHERE userId = ?', [userId]);
-    await manager.query('DELETE FROM licenses WHERE userId = ?', [userId]);
+    const userJwtId = await findWebAccountJwtId(manager, userId);
+    if (userJwtId === undefined) throw new UnauthorizedException();
+    await deleteWebAccountData(manager, userId);
     // Les deux tables web ont des clés étrangères ON DELETE CASCADE.
     await manager.delete(User, userId);
-    await manager.delete(UserJwt, account.userJwtId);
+    await manager.delete(UserJwt, userJwtId);
   }
 }

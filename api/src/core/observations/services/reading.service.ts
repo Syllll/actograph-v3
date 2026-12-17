@@ -1,4 +1,3 @@
-import { validateWebPaginationSort } from './web-pagination';
 import {
   BadRequestException,
   forwardRef,
@@ -46,7 +45,6 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       observationId?: number;
     },
   ): Promise<IPaginationOutput<Reading>> {
-    validateWebPaginationSort(paginationOptions, this.readingRepository);
     const relations = [
       ...(paginationOptions.relations || []),
       ...(searchOptions?.includes || []),
@@ -76,6 +74,7 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
           type: TypeEnum.AND,
           key: 'observation.name',
           operator: OperatorEnum.LIKE,
+          caseless: true,
           value: searchOptions.searchString,
         });
       }
@@ -203,7 +202,9 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       // TypeORM save(array) uses one transaction. A later invalid row cannot
       // leave earlier readings committed while the client retries the batch.
       const created =
-        toCreate.length > 0 ? await repository.save(toCreate) : [];
+        toCreate.length > 0
+          ? await repository.save(toCreate, { chunk: 500 })
+          : [];
       return positions.map((position) =>
         typeof position === 'number' ? created[position] : position,
       );
@@ -280,33 +281,27 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
     );
   }
 
-  public async removeMany(readings: { id: number }[]) {
-    const readingIds = [...new Set(readings.map(({ id }) => id))];
-    if (readingIds.length === 0) return;
-
-    const existingReadings = await this.readingRepository.find({
-      where: { id: In(readingIds) },
-      relations: { observation: true },
-    });
-    const observationIds = existingReadings
-      .map(({ observation }) => observation?.id)
-      .filter((id): id is number => id != null);
-
-    return withObservationWriteLocks(
+  public async removeMany(readingIds: number[], observationId: number) {
+    if (!readingIds.length) return;
+    return withObservationWriteTransaction(
       this.readingRepository.manager.connection,
-      observationIds,
-      () =>
-        this.readingRepository.manager.transaction(async (manager) => {
-          for (const observationId of [...new Set(observationIds)].sort(
-            (left, right) => left - right,
-          )) {
-            await lockActiveObservationWrite(manager, observationId);
-          }
-          await manager.softDelete(Reading, {
-            id: In(readingIds),
+      [observationId],
+      async (manager) => {
+        await lockActiveObservationWrite(manager, observationId);
+        // Both the membership check and deletion happen under the same lock.
+        // Roll back every chunk for an unknown, repeated or unrelated ID.
+        for (let offset = 0; offset < readingIds.length; offset += 500) {
+          const ids = readingIds.slice(offset, offset + 500);
+          const result = await manager.softDelete(Reading, {
+            id: In(ids),
+            observation: { id: observationId },
             deletedAt: IsNull(),
           });
-        }),
+          if (result.affected !== ids.length) {
+            throw new NotFoundException('Some readings were not found');
+          }
+        }
+      },
     );
   }
 

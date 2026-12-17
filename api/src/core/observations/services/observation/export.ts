@@ -128,9 +128,9 @@ export class Export {
     // ÉTAPE 3 : Traiter le protocole si présent
     // Le protocole est stocké séparément, on doit le charger explicitement
     if (observation.protocol && observation.protocol.id) {
-      const protocol = await this.protocolService.findOne(
-        observation.protocol.id,
-      );
+      // Export the same snapshot as the readings even if a concurrent
+      // protocol replacement commits while the archive is being serialized.
+      const protocol = observation.protocol;
 
       if (protocol && protocol.name) {
         // Les items du protocole sont stockés en JSON dans la colonne items

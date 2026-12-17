@@ -1,15 +1,17 @@
+import { IsEntityId } from './is-entity-id';
+import { isWebMode } from 'config/mode';
 import { Type } from 'class-transformer';
-import { IsNotEmpty, IsNumber, IsString, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional } from 'class-validator';
 
 export class MergeObservationsDto {
   @IsNotEmpty()
-  @IsNumber()
-  @Type(() => Number)
+  @IsEntityId()
+  @Type(() => (isWebMode() ? Object : Number))
   sourceObservationId1!: number;
 
   @IsNotEmpty()
-  @IsNumber()
-  @Type(() => Number)
+  @IsEntityId()
+  @Type(() => (isWebMode() ? Object : Number))
   sourceObservationId2!: number;
 
   @IsString()

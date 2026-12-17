@@ -15,6 +15,8 @@ import {
 } from '@actograph/core';
 import { DataSource } from 'typeorm';
 import request = require('supertest');
+import { randomUUID } from 'node:crypto';
+import { WebMigrations } from '../../../../migrations/postgres';
 import { resolve } from 'node:path';
 import { AllEntities } from '../../../database/all-entities';
 import { User } from '../../users/entities/user.entity';
@@ -50,7 +52,12 @@ const reading = {
   dateTime: new Date('2026-12-17T09:00:00.123Z'),
 };
 
-describe('web observations with two accounts', () => {
+const postgres = process.env.ACTOGRAPH_PG_TEST === '1';
+
+describe(`web observations with two accounts (${
+  postgres ? 'PostgreSQL' : 'SQLite'
+})`, () => {
+  let schema: string;
   let db: DataSource;
   let app: INestApplication;
   let alice: User;
@@ -64,12 +71,35 @@ describe('web observations with two accounts', () => {
     process.env = { ...originalEnv };
     delete process.env.DEV_ELECTRON;
     delete process.env.WEB_MAX_OBSERVATIONS_PER_USER;
-    db = await new DataSource({
-      type: 'better-sqlite3',
-      database: ':memory:',
-      synchronize: true,
-      entities: AllEntities,
-    }).initialize();
+    if (postgres) {
+      if (
+        process.env.DB_NAME !== 'actograph_ci' ||
+        process.env.DB_HOST !== '127.0.0.1'
+      ) {
+        throw new Error('Tests require the local actograph_ci database');
+      }
+      schema = 'observations_' + randomUUID().replace(/-/g, '');
+      db = await new DataSource({
+        type: 'postgres',
+        database: process.env.DB_NAME,
+        host: process.env.DB_HOST,
+        port: Number(process.env.DB_PORT),
+        username: process.env.DB_USERNAME,
+        password: process.env.DB_PASSWORD,
+        extra: { options: `-c search_path=${schema}` },
+        entities: AllEntities,
+        migrations: WebMigrations,
+      }).initialize();
+      await db.query(`CREATE SCHEMA "${schema}"`);
+      await db.runMigrations();
+    } else {
+      db = await new DataSource({
+        type: 'better-sqlite3',
+        database: ':memory:',
+        synchronize: true,
+        entities: AllEntities,
+      }).initialize();
+    }
     [alice, bob] = await db.manager.save([
       new User({ firstname: 'Alice' }),
       new User({ firstname: 'Bob' }),
@@ -141,7 +171,13 @@ describe('web observations with two accounts', () => {
     process.env = originalEnv;
     jest.restoreAllMocks();
     await app?.close();
-    if (db?.isInitialized) await db.destroy();
+    if (db?.isInitialized) {
+      try {
+        if (postgres) await db.query(`DROP SCHEMA "${schema}" CASCADE`);
+      } finally {
+        await db.destroy();
+      }
+    }
   });
 
   function chronicle(user: User, name = 'Chronique privée') {
@@ -167,6 +203,53 @@ describe('web observations with two accounts', () => {
       .post('/observations/import')
       .set('x-test-account', account)
       .attach('file', contents, 'copie.jchronic');
+  }
+
+  if (postgres) {
+    it('seeds complete examples once across concurrent startups and copies them for two owners', async () => {
+      const initialize = () =>
+        observations.example.checkExampleAndRecreateItIfNeeded();
+      await Promise.all([initialize(), initialize()]);
+      expect(
+        await db.manager.countBy(Observation, {
+          type: ObservationType.Example,
+        }),
+      ).toBe(2);
+      const copies = await Promise.all(
+        [alice, bob].map((owner) =>
+          observations.example.cloneExampleObservation(
+            owner.id,
+            'faire-le-cafe',
+          ),
+        ),
+      );
+      for (const [index, copy] of copies.entries()) {
+        const saved = await db.manager.findOneOrFail(Observation, {
+          where: { id: copy.id, user: { id: [alice, bob][index].id } },
+          relations: ['readings', 'protocol', 'activityGraph'],
+        });
+        expect(saved.readings).toHaveLength(13);
+        expect(JSON.parse(saved.protocol?.items ?? '[]')).toHaveLength(3);
+        expect(saved.activityGraph).toBeDefined();
+      }
+    });
+
+    it('lets another account write while one quota row is locked', async () => {
+      const session = db.createQueryRunner();
+      await session.startTransaction();
+      try {
+        await session.manager.findOneOrFail(User, {
+          where: { id: alice.id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        const other = await chronicle(bob);
+        expect(other.id).toBeDefined();
+        expect(await count(alice)).toBe(0);
+      } finally {
+        await session.rollbackTransaction();
+        await session.release();
+      }
+    });
   }
 
   it('creates exactly the 50th chronicle when two requests compete for one slot', async () => {
@@ -297,16 +380,24 @@ describe('web observations with two accounts', () => {
       alice.id,
     );
     const archive = Buffer.from(JSON.stringify(content));
-    await db.query(`
+    await db.query(
+      postgres
+        ? 'ALTER TABLE readings ADD CONSTRAINT reject_import_reading CHECK (false) NOT VALID'
+        : `
       CREATE TRIGGER reject_import_reading
       BEFORE INSERT ON readings
       BEGIN
         SELECT RAISE(ABORT, 'test import failure');
       END
-    `);
+    `,
+    );
 
     await upload(archive, 'bob').expect(500);
-    await db.query('DROP TRIGGER reject_import_reading');
+    await db.query(
+      postgres
+        ? 'ALTER TABLE readings DROP CONSTRAINT reject_import_reading'
+        : 'DROP TRIGGER reject_import_reading',
+    );
     expect(await count(bob)).toBe(0);
     expect(await db.manager.count(Protocol)).toBe(1);
     expect(await db.manager.count(Reading)).toBe(1);
@@ -495,6 +586,138 @@ describe('web observations with two accounts', () => {
     expect(
       await db.manager.findOneBy(Reading, { id: privateReading.id }),
     ).toMatchObject({ name: reading.name });
+  });
+
+  it('rechecks ownership for standalone protocol copies, even when called outside HTTP', async () => {
+    const source = await chronicle(alice);
+    const target = await chronicle(alice);
+    const other = await chronicle(bob);
+    const protocol = await db.manager.findOneByOrFail(Protocol, {
+      observation: { id: source.id },
+    });
+    const copy = (user: User, destination: Observation) =>
+      app.get(ProtocolService).clone({
+        protocolId: protocol.id,
+        observationIdToCopyTo: destination.id,
+        newUserId: user.id,
+      });
+    await expect(copy(bob, other)).rejects.toMatchObject({ status: 404 });
+    await expect(copy(alice, other)).rejects.toMatchObject({ status: 404 });
+    await expect(copy(alice, target)).resolves.toMatchObject({
+      items: protocol.items,
+    });
+  });
+
+  it('paginates tied readings and preserves large numeric positions across HTTP', async () => {
+    const { id } = await chronicle(alice);
+    await chronicle(bob);
+    const route = '/observations/readings';
+    const rows = [
+      { ...reading, name: 'Dernier', sortOrder: 3000000000, tempId: 'last' },
+      { ...reading, name: 'Premier', sortOrder: 0, tempId: 'first' },
+    ];
+    const send = () =>
+      http
+        .post(route)
+        .set('x-test-account', 'alice')
+        .send({ observationId: id, readings: rows })
+        .expect(201);
+    const [first, retry] = await Promise.all([send(), send()]);
+    expect(first.body.map((row: Reading) => row.id)).toEqual(
+      retry.body.map((row: Reading) => row.id),
+    );
+    const results = [];
+    for (const offset of [0, 1, 2]) {
+      const page = await http
+        .get(route + '/paginate')
+        .set('x-test-account', 'alice')
+        .query({
+          observationId: id,
+          orderBy: 'dateTime',
+          order: 'ASC',
+          limit: 1,
+          offset,
+        })
+        .expect(200);
+      expect(page.body.count).toBe(3);
+      results.push(page.body.results[0]);
+    }
+    expect(results.map(({ name, sortOrder }) => [name, sortOrder])).toEqual([
+      ['Premier', 0],
+      [reading.name, null],
+      ['Dernier', 3000000000],
+    ]);
+    const copied = await observations.clone(id, alice.id);
+    const archive = await observations.export.exportObservation(
+      copied.id,
+      alice.id,
+    );
+    expect(archive.readings?.map(({ name }) => name)).toEqual(
+      results.map((row) => row.name),
+    );
+  });
+
+  it('rolls back a multi-chunk deletion when a later row belongs to another account', async () => {
+    const owner = await chronicle(alice);
+    const other = await chronicle(bob);
+    const foreign = await db.manager.findOneByOrFail(Reading, {
+      observation: { id: other.id },
+    });
+    const batch = await app.get(ReadingService).createMany(
+      Array.from({ length: 501 }, (_, i) => ({
+        ...reading,
+        observationId: owner.id,
+        tempId: String(i),
+      })),
+    );
+    const ids = batch.map(({ id }) => id);
+    const remove = (ids: number[]) =>
+      http
+        .post('/observations/readings/delete')
+        .set('x-test-account', 'alice')
+        .send({ observationId: owner.id, ids });
+    await remove([...ids, foreign.id]).expect(404);
+    expect(await db.manager.count(Reading)).toBe(503);
+    await remove(ids).expect(201);
+    expect(await db.manager.count(Reading)).toBe(2);
+  });
+
+  it('rejects out-of-range and fractional IDs in request bodies before a query', async () => {
+    for (const id of [-1, 1.5, 2147483648]) {
+      await http
+        .post('/observations/readings')
+        .set('x-test-account', 'alice')
+        .send({ observationId: id, readings: [reading] })
+        .expect(400);
+      await http
+        .post('/observations/merge')
+        .set('x-test-account', 'alice')
+        .send({
+          sourceObservationId1: id,
+          sourceObservationId2: 1,
+          name: 'Fusion',
+        })
+        .expect(400);
+      await http
+        .post('/observations/protocols/clone')
+        .set('x-test-account', 'alice')
+        .send({ sourceObservationId: id, targetObservationId: 1 })
+        .expect(400);
+    }
+  });
+
+  it('filters by owner and literal name without treating a relation as a sort column', async () => {
+    const first = await chronicle(alice, 'Atelier_1');
+    await chronicle(alice, 'Atelier 1');
+    await chronicle(bob, 'Atelier_1');
+    const page = () =>
+      http.get('/observations/paginate').set('x-test-account', 'alice');
+    const result = await page()
+      .query({ searchString: 'atelier_1', orderBy: 'name' })
+      .expect(200);
+    expect(result.body.count).toBe(1);
+    expect(result.body.results[0].id).toBe(first.id);
+    await page().query({ orderBy: 'user' }).expect(400);
   });
 
   it('merges concurrent metadata patches against the latest observation state', async () => {

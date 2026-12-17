@@ -46,6 +46,9 @@ jobs:
           yarn lint
           yarn test --runInBand
 
+      - name: PostgreSQL migrations, SQLite transfer, isolation and concurrency
+        run: bash e2e/web/postgres.sh
+
       - name: Check frontend
         working-directory: front
         env:
