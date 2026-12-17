@@ -1,6 +1,6 @@
 <template>
   <DPage>
-    <div class="fit column relative-position">
+    <div class="home-workspace fit column relative-position">
       <div
         v-if="observation.sharedState.loading"
         class="loading-overlay column items-center justify-center"
@@ -11,9 +11,6 @@
         </div>
       </div>
 
-      <q-banner v-if="isWeb && $q.screen.width < 1024" dense class="col-auto text-center bg-secondary">
-        {{ $t('web.smallScreen') }}
-      </q-banner>
       <!-- ===== Layout A: No chronicle loaded ===== -->
       <template v-if="!hasCurrentObservation">
         <div class="col-auto q-pa-xs">
@@ -26,7 +23,7 @@
           />
         </div>
 
-        <div class="col row" style="min-height: 0">
+        <div class="home-panels col row" style="min-height: 0">
           <div class="col-7 column q-pa-xs">
             <div class="box col column">
               <HomeTitle class="col-auto" :title="$t('homePage.yourChronicles')" />
@@ -51,7 +48,7 @@
           </div>
         </div>
 
-        <div class="col row" style="min-height: 0">
+        <div class="home-panels col row" style="min-height: 0">
           <div class="col-12 col-md-7 column q-pa-xs">
             <div class="box col column">
               <HomeTitle class="col-auto" :title="$t('homePage.yourChronicles')" />
@@ -78,7 +75,7 @@ import FirstSteps from './_components/first-steps/Index.vue';
 import ActiveChronicle from './_components/active-chronicle/Index.vue';
 import WelcomeHero from './_components/welcome-hero/Index.vue';
 import { useObservation } from 'src/composables/use-observation';
-import { cloudEnabled, isWeb } from 'src/platform/runtime';
+import { cloudEnabled } from 'src/platform/runtime';
 import { useCloud } from 'src/composables/use-cloud';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
 
@@ -106,7 +103,6 @@ export default defineComponent({
     return {
       observation,
       cloud,
-      isWeb,
       hasCurrentObservation,
       chronicleActions,
     };

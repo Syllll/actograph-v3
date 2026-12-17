@@ -52,7 +52,7 @@
             :text-color="observation.sharedState.currentObservation.mode === 'chronometer' ? 'blue-9' : 'amber-9'"
           />
         </div>
-        <div class="row q-gutter-sm q-mt-md">
+        <div v-if="!compactWorkspace" class="row q-gutter-sm q-mt-md">
           <q-btn
             v-for="step in navSteps"
             :key="step.key"
@@ -75,6 +75,7 @@
 
 <script lang="ts">
 import { defineComponent, computed } from 'vue';
+import { compactWorkspace } from 'src/composables/use-drawer';
 import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
 import { useChronicleNavigation } from 'src/composables/use-chronicle-navigation';
@@ -150,6 +151,7 @@ export default defineComponent({
       readingsCount,
       categoriesCount,
       observablesCount,
+      compactWorkspace,
       navSteps,
       methods,
     };

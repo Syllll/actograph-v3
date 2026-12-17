@@ -1,5 +1,9 @@
 <template>
   <DPage>
+    <WorkspacePanels
+      first-icon="mdi-chart-line" :first-label="$t('chronicle.navGraph')"
+      second-icon="mdi-tune" :second-label="$t('web.mobile.settings')"
+    >
     <!-- 
       Conteneur principal qui sert de référence pour mesurer la largeur disponible.
       La classe "fit" permet d'occuper tout l'espace disponible.
@@ -19,7 +23,7 @@
       -->
       <q-splitter
         v-model="state.graphPercent"
-        class="fit"
+        class="fit workspace-split"
         :limits="[10, 92]"
       >
         <!-- Panneau gauche : Le graphe d'analyse -->
@@ -44,10 +48,13 @@
         </template>
       </q-splitter>
     </div>
+    </WorkspacePanels>
   </DPage>
 </template>
 
 <script lang="ts">
+import { compactWorkspace } from 'src/composables/use-drawer';
+import WorkspacePanels from '../_components/WorkspacePanels.vue';
 import { defineComponent, reactive, watch, computed, ref, onMounted, onUnmounted } from 'vue';
 import Graph from './_components/graph/Index.vue';
 import GraphCustomizationDrawer from './_components/graph-customization-drawer/Index.vue';
@@ -65,6 +72,7 @@ const DRAWER_DEFAULT_WIDTH_PERCENT = 30;
 
 export default defineComponent({
   components: {
+    WorkspacePanels,
     Graph,
     GraphCustomizationDrawer,
   },
@@ -112,6 +120,7 @@ export default defineComponent({
      * (ex: pour positionner des éléments ou adapter le layout).
      */
     const drawerWidthPx = computed(() => {
+      if (compactWorkspace.value) return state.containerWidth;
       if (state.containerWidth === 0) return DRAWER_MIN_WIDTH_PX;
 
       // Calculer le pourcentage du drawer (inverse du graphe)

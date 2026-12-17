@@ -9,7 +9,7 @@
       </template>
     </q-banner>
   </div>
-  <StandardLayout v-else>
+  <StandardLayout v-else :bottom-navigation="compactWorkspace" :class="{ 'compact-workspace': compactWorkspace }">
     <template #drawer>
       <Drawer />
     </template>
@@ -23,6 +23,7 @@
 
 <script lang="ts">
 import { defineComponent } from 'vue';
+import { compactWorkspace } from 'src/composables/use-drawer';
 import { useRoute, useRouter } from 'vue-router';
 import { useObservationSession } from 'src/platform/observation-session';
 import { useObservation } from 'src/composables/use-observation';
@@ -36,7 +37,7 @@ export default defineComponent({
   components: { StandardLayout, Drawer, MiniGraphHost, ReadOnlyObservation },
   setup() {
     const route = useRoute();
-    if (!isWeb) return { route, isWeb, resume: null };
+    if (!isWeb) return { route, isWeb, compactWorkspace, resume: null };
 
     const router = useRouter();
     const observation = useObservation();
@@ -47,7 +48,7 @@ export default defineComponent({
       () => { void router.replace({ name: 'user_home' }); },
       observation.updateTimeFromSource,
     );
-    return { route, isWeb, resume };
+    return { route, isWeb, compactWorkspace, resume };
   },
 });
 </script>

@@ -1,5 +1,18 @@
 <template>
+  <MobileNavigation
+    v-if="compactWorkspace"
+    :account="computedState.accountLabel.value"
+    :access="computedState.accountCaption.value"
+    :chronicle="computedState.chronicleDisplayName.value"
+    :steps="chronicleNav.steps.value"
+    @navigate="methods.handleNavStep"
+    @close-chronicle="methods.confirmCloseChronicle"
+    @help="methods.openHelpDialog"
+    @preferences="methods.openPreferencesDialog"
+    @logout="methods.logout"
+  />
   <q-drawer
+    v-else
     v-model="drawer.sharedState.showDrawer"
     show-if-above
     :mini="computedState.isMiniRail.value"
@@ -580,7 +593,8 @@
 import { defineComponent, computed, inject, onMounted, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { menu } from './menu';
-import { useDrawer } from 'src/composables/use-drawer';
+import MobileNavigation from './MobileNavigation.vue';
+import { compactWorkspace, useDrawer } from 'src/composables/use-drawer';
 import { useRouter } from 'vue-router';
 import { useObservation } from 'src/composables/use-observation';
 import { createDialog } from '@lib-improba/utils/dialog.utils';
@@ -606,6 +620,7 @@ const DRAWER_BREAKPOINT_PX = 500;
 
 export default defineComponent({
   components: {
+    MobileNavigation,
     Logo,
     LicenseBadge,
   },
@@ -694,7 +709,7 @@ export default defineComponent({
     watch(
       () => computedState.isDesktopDrawer.value,
       (isDesktop) => {
-        if (!isDesktop && drawer.sharedState.mini) {
+        if (!compactWorkspace.value && !isDesktop && drawer.sharedState.mini) {
           drawer.sharedState.mini = false;
         }
       },
@@ -817,7 +832,7 @@ export default defineComponent({
     };
 
     return {
-      cloudEnabled, isWeb, isDesktopTest,
+      compactWorkspace, cloudEnabled, isWeb, isDesktopTest,
       methods,
       computedState,
       drawer,

@@ -1,10 +1,10 @@
 <template>
   <DPage>
-    <div class="fit row q-pa-md">
+    <div class="protocol-workspace fit row q-pa-md">
       <div class="col-12">
         <div v-if="state.currentProtocol">
           <q-card-section>
-            <div class="row items-center no-wrap q-mb-md"><div class="text-h6 col">{{ computedState.pageHeading.value }}</div><tabular-exchange-actions kind="protocol" @applied="methods.loadProtocol" /></div>
+            <div class="protocol-heading row items-center no-wrap q-mb-md"><div class="text-h6 col">{{ computedState.pageHeading.value }}</div><tabular-exchange-actions kind="protocol" @applied="methods.loadProtocol" /></div>
             <unmatched-readings-banner class="q-mb-sm" />
             <p v-if="state.currentProtocol.description">
               {{ state.currentProtocol.description }}

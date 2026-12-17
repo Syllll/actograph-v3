@@ -1,11 +1,16 @@
 <template>
   <DPage>
+    <WorkspacePanels
+      :class="{ 'video-workspace': hasVideo }"
+      first-icon="mdi-view-grid-outline" :first-label="$t('web.mobile.board')"
+      second-icon="mdi-format-list-bulleted" :second-label="$t('web.mobile.readings')"
+    >
     <div ref="containerRef" class="fit column no-wrap">
       <q-splitter
         v-if="hasVideo"
         :key="`video-splitter-${observation.sharedState.currentObservation?.id || 'new'}`"
-        v-model="state.videoSplitterModel"
-        horizontal
+        v-model="videoSplit"
+        :horizontal="!sideBySideVideo"
         :style="{ height: state.containerHeight + 'px' }"
         :limits="[10, 75]"
       >
@@ -48,8 +53,8 @@
             color="accent"
             text-color="white"
             size="md"
-            icon="mdi-arrow-up-down"
-            class="video-resize-handle"
+            :icon="sideBySideVideo ? 'mdi-arrow-left-right' : 'mdi-arrow-up-down'"
+            :class="sideBySideVideo ? 'readings-resize-handle' : 'video-resize-handle'"
             :aria-label="$t('observation.resizeVideoPanesTooltip')"
           >
             <q-tooltip>{{ $t('observation.resizeVideoPanesTooltip') }}</q-tooltip>
@@ -60,7 +65,7 @@
           <div class="fit column no-wrap">
             <q-splitter
               v-model="state.splitterModel"
-              class="col"
+              class="col workspace-split"
               before-class="observation-plateau-panel"
               after-class="observation-readings-panel"
               unit="px"
@@ -122,7 +127,7 @@
 
         <q-splitter
           v-model="state.splitterModel"
-          class="col"
+          class="col workspace-split"
           before-class="observation-plateau-panel"
           after-class="observation-readings-panel"
           unit="px"
@@ -170,10 +175,13 @@
         </q-splitter>
       </div>
     </div>
+    </WorkspacePanels>
   </DPage>
 </template>
 
 <script lang="ts">
+import { compactWorkspace } from 'src/composables/use-drawer';
+import WorkspacePanels from '../_components/WorkspacePanels.vue';
 import { defineComponent, reactive, ref, computed, onMounted, onUnmounted } from 'vue';
 import { isWeb } from 'src/platform/runtime';
 import { openPanelWindow } from '@utils/panel-window';
@@ -188,6 +196,7 @@ import { usePopout, PopoutComponent } from 'src/composables/use-popout';
 
 export default defineComponent({
   components: {
+    WorkspacePanels,
     ButtonsSideIndex,
     ReadingsSideIndex,
     CalendarToolbar,
@@ -195,7 +204,10 @@ export default defineComponent({
   },
 
   setup() {
-    const notify = isWeb ? useQuasar().notify : undefined;
+    const $q = useQuasar();
+    const notify = isWeb ? $q.notify : undefined;
+    const sideBySideVideo = computed(() => compactWorkspace.value
+      && $q.screen.width >= 640 && $q.screen.width > $q.screen.height);
     const observation = useObservation();
     const popout = usePopout();
     const containerRef = ref<HTMLElement | null>(null);
@@ -217,8 +229,17 @@ export default defineComponent({
     const state = reactive({
       splitterModel: 0,
       videoSplitterModel: 25,
+      compactVideoSplit: 40,
       containerHeight: 600,
       attachInProgress: false,
+    });
+
+    const videoSplit = computed({
+      get: () => compactWorkspace.value ? state.compactVideoSplit : state.videoSplitterModel,
+      set: (value: number) => {
+        if (compactWorkspace.value) state.compactVideoSplit = value;
+        else state.videoSplitterModel = value;
+      },
     });
 
     const READINGS_PANEL_MIN_PX = 240;
@@ -371,6 +392,8 @@ export default defineComponent({
       containerRef,
       hasVideo,
       showAttachVideoToolbar,
+      sideBySideVideo,
+      videoSplit,
       state,
       methods,
       readingsSplitterLimits,

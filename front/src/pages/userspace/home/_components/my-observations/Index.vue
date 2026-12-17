@@ -1,6 +1,6 @@
 <template>
   <div class="my-observations fit column">
-    <q-scroll-area class="col">
+    <component :is="compactWorkspace ? 'div' : QScrollArea" class="col">
       <q-list dense separator>
         <q-item
           v-for="obs in state.recentObservations"
@@ -31,7 +31,7 @@
           </q-item-section>
         </q-item>
       </q-list>
-    </q-scroll-area>
+    </component>
 
     <div class="col-auto q-pa-sm">
       <div class="row items-center justify-between">
@@ -59,6 +59,8 @@
 </template>
 
 <script lang="ts">
+import { compactWorkspace } from 'src/composables/use-drawer';
+import { QScrollArea } from 'quasar';
 import { defineComponent, reactive, watch, computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
@@ -182,6 +184,8 @@ export default defineComponent({
     );
 
     return {
+      compactWorkspace,
+      QScrollArea,
       state,
       viewAllLabel,
       methods,

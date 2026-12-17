@@ -1,8 +1,8 @@
 <template>
   <q-page class="col column bg-primary-lowest text-text">
-    <div :class="computedState.myClass" style="overflow: auto">
-      <div class="col" style="display: flex; flex-wrap: wrap">
-        <div style="flex: 1 0 100%">
+    <div class="page-scroll" :class="computedState.myClass" style="overflow: auto">
+      <div class="col page-body" style="display: flex; flex-wrap: wrap">
+        <div class="page-content" style="flex: 1 0 100%">
           <slot> </slot>
         </div>
       </div>

@@ -27,6 +27,7 @@
         :src="videoSrc"
         class="video-element"
         :controls="false"
+        playsinline
         @loadedmetadata="methods.handleVideoLoaded"
         @seeked="methods.handleSeeked"
         @timeupdate="methods.handleTimeUpdate"

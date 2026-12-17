@@ -72,7 +72,6 @@
           <router-link :to="{ name: 'web_privacy' }" class="block q-mt-sm">{{ $t('web.privacy') }}</router-link>
         </div>
       </DCard>
-      <p v-if="$q.screen.width < 1024" class="q-mt-md">{{ $t('web.smallScreen') }}</p>
     </div>
   </DPage>
 </template>

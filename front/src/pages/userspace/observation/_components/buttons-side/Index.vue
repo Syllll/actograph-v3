@@ -1,5 +1,5 @@
 <template>
-  <div class="buttons-side-container q-pa-sm column fit">
+  <div class="buttons-side-container q-pa-sm column fit" :class="{ 'board-flow': compactWorkspace }">
     <div class="col-auto observation-panel-title-row row items-center q-mb-sm dashboard-header">
       <div class="col text-h6 dashboard-title">
         {{ $t('observation.observationDashboardTitle') }}
@@ -65,8 +65,8 @@
             />
             <q-tooltip>{{ $t('observation.uiScaleDecreaseTooltip') }}</q-tooltip>
           </span>
-          <q-separator />
-          <span>
+          <q-separator v-if="!compactWorkspace" />
+          <span v-if="!compactWorkspace">
             <q-btn
               class="reset-categories-btn"
               :icon="state.isResetting ? 'mdi-loading mdi-spin' : 'mdi-restart'"
@@ -150,6 +150,7 @@
 
 <script lang="ts">
 import { defineComponent, ref, reactive, computed, onMounted, onUnmounted, watch, nextTick, PropType } from 'vue';
+import { compactWorkspace } from 'src/composables/use-drawer';
 import { useObservation } from 'src/composables/use-observation';
 import { observationService } from '@services/observations/index.service';
 import { ProtocolItem, ProtocolItemActionEnum, ProtocolItemTypeEnum } from '@services/observations/protocol.service';
@@ -365,6 +366,10 @@ export default defineComponent({
        */
       updateWrapperHeight: () => {
         if (!categoriesWrapper.value) return;
+        if (compactWorkspace.value) {
+          categoriesWrapper.value.style.removeProperty('min-height');
+          return;
+        }
         
         // Variables pour tracker la catégorie la plus basse
         let maxY = 0; // Position Y la plus basse
@@ -810,6 +815,7 @@ export default defineComponent({
 
       // Get styles for a category
       getCategoryStyle: (categoryId: string) => {
+        if (compactWorkspace.value) return undefined;
         const position = state.categoryPositions[categoryId] || { x: 0, y: 0 };
         return {
           position: 'absolute',
@@ -874,6 +880,9 @@ export default defineComponent({
       // Pull overflowing cards back inside the dashed plateau (x only;
       // y grows the wrapper via updateWrapperHeight).
       clampCategoriesInPlateau: () => {
+        // The narrow board flows automatically. Never write these temporary
+        // positions back into the desktop layout of this chronicle.
+        if (compactWorkspace.value) return;
         const wrapper = categoriesWrapper.value;
         if (!wrapper) return;
 
@@ -1174,6 +1183,7 @@ export default defineComponent({
     });
 
     return {
+      compactWorkspace,
       sharedState,
       observation,
       state,

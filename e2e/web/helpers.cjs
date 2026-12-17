@@ -18,7 +18,7 @@ async function login(page, id) {
   await page.locator('input[name=password]').fill(password);
   await page.locator('button[type=submit]').click();
   await expect(page).toHaveURL(/#\/userspace\/home/);
-  await expect(page.getByText('Se déconnecter', { exact: true })).toBeVisible();
+  await expect(page.getByText('Se déconnecter', { exact: true }).or(page.locator('.mobile-nav'))).toBeVisible();
 }
 
 module.exports = { origin, site, credentials, login };

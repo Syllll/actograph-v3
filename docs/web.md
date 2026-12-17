@@ -25,6 +25,17 @@ bash scripts/web/local.sh down
 
 Les commandes sont indépendantes. `stop` suspend les services, `start` les reprend et `down` retire les conteneurs en conservant le volume. Après une modification du code ou après `down`, relancer `up`. Le [script](../scripts/web/local.sh) isole le projet `actograph-web-local` et ne lit aucun `.env` applicatif. Les ports de la SPA, de l’API et du faux site sont respectivement `18481`, `13236` et `13801`, liés à la boucle locale. Redéfinir `WEB_PORT`, `WEB_API_PORT` et `WEB_SITE_PORT` ensemble pour toutes les commandes si nécessaire. La démonstration utilise un secret de test public, des comptes partagés et une sauvegarde de test temporaire. Ne jamais l’exposer à un réseau ou y conserver de données sensibles.
 
+## Téléphone et tablette
+
+Lorsque la fenêtre web mesure moins de 1 024 pixels CSS de large, la barre de navigation se place en bas. Pour tester la démonstration depuis le poste local, réduire la fenêtre ou émuler un écran tactile dans le navigateur. L’adresse de boucle locale est propre à l’ordinateur qui exécute les services.
+
+- Depuis l’accueil, toucher **Créer** ou **Importer**. Une fois la chronique ouverte, la barre propose **Accueil**, **Protocole**, **Observer**, **Graphe**, **Stats** et **Menu**.
+- Dans **Observer**, basculer entre **Plateau** et **Relevés**. Les catégories se rangent automatiquement sans remplacer la disposition enregistrée sur ordinateur. Le lecteur local passe à côté du plateau en paysage si la largeur disponible le permet.
+- Dans **Graphe**, basculer entre le dessin et **Réglages**. Les tableaux larges et les réglages détaillés défilent dans leur panneau.
+- **Menu** regroupe les actions sur la chronique ouverte, les préférences, l’aide, la confidentialité et la déconnexion.
+
+Ces adaptations concernent le navigateur. L’application [ActoGraph Mobile](../mobile/README.md) possède son propre stockage hors ligne. Les [tests de navigation tactile](../e2e/web/mobile.spec.cjs) couvrent les changements de taille, la création et l’export, et la rotation pendant une observation vidéo. Les vérifier aussi sur appareils physiques avant diffusion.
+
 ## Travail et données
 
 | Fonction | Comportement dans le navigateur |

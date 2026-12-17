@@ -1,6 +1,6 @@
 <template>
   <div class="first-steps fit column">
-    <q-scroll-area class="col">
+    <component :is="compactWorkspace ? 'div' : QScrollArea" class="col">
       <div class="column">
         <!-- Section : Exemples intégrés -->
         <div class="help-section q-pa-md q-mb-md">
@@ -145,11 +145,13 @@
           </div>
         </div>
       </div>
-    </q-scroll-area>
+    </component>
   </div>
 </template>
 
 <script lang="ts">
+import { compactWorkspace } from 'src/composables/use-drawer';
+import { QScrollArea } from 'quasar';
 import { isWeb } from 'src/platform/runtime';
 import { siteUrl } from 'src/platform/site';
 import { useI18n } from 'vue-i18n';
@@ -173,6 +175,8 @@ export default defineComponent({
     };
 
     return {
+      compactWorkspace,
+      QScrollArea,
       isWeb, siteUrl, locale, methods,
     };
   },
