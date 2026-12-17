@@ -104,6 +104,13 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
     await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
     await expect(page).toHaveURL(/#\/userspace\/observation/);
     const video = await expectLocalVideo(page);
+    expect(await video.evaluate(async element => {
+      element.muted = true;
+      await element.play();
+      const playing = !element.paused;
+      element.pause();
+      return playing && element.paused;
+    })).toBe(true);
     await video.evaluate((element) => {
       element.currentTime = 1;
     });
@@ -129,6 +136,9 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
     const resumed = await expectLocalVideo(page);
     await expect.poll(() => resumed.evaluate(element => element.currentTime)).toBeCloseTo(1, 1);
     expect(unexpectedRequests).toEqual([]);
+    // Release the browser's reference before removing the sparse file.
+    await page.locator('.q-drawer').getByText('Mes chroniques', { exact: true }).click();
+    await expect(page.locator('video')).toHaveCount(0);
   } finally {
     await fs.rm(videoPath, { force: true });
   }
