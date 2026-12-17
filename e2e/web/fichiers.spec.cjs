@@ -137,6 +137,7 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
       page.waitForEvent('popup'),
       page.getByTitle('Détacher la vidéo', { exact: true }).click(),
     ]);
+    await expect(panel.locator('.web-mode')).toContainText('Mode web');
     await expectLocalVideo(panel);
     await panel.close();
 

@@ -145,7 +145,7 @@ export default defineComponent({
 
 <style scoped>
 .web-login {
-  min-height: 100dvh;
+  min-height: 100%;
   background: linear-gradient(160deg, var(--secondary), var(--primary-lowest));
 }
 .demo {

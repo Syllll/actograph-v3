@@ -67,6 +67,23 @@ test('ouvre une copie personnelle de l’exemple intégré puis invalide la prem
   expect(response.status()).toBe(201);
   const copy = await response.json();
   await expect(page.locator('.active-chronicle .text-h5')).toHaveText(copy.name);
+  // Use two independent browser contexts and real local web sessions.
+  const secondStudent = await browser.newPage({ locale: 'fr-FR' });
+  try {
+    await login(secondStudent, 723);
+    const token = await secondStudent.evaluate(() => localStorage.getItem('token'));
+    const headers = { Authorization: 'Bearer ' + token };
+    const detail = origin + '/api/observations/' + copy.id;
+    const client = secondStudent.request;
+    await expect(secondStudent.locator('.observation-item').getByText(copy.name, { exact: true })).toHaveCount(0);
+    expect((await client.get(detail, { headers })).status()).toBe(404);
+    expect((await client.get(detail + '/export', { headers })).status()).toBe(404);
+    expect((await client.patch(detail, { headers, data: { name: 'Modification refusée' } })).status()).toBe(404);
+    expect((await client.delete(detail, { headers })).status()).toBe(404);
+    expect((await client.delete(origin + '/api/users/current', { headers })).status()).toBe(204);
+  } finally {
+    await secondStudent.close();
+  }
   const firstToken = await page.evaluate(() => localStorage.getItem('token'));
   const other = await browser.newPage({ locale: 'fr-FR' });
   try {

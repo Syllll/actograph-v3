@@ -1,5 +1,14 @@
 <template>
-  <div v-if="resume && resume.phase.value !== 'ready'" class="fullscreen flex flex-center q-pa-md">
+  <StandardLayout v-if="!isWeb">
+    <template #drawer>
+      <Drawer />
+    </template>
+    <div class="actograph-userspace">
+      <router-view />
+      <MiniGraphHost :active="route.name === 'user_observation'" />
+    </div>
+  </StandardLayout>
+  <div v-else-if="resume && resume.phase.value !== 'ready'" class="fit flex flex-center q-pa-md">
     <q-spinner v-if="resume.phase.value === 'loading'" size="lg" :aria-label="$t('homePage.loadingChronicle')" />
     <q-banner v-else rounded role="alert">
       {{ $t('web.restoreObservationFailed') }}
@@ -9,21 +18,18 @@
       </template>
     </q-banner>
   </div>
-  <StandardLayout v-else :bottom-navigation="compactWorkspace" :class="{ 'compact-workspace': compactWorkspace }">
-    <template #drawer>
-      <Drawer />
-    </template>
+  <template v-else>
+    <Drawer />
     <div class="actograph-userspace">
       <router-view />
-      <ReadOnlyObservation v-if="isWeb" />
+      <ReadOnlyObservation />
       <MiniGraphHost :active="route.name === 'user_observation'" />
     </div>
-  </StandardLayout>
+  </template>
 </template>
 
 <script lang="ts">
 import { defineComponent } from 'vue';
-import { compactWorkspace } from 'src/composables/use-drawer';
 import { useRoute, useRouter } from 'vue-router';
 import { useObservationSession } from 'src/platform/observation-session';
 import { useObservation } from 'src/composables/use-observation';
@@ -37,7 +43,7 @@ export default defineComponent({
   components: { StandardLayout, Drawer, MiniGraphHost, ReadOnlyObservation },
   setup() {
     const route = useRoute();
-    if (!isWeb) return { route, isWeb, compactWorkspace, resume: null };
+    if (!isWeb) return { route, isWeb, resume: null };
 
     const router = useRouter();
     const observation = useObservation();
@@ -48,7 +54,7 @@ export default defineComponent({
       () => { void router.replace({ name: 'user_home' }); },
       observation.updateTimeFromSource,
     );
-    return { route, isWeb, compactWorkspace, resume };
+    return { route, isWeb, resume };
   },
 });
 </script>

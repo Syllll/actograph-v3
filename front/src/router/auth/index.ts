@@ -1,4 +1,4 @@
-import { RouteRecordRaw } from 'vue-router';
+import { RouterView, RouteRecordRaw } from 'vue-router';
 
 import { isWeb } from 'src/platform/runtime';
 import { siteUrl } from 'src/platform/site';
@@ -19,7 +19,7 @@ export const authRoutes: RouteRecordRaw[] = [
     path: 'auth',
     name: 'auth',
     meta,
-    component: () => import('src/pages/auth/Index.vue'),
+    component: isWeb ? RouterView : () => import('src/pages/auth/Index.vue'),
     redirect: { name: 'auth_login' },
     children: [
       {

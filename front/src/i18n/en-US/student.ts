@@ -1,5 +1,8 @@
 export default {
   title: 'ActoGraph Student',
+  mode: 'Web mode',
+  connectionRequired: 'Internet connection required',
+  offlineWarning: 'You are offline. Your changes may not be saved.',
   demoTitle: 'Local test environment',
   demoNotice: 'Only use a test account. Never enter your real credentials. The simulated website does not support registration or password recovery.',
   demoFill: 'Use these credentials',

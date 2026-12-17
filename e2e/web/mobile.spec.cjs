@@ -8,6 +8,7 @@ const button = (root, name) => root.getByRole('button', { name, exact: true });
 const bar = page => page.getByRole('navigation', { name: 'Navigation principale' });
 
 async function expectMobileLayout(page) {
+  await expect(page.locator('.q-header .web-mode')).toContainText('Mode web');
   await expect(page.locator('.q-drawer')).toHaveCount(0);
   await expect(bar(page)).toBeVisible();
   await expect.poll(() => page.evaluate(() => {

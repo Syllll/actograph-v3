@@ -190,6 +190,7 @@ export default defineComponent({
     let pendingSeekSeconds: number | null = null;
     let videoSelectInProgress = false;
     let loadGeneration = 0;
+    let lastPopupRetry = -1;
 
     // Available playback speeds
     const playbackSpeeds = [
@@ -567,6 +568,21 @@ export default defineComponent({
       },
 
       handleVideoError: () => {
+        // WebKit can fail to open a cloned File on the first attempt in a
+        // detached window. Retry locally once, only before metadata arrives.
+        const video = videoRef.value;
+        const path = state.currentVideoPath;
+        if (isWeb && windowSync.isPopupWindow && path && video?.error
+          && video.readyState === 0 && !Number.isFinite(video.duration)
+          && video.src === videoSrc.value && lastPopupRetry !== loadGeneration) {
+          lastPopupRetry = loadGeneration;
+          window.api?.releaseMediaUrl?.(path);
+          const fresh = window.api?.resolveMediaUrl?.(path);
+          if (fresh && fresh !== videoSrc.value) {
+            videoSrc.value = fresh;
+            return;
+          }
+        }
         pendingSeekSeconds = null;
         const fileName = state.currentVideoPath
           ? getFileName(state.currentVideoPath)

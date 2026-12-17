@@ -1,5 +1,8 @@
 export default {
   title: 'ActoGraph Étudiant',
+  mode: 'Mode web',
+  connectionRequired: 'Connexion Internet requise',
+  offlineWarning: 'Hors connexion. Vos modifications risquent de ne pas être enregistrées.',
   demoTitle: 'Environnement local de test',
   demoNotice: 'Utilisez uniquement un compte fictif. Ne saisissez jamais vos vrais identifiants. Le site simulé ne gère ni inscription ni récupération de mot de passe.',
   demoFill: 'Utiliser ces identifiants',

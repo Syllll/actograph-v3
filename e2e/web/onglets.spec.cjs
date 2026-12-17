@@ -9,8 +9,8 @@ async function detach(owner, control) {
 }
 
 test('panneaux synchronisés, consultation dans un second onglet puis reprise du verrou', async ({ page, context }) => {
-  context.setDefaultTimeout(10000);
   await login(page, 421);
+  context.setDefaultTimeout(10000);
   const home = page.url();
   const title = 'Onglets ' + Date.now();
   const now = new Date().toISOString();
@@ -43,6 +43,7 @@ test('panneaux synchronisés, consultation dans un second onglet puis reprise du
   await page.getByRole('button', { name: /Mini-graphe/ }).click();
   const chart = page.getByTestId('mini-graph-panel');
   const graph = await detach(page, chart.getByRole('button', { name: 'Détacher le mini-graphe' }));
+  await expect(graph.locator('.web-mode')).toContainText('Mode web');
   await expect(graph.locator('.popup-name')).toHaveText(title);
   await expect(chart).toBeHidden();
   await graph.close();
@@ -51,6 +52,7 @@ test('panneaux synchronisés, consultation dans un second onglet puis reprise du
 
   const detachButtons = page.getByRole('button', { name: 'Détacher les boutons' });
   const buttons = await detach(page, detachButtons);
+  await expect(buttons.locator('.web-mode')).toContainText('Mode web');
   await expect(buttons).toHaveURL(/#\/popup\/buttons\?observationId=/);
   await buttons.getByRole('button', { name: 'Démarrer', exact: true }).click();
   await expect(buttons.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();

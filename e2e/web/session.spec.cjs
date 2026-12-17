@@ -22,6 +22,16 @@ test('accès étudiant, données locales et déconnexion sur tous les onglets', 
   });
   await login(page, id);
   await expect(page).toHaveTitle('ActoGraph Étudiant');
+  const notice = page.locator('.web-connection-notice:visible');
+  await expect(notice).toContainText('Connexion Internet requise');
+  await context.setOffline(true);
+  try {
+    await expect(notice).toContainText('Hors connexion');
+    await expect(notice.locator('.web-mode')).toContainText('Mode web');
+  } finally {
+    await context.setOffline(false);
+  }
+  await expect(notice).toContainText('Connexion Internet requise');
   await expect(profile(page)).toContainText('Test ' + id);
   await expect(profile(page)).toContainText('Accès étudiant');
   await expect(page.getByText(/cloud|changer de licence/i)).toHaveCount(0);
@@ -73,6 +83,7 @@ test('la suppression exige le mot de confirmation et préserve le compte du site
   expect((await deletion).status()).toBe(204);
   await signedOut(page);
   await page.getByText('Données et confidentialité').click();
+  await expect(page.locator('.web-mode')).toContainText('Mode web');
   await expect(page.getByText(/Les vidéos restent sur votre ordinateur/)).toBeVisible();
   await login(page, id);
   await expect(page.getByText('Aucune chronique', { exact: true })).toBeVisible();
@@ -94,6 +105,7 @@ test('la démo locale n’utilise que le site simulé et explique les erreurs da
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Check the test account credentials.');
   await expect(page).toHaveTitle('ActoGraph Student');
+  await expect(page.locator('.web-mode')).toContainText('Web mode');
   await signedOut(page);
 });
 
