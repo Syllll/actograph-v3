@@ -77,6 +77,7 @@
       "<rootDir>/dist/"
     ],
     "moduleNameMapper": {
+      "^@router/(.*)$": "<rootDir>/src/router/$1",
       "^@services/(.*)$": "<rootDir>/src/services/$1",
       "^@actograph/core$": "<rootDir>/../packages/core/src/index.ts",
       "^@actograph/graph$": "<rootDir>/../packages/graph/src/index.ts",
@@ -102,6 +103,8 @@
       "**/src/composables/use-statistics/__tests__/**/*.test.ts",
       "**/src/pages/userspace/analyse/_components/graph-customization-drawer/**/*.test.ts",
       "**/src/utils/**/*.test.ts",
+      "**/src/router/**/*.test.ts",
+      "**/src/platform/**/*.test.ts",
       "**/src-electron/**/*.test.ts",
       "**/src/pages/userspace/observation/_components/readings-side/**/*.test.ts",
       "**/src/pages/userspace/home/_components/active-chronicle/**/*.test.ts",

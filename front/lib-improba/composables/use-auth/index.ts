@@ -1,4 +1,5 @@
 import { reactive } from 'vue';
+import { isWeb } from 'src/platform/runtime';
 import { Cookies } from 'quasar';
 import { api } from 'src/../lib-improba/boot/axios';
 import { Router, useRouter } from 'vue-router';
@@ -90,6 +91,9 @@ export const useAuth = (router: Router) => {
           sharedState.token = token;
           await getAndSetCurrentUser();
           startRefreshTimer();
+        } else if (isWeb && !throwError) {
+          // Un premier accès anonyme est le démarrage normal de la SPA.
+          removeCurrentUser();
         } else {
           throw new Error('No token found in localStorage or cookies');
         }

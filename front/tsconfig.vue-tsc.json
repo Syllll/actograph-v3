@@ -5,6 +5,8 @@
     "skipLibCheck": true
   },
   "exclude": [
+    "dist",
+    ".quasar",
     "src-electron/**",
     "**/__tests__/**"
   ]

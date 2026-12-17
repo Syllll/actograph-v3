@@ -67,7 +67,10 @@ const sassOptions = {
   },
 };
 
-module.exports = configure(function (/* ctx */) {
+module.exports = configure(function (ctx) {
+  // Les fenêtres détachées utilisent des URL #/popup/... même si le .env
+  // local a conservé l'ancien réglage history.
+  const routerMode = ctx.mode.spa ? 'hash' : process.env.VUE_ROUTER_MODE ?? 'hash';
   return {
     // https://v2.quasar.dev/quasar-cli-vite/prefetch-feature
     // preFetch: true,
@@ -75,7 +78,13 @@ module.exports = configure(function (/* ctx */) {
     // app boot file (/src/boot)
     // --> boot files are part of "main.js"
     // https://v2.quasar.dev/quasar-cli-vite/boot-files
-    boot: ['amcharts', 'lib-improba', 'preferences', 'error-handler'],
+    boot: [
+      ...(ctx.mode.spa ? ['platform'] : []),
+      'amcharts',
+      'lib-improba',
+      'preferences',
+      'error-handler',
+    ],
 
     // https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#css
     css: ['app.scss'],
@@ -101,7 +110,7 @@ module.exports = configure(function (/* ctx */) {
         node: 'node20',
       },
 
-      vueRouterMode: process.env.VUE_ROUTER_MODE ?? 'hash', // available values: 'hash', 'history'
+      vueRouterMode: routerMode, // available values: 'hash', 'history'
       // vueRouterBase,
       // vueDevtools,
       // vueOptionsAPI: false,
@@ -188,7 +197,11 @@ module.exports = configure(function (/* ctx */) {
         API_URL: process.env.API_URL, // 'http://localhost:3000',
         APP_VERSION: version,
         APP_NAME: appname,
-        VUE_ROUTER_MODE: process.env.VUE_ROUTER_MODE || 'hash',
+        VUE_ROUTER_MODE: routerMode,
+        ...(ctx.mode.spa && {
+          SITE_URL: process.env.SITE_URL || '',
+          SITE_API_URL: process.env.SITE_API_URL || '',
+        }),
         DEFAULT_COLOR_MODE: process.env.DEFAULT_COLOR_MODE || 'light',
         AMCHART5_LICENCE_KEY: process.env.AMCHART5_LICENCE_KEY,
       },
