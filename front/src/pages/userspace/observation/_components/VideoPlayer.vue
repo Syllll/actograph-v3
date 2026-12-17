@@ -19,7 +19,10 @@
   <div v-else-if="observation.isChronometerMode.value" class="video-player-container column">
     <!-- Video container -->
     <div class="video-wrapper col">
+      <!-- WebKit reports MEDIA_ERR_SRC_NOT_SUPPORTED for an empty src.
+           Wait for the local File or the prompt to select it again. -->
       <video
+        v-if="!isWeb || videoSrc"
         ref="videoRef"
         :src="videoSrc"
         class="video-element"
@@ -1149,6 +1152,7 @@ export default defineComponent({
     });
 
     return {
+      isWeb,
       observation,
       readings,
       videoRef,

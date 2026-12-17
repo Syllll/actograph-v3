@@ -23,7 +23,8 @@ async function exportChronicle(page, testInfo, name) {
 async function expectLocalVideo(page) {
   const video = page.locator('video');
   await expect(video).toHaveAttribute('src', /^blob:/);
-  await expect.poll(() => video.evaluate((element) => element.duration)).toBe(2);
+  await expect.poll(() => video.evaluate((element) => element.duration), { timeout: 20000 }).toBe(2);
+  expect(await video.evaluate(element => element.error?.code || 0)).toBe(0);
   return video;
 }
 
@@ -120,7 +121,8 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
     await expect.poll(() => reattached.evaluate(element => element.currentTime)).toBe(1);
     await page.reload();
     await expect(page).toHaveURL(/#\/userspace\/observation/);
-    await expect(page.locator('.video-error-overlay')).toContainText('observation-locale.mp4');
+    await expect(page.locator('.video-error-overlay')).toContainText('Sélectionnez à nouveau la vidéo « observation-locale.mp4 »');
+    await expect(page.locator('video')).toHaveCount(0);
     const selectAgain = page.locator('.video-error-overlay').getByRole('button', { name: 'Sélectionner la vidéo' });
     await expect(selectAgain).toBeVisible();
     await chooseFile(page, selectAgain, videoPath);
