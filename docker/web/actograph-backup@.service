@@ -1,5 +1,5 @@
 [Unit]
-Description=ActoGraph web (%i) encrypted SQLite backup
+Description=ActoGraph web (%i) encrypted PostgreSQL backup
 
 [Service]
 Type=oneshot

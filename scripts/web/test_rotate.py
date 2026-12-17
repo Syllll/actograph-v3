@@ -35,6 +35,18 @@ class RotationTest(unittest.TestCase):
             self.assertNotIn(old[87], discarded)
             self.assertIn(old[101], discarded)
 
+    def test_postgres_rotation_preserves_legacy_backups(self):
+        now = datetime.datetime(2026, 12, 14, 14, tzinfo=datetime.timezone.utc)
+        with tempfile.TemporaryDirectory() as name:
+            folder = pathlib.Path(name)
+            for hour in [11, 12]:
+                for suffix in ['.db.gz.gpg', '.pg.dump.gpg']:
+                    (folder / f'20261213T{hour:02}0000Z{suffix}').touch()
+            self.assertEqual(
+                [path.name for path in obsolete(folder, now, suffix='.pg.dump.gpg')],
+                ['20261213T110000Z.pg.dump.gpg'],
+            )
+
 
 if __name__ == '__main__':
     unittest.main()

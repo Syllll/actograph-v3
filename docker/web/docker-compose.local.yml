@@ -15,7 +15,9 @@ services:
   actograph-web-api:
     environment:
       NODE_ENV: test
-    depends_on: [site]
+    depends_on:
+      site:
+        condition: service_started
   actograph-web-front:
     build:
       args:

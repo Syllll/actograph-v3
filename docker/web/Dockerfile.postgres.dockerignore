@@ -1,0 +1,4 @@
+*
+!postgres-entrypoint.sh
+!postgres-init.sh
+!postgres-client.sh

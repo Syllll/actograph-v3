@@ -42,3 +42,7 @@ front/*
 **/.npmrc
 
 **/server.env
+
+**/*.password
+**/*.pg.dump*
+**/*.db.gz.gpg

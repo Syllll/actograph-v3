@@ -16,8 +16,9 @@ ENV NODE_ENV=production WEB_BIND_HOST=0.0.0.0
 COPY --from=build /app/packages/core/dist /app/packages/core/dist
 COPY --from=build /app/api/node_modules ./node_modules
 COPY --from=build /app/api/dist ./dist
-COPY docker/web/snapshot.cjs docker/web/restore.cjs ./
-RUN mkdir -p /data && chown node:node /data
-USER node
+COPY --from=build /app/api/scripts/migrate-web-sqlite.cjs ./scripts/
+COPY docker/web/api-entrypoint.sh ./
+RUN command -v setpriv
 EXPOSE 3236
+ENTRYPOINT ["sh", "./api-entrypoint.sh"]
 CMD ["node", "dist/src/main.js"]
