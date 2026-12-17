@@ -23,9 +23,15 @@ async function exportChronicle(page, testInfo, name) {
 async function expectLocalVideo(page) {
   const video = page.locator('video');
   await expect(video).toHaveAttribute('src', /^blob:/);
-  await expect.poll(() => video.evaluate((element) => element.duration), { timeout: 20000 }).toBe(2);
+  await expect.poll(() => video.evaluate((element) => element.duration), { timeout: 20000 }).toBe(12);
   expect(await video.evaluate(element => element.error?.code || 0)).toBe(0);
   return video;
+}
+
+async function expectSeekCompleted(video) {
+  await expect.poll(() => video.evaluate(element =>
+    element.error || element.seeking || element.readyState < 2 ? null : element.currentTime
+  ), { timeout: 20000 }).toBeCloseTo(1, 1);
 }
 
 test('réimporte les chroniques, les protocoles CSV et les classeurs Excel téléchargés', async ({ page }, testInfo) => {
@@ -73,16 +79,27 @@ test('réimporte les chroniques, les protocoles CSV et les classeurs Excel tél�
 });
 
 test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
   const videoPath = testInfo.outputPath('observation-locale.mp4');
   await fs.mkdir(path.dirname(videoPath), { recursive: true });
-  await fs.copyFile(path.join(__dirname, 'fixtures', 'local-video.mp4'), videoPath);
-  const fullSize = 1_100_000_000;
-  const freeBox = Buffer.alloc(8);
-  freeBox.writeUInt32BE(fullSize - (await fs.stat(videoPath)).size);
-  freeBox.write('free', 4);
-  // Keep the 2-second video valid with a sparse MP4 free box.
-  await fs.appendFile(videoPath, freeBox);
-  await fs.truncate(videoPath, fullSize);
+  // Recreate fixtures/local-video.mp4 with
+  // ffmpeg -f lavfi -i testsrc2=size=128x72:rate=24:duration=12 -c:v libx264 -preset veryfast -crf 30
+  //   -threads 1 -g 12 -bf 0 -profile:v baseline -pix_fmt yuv420p -movflags +faststart -an fixtures/local-video.mp4
+  // This generated MP4 has one track and a single chunk. Put the sparse
+  // free box BEFORE the media data, keeping the last sample at EOF.
+  const source = await fs.readFile(path.join(__dirname, 'fixtures', 'local-video.mp4'));
+  const padding = 1_100_000_000 - source.length;
+  const mdat = source.indexOf('mdat') - 4;
+  const stco = source.indexOf('stco');
+  expect(source.readUInt32BE(stco + 8)).toBe(1);
+  expect(source.readUInt32BE(stco + 12)).toBe(mdat + 8);
+  source.writeUInt32BE(mdat + 8 + padding, stco + 12);
+  const free = Buffer.alloc(8);
+  free.writeUInt32BE(padding, 0);
+  free.write('free', 4);
+  await fs.writeFile(videoPath, Buffer.concat([source.subarray(0, mdat), free]));
+  await fs.truncate(videoPath, mdat + padding);
+  await fs.appendFile(videoPath, source.subarray(mdat));
   try {
     await login(page, 522);
     const unexpectedRequests = [];
@@ -114,7 +131,7 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
     await video.evaluate((element) => {
       element.currentTime = 1;
     });
-    await expect.poll(() => video.evaluate((element) => element.currentTime)).toBe(1);
+    await expectSeekCompleted(video);
 
     const [panel] = await Promise.all([
       page.waitForEvent('popup'),
@@ -125,7 +142,7 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
 
     const reattached = await expectLocalVideo(page);
     await reattached.evaluate(element => { element.currentTime = 1; });
-    await expect.poll(() => reattached.evaluate(element => element.currentTime)).toBe(1);
+    await expectSeekCompleted(reattached);
     await page.reload();
     await expect(page).toHaveURL(/#\/userspace\/observation/);
     await expect(page.locator('.video-error-overlay')).toContainText('Sélectionnez à nouveau la vidéo « observation-locale.mp4 »');
@@ -134,7 +151,7 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
     await expect(selectAgain).toBeVisible();
     await chooseFile(page, selectAgain, videoPath);
     const resumed = await expectLocalVideo(page);
-    await expect.poll(() => resumed.evaluate(element => element.currentTime)).toBeCloseTo(1, 1);
+    await expectSeekCompleted(resumed);
     expect(unexpectedRequests).toEqual([]);
     // Release the browser's reference before removing the sparse file.
     await page.locator('.q-drawer').getByText('Mes chroniques', { exact: true }).click();
