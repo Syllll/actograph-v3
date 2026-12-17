@@ -190,7 +190,7 @@ export default defineComponent({
     let pendingSeekSeconds: number | null = null;
     let videoSelectInProgress = false;
     let loadGeneration = 0;
-    let lastPopupRetry = -1;
+    let lastLoadRetry = -1;
 
     // Available playback speeds
     const playbackSpeeds = [
@@ -568,14 +568,14 @@ export default defineComponent({
       },
 
       handleVideoError: () => {
-        // WebKit can fail to open a cloned File on the first attempt in a
-        // detached window. Retry locally once, only before metadata arrives.
+        // WebKit can fail to open a local File when detaching or reattaching
+        // the player. Retry once per load, before metadata, preserving the seek.
         const video = videoRef.value;
         const path = state.currentVideoPath;
-        if (isWeb && windowSync.isPopupWindow && path && video?.error
+        if (isWeb && path && video?.error && videoSrc.value.startsWith('blob:')
           && video.readyState === 0 && !Number.isFinite(video.duration)
-          && video.src === videoSrc.value && lastPopupRetry !== loadGeneration) {
-          lastPopupRetry = loadGeneration;
+          && video.src === videoSrc.value && lastLoadRetry !== loadGeneration) {
+          lastLoadRetry = loadGeneration;
           window.api?.releaseMediaUrl?.(path);
           const fresh = window.api?.resolveMediaUrl?.(path);
           if (fresh && fresh !== videoSrc.value) {

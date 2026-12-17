@@ -40,6 +40,20 @@ Le [guide de démarrage](../web.md) permet de reproduire le parcours. Toute l’
 - Les modifications du processus Electron concernent le besoin distinct [ActoGraph Test](20261217-recette-bureau.md). Le bureau standard conserve sa passerelle, son preload et ses chemins. Aucun changement de code mobile ou du site.
 - Chaque [tag web](../deployment.md#choisir-une-cible-et-un-canal) inclut la destination, `test` ou `prod`. Le nom sans canal proposé initialement est refusé pour exclure une destination implicite.
 
+## Recette locale de la version PostgreSQL du 17 décembre 2026
+
+La reprise de la démonstration a conservé 16 profils, 7 chroniques et 39 relevés. Les 12 sessions précédentes ont été invalidées. Le volume SQLite d’origine reste disponible pour un retour arrière. Le site de comptes est simulé.
+
+| Contrôle | Résultat et portée |
+|---|---|
+| Application | 200 tests API et 567 tests du frontal réussis. Vérification des types et du lint. |
+| Données web | 29 tests sur PostgreSQL, dont la concurrence et les droits entre comptes. Contrôle du schéma, du rejeu des migrations et de la reprise transactionnelle depuis SQLite. Sauvegarde chiffrée et restauration sur un volume neuf sans réactiver les sessions. |
+| Parcours | 38 des 39 essais de la suite initiale réussis sur Chromium, Firefox et WebKit sous Linux. Sur WebKit, un MP4 synthétique de 1,1 Go a parfois échoué à la réouverture dans la fenêtre principale. Deux reprises isolées ont réussi. |
+| Vidéo après correction | Le lecteur web réessaie une fois en cas d’erreur avant les métadonnées. Les neuf essais ciblés réussissent sur les trois moteurs, dont le réattachement de la vidéo de 1,1 Go, la rotation mobile et les échecs simulés. Les autres parcours n’ont pas été rejoués après ce changement. |
+| Compatibilité | Les exports des trois navigateurs se rouvrent sur une base SQLite vierge avec le bundle du bureau. Les chroniques réexportées conservent le protocole et les relevés. |
+
+Avant ouverture, vérifier Safari et les appareils utilisés en salle, le site de connexion réel et la [capacité avec plusieurs classes](../web-postgresql.md#exploitation-et-capacité). Aucune mesure de charge de la démo précédente ne permet de déduire la capacité de cette version.
+
 ## Résultats historiques de la première démo SQLite du 17 décembre 2026
 
 La version de bureau Test Linux x64 a été construite depuis la révision `07d5b7e` en version 3.1.3. Son manifeste indique le nom de tag prévu et le SHA-256 du paquet. Aucun tag n’a été créé. Les trois derniers exports du navigateur ont été comparés sur le bundle de l’API de cette révision. La première démonstration web utilisait les dépendances du dossier de travail, où `front/yarn.lock` comportait déjà une modification locale. Ce fichier est resté intact. Une seconde construction des deux images web depuis l’archive de livraison Git, avec le verrou de dépendances versionné et des adresses fictives, a réussi sans lancement des services.

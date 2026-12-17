@@ -78,6 +78,44 @@ test('réimporte les chroniques, les protocoles CSV et les classeurs Excel tél�
   }
 });
 
+async function createVideoObservation(page, videoPath) {
+  const chronicle = `Vidéo locale ${Date.now()}`;
+  await page.locator('.q-drawer').getByText('Nouvelle chronique', { exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText('Observer en direct', { exact: true }).click();
+  await page.getByText('Observer sur une vidéo', { exact: true }).click();
+  await chooseFile(page, dialog.getByRole('button', { name: 'Sélectionner une vidéo' }), videoPath);
+  await expect(dialog.getByText(path.basename(videoPath), { exact: true })).toBeVisible();
+  await dialog.getByRole('textbox').first().fill(chronicle);
+  await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
+  await expect(page).toHaveURL(/#\/userspace\/observation/);
+}
+
+test('réessaie une seule fois une ouverture vidéo en échec avant de proposer une nouvelle sélection', async ({ page }) => {
+  await login(page, 524);
+  const localFile = path.join(__dirname, 'fixtures', 'local-video.mp4');
+  await page.evaluate(() => {
+    // Two failed opens, then one transient failure on the next selection.
+    const createUrl = URL.createObjectURL.bind(URL);
+    window.videoAttempts = 0;
+    URL.createObjectURL = (file) => {
+      if (file instanceof File && file.name === 'local-video.mp4' && ++window.videoAttempts <= 3) {
+        return createUrl(new Blob(['invalid'], { type: 'video/mp4' }));
+      }
+      return createUrl(file);
+    };
+  });
+  await createVideoObservation(page, localFile);
+  const overlay = page.locator('.video-error-overlay');
+  await expect(overlay).toContainText('Votre navigateur ne peut pas lire');
+  expect(await page.evaluate(() => window.videoAttempts)).toBe(2);
+
+  await chooseFile(page, overlay.getByRole('button', { name: 'Sélectionner la vidéo' }), localFile);
+  await expectLocalVideo(page);
+  await expect(overlay).toHaveCount(0);
+  expect(await page.evaluate(() => window.videoAttempts)).toBe(4);
+});
+
 test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   const videoPath = testInfo.outputPath('observation-locale.mp4');
@@ -110,16 +148,7 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
         unexpectedRequests.push(request.url());
       }
     });
-    const chronicle = `Vidéo locale ${Date.now()}`;
-    await page.locator('.q-drawer').getByText('Nouvelle chronique', { exact: true }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByText('Observer en direct', { exact: true }).click();
-    await page.getByText('Observer sur une vidéo', { exact: true }).click();
-    await chooseFile(page, dialog.getByRole('button', { name: 'Sélectionner une vidéo' }), videoPath);
-    await expect(dialog.getByText('observation-locale.mp4', { exact: true })).toBeVisible();
-    await dialog.getByRole('textbox').first().fill(chronicle);
-    await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
-    await expect(page).toHaveURL(/#\/userspace\/observation/);
+    await createVideoObservation(page, videoPath);
     const video = await expectLocalVideo(page);
     expect(await video.evaluate(async element => {
       element.muted = true;
