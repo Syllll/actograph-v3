@@ -89,6 +89,20 @@ jobs:
       - name: Test student workflows in three browsers
         working-directory: e2e/web
         run: npm test
+      - name: Reopen each browser export with the bundled desktop API
+        shell: bash
+        run: |
+          set -euo pipefail
+          corepack enable
+          (cd packages/core && yarn install --frozen-lockfile --non-interactive && yarn build)
+          (cd api && yarn install --frozen-lockfile --non-interactive && yarn generate:indexes && yarn build && yarn build:bundle)
+          shopt -s nullglob
+          exports=(e2e/web/test-results/*/export.jchronic)
+          [[ ${#exports[@]} == 3 ]]
+          for file in "${exports[@]}"; do
+            export ACTOGRAPH_WEB_TEST_EXPORT="$PWD/$file"
+            (cd api && yarn test:desktop --bundle)
+          done
       - name: Check recovery on a fresh volume
         run: bash e2e/web/backup.sh
       - name: Stop local services
