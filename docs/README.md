@@ -1,6 +1,17 @@
 # Documentation ActoGraph v3
 
-Le [README principal](../README.md) est la porte d'entrée pour télécharger et démarrer le projet. Cet index oriente vers les guides de l'application bureau, mode principal du dépôt. Documentation revue contre le code de `main` le **11 octobre 2026** ; les dates des comptes rendus restent celles des vérifications historiques.
+Pour installer et démarrer le projet, voir le [README principal](../README.md). La revue du 17 décembre 2026 couvre les parcours bureau, les comptes et les licences, la distinction entre site et application et le projet de version web étudiante. Les revues et captures plus anciennes restent datées.
+
+## Choisir une référence
+
+| Question | Où commencer |
+|---|---|
+| Quelles versions existent et que permet chacune ? | [Référence produit et offres](reference-produit.md) |
+| Que voit un étudiant, un acheteur ou une personne occupant un siège ? | [Comptes, droits et licences](comptes-et-licences.md) |
+| Pourquoi une activation échoue-t-elle ? Quelles pièces sont suivies par Git ? | [Validation, fonctionnement hors ligne et inventaire](license-validation.md) |
+| Comment lancer la version web en local ? | [ActoGraph Étudiant, démarrage et limites](web.md) |
+| Dans quel ordre implémenter et tester les lots ? | [Revue du plan du 17 décembre et décisions](plans/20261217-version-web-etudiante-revue.md) |
+| Comment tester le bureau sans toucher aux installations existantes ? | [Plan de recette isolée](plans/20261217-recette-bureau.md) |
 
 ## Utiliser et comprendre le bureau
 
@@ -29,7 +40,7 @@ Le [README principal](../README.md) est la porte d'entrée pour télécharger et
 
 ## Documents historiques
 
-Les dossiers `features/`, `plans/`, `reviews/` et `audits/` conservent le contexte de travaux datés. Un plan ou une capture ne décrit pas nécessairement l'interface actuelle ; utiliser d'abord les guides ci-dessus et le code.
+En dehors des plans actifs indiqués ci-dessus, les dossiers `features/`, `plans/`, `reviews/` et `audits/` conservent le contexte de travaux datés. Un plan ou une capture ne décrit pas nécessairement l'interface actuelle ; utiliser d'abord les guides ci-dessus et le code.
 
 - [Revue du cycle de vie Electron du 1er octobre](reviews/2026-10-01-electron-lifecycle.md) : preuves de tests et de release de cette intervention.
 - [Compte rendu UX bureau du 22 septembre](reviews/20260922172700-cr-ux-desktop-Morgane-Le-Moal.md) : contexte de la refonte, complété par les guides actuels.
@@ -42,4 +53,4 @@ Les guides transversaux vivent directement dans `docs/`. Les documents datés du
 
 `docs/temp/` sert aux notes temporaires et ignore les nouveaux fichiers via son `.gitignore` ; quelques anciens fichiers y restent déjà suivis par Git. Ce dossier ne doit pas servir de référence principale.
 
-Pour les nouvelles features qui suivent le workflow partagé, consulter `.knowledge-base/recipes/glutamat/auto-implement/index.md`. Les guides pérennes du projet sont à mettre à jour quand une commande, un contrat d'API ou un parcours utilisateur change. Référencer les scripts et fichiers réellement présents, et distinguer un contrôle effectué aujourd'hui d'une preuve historique.
+Les guides pérennes du projet sont à mettre à jour quand une commande, un contrat d'API ou un parcours utilisateur change. Référencer les scripts et fichiers réellement présents, et distinguer un contrôle effectué aujourd'hui d'une preuve historique.

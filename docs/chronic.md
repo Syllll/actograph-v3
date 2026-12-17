@@ -1,16 +1,17 @@
 # Chroniques, import et export
 
-Référence bureau revue le 11 octobre 2026. Une **chronique** correspond à l'observation, ses métadonnées, son protocole et ses relevés. Les données courantes sont persistées en SQLite ; l'export fichier est une opération distincte. Le détail de la collecte et de la synchronisation locale est dans [relevés](reading.md).
+Référence pour ActoGraph bureau 3.1.3. Une **chronique** correspond à l'observation, ses métadonnées, son protocole et ses relevés. Les données courantes sont persistées dans SQLite. Le détail de la collecte et de la synchronisation locale est dans [relevés](reading.md).
 
 ## Formats proposés
 
-| Format | Import bureau | Export bureau | Contenu |
+| Format | Import bureau | Export bureau | Données échangées |
 |---|---|---|---|
 | `.jchronic` | Oui | Oui | JSON portable ActoGraph v3 |
 | `.chronic` | Oui | Non | Format binaire historique V1, converti à l'import |
-| CSV / Excel | Pas de parcours d'import de chronique dans l'interface actuelle | Exports de données statistiques selon la vue | Tableaux, pas une chronique complète |
+| CSV (`.csv`) et Excel (`.xlsx`) | Depuis Relevés ou Protocole, dans une chronique existante | Depuis Relevés ou Protocole | L'ensemble des relevés ou le protocole |
+| Export texte ActoGraph V1 (`.txt`) | Depuis Relevés | Indisponible | Relevés V1 |
 
-Les anciens exemples de `parseFile`, `exportReadingsToCsv` ou `exportReadingsToExcel` ne correspondent pas à des méthodes du service d'import/export bureau actuel. Les exports statistiques utilisent `use-statistics-export` ; les exports du graphe sont décrits dans [graph.md](graph.md).
+Une sauvegarde binaire `.chronic` permet aussi d'extraire uniquement le protocole depuis la page Protocole. La page Statistiques dispose de ses propres exports CSV ou Excel selon la vue. Les formats d'image sont décrits dans [graphiques](graph.md).
 
 ## Format `.jchronic`
 
@@ -52,7 +53,7 @@ L'API exporte la version de **format** `1.0.0`, distincte de la version de l'app
 }
 ```
 
-Les champs optionnels comprennent descriptions, `observation.videoPath`, `observation.meta` (ex. disposition `uiScale`) et préférences graphiques des items. L'export retire les IDs de base et les UUID d'items ; les références graphiques aux catégories sont rendues portables puis résolues lors de l'import. Les dates des relevés sont sérialisées en ISO 8601 UTC.
+Les champs optionnels comprennent les descriptions, `observation.videoPath`, `observation.meta` (par exemple `entryMode`, `timeZone` ou `uiScale`) et les préférences graphiques du protocole. L'export retire les IDs de base et les UUID d'items. Les références graphiques aux catégories sont rendues portables puis résolues lors de l'import. Les relevés sont exportés en ordre chronologique avec des dates ISO 8601 UTC. L'ordre des relevés simultanés est conservé dans le tableau. Lorsque des relevés simultanés avec et sans `sortOrder` coexistent, l'export explicite l'ordre du groupe pour préserver le résultat après import.
 
 La vidéo n'est **pas** incorporée : seul son chemin est conservé. Sur une autre machine, il faut disposer du média et sélectionner un chemin valable. En mode chronomètre, les dates représentent `t0 + durée`, avec t0 au 9 février 1989 à 00:00:00 UTC.
 
@@ -68,7 +69,7 @@ const filePath = await exportService.exportObservation(currentObservation);
 
 L'observation doit avoir un ID persisté. Une annulation du dialogue ne constitue pas une erreur d'export.
 
-**Enregistrer sous** utilise `exportService.saveAsObservation(observation, newName)` : construction d'un export avec le nouveau nom, réimport comme une nouvelle observation et écriture du fichier. Cette action crée une copie ; elle ne renomme pas simplement l'original.
+**Enregistrer sous** utilise `exportService.saveAsObservation(observation, newName)` pour dupliquer la chronique dans Mes chroniques et ouvrir la copie. Pour obtenir un fichier sur le disque, utiliser **Exporter**. Pour une chronique vidéo, l'application tente de copier la vidéo à côté du fichier source et met à jour le chemin de la copie si l'opération aboutit.
 
 ## Import
 
@@ -84,7 +85,25 @@ L'API détecte le format, parse et normalise la chronique, puis crée observatio
 
 Pour le format V1, le parser partagé se trouve dans `packages/core/src/import/chronic-v1/`. Les clés techniques provenant du fichier sont transformées en éléments du protocole et relevés V3. Ne pas présenter le format V1 comme du JSON, ni tenter une lecture texte de son contenu binaire.
 
-La route HTTP et le traitement d'import sont aussi utilisables par un client web fournissant un `File`, mais `importService.importFromFile` et les dialogues de fichier bureau nécessitent Electron.
+La route HTTP et le traitement d'import acceptent un `File` fourni par un client web. `importService.importFromFile` utilise les dialogues et la lecture native d'Electron.
+
+## Fusionner deux chroniques
+
+Ouvrir une chronique pour accéder à **Fusionner** dans le tiroir. Sélectionner deux chroniques distinctes, puis saisir un nom et, si nécessaire, une description. La fusion crée une troisième chronique et laisse les sources intactes. L'API lit les relevés déjà persistés, les réunit à leur horodatage d'origine, les ordonne et lance la correction automatique. Elle réunit les éléments de protocole compatibles ou indique les observables dont le type ou les catégories empêchent le rapprochement. Un conflit laisse la boîte de dialogue ouverte avec les sélections et le nom saisi.
+
+Le résultat est créé avec son propre protocole et son graphe dans une transaction. La fusion reprend les relevés et le protocole, avec un nom et une description propres au résultat. Le mode, les métadonnées de la chronique et le lien vidéo des sources ne sont pas repris. Pour des relevés au chronomètre issus de deux sources, leurs temps restent relatifs au même zéro.
+
+## Échanger des relevés ou un protocole
+
+Ouvrir la chronique cible, puis utiliser **Importer** ou **Exporter** dans le panneau Relevés ou sur la page Protocole. Les formats CSV et XLSX utilisent les mêmes colonnes. Pour préparer un fichier externe, partir d'un export du type voulu. Choisir la feuille à lire si le classeur en contient plusieurs. L'import Excel attend des cellules de texte, numériques ou booléennes et refuse les formules ainsi que les cellules de date natives.
+
+1. Sélectionner le fichier et vérifier dans l'aperçu le nombre d'éléments entrants, ajoutés et supprimés, ainsi que les diagnostics.
+2. Garder **Ajouter** pour compléter les données existantes, ou choisir **Remplacer** pour remplacer les relevés ou le protocole de la chronique cible. L'import d'un protocole conserve tous les relevés et leurs libellés.
+3. Cliquer sur **Importer** et, pour un remplacement, confirmer la création d'une sauvegarde complète. Cette copie est une chronique récupérable depuis Mes chroniques. Si les données ont changé depuis l'aperçu, rouvrir l'import et vérifier les nouveaux totaux.
+
+L'import est bloqué pendant une session démarrée, y compris en pause. Pour une chronique captée en direct, un dernier START sans STOP peut aussi bloquer l'aperçu après réouverture. En saisie manuelle, les marqueurs START et STOP ne bloquent pas l'import. Les avertissements de correspondance avec le protocole et les doublons potentiels laissent les données importables.
+
+Les contrats des fichiers sont détaillés dans [relevés](reading.md#échange-csv-et-excel) et [protocoles](protocol.md#échange-csv-et-excel). L'API `/observations/:id/exchange` fournit l'instantané en GET et les actions POST `/preview`, `/apply` et `/legacy-protocol`.
 
 ## Autosave et récupération
 
@@ -105,6 +124,8 @@ La connexion actograph.io est distincte du JWT local. `use-cloud` et `actographC
 
 - Export : `api/src/core/observations/services/observation/export.ts` et `front/src/services/observations/export.service.ts`.
 - Import : `api/src/core/observations/services/observation/import/` et `front/src/services/observations/import.service.ts`.
+- Fusion : `api/src/core/observations/services/observation/index.service.ts` et `merge-protocol-items.ts` dans le même dossier.
+- CSV et Excel : `packages/core/src/exchange/`, `api/src/core/observations/services/exchange.service.ts` et `front/src/services/observations/tabular-exchange.service.ts`.
 - Actions : `front/src/composables/use-chronicle-actions/`.
 - Autosave : `front/src/composables/use-autosave/` et `front/src/services/observations/autosave.service.ts`.
 

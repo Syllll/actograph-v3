@@ -1,6 +1,6 @@
 # Architecture de l'application bureau
 
-Référence revue sur `main` le 11 octobre 2026. ActoGraph bureau associe Electron, le frontend Quasar/Vue 3, une API NestJS et une base SQLite TypeORM locale. Le web et le mobile réutilisent une partie du code mais ont des workflows distincts.
+ActoGraph bureau associe Electron, le frontend Quasar/Vue 3, une API NestJS et une base SQLite TypeORM locale. Le web et le mobile réutilisent une partie du code mais ont des workflows distincts.
 
 ## Processus et données
 
@@ -44,6 +44,12 @@ L'activation d'une nouvelle licence pro contacte le serveur de licences. Une lic
 | `mobile/` | Application Capacitor Android/iOS, stockage et synchronisation propres au mobile |
 
 Le dépôt utilise des références `file:` sans workspaces. Vite consomme les sources partagées ; l'API dépend de core compilé dans `dist`. Voir [monorepo et builds](monorepo-build.md).
+
+## Application web étudiante
+
+La [SPA](web.md) réutilise le routeur, les écrans et les packages du bureau. Quasar choisit la cible au build. En SPA, le routeur conserve le hash, le démarrage installe une implémentation navigateur de `window.api` et les routes de la passerelle bureau renvoient à l’espace utilisateur protégé. Electron conserve son preload natif, son superviseur et ses fichiers locaux. Le mode [de l’API](../api/config/mode.ts) dépend du sous-processus ou de `DEV_ELECTRON`, indépendamment du build du front.
+
+Le [plan de réalisation](plans/20261217-version-web-etudiante-revue.md) prévoit un accès étudiant avec le compte du site, une instance NestJS et une base SQLite séparée des postes et du site. Les vidéos doivent rester sur le poste. Les onglets doivent à terme reproduire les fenêtres détachées du bureau. Ces objectifs n’indiquent pas la disponibilité du service.
 
 ## Cloud et site
 

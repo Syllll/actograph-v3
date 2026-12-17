@@ -1,6 +1,6 @@
 # Graphiques d'activité
 
-Ce document décrit le système de visualisation des graphiques d'activité dans ActoGraph v3, utilisant PixiJS pour le rendu graphique.
+Ce document décrit les graphiques d'activité d'ActoGraph bureau 3.1.3 et leur moteur PixiJS.
 
 ## Vue d'ensemble
 
@@ -8,6 +8,21 @@ Les **graphiques d'activité** visualisent les données d'observation sur un axe
 - Les **observables** du protocole sur l'axe vertical (Y)
 - Le **temps** sur l'axe horizontal (X)
 - Les **readings** comme des marqueurs ou des segments sur le graphique
+
+## Mini-graphe dans Observation
+
+Dans la barre de la page **Observation**, cliquer sur **Mini-graphe** pour faire
+apparaître un aperçu de la chronique. La fenêtre flottante se déplace par son
+en-tête et se redimensionne par son angle inférieur. **Ajuster le graphe**
+recadre l'ensemble. **Ouvrir dans une fenêtre séparée** détache l'aperçu et
+**Réintégrer dans l’observation** le remet dans la page.
+
+L'aperçu se met à jour lors de la collecte et de l'édition. Un repère marque
+l'instant du relevé sélectionné dans la table. Pendant une session en cours,
+le mini-graphe peut prolonger l'aperçu jusqu'au temps courant au moyen d'un
+STOP interne au rendu. Ce marqueur n'est jamais enregistré. La fenêtre
+détachée se ferme en quittant Observation. L'ouverture d'une autre chronique
+ou le rechargement de la chronique réinitialise également le mini-graphe.
 
 ## Architecture
 
@@ -29,7 +44,9 @@ packages/graph/src/
 │   │   ├── x-axis.ts            # Axe temporel (X)
 │   │   └── y-axis.ts            # Axe des observables (Y)
 │   └── data-area/
-│       └── index.ts             # Segments + hover (croix / label temps)
+│       └── index.ts             # Données regroupées et zone interactive
+├── engine/                      # Préparation du rendu et exports
+├── layers/                      # Séries, fonds, pauses, libellés, survol
 ├── utils/                       # Viewport, crosshair, pauses, etc.
 └── lib/                         # BaseGraphic, BaseGroup, defaults
 
@@ -50,7 +67,7 @@ PixiJS est fixé à **8.18.1** dans `front`, `mobile` et `packages/graph`. `grap
 
 Les lignes de légende sont communes aux trois formats. `graph-legend-export.ts` produit la légende vectorielle, `combineSvgDocuments()` assemble graphe et légende. Electron enregistre le SVG en UTF-8 avec son dialogue existant ; le navigateur télécharge un `Blob` `image/svg+xml`. Le dialogue d'enregistrement utilise le contexte `graph`, qui retient le dernier dossier choisi sur cette machine pour tous les formats du graphe, séparément des exports de chronique.
 
-L'exporteur refuse explicitement les objets ou effets non pris en charge, plutôt que de produire un dessin incomplet. Les filtres GPU, sprites arbitraires et textures intégrées aux instructions `Graphics` ne font pas partie du rendu actuel du graphe et ne sont pas convertis.
+L'exporteur signale les objets ou effets non pris en charge. La conversion couvre les primitives, les textes et les motifs du graphe. Les filtres GPU, sprites arbitraires et textures intégrées aux instructions `Graphics` sont hors du périmètre de l'export SVG.
 
 Les tests couvrent l'assemblage, les caractères XML/Unicode, les motifs, les buffers masqués, les transformations, les textes et la restauration après erreur. Les vérifications visuelles ont été réalisées dans Chrome et avec un rendu Inkscape du SVG combiné, sur des séries continues/discrètes, frises, arrière-plans, pauses, catégories masquées et étirements des axes.
 
@@ -86,11 +103,11 @@ L'application PixiJS est configurée avec :
 
 ### Formatage selon le mode
 
-Le graphique s'adapte automatiquement au mode de l'observation :
-- **Mode chronomètre** : Les labels de l'axe X et le label de temps affichent des durées au format compact (ex: "2j 3h 15m 30s 500ms")
-  - Les durées sont calculées depuis CHRONOMETER_T0 (9 février 1989) définie dans `@utils/chronometer.constants.ts`
-  - Format identique à celui utilisé dans le tableau des relevés en mode chronomètre
-- **Mode calendrier** : Les labels de l'axe X et le label de temps affichent des dates/heures au format français (ex: "15-01-2024 10:30:45.123")
+En chronomètre, l'axe X et le survol affichent des durées calculées à
+partir du zéro du chronomètre. En calendrier, ils affichent des dates et des
+heures dans le fuseau de la chronique, ou dans celui de la machine en
+l'absence de fuseau enregistré. Le menu **Format d'affichage du temps**
+propose le format automatique ou des formats fixes.
 
 ### Structure du graphique
 
@@ -161,29 +178,66 @@ Le graphique nécessite une observation complète avec :
 - **readings** : Tous les readings de l'observation
 - **protocol** : Le protocole avec sa structure d'items
 
+### Sessions prises en compte
+
+Le graphe et les statistiques partagent le périmètre défini dans
+`packages/core/src/utils/reading-graph-scope.ts`. L'affichage commence au
+premier START, ou au premier relevé quand aucun START n'existe. Il se termine
+au dernier STOP, ou au dernier relevé si un START a rouvert la session ou si
+aucun STOP n'existe.
+
+Après un STOP, les relevés intermédiaires sont ignorés jusqu'au prochain
+START. Le contrôle utilise l'ordre des relevés même quand START et STOP
+partagent le même horodatage. Ces relevés orphelins restent modifiables dans
+la table. Un bandeau les signale dans Graphe, Statistiques et Relevés.
+Un autre avertissement signale les libellés sans correspondance ou ambigus
+dans le protocole. Voir [relevés](reading.md#édition-dans-la-table).
+
+La page Statistiques signale également l'absence de START ou une dernière
+session sans STOP. En saisie manuelle, ces marqueurs peuvent être ajoutés
+depuis la table des relevés.
+
+### Exemple d'observation
+
 ```typescript
+import {
+  ObservationModeEnum,
+  ObservationType,
+  ProtocolItemActionEnum,
+  ProtocolItemTypeEnum,
+  ReadingTypeEnum,
+  type IObservation,
+} from '@actograph/core';
+
 const observation: IObservation = {
-  id: 1,
   name: 'Observation',
+  type: ObservationType.Normal,
+  mode: ObservationModeEnum.Calendar,
   readings: [
     {
-      id: 1,
-      name: 'Reading 1',
+      name: 'Lecture',
       type: ReadingTypeEnum.DATA,
-      dateTime: new Date('2024-01-15T10:00:00'),
+      dateTime: new Date('2026-10-11T09:00:00.000Z'),
     },
-    // ...
+    {
+      name: 'Fin',
+      type: ReadingTypeEnum.STOP,
+      dateTime: new Date('2026-10-11T09:10:00.000Z'),
+    },
   ],
   protocol: {
-    id: 1,
     items: [
       {
-        id: 'uuid-1',
-        name: 'Observable 1',
-        type: ProtocolItemTypeEnum.Observable,
-        // ...
+        id: 'categorie-activite',
+        name: 'Activité',
+        type: ProtocolItemTypeEnum.Category,
+        children: [{
+          id: 'observable-lecture',
+          name: 'Lecture',
+          type: ProtocolItemTypeEnum.Observable,
+          action: ProtocolItemActionEnum.Continuous,
+        }],
       },
-      // ...
     ],
   },
 };
@@ -367,14 +421,9 @@ L'axe X est positionné :
 
 ### Calcul de la plage
 
-La plage temporelle est calculée à partir des readings :
-- **Début** : Date/heure du premier reading
-- **Fin** : Date/heure du dernier tick calculé (peut dépasser le dernier reading)
-
-```typescript
-const minDate = Math.min(...readings.map(r => r.dateTime.getTime()));
-const maxDate = Math.max(...readings.map(r => r.dateTime.getTime()));
-```
+Le moteur part des [bornes de session](#sessions-prises-en-compte). Une
+graduation marque l'origine de l'axe et les suivantes sont alignées sur le pas
+choisi à l'intérieur de cette plage.
 
 ### Calcul des graduations adaptatives
 
@@ -385,14 +434,14 @@ Le système choisit automatiquement le pas de temps optimal parmi une liste de p
 **Algorithme de sélection** :
 1. Calcule le pas idéal pour avoir environ 5 ticks principaux : `(maxTime - minTime) / 5`
 2. Trouve le pas prédéfini le plus proche de l'idéal
-3. Aligne le premier tick sur une valeur "ronde" du pas choisi (arrondi)
-4. Génère les ticks en avançant par pas jusqu'à dépasser la fin
+3. Crée un premier tick à l'origine de l'axe
+4. Ajoute les ticks alignés sur le pas choisi après l'origine, jusqu'à la borne de fin
 
 ### Conversion temps ↔ pixels
 
 Le système calcule un facteur de conversion `pixelsPerMsec` :
 - **Longueur disponible** : Largeur de l'axe moins 20px réservés pour la flèche
-- **Plage temporelle** : Différence entre le dernier tick et le premier reading
+- **Plage temporelle** : Différence entre les bornes du périmètre visible, avec un minimum technique de 1 ms lorsque les bornes coïncident
 - **Facteur** : `pixelsPerMsec = longueurPixels / plageTemporelleMs`
 
 Ce facteur permet de convertir n'importe quelle date/heure en position X :
@@ -424,10 +473,8 @@ const xPos = axisStart.x + (dateTimeInMsec - axisStartTimeInMsec) * pixelsPerMse
 
 ### Structure
 
-La zone de données affiche les readings sous forme de segments de ligne :
-- Les readings sont groupés par catégorie du protocole
-- Chaque catégorie a son propre graphique pour dessiner ses readings
-- Les segments représentent les transitions entre observables dans le temps
+`DataArea` regroupe les relevés par catégorie et fournit la zone interactive.
+`GraphEngine` prépare les couches de rendu des séries, fonds, frises et pauses.
 
 ### Groupement des readings
 
@@ -435,19 +482,19 @@ Les readings sont organisés par catégorie lors de `setData()` :
 1. Parse le protocole pour obtenir les catégories
 2. Crée une entrée vide pour chaque catégorie
 3. Parcourt tous les readings de type `DATA` et les groupe par catégorie selon le nom de l'observable
-4. Ajoute le reading `STOP` à toutes les catégories (marque la fin de l'observation)
+4. Intègre les marqueurs `STOP` aux séries continues pour fermer les sessions
 
 ### Visualisation des segments
 
-Les readings sont visualisés comme une ligne qui :
-1. **Commence** au premier reading sur son observable (position Y de l'observable, position X du début de l'axe)
+Les relevés continus sont visualisés comme une ligne qui :
+1. **Commence** au premier relevé de la série, aux coordonnées de son observable et de son horodatage
 2. **Se déplace horizontalement** vers la droite jusqu'à la date du reading suivant (maintien sur le même observable)
 3. **Se déplace verticalement** vers le nouvel observable si le reading suivant change d'observable (transition)
-4. **Continue** ainsi jusqu'au reading STOP qui ferme le segment
+4. **Continue** ainsi jusqu'au marqueur STOP qui ferme le segment
 
 **Couleurs des segments** :
-- **Vert épais (2px)** : Segments horizontaux (maintien sur le même observable)
-- **Gris fin (1px)** : Segments verticaux (transitions entre observables)
+- **Segments horizontaux** : couleur et épaisseur de l'observable, avec héritage depuis la catégorie et une épaisseur de 2 px par défaut
+- **Segments verticaux** : transitions en gris
 
 Les relevés `PAUSE_START` et `PAUSE_END` ne coupent pas les segments continus : les lignes restent continues à travers les pauses. Voir [docs/pauses.md](pauses.md) (référence) et la section [Pauses](#pauses) ci-dessous.
 
@@ -472,16 +519,9 @@ La zone de données gère les interactions avec la souris :
   - Fond blanc pour améliorer la lisibilité et créer un contraste avec le fond du graphique
   - Texte noir, police Arial, taille 12px
   - Padding de 4px autour du texte pour l'espace blanc
-- **Format selon le mode** :
-  - **Mode chronomètre** : Durée formatée au format compact (ex: `2j 3h 15m 30s 500ms`)
-    - La durée est calculée depuis t0 (9 février 1989) jusqu'à la date/heure correspondant à la position
-    - Format identique à celui utilisé dans le tableau des relevés en mode chronomètre
-  - **Mode calendrier** : Date/heure au format français (ex: `15-01-2024 10:30:45.123`)
-    - Format : `dd-MM-yyyy HH:mm:ss.xxx` (identique aux labels des ticks de l'axe X)
+- Le libellé de survol suit le [mode et le format du temps](#formatage-selon-le-mode).
 - **Fonctionnement** :
   - La position X du curseur est convertie en date/heure via `xAxis.getDateTimeFromPos()`
-  - Le formatage dépend du mode de l'observation (`observation.mode`)
-  - En mode chronomètre, la durée est calculée avec `useDuration().formatFromDate(date, CHRONOMETER_T0)`
   - Le label est mis à jour dynamiquement lors du mouvement de la souris
   - Le fond blanc s'adapte automatiquement à la taille du texte affiché
   - Le label disparaît lorsque la souris quitte la zone de données
@@ -498,27 +538,23 @@ Le rendu utilise des primitives PixiJS :
 - **Container** : Pour organiser les graphiques par catégorie
 - **Rectangle transparent** : Pour la zone interactive de détection souris
 
-### Méthodes privées
-
-- `drawCategory(categoryEntry)`: Dessine les readings d'une catégorie sous forme de segments
-
 ## Pauses
 
 > Référence complète : **[docs/pauses.md](pauses.md)** (observation, graphe, stats, invariants).
 
 ### Sémantique (graphe)
 
-Une pause est une **métadonnée temporelle** (`PAUSE_START` / `PAUSE_END`), pas une frontière d'état.
+Une pause marque un intervalle temporel avec `PAUSE_START` et `PAUSE_END`.
 
 - Catégories **continues** : les segments traversent les pauses **sans coupure** ; `PAUSE_*` sont ignorés par la boucle de rendu continu.
 - Catégories **discrètes** : aucun effet sur les occurrences.
-- Ne pas réintroduire une coupure calendrier aux pauses (revert PR #115 de #113) : le signal visuel est l’**overlay**.
+- La couche de pause indique visuellement cet intervalle en calendrier et en chronomètre.
 
 ### Overlay `maskPauses`
 
 - Défaut code : `maskPauses: false` → overlay **visible** (gris `0x888888`, alpha `1`, pleine hauteur data-area, au-dessus des segments).
 - `maskPauses: true` → overlay masqué (segments seuls, toujours continus).
-- Pas de toggle UI dans le drawer de personnalisation (option API uniquement).
+- Cette option appartient à l'API du moteur de rendu.
 - Intervalles : `getGraphPausePeriods` → `calculatePausePeriods` (`@actograph/core`).
 
 ### Statistiques
@@ -527,7 +563,9 @@ Comportement figé côté front : `treatPausesAsSeparateState: true` (pas de tog
 
 ### Limitation : mode chronomètre + vidéo
 
-Si `videoPath` est renseigné en mode chronomètre, aucun `PAUSE_*` n’est créé (`addPauseStartReading` / `addPauseEndReading`). Overlay et stats pause n’ont alors aucun effet. Voir [docs/pauses.md](pauses.md) et `docs/reading.md`.
+La pause d'une vidéo ne crée aucun `PAUSE_*` automatiquement. Le graphe et les
+statistiques continuent de traiter les paires saisies ou importées. Voir
+[pauses](pauses.md) et [relevés](reading.md).
 
 ## Intégration Vue
 
@@ -625,80 +663,24 @@ const graph = useGraph({
 });
 ```
 
-### Cycle de vie
+### Réactivité et cycle de vie
 
-```typescript
-onMounted(async () => {
-  // 1. Initialisation de PixiJS avec le canvas HTML
-  await pixiApp.init({ view: canvasRef.value.canvasRef });
-  
-  // 2. Récupération des données depuis le composable d'observation
-  const obs = observation.sharedState.currentObservation;
-  const readings = observation.readings.sharedState.currentReadings;
-  const protocol = observation.protocol.sharedState.currentProtocol;
-  obs.readings = readings;
-  obs.protocol = protocol;
-  
-  // 3. Configuration des données dans tous les composants
-  pixiApp.setData(obs);
-  
-  // 4. Rendu du graphique
-  pixiApp.draw();
-});
-
-onUnmounted(() => {
-  // Nettoyage complet : destruction de PixiJS et libération des ressources
-  pixiApp.destroy();
-  sharedState.pixiApp = null;
-});
-```
-
-### Réactivité
-
-Actuellement, le graphique ne se met pas à jour automatiquement. Pour mettre à jour le graphique lorsque les données changent, il faudrait ajouter un `watch` :
-
-```typescript
-watch(() => observation.readings.sharedState.currentReadings, async () => {
-  const obs = observation.sharedState.currentObservation;
-  if (obs && sharedState.pixiApp) {
-    sharedState.pixiApp.setData(obs);
-    await sharedState.pixiApp.draw();
-  }
-});
-```
+`useGraph({ init: { canvasRef } })` initialise l'instance du graphe au montage
+et la détruit au démontage. Il observe le chargement, l'ID de la chronique,
+les relevés et le protocole. Les changements de données rapprochés sont
+regroupés dans `scheduleRedraw()`. Le rendu recharge ensuite les données avec
+`setData()` et appelle `draw()`. Les préférences graphiques peuvent redessiner
+la catégorie ou l'observable concerné.
 
 ## Redimensionnement
 
-### Redimensionnement automatique du conteneur
-
-Le composant `DCanvas` gère automatiquement le redimensionnement du canvas selon son conteneur parent :
-- Utilise `ResizeObserver` pour détecter les changements de taille
-- Ajuste dynamiquement les dimensions du canvas
-- Émet un événement `resize` pour notifier les composants parents
-
-Le canvas HTML est redimensionné automatiquement par le composant, et PixiJS suit ce redimensionnement :
-
-```typescript
-await this.app.init({
-  resizeTo: canvasElement, // Redimensionnement automatique selon le canvas HTML
-});
-```
-
-**Important** : Le composant `DCanvas` nettoie automatiquement le `ResizeObserver` lors du démontage pour éviter les fuites mémoire et les erreurs lors du changement d'onglet.
-
-### Ajustement de la hauteur
-
-La hauteur est ajustée pour contenir tous les observables :
-
-```typescript
-const requiredHeight = this.yAxis.getRequiredHeight();
-if (requiredHeight > this.app.canvas.height) {
-  this.app.canvas.style.height = `${requiredHeight}px`;
-  this.app.canvas.height = requiredHeight;
-}
-```
-
-Cette logique s'exécute après le redimensionnement automatique du `DCanvas`, permettant d'ajuster la hauteur si nécessaire pour afficher tous les observables.
+`DCanvas` observe les dimensions de son conteneur et émet `resize`.
+Dans le graphe bureau, `onCanvasResize()` transmet les nouvelles dimensions
+au moteur et planifie un nouveau rendu environ 50 ms après le dernier
+redimensionnement. Le graphe interactif conserve la taille CSS de son cadre.
+Le déplacement et le zoom donnent accès au tracé hors cadre. Pour l'export,
+le moteur adapte temporairement la scène au graphe complet puis rétablit la
+vue interactive.
 
 ## Classes de base
 
@@ -900,52 +882,3 @@ Si vous recevez des erreurs PixiJS :
 2. Vérifiez la version de PixiJS
 3. Consultez la documentation PixiJS
 4. Vérifiez les logs détaillés
-
-## Exemples
-
-### Graphique simple
-
-```vue
-<template>
-  <div class="graph-container">
-    <canvas ref="canvasRef"></canvas>
-  </div>
-</template>
-
-<script lang="ts">
-import { defineComponent, ref, onMounted, onUnmounted } from 'vue';
-import { useGraph } from '@composables/use-observation/use-graph';
-import { useObservation } from '@composables/use-observation';
-
-export default defineComponent({
-  name: 'GraphView',
-  setup() {
-    const canvasRef = ref<HTMLCanvasElement | null>(null);
-    const observation = useObservation();
-    
-    const { init } = useGraph({
-      init: {
-        canvasRef: canvasRef,
-      },
-    });
-    
-    return {
-      canvasRef,
-    };
-  },
-});
-</script>
-```
-
-### Mise à jour dynamique
-
-```typescript
-// Lorsque les readings changent
-watch(() => observation.readings.sharedState.currentReadings, async () => {
-  const obs = observation.sharedState.currentObservation;
-  if (obs && pixiApp) {
-    pixiApp.setData(obs);
-    await pixiApp.draw();
-  }
-});
-```

@@ -1,6 +1,6 @@
 # Parcours dans l'application bureau
 
-Guide du parcours bureau, revu le 26 octobre 2026. Pour installer l'application, utiliser la [page de téléchargement](https://actograph.io/fr/download). Pour développer, consulter le [README](../README.md).
+Guide du parcours dans ActoGraph bureau 3.1.3. Pour installer l'application, utiliser la [page de téléchargement](https://actograph.io/fr/download). Pour développer, consulter le [README](../README.md).
 
 ## Accès et accueil
 
@@ -53,17 +53,19 @@ aucun relevé de pause n'est créé automatiquement. La fin de la vidéo met en
 pause ; elle n'applique pas le parcours Terminer. Voir [pauses](pauses.md).
 
 En saisie manuelle, la barre affiche une notice dédiée. Les boutons de protocole
-créent des relevés au temps de la sélection ou du dernier relevé. Il n'y a ni
-REC, ni Pause, ni Terminer, ni création automatique de START/STOP. Ces marqueurs
-peuvent être saisis via le type des lignes pour borner une journée observée.
+créent des relevés au temps de la sélection ou du dernier relevé. Les marqueurs
+de début et de fin sont saisis via le type des lignes pour borner une journée
+observée.
 
 La table permet de chercher par nom, description ou ID, d'éditer sur place, de supprimer et de remplacer les occurrences d'une recherche. Le bouton **+**, dans l'en-tête Libellé, copie la sélection ou le dernier relevé ; dans une table vide, il crée le premier relevé. Le bouton **+** de chaque ligne, toujours visible avant le crayon, copie précisément ce relevé. Les brouillons sont validés avant l'ajout ; le focus passe ensuite à l'horodatage de la nouvelle ligne, après son affichage dans la table virtualisée. Une recherche active est conservée, avec une action pour révéler l'ajout si nécessaire.
 
-Le choix d'un observable utilise un sélecteur commun à la cellule et au formulaire, organisé en colonnes par catégorie. Un repère coloré aide à relire les libellés. Un espace après le dernier relevé permet de le remonter sous l'en-tête sans ajouter de donnée. L'effacement complet demande confirmation. La table trie les relevés par temps ; le panneau ajuste sa largeur au contenu et peut être redimensionné. Un bandeau signale les relevés postérieurs au dernier STOP. Voir [relevés](reading.md).
+Le choix d'un observable utilise un sélecteur commun à la cellule et au formulaire, organisé en colonnes par catégorie. Un repère coloré aide à relire les libellés. Un espace après le dernier relevé permet de le remonter sous l'en-tête sans ajouter de donnée. L'effacement complet demande confirmation. La table trie les relevés par temps et le panneau peut être redimensionné. Un bandeau signale les relevés ignorés dans l'analyse entre deux sessions ou après la dernière fin. Voir [relevés](reading.md).
+
+Le **Mini-graphe**, dans la barre Observation, affiche un aperçu en direct de la chronique et repère le temps du relevé sélectionné. Il peut être déplacé, redimensionné ou détaché dans une fenêtre. Voir [mini-graphe](graph.md#mini-graphe-dans-observation).
 
 ## Analyser
 
-Le **Graphe** utilise PixiJS pour les événements ponctuels et les segments continus. Il propose zoom, déplacement, réglages de temps et personnalisation des catégories/observables (couleur, épaisseur, motif, mode normal, fond ou frise). Le menu **Axes** règle la taille du texte des deux axes et l'orientation des dates. L'export PNG propose un fond transparent pour le graphe, la légende et leur combinaison. Les contrôles d'export sont dans la barre de la page ; consulter [graphiques](graph.md) pour les formats et les contraintes de rendu.
+Le **Graphe** utilise PixiJS pour les événements ponctuels et les segments continus. Il propose zoom, déplacement, réglages de temps et personnalisation des catégories/observables (couleur, épaisseur, motif, mode normal, fond ou frise). Le menu **Axes** règle la taille du texte des deux axes et l'orientation des dates. **Exporter** propose le graphe, la légende ou les deux en PNG, JPEG ou SVG. Le PNG peut avoir un fond transparent. Voir [graphiques](graph.md).
 
 Les **Statistiques** proposent les vues générales, par catégorie, mensuelles et conditionnelles. L'export des données est en Excel ou CSV selon la vue ; les vues nécessitant plusieurs feuilles imposent Excel. Les graphiques statistiques peuvent être exportés en PNG/JPG. Le calcul partagé vit dans `packages/core/src/statistics/` et l'interface dans `front/src/composables/use-statistics/`.
 
@@ -72,6 +74,10 @@ La page Observation permet de détacher des panneaux dans des fenêtres secondai
 ## Enregistrer, récupérer et échanger
 
 Les données courantes sont persistées dans SQLite. L'export **`.jchronic`** produit un fichier portable ; **Enregistrer sous** crée une copie sous un nouveau nom. L'import accepte `.jchronic` et le format binaire `.chronic` de la V1. Le fichier exporté conserve le chemin vidéo mais ne transporte pas la vidéo elle-même.
+
+Quand une chronique est ouverte, **Fusionner** dans le tiroir permet de choisir deux chroniques sources et de créer une troisième chronique. Les données sources sont conservées. Voir [fusion](chronic.md#fusionner-deux-chroniques).
+
+Dans une chronique ouverte, les boutons **Importer** et **Exporter** du panneau **Relevés** et de la page **Protocole** manipulent des tableaux CSV ou Excel (`.xlsx`). L'import affiche un aperçu. **Ajouter** est sélectionné au départ. **Remplacer** demande confirmation et crée une sauvegarde dans Mes chroniques. Voir [échanges tabulaires](chronic.md#échanger-des-relevés-ou-un-protocole).
 
 Les exports de chroniques et de graphes retiennent chacun le dernier dossier choisi sur cette machine, y compris après redémarrage. Annuler un dialogue ne change pas ce choix. Si le dossier n'est plus disponible, le dialogue revient au dossier Actograph habituel.
 

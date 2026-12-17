@@ -1,6 +1,6 @@
 # Protocoles
 
-Référence de l'application bureau, revue le 11 octobre 2026. Un protocole est associé à une observation et organise des catégories contenant des observables. Il guide les boutons de collecte et le graphe.
+Référence pour ActoGraph bureau 3.1.3. Un protocole est associé à une observation et organise des catégories contenant des observables. Il guide les boutons de collecte, le graphe et les statistiques.
 
 ## Contrat de données
 
@@ -29,7 +29,35 @@ La création de l'observation initialise son protocole côté backend. Le servic
 await protocolService.cloneProtocol(sourceObservationId, targetObservationId);
 ```
 
-La source et la cible doivent être différentes et accessibles à l'utilisateur. Les sélecteurs de création/import ne proposent que des sources contenant au moins une catégorie. Le clonage et l'import réattribuent les IDs et préservent les préférences graphiques, y compris les références portables aux catégories de support.
+La source et la cible doivent être différentes et accessibles à l'utilisateur. Les sélecteurs de copie ne proposent que des sources contenant au moins une catégorie. Le clonage crée un nouvel enregistrement de protocole et conserve les UUID de ses items ainsi que leurs préférences graphiques et références internes.
+
+## Échange CSV et Excel
+
+Sur la page **Protocole**, utiliser **Exporter** pour obtenir les catégories,
+leurs observables, leur ordre et leurs préférences graphiques en CSV ou Excel
+(`.xlsx`). **Importer** accepte les mêmes formats. Il peut aussi extraire le
+protocole d'un fichier binaire ActoGraph V1 (`.chronic`, 20 Mio maximum).
+Pour importer cette chronique complète, passer par **Mes chroniques**.
+
+Pour préparer un tableau externe, les colonnes requises sont `id`,
+`parent_id`, `type` et `name`. Donner à chaque catégorie et à chaque
+observable une référence unique dans le fichier. Laisser `parent_id` vide pour
+une catégorie et y indiquer l'`id` de la catégorie pour chaque observable.
+Utiliser les types `category` et `observable` et renseigner l'action de chaque
+observable avec `continuous` ou `discrete`. Pour les colonnes facultatives
+et les références graphiques, partir d'un export.
+
+- **Ajouter** complète le protocole. Une correspondance unique de type et de
+  nom exacts dans le même parent conserve l'élément existant. Les homonymes
+  du fichier peuvent subsister comme éléments distincts, avec un avertissement.
+- **Remplacer** applique le protocole importé après confirmation et crée une
+  copie de sauvegarde. Lorsque la correspondance est unique, les préférences
+  graphiques de l'élément local restent prioritaires, y compris son héritage.
+
+Les relevés, leurs libellés, leur ordre et leurs horodatages sont conservés.
+Après import, le panneau Relevés permet de retrouver les relevés sans
+correspondance. Le graphe et les statistiques signalent les correspondances
+manquantes ou ambiguës. Voir [aperçu et confirmation](chronic.md#échanger-des-relevés-ou-un-protocole).
 
 ## Ajouter et éditer
 

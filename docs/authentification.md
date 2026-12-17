@@ -1,6 +1,6 @@
 # Authentification
 
-Référence revue le 11 octobre 2026. Le bureau utilise deux sessions indépendantes : le **JWT de l'API locale** pour les données SQLite, et le **token cloud actograph.io** pour les transferts de chroniques. L'activation étudiant/pro est encore un autre mécanisme, décrit dans [comptes et licences](comptes-et-licences.md).
+Le bureau utilise deux sessions indépendantes : le **JWT de l'API locale** pour les données SQLite, et le **token cloud actograph.io** pour les transferts de chroniques. L'activation étudiant/pro est encore un autre mécanisme, décrit dans [comptes et licences](comptes-et-licences.md).
 
 ## Session locale de l'application
 
@@ -30,7 +30,13 @@ Les appels métier portent `Authorization: Bearer <token>`. L'API signe les JWT 
 
 Le refresh intervient au rétablissement de la session, dans le parcours des intercepteurs et via un timer proactif de **25 minutes**. Un échec de refresh silencieux ne déconnecte pas immédiatement sur une erreur transitoire ; l'intercepteur traite les erreurs d'authentification des requêtes. Les mots de passe locaux sont hashés avec `bcryptjs`, 10 rounds.
 
-### Comptes web de l'API application
+## Version web étudiante
+
+Au démarrage, la [SPA](web.md) sans session présente le formulaire de connexion existant. Les liens directs vers les écrans protégés et les panneaux détachés passent par le même garde. Le formulaire utilise encore les comptes locaux de développement. Ne pas y saisir des identifiants réels du site.
+
+La cible des [lots 3 et 4](plans/20261217-version-web-etudiante-revue.md) est le compte actograph.io. Le site authentifie la personne. Après vérification du jeton du site, l’API métier doit lier son identifiant à un utilisateur dédié, puis ouvrir une session web bornée et révocable. Le navigateur doit effacer la session dans tous les onglets à la déconnexion. Les droits commerciaux du compte ne doivent pas activer de fonctions professionnelles dans la SPA. Le cloud du bureau reste distinct de cette connexion.
+
+### Comptes historiques de l'API application
 
 Le mode web de cette API expose également inscription et récupération de mot de passe pour **sa propre base de comptes** :
 

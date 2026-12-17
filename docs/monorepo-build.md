@@ -10,15 +10,16 @@ Avec Node 20 et Yarn Classic 1.22, depuis la racine :
 yarn install:all
 ```
 
-Ce script installe core, graph, API, frontend et mobile. Pour travailler uniquement sur le bureau :
+Ce script installe core, graph, API, frontend et mobile. Pour travailler uniquement sur le bureau ou la [SPA étudiante](web.md) :
 
 ```bash
-(cd packages/core && yarn install)
-(cd packages/graph && yarn install)
+(cd packages/core && yarn install && yarn build)
+(cd packages/graph && yarn install && yarn build)
 (cd api && yarn install)
 (cd front && yarn install)
-yarn build:packages
 ```
+
+Construire chaque package avant l’installation de ses consommateurs permet à Yarn de copier les fichiers compilés. Le dépôt suit une partie de `packages/graph/dist`. Après compilation, examiner séparément les changements générés pour éviter de les inclure dans un lot qui ne modifie pas le moteur.
 
 Les références locales sont `file:../packages/core` depuis l'API/frontend/mobile, `file:../packages/graph` depuis le frontend/mobile et `file:../core` depuis graph. Éviter les exemples avec `cd ../api` exécuté depuis `packages/core` : ce chemin ne mène pas à l'API racine.
 

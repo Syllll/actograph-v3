@@ -1,6 +1,6 @@
 # Déploiement
 
-Ce document décrit la publication de l'application bureau Electron, des applications mobiles et le déploiement alternatif du mode web. Pour préparer un build bureau local, consulter le [README](../README.md) et le [guide Electron](electron-desktop-build.md).
+Ce document décrit la publication du bureau et du mobile. Pour **tester sans publier**, voir le [plan de recette bureau isolée](plans/20261217-recette-bureau.md) et le [guide web](web.md). Pour préparer un build bureau local, consulter le [README](../README.md) et le [guide Electron](electron-desktop-build.md).
 
 ## Vue d'ensemble
 
@@ -58,7 +58,7 @@ bash scripts/publish.sh preprod desktop-mobile patch
 
 Le workflow `.github/workflows/publish.yml` lit le tag (`scripts/release-tag.sh`), puis lance les jobs demandés. Le job bureau utilise toujours l'environnement GitHub `deploy`, là où sont les certificats Electron. Les jobs Android et iOS utilisent `deploy` en production et `preprod` en préproduction.
 
-Le bureau produit les installeurs Electron et une release GitHub. En `preprod`, cette release est marquée prerelease, donc les clients Electron de production ne la prennent pas.
+Le bureau produit les installeurs Electron et une release GitHub. Le canal `preprod` marque cette release comme préversion. Il conserve le même identifiant de paquet, les chemins de données et la même source de mises à jour. Ce marquage seul ne garantit ni la coexistence des installations ni l’isolation des comptes et fichiers. Le [plan de recette bureau](plans/20261217-recette-bureau.md) détaille les protections à mettre en œuvre avant diffusion aux testeurs.
 
 La matrice bureau utilise `macos-15` pour Apple Silicon et `macos-15-intel` pour Intel. GitHub a retiré les images macOS 14 le 2 novembre 2026 ; voir les [images prises en charge](https://github.com/actions/runner-images#available-images). Les chemins des artefacts macOS suivent ces labels. Avant de publier une release bureau, la CI vérifie la présence des dix fichiers attendus : les quatre distributions, le blockmap Windows et les cinq métadonnées de mise à jour. Un fichier absent ou vide bloque la publication.
 
@@ -161,259 +161,24 @@ Le premier `pod install` sur macOS génère `mobile/src-capacitor/ios/App/Podfil
 
 `desktop-mobile` n'est possible que si `front`, `api` et `mobile` sont déjà au même numéro. Le script les incrémente alors ensemble.
 
-## Déploiement manuel
+## Version web étudiante
 
-### Prérequis
+**En développement.** L’adresse de l’application sera `https://v3.actograph.io`. L’architecture recommandée route `/api/` vers l’unique API NestJS et `/` vers les fichiers de la SPA. Apache doit retirer le préfixe `/api/` pour joindre les routes actuelles de NestJS. Le site et ses comptes restent déployés séparément. La connexion au site nécessite de valider les origines autorisées et le comportement de la limitation de débit en classe.
 
-- Docker et Docker Compose installés
-- Fichiers `.env` configurés pour la production
-- Accès au serveur de déploiement
+Le [guide local](web.md) couvre les builds de développement. Le [lot 8](plans/20261217-version-web-etudiante-revue.md) doit fournir les images à contexte racine, le volume SQLite, le contrôle du service, une sauvegarde cohérente hors hôte et un exercice de restauration. Garder les paramètres de l’API publique hors du fichier `api/.env` utilisé pour construire le bureau. Vérifier les ressources embarquées avant toute distribution.
 
-### Configuration
+Le futur déclencheur `web-v*` reste à implémenter. Les préfixes `prod-v*` et `preprod-v*` sont réservés au bureau et au mobile. Le [workflow Pages](../.github/workflows/pages.yml) distribue la page de téléchargement. Aucun de ces mécanismes ne livre la SPA étudiante à ce stade. Le premier déploiement, DNS, certificat, origine du site et destination des sauvegardes demandent un accord explicite.
 
-1. **Variables d'environnement**
+## Ancien montage Docker
 
-   Créez un fichier `.env` à la racine du projet avec les variables suivantes :
+L’ancienne procédure de déploiement manuel a été retirée de la référence courante car elle ne correspond plus aux chemins et dépendances du monorepo. La version d’origine est consultable dans [l’historique à la révision 591a573](https://github.com/Syllll/actograph-v3/blob/591a573/docs/deployment.md#déploiement-manuel).
 
-   ```env
-   # Base de données
-   DB_TYPE=postgres
-   DB_HOST=actograph-v3-api-db
-   DB_PORT=5432
-   DB_USERNAME=votre_utilisateur
-   DB_PASSWORD=votre_mot_de_passe
-   DB_NAME=actograph
-   DB_SSLCERT=
+| Élément | Comportement vérifiable aujourd’hui |
+|---|---|
+| Orchestration | [compose.sh](../compose.sh) passe par [compose-all.sh](../scripts/compose-all.sh) puis les scripts [API](../api/docker/compose.sh) et [front](../front/docker/compose.sh). Chaque script lit son propre fichier `.env` dans le sous-projet. `COMPOSE_MODE=production` sélectionne les fichiers Compose sans suffixe `.dev`. |
+| Services | [API et PostgreSQL](../api/docker/docker-compose.yml) définissent `actograph-v3-api` et `actograph-v3-api-db`. Le [frontend](../front/docker/docker-compose.yml) définit `actograph-v3-front`. Vérifier explicitement les noms DNS, les ports internes, les volumes et l’origine autorisée avant un essai isolé. |
+| Images | Les contextes de construction se limitent respectivement à `api/` et `front/`. Les [Dockerfiles API](../api/docker/Dockerfile) et [front](../front/docker/Dockerfile) ne préparent pas les dépendances locales `file:../packages/…`. Le premier utilise encore Node 16. Ces images doivent être adaptées et reconstruites depuis un clone propre avant de servir de base à un déploiement. |
+| Disponibilité | [GET /security/say-hi](../api/src/core/security/controllers/security.controller.ts) renvoie `hi`. Cette réponse ne valide ni une connexion utilisateur, ni l’intégrité des données, ni le cloisonnement entre comptes. |
+| Données | [TypeORM](../api/config/typeorm.config.ts) applique les migrations au démarrage. Sur PostgreSQL, vérifier la compatibilité des migrations dans une instance jetable et tester la restauration d’une sauvegarde avant une évolution de schéma. Revenir au binaire précédent ne restaure pas la base. |
 
-   # JWT
-   JWT_SECRET=votre_secret_jwt_tres_securise
-
-   # Ports
-   BACKEND_DOCKER_APP_PORT_EXPOSED=3235
-   BACKEND_DOCKER_PSQL_PORT_EXPOSED=5633
-   ```
-
-2. **Build des images Docker**
-
-   ```bash
-   # Build de l'image de la base de données
-   docker compose -f api/docker/docker-compose.yml build actograph-v3-api-db
-
-   # Build de l'image de l'API
-   docker compose -f api/docker/docker-compose.yml build actograph-v3-api
-   ```
-
-### Démarrage
-
-Pour démarrer l'application en mode production :
-
-```bash
-# Définir le mode production
-export COMPOSE_MODE=production
-
-# Démarrer les conteneurs
-sh compose.sh up -d
-```
-
-Ou directement :
-
-```bash
-COMPOSE_MODE=production sh compose.sh up -d
-```
-
-### Migrations de base de données
-
-Les migrations TypeORM doivent être exécutées avant le premier démarrage ou après chaque mise à jour :
-
-```bash
-# Accéder au conteneur API
-docker exec -it actograph-v3-api bash
-
-# Exécuter les migrations
-yarn migration:run
-```
-
-### Vérification
-
-Vérifiez que les conteneurs sont bien démarrés :
-
-```bash
-docker ps
-```
-
-Vous devriez voir :
-- `actograph-v3-api` : Conteneur de l'API
-- `actograph-v3-api-db` : Conteneur de la base de données PostgreSQL
-
-### Logs
-
-Pour consulter les logs :
-
-```bash
-# Logs de l'API
-docker logs -f actograph-v3-api
-
-# Logs de la base de données
-docker logs -f actograph-v3-api-db
-```
-
-## Configuration Docker Compose Production
-
-Le fichier `api/docker/docker-compose.yml` définit les services de production :
-
-- **actograph-v3-api** : Service de l'API NestJS
-  - Port exposé : `BACKEND_DOCKER_APP_PORT_EXPOSED` (défaut : 3235)
-  - Volumes : `.env` et `uploads`
-  - Dépend de : `actograph-v3-api-db`
-
-- **actograph-v3-api-db** : Service PostgreSQL
-  - Port exposé : `BACKEND_DOCKER_PSQL_PORT_EXPOSED` (défaut : 5633)
-  - Volume persistant : `actograph-v3-api-db`
-
-## Mise à jour
-
-Pour mettre à jour l'application :
-
-1. **Récupérer les dernières modifications**
-
-   ```bash
-   git pull origin main
-   ```
-
-2. **Rebuild les images**
-
-   ```bash
-   docker compose -f api/docker/docker-compose.yml build
-   ```
-
-3. **Redémarrer les conteneurs**
-
-   ```bash
-   COMPOSE_MODE=production sh compose.sh down
-   COMPOSE_MODE=production sh compose.sh up -d
-   ```
-
-4. **Exécuter les migrations** (si nécessaire)
-
-   ```bash
-   docker exec -it actograph-v3-api yarn migration:run
-   ```
-
-## Sauvegarde de la base de données
-
-### Sauvegarde manuelle
-
-```bash
-# Créer une sauvegarde
-docker exec actograph-v3-api-db pg_dump -U $DB_USERNAME $DB_NAME > backup_$(date +%Y%m%d_%H%M%S).sql
-
-# Restaurer une sauvegarde
-docker exec -i actograph-v3-api-db psql -U $DB_USERNAME $DB_NAME < backup_YYYYMMDD_HHMMSS.sql
-```
-
-### Sauvegarde automatique
-
-Configurez un cron job pour effectuer des sauvegardes régulières :
-
-```bash
-# Ajouter au crontab
-0 2 * * * docker exec actograph-v3-api-db pg_dump -U $DB_USERNAME $DB_NAME > /backups/actograph_$(date +\%Y\%m\%d).sql
-```
-
-## Rollback
-
-En cas de problème après un déploiement :
-
-1. **Identifier le tag de la version précédente**
-
-   ```bash
-   git tag -l "prod-v*" | sort -V | tail -n 2
-   ```
-
-2. **Checkout la version précédente**
-
-   ```bash
-   git checkout prod-vX.Y.Z
-   ```
-
-3. **Rebuild et redémarrer**
-
-   ```bash
-   docker compose -f api/docker/docker-compose.yml build
-   COMPOSE_MODE=production sh compose.sh down
-   COMPOSE_MODE=production sh compose.sh up -d
-   ```
-
-## Sécurité
-
-### Recommandations
-
-1. **JWT Secret** : Utilisez un secret JWT fort et unique pour la production
-2. **Mots de passe** : Utilisez des mots de passe forts pour la base de données
-3. **Ports** : Limitez l'accès aux ports exposés avec un firewall
-4. **HTTPS** : Configurez un reverse proxy (nginx) avec SSL/TLS
-5. **Backups** : Effectuez des sauvegardes régulières de la base de données
-
-### Reverse Proxy (Nginx)
-
-Exemple de configuration Nginx pour HTTPS :
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name votre-domaine.com;
-
-    ssl_certificate /path/to/cert.pem;
-    ssl_certificate_key /path/to/key.pem;
-
-    location / {
-        proxy_pass http://localhost:3235;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
-
-## Monitoring
-
-### Health Check
-
-L'API expose un endpoint de health check :
-
-```bash
-curl http://localhost:3235/health
-```
-
-### Logs applicatifs
-
-Les logs de l'application sont disponibles via Docker :
-
-```bash
-# Logs en temps réel
-docker logs -f actograph-v3-api
-
-# Dernières 100 lignes
-docker logs --tail 100 actograph-v3-api
-```
-
-## Dépannage
-
-### Conteneur ne démarre pas
-
-1. Vérifiez les logs : `docker logs actograph-v3-api`
-2. Vérifiez les variables d'environnement
-3. Vérifiez la connectivité à la base de données
-
-### Erreurs de migration
-
-1. Vérifiez que la base de données est accessible
-2. Vérifiez les permissions de l'utilisateur de la base de données
-3. Consultez les logs de migration dans les logs de l'API
-
-### Problèmes de performance
-
-1. Vérifiez l'utilisation des ressources : `docker stats`
-2. Optimisez les requêtes de base de données
-3. Augmentez les ressources allouées aux conteneurs
+Le site actograph.io et son serveur de licences ont leur propre dépôt et leur propre procédure de publication. Les tags décrits ici concernent exclusivement les applications du présent dépôt.
