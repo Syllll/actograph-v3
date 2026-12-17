@@ -2,7 +2,7 @@
 
 **Que faut-il pour travailler sur le bureau ?** L’installateur est commun aux étudiants et aux professionnels pour chaque plateforme. Au premier lancement, l’étudiant peut travailler localement sans clé. Le professionnel active une clé en ligne. Un compte du site permet de retrouver ses licences et de transférer des chroniques dans le cloud. La connexion à ce compte est indépendante de l’activation.
 
-**ActoGraph Étudiant en ligne est en développement.** L’adresse retenue, `https://v3.actograph.io`, désigne la cible de déploiement. Le service n’est pas ouvert au public. Pour travailler dès maintenant en accès étudiant, utiliser le [bureau](desktop.md).
+**ActoGraph Étudiant en ligne est disponible pour les essais locaux avec un site simulé.** L’adresse retenue, `https://v3.actograph.io`, désigne la cible de déploiement. Le service n’est pas ouvert au public. Pour travailler dès maintenant en accès étudiant, utiliser le [bureau](desktop.md).
 
 ## Quelle application utilise la personne ?
 
@@ -11,26 +11,27 @@ Les numéros relevés le 17 décembre 2026 proviennent des manifestes du [bureau
 | Produit | Fonctions et données | Où vérifier |
 |---|---|---|
 | Bureau v3, version 3.1.3 | Sous Windows, macOS ou Linux, créer un protocole, observer en direct ou sur vidéo, corriger des relevés, analyser le graphe et les statistiques, exporter et échanger des chroniques. L’API et la base SQLite sont locales. | [Pages du bureau](../front/src/router/user/index.ts), [guide bureau](desktop.md) |
+| ActoGraph Test, variante de recette locale | Vérifier le bureau en accès étudiant dans un profil séparé. Le cloud, les mises à jour automatiques et l’activation professionnelle sont désactivés. | [Recette bureau](plans/20261217-recette-bureau.md), [isolation du profil](../api/config/desktop-test.ts) |
 | Mobile, version 1.3.6 | Sur Android ou iOS, importer une chronique, observer, consulter les relevés et le graphe, échanger avec le cloud. Les routes mobiles ne comprennent ni activation de clé ni page de statistiques du bureau. | [Accueil mobile](../mobile/src/pages/Index.vue), [routes mobiles](../mobile/src/router/routes.ts), [services mobiles](../mobile/src/services/) |
 | Site actograph.io, version 0.5.24 | Téléchargements, devis, comptes, espace client, gestion et vérification des licences, service de transfert des chroniques. La page des chroniques de l’espace client indique que la fonction est indisponible. Les transferts passent par le bureau ou le mobile. | [Comptes et licences](comptes-et-licences.md), [connexion cloud](authentification.md#cloud-actographio) |
-| ActoGraph Étudiant en ligne, en développement | L’objectif est de reprendre les écrans de la V3 et l’accès étudiant dans le navigateur. Les deux premiers lots portent sur le démarrage de l’application et les fichiers. | [État de la version web](web.md) |
+| ActoGraph Étudiant en ligne, en développement | La V3 réutilise les écrans du bureau en accès étudiant. En local, le site simulé authentifie des comptes fictifs. L’application gère ses propres sessions et chroniques. | [État de la version web](web.md) |
 | Génération v1 | Ancien bureau Qt et site Symfony. Le bureau v3 importe les fichiers binaires `.chronic` et produit des `.jchronic`. La reprise des fichiers, du compte et de la clé se vérifie séparément. | [Import](../api/src/core/observations/services/observation/import/index.ts), [chroniques](chronic.md) |
 
 ## Qu’est-ce qui change selon l’accès ?
 
-| Fonction | Bureau étudiant | Bureau professionnel | Web étudiant prévu |
+| Fonction | Bureau étudiant | Bureau professionnel | Web étudiant en développement local |
 |---|---|---|---|
 | Entrée dans l’application | « Je suis étudiant·e », sans clé, y compris hors ligne | « Je suis professionnel·le », première activation en ligne avec une clé | Connexion avec le compte du site, sans clé |
-| Protocole, observation et analyse | Écrans communs, filigrane « Accès étudiant » sur le graphe et mention sur les statistiques | Mêmes écrans sans les mentions étudiantes | Reprise des écrans et mentions de l’accès étudiant |
+| Protocole, observation et analyse | Écrans communs, filigrane « Accès étudiant » sur le graphe et mention sur les statistiques | Mêmes écrans sans les mentions étudiantes | Écrans et mentions de l’accès étudiant, même pour un compte titulaire d’une licence professionnelle |
 | Stockage des chroniques | Sur le poste | Sur le poste | Sur le serveur de l’application, par utilisateur |
 | Vidéo, boutons et mini-graphe | Vidéo locale, panneaux détachables en fenêtres | Idem | Vidéo lue localement sans envoi du fichier au serveur, panneaux détachables en onglets |
 | Échanges de fichiers | Imports et exports sur le poste, cloud sur connexion séparée | Idem | Sélection de fichiers et téléchargements dans le navigateur, sans transfert cloud |
 
 Sur le bureau, les deux accès donnent les mêmes choix d’export du [graphe](../front/src/pages/userspace/analyse/_components/graph/Index.vue) (PNG, JPEG, SVG) et des [statistiques](../front/src/composables/use-statistics/use-statistics-export.ts) (Excel, et CSV pour une seule feuille). Le [filigrane](../front/src/components/student-watermark/Index.vue) est une surimpression de l’interface et la [mention statistique](../front/src/pages/userspace/statistics/Index.vue) un bandeau. Leur présence à l’écran ne garantit pas leur inclusion dans les fichiers exportés.
 
-Les interfaces du [bureau](../front/src/services/cloud/actograph-cloud.service.ts) et du [mobile](../mobile/src/services/actograph-cloud.service.ts) limitent à dix le nombre de fichiers dans le cloud, sans distinction d’offre observée. Cette limite ne fixe aucun quota de chroniques pour la future version web.
+Les interfaces du [bureau](../front/src/services/cloud/actograph-cloud.service.ts) et du [mobile](../mobile/src/services/actograph-cloud.service.ts) limitent à dix le nombre de fichiers dans le cloud, sans distinction d’offre observée. La version web applique un [quota distinct](../api/src/core/observations/services/observation-quota.ts) de 50 chroniques actives par utilisateur par défaut. Ce seuil est configurable et reste à valider avant ouverture.
 
-La [cible web](web.md) réutilise le frontal Quasar de la V3 compilé en application monopage (SPA) et l’API NestJS. Le déploiement prévu associe une seule instance de l’API à une base SQLite sur volume persistant. L’adresse recommandée pour l’API est `https://v3.actograph.io/api`, sur la même origine que l’application. La version web ne prévoit ni activation professionnelle, ni classes, ni espace enseignant.
+La [cible web](web.md) réutilise le frontal Quasar de la V3 compilé en application monopage (SPA) et l’API NestJS. Le déploiement prévu associe une seule instance de l’API à une base SQLite sur volume persistant. L’adresse recommandée pour l’API est `https://v3.actograph.io/api`, sur la même origine que l’application. La version web ne propose ni activation professionnelle, ni classes, ni espace enseignant. Une seule session de travail est active par compte. La [suppression des données web](comptes-et-licences.md#supprimer-les-données-web) laisse le compte du site et ses licences en place.
 
 ## Gratuité, études et évaluation
 

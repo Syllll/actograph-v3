@@ -1,6 +1,6 @@
 # API ActoGraph v3
 
-Backend NestJS + TypeORM. Le mode principal est l'API SQLite locale de l'application Electron ; le mode web peut utiliser PostgreSQL. Le [README principal](../README.md) décrit Node 20, les `.env` et la préparation du clone.
+Backend NestJS + TypeORM. Le bureau embarque une API SQLite par installation. La version web utilise une instance NestJS et une autre base SQLite, partagée entre les comptes avec contrôle de propriété. Le [README principal](../README.md) décrit Node 20, les `.env` et la préparation du clone.
 
 ## Développement bureau
 
@@ -13,6 +13,10 @@ yarn start:dev-electron
 Ce script définit `DEV_ELECTRON=true`. Configurer `DB_TYPE=better-sqlite3` et `DB_NAME=data_dev/actograph.db` dans `api/.env` ; créer `api/data_dev/` avant le premier lancement. Le port vient de `BACKEND_DOCKER_APP_PORT_EXPOSED` (3236 dans l'exemple). TypeORM applique les migrations au démarrage (`migrationsRun: true`, `synchronize: false`).
 
 L'API résout `@actograph/core` depuis `../packages/core/dist`. Après modification du core, le reconstruire avant de relancer l'API. Les commandes locales sont adaptées au bureau ; les conteneurs Docker sont utilisés pour le workflow web.
+
+## Développement web
+
+Depuis la racine, `bash scripts/web/local.sh up` démarre [la pile locale complète](../docs/web.md). Le processus web laisse `DEV_ELECTRON` absent, ignore `api/.env` et charge éventuellement `api/.env.web` en développement. La migration de `migrations/web/` est ajoutée uniquement dans ce mode. [Sessions](../docs/authentification.md#version-web-étudiante) et [exploitation](../docs/deployment.md#version-web-étudiante).
 
 ## Compiler et bundler
 
@@ -52,6 +56,7 @@ La génération compare les entités au schéma de la base courante ; préparer 
 | Commande | Description |
 |---|---|
 | `yarn start:dev` | Développement web NestJS |
+| `NODE_ENV=production yarn start:prod` | Démarrage après compilation, avec les variables du processus |
 | `yarn start:dev-electron` | Développement API bureau séparée |
 | `yarn generate:indexes` | Régénération des index TypeORM |
 | `yarn build` | Compilation NestJS et réécriture des alias |

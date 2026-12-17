@@ -1,6 +1,6 @@
 # Authentification
 
-Le bureau utilise deux sessions indépendantes : le **JWT de l'API locale** pour les données SQLite, et le **token cloud actograph.io** pour les transferts de chroniques. L'activation étudiant/pro est encore un autre mécanisme, décrit dans [comptes et licences](comptes-et-licences.md).
+Sur le bureau, le **JWT de l'API locale** donne accès aux données SQLite. Le **jeton cloud actograph.io** sert aux transferts de chroniques. La [version web étudiante](#version-web-étudiante) dispose de sa propre session. L'activation étudiant/pro est encore un autre mécanisme, décrit dans [comptes et licences](comptes-et-licences.md).
 
 ## Session locale de l'application
 
@@ -10,17 +10,12 @@ En production, Electron démarre le sous-processus, attend son IPC `backend-read
 
 ### Contrat JWT
 
-```text
-POST /auth-jwt/login
-Corps : { username, password }
-Réponse : { token, ... }
+| Requête au bureau | Corps | Réponse |
+|---|---|---|
+| `POST /auth-jwt/login` | `{ username, password }` | `{ token }` |
+| `POST /auth-jwt/refreshToken` | `{ token }` | `{ token }` |
 
-POST /auth-jwt/refreshToken
-Corps : { token }
-Réponse : { token, ... }
-```
-
-Les appels métier portent `Authorization: Bearer <token>`. L'API signe les JWT avec `JWT_SECRET` et une durée d'une heure (`3600s`). Le module `auth-jwt` est dans `api/src/general/auth-jwt/` ; les contrôleurs métier vérifient les rôles et l'accès aux données de l'utilisateur.
+Les appels métier portent `Authorization: Bearer <token>`. L'API signe les JWT avec `JWT_SECRET` et une durée d'une heure (`3600s`). Le module `auth-jwt` se trouve dans `api/src/general/auth-jwt/`. Les contrôleurs métier vérifient les rôles et l'accès aux données de l'utilisateur.
 
 ### Stockage et renouvellement
 
@@ -28,25 +23,39 @@ Les appels métier portent `Authorization: Bearer <token>`. L'API signe les JWT 
 
 `attemptLogin` conserve un repli de compatibilité vers l'ancien cookie nommé `APP_NAME`, puis écrit le token renouvelé dans localStorage. La déconnexion retire la clé `token`, supprime l'ancien cookie et arrête le timer de refresh.
 
-Le refresh intervient au rétablissement de la session, dans le parcours des intercepteurs et via un timer proactif de **25 minutes**. Un échec de refresh silencieux ne déconnecte pas immédiatement sur une erreur transitoire ; l'intercepteur traite les erreurs d'authentification des requêtes. Les mots de passe locaux sont hashés avec `bcryptjs`, 10 rounds.
+Le refresh intervient au rétablissement de la session, dans le parcours des intercepteurs et via un timer proactif de **25 minutes**. Un échec de refresh silencieux ne déconnecte pas immédiatement sur une erreur transitoire. L'intercepteur traite les erreurs d'authentification des requêtes. Les mots de passe locaux sont hashés avec `bcryptjs`, 10 rounds.
 
 ## Version web étudiante
 
-Au démarrage, la [SPA](web.md) sans session présente le formulaire de connexion existant. Les liens directs vers les écrans protégés et les panneaux détachés passent par le même garde. Le formulaire utilise encore les comptes locaux de développement. Ne pas y saisir des identifiants réels du site.
+**Disponible en développement local, sans publication du service.** La [SPA](web.md) protège les écrans de travail et les panneaux détachés. La démonstration utilise un [site simulé](../e2e/web/mock-site.mjs). Y saisir uniquement les identifiants fictifs prévus. La connexion au site réel reste à valider avant ouverture.
 
-La cible des [lots 3 et 4](plans/20261217-version-web-etudiante-revue.md) est le compte actograph.io. Le site authentifie la personne. Après vérification du jeton du site, l’API métier doit lier son identifiant à un utilisateur dédié, puis ouvrir une session web bornée et révocable. Le navigateur doit effacer la session dans tous les onglets à la déconnexion. Les droits commerciaux du compte ne doivent pas activer de fonctions professionnelles dans la SPA. Le cloud du bureau reste distinct de cette connexion.
+### Du compte du site à la session de travail
 
-### Comptes historiques de l'API application
+Les chemins du tableau sont relatifs à l’API indiquée. `SITE_API_URL` est l’adresse du site vue par le navigateur, `ACTOGRAPH_SITE_API_URL` celle que joint le serveur métier. Les deux doivent désigner le même service de comptes. `API_URL` désigne l’API de l’application.
 
-Le mode web de cette API expose également inscription et récupération de mot de passe pour **sa propre base de comptes** :
-
-| Action | Route | Corps du client frontend |
+| Étape | Destinataire et route | Contrat |
 |---|---|---|
-| Inscription | `POST /auth-jwt/register` | `{ username, password }` |
-| Mot de passe oublié | `POST /auth-jwt/password-forgot` | `{ username, resetPasswordUrl }` |
-| Nouveau mot de passe | `POST /auth-jwt/recuperation` | `{ token, password }` |
+| 1. Connexion | Site, `POST /auth/login` | Le navigateur transmet `{ username, password }` au site, qui répond avec `{ token }`. |
+| 2. Échange | Application, `POST /security/web/session` | Le navigateur transmet le jeton du site dans `{ siteToken }`. L’application répond avec son propre `{ token }` après vérification. |
+| 3. Vérification pendant l’échange | Site, `GET /users/current` | Le serveur métier utilise `Authorization: Bearer <siteToken>`. Il exige une réponse HTTP 200 avec un identifiant entier positif. En cas de refus, de réponse invalide ou de délai dépassé, il renvoie HTTP 401 au navigateur. |
+| 4. Profil | Application, `GET /users/current` | Le navigateur présente le JWT de l’application. Le profil porte le rôle `user`, indépendamment des rôles et licences sur le site. |
+| 5. Renouvellement | Application, `POST /auth-jwt/refreshToken` | Un JWT valide dans `{ token }` permet de recevoir un nouveau `{ token }` pour la même session. |
 
-Ces routes ne réinitialisent pas un compte actograph.io. Les contrats du client sont dans `front/src/services/users/auth.service.ts` ; ne pas inventer une route locale `/auth-jwt/reset-password`.
+Le [service de comptes web](../api/src/core/security/services/web-account.service.ts) associe l’identifiant stable du site à un profil web unique. Il met à jour le prénom, le nom et la date de dernière connexion. Il ne rapproche jamais les comptes par leur nom. L’application ne conserve ni l’adresse électronique du site, ni son mot de passe, ni son jeton.
+
+En mode web, NestJS n’enregistre aucune route de connexion locale, d’inscription, de récupération de mot de passe, d’administration ou d’activation Electron. Seul le renouvellement reste disponible sous `/auth-jwt/`. Hors démonstration, les liens d’inscription et de récupération ouvrent le site. Le [client de connexion](../front/src/services/users/auth.service.ts) utilise des requêtes séparées pour le site et l’application.
+
+### Durée et révocation
+
+Le [JWT web](../api/src/core/security/services/web-session.service.ts) vaut **une heure au maximum**. L’échéance absolue de la session est fixée à **24 heures après la connexion**. Le renouvellement exige un jeton encore valide et ne décale jamais cette échéance. Chaque requête protégée vérifie la session dans SQLite. Une nouvelle connexion avec le même compte invalide la précédente dès sa prochaine requête. Le site est consulté lors de l’échange initial. Une suspension ultérieure sur le site ne révoque donc pas immédiatement une session de l’application.
+
+Le [client web](../front/lib-improba/composables/use-auth/web.ts) partage le JWT dans `localStorage.token` et un marqueur de session distinct dans `actograph_session`. Il renouvelle le JWT au rechargement et toutes les 25 minutes. Un onglet qui reprend après un changement de session recharge son document. Le client écarte les réponses tardives de l’ancienne session.
+
+« Se déconnecter » retire les clés locales, efface l’en-tête d’autorisation, masque les écrans et demande la révocation par `DELETE /security/web/session`. Les autres onglets réagissent au changement de stockage ou à leur réveil. Hors connexion, la fermeture locale reste possible. Si la demande de révocation échoue, le serveur conserve la session jusqu’à son expiration ou à la prochaine connexion.
+
+### Suppression du profil web
+
+`DELETE /users/current` exige le JWT de l’application. Après suppression, la réponse HTTP 204 confirme que la transaction a abouti. La [purge périodique](../api/src/core/cron-tasks/web-retention.task.ts) utilise la même suppression pour les profils inactifs uniquement si `WEB_INACTIVE_ACCOUNT_RETENTION_DAYS` contient un entier positif. Elle se fonde sur la dernière connexion au site via l’application, sans compter les renouvellements du JWT. Le compte du site reste intact. Voir [comptes et licences](comptes-et-licences.md) pour le parcours utilisateur et les [tests d’intégration](../api/src/core/security/web-session.spec.ts) pour la révocation et les données dépendantes.
 
 ## Cloud actograph.io
 
@@ -54,17 +63,13 @@ Le compte cloud est hébergé sur l'API du site et partagé avec les usages clou
 
 ### Connexion cloud
 
-```text
-POST https://actograph.io/api/auth-tokens
-Corps : { login, password }
-Réponse : { value, createdAt, id }
-```
+Le bureau envoie `{ login, password }` à `POST https://actograph.io/api/auth-tokens` et reçoit `{ value, createdAt, id }`.
 
 `login` accepte l'email ou l'identifiant historique. `value` est un **token opaque du contrat cloud**, utilisé via `X-Auth-Token`, pas le JWT local ni le JWT de l'espace client web.
 
-Le service conserve token, identifiant et mot de passe dans les clés `actograph_cloud_*` de localStorage pour renouveler la session. La déconnexion efface ces valeurs. En Electron de production, `desktopFetch` fait passer les requêtes cloud via le bridge du processus principal ; en web/dev, il utilise `fetch`.
+Le service conserve token, identifiant et mot de passe dans les clés `actograph_cloud_*` de localStorage pour renouveler la session. La déconnexion efface ces valeurs. En Electron de production, `desktopFetch` fait passer les requêtes cloud via le bridge du processus principal. En développement bureau, il peut utiliser `fetch`. L’application web étudiante n’initialise pas le cloud.
 
-Le nuage connecté du tiroir ouvre `CloudDisconnectDialog` avec confirmation. « Changer de compte » dans `CloudSyncDialog` déconnecte puis propose une nouvelle connexion. Les transferts de chroniques passent par `use-cloud` et `actographCloudService` ; la synchronisation des relevés vers SQLite ne fait pas de transfert cloud.
+Le nuage connecté du tiroir ouvre `CloudDisconnectDialog` avec confirmation. « Changer de compte » dans `CloudSyncDialog` déconnecte puis propose une nouvelle connexion. Les transferts de chroniques passent par `use-cloud` et `actographCloudService`. La synchronisation des relevés vers SQLite ne fait pas de transfert cloud.
 
 ### Mot de passe oublié dans la modale cloud
 
@@ -77,13 +82,14 @@ L'email est envoyé à l'adresse du compte. L'utilisateur colle le lien ou le to
 
 ### Accès pro et compte cloud
 
-La clé pro et le compte cloud sont deux objets distincts. Les clés de versions antérieures peuvent être saisies dans la page d'activation ; les comptes anciens restent accessibles par email ou identifiant historique. L'accès étudiant ne demande pas de clé. Voir [validation des licences](license-validation.md) pour les contrôles et les conditions du repli hors ligne.
+La clé pro et le compte cloud sont deux objets distincts. Les clés de versions antérieures peuvent être saisies dans la page d'activation. Les comptes anciens restent accessibles par email ou identifiant historique. L'accès étudiant ne demande pas de clé. Voir [validation des licences](license-validation.md) pour les contrôles et les conditions du repli hors ligne.
 
 ## Dépannage et sources
 
-- Backend indisponible : vérifier le superviseur, les logs et la connexion locale avant les identifiants.
-- JWT local expiré : contrôler `JWT_SECRET`, le refresh, la clé localStorage `token` et la réponse de l'API application.
-- Cloud refusé : contrôler l'identifiant et les réponses des endpoints actograph.io ; la connexion locale ne prouve pas la connexion cloud.
-- Un mot de passe cloud oublié se traite dans `CloudLoginDialog`, pas dans les pages de récupération de l'API locale.
+- Si le bureau ne démarre pas, vérifier le superviseur, les journaux et la connexion locale avant les identifiants.
+- Si le JWT local expire, contrôler la configuration de `JWT_SECRET`, le renouvellement, la présence de la clé `token` et la réponse de l’API locale.
+- Si le cloud est refusé, contrôler l’identifiant et les réponses du site. La connexion locale ne prouve pas la connexion cloud.
+- Un mot de passe cloud oublié se traite dans `CloudLoginDialog`.
+- En web, distinguer un refus du site à la connexion, un échec de vérification pendant l’échange et une session de travail expirée ou remplacée. Vérifier les codes HTTP sans copier les mots de passe, les jetons ou les en-têtes dans les journaux ou les tickets.
 
-Sources principales : `front/src/pages/gateway/Loading.vue`, `front/lib-improba/composables/use-auth/`, `front/src/services/users/auth.service.ts`, `front/src/services/cloud/actograph-auth.service.ts`, `front/src/services/cloud/actograph-cloud.service.ts`, `front/src/utils/desktop-fetch.ts` et `api/src/general/auth-jwt/`.
+Pour le bureau, consulter `front/src/pages/gateway/Loading.vue`, `front/lib-improba/composables/use-auth/`, `front/src/services/users/auth.service.ts`, `front/src/services/cloud/actograph-auth.service.ts`, `front/src/services/cloud/actograph-cloud.service.ts`, `front/src/utils/desktop-fetch.ts` et `api/src/general/auth-jwt/`.

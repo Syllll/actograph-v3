@@ -94,7 +94,9 @@ Si Electron affiche `ERR_CONNECTION_REFUSED`, consulter aussi le terminal Quasar
 
 ### Développer ActoGraph Étudiant en ligne
 
-Le même frontend Quasar se construit en SPA pour le navigateur. Consulter le [guide web](docs/web.md) pour lancer le build local et savoir quels parcours sont disponibles. La connexion avec le compte du site reste à intégrer. Utiliser uniquement des données fictives dans un environnement isolé.
+Le même frontend Quasar se construit en SPA pour le navigateur. Consulter le [guide web](docs/web.md) pour lancer le build local et savoir quels parcours sont disponibles. Avec Docker Compose v2, lancer `bash scripts/web/local.sh up` puis ouvrir [la démonstration locale](http://127.0.0.1:18481/). Cliquer sur **Utiliser ces identifiants**. Le site de comptes est simulé. Employer uniquement des données fictives.
+
+Pour qualifier les mêmes écrans avec un profil bureau distinct, voir [ActoGraph Test](docs/plans/20261217-recette-bureau.md). Le [guide des tags](docs/deployment.md#choisir-une-cible-et-un-canal) indique comment préparer une livraison sans la lancer.
 
 La cible retenue est `v3.actograph.io`, avec une API NestJS et une base SQLite propres au service. Les [anciens scripts Docker avec PostgreSQL](docs/deployment.md#ancien-montage-docker) ne préparent pas cette cible.
 

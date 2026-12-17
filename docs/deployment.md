@@ -1,16 +1,39 @@
 # Déploiement
 
-Ce document décrit la publication du bureau et du mobile. Pour **tester sans publier**, voir le [plan de recette bureau isolée](plans/20261217-recette-bureau.md) et le [guide web](web.md). Pour préparer un build bureau local, consulter le [README](../README.md) et le [guide Electron](electron-desktop-build.md).
+Ce document couvre le web, le bureau et le mobile. Pour **tester sans publier**, voir le [plan de recette bureau isolée](plans/20261217-recette-bureau.md) et le [guide web](web.md). Pour préparer un build bureau local, consulter le [README](../README.md) et le [guide Electron](electron-desktop-build.md).
 
-## Vue d'ensemble
+## Choisir une cible et un canal
 
-Le bureau est distribué par la CI GitHub Actions, déclenchée par les tags `prod-v*` ou `preprod-v*`. Un simple commit/push sur `main` ne publie pas d'installeur. Docker Compose concerne le mode web, pas l'installation bureau. Les versions de `api/package.json` et `front/package.json` sont les versions bureau ; le manifeste racine et les packages partagés gardent leur version indépendante.
+Le [parseur commun](../scripts/release-tag.sh) sépare cible et canal. Le mot `test` désigne une installation isolée sur le bureau, un autre environnement pour le web et les circuits de bêta existants sur mobile. Les numéros du web et du bureau Test peuvent évoluer sans modifier la stable. Les tags sont uniques et ne sont jamais réaffectés.
 
-## Déploiement automatique
+| Cible | Test | Production |
+|---|---|---|
+| Web étudiant | `web-vX.Y.Z-test`, environnement `web-test` | `web-vX.Y.Z-prod`, environnement `web-prod` |
+| Bureau Electron | `desktop-vX.Y.Z-test`, [ActoGraph Test](plans/20261217-recette-bureau.md), stockage privé | `prod-vX.Y.Z`, version stable |
+| Applications mobiles | `preprod-vX.Y.Z-mobile`, Play bêta et dépôt App Store Connect | `prod-vX.Y.Z-mobile`, Play production et soumission iOS |
+| Android ou iOS | Remplacer `mobile` par `android` ou `ios` | Même substitution |
 
-### Processus
+**Prévisualiser sans publier** avec une version d’exemple. La commande `format` accepte aussi les cibles historiques. Elle est sans effet sur Git.
 
-Le déploiement automatique est déclenché par un tag Git :
+```bash
+bash scripts/release-tag.sh format test desktop 3.1.4
+bash scripts/release-tag.sh format test web 3.1.4
+bash scripts/release-tag.sh format prod web 3.1.4
+bash scripts/release-tag.sh format test mobile 3.1.4
+bash scripts/release-tag.sh parse desktop-v3.1.4-test
+```
+
+Pour les trois nouveaux couples `test desktop`, `test web` et `prod web`, `bash scripts/publish.sh test web 3.1.4` illustre la prévisualisation par défaut. Seule l’option supplémentaire `--push` crée et pousse le tag depuis HEAD après contrôle des fichiers suivis et du nom local. Vérifier la révision, la disponibilité du nom distant et les protections du canal auparavant. Le script ne pousse aucune branche pour ces trois couples. Une erreur de push peut laisser un tag local. Ne jamais forcer un tag pris.
+
+La prévisualisation `test mobile` désigne le circuit `preprod mobile` existant. La publication mobile conserve le script historique et son incrément de version. Aucun tag de test ne combine bureau isolé et mobile. Le tag historique `preprod-vX.Y.Z` du bureau est une préversion publique du produit stable. Son profil et son fournisseur de mises à jour restent ceux de la stable.
+
+## Circuits historiques du bureau et du mobile
+
+Le bureau est distribué par la CI GitHub Actions, déclenchée par les tags `prod-v*` ou `preprod-v*`. Un simple commit/push sur `main` ne publie pas d'installeur. Docker Compose concerne le mode web, pas l'installation bureau. Les versions de `api/package.json` et `front/package.json` sont les versions bureau. Le manifeste racine et les packages partagés gardent leur version indépendante.
+
+### Déclenchement
+
+Ces tags déclenchent le pipeline historique.
 
 | Tag | Canal | Build |
 |-----|-------|-------|
@@ -27,7 +50,7 @@ Le déploiement automatique est déclenché par un tag Git :
 
 ### Script de publication
 
-Utilisez le script `scripts/publish.sh` pour créer automatiquement un tag et déclencher le déploiement :
+**Attention, ces commandes historiques publient immédiatement.** Elles modifient les versions, créent un commit et poussent le tag.
 
 ```bash
 # Bureau en production, incrément patch (défaut). Équivaut à : prod desktop
@@ -56,9 +79,9 @@ bash scripts/publish.sh preprod desktop-mobile patch
 
 ### Pipeline CI/CD
 
-Le workflow `.github/workflows/publish.yml` lit le tag (`scripts/release-tag.sh`), puis lance les jobs demandés. Le job bureau utilise toujours l'environnement GitHub `deploy`, là où sont les certificats Electron. Les jobs Android et iOS utilisent `deploy` en production et `preprod` en préproduction.
+Le workflow `.github/workflows/publish.yml` lit le tag (`scripts/release-tag.sh`), puis lance les jobs demandés. Le bureau stable et sa préversion utilisent l'environnement GitHub `deploy`, là où sont les certificats Electron. Les jobs Android et iOS utilisent `deploy` en production et `preprod` en préproduction.
 
-Le bureau produit les installeurs Electron et une release GitHub. Le canal `preprod` marque cette release comme préversion. Il conserve le même identifiant de paquet, les chemins de données et la même source de mises à jour. Ce marquage seul ne garantit ni la coexistence des installations ni l’isolation des comptes et fichiers. Le [plan de recette bureau](plans/20261217-recette-bureau.md) détaille les protections à mettre en œuvre avant diffusion aux testeurs.
+Le bureau produit les installeurs Electron et une release GitHub. Le canal `preprod` marque cette release comme préversion. Il conserve le même identifiant de paquet, les chemins de données et la même source de mises à jour. Ce marquage seul ne garantit ni la coexistence des installations ni l’isolation des comptes et fichiers. Le [plan de recette bureau](plans/20261217-recette-bureau.md) décrit les protections de la variante isolée et les vérifications avant diffusion.
 
 La matrice bureau utilise `macos-15` pour Apple Silicon et `macos-15-intel` pour Intel. GitHub a retiré les images macOS 14 le 2 novembre 2026 ; voir les [images prises en charge](https://github.com/actions/runner-images#available-images). Les chemins des artefacts macOS suivent ces labels. Avant de publier une release bureau, la CI vérifie la présence des dix fichiers attendus : les quatre distributions, le blockmap Windows et les cinq métadonnées de mise à jour. Un fichier absent ou vide bloque la publication.
 
@@ -163,11 +186,53 @@ Le premier `pod install` sur macOS génère `mobile/src-capacitor/ios/App/Podfil
 
 ## Version web étudiante
 
-**En développement.** L’adresse de l’application sera `https://v3.actograph.io`. L’architecture recommandée route `/api/` vers l’unique API NestJS et `/` vers les fichiers de la SPA. Apache doit retirer le préfixe `/api/` pour joindre les routes actuelles de NestJS. Le site et ses comptes restent déployés séparément. La connexion au site nécessite de valider les origines autorisées et le comportement de la limitation de débit en classe.
+[ActoGraph en local](web.md) fonctionne avec un faux site. **Aucune mise en ligne avec la configuration de démonstration.** La [livraison web](../.github/workflows/web-deploy.yml) requiert un tag explicite, une CI web verte et un environnement dédié. Les tests de routage s’exécutent avec `node --test scripts/release-tag.test.cjs` et `bash e2e/web/deploy-config.sh`, sans créer de tag.
 
-Le [guide local](web.md) couvre les builds de développement. Le [lot 8](plans/20261217-version-web-etudiante-revue.md) doit fournir les images à contexte racine, le volume SQLite, le contrôle du service, une sauvegarde cohérente hors hôte et un exercice de restauration. Garder les paramètres de l’API publique hors du fichier `api/.env` utilisé pour construire le bureau. Vérifier les ressources embarquées avant toute distribution.
+### Préparer chaque canal
 
-Le futur déclencheur `web-v*` reste à implémenter. Les préfixes `prod-v*` et `preprod-v*` sont réservés au bureau et au mobile. Le [workflow Pages](../.github/workflows/pages.yml) distribue la page de téléchargement. Aucun de ces mécanismes ne livre la SPA étudiante à ce stade. Le premier déploiement, DNS, certificat, origine du site et destination des sauvegardes demandent un accord explicite.
+1. Créer les environnements GitHub `web-test` et `web-prod`, avec approbation et règles de protection des tags. Pour chaque canal, définir les secrets `WEB_SSH_DEST` (utilisateur et hôte), `WEB_SSH_PORT`, `WEB_SSH_KEY` et `WEB_KNOWN_HOSTS` après vérification de l’empreinte du serveur. Laisser la variable `WEB_DEPLOY_ENABLED` désactivée jusqu’à validation de l’environnement. Seule la valeur `true` permet le transfert.
+2. Préparer sur l’hôte Linux un compte dédié par environnement, Compose v2, Docker BuildKit, curl, flock, Python 3, gzip et GnuPG. Sous `~/actograph-web/test` ou `~/actograph-web/prod`, placer `server.env` en mode 600 dans un dossier privé. Partir de [server.env.example](../docker/web/server.env.example). Le shell charge ce fichier de confiance. Entourer les textes et secrets de guillemets adaptés. Garder les secrets en dehors du dépôt et des images.
+3. Attribuer une origine HTTPS et deux ports locaux libres distincts à chaque environnement. La production exige `https://v3.actograph.io`. Le test exige une autre origine. Préparer deux jeux de comptes, des secrets JWT indépendants générés aléatoirement (32 caractères minimum), deux bases, des destinations de sauvegarde distinctes et un hébergement adapté. Renseigner les URL du site, le quota, les durées, les deux textes d’information et le contact. Valider les mentions avec le responsable de traitement. La purge reste inactive en démonstration et la livraison serveur exige une durée positive explicite.
+4. Le navigateur doit pouvoir joindre `SITE_API_URL` et le serveur métier doit pouvoir vérifier l’identité auprès du même service via `ACTOGRAPH_SITE_API_URL`. Faire autoriser l’origine de la SPA dans les règles CORS du site. Vérifier la connexion simultanée d’une classe derrière la même IP sur ce site. Les plafonds du site sont indépendants des [limites de l’application](../api/src/web-http.ts). Ne jamais brancher la démo locale sur des comptes clients.
+5. Monter la destination hors hôte dans `WEB_BACKUP_DEST` et y placer le témoin `.actograph-backups` uniquement sur le volume distant. Vérifier la disponibilité, les droits et la prise en charge des liens physiques. Importer la clé publique de chiffrement, renseigner son empreinte complète dans `WEB_BACKUP_RECIPIENT`. Garder la clé privée de récupération sur un autre système. Le témoin seul ne garantit pas la disponibilité d’une copie distante.
+
+### Routage et bascule
+
+Le [Compose serveur](../docker/web/docker-compose.yml) construit les deux images depuis la racine du dépôt. Le projet est `actograph-web-test` ou `actograph-web-prod`. Le conteneur frontal sert la SPA et sait aussi relayer `/api/` pour les tests. L’API NestJS écoute sur 3236 dans le conteneur. Un seul processus utilise le volume SQLite du canal, en mode WAL. Les deux ports publiés sont limités à `127.0.0.1`. Ne pas répliquer le service API.
+
+Exemple de vhost Apache pour le routage de production, à intégrer à la configuration TLS avec les ports retenus. Activer les modules proxy HTTP et headers. Garder `/api/` avant `/`. Retirer les en-têtes de provenance fournis par le client et laisser Apache ajouter l’adresse de son pair. NestJS fait confiance à un seul mandataire. Fixer la limite de requête à au moins 26 Mio sur le proxy et conserver le plafond métier à 25 Mio dans l’API.
+
+```apache
+ServerName v3.actograph.io
+ProxyRequests Off
+ProxyPreserveHost On
+RequestHeader unset X-Forwarded-For
+RequestHeader set X-Forwarded-Proto "https"
+ProxyPass        /api/ http://127.0.0.1:13236/
+ProxyPassReverse /api/ http://127.0.0.1:13236/
+ProxyPass        / http://127.0.0.1:18481/
+ProxyPassReverse / http://127.0.0.1:18481/
+```
+
+Depuis une révision préparée sur l’hôte, `bash scripts/web/deploy-server.sh web-v1.2.3-test config` vérifie la configuration de test sans démarrer de service. Autoriser la toute première création d’une base vide par le fichier `allow-first-start` dans le dossier du canal. Le retirer après cette opération. Protéger la révision avant d’autoriser le tag. Le workflow transfère les seuls chemins de construction et d’exploitation nécessaires. Le [script serveur](../scripts/web/deploy-server.sh) prend un verrou, construit les images, sauvegarde la base existante, met à jour l’API puis le frontal, contrôle la racine et `/api/security/say-hi`, puis consigne `current` et `current-tag`. Un échec après le remplacement d’un conteneur exige un diagnostic humain. Le lien seul ne prouve pas quelle version tourne.
+
+Contrôler le certificat et la réponse depuis l’extérieur, puis se connecter, créer, exporter et supprimer une chronique synthétique. Redémarrer et vérifier la persistance. Vérifier le routage de l’API et les caches. Les chemins SPA utilisent le hash. La politique de sécurité du contenu autorise actuellement `unsafe-eval` pour les bibliothèques de traduction et de rendu. Réévaluer cette contrainte avant ouverture au public.
+
+### Sauvegarde quotidienne et récupération
+
+Installer [le service](../docker/web/actograph-backup@.service) et [le timer](../docker/web/actograph-backup@.timer) sous `~/.config/systemd/user/` du compte de service. Maintenir le gestionnaire utilisateur actif hors session. Après `systemctl --user daemon-reload`, activer `actograph-backup@test.timer` ou `actograph-backup@prod.timer` avec `systemctl --user enable --now`. Déclencher une première fois le service, lire son journal et mettre en place une alerte en cas d’échec ou d’absence de copie récente. Aucun timer n’est installé par la CI.
+
+La [sauvegarde](../scripts/web/backup-sqlite.sh) crée une copie SQLite cohérente à chaud, la vérifie, la compresse et la chiffre avant écriture sur le volume externe. La [rotation](../scripts/web/rotate.py) conserve toutes les copies des dernières 24 heures puis le point le plus récent de chacun des 14 derniers jours et de chacune des 8 dernières semaines disponibles. La rétention des copies et le traitement des suppressions après restauration sont à valider avant mise en ligne.
+
+En cas d’incident, suspendre les écritures et le timer. Conserver le volume en échec et les journaux. Identifier la dernière révision saine et la sauvegarde correspondante. Sur un environnement de récupération isolé muni de la clé privée, restaurer avec l’image correspondante.
+
+```bash
+bash scripts/web/restore-sqlite.sh actograph-web-test-api:1.2.3 actograph-recovery-exercice /chemin/copie.db.gz.gpg
+```
+
+Le [script de restauration](../scripts/web/restore-sqlite.sh) refuse un volume existant, vérifie l’intégrité, les clés étrangères et les tables, sans basculer le trafic. Vérifier les comptes et les chroniques sur une copie de travail avec les images de la même révision. Réappliquer les suppressions postérieures et invalider les sessions restaurées. Pour le retour en service, arrêter l’API en échec, rattacher le volume vérifié avec une surcharge Compose persistante et contrôlée, démarrer la paire d’images validée puis vérifier accès, écritures et sauvegardes avant réouverture. Si le schéma a changé, ne jamais lancer une ancienne API directement sur la base migrée. Refaire cet exercice régulièrement.
+
+Le [test de restauration local](../e2e/web/backup.sh) utilise un trousseau temporaire et un volume de récupération jetable. Il ne valide ni le stockage distant ni le planificateur de l’hébergeur.
 
 ## Ancien montage Docker
 

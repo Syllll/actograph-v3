@@ -10,11 +10,11 @@ Pour choisir une offre ou vérifier l’existence d’un essai, consulter la [r�
 | Choisir l’usage étudiant ou professionnel | Choix étudiant ou clé professionnelle sur le poste | Mode de travail mémorisé dans `access.json` |
 | Consulter son profil, ses commandes et ses licences | Compte du site, avec adresse électronique ou ancien identifiant et mot de passe | Accès à l’espace client selon les liens du compte avec les ventes et licences |
 | Envoyer ou récupérer une chronique | Même compte du site, connexion cloud depuis le bureau ou le mobile | Session distincte pour les transferts demandés par l’utilisateur |
-| Travailler dans [ActoGraph Étudiant en ligne](web.md) (prévu) | Compte du site, sans activation professionnelle | Session propre à l’application web et chroniques sur son serveur |
+| Travailler dans [ActoGraph Étudiant en ligne](web.md) en développement local | Compte du site, sans activation professionnelle | Session propre à l’application web et chroniques sur son serveur |
 
 Une personne peut avoir plusieurs licences dans son espace client et une seule licence active sur un poste pour son compte local. L’activation d’une clé ne connecte pas le cloud. Changer de compte cloud conserve le choix étudiant ou professionnel.
 
-## Premier accès et changement de poste
+## Premier accès et changement de poste sur le bureau
 
 1. **Au démarrage**, Electron ouvre la page de chargement. L’API crée ou retrouve `_pc-{osUser}`. L’application se connecte automatiquement puis demande l’accès enregistré. Sans choix exploitable, elle propose « Je suis étudiant·e » et « Je suis professionnel·le ».
 2. **Pour les études**, sélectionner le choix étudiant. Aucune clé ni identification sur le site n’est demandée ici. Pour transférer des chroniques, se connecter séparément au cloud.
@@ -27,13 +27,25 @@ Le menu du bureau affiche en priorité l’adresse du compte cloud connecté. À
 
 Voir les sources du [chargement](../front/src/pages/gateway/Loading.vue), de la [décision d’accès](../front/src/composables/use-startup-loading.ts), du [changement de licence](../front/src/pages/userspace/_components/ChangeLicenseDialog.vue), du [menu](../front/src/pages/userspace/_components/drawer/Index.vue) et du [nom du titulaire](../front/src/utils/license-owner-label.ts).
 
-## Quel accès est prévu dans le navigateur ?
+## Quel accès dans le navigateur ?
 
-Le site actograph.io et son espace client restent distincts de la [version web étudiante](web.md) prévue à l’adresse `https://v3.actograph.io`. Cette version est en développement. La préparation du démarrage et des fichiers dans le navigateur (lots 1 et 2) précède l’intégration des comptes (lots 3 et 4).
+**ActoGraph Étudiant en ligne fonctionne en développement local.** L’adresse `https://v3.actograph.io` reste la cible de déploiement. Le service n’est pas ouvert au public. La [démonstration locale](web.md) utilise des comptes fictifs sur un site simulé. Ne jamais y saisir de vrais identifiants.
 
-- **Aujourd’hui, en développement local**, le formulaire de connexion utilise les comptes de l’API de l’application. Les routes `/auth-jwt/*` de cette API ne gèrent pas le mot de passe du site. Utiliser uniquement des comptes de test pour ce parcours.
-- **À terme**, l’inscription et la récupération du mot de passe resteront sur le site. L’API de l’application vérifiera le jeton du site, retrouvera ou créera le profil correspondant et délivrera son propre jeton de session. Le navigateur devra rétablir l’accès étudiant et ses mentions à chaque chargement.
-- **Les chroniques web** seront rattachées au profil de l’application. Le compte commun ne synchronisera pas les chroniques locales du bureau, les fichiers cloud et la base web. Les échanges prévus avec le bureau passeront par des [fichiers de chronique](chronic.md). La vidéo restera sur l’ordinateur.
+Le formulaire utilise la [connexion du site](authentification.md#version-web-étudiante). Hors démonstration, l’inscription et la récupération du mot de passe renvoient au site. L’application retrouve le profil associé à l’identifiant du site ou le crée à la première connexion. Toutes les sessions donnent l’**accès étudiant**, même si la personne possède une clé professionnelle ou administre le site. Le navigateur rétablit les mentions étudiantes à chaque chargement.
+
+Les chroniques du navigateur appartiennent au profil web. Le compte commun ne synchronise ni la base locale du bureau, ni les fichiers du cloud, ni les données web. Pour transférer le travail vers le bureau, exporter un [fichier de chronique](chronic.md) puis l’importer sur le poste. La vidéo reste sur l’ordinateur et doit être sélectionnée de nouveau si le navigateur n’y a plus accès.
+
+### Quitter un poste partagé
+
+Choisir « Se déconnecter » avant de quitter le poste. Les onglets de la même session perdent l’accès aux données. Une nouvelle connexion sur un autre poste révoque la session précédente, avec effet à la prochaine requête. La fermeture d’un onglet seule ne déconnecte pas le compte. Les fichiers téléchargés restent sur l’ordinateur.
+
+### Supprimer les données web
+
+1. Pour conserver une copie, ouvrir chaque chronique et choisir « Exporter la chronique » pour télécharger son fichier `.jchronic`.
+2. Dans les [préférences](../front/src/pages/userspace/_components/PreferencesDialog.vue), choisir « Supprimer mes données ». Saisir `SUPPRIMER` dans l’interface française puis confirmer.
+3. Après confirmation du serveur, l’application efface ses préférences dans le navigateur et ferme la session. Le serveur a supprimé le profil web et ses données, y compris les chroniques déjà supprimées dans l’interface, leurs protocoles, relevés et graphes.
+
+Le compte actograph.io, ses licences, les fichiers cloud et les chroniques du bureau restent intacts. Une prochaine connexion crée un profil web vierge. La purge automatique des comptes inactifs reste désactivée sans durée de conservation configurée.
 
 ## Comment le compte du site est-il créé ?
 

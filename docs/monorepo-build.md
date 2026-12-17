@@ -56,6 +56,8 @@ Pour l'API, `yarn dev:core` dans un terminal permet de reconstruire core en watc
 | `packages/core/` | `yarn dev` | `yarn build` | `yarn test --runInBand` |
 | `packages/graph/` | `yarn dev` | `yarn build` | `yarn test --runInBand` |
 
+Pour les tests de bout en bout, utiliser [la pile Docker locale](web.md) et les dépendances npm indépendantes de `e2e/web`. Pour compiler le bureau de test, voir [ActoGraph Test](plans/20261217-recette-bureau.md).
+
 À la racine, `dev:api` et `dev:front` lancent le **mode web** des sous-projets. `build:front` lance également un build Quasar web, pas un installeur Electron. Pour le bureau, utiliser [le démarrage du README](../README.md#développer-lapplication-bureau) et :
 
 ```bash

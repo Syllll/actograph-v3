@@ -9,9 +9,9 @@ Pour installer et démarrer le projet, voir le [README principal](../README.md).
 | Quelles versions existent et que permet chacune ? | [Référence produit et offres](reference-produit.md) |
 | Que voit un étudiant, un acheteur ou une personne occupant un siège ? | [Comptes, droits et licences](comptes-et-licences.md) |
 | Pourquoi une activation échoue-t-elle ? Quelles pièces sont suivies par Git ? | [Validation, fonctionnement hors ligne et inventaire](license-validation.md) |
-| Comment lancer la version web en local ? | [ActoGraph Étudiant, démarrage et limites](web.md) |
+| Comment lancer la version web en local ? | [ActoGraph Étudiant, démonstration et tests](web.md) |
 | Dans quel ordre implémenter et tester les lots ? | [Revue du plan du 17 décembre et décisions](plans/20261217-version-web-etudiante-revue.md) |
-| Comment tester le bureau sans toucher aux installations existantes ? | [Plan de recette isolée](plans/20261217-recette-bureau.md) |
+| Comment tester le bureau sans toucher aux installations existantes ? | [ActoGraph Test et sa qualification](plans/20261217-recette-bureau.md) |
 
 ## Utiliser et comprendre le bureau
 

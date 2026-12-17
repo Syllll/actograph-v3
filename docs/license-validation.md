@@ -2,7 +2,9 @@
 
 Le site émet les clés et conserve les informations de licence. Le bureau vérifie une clé, mémorise le choix d’accès et maintient une copie locale de la licence. Pour savoir qui peut obtenir la clé, voir [comptes et licences](comptes-et-licences.md). Pour les durées commerciales, voir la [référence produit](reference-produit.md).
 
-Ce parcours concerne le bureau Electron. Le choix étudiant actuel fonctionne sans clé. La [version web étudiante en développement](web.md) prévoit une connexion par le compte du site et aucune activation professionnelle.
+Ce parcours concerne le **bureau Electron standard**. Le choix étudiant fonctionne sans clé. La variante de recette [ActoGraph Test](plans/20261217-recette-bureau.md) utilise un profil isolé et refuse l’activation professionnelle.
+
+La [version web étudiante](web.md) fonctionne en développement local avec un site simulé. Elle n’est pas publiée. Le [compte du site](authentification.md#version-web-étudiante) identifie l’utilisateur. Le navigateur ouvre toujours l’accès étudiant, quelles que soient ses licences. L’API web n’expose ni `/security/electron/*` ni `/security/enabled-license`. La déconnexion et la suppression du profil web ne modifient aucune clé.
 
 ## Diagnostic rapide
 
@@ -65,7 +67,7 @@ L’inventaire du 17 décembre 2026 distingue trois responsabilités. La présen
 | Émettre ou réafficher une clé | Le site appelle un générateur. L’inventaire retrouve le même binaire dans les dépôts des sites v1 et v3. Pour vérifier une clé déjà délivrée, le site recherche son empreinte en base sans relancer le générateur. |
 | Contrôler une clé saisie sur le poste | Ce dépôt public contient le [validateur de développement](../api/src/core/security/services/key-testor.ts), le [script d’injection](../scripts/inject-key-validator.cjs) et la [publication bureau](../.github/workflows/publish.yml). Les implémentations PKV de production sont fournies séparément à la construction. |
 
-**Module local hors Git.** L’inventaire a également repéré hors des dépôts un fichier de validation, des copies du générateur et des scripts d’analyse des licences et des demandes étudiantes. Aucun lien d’exécution entre ces scripts et l’émission des clés n’a été établi. L’existence d’un module autonome de gestion des clients hors Git reste à confirmer. Conserver les fichiers privés et les exports d’analyse hors des sources et des tickets publics.
+**Module local hors Git.** L’inventaire a également repéré hors des dépôts un fichier de validation, des copies du générateur et des scripts d’analyse des licences et des demandes étudiantes. Aucun lien d’exécution entre ces scripts et l’émission des clés n’a été établi. L’équipe signale un outil local de gestion des licences et des clients hors Git et GitHub. Son périmètre exact reste à confirmer. Les fonctions d’administration du site décrites plus haut sont distinctes. Conserver les fichiers privés et les exports d’analyse hors des sources et des tickets publics.
 
 ## Construction officielle et tests
 
