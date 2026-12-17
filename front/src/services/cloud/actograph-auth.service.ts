@@ -1,3 +1,4 @@
+import { cloudEnabled } from 'src/platform/runtime';
 import { desktopFetch } from 'src/utils/desktop-fetch';
 const ACTOGRAPH_API_URL = 'https://actograph.io/api';
 
@@ -43,6 +44,7 @@ class ActographAuthService {
    * Initialise le service en chargeant les credentials sauvegardés
    */
   async init(): Promise<void> {
+    if (!cloudEnabled) return;
     await this.loadStoredCredentials();
   }
 
@@ -62,6 +64,7 @@ class ActographAuthService {
    * Récupère le mot de passe stocké
    */
   private getStoredPassword(): string | null {
+    if (!cloudEnabled) return null;
     try {
       return localStorage.getItem(STORAGE_KEYS.PASSWORD);
     } catch (error) {
@@ -97,6 +100,7 @@ class ActographAuthService {
    * Connexion à actograph.io
    */
   async login(email: string, password: string): Promise<ILoginResult> {
+    if (!cloudEnabled) return { success: false };
     try {
       const response = await desktopFetch(`${ACTOGRAPH_API_URL}/auth-tokens`, {
         method: 'POST',
@@ -136,6 +140,7 @@ class ActographAuthService {
    * Demande d'email de réinitialisation (API site, pas auth-jwt local).
    */
   async requestForgotPassword(username: string): Promise<IForgotPasswordResult> {
+    if (!cloudEnabled) return { success: false };
     try {
       const response = await desktopFetch(`${ACTOGRAPH_API_URL}/auth/forgot-password`, {
         method: 'POST',
@@ -155,6 +160,7 @@ class ActographAuthService {
    * Réinitialise le mot de passe cloud. Ne persiste pas le JWT web éventuellement renvoyé.
    */
   async resetPassword(token: string, password: string): Promise<IResetPasswordResult> {
+    if (!cloudEnabled) return { success: false };
     try {
       const response = await desktopFetch(`${ACTOGRAPH_API_URL}/auth/reset-password`, {
         method: 'POST',
@@ -180,6 +186,7 @@ class ActographAuthService {
    * Déconnexion
    */
   async logout(): Promise<void> {
+    if (!cloudEnabled) return;
     this.clearCredentials();
   }
 
@@ -187,6 +194,7 @@ class ActographAuthService {
    * Tente une reconnexion automatique avec les credentials sauvegardés
    */
   async tryAutoReconnect(): Promise<boolean> {
+    if (!cloudEnabled) return false;
     const password = this.getStoredPassword();
 
     if (!this.email || !password) {

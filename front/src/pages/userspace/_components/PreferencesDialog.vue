@@ -33,6 +33,29 @@
             @update:model-value="methods.onThemeChange"
           />
         </div>
+        <template v-if="isWeb">
+          <q-separator />
+          <div class="column q-gutter-sm">
+            <div class="text-subtitle2">{{ $t('observationTabs.openIn') }}</div>
+            <q-btn-toggle
+              v-model="state.panelTarget" no-caps spread toggle-color="accent-strong"
+              :options="[
+                { label: $t('observationTabs.tab'), value: 'tab' },
+                { label: $t('observationTabs.window'), value: 'window' },
+              ]"
+              @update:model-value="methods.savePanelTarget"
+            />
+          </div>
+          <q-separator />
+          <div class="column q-gutter-sm">
+            <div class="text-subtitle2">{{ $t('web.privacy') }}</div>
+            <p class="text-body2">{{ $t('web.export') }}</p>
+            <q-btn
+              outline no-caps color="negative" icon="delete_forever" :loading="state.deleting"
+              :label="$t('web.delete')" @click="methods.confirmDelete"
+            />
+          </div>
+        </template>
       </div>
     </DDialogCard>
   </q-dialog>
@@ -41,6 +64,10 @@
 <script lang="ts">
 import { defineComponent, reactive, onMounted } from 'vue';
 import { useDialogPluginComponent, useQuasar } from 'quasar';
+import { useRouter } from 'vue-router';
+import { useAuth } from '@lib-improba/composables/use-auth';
+import { UserService } from '@services/users/user.service';
+import { isWeb } from 'src/platform/runtime';
 import { useI18n } from 'vue-i18n';
 import { DDialogCard } from '@lib-improba/components';
 import {
@@ -56,10 +83,13 @@ export default defineComponent({
     const { dialogRef, onDialogHide, onDialogCancel } = useDialogPluginComponent();
     const i18n = useI18n();
     const $q = useQuasar();
+    const auth = useAuth(useRouter());
 
     const state = reactive({
       locale: 'fr' as string,
       darkMode: false,
+      panelTarget: 'tab' as 'tab' | 'window',
+      deleting: false,
     });
 
     const localeOptions = [
@@ -72,12 +102,40 @@ export default defineComponent({
         const prefs = loadPreferences();
         state.locale = prefs.locale;
         state.darkMode = prefs.darkMode;
+        state.panelTarget = prefs.panelTarget;
       } catch (e) {
         console.error('Erreur chargement préférences:', e);
       }
     });
 
     const methods = {
+      savePanelTarget() {
+        savePreferences({ ...loadPreferences(), panelTarget: state.panelTarget });
+      },
+      confirmDelete() {
+        const word = i18n.t('web.keyword');
+        $q.dialog({
+          title: i18n.t('web.delete'),
+          message: i18n.t('web.confirm', { word }),
+          prompt: { model: '', label: word, isValid: (value: string) => value === word },
+          cancel: { label: i18n.t('dialogs.cancel'), noCaps: true, flat: true },
+          ok: { label: i18n.t('web.delete'), color: 'negative', noCaps: true },
+        }).onOk(async (value: string) => {
+          if (value !== word || state.deleting) return;
+          state.deleting = true;
+          try {
+            await UserService.deleteCurrentUser();
+            for (const key of [
+              'actograph_preferences', 'actograph.graph-export-preferences.v1',
+              'actograph.observation.uiScale', 'actograph.miniGraph.rect.v1',
+            ]) localStorage.removeItem(key);
+            await auth.methods.logout(false);
+          } catch {
+            $q.notify({ type: 'negative', message: i18n.t('web.deleteFailed') });
+            state.deleting = false;
+          }
+        });
+      },
       onLocaleChange: (value: string) => {
         try {
           i18n.locale.value = value;
@@ -100,6 +158,7 @@ export default defineComponent({
 
     return {
       dialogRef,
+      isWeb,
       onDialogHide,
       onCancelClick: onDialogCancel,
       state,

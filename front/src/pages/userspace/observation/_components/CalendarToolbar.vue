@@ -77,8 +77,11 @@ export default defineComponent({
         return;
       }
 
+      const selectedObservationId = observation.sharedState.currentObservation?.id;
+      let selectedPath: string | undefined;
       try {
         const dialogResult = await window.api.showOpenDialog({
+          purpose: 'video',
           filters: [
             { name: t('dialogs.createObservation.videoFiles'), extensions: ['mp4', 'webm', 'ogg', 'mov', 'avi'] },
             { name: t('dialogs.createObservation.allFiles'), extensions: ['*'] },
@@ -88,6 +91,8 @@ export default defineComponent({
         if (dialogResult.canceled || !dialogResult.filePaths || dialogResult.filePaths.length === 0) {
           return;
         }
+        selectedPath = dialogResult.filePaths[0];
+        if (window.api.discardMediaFile && selectedObservationId !== observation.sharedState.currentObservation?.id) return;
 
         if (
           observation.sharedState.isPlaying
@@ -101,7 +106,7 @@ export default defineComponent({
           return;
         }
 
-        const filePath = dialogResult.filePaths[0];
+        const filePath = selectedPath;
         const observationId = observation.sharedState.currentObservation?.id;
         if (!observationId) return;
 
@@ -120,6 +125,8 @@ export default defineComponent({
           message: t('dialogs.createObservation.videoSelectError'),
           caption: error.message,
         });
+      } finally {
+        if (selectedPath) window.api?.discardMediaFile?.(selectedPath);
       }
     };
 

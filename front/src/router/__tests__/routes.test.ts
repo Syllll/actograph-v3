@@ -1,12 +1,13 @@
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from 'vue-router';
 import { init as installAuthGuard } from '@lib-improba/composables/use-auth/router';
 
-function makeRouter(mode: 'spa' | 'electron', signedIn = false) {
+function makeRouter(mode: 'spa' | 'electron' | 'test', signedIn = false) {
   let routes: RouteRecordRaw[] = [];
   jest.isolateModules(() => {
     jest.doMock('src/platform/runtime', () => ({
       isWeb: mode === 'spa',
-      isDesktop: mode === 'electron',
+      isDesktop: mode !== 'spa',
+      isDesktopTest: mode === 'test',
     }));
     routes = require('../routes').default;
   });
@@ -41,6 +42,7 @@ describe('démarrage selon la cible', () => {
 
   it.each([
     ['/', 'user_home'],
+    ['/userspace/license', 'user_home'],
     ['/gateway/loading', 'user_home'],
     ['/userspace/analyse', 'user_analyse'],
     ['/popup/buttons?observationId=12', 'popup'],
@@ -49,6 +51,21 @@ describe('démarrage selon la cible', () => {
     const router = makeRouter('spa', true);
     await router.push(path);
     expect(router.currentRoute.value.name).toBe(name);
+  });
+
+  it('la page de confidentialité est publique uniquement sur le web', async () => {
+    const router = makeRouter('spa');
+    await router.push('/auth/privacy');
+    expect(router.currentRoute.value.name).toBe('web_privacy');
+    expect(makeRouter('electron').hasRoute('web_privacy')).toBe(false);
+  });
+
+  it('la recette bureau conserve le choix étudiant et interdit le parcours pro', async () => {
+    const router = makeRouter('test', true);
+    await router.push('/gateway/activate-pro');
+    expect(router.currentRoute.value.name).toBe('gateway_choose-version');
+    await router.push('/userspace/license');
+    expect(router.currentRoute.value.name).toBe('user_home');
   });
 
   it.each([

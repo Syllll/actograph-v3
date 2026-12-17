@@ -3,6 +3,10 @@ import { IUser } from './user.interface';
 import httpUtils from '../utils/http.utils';
 
 export const UserService = {
+  async deleteCurrentUser() {
+    await api().delete('/users/current');
+  },
+
   async getCurrentUser() {
     const apiUrl = httpUtils.apiUrl();
 

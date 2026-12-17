@@ -57,7 +57,7 @@ export const boot = (options?: { app?: App<any> }) => {
     if (process.env.MODE === 'electron' && process.env.PROD) {
       let connection: Promise<{ port: number; token: string }> | undefined;
       apiSingleton.interceptors.request.use(async (config: any) => {
-        if (!window.api) throw new Error('Desktop bridge unavailable');
+        if (!window.api?.getBackendConnection) throw new Error('Desktop bridge unavailable');
         if (!connection) {
           connection = window.api.getBackendConnection().catch((error) => {
             connection = undefined;

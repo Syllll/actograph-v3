@@ -67,6 +67,7 @@ import securityService from '@services/security/index.service';
 import { useStartupLoading } from 'src/composables/use-startup-loading';
 import { deriveElectronLocalPassword } from '@actograph/core';
 import { createStartupRunner } from 'src/utils/startup-runner';
+import { isDesktopTest } from 'src/platform/runtime';
 
 // window.api type is already declared in lib-improba/boot/lib-improba.ts
 
@@ -96,6 +97,18 @@ export default defineComponent({
       backendError = null;
       let phase: 'backend' | 'auth' | 'access' = 'backend';
       try {
+        if (isDesktopTest) {
+          const connection = await window.api?.getBackendConnection?.();
+          if (
+            !connection ||
+            !Number.isInteger(connection.port) ||
+            connection.port < 1 ||
+            connection.port > 65535 ||
+            !connection.token
+          ) {
+            throw new Error(t('gateway.initBackendError'));
+          }
+        }
         if (process.env.MODE === 'electron' && process.env.PROD && window.api) {
           const result = (await window.api.invoke('ensure-backend')) as {
             ok: boolean;

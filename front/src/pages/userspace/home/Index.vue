@@ -11,11 +11,14 @@
         </div>
       </div>
 
+      <q-banner v-if="isWeb && $q.screen.width < 1024" dense class="col-auto text-center bg-secondary">
+        {{ $t('web.smallScreen') }}
+      </q-banner>
       <!-- ===== Layout A: No chronicle loaded ===== -->
       <template v-if="!hasCurrentObservation">
         <div class="col-auto q-pa-xs">
           <WelcomeHero
-            :is-cloud-authenticated="cloud.sharedState.isAuthenticated"
+            :is-cloud-authenticated="cloud?.sharedState.isAuthenticated"
             @create="chronicleActions.createObservation"
             @import="chronicleActions.importObservation"
             @cloud="chronicleActions.openCloud"
@@ -75,6 +78,7 @@ import FirstSteps from './_components/first-steps/Index.vue';
 import ActiveChronicle from './_components/active-chronicle/Index.vue';
 import WelcomeHero from './_components/welcome-hero/Index.vue';
 import { useObservation } from 'src/composables/use-observation';
+import { cloudEnabled, isWeb } from 'src/platform/runtime';
 import { useCloud } from 'src/composables/use-cloud';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
 
@@ -88,11 +92,11 @@ export default defineComponent({
   },
   setup() {
     const observation = useObservation();
-    const cloud = useCloud();
+    const cloud = cloudEnabled ? useCloud() : null;
     const chronicleActions = useChronicleActions();
 
     onMounted(async () => {
-      await cloud.methods.init();
+      await cloud?.methods.init();
     });
 
     const hasCurrentObservation = computed(
@@ -102,6 +106,7 @@ export default defineComponent({
     return {
       observation,
       cloud,
+      isWeb,
       hasCurrentObservation,
       chronicleActions,
     };

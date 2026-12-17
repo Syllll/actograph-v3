@@ -20,14 +20,18 @@
                 dense
                 size="sm"
                 class="popout-btn"
-                :title="$t('observation.popoutVideoTooltip')"
+                :title="$t(isWeb ? 'observationTabs.detachVideo' : 'observation.popoutVideoTooltip')"
                 :disable="!observation.sharedState.currentObservation?.id"
                 @click="methods.popOutVideo"
               />
             </template>
             <div v-else class="popout-placeholder col column items-center justify-center q-pa-lg">
-              <q-icon name="open_in_new" size="48px" color="grey-6" />
-              <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t('observation.popoutVideoActive') }}</div>
+              <q-banner v-if="popout.sharedState.videoHidden && observation.sharedState.isPlaying"
+                dense role="alert" class="bg-orange-1 text-dark">{{ $t('observationTabs.hidden') }}</q-banner>
+              <template v-else>
+                <q-icon name="open_in_new" size="48px" color="grey-6" />
+                <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t(isWeb ? 'observationTabs.videoDetached' : 'observation.popoutVideoActive') }}</div>
+              </template>
               <q-btn
                 outline
                 color="primary"
@@ -75,7 +79,7 @@
                   </template>
                   <div v-else class="popout-placeholder col column items-center justify-center q-pa-lg">
                     <q-icon name="open_in_new" size="48px" color="grey-6" />
-                    <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t('observation.popoutButtonsActive') }}</div>
+                    <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t(isWeb ? 'observationTabs.buttonsDetached' : 'observation.popoutButtonsActive') }}</div>
                     <q-btn
                       outline
                       color="primary"
@@ -137,7 +141,7 @@
               </template>
               <div v-else class="popout-placeholder col column items-center justify-center q-pa-lg">
                 <q-icon name="open_in_new" size="48px" color="grey-6" />
-                <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t('observation.popoutButtonsActive') }}</div>
+                <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t(isWeb ? 'observationTabs.buttonsDetached' : 'observation.popoutButtonsActive') }}</div>
                 <q-btn
                   outline
                   color="primary"
@@ -171,6 +175,10 @@
 
 <script lang="ts">
 import { defineComponent, reactive, ref, computed, onMounted, onUnmounted } from 'vue';
+import { isWeb } from 'src/platform/runtime';
+import { openPanelWindow } from '@utils/panel-window';
+import { useQuasar } from 'quasar';
+import { serviceT } from 'src/i18n/service-translate';
 import ButtonsSideIndex from './_components/buttons-side/Index.vue';
 import ReadingsSideIndex from './_components/readings-side/Index.vue';
 import CalendarToolbar from './_components/CalendarToolbar.vue';
@@ -187,6 +195,7 @@ export default defineComponent({
   },
 
   setup() {
+    const notify = isWeb ? useQuasar().notify : undefined;
     const observation = useObservation();
     const popout = usePopout();
     const containerRef = ref<HTMLElement | null>(null);
@@ -245,7 +254,7 @@ export default defineComponent({
       clampReadingsSplitter();
     };
 
-    const popoutWindows: Record<PopoutComponent, Window | null> = {
+    const popoutWindows: Record<PopoutComponent, Window | null> = isWeb ? popout.windows : {
       video: null,
       buttons: null,
     };
@@ -272,15 +281,19 @@ export default defineComponent({
         cleanUrl.searchParams.set('serverPort', serverPort);
       }
       const baseUrl = cleanUrl.toString();
-      const popup = window.open(
-        `${baseUrl}#/popup/${component}?observationId=${observationId}`,
-        `actograph-${component}`,
+      const ownerId = isWeb ? popout.ownerId.value : null;
+      if (isWeb && !ownerId) return;
+      const popup = openPanelWindow(
+        `${baseUrl}#/popup/${component}?observationId=${observationId}${ownerId ? '&owner=' + ownerId : ''}`,
+        `actograph-${component}${ownerId ? '-' + ownerId : ''}`,
         `width=${width},height=${height},left=${left},top=${top},resizable=yes`,
       );
 
       if (popup) {
         popoutWindows[component] = popup;
-        popout.markOpened(component);
+        popout.markOpened(component, popup);
+      } else if (isWeb) {
+        notify?.({ type: 'warning', message: serviceT('observationTabs.blocked') });
       }
     };
 
@@ -352,6 +365,7 @@ export default defineComponent({
     });
 
     return {
+      isWeb,
       observation,
       popout,
       containerRef,

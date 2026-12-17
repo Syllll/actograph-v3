@@ -1,7 +1,12 @@
 // This is just an example,
 // so you can safely delete all default props below
 
+import observationTabs from './observation-tabs';
+import web from './student';
+
 export default {
+  observationTabs,
+  web,
   miniGraph: {
     title: 'Mini-graphe',
     canvasLabel: 'Graphe complet de la chronique',
@@ -140,6 +145,7 @@ export default {
     loadExampleError: 'Erreur lors du chargement de l\'exemple',
   },
   observation: {
+    videoAutoplayBlocked: 'Le navigateur a bloqué la lecture automatique. Cliquez sur Lecture pour reprendre.',
     sessionResume: 'Reprendre',
     sessionInactive: 'Aucune observation en cours',
     sessionActive: 'Observation en cours',

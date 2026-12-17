@@ -1,6 +1,6 @@
 <template>
   <router-view />
-  <UpdateModal v-model:trigger-open="state.showUpdateModal" />
+  <UpdateModal v-if="updatesEnabled" v-model:trigger-open="state.showUpdateModal" />
 </template>
 
 <script lang="ts">
@@ -16,6 +16,7 @@ import { autosaveService } from '@services/observations/autosave.service';
 import { importService } from '@services/observations/import.service';
 import { observationService } from '@services/observations/index.service';
 import { useI18n } from 'vue-i18n';
+import { isDesktop, isDesktopTest } from 'src/platform/runtime';
 
 export default defineComponent({
   components: {
@@ -23,6 +24,9 @@ export default defineComponent({
     AutosaveFilePicker,
   },
   setup() {
+    const updatesEnabled = isDesktop && !isDesktopTest;
+    if (isDesktopTest) document.title = process.env.ACTOGRAPH_DESKTOP_PRODUCT_NAME ?? '';
+
     const $q = useQuasar();
     const { t } = useI18n();
     const observation = useObservation({
@@ -86,7 +90,7 @@ export default defineComponent({
       // }
 
       // Setup update checking (Electron only)
-      if (process.env.MODE === 'electron' && window.api) {
+      if (updatesEnabled && window.api) {
         systemService.onUpdateAvailable(async () => {
           const dialogResponse = await createDialog({
             title: t('appRoot.updateAvailableTitle'),
@@ -341,6 +345,7 @@ export default defineComponent({
       state,
       observation,
       methods,
+      updatesEnabled,
     };
   },
 });

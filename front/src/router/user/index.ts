@@ -1,5 +1,7 @@
 import { RouteRecordRaw } from 'vue-router';
 
+import { isDesktopTest, isWeb } from 'src/platform/runtime';
+
 const meta = { auth: true, access: ['user', 'admin'] };
 
 export const userRoutes: RouteRecordRaw[] = [
@@ -38,7 +40,9 @@ export const userRoutes: RouteRecordRaw[] = [
       {
         path: 'license',
         name: 'user_license',
-        component: () => import('pages/userspace/license/Index.vue'),
+        ...(isWeb || isDesktopTest
+          ? { redirect: { name: 'user_home' } }
+          : { component: () => import('pages/userspace/license/Index.vue') }),
       },
     ],
   },

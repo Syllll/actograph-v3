@@ -1,6 +1,6 @@
 <template>
   <div class="popup-view-root position-relative">
-    <div v-if="state.loading" class="fit column items-center justify-center">
+    <div v-if="state.loading || (isWeb && !state.hydrated && !state.error)" class="fit column items-center justify-center">
       <q-spinner color="primary" size="48px" />
       <div class="text-body2 q-mt-md text-grey">{{ $t('observation.popupLoading') }}</div>
     </div>
@@ -10,7 +10,12 @@
     </div>
     <template v-else>
       <VideoPlayer v-if="componentName === 'video'" />
-      <ButtonsSideIndex v-else-if="componentName === 'buttons'" />
+      <template v-else-if="componentName === 'buttons'">
+        <q-banner v-if="popout.sharedState.videoHidden && observation.sharedState.isPlaying"
+          dense role="alert" class="bg-orange-1 text-dark">{{ $t('observationTabs.hidden') }}</q-banner>
+        <ButtonsSideIndex />
+        <MiniGraphHost v-if="isWeb" active />
+      </template>
       <div v-else class="fit column items-center justify-center">
         <q-icon name="error" size="48px" color="negative" />
         <div class="text-body1 q-mt-md">{{ $t('observation.popupComponentNotFound') }}</div>
@@ -31,7 +36,9 @@
 
 <script lang="ts">
 import { defineComponent, computed, reactive, onMounted, onUnmounted } from 'vue';
+import { isWeb } from 'src/platform/runtime';
 import { useRoute } from 'vue-router';
+import MiniGraphHost from 'src/components/mini-graph/MiniGraphHost.vue';
 import VideoPlayer from './_components/VideoPlayer.vue';
 import ButtonsSideIndex from './_components/buttons-side/Index.vue';
 import { useObservation } from 'src/composables/use-observation';
@@ -45,6 +52,7 @@ export default defineComponent({
   components: {
     VideoPlayer,
     ButtonsSideIndex,
+    MiniGraphHost,
   },
 
   props: {
@@ -97,9 +105,25 @@ export default defineComponent({
       }
       clearHydrationTimeout();
       popout.markClosed(popoutComponent);
+      if (isWeb) {
+        state.hydrated = false;
+        state.error = t('observationTabs.disconnected');
+        observation.methods.closeObservation();
+      }
     };
 
     const handleBeforeUnload = () => signalClosed();
+    const disconnect = () => {
+      signalClosed();
+      window.close();
+    };
+    const heartbeat = () => {
+      if (isWeb && (!window.opener || window.opener.closed)) {
+        disconnect();
+        return;
+      }
+      if (popoutComponent) popout.heartbeat(popoutComponent);
+    };
 
     onMounted(async () => {
       const observationId = route.query.observationId;
@@ -114,12 +138,29 @@ export default defineComponent({
         return;
       }
 
-      windowSync.setObservationId(id);
+      const owner = route.query.owner;
+      if (isWeb) {
+        if (!popoutComponent || !window.opener || typeof owner !== 'string' || !/^[a-f0-9-]{36}$/i.test(owner)) {
+          state.error = t('observationTabs.disconnected');
+          return;
+        }
+        unsubscribers.push(windowSync.on('owner:closed', disconnect));
+        window.addEventListener('pagehide', signalClosed);
+        window.addEventListener('actograph:logout', disconnect);
+        document.addEventListener('visibilitychange', heartbeat);
+      } else {
+        windowSync.setObservationId(id);
+      }
 
       unsubscribers.push(
         windowSync.on('hydrate:complete', () => {
+          if (isWeb && (lifecycleSignaled || !windowSync.canEdit(id))) return;
           state.hydrated = true;
           clearHydrationTimeout();
+          if (isWeb && popoutComponent) {
+            popout.markOpened(popoutComponent);
+            heartbeat();
+          }
         })
       );
 
@@ -134,15 +175,17 @@ export default defineComponent({
       state.loading = true;
       try {
         await observation.methods.loadObservation(id);
+        if (isWeb) {
+          if (lifecycleSignaled) return;
+          windowSync.setObservationId(id, owner as string);
+        }
 
         if (popoutComponent) {
           const comp = popoutComponent;
           // Informer la fenêtre principale que ce panneau est désormais incrusté.
-          popout.markOpened(comp);
+          if (!isWeb) popout.markOpened(comp);
           // Heartbeat pour permettre la réintégration en cas de fermeture brutale.
-          heartbeatTimer = window.setInterval(() => {
-            popout.heartbeat(comp);
-          }, popout.heartbeatIntervalMs);
+          heartbeatTimer = window.setInterval(heartbeat, popout.heartbeatIntervalMs);
           window.addEventListener('beforeunload', handleBeforeUnload);
         }
 
@@ -152,14 +195,19 @@ export default defineComponent({
         if (popoutComponent) {
           windowSync.broadcast('hydrate:request');
           hydrationTimeout = window.setTimeout(() => {
-            state.hydrated = true;
             hydrationTimeout = null;
-          }, 3000);
+            if (isWeb) signalClosed();
+            else state.hydrated = true;
+          }, isWeb ? 150000 : 3000);
         } else {
           state.hydrated = true;
         }
       } catch (error) {
         console.error('Erreur lors du chargement de la chronique:', error);
+        if (isWeb && !lifecycleSignaled) {
+          windowSync.setObservationId(id, owner as string);
+          signalClosed();
+        }
         state.error = t('observation.popupChronicleLoadError');
       } finally {
         state.loading = false;
@@ -168,12 +216,20 @@ export default defineComponent({
 
     onUnmounted(() => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      if (isWeb) {
+        window.removeEventListener('pagehide', signalClosed);
+        window.removeEventListener('actograph:logout', disconnect);
+        document.removeEventListener('visibilitychange', heartbeat);
+      }
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       clearHydrationTimeout();
       signalClosed();
     });
 
     return {
+      isWeb,
+      observation,
+      popout,
       componentName,
       popoutComponent,
       state,

@@ -1,3 +1,6 @@
+import { isWeb } from 'src/platform/runtime';
+import webFr from './web/fr';
+import webEn from './web/en-US';
 import enUS from './en-US';
 import fr from './fr';
 import improbaTranslations from '@lib-improba/i18n';
@@ -15,6 +18,6 @@ const translations = {
 // Merge the two sets of translations, the second one (the one of src) will have priority
 const mergedTranslations = mergeDeep(libImprobaTranslations, translations);
 
-export default {
-  ...mergedTranslations,
-};
+export default isWeb
+  ? mergeDeep(mergedTranslations, { fr: webFr, 'en-US': webEn })
+  : mergedTranslations;

@@ -215,7 +215,17 @@ export default defineComponent({
 
     onUnmounted(() => {
       isMounted.value = false;
+      if (!state.creating && state.videoPath) {
+        window.api?.discardMediaFile?.(state.videoPath);
+      }
     });
+
+    watch(
+      () => state.videoPath,
+      (path, previous) => {
+        if (previous && previous !== path) window.api?.discardMediaFile?.(previous);
+      },
+    );
 
     watch(
       () => state.creationEntry,
@@ -305,12 +315,17 @@ export default defineComponent({
         }
         try {
           const dialogResult = await window.api.showOpenDialog({
+            purpose: 'video',
             filters: [
               { name: t('dialogs.createObservation.videoFiles'), extensions: ['mp4', 'webm', 'ogg', 'mov', 'avi'] },
               { name: t('dialogs.createObservation.allFiles'), extensions: ['*'] },
             ],
           });
           if (dialogResult.canceled || !dialogResult.filePaths || dialogResult.filePaths.length === 0) return;
+          if (window.api.discardMediaFile && (!isMounted.value || state.creationEntry !== 'video')) {
+            window.api.discardMediaFile(dialogResult.filePaths[0]);
+            return;
+          }
           state.videoPath = dialogResult.filePaths[0];
         } catch (error: any) {
           $q.notify({ type: 'negative', message: t('dialogs.createObservation.videoSelectError'), caption: error.message });

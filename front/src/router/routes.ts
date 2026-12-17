@@ -2,7 +2,7 @@ import { RouteRecordRaw } from 'vue-router';
 import { userRoutes } from '@router/user';
 import { adminRoutes } from '@router/admin';
 import { authRoutes } from '@router/auth';
-import { isWeb } from 'src/platform/runtime';
+import { isDesktopTest, isWeb } from 'src/platform/runtime';
 
 const redirectToUser = { redirect: { name: 'user' } };
 const popupMeta = isWeb ? { meta: { auth: true, access: ['user', 'admin'] } } : {};
@@ -45,11 +45,13 @@ const routes: RouteRecordRaw[] = [
             name: 'gateway_activate-pro',
             ...(isWeb
               ? redirectToUser
-              : { component: () => import('pages/gateway/ActivatePro.vue') }),
+              : isDesktopTest
+                ? { redirect: { name: 'gateway_choose-version' } }
+                : { component: () => import('pages/gateway/ActivatePro.vue') }),
           },
         ],
       },
-      ...adminRoutes,
+      ...(isWeb ? [] : adminRoutes),
       ...userRoutes,
       ...authRoutes,
       {

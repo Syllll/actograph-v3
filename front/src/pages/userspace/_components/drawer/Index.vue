@@ -31,7 +31,8 @@
           >
             <Logo />
             <div
-              class="q-mt-xs cursor-pointer full-width row justify-center"
+              class="q-mt-xs full-width row justify-center"
+              :class="{ 'cursor-pointer': !isWeb && !isDesktopTest }"
               @click="methods.goToLicense"
             >
               <LicenseBadge />
@@ -130,6 +131,7 @@
             </q-tooltip>
           </q-item>
           <q-item
+            v-if="cloudEnabled"
             clickable
             v-ripple
             :aria-label="
@@ -309,6 +311,7 @@
                   </q-item>
 
                   <q-item
+                    v-if="cloudEnabled"
                     clickable
                     v-ripple
                     :aria-label="
@@ -440,6 +443,11 @@
         <q-separator />
 
         <q-list dense class="col-auto user-bar-list q-py-md">
+          <q-item v-if="isWeb" clickable v-ripple :aria-label="$t('web.signOut')" @click="methods.logout">
+            <q-item-section avatar><q-icon name="logout" size="sm" /></q-item-section>
+            <q-item-section>{{ $t('web.signOut') }}</q-item-section>
+            <q-tooltip v-if="computedState.isMiniRail.value">{{ $t('web.signOut') }}</q-tooltip>
+          </q-item>
           <q-item
             clickable
             v-ripple
@@ -484,6 +492,7 @@
             <q-item-section side>
               <div class="row items-center no-wrap q-gutter-xs">
                 <q-icon
+                  v-if="cloudEnabled"
                   :name="computedState.cloudIndicatorIcon.value"
                   size="20px"
                   color="accent"
@@ -525,7 +534,14 @@
                 </q-item>
 
                 <q-item
-                  v-if="computedState.isElectron.value"
+                  v-if="isWeb" clickable v-close-popup v-ripple
+                  :to="{ name: 'web_privacy' }" target="_blank" rel="noopener"
+                >
+                  <q-item-section avatar><q-icon name="privacy_tip" /></q-item-section>
+                  <q-item-section>{{ $t('web.privacy') }}</q-item-section>
+                </q-item>
+                <q-item
+                  v-if="computedState.isElectron.value && !isDesktopTest"
                   clickable
                   v-close-popup
                   v-ripple
@@ -574,6 +590,7 @@ import { useChronicleNavigation, type ChronicleNavStep } from 'src/composables/u
 import { useNotifications } from 'src/composables/use-notifications';
 import { useAuth } from '@lib-improba/composables/use-auth';
 import { useLicense } from 'src/composables/use-license';
+import { cloudEnabled, isDesktopTest, isWeb } from 'src/platform/runtime';
 import { useCloud } from 'src/composables/use-cloud';
 import { getLicenseOwnerLabel } from 'src/utils/license-owner-label';
 import Logo from '@lib-improba/components/layouts/Logo.vue';
@@ -599,7 +616,7 @@ export default defineComponent({
     const auth = useAuth(router);
     const license = useLicense();
     const { isStudentAccess, isProfessionalAccess } = license;
-    const cloud = useCloud();
+    const cloud = cloudEnabled ? useCloud() : null;
     const observation = useObservation();
     const { t, locale } = useI18n();
     const chronicleActions = useChronicleActions();
@@ -625,7 +642,11 @@ export default defineComponent({
       }),
       accountLabel: computed(() => {
         void locale.value;
-        if (cloud.sharedState.isAuthenticated && cloud.sharedState.currentEmail) {
+        if (isWeb) {
+          const user = auth.sharedState.user;
+          return user?.fullname || [user?.firstname, user?.lastname].filter(Boolean).join(' ') || t('drawer.localAccount');
+        }
+        if (cloud?.sharedState.isAuthenticated && cloud.sharedState.currentEmail) {
           return cloud.sharedState.currentEmail;
         }
         return (
@@ -652,13 +673,13 @@ export default defineComponent({
         () => process.env.MODE === 'electron' && process.env.DEV,
       ),
       cloudIndicatorIcon: computed(() =>
-        cloud.sharedState.isAuthenticated
+        cloud?.sharedState.isAuthenticated
           ? 'mdi-cloud-outline'
           : 'mdi-cloud-off-outline',
       ),
       cloudIndicatorLabel: computed(() => {
         void locale.value;
-        return cloud.sharedState.isAuthenticated
+        return cloud?.sharedState.isAuthenticated
           ? t('drawer.cloudConnected')
           : t('drawer.cloudDisconnected');
       }),
@@ -680,7 +701,7 @@ export default defineComponent({
     );
 
     onMounted(() => {
-      void cloud.methods.init();
+      void cloud?.methods.init();
     });
 
     const methods = {
@@ -691,7 +712,7 @@ export default defineComponent({
         drawer.sharedState.mini = !drawer.sharedState.mini;
       },
       handleCloudIndicatorClick(event: MouseEvent) {
-        if (!cloud.sharedState.isAuthenticated) {
+        if (!cloud?.sharedState.isAuthenticated) {
           event.stopPropagation();
           chronicleActions.openCloud();
           return;
@@ -703,6 +724,7 @@ export default defineComponent({
         });
       },
       goToLicense: () => {
+        if (isWeb || isDesktopTest) return;
         void router.push({ name: 'user_license' });
       },
       handleNavStep(step: ChronicleNavStep) {
@@ -731,7 +753,11 @@ export default defineComponent({
         });
         if (!confirmed) return;
 
-        observation.methods.closeObservation();
+        if (isWeb) {
+          if (!await observation.methods.closeObservation()) return;
+        } else {
+          void observation.methods.closeObservation();
+        }
         if (router.currentRoute.value.name !== 'user_home') {
           void router.push({ name: 'user_home' });
         }
@@ -773,12 +799,25 @@ export default defineComponent({
         });
       },
 
-      logout: () => {
-        auth.methods.logout();
+      logout: async () => {
+        if (isWeb && observation.sharedState.currentObservation) {
+          const saved = await observation.methods.closeObservation();
+          if (!saved) {
+            quasar.dialog({
+              title: t('web.signOut'),
+              message: t('web.unsavedReadings'),
+              cancel: { label: t('dialogs.cancel'), noCaps: true, flat: true },
+              ok: { label: t('web.signOutAnyway'), noCaps: true, color: 'negative' },
+            }).onOk(() => { void auth.methods.logout(); });
+            return;
+          }
+        }
+        await auth.methods.logout();
       },
     };
 
     return {
+      cloudEnabled, isWeb, isDesktopTest,
       methods,
       computedState,
       drawer,

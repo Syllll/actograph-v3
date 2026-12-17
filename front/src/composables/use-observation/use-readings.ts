@@ -18,6 +18,9 @@ import {
   chronometerDateTimeFromElapsed,
   resolveChronometerStartDateTime,
 } from '@utils/chronometer-start-datetime';
+import { isWeb } from 'src/platform/runtime';
+import { Notify } from 'quasar';
+import { serviceT } from 'src/i18n/service-translate';
 import { useWindowSync } from '../use-window-sync';
 import {
   autoCorrectReadings as coreAutoCorrectReadings,
@@ -42,6 +45,8 @@ const sharedState = reactive({
 
 // Ensure we do not run multiple synchronization loops or overlapping syncs
 let isSyncInFlight = false;
+let saveFailed = false;
+export const hasPendingReadingWrites = () => isSyncInFlight || saveFailed;
 const synchronizationWaiters = new Set<{ resolve: () => void; reject: (error: unknown) => void }>();
 
 /** Wait for the current request, including already queued synchronization passes. */
@@ -168,9 +173,16 @@ const sortReadingsByDateTime = (readings: IReading[]): IReading[] =>
 
 export const useReadings = (options: {
   sharedStateFromObservation: any,
+  updateTimeFromSource?: () => void,
 }) => {
   const { t, d } = useI18n();
   const observationSharedState = options.sharedStateFromObservation;
+  const { updateTimeFromSource } = options;
+  const requireWritable = () => {
+    if (isWeb && !windowSync.canEdit(observationSharedState.currentObservation?.id)) {
+      throw new Error('Read-only observation');
+    }
+  };
 
   const applyChronologicalOrder = (normalizeOrder = true) => {
     sharedState.currentReadings = sortReadingsByDateTime(sharedState.currentReadings);
@@ -239,6 +251,7 @@ export const useReadings = (options: {
       
       if (!shouldApply()) return;
       sharedState.selectedReading = null;
+      if (isWeb) saveFailed = false;
       // Opening a legacy chronicle must not trigger a write for every row.
       stateless.initialReadings = readingsWithDates.map(cloneReadingSnapshot);
       sharedState.currentReadings = readingsWithDates;
@@ -258,6 +271,7 @@ export const useReadings = (options: {
      * @returns Promise that resolves when synchronization is complete
      */
     synchronizeReadings: async () => {
+      if (isWeb && (!windowSync.isOwner || !windowSync.canEdit(observationSharedState.currentObservation?.id))) return;
       if (isObservationMutationBlocked(options.sharedStateFromObservation.currentObservation?.id)) return;
       if (isSyncInFlight) {
         syncPending = true;
@@ -326,6 +340,7 @@ export const useReadings = (options: {
       // Only a comparison with no outstanding changes may enable the idle
       // shortcut. Failed or partially acknowledged requests must be retried.
       if (newReadings.length === 0 && updatedReadings.length === 0 && deletedReadings.length === 0) {
+        if (isWeb) saveFailed = false;
         lastUnchangedSnapshot = currentReadings;
         lastUnchangedObservationId = syncObservationId;
         return;
@@ -342,6 +357,9 @@ export const useReadings = (options: {
       const executeWithRetry = async <T>(operation: () => Promise<T>, operationName: string): Promise<T> => {
         let tryCount = 0;
         while (tryCount < maxTryCount) {
+          if (isWeb && (isStaleSync() || !windowSync.canEdit(syncObservationId))) {
+            throw new Error('Observation closed');
+          }
           try {
             const result = await operation();
             return result; // Success, exit the function
@@ -451,9 +469,14 @@ export const useReadings = (options: {
         );
       }
 
+      if (isWeb) saveFailed = false;
       // Only acknowledge the snapshots actually sent. Edits/additions performed
       // while a request is in flight must still be sent by the next sync.
       } catch (error) {
+        if (isWeb && !saveFailed && windowSync.canEdit(syncObservationId)) {
+          saveFailed = true;
+          Notify.create({ type: 'negative', message: serviceT('observationTabs.saveFailed') });
+        }
         for (const waiter of synchronizationWaiters) waiter.reject(error);
         synchronizationWaiters.clear();
         throw error;
@@ -550,6 +573,20 @@ export const useReadings = (options: {
       } = {},
       insertAfter?: IReading | null,
     ) => {
+      requireWritable();
+      // Les boutons peuvent fournir l'heure du dernier tick, déjà périmée
+      // après suspension de l'onglet. Les dates explicites et la vidéo priment.
+      const current = observationSharedState.currentObservation;
+      if (isWeb && observationSharedState.isPlaying && current?.meta?.entryMode !== 'manual'
+        && !(current?.mode === 'chronometer' && current.videoPath)
+        && !('id' in options) && !options.dateTime) {
+        updateTimeFromSource?.();
+        options = {
+          ...options,
+          currentDate: observationSharedState.currentDate,
+          elapsedTime: observationSharedState.elapsedTime,
+        };
+      }
       // Determine if we are adding an existing reading object or creating a new one
       const readingToAdd = 'id' in options 
         ? options as IReading 
@@ -577,6 +614,7 @@ export const useReadings = (options: {
     },
 
     sortReadingsChronologically: () => {
+      requireWritable();
       applyChronologicalOrder();
     },
 
@@ -613,6 +651,7 @@ export const useReadings = (options: {
       identity: { id?: number; tempId?: string | null },
       patch: Partial<IReading>,
     ) => {
+      requireWritable();
       const idx = sharedState.currentReadings.findIndex((reading) => (
         (identity.id != null && reading.id === identity.id)
         || (Boolean(identity.tempId) && reading.tempId === identity.tempId)
@@ -627,6 +666,7 @@ export const useReadings = (options: {
     },
 
     removeAllReadings: () => {
+      requireWritable();
       sharedState.currentReadings = [];
       sharedState.selectedReading = null;
     },
@@ -643,6 +683,7 @@ export const useReadings = (options: {
      * @returns true if the reading was removed, false otherwise
      */
     removeReading: (readingIdOrObject: any) => {
+      requireWritable();
       // If no parameter provided, try to use the selected reading
       if (!readingIdOrObject) {
         if (!sharedState.selectedReading) return false;
@@ -731,6 +772,7 @@ export const useReadings = (options: {
      * @param newName - Nouveau nom de l'observable
      */
     renameObservableReadings: async (oldName: string, newName: string) => {
+      requireWritable();
       if (!oldName || !newName || oldName === newName) return;
 
       let renamed = false;
@@ -760,6 +802,7 @@ export const useReadings = (options: {
       previousDescription: string,
       newDescription: string,
     ) => {
+      requireWritable();
       const previousTrimmed = previousDescription.trim();
       const newTrimmed = newDescription.trim();
       if (!observableName || !newTrimmed || previousTrimmed === newTrimmed) {
@@ -869,6 +912,7 @@ export const useReadings = (options: {
       correctedReadings: IReading[];
       invalidReadings: IReading[];
     } => {
+      if (applyCorrections) requireWritable();
       const readings = [...sharedState.currentReadings];
       
       // Use shared auto-correction function
@@ -1010,6 +1054,11 @@ export const useReadings = (options: {
     watch(
       () => sharedState.currentReadings,
       () => {
+        // Les minuteries de fond peuvent être suspendues. L'onglet principal
+        // persiste les changements locaux et distants dès le prochain tick Vue.
+        if (isWeb && windowSync.isOwner) {
+          void methods.synchronizeReadings().catch(() => undefined);
+        }
         if (windowSync.isApplyingRemote()) return;
         if (!windowSync.isOwner && !followerReadingsHydrated) return;
         broadcastReadings();
@@ -1052,7 +1101,7 @@ export const useReadings = (options: {
   }
 
   // Boucle de synchronisation backend : owner uniquement.
-  if (!hasStartedSyncLoop && windowSync.isOwner) {
+  if (!hasStartedSyncLoop && (isWeb ? !windowSync.isPopupWindow : windowSync.isOwner)) {
     hasStartedSyncLoop = true;
     runSynchro(0);
   }

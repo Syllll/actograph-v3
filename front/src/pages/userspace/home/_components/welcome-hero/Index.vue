@@ -9,7 +9,7 @@
       </div>
     </div>
 
-    <div class="action-cards q-mb-md">
+    <div class="action-cards q-mb-md" :class="{ pair: !cloudEnabled }">
       <div
         class="action-card cursor-pointer"
         v-ripple
@@ -39,6 +39,7 @@
       </div>
 
       <div
+        v-if="cloudEnabled"
         class="action-card cursor-pointer"
         v-ripple
         @click="$emit('cloud')"
@@ -76,10 +77,12 @@
 </template>
 
 <script lang="ts">
+import { cloudEnabled } from 'src/platform/runtime';
 import { defineComponent } from 'vue';
 
 export default defineComponent({
   name: 'WelcomeHero',
+  setup() { return { cloudEnabled }; },
   props: {
     isCloudAuthenticated: {
       type: Boolean,
@@ -102,6 +105,13 @@ export default defineComponent({
   gap: 1rem;
   width: 100%;
   max-width: 40.5rem;
+
+  @media (min-width: 601px) {
+    &.pair {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      max-width: 30rem;
+    }
+  }
 
   @media (max-width: 600px) {
     grid-template-columns: 1fr;

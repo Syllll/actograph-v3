@@ -26,7 +26,7 @@ it('allows widening beyond content width and updates limits when the window resi
     observe() {} unobserve() {} disconnect() {}
   } as typeof ResizeObserver;
   const wrapper = mount(ObservationPage, { global: { mocks: { $t: (key: string) => key }, stubs: {
-    QBtn: true, QIcon: true, QTooltip: true, QAvatar: true,
+    QBtn: true, QIcon: true, QTooltip: true, QAvatar: true, QBanner: true,
     DPage: { template: '<div><slot /></div>' },
     QSplitter: { template: '<div><slot name="before" /><slot name="after" /></div>' },
   } } });

@@ -1,0 +1,18 @@
+export default {
+  openIn: 'Open panels in',
+  tab: 'A tab',
+  window: 'A separate window',
+  detachVideo: 'Detach video',
+  videoDetached: 'Video panel detached',
+  buttonsDetached: 'Button panel detached',
+  detachGraph: 'Detach mini graph',
+  saveFailed: 'Could not save your readings. Keep this tab open and try again.',
+  blocked: 'Allow pop-ups for this site and try again.',
+  busy: 'This chronicle is already open in another tab.',
+  unsupported: 'Your browser cannot lock this chronicle. Use a recent browser over HTTPS.',
+  readOnly: 'Read only. Only saved readings are shown.',
+  retry: 'Try again',
+  close: 'Close',
+  hidden: 'The video tab is hidden. Move it to a separate window to keep it visible.',
+  disconnected: 'Connection to the chronicle was lost. Reopen this panel from the main tab.',
+};

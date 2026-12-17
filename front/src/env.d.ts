@@ -12,6 +12,11 @@ declare namespace NodeJS {
     VUE_ROUTER_BASE: string | undefined;
     SITE_URL?: string;
     SITE_API_URL?: string;
+    WEB_PRIVACY_NOTICE_FR?: string;
+    WEB_PRIVACY_NOTICE_EN?: string;
+    WEB_PRIVACY_CONTACT?: string;
+    WEB_LOCAL_DEMO?: string;
+    ACTOGRAPH_DESKTOP_CHANNEL?: "test" | "prod";
     AMCHART5_LICENCE_KEY?: string;
   }
 }

@@ -162,7 +162,7 @@ export const useAutosave = () => {
      * Start autosave for the current observation
      */
     start: () => {
-      if (!sharedState.enabled.value) {
+      if (!sharedState.enabled.value || !window.api?.getAutosaveFolder) {
         return;
       }
 
