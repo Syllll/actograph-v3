@@ -9,8 +9,8 @@ DB_PASSWORD=$(openssl rand -hex 32)
 export DB_PASSWORD
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 export POSTGRES_PASSWORD
-container=$(docker run --rm -d --tmpfs /var/lib/postgresql/data -p 127.0.0.1::5432 \
-  -e POSTGRES_PASSWORD postgres:16-bookworm)
+container=$(docker run --rm -d --tmpfs /var/lib/postgresql -p 127.0.0.1::5432 \
+  -e POSTGRES_PASSWORD postgres:18-bookworm)
 trap 'docker stop --time 5 "$container" >/dev/null' EXIT
 unset POSTGRES_PASSWORD
 DB_PORT=$(docker port "$container" 5432/tcp | sed -n 's/^127\.0\.0\.1://p')

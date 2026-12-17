@@ -9,7 +9,7 @@ Pour installer et démarrer le projet, voir le [README principal](../README.md).
 | Quelles versions existent et que permet chacune ? | [Référence produit et offres](reference-produit.md) |
 | Que voit un étudiant, un acheteur ou une personne occupant un siège ? | [Comptes, droits et licences](comptes-et-licences.md) |
 | Pourquoi une activation échoue-t-elle ? Quelles pièces sont suivies par Git ? | [Validation, fonctionnement hors ligne et inventaire](license-validation.md) |
-| Comment lancer la version web en local ? | [ActoGraph Étudiant, démonstration et tests](web.md) |
+| Comment lancer la version web en local ? | [ActoGraph Étudiant, version web et tests](web.md) |
 | Comment faire évoluer les données du web et du bureau ? | [Migrations et maintenance](web-postgresql.md), [reprise SQLite](migration-donnees-web.md) |
 | Comment sauvegarder ou restaurer le web ? | [Exploitation PostgreSQL](web-postgres-ops.md) |
 | Dans quel ordre implémenter et tester les lots ? | [Revue du plan du 17 décembre et décisions](plans/20261217-version-web-etudiante-revue.md) |

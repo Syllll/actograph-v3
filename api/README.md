@@ -1,6 +1,6 @@
 # API ActoGraph v3
 
-Backend NestJS + TypeORM. Le bureau embarque une API SQLite par installation. La version web utilise une instance NestJS et une base PostgreSQL 16, partagée entre les comptes avec contrôle de propriété. Le [README principal](../README.md) décrit Node 20, les `.env` et la préparation du clone.
+Backend NestJS + TypeORM. Le bureau embarque une API SQLite par installation. La version web utilise une instance NestJS et une base PostgreSQL 18, partagée entre les comptes avec contrôle de propriété. Le [README principal](../README.md) décrit Node 20, les `.env` et la préparation du clone.
 
 ## Développement bureau
 

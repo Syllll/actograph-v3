@@ -97,6 +97,8 @@ export MOCK_VOLUME=actograph-web-test_sqlite
 refuse_deploy 'Refusing to start an empty PostgreSQL database'
 export MOCK_VOLUME=actograph-web-test_postgres-data
 refuse_deploy 'Refusing to start an empty PostgreSQL database'
+export MOCK_VOLUME=actograph-web-test_postgres18-data
+refuse_deploy 'Refusing to start an empty PostgreSQL database'
 printf '%s\n' "$MOCK_VOLUME" > "$base/allow-postgres-cutover"
 export MOCK_MOUNT=actograph-web-test_unexpected-data
 refuse_deploy 'The expected PostgreSQL volume is not running'

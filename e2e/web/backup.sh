@@ -7,13 +7,15 @@ nonce=$(openssl rand -hex 6)
 export GNUPGHOME="$work/keys" WEB_BACKUP_DEST="$work/backups"
 export WEB_LOCAL_PROJECT="actograph-web-pg-local-backup-$nonce" WEB_LOCAL_STATE_DIR="$work/local"
 volume="actograph-recovery-$nonce"
+upgrade_project="${WEB_LOCAL_PROJECT}-upgrade"
 corrupt_volume="$volume-corrupt"
 verify_container="$volume-verify"
 cleanup() {
     gpgconf --kill gpg-agent || true
     if [[ ${verify_created:-false} = true ]]; then docker rm -f "$verify_container" >/dev/null; fi
     bash scripts/web/local.sh down >/dev/null || true
-    for name in "${WEB_LOCAL_PROJECT}_postgres-data" "$volume" "$corrupt_volume"; do
+    WEB_LOCAL_PROJECT=$upgrade_project bash scripts/web/local.sh down >/dev/null || true
+    for name in "${upgrade_project}_postgres-data" "${upgrade_project}_postgres18-data" "${WEB_LOCAL_PROJECT}_postgres18-data" "$volume" "$corrupt_volume"; do
         if docker volume inspect "$name" >/dev/null 2>&1; then docker volume rm "$name" >/dev/null; fi
     done
     rm -rf -- "$work"
@@ -25,6 +27,7 @@ gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'Local
 WEB_BACKUP_RECIPIENT=$(gpg --batch --list-keys --with-colons | awk -F: '$1=="fpr" {print $10; exit}')
 export WEB_BACKUP_RECIPIENT
 bash scripts/web/local.sh db
+[[ $(bash scripts/web/local.sh psql -Atc "SELECT current_setting('server_version_num')::int / 10000") = 18 ]]
 [[ $(bash scripts/web/local.sh psql -Atc "SELECT NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole FROM pg_roles WHERE rolname = current_user") = t ]]
 if bash scripts/web/local.sh backup >/dev/null 2>&1; then
     echo 'Unexpected backup of an empty database' >&2
@@ -49,10 +52,10 @@ if bash scripts/web/restore-postgres.sh "${backup[@]}" "$volume" "${secret_files
     exit 1
 fi
 docker run -d --name "$verify_container" --network none \
-    --mount "type=volume,source=$volume,target=/var/lib/postgresql/data" \
+    --mount "type=volume,source=$volume,target=/var/lib/postgresql" \
     --mount "type=bind,source=${secret_files[0]},target=/run/secrets/db_password,readonly" \
     --mount "type=bind,source=${secret_files[1]},target=/run/secrets/postgres_admin_password,readonly" \
-    "$WEB_LOCAL_PROJECT-postgres:16" >/dev/null
+    "$WEB_LOCAL_PROJECT-postgres:18" >/dev/null
 verify_created=true
 for (( attempt = 0; attempt < 30; attempt++ )); do
     if result=$(docker exec "$verify_container" /opt/actograph/postgres-client.sh psql -qAtc 'SELECT title FROM observations WHERE id = 1' 2>/dev/null); then
@@ -68,4 +71,18 @@ if bash scripts/web/restore-postgres.sh "$work/corrupt.pg.dump.gpg" "$corrupt_vo
     echo 'Invalid archive accepted or recovery volume left behind' >&2
     exit 1
 fi
+# An existing pre-18 volume must not trigger creation of an empty database.
+# Use the fixture backup above to exercise the local recovery path.
+(
+    export WEB_LOCAL_PROJECT=$upgrade_project
+    docker volume create "${upgrade_project}_postgres-data" >/dev/null
+    if bash scripts/web/local.sh db || docker volume inspect "${upgrade_project}_postgres18-data" >/dev/null 2>&1; then
+        echo 'A legacy installation was replaced with a fresh cluster' >&2
+        exit 1
+    fi
+    bash scripts/web/local.sh restore-pg16 "${backup[@]}"
+    bash scripts/web/local.sh db
+    [[ $(bash scripts/web/local.sh psql -Atc 'SELECT title FROM observations WHERE id = 1') = example ]]
+    docker volume inspect "${upgrade_project}_postgres-data" >/dev/null
+)
 echo 'Encrypted backup, data restoration and refusal cases passed.'

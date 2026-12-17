@@ -223,9 +223,9 @@ async function validateTarget(client, database) {
     current_setting('server_version_num')::integer AS version`);
   check(
     server.database === database &&
-      server.version >= 160000 &&
-      server.version < 170000,
-    'Vérifier le nom de la base cible et utiliser PostgreSQL 16.',
+      server.version >= 180000 &&
+      server.version < 190000,
+    'Vérifier le nom de la base cible et utiliser PostgreSQL 18.',
   );
 
   // Sérialise le transfert et empêche les écritures concurrentes, y compris via l'API.

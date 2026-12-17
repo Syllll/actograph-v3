@@ -27,7 +27,7 @@ Le refresh intervient au rétablissement de la session, dans le parcours des int
 
 ## Version web étudiante
 
-**Disponible en développement local, sans publication du service.** La [SPA](web.md) protège les écrans de travail et les panneaux détachés. La démonstration utilise un [site simulé](../e2e/web/mock-site.mjs). Y saisir uniquement les identifiants fictifs prévus. La connexion au site réel reste à valider avant ouverture.
+**Disponible en développement local, sans publication du service.** La [SPA](web.md) protège les écrans de travail et les panneaux détachés. La configuration locale utilise un [site simulé](../e2e/web/mock-site.mjs). Y saisir uniquement les identifiants fictifs prévus. La connexion au site réel reste à valider avant ouverture.
 
 ### Du compte du site à la session de travail
 
@@ -43,7 +43,7 @@ Les chemins du tableau sont relatifs à l’API indiquée. `SITE_API_URL` est l�
 
 Le [service de comptes web](../api/src/core/security/services/web-account.service.ts) associe l’identifiant stable du site à un profil web unique. Il met à jour le prénom, le nom et la date de dernière connexion. Il ne rapproche jamais les comptes par leur nom. L’application ne conserve ni l’adresse électronique du site, ni son mot de passe, ni son jeton.
 
-En mode web, NestJS n’enregistre aucune route de connexion locale, d’inscription, de récupération de mot de passe, d’administration ou d’activation Electron. Seul le renouvellement reste disponible sous `/auth-jwt/`. Hors démonstration, les liens d’inscription et de récupération ouvrent le site. Le [client de connexion](../front/src/services/users/auth.service.ts) utilise des requêtes séparées pour le site et l’application.
+En mode web, NestJS n’enregistre aucune route de connexion locale, d’inscription, de récupération de mot de passe, d’administration ou d’activation Electron. Seul le renouvellement reste disponible sous `/auth-jwt/`. Avec le service de comptes réel, les liens d’inscription et de récupération ouvrent le site. Le [client de connexion](../front/src/services/users/auth.service.ts) utilise des requêtes séparées pour le site et l’application.
 
 ### Durée et révocation
 

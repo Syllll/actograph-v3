@@ -89,7 +89,7 @@ test('la suppression exige le mot de confirmation et préserve le compte du site
   await expect(page.getByText('Aucune chronique', { exact: true })).toBeVisible();
 });
 
-test('la démo locale n’utilise que le site simulé et explique les erreurs dans les deux langues', async ({ context, page, browserName }) => {
+test('la version web locale n’utilise que le site simulé et explique les erreurs dans les deux langues', async ({ context, page, browserName }) => {
   await context.route('**/*', route =>
     [origin, site].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort());
   await page.goto(origin);

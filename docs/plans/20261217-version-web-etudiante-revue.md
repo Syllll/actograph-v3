@@ -7,7 +7,7 @@ Cette revue complète le plan de Sylvain Meylan révisé avec Claude (Fable), `2
 | Décision | Choix | Incidence |
 |---|---|---|
 | D1 | Compte actograph.io existant | Le site authentifie. L’application ouvre sa propre session. Toute session web donne l’accès étudiant, y compris pour un client payant. |
-| D2 révisée | PostgreSQL 16 pour le web, SQLite pour le bureau | Plusieurs classes peuvent écrire simultanément. Conserver une instance NestJS tant que les limites de débit sont en mémoire. Voir [évolutions et maintenance](../web-postgresql.md). |
+| D2 révisée | PostgreSQL 18 pour le web, SQLite pour le bureau | Plusieurs classes peuvent écrire simultanément. Conserver une instance NestJS tant que les limites de débit sont en mémoire. Voir [évolutions et maintenance](../web-postgresql.md). |
 | D3 | Lecture de la vidéo exclusivement locale | Aucun envoi de contenu vidéo. Le navigateur doit redemander le fichier après perte d’accès. |
 | D4 | Application sur `https://v3.actograph.io` | Recommandation retenue pour le routage, `/api` sur la même origine, derrière Apache. L’API du site d’identification reste distincte. |
 
@@ -30,19 +30,25 @@ Le [guide de démarrage](../web.md) permet de reproduire le parcours. Toute l’
 | 7 | Calques de traduction français et anglais, libellés de compte, menus et mentions | [Contrôle des clés](../../front/src/platform/web-translations.test.ts). Compléter la revue visuelle sur les écrans de salle. |
 | 8 | Images, Compose, routage par tag, configuration dédiée, copie chiffrée et restauration sur un volume neuf | [Exploitation](../deployment.md#version-web-étudiante). Le test local vérifie le refus d’écraser une base. Aucun serveur distant ou planificateur n’a été activé. |
 | 9 | Export par chronique, suppression du profil web et purge configurable | [Tests de suppression et de rétention](../../api/src/core/security/web-session.spec.ts). La purge des profils est désactivée en local. |
-| 10 | Parcours navigateur sur trois moteurs et [essai de charge](../../e2e/web/load.mjs) | 50 comptes fictifs en dix minutes, 6 099 écritures, 95e centile à 16,2 ms, aucune erreur et 50 suppressions réussies. Mesure historique sur la première démo SQLite. La capacité PostgreSQL reste à qualifier. |
+| 10 | Parcours navigateur sur trois moteurs et [essai de charge](../../e2e/web/load.mjs) | 50 comptes fictifs en dix minutes, 6 099 écritures, 95e centile à 16,2 ms, aucune erreur et 50 suppressions réussies. Mesure historique sur la première version web SQLite. La capacité PostgreSQL reste à qualifier. |
 
 ### Écarts retenus
 
 - Le développement utilise un seul ensemble d’écrans métier. Le compte du site et la session de travail ont deux jetons distincts. Aucune route d’authentification locale du bureau ne permet de contourner le site en web.
 - Le serveur métier accepte une seule session par compte pour limiter les modifications depuis plusieurs postes. Les onglets d’une même session peuvent travailler sur plusieurs chroniques. Le titulaire d’une licence payante garde l’accès étudiant dans le navigateur.
-- En développement, `api/.env.web` remplace le recours au fichier du bureau. L’API compilée démarre par `dist/src/main.js`. Le registre `migrations/postgres` est indépendant de la liste des migrations du bureau. `migrations/web` reste disponible pour la démo historique SQLite.
+- En développement, `api/.env.web` remplace le recours au fichier du bureau. L’API compilée démarre par `dist/src/main.js`. Le registre `migrations/postgres` est indépendant de la liste des migrations du bureau. `migrations/web` reste disponible pour la version web historique SQLite.
 - Les modifications du processus Electron concernent le besoin distinct [ActoGraph Test](20261217-recette-bureau.md). Le bureau standard conserve sa passerelle, son preload et ses chemins. Aucun changement de code mobile ou du site.
 - Chaque [tag web](../deployment.md#choisir-une-cible-et-un-canal) inclut la destination, `test` ou `prod`. Le nom sans canal proposé initialement est refusé pour exclure une destination implicite.
 
-## Recette locale de la version PostgreSQL du 17 décembre 2026
+## Passage de la version web à PostgreSQL 18.7 le 17 décembre 2026
 
-La reprise de la démonstration a conservé 16 profils, 7 chroniques et 39 relevés. Les 12 sessions précédentes ont été invalidées. Le volume SQLite d’origine reste disponible pour un retour arrière. Le site de comptes est simulé.
+[ActoGraph web](../web.md) fonctionne sur le poste avec le service de comptes simulé. La procédure de [migration majeure](../web-postgres-ops.md#passer-de-postgresql-16-à-18) a été répétée sur un volume isolé puis appliquée à la base locale 16.13. La sauvegarde logique chiffrée a été restaurée sur un nouveau volume. Les contenus des neuf tables hors sessions et les valeurs des huit séquences ont été comparés avant et après le démarrage de l’API. Les 16 profils, 7 chroniques et 39 relevés sont conservés. Il n’y avait aucune session active. Le volume 16 est conservé.
+
+Sur PostgreSQL 18.7, les 29 tests d’intégration passent, ainsi que les contrôles du schéma, de la reprise SQLite, des sauvegardes et du redémarrage. Quinze parcours ciblés sur Chromium, Firefox et WebKit ont vérifié la connexion, la séparation des comptes, la saisie et les échanges de fichiers. Le bureau sur SQLite a réimporté et réexporté les trois chroniques sans écart de protocole ou de relevés. Ces vérifications ciblées ne mesurent pas la capacité en salle.
+
+## Recette locale de la version PostgreSQL 16 du 17 décembre 2026
+
+La reprise de la base web SQLite a conservé 16 profils, 7 chroniques et 39 relevés. Les 12 sessions précédentes ont été invalidées. Le volume SQLite d’origine reste disponible pour un retour arrière. Le site de comptes est simulé.
 
 | Contrôle | Résultat et portée |
 |---|---|
@@ -52,11 +58,11 @@ La reprise de la démonstration a conservé 16 profils, 7 chroniques et 39 relev
 | Vidéo après correction | Le lecteur web réessaie une fois en cas d’erreur avant les métadonnées. Les neuf essais ciblés réussissent sur les trois moteurs, dont le réattachement de la vidéo de 1,1 Go, la rotation mobile et les échecs simulés. Les autres parcours n’ont pas été rejoués après ce changement. |
 | Compatibilité | Les exports des trois navigateurs se rouvrent sur une base SQLite vierge avec le bundle du bureau. Les chroniques réexportées conservent le protocole et les relevés. |
 
-Avant ouverture, vérifier Safari et les appareils utilisés en salle, le site de connexion réel et la [capacité avec plusieurs classes](../web-postgresql.md#exploitation-et-capacité). Aucune mesure de charge de la démo précédente ne permet de déduire la capacité de cette version.
+Avant ouverture, vérifier Safari et les appareils utilisés en salle, le site de connexion réel et la [capacité avec plusieurs classes](../web-postgresql.md#exploitation-et-capacité). Aucune mesure de charge de la version précédente ne permet de déduire la capacité de cette version.
 
-## Résultats historiques de la première démo SQLite du 17 décembre 2026
+## Résultats historiques de la première version web SQLite du 17 décembre 2026
 
-La version de bureau Test Linux x64 a été construite depuis la révision `07d5b7e` en version 3.1.3. Son manifeste indique le nom de tag prévu et le SHA-256 du paquet. Aucun tag n’a été créé. Les trois derniers exports du navigateur ont été comparés sur le bundle de l’API de cette révision. La première démonstration web utilisait les dépendances du dossier de travail, où `front/yarn.lock` comportait déjà une modification locale. Ce fichier est resté intact. Une seconde construction des deux images web depuis l’archive de livraison Git, avec le verrou de dépendances versionné et des adresses fictives, a réussi sans lancement des services.
+La version de bureau Test Linux x64 a été construite depuis la révision `07d5b7e` en version 3.1.3. Son manifeste indique le nom de tag prévu et le SHA-256 du paquet. Aucun tag n’a été créé. Les trois derniers exports du navigateur ont été comparés sur le bundle de l’API de cette révision. La première version web utilisait les dépendances du dossier de travail, où `front/yarn.lock` comportait déjà une modification locale. Ce fichier est resté intact. Une seconde construction des deux images web depuis l’archive de livraison Git, avec le verrou de dépendances versionné et des adresses fictives, a réussi sans lancement des services.
 
 | Contrôle | Résultat et portée |
 |---|---|

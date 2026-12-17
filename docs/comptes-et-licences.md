@@ -29,9 +29,9 @@ Voir les sources du [chargement](../front/src/pages/gateway/Loading.vue), de la 
 
 ## Quel accès dans le navigateur ?
 
-**ActoGraph Étudiant en ligne fonctionne en développement local.** L’adresse `https://v3.actograph.io` reste la cible de déploiement. Le service n’est pas ouvert au public. La [démonstration locale](web.md) utilise des comptes fictifs sur un site simulé. Ne jamais y saisir de vrais identifiants.
+**ActoGraph Étudiant en ligne fonctionne en développement local.** L’adresse `https://v3.actograph.io` reste la cible de déploiement. Le service n’est pas ouvert au public. La [version web locale](web.md) utilise des comptes fictifs sur un site simulé. Ne jamais y saisir de vrais identifiants.
 
-Le formulaire utilise la [connexion du site](authentification.md#version-web-étudiante). Hors démonstration, l’inscription et la récupération du mot de passe renvoient au site. L’application retrouve le profil associé à l’identifiant du site ou le crée à la première connexion. Toutes les sessions donnent l’**accès étudiant**, même si la personne possède une clé professionnelle ou administre le site. Le navigateur rétablit les mentions étudiantes à chaque chargement.
+Le formulaire utilise la [connexion du site](authentification.md#version-web-étudiante). Avec le service de comptes réel, l’inscription et la récupération du mot de passe renvoient au site. L’application retrouve le profil associé à l’identifiant du site ou le crée à la première connexion. Toutes les sessions donnent l’**accès étudiant**, même si la personne possède une clé professionnelle ou administre le site. Le navigateur rétablit les mentions étudiantes à chaque chargement.
 
 Les chroniques du navigateur appartiennent au profil web. Le compte commun ne synchronise ni la base locale du bureau, ni les fichiers du cloud, ni les données web. Pour transférer le travail vers le bureau, exporter un [fichier de chronique](chronic.md) puis l’importer sur le poste. La vidéo reste sur l’ordinateur et doit être sélectionnée de nouveau si le navigateur n’y a plus accès.
 

@@ -1,4 +1,4 @@
-FROM postgres:16-bookworm
+FROM postgres:18-bookworm
 COPY --chmod=755 postgres-entrypoint.sh postgres-client.sh /opt/actograph/
 COPY --chmod=644 postgres-init.sh /docker-entrypoint-initdb.d/10-actograph.sh
 ENV POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256

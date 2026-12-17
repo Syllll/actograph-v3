@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Restore into a new volume via an isolated PostgreSQL 16 container.
+# Restore into a new volume via an isolated PostgreSQL 18 container.
 set -euo pipefail
 umask 077
-[[ $# = 4 && -f $1 && $2 =~ ^actograph-recovery-[a-zA-Z0-9-]+$ ]] || {
+[[ $# = 4 && -f $1 && ( $2 =~ ^actograph-recovery-[a-zA-Z0-9-]+$ ||
+    $2 =~ ^actograph-web-pg-local(-[a-z0-9]+)*_postgres18-data$ ) ]] || {
     echo "Usage: $0 BACKUP.pg.dump.gpg actograph-recovery-NAME APP_PASSWORD_FILE ADMIN_PASSWORD_FILE" >&2
     exit 2
 }
@@ -34,7 +35,7 @@ cleanup() {
 }
 trap cleanup EXIT
 docker create --name "$container" --network none \
-    --mount "type=volume,source=$volume,target=/var/lib/postgresql/data" \
+    --mount "type=volume,source=$volume,target=/var/lib/postgresql" \
     --mount "type=bind,source=$DB_PASSWORD_FILE,target=/run/secrets/db_password,readonly" \
     --mount "type=bind,source=$POSTGRES_ADMIN_PASSWORD_FILE,target=/run/secrets/postgres_admin_password,readonly" \
     "$image" >/dev/null
@@ -58,6 +59,7 @@ fi
 gpg --batch --decrypt -- "$backup" | \
     "${postgres[@]}" pg_restore --format=custom --single-transaction --exit-on-error --no-owner --no-acl --dbname=actograph
 postgres_schema_check "${postgres[@]}"
+[[ $("${postgres[@]}" psql -XAtc "SELECT current_setting('server_version_num')::int / 10000") = 18 ]]
 # Invalidate sessions even for archives produced before the dump exclusion.
 "${postgres[@]}" psql --no-psqlrc --set ON_ERROR_STOP=1 -c 'DELETE FROM public.web_sessions'
 docker stop "$container" >/dev/null

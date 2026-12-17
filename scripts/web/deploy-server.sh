@@ -16,7 +16,8 @@ source "$base/server.env"
 set +a
 export COMPOSE_PROJECT_NAME="actograph-web-$channel"
 export WEB_VERSION="$RELEASE_VERSION" WEB_ENV_FILE=/dev/null
-default_volume="${COMPOSE_PROJECT_NAME}_postgres-data"
+default_volume="${COMPOSE_PROJECT_NAME}_postgres18-data"
+legacy_volume="${COMPOSE_PROJECT_NAME}_postgres-data"
 export WEB_PG_VOLUME=${WEB_PG_VOLUME:-$default_volume}
 export DB_POOL_SIZE=${DB_POOL_SIZE:-10}
 : "${DB_PASSWORD_FILE:?}" "${POSTGRES_ADMIN_PASSWORD_FILE:?}"
@@ -56,7 +57,7 @@ mounted_volume() {
     local id
     id=$("${compose[@]}" ps --status running -q postgres)
     if [[ -n "$id" ]]; then
-        docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$id"
+        docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$id"
     fi
 }
 
@@ -105,6 +106,10 @@ case "$action" in
             echo 'Restore the expected PostgreSQL volume before preparing this channel' >&2
             exit 1
         }
+        if volume_exists "$legacy_volume"; then
+            echo 'Restore the PostgreSQL 16 backup to a separate recovery volume first' >&2
+            exit 1
+        fi
         docker volume create "$WEB_PG_VOLUME" >/dev/null
     fi
     if [[ -n "$active_volume" && "$active_volume" != "$WEB_PG_VOLUME" ]] && ! cutover_authorized; then
@@ -128,7 +133,7 @@ if [[ "$active_volume" = "$WEB_PG_VOLUME" ]] || cutover_authorized; then
 elif [[ -z "$active_volume" && ! -e "$base/current" && ! -L "$base/current" &&
         ! -e "$base/current-tag" && -f "$base/allow-first-start" &&
         "$WEB_PG_VOLUME" = "$default_volume" ]] &&
-     ! volume_exists "$WEB_PG_VOLUME" && ! volume_exists "${COMPOSE_PROJECT_NAME}_sqlite"; then
+     ! volume_exists "$WEB_PG_VOLUME" && ! volume_exists "$legacy_volume" && ! volume_exists "${COMPOSE_PROJECT_NAME}_sqlite"; then
     require_api_stopped
     "${compose[@]}" build
     docker volume create "$WEB_PG_VOLUME" >/dev/null

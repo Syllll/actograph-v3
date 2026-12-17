@@ -54,6 +54,8 @@ async function main() {
   });
   await baseline.initialize();
   try {
+    const [server] = await baseline.query('SHOW server_version_num');
+    assert.match(server.server_version_num, /^18[0-9]{4}$/);
     assert.equal((await baseline.runMigrations()).length, 1);
   } finally {
     await baseline.destroy();

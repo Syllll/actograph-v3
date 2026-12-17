@@ -1,6 +1,6 @@
 'use strict';
 
-// Run against an already-migrated, empty, disposable PostgreSQL 16 database.
+// Run against an already-migrated, empty, disposable PostgreSQL 18 database.
 // This integration test leaves its synthetic data in that database after success.
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');

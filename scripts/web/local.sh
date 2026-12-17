@@ -24,15 +24,37 @@ state=${WEB_LOCAL_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/actograph-web
 [[ "$state" = /* ]] || { echo 'Local state directory must be absolute' >&2; exit 1; }
 export DB_PASSWORD_FILE="$state/postgres-app.password"
 export POSTGRES_ADMIN_PASSWORD_FILE="$state/postgres-admin.password"
-export DB_POOL_SIZE="${DB_POOL_SIZE:-10}" WEB_PG_VOLUME="${COMPOSE_PROJECT_NAME}_postgres-data"
+export DB_POOL_SIZE="${DB_POOL_SIZE:-10}" WEB_PG_VOLUME="${COMPOSE_PROJECT_NAME}_postgres18-data"
 export WEB_ENV_FILE=/dev/null
 compose=(docker compose --env-file "$WEB_ENV_FILE" -p "$COMPOSE_PROJECT_NAME" -f docker/web/docker-compose.yml -f docker/web/docker-compose.local.yml)
 
+legacy_volume="${COMPOSE_PROJECT_NAME}_postgres-data"
+ready="$state/postgres18-ready"
+
+volume_exists() {
+    docker volume inspect "$1" >/dev/null 2>&1
+}
+
+check_upgrade() {
+    # Never shadow a PG16 installation or a previously restored cluster with an
+    # empty database. A partially completed restore also needs explicit review.
+    if [[ -f "$ready" ]]; then
+        if [[ $(< "$ready") != "$WEB_PG_VOLUME" ]] || ! volume_exists "$WEB_PG_VOLUME"; then
+            echo 'Restore the expected PostgreSQL 18 volume before starting ActoGraph.' >&2
+            exit 1
+        fi
+    elif volume_exists "$legacy_volume"; then
+        echo 'PostgreSQL 16 detected. Follow docs/web-postgres-ops.md before starting PostgreSQL 18.' >&2
+        exit 1
+    fi
+}
+
 prepare_database() {
+    check_upgrade
     mkdir -p -- "$state"
     for secret in "$DB_PASSWORD_FILE" "$POSTGRES_ADMIN_PASSWORD_FILE"; do
         if [[ ! -s "$secret" ]]; then
-            if docker volume inspect "$WEB_PG_VOLUME" >/dev/null 2>&1; then
+            if volume_exists "$WEB_PG_VOLUME"; then
                 echo "Restore the local database secret at $secret before starting PostgreSQL" >&2
                 exit 1
             fi
@@ -61,9 +83,31 @@ case "${1:-up}" in
     shift
     "${compose[@]}" exec -T postgres bash /opt/actograph/postgres-client.sh psql --no-psqlrc --set ON_ERROR_STOP=1 "$@"
     ;;
+  stop-app) "${compose[@]}" stop actograph-web-front actograph-web-api ;;
   backup) exec bash scripts/web/backup-postgres.sh ;;
+  restore-pg16)
+    [[ $# = 2 && ! -e "$ready" ]] && volume_exists "$legacy_volume" || {
+        echo 'Expected a local PostgreSQL 16 volume and a backup file for a first upgrade.' >&2
+        exit 1
+    }
+    if [[ -n $("${compose[@]}" ps --status running -q actograph-web-api) ]]; then
+        echo 'Stop the local API before restoring its PostgreSQL backup.' >&2
+        exit 1
+    fi
+    bash scripts/web/restore-postgres.sh "$2" "$WEB_PG_VOLUME" "$DB_PASSWORD_FILE" "$POSTGRES_ADMIN_PASSWORD_FILE"
+    printf '%s\n' "$WEB_PG_VOLUME" > "$ready"
+    ;;
   import-sqlite) shift; exec bash scripts/web/import-sqlite.sh "$@" ;;
-  stop|start|ps|build|config) "${compose[@]}" "$1" ;;
+  start)
+    check_upgrade
+    id=$("${compose[@]}" ps --all -q postgres)
+    if [[ -z "$id" || $(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$id") != "$WEB_PG_VOLUME" ]]; then
+        echo 'Run local.sh up to create the PostgreSQL 18 services before starting.' >&2
+        exit 1
+    fi
+    "${compose[@]}" start
+    ;;
+  stop|ps|build|config) "${compose[@]}" "$1" ;;
   down) "${compose[@]}" down ;;
-  *) echo "Usage: $0 [up|db|psql [ARGS]|backup|import-sqlite SNAPSHOT.db --dry-run|--apply|stop|start|ps|build|config|down]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [up|db|psql [ARGS]|backup|import-sqlite SNAPSHOT.db --dry-run|--apply|stop-app|restore-pg16 BACKUP.pg.dump.gpg|stop|start|ps|build|config|down]" >&2; exit 2 ;;
 esac
