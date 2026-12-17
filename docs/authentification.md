@@ -47,7 +47,7 @@ En mode web, NestJS n’enregistre aucune route de connexion locale, d’inscrip
 
 ### Durée et révocation
 
-Le [JWT web](../api/src/core/security/services/web-session.service.ts) vaut **une heure au maximum**. L’échéance absolue de la session est fixée à **24 heures après la connexion**. Le renouvellement exige un jeton encore valide et ne décale jamais cette échéance. Chaque requête protégée vérifie la session dans SQLite. Une nouvelle connexion avec le même compte invalide la précédente dès sa prochaine requête. Le site est consulté lors de l’échange initial. Une suspension ultérieure sur le site ne révoque donc pas immédiatement une session de l’application.
+Le [JWT web](../api/src/core/security/services/web-session.service.ts) vaut **une heure au maximum**. L’échéance absolue de la session est fixée à **24 heures après la connexion**. Le renouvellement exige un jeton encore valide et ne décale jamais cette échéance. Chaque requête protégée vérifie dans PostgreSQL la session, son expiration et le profil actif. L’effacement du profil revalide la session après acquisition du verrou sur l’identité. Une nouvelle connexion avec le même compte invalide la précédente dès sa prochaine requête. Le site est consulté lors de l’échange initial. Une suspension ultérieure sur le site ne révoque donc pas immédiatement une session de l’application.
 
 Le [client web](../front/lib-improba/composables/use-auth/web.ts) partage le JWT dans `localStorage.token` et un marqueur de session distinct dans `actograph_session`. Il renouvelle le JWT au rechargement et toutes les 25 minutes. Un onglet qui reprend après un changement de session recharge son document. Le client écarte les réponses tardives de l’ancienne session.
 
@@ -55,7 +55,7 @@ Le [client web](../front/lib-improba/composables/use-auth/web.ts) partage le JWT
 
 ### Suppression du profil web
 
-`DELETE /users/current` exige le JWT de l’application. Après suppression, la réponse HTTP 204 confirme que la transaction a abouti. La [purge périodique](../api/src/core/cron-tasks/web-retention.task.ts) utilise la même suppression pour les profils inactifs uniquement si `WEB_INACTIVE_ACCOUNT_RETENTION_DAYS` contient un entier positif. Elle se fonde sur la dernière connexion au site via l’application, sans compter les renouvellements du JWT. Le compte du site reste intact. Voir [comptes et licences](comptes-et-licences.md) pour le parcours utilisateur et les [tests d’intégration](../api/src/core/security/web-session.spec.ts) pour la révocation et les données dépendantes.
+`DELETE /users/current` exige le JWT de l’application. Après suppression, la réponse HTTP 204 confirme que la transaction a abouti. La [purge périodique](../api/src/core/cron-tasks/web-retention.task.ts) utilise la même suppression pour les profils inactifs uniquement si `WEB_INACTIVE_ACCOUNT_RETENTION_DAYS` contient un entier positif. Elle se fonde sur la dernière connexion au site via l’application, sans compter les renouvellements du JWT. La purge travaille par transactions de 50 comptes au maximum. Chaque lot validé reste supprimé si le suivant échoue. La prochaine exécution reprend les comptes encore éligibles. Le compte du site reste intact. Voir [comptes et licences](comptes-et-licences.md) pour le parcours utilisateur et les [tests d’intégration](../api/src/core/security/web-session.spec.ts) pour la révocation et les données dépendantes.
 
 ## Cloud actograph.io
 

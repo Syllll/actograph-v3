@@ -50,7 +50,7 @@ Pour l'API, `yarn dev:core` dans un terminal permet de reconstruire core en watc
 
 | Dossier | Développement | Build | Tests |
 |---|---|---|---|
-| `api/` | `yarn start:dev-electron` pour SQLite bureau ; `yarn start:dev` pour web | `yarn build`, puis `yarn build:bundle` pour esbuild | `yarn test --runInBand` |
+| `api/` | `yarn start:dev-electron` pour SQLite bureau ; `yarn start:dev` pour PostgreSQL web | `yarn build`, puis `yarn build:bundle` pour esbuild | `yarn test --runInBand` |
 | `front/` | `yarn quasar dev -m electron` pour bureau ; `yarn dev` pour web | `yarn quasar build -m electron --publish never` pour bureau ; `yarn build` pour web | `yarn test --runInBand` |
 | `mobile/` | `yarn dev`, `yarn dev:ios` | `yarn build`, `yarn build:ios` | Voir [README mobile](../mobile/README.md) |
 | `packages/core/` | `yarn dev` | `yarn build` | `yarn test --runInBand` |

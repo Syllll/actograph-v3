@@ -7,7 +7,7 @@ Cette revue complète le plan de Sylvain Meylan révisé avec Claude (Fable), `2
 | Décision | Choix | Incidence |
 |---|---|---|
 | D1 | Compte actograph.io existant | Le site authentifie. L’application ouvre sa propre session. Toute session web donne l’accès étudiant, y compris pour un client payant. |
-| D2 | SQLite, une seule instance d’API métier | Une base dédiée sur volume persistant. Mesurer la charge et les conflits d’écriture avant toute décision de changer de moteur. |
+| D2 révisée | PostgreSQL 16 pour le web, SQLite pour le bureau | Plusieurs classes peuvent écrire simultanément. Conserver une instance NestJS tant que les limites de débit sont en mémoire. Voir [évolutions et maintenance](../web-postgresql.md). |
 | D3 | Lecture de la vidéo exclusivement locale | Aucun envoi de contenu vidéo. Le navigateur doit redemander le fichier après perte d’accès. |
 | D4 | Application sur `https://v3.actograph.io` | Recommandation retenue pour le routage, `/api` sur la même origine, derrière Apache. L’API du site d’identification reste distincte. |
 
@@ -23,26 +23,26 @@ Le [guide de démarrage](../web.md) permet de reproduire le parcours. Toute l’
 |---|---|---|
 | 0 et 1 | Décisions D1 à D4, SPA hash, pont web et routes protégées | Construction locale de la SPA et d’Electron. Le site d’identification est simulé. |
 | 2 | Sélecteur de fichiers, lecture texte et binaire, téléchargements et annulation | [Tests fichiers](../../e2e/web/fichiers.spec.cjs) sur chronique v1, aller-retour JSON, aperçu CSV/XLSX, graphe et rapport d’erreur. |
-| 3 | Échange de jeton, autorisations, quotas, limites de débit et transactions SQLite | [Isolation et concurrence](../../api/src/core/observations/services/web-observations.spec.ts). Contrôle des copies et des modifications simultanées. |
+| 3 | Échange de jeton, autorisations, quotas, limites de débit et transactions PostgreSQL | [Isolation et concurrence](../../api/src/core/observations/services/web-observations.spec.ts). Contrôle des copies et des modifications simultanées. |
 | 4 | Accès étudiant, restauration, révocation, déconnexion entre onglets et réessai après panne | [Sessions](../../e2e/web/session.spec.cjs) et [parcours de travail](../../e2e/web/parcours.spec.cjs). Une connexion remplace la précédente. |
 | 5 | Lecture locale par URL blob, transfert du fichier entre panneaux et resélection | MP4 synthétique de douze secondes étendu à 1,1 Go par une zone libre placée avant les échantillons vidéo. L’essai couvre la sélection, la lecture, la pause, le déplacement, le détachement et la reprise après rechargement. Une longue vidéo de cours reste à qualifier. |
 | 6 | Web Locks, second onglet en lecture seule, synchronisation des panneaux et attente des écritures avant fermeture contrôlée | [Parcours multi-onglets](../../e2e/web/onglets.spec.cjs) et [tests de temps simulé](../../front/src/utils/observation-tabs.test.ts). Confirmer sur une vraie séance les seuils de durée et d’horodatage ci-dessous. |
 | 7 | Calques de traduction français et anglais, libellés de compte, menus et mentions | [Contrôle des clés](../../front/src/platform/web-translations.test.ts). Compléter la revue visuelle sur les écrans de salle. |
 | 8 | Images, Compose, routage par tag, configuration dédiée, copie chiffrée et restauration sur un volume neuf | [Exploitation](../deployment.md#version-web-étudiante). Le test local vérifie le refus d’écraser une base. Aucun serveur distant ou planificateur n’a été activé. |
 | 9 | Export par chronique, suppression du profil web et purge configurable | [Tests de suppression et de rétention](../../api/src/core/security/web-session.spec.ts). La purge des profils est désactivée en local. |
-| 10 | Parcours navigateur sur trois moteurs et [essai de charge](../../e2e/web/load.mjs) | 50 comptes fictifs en dix minutes, 6 099 écritures, 95e centile à 16,2 ms, aucune erreur et 50 suppressions réussies. Mesure sur la pile locale avant le dernier correctif de fusion des métadonnées, testé séparément. |
+| 10 | Parcours navigateur sur trois moteurs et [essai de charge](../../e2e/web/load.mjs) | 50 comptes fictifs en dix minutes, 6 099 écritures, 95e centile à 16,2 ms, aucune erreur et 50 suppressions réussies. Mesure historique sur la première démo SQLite. La capacité PostgreSQL reste à qualifier. |
 
 ### Écarts retenus
 
 - Le développement utilise un seul ensemble d’écrans métier. Le compte du site et la session de travail ont deux jetons distincts. Aucune route d’authentification locale du bureau ne permet de contourner le site en web.
 - Le serveur métier accepte une seule session par compte pour limiter les modifications depuis plusieurs postes. Les onglets d’une même session peuvent travailler sur plusieurs chroniques. Le titulaire d’une licence payante garde l’accès étudiant dans le navigateur.
-- En développement, `api/.env.web` remplace le recours au fichier du bureau. L’API compilée démarre par `dist/src/main.js`. Le sous-dossier `migrations/web` garde la migration d’identité en dehors de la liste des migrations du bureau.
+- En développement, `api/.env.web` remplace le recours au fichier du bureau. L’API compilée démarre par `dist/src/main.js`. Le registre `migrations/postgres` est indépendant de la liste des migrations du bureau. `migrations/web` reste disponible pour la démo historique SQLite.
 - Les modifications du processus Electron concernent le besoin distinct [ActoGraph Test](20261217-recette-bureau.md). Le bureau standard conserve sa passerelle, son preload et ses chemins. Aucun changement de code mobile ou du site.
 - Chaque [tag web](../deployment.md#choisir-une-cible-et-un-canal) inclut la destination, `test` ou `prod`. Le nom sans canal proposé initialement est refusé pour exclure une destination implicite.
 
-## Résultats locaux du 17 décembre 2026
+## Résultats historiques de la première démo SQLite du 17 décembre 2026
 
-La version de bureau Test Linux x64 a été construite depuis la révision `07d5b7e` en version 3.1.3. Son manifeste indique le nom de tag prévu et le SHA-256 du paquet. Aucun tag n’a été créé. Les trois derniers exports du navigateur ont été comparés sur le bundle de l’API de cette révision. La démonstration web en cours utilise les dépendances du dossier de travail, où `front/yarn.lock` comportait déjà une modification locale. Ce fichier est resté intact. Une seconde construction des deux images web depuis l’archive de livraison Git, avec le verrou de dépendances versionné et des adresses fictives, a réussi sans lancement des services.
+La version de bureau Test Linux x64 a été construite depuis la révision `07d5b7e` en version 3.1.3. Son manifeste indique le nom de tag prévu et le SHA-256 du paquet. Aucun tag n’a été créé. Les trois derniers exports du navigateur ont été comparés sur le bundle de l’API de cette révision. La première démonstration web utilisait les dépendances du dossier de travail, où `front/yarn.lock` comportait déjà une modification locale. Ce fichier est resté intact. Une seconde construction des deux images web depuis l’archive de livraison Git, avec le verrou de dépendances versionné et des adresses fictives, a réussi sans lancement des services.
 
 | Contrôle | Résultat et portée |
 |---|---|
@@ -86,7 +86,7 @@ Les essais n’ont fait intervenir ni service de comptes réel, ni clé client, 
 - Le [renouvellement du JWT](../../api/src/general/auth-jwt/services/user-jwt.service.ts) et le [rafraîchissement périodique](../../front/lib-improba/composables/use-auth/index.ts) peuvent prolonger la session. Fixer une échéance absolue et une révocation côté serveur. À la déconnexion, effacer la session et les données de l’écran dans chaque onglet, retirer les en-têtes Axios et ignorer les réponses tardives. Tester le retour sur le poste d’un second étudiant. Vérifier les routes après déconnexion, les liens d’inscription et les erreurs dans le [formulaire actuel](../../front/lib-improba/components/auth/Login.vue).
 - Simuler une classe derrière la même adresse IP dès le lot 3. Dix connexions par minute ou 120 requêtes par minute par IP sur l’application peuvent bloquer les utilisateurs légitimes. Distinguer les limites par utilisateur, la protection de la connexion et la charge agrégée, côté site comme côté application.
 - Vérifier le quota dans la même transaction que chaque création, y compris les copies de sauvegarde du [remplacement tabulaire](../../api/src/core/observations/services/exchange.service.ts). À 49 chroniques sur 50, deux créations simultanées doivent aboutir à 50, sans lignes orphelines. Tester un échec au milieu d’un import. Préserver les plafonds du bureau, actuellement 300 Mio JSON et 150 Mio de formulaire dans [main.ts](../../api/src/main.ts).
-- Inclure les suppressions logiques, les protocoles liés par la chronique et les relevés dans le test de purge. Les [migrations SQLite](../../api/config/typeorm.config.ts) peuvent affecter les deux cibles. Tester le passage depuis une base bureau existante et le démarrage sur base vierge.
+- Inclure les suppressions logiques, les protocoles liés par la chronique et les relevés dans le test de purge. Les [migrations](../../api/config/typeorm.config.ts) sont distinctes. Vérifier les deux moteurs lors de chaque évolution d’une entité partagée. Tester le passage depuis une base bureau existante et le démarrage sur base vierge.
 
 ### Vidéo et saisie, lots 5 et 6
 
@@ -98,5 +98,5 @@ Les essais n’ont fait intervenir ni service de comptes réel, ni clé client, 
 
 1. Confirmer l’adresse de l’API du site, le parcours d’inscription et les paramètres de connexion en salle. Obtenir l’accord de Sylvain pour les réglages du site et de l’hébergement.
 2. Valider le quota proposé de 50 chroniques, les durées de conservation, le texte d’information et le traitement des sauvegardes. Choisir la destination hors hôte, puis prouver la restauration.
-3. Répéter sur l’infrastructure cible l’exercice local de 50 sessions simultanées pendant 10 minutes. Viser un temps de réponse sous 300 ms au 95e centile, sans erreur de verrou SQLite. Revoir la capacité si le résultat l’exige.
+3. Sur l’infrastructure cible, partir de 50 sessions simultanées pendant 10 minutes et augmenter par paliers en simulant les connexions groupées de plusieurs classes. Mesurer les refus du site et de l’API, les attentes du pool et les verrous. Viser un temps de réponse sous 300 ms au 95e centile. Revoir la capacité si le résultat l’exige.
 4. Valider les paquets bureau et l’isolation des configurations. Le [build Electron](../../front/quasar.config.js) peut embarquer `api/.env`. Séparer les environnements de construction et garder les secrets de service hors de tout paquet.

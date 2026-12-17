@@ -98,7 +98,7 @@ Le même frontend Quasar se construit en SPA pour le navigateur. Consulter le [g
 
 Pour qualifier les mêmes écrans avec un profil bureau distinct, voir [ActoGraph Test](docs/plans/20261217-recette-bureau.md). Le [guide des tags](docs/deployment.md#choisir-une-cible-et-un-canal) indique comment préparer une livraison sans la lancer.
 
-La cible retenue est `v3.actograph.io`, avec une API NestJS et une base SQLite propres au service. Les [anciens scripts Docker avec PostgreSQL](docs/deployment.md#ancien-montage-docker) ne préparent pas cette cible.
+La cible retenue est `v3.actograph.io`, avec une API NestJS et une base PostgreSQL 16 propres au service. Voir les [règles de migration et de maintenance](docs/web-postgresql.md). Les [anciens scripts Docker avec PostgreSQL](docs/deployment.md#ancien-montage-docker) ne préparent pas cette cible.
 
 ## Structure du dépôt
 

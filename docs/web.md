@@ -1,10 +1,12 @@
 # ActoGraph Étudiant en ligne
 
-**Version locale du 17 décembre 2026.** La V3 partage les écrans du bureau, les calculs et les formats d’échange. Elle se teste avec une API NestJS, une base SQLite persistante et un site de comptes simulé. Le service public sur `https://v3.actograph.io` reste à ouvrir. Voir la [revue du plan](plans/20261217-version-web-etudiante-revue.md) et les [conditions de mise en service](deployment.md#version-web-étudiante).
+**Version locale du 17 décembre 2026.** La V3 partage les écrans du bureau, les calculs et les formats d’échange. Elle se teste avec une API NestJS, une base PostgreSQL 16 persistante et un site de comptes simulé. Le bandeau **Mode web** reste en haut de toutes les pages et fenêtres détachées. Il rappelle que la connexion Internet est nécessaire. Le bureau garde sa propre barre de titre. Si le navigateur détecte une coupure, il prévient que les dernières modifications risquent de ne pas être enregistrées. Le retour en ligne ne confirme pas à lui seul un enregistrement. Le service public sur `https://v3.actograph.io` reste à ouvrir. Voir la [revue du plan](plans/20261217-version-web-etudiante-revue.md) et les [conditions de mise en service](deployment.md#version-web-étudiante).
 
 ## Essayer en local
 
-Depuis la racine du dépôt, avec Docker et Compose v2 disposant de `--wait`, lancer la commande suivante. La première construction télécharge les images et les dépendances. Aucun fichier de configuration local ni compte client n’est nécessaire.
+**Si une démo web SQLite existe déjà**, suivre la [reprise sur un nouveau volume](web-postgres-ops.md#reprendre-une-démonstration-sqlite-locale) avant le premier démarrage. La base du bureau ne doit jamais être envoyée à cet outil.
+
+Depuis la racine du dépôt, avec OpenSSL, Docker et Compose v2 disposant de `--wait`, lancer la commande suivante. La première construction télécharge les images et les dépendances. Aucun fichier de configuration local ni compte client n’est nécessaire.
 
 ```bash
 bash scripts/web/local.sh up
@@ -23,7 +25,7 @@ bash scripts/web/local.sh start
 bash scripts/web/local.sh down
 ```
 
-Les commandes sont indépendantes. `stop` suspend les services, `start` les reprend et `down` retire les conteneurs en conservant le volume. Après une modification du code ou après `down`, relancer `up`. Le [script](../scripts/web/local.sh) isole le projet `actograph-web-local` et ne lit aucun `.env` applicatif. Les ports de la SPA, de l’API et du faux site sont respectivement `18481`, `13236` et `13801`, liés à la boucle locale. Redéfinir `WEB_PORT`, `WEB_API_PORT` et `WEB_SITE_PORT` ensemble pour toutes les commandes si nécessaire. La démonstration utilise un secret de test public, des comptes partagés et une sauvegarde de test temporaire. Ne jamais l’exposer à un réseau ou y conserver de données sensibles.
+Les commandes sont indépendantes. `stop` suspend les services, `start` les reprend et `down` retire les conteneurs en conservant le volume. Après une modification du code ou après `down`, relancer `up`. Le [script](../scripts/web/local.sh) isole le projet `actograph-web-pg-local` et ne lit aucun `.env` applicatif. Il conserve les deux secrets PostgreSQL dans le répertoire d’état utilisateur (`~/.local/state/actograph-web/actograph-web-pg-local` par défaut). Les conserver avec le volume. Les ports de la SPA, de l’API et du faux site sont respectivement `18481`, `13236` et `13801`, liés à la boucle locale. Redéfinir `WEB_PORT`, `WEB_API_PORT` et `WEB_SITE_PORT` ensemble pour toutes les commandes si nécessaire. La démonstration utilise un secret JWT de test public et des comptes partagés. Ne jamais l’exposer à un réseau ou y conserver de données sensibles.
 
 ## Téléphone et tablette
 
@@ -52,21 +54,22 @@ Ces adaptations concernent le navigateur. L’application [ActoGraph Mobile](../
 
 Le [build Quasar](../front/quasar.config.js) impose un routeur hash en SPA. L’API métier est accessible sur la même origine sous `/api`. Le frontal reçoit `API_URL`, `SITE_URL` et `SITE_API_URL`, ainsi que `WEB_PRIVACY_NOTICE_FR`, `WEB_PRIVACY_NOTICE_EN` et `WEB_PRIVACY_CONTACT`. Ces valeurs sont publiques. Seul le [complément Compose local](../docker/web/docker-compose.local.yml) active `WEB_LOCAL_DEMO`.
 
-L’API utilise `ACTOGRAPH_SITE_API_URL` pour joindre le même service de comptes depuis son conteneur. Elle démarre sans `DEV_ELECTRON` et sans `--subprocess`. Même la chaîne `false` active le mode bureau. En développement hors Docker, les variables du processus peuvent être complétées par `api/.env.web`. L’API web ignore `api/.env`, réservé au bureau. Utiliser une base dédiée avec `DB_TYPE=better-sqlite3`, `DB_NAME`, un `JWT_SECRET` propre à l’instance et `FRONTEND_URL` égal à l’origine du frontal. La [migration web](../api/migrations/web/1797500000000-web-sessions.ts) est chargée explicitement en mode web.
+L’API utilise `ACTOGRAPH_SITE_API_URL` pour joindre le même service de comptes depuis son conteneur. Elle démarre sans `DEV_ELECTRON` et sans `--subprocess`. Même la chaîne `false` active le mode bureau. En développement hors Docker, les variables du processus peuvent être complétées par `api/.env.web`. L’API web ignore `api/.env`, réservé au bureau. Configurer `DB_TYPE=postgres`, `DB_HOST`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, un `JWT_SECRET` aléatoire propre à l’instance (32 caractères minimum) et `FRONTEND_URL` égal à l’origine du frontal. Les [migrations du web](../api/migrations/postgres/index.ts) suivent un [cycle de maintenance indépendant du bureau](web-postgresql.md).
 
 ## Tests reproductibles
 
-Utiliser Node 20 et lancer la pile locale. Les tests emploient leurs propres comptes numérotés et peuvent en supprimer les données. Le test de récupération demande GnuPG, gzip et Python 3. Le dernier test prend dix minutes.
+Utiliser Node 20 et lancer la pile locale. Les tests emploient leurs propres comptes numérotés et peuvent en supprimer les données. Le test de récupération demande GnuPG et Python 3. L’essai de charge facultatif prend dix minutes.
 
 ```bash
 (cd e2e/web && npm ci --ignore-scripts)
 (cd e2e/web && ./node_modules/.bin/playwright install --with-deps chromium firefox webkit)
 (cd e2e/web && npm test)
 bash e2e/web/backup.sh
+# Essai de charge facultatif sur une pile dédiée
 (cd e2e/web && npm run load)
 ```
 
-La [CI web](../.github/workflows/web-ci.yml) vérifie les suites du code partagé, l’API, le frontend, les tags, les trois moteurs de navigateur, la réouverture des téléchargements par le bureau et la restauration chiffrée. L’essai de charge est séparé. Il vérifie 50 sessions sur la même adresse IP, une écriture toutes les cinq secondes par session et un 95e centile sous 300 ms. Il ne mesure ni le site réel ni les postes de cours. Compléter par les [essais du bureau](plans/20261217-recette-bureau.md) et la recette manuelle de la [revue](plans/20261217-version-web-etudiante-revue.md).
+La [CI web](../.github/workflows/web-ci.yml) vérifie les suites du code partagé, l’API, les [migrations, la reprise et la concurrence sur PostgreSQL](../e2e/web/postgres.sh), le frontend, les tags, les trois moteurs de navigateur, la réouverture des téléchargements par le bureau et la restauration chiffrée. L’essai de charge est séparé. Il vérifie 50 sessions sur la même adresse IP, une écriture toutes les cinq secondes par session et un 95e centile sous 300 ms. Il ne mesure ni le site réel ni les postes de cours. Compléter par les [essais du bureau](plans/20261217-recette-bureau.md) et la recette manuelle de la [revue](plans/20261217-version-web-etudiante-revue.md).
 
 Pour rejouer la comparaison depuis la racine après la compilation du [bundle de l’API](../api/README.md#compiler-et-bundler), utiliser uniquement des exports synthétiques. Le [test du bureau](../api/test/desktop/lifecycle.cjs) crée une base temporaire pour chaque fichier, importe le téléchargement, réexporte et compare nom, mode, protocole, types, dates et relevés.
 
