@@ -14,3 +14,10 @@ node_modules
 # macOS signing material (scripts live outside repo: ../../scripts/macos-signing/)
 *.p12
 *.key
+# Local-only web configuration and databases
+.env.web
+.env.web.*
+*.db
+*.db-wal
+*.db-shm
+server.env

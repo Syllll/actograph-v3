@@ -1,0 +1,161 @@
+const { test, expect } = require('@playwright/test');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { login } = require('./helpers.cjs');
+test.afterEach(require('./helpers.cjs').removeFixtureProfile);
+
+async function chooseFile(page, trigger, file) {
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), trigger.click()]);
+  await picker.setFiles(file);
+}
+
+async function exportChronicle(page, testInfo, name) {
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 10_000 }),
+    page.getByText('Exporter la chronique', { exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.jchronic$/);
+  const file = testInfo.outputPath(name);
+  await download.saveAs(file);
+  return { file, content: JSON.parse(await fs.readFile(file, 'utf8')) };
+}
+
+async function expectLocalVideo(page) {
+  const video = page.locator('video');
+  await expect(video).toHaveAttribute('src', /^blob:/);
+  await expect.poll(() => video.evaluate((element) => element.duration)).toBe(2);
+  return video;
+}
+
+test('réimporte les chroniques, les protocoles CSV et les classeurs Excel téléchargés', async ({ page }, testInfo) => {
+  await login(page, 521);
+  const legacyFile = path.resolve(__dirname, '../../packages/core/src/__tests__/import/fixtures/sample-v3.chronic');
+  const importButton = page.getByText('Importer depuis un fichier', { exact: true });
+  await chooseFile(page, importButton, legacyFile);
+  await expect(page.getByText('Chronique importée avec succès', { exact: true })).toBeVisible();
+  const exported = await exportChronicle(page, testInfo, 'export.jchronic');
+  expect(exported.content.observation).toMatchObject({ mode: 'calendar' });
+  expect(exported.content.observation.name).toMatch(/Test/);
+  expect(exported.content.protocol.items).toHaveLength(4);
+
+  const importedAgain = page.waitForResponse((response) => response.url().endsWith('/observations/import') && response.request().method() === 'POST');
+  await chooseFile(page, importButton, exported.file);
+  expect((await importedAgain).status()).toBe(201);
+  const roundTrip = await exportChronicle(page, testInfo, 'round-trip.jchronic');
+  expect(roundTrip.content.observation).toMatchObject({ mode: 'calendar' });
+  expect(roundTrip.content.protocol).toEqual(exported.content.protocol);
+  expect(roundTrip.content.readings).toEqual(exported.content.readings);
+
+  await page.locator('.q-drawer').getByText('Protocole', { exact: true }).click();
+  const exchange = page.locator('.exchange-actions');
+  for (const [label, extension] of [['CSV (.csv)', 'csv'], ['Excel (.xlsx)', 'xlsx']]) {
+    await exchange.getByRole('button', { name: 'Exporter', exact: true }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 10_000 }),
+      page.getByText(label, { exact: true }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(`protocol.${extension}`);
+    const file = testInfo.outputPath(download.suggestedFilename());
+    await download.saveAs(file);
+    const previewResponse = page.waitForResponse((response) =>
+      response.url().endsWith('/exchange/preview') && response.request().method() === 'POST',
+      { timeout: 10_000 },
+    );
+    await chooseFile(page, exchange.getByRole('button', { name: 'Importer', exact: true }), file);
+    const preview = await previewResponse;
+    expect(preview.ok()).toBe(true);
+    expect((await preview.json()).counts.incoming).toBeGreaterThan(0);
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Aperçu de l’import', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Annuler', exact: true }).click();
+  }
+});
+
+test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async ({ page }, testInfo) => {
+  const videoPath = testInfo.outputPath('observation-locale.mp4');
+  await fs.mkdir(path.dirname(videoPath), { recursive: true });
+  await fs.copyFile(path.join(__dirname, 'fixtures', 'local-video.mp4'), videoPath);
+  const fullSize = 1_100_000_000;
+  const freeBox = Buffer.alloc(8);
+  freeBox.writeUInt32BE(fullSize - (await fs.stat(videoPath)).size);
+  freeBox.write('free', 4);
+  // Keep the 2-second video valid with a sparse MP4 free box.
+  await fs.appendFile(videoPath, freeBox);
+  await fs.truncate(videoPath, fullSize);
+  try {
+    await login(page, 522);
+    const unexpectedRequests = [];
+    page.context().on('request', (request) => {
+      const headers = request.headers();
+      if (/^(video\/|multipart\/form-data)/i.test(headers['content-type'] ?? '')
+        || Number(headers['content-length'] ?? 0) > 65_536) {
+        unexpectedRequests.push(request.url());
+      }
+    });
+    const chronicle = `Vidéo locale ${Date.now()}`;
+    await page.locator('.q-drawer').getByText('Nouvelle chronique', { exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('Observer en direct', { exact: true }).click();
+    await page.getByText('Observer sur une vidéo', { exact: true }).click();
+    await chooseFile(page, dialog.getByRole('button', { name: 'Sélectionner une vidéo' }), videoPath);
+    await expect(dialog.getByText('observation-locale.mp4', { exact: true })).toBeVisible();
+    await dialog.getByRole('textbox').first().fill(chronicle);
+    await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
+    await expect(page).toHaveURL(/#\/userspace\/observation/);
+    const video = await expectLocalVideo(page);
+    await video.evaluate((element) => {
+      element.currentTime = 1;
+    });
+    await expect.poll(() => video.evaluate((element) => element.currentTime)).toBe(1);
+
+    const [panel] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByTitle('Détacher la vidéo', { exact: true }).click(),
+    ]);
+    await expectLocalVideo(panel);
+    await panel.close();
+
+    const reattached = await expectLocalVideo(page);
+    await reattached.evaluate(element => { element.currentTime = 1; });
+    await expect.poll(() => reattached.evaluate(element => element.currentTime)).toBe(1);
+    await page.reload();
+    await expect(page).toHaveURL(/#\/userspace\/observation/);
+    await expect(page.locator('.video-error-overlay')).toContainText('observation-locale.mp4');
+    const selectAgain = page.locator('.video-error-overlay').getByRole('button', { name: 'Sélectionner la vidéo' });
+    await expect(selectAgain).toBeVisible();
+    await chooseFile(page, selectAgain, videoPath);
+    const resumed = await expectLocalVideo(page);
+    await expect.poll(() => resumed.evaluate(element => element.currentTime)).toBeCloseTo(1, 1);
+    expect(unexpectedRequests).toEqual([]);
+  } finally {
+    await fs.rm(videoPath, { force: true });
+  }
+});
+
+test('télécharge une image du graphe et un rapport d’erreur dans le navigateur', async ({ page }) => {
+  await login(page, 523);
+  await page.getByRole('button', { name: /Découvrir avec l'exemple intégré/ }).click();
+  await page.locator('.q-drawer').getByText('Graphe', { exact: true }).click();
+  await expect(page.locator('canvas:visible').first()).toBeVisible();
+  await page.locator('.graph-header').getByRole('button', { name: 'Exporter', exact: true }).click();
+  const menu = page.locator('.q-menu:visible');
+  await menu.getByRole('button', { name: 'PNG', exact: true }).click();
+  const [image] = await Promise.all([
+    page.waitForEvent('download', { timeout: 10_000 }),
+    menu.getByRole('button', { name: 'Exporter', exact: true }).click(),
+  ]);
+  expect(image.suggestedFilename()).toMatch(/\.png$/);
+  const png = await fs.readFile(await image.path());
+  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+
+  const message = 'Erreur simulée par la recette des téléchargements';
+  await page.evaluate((message) => {
+    window.dispatchEvent(new ErrorEvent('error', { message, error: new Error(message) }));
+  }, message);
+  const [report] = await Promise.all([
+    page.waitForEvent('download', { timeout: 10_000 }),
+    page.getByRole('dialog').getByRole('button', { name: 'Enregistrer le rapport', exact: true }).click(),
+  ]);
+  expect(report.suggestedFilename()).toMatch(/^actograph-error-\d{4}-\d{2}-\d{2}\.txt$/);
+  expect(await fs.readFile(await report.path(), 'utf8')).toContain(message);
+});

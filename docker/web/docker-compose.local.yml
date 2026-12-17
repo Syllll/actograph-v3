@@ -1,0 +1,22 @@
+services:
+  site:
+    image: node:20-bookworm-slim
+    environment:
+      MOCK_BIND: 0.0.0.0
+      MOCK_PORT: 3801
+      WEB_ORIGIN: ${WEB_ORIGIN}
+    volumes:
+      - ../../e2e/web/mock-site.mjs:/mock-site.mjs:ro
+    command: ["node", "/mock-site.mjs"]
+    ports:
+      - "127.0.0.1:${WEB_SITE_PORT}:3801"
+    user: node
+    read_only: true
+  actograph-web-api:
+    environment:
+      NODE_ENV: test
+    depends_on: [site]
+  actograph-web-front:
+    build:
+      args:
+        WEB_LOCAL_DEMO: "true"

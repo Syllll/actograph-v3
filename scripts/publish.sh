@@ -27,6 +27,33 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
+# Web and isolated desktop builds have their own version sequence. Building
+# from a tag must not bump the stable package versions or push a branch.
+if [[ "$1" == test || "${2:-}" == web ]]; then
+    [[ $# -ge 3 && $# -le 4 && -n "$3" ]] || {
+        echo "Usage: $0 {test|prod} TARGET X.Y.Z [--push]" >&2
+        exit 1
+    }
+    scriptDir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+    cd "$scriptDir/.."
+    tag=$(bash scripts/release-tag.sh format "$1" "$2" "$3")
+    [[ "${4:---dry-run}" == --dry-run || "$4" == --push ]] || exit 1
+    echo "$tag at $(git rev-parse --short HEAD)"
+    [[ "${4:-}" == --push ]] || exit 0
+    case "$2" in
+        desktop|web) ;;
+        *) echo "Use preprod $2 with the legacy mobile version increment." >&2; exit 1 ;;
+    esac
+    git diff --quiet HEAD -- || { echo "Commit tracked changes before tagging." >&2; exit 1; }
+    if git show-ref --verify --quiet "refs/tags/$tag"; then
+        echo "Tag $tag already exists" >&2
+        exit 1
+    fi
+    git tag "$tag" HEAD
+    git push origin "refs/tags/$tag"
+    exit 0
+fi
+
 deployType="$1"
 if [ "$deployType" != "prod" ] && [ "$deployType" != "preprod" ]; then
     echo "Invalid channel: $deployType (expected prod or preprod)"
@@ -227,13 +254,7 @@ if [ "$target" != "desktop" ]; then
     fi
 fi
 
-if [ "$target" = "desktop" ]; then
-    tagSuffix=""
-else
-    tagSuffix="-$target"
-fi
-
-releaseTag="${deployType}-v${newVersion}${tagSuffix}"
+releaseTag=$(bash "$scriptFolderPath/release-tag.sh" format "$deployType" "$target" "$newVersion")
 
 if git rev-parse -q --verify "refs/tags/$releaseTag" >/dev/null; then
     echo "Tag $releaseTag already exists"

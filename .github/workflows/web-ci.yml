@@ -1,6 +1,8 @@
 name: Web CI
 
-on: pull_request
+on:
+  pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -60,3 +62,35 @@ jobs:
           API_URL: http://localhost:3236
           VUE_ROUTER_MODE: hash
         run: yarn quasar build -m spa
+
+      - name: Check release routing
+        run: |
+          node --test scripts/release-tag.test.cjs scripts/inject-key-validator.test.cjs
+          python3 -B scripts/web/test_rotate.py
+          bash e2e/web/deploy-config.sh
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install browser test dependencies
+        working-directory: e2e/web
+        run: |
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install --with-deps chromium firefox webkit
+      - name: Build and start disposable local services
+        run: bash scripts/web/local.sh up
+      - name: Test student workflows in three browsers
+        working-directory: e2e/web
+        run: npm test
+      - name: Check recovery on a fresh volume
+        run: bash e2e/web/backup.sh
+      - name: Stop local services
+        if: always()
+        run: bash scripts/web/local.sh down

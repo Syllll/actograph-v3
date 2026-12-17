@@ -1,0 +1,56 @@
+services:
+  actograph-web-api:
+    image: ${COMPOSE_PROJECT_NAME}-api:${WEB_VERSION:-local}
+    build:
+      context: ../..
+      dockerfile: docker/web/Dockerfile.api
+    restart: unless-stopped
+    init: true
+    mem_limit: 1g
+    cpus: 2
+    environment:
+      NODE_ENV: production
+      BACKEND_DOCKER_APP_PORT_EXPOSED: "3236"
+      FRONTEND_URL: ${WEB_ORIGIN:?required}
+      ACTOGRAPH_SITE_API_URL: ${ACTOGRAPH_SITE_API_URL:?required}
+      WEB_MAX_OBSERVATIONS_PER_USER: ${WEB_MAX_OBSERVATIONS_PER_USER:-50}
+      WEB_INACTIVE_ACCOUNT_RETENTION_DAYS: ${WEB_INACTIVE_ACCOUNT_RETENTION_DAYS:-}
+      JWT_SECRET: ${JWT_SECRET:?required}
+      DB_TYPE: better-sqlite3
+      DB_NAME: /data/actograph-web.db
+    ports:
+      - "127.0.0.1:${WEB_API_PORT:-13236}:3236"
+    volumes:
+      - sqlite:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3236/security/say-hi').then(async r=>{if(!r.ok||await r.text()!=='hi')process.exit(1)})"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  actograph-web-front:
+    image: ${COMPOSE_PROJECT_NAME}-front:${WEB_VERSION:-local}
+    build:
+      context: ../..
+      dockerfile: docker/web/Dockerfile.front
+      args:
+        API_URL: ${WEB_ORIGIN:?required}/api
+        SITE_URL: ${SITE_URL:?required}
+        SITE_API_URL: ${SITE_API_URL:?required}
+        WEB_PRIVACY_NOTICE_FR: ${WEB_PRIVACY_NOTICE_FR:-}
+        WEB_PRIVACY_NOTICE_EN: ${WEB_PRIVACY_NOTICE_EN:-}
+        WEB_PRIVACY_CONTACT: ${WEB_PRIVACY_CONTACT:-}
+    mem_limit: 128m
+    cpus: 0.5
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-18481}:8080"
+    depends_on:
+      actograph-web-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+volumes:
+  sqlite:

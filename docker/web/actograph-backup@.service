@@ -1,0 +1,7 @@
+[Unit]
+Description=ActoGraph web (%i) encrypted SQLite backup
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/bash %h/actograph-web/%i/current/scripts/web/backup-current.sh %i
