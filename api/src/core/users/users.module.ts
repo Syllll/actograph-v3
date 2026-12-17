@@ -1,6 +1,6 @@
 import { Inject, Module, OnModuleInit, forwardRef } from '@nestjs/common';
 import { AuthJwtModule } from 'src/general/auth-jwt/auth-jwt.module';
-import { getMode } from 'config/mode';
+import { getMode, isWebMode } from 'config/mode';
 import { UserController } from './controllers/user.controller';
 import { AdminUserController } from './controllers/admin/admin-user.controller';
 import { UserCreatedListener } from './listeners/userCreated.listener';
@@ -31,8 +31,12 @@ import { deriveElectronLocalPassword } from '@actograph/core';
     forwardRef(() => SecurityModule),
     TypeOrmExModule.forCustomRepository([UserRepository]),
   ],
-  controllers: [UserController, AdminUserController],
-  providers: [UserCreatedListener, UserService, JwtStrategy],
+  controllers: isWebMode() ? [] : [UserController, AdminUserController],
+  providers: [
+    UserCreatedListener,
+    UserService,
+    ...(isWebMode() ? [] : [JwtStrategy]),
+  ],
   exports: [UserService],
 })
 export class UsersModule implements OnModuleInit {
@@ -49,6 +53,7 @@ export class UsersModule implements OnModuleInit {
    * - L'utilisateur local (si en mode Electron)
    */
   async onModuleInit() {
+    if (isWebMode()) return;
     console.info(`Users module initialization...`);
 
     // ****************

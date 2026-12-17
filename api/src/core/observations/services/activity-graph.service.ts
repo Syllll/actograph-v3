@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { EntityManager } from 'typeorm';
 import { BaseService } from '@utils/services/base.service';
 import { ActivityGraphRepository } from '../repositories/activity-graph.repository';
 import { ActivityGraph } from '../entities/activity-graph.entity';
@@ -71,31 +72,40 @@ export class ActivityGraphService extends BaseService<
     });
   }
 
-  public async create(options: { observationId: number }) {
-    const activityGraph = this.activityGraphRepository.create({
+  public async create(
+    options: { observationId: number },
+    manager?: EntityManager,
+  ) {
+    const repository =
+      manager?.getRepository(ActivityGraph) ?? this.activityGraphRepository;
+    const activityGraph = repository.create({
       observation: {
         id: options.observationId,
       },
     });
-    return this.activityGraphRepository.save(activityGraph);
+    return repository.save(activityGraph);
   }
 
-  public async clone(options: {
-    activityGraphId: number;
-    observationIdToCopyTo: number;
-  }) {
-    const activityGraph = await this.findOne(options.activityGraphId);
+  public async clone(
+    options: { activityGraphId: number; observationIdToCopyTo: number },
+    manager?: EntityManager,
+  ) {
+    const repository =
+      manager?.getRepository(ActivityGraph) ?? this.activityGraphRepository;
+    const activityGraph = await repository.findOneBy({
+      id: options.activityGraphId,
+    });
     if (!activityGraph) {
       throw new NotFoundException('Activity graph not found');
     }
 
-    const clonedActivityGraph = this.activityGraphRepository.create({
+    const clonedActivityGraph = repository.create({
       ...activityGraph,
       id: undefined,
       observation: {
         id: options.observationIdToCopyTo,
       },
     });
-    return this.activityGraphRepository.save(clonedActivityGraph);
+    return repository.save(clonedActivityGraph);
   }
 }

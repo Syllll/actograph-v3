@@ -29,6 +29,7 @@ import { ActivityGraph } from '../entities/activity-graph.entity';
 import { Observation } from '../entities/observation.entity';
 import { Protocol, ProtocolItem } from '../entities/protocol.entity';
 import { Reading } from '../entities/reading.entity';
+import { assertObservationQuota } from './observation-quota';
 import { flattenProtocol, prepareExchangeProtocol } from './exchange-protocol';
 import {
   lockActiveObservationWrite,
@@ -407,6 +408,7 @@ export class ExchangeService {
     source: Observation,
     userId: number,
   ) {
+    await assertObservationQuota(manager, userId);
     const name = `${
       source.name
     } - sauvegarde avant import ${new Date().toISOString()}`;

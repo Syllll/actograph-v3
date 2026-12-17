@@ -1,3 +1,4 @@
+import { validateWebPaginationSort } from './web-pagination';
 import {
   BadRequestException,
   forwardRef,
@@ -11,7 +12,7 @@ import { readingsForCopy } from './reading-copy';
 import { ReadingRepository } from '../repositories/reading.repository';
 import { Reading } from '../entities/reading.entity';
 import { ReadingTypeEnum } from '@actograph/core';
-import { In, IsNull } from 'typeorm';
+import { EntityManager, In, IsNull } from 'typeorm';
 import {
   IPaginationOptions,
   IConditions,
@@ -23,6 +24,7 @@ import { ObservationService } from './observation/index.service';
 import {
   lockActiveObservationWrite,
   withObservationWriteLocks,
+  withObservationWriteTransaction,
 } from './observation-write-lock';
 
 @Injectable()
@@ -44,6 +46,7 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       observationId?: number;
     },
   ): Promise<IPaginationOutput<Reading>> {
+    validateWebPaginationSort(paginationOptions, this.readingRepository);
     const relations = [
       ...(paginationOptions.relations || []),
       ...(searchOptions?.includes || []),
@@ -124,92 +127,95 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       dateTime: Date;
       sortOrder?: number | null;
     }[],
+    manager?: EntityManager,
   ) {
     const observationIds = readings.map(({ observationId }) => observationId);
-    return withObservationWriteLocks(
-      this.readingRepository.manager.connection,
-      observationIds,
-      () =>
-        this.readingRepository.manager.transaction(async (manager) => {
-          for (const observationId of [...new Set(observationIds)].sort(
-            (left, right) => left - right,
-          )) {
-            await lockActiveObservationWrite(manager, observationId);
-          }
-          const repository = manager.getRepository(Reading);
+    const create = async (manager: EntityManager) => {
+      for (const observationId of [...new Set(observationIds)].sort(
+        (left, right) => left - right,
+      )) {
+        await lockActiveObservationWrite(manager, observationId);
+      }
+      const repository = manager.getRepository(Reading);
 
-          const idsByObservation = new Map<number, Set<string>>();
-          for (const reading of readings) {
-            if (!reading.tempId) continue;
-            const tempIds =
-              idsByObservation.get(reading.observationId) ?? new Set<string>();
-            tempIds.add(reading.tempId);
-            idsByObservation.set(reading.observationId, tempIds);
-          }
+      const idsByObservation = new Map<number, Set<string>>();
+      for (const reading of readings) {
+        if (!reading.tempId) continue;
+        const tempIds =
+          idsByObservation.get(reading.observationId) ?? new Set<string>();
+        tempIds.add(reading.tempId);
+        idsByObservation.set(reading.observationId, tempIds);
+      }
 
-          const key = (observationId: number, tempId: string) =>
-            `${observationId}\0${tempId}`;
-          const existingByKey = new Map<string, Reading>();
-          for (const [observationId, tempIds] of idsByObservation) {
-            const allTempIds = [...tempIds];
-            // Bound SQLite's parameter count for large imports and offline batches.
-            for (let offset = 0; offset < allTempIds.length; offset += 500) {
-              const existing = await repository.find({
-                where: {
-                  observation: { id: observationId },
-                  tempId: In(allTempIds.slice(offset, offset + 500)),
-                },
-                order: { id: 'ASC' },
-              });
-              for (const row of existing) {
-                if (row.tempId) {
-                  // A legacy database can already contain duplicated tempIds. Keep
-                  // returning its first row without modifying or deleting user data.
-                  const rowKey = key(observationId, row.tempId);
-                  if (!existingByKey.has(rowKey))
-                    existingByKey.set(rowKey, row);
-                }
-              }
+      const key = (observationId: number, tempId: string) =>
+        `${observationId}\0${tempId}`;
+      const existingByKey = new Map<string, Reading>();
+      for (const [observationId, tempIds] of idsByObservation) {
+        const allTempIds = [...tempIds];
+        // Bound SQLite's parameter count for large imports and offline batches.
+        for (let offset = 0; offset < allTempIds.length; offset += 500) {
+          const existing = await repository.find({
+            where: {
+              observation: { id: observationId },
+              tempId: In(allTempIds.slice(offset, offset + 500)),
+            },
+            order: { id: 'ASC' },
+          });
+          for (const row of existing) {
+            if (row.tempId) {
+              // A legacy database can already contain duplicated tempIds. Keep
+              // returning its first row without modifying or deleting user data.
+              const rowKey = key(observationId, row.tempId);
+              if (!existingByKey.has(rowKey)) existingByKey.set(rowKey, row);
             }
           }
+        }
+      }
 
-          const toCreate: Reading[] = [];
-          const pendingByKey = new Map<string, number>();
-          const positions: Array<Reading | number> = [];
-          for (const reading of readings) {
-            const readingKey = reading.tempId
-              ? key(reading.observationId, reading.tempId)
-              : null;
-            if (readingKey) {
-              const known =
-                existingByKey.get(readingKey) ?? pendingByKey.get(readingKey);
-              if (known !== undefined) {
-                positions.push(known);
-                continue;
-              }
-            }
-            const entity = repository.create({
-              name: reading.name,
-              description: reading.description,
-              observation: { id: reading.observationId },
-              type: reading.type,
-              dateTime: reading.dateTime,
-              sortOrder: reading.sortOrder,
-              tempId: reading.tempId,
-            });
-            const index = toCreate.push(entity) - 1;
-            positions.push(index);
-            if (readingKey) pendingByKey.set(readingKey, index);
+      const toCreate: Reading[] = [];
+      const pendingByKey = new Map<string, number>();
+      const positions: Array<Reading | number> = [];
+      for (const reading of readings) {
+        const readingKey = reading.tempId
+          ? key(reading.observationId, reading.tempId)
+          : null;
+        if (readingKey) {
+          const known =
+            existingByKey.get(readingKey) ?? pendingByKey.get(readingKey);
+          if (known !== undefined) {
+            positions.push(known);
+            continue;
           }
-          // TypeORM save(array) uses one transaction. A later invalid row cannot
-          // leave earlier readings committed while the client retries the batch.
-          const created =
-            toCreate.length > 0 ? await repository.save(toCreate) : [];
-          return positions.map((position) =>
-            typeof position === 'number' ? created[position] : position,
-          );
-        }),
-    );
+        }
+        const entity = repository.create({
+          name: reading.name,
+          description: reading.description,
+          observation: { id: reading.observationId },
+          type: reading.type,
+          dateTime: reading.dateTime,
+          sortOrder: reading.sortOrder,
+          tempId: reading.tempId,
+        });
+        const index = toCreate.push(entity) - 1;
+        positions.push(index);
+        if (readingKey) pendingByKey.set(readingKey, index);
+      }
+      // TypeORM save(array) uses one transaction. A later invalid row cannot
+      // leave earlier readings committed while the client retries the batch.
+      const created =
+        toCreate.length > 0 ? await repository.save(toCreate) : [];
+      return positions.map((position) =>
+        typeof position === 'number' ? created[position] : position,
+      );
+    };
+
+    return manager
+      ? create(manager)
+      : withObservationWriteTransaction(
+          this.readingRepository.manager.connection,
+          observationIds,
+          create,
+        );
   }
 
   public async removeAllForObservation(observationId: number) {
@@ -227,20 +233,25 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
     );
   }
 
-  public async cloneAndAttributeToObservation(options: {
-    observationIdToCopyFrom: number;
-    observationIdToCopyTo: number;
-    // Si vrai, décale toutes les dates des relevés clonés pour que le
-    // dernier relevé (le plus tardif) tombe à l'instant de la copie.
-    // Utilisé pour les chroniques exemples : ainsi, tout relevé ajouté
-    // ensuite par l'utilisateur (horodaté avec l'heure réelle) tombe
-    // juste après les relevés de démonstration, au lieu d'en être
-    // séparé par l'écart entre la date de création de l'exemple et
-    // aujourd'hui.
-    rebaseLastReadingToNow?: boolean;
-  }) {
+  public async cloneAndAttributeToObservation(
+    options: {
+      observationIdToCopyFrom: number;
+      observationIdToCopyTo: number;
+      // Si vrai, décale toutes les dates des relevés clonés pour que le
+      // dernier relevé (le plus tardif) tombe à l'instant de la copie.
+      // Utilisé pour les chroniques exemples : ainsi, tout relevé ajouté
+      // ensuite par l'utilisateur (horodaté avec l'heure réelle) tombe
+      // juste après les relevés de démonstration, au lieu d'en être
+      // séparé par l'écart entre la date de création de l'exemple et
+      // aujourd'hui.
+      rebaseLastReadingToNow?: boolean;
+    },
+    manager?: EntityManager,
+  ) {
     // Find the readings to clone
-    const readings = await this.readingRepository.find({
+    const repository =
+      manager?.getRepository(Reading) ?? this.readingRepository;
+    const readings = await repository.find({
       where: { observation: { id: options.observationIdToCopyFrom } },
     });
     if (readings.length === 0) {
@@ -265,6 +276,7 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
           sortOrder: r.sortOrder,
         };
       }),
+      manager,
     );
   }
 

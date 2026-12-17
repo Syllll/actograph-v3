@@ -1,3 +1,4 @@
+import { validateWebPaginationSort } from '../web-pagination';
 import { ProtocolRepository } from '@core/observations/repositories/protocol.repository';
 import { ProtocolService } from './index.service';
 import { Protocol } from '@core/observations/entities/protocol.entity';
@@ -9,6 +10,7 @@ import {
   OperatorEnum,
 } from '@utils/repositories/base.repositories';
 import { NotFoundException } from '@nestjs/common';
+import { isWebMode } from 'config/mode';
 
 export class Find {
   constructor(
@@ -47,6 +49,7 @@ export class Find {
       observationId?: number;
     },
   ): Promise<IPaginationOutput<Protocol>> {
+    validateWebPaginationSort(paginationOptions, this.protocolRepository);
     const relations = [
       ...(paginationOptions.relations || []),
       ...(searchOptions?.includes || []),
@@ -56,13 +59,14 @@ export class Find {
 
     if (searchOptions) {
       if (searchOptions.userId) {
-        if (!relations.includes('user')) {
-          relations.push('user');
+        const ownerRelation = isWebMode() ? 'observation' : 'user';
+        if (!relations.includes(ownerRelation)) {
+          relations.push(ownerRelation);
         }
 
         conditions.push({
           type: TypeEnum.AND,
-          key: 'user.id',
+          key: ownerRelation === 'observation' ? 'observation.user' : 'user.id',
           operator: OperatorEnum.EQUAL,
           value: searchOptions.userId,
         });

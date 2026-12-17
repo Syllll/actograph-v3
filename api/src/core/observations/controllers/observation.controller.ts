@@ -18,6 +18,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { isWebMode } from 'config/mode';
 import { JwtAuthGuard } from '@users/guards/jwt-auth.guard';
 import { UserRoleEnum } from '@users/utils/user-role.enum';
 import { Roles } from '@users/utils/roles.decorator';
@@ -335,18 +336,12 @@ export class ObservationController extends BaseController {
       updateData.description = body.description;
     if (body.videoPath !== undefined) updateData.videoPath = body.videoPath;
     if (body.mode !== undefined) updateData.mode = body.mode;
-    // meta : fusion (shallow) avec le meta existant pour ne pas écraser les
-    // autres clés futures. Si body.meta est explicitement fourni, on merge.
-    if (body.meta !== undefined) {
-      updateData.meta = {
-        ...(observation.meta ?? {}),
-        ...body.meta,
-      };
-    }
+    if (body.meta !== undefined) updateData.meta = body.meta;
 
     const updatedObservation = await this.observationService.update(
       id,
       updateData,
+      { mergeMeta: true },
     );
     return updatedObservation;
   }
@@ -354,7 +349,14 @@ export class ObservationController extends BaseController {
   @Post('import')
   @UseGuards(JwtAuthGuard, UserRolesGuard)
   @Roles(UserRoleEnum.User)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor(
+      'file',
+      isWebMode()
+        ? { limits: { fileSize: 25 * 1024 * 1024, files: 1, fields: 0 } }
+        : undefined,
+    ),
+  )
   async importObservation(
     @Req() req: any,
     @UploadedFile() file: Express.Multer.File,

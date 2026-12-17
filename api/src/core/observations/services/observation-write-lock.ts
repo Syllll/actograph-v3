@@ -75,6 +75,16 @@ export async function withObservationWriteLocks<T>(
   }
 }
 
+export function withObservationWriteTransaction<T>(
+  dataSource: DataSource,
+  observationIds: number[],
+  operation: (manager: EntityManager) => Promise<T>,
+): Promise<T> {
+  return withObservationWriteLocks(dataSource, observationIds, () =>
+    dataSource.transaction(operation),
+  );
+}
+
 /**
  * Acquire the database write lock used by both observation deletion and child
  * writes. A same-value UPDATE works with SQLite and PostgreSQL, unlike

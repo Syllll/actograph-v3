@@ -22,10 +22,10 @@ import {
 } from '@actograph/core';
 import { randomUUID } from 'node:crypto';
 import { UpdateProtocolItemGraphPreferencesDto } from '../../dtos/protocol-item-graph-preferences.dto';
-import { IsNull } from 'typeorm';
+import { EntityManager, IsNull } from 'typeorm';
 import {
   lockActiveObservationWrite,
-  withObservationWriteLocks,
+  withObservationWriteTransaction,
 } from '../observation-write-lock';
 
 export class Items {
@@ -47,6 +47,7 @@ export class Items {
   private async saveActiveItems(
     protocol: Partial<Protocol>,
     originalItems: string | undefined,
+    manager?: EntityManager,
   ): Promise<void> {
     if (
       protocol.id == null ||
@@ -55,31 +56,38 @@ export class Items {
     ) {
       throw new NotFoundException('Protocol was not found');
     }
-    const source = await this.protocolRepository.findOne({
+    const repository =
+      manager?.getRepository(Protocol) ?? this.protocolRepository;
+    const source = await repository.findOne({
       where: { id: protocol.id },
       relations: ['observation'],
     });
     const observationId = source?.observation?.id;
     if (observationId == null)
       throw new NotFoundException('Observation not found');
-    const connection = this.protocolRepository.manager.connection;
-    await withObservationWriteLocks(connection, [observationId], () =>
-      connection.transaction(async (manager) => {
-        await lockActiveObservationWrite(manager, observationId);
-        // Optimistic comparison protects the imported protocol from a manual
-        // editor request that read its items before this import committed.
-        const result = await manager.update(
-          Protocol,
-          { id: protocol.id, deletedAt: IsNull(), items: originalItems },
-          { items: protocol.items },
+    const save = async (manager: EntityManager) => {
+      await lockActiveObservationWrite(manager, observationId);
+      // Optimistic comparison protects against changes since the items were read.
+      const result = await manager.update(
+        Protocol,
+        { id: protocol.id, deletedAt: IsNull(), items: originalItems },
+        { items: protocol.items },
+      );
+      if (!result.affected) {
+        throw new ConflictException(
+          'Le protocole a changé. Actualisez-le avant de recommencer.',
         );
-        if (!result.affected) {
-          throw new ConflictException(
-            'Le protocole a changé. Actualisez-le avant de recommencer.',
-          );
-        }
-      }),
-    );
+      }
+    };
+    if (manager) {
+      await save(manager);
+    } else {
+      await withObservationWriteTransaction(
+        this.protocolRepository.manager.connection,
+        [observationId],
+        save,
+      );
+    }
   }
 
   /** Une cible d'arrière-plan supprimée ou devenue fond ne doit plus être référencée. */
@@ -97,19 +105,27 @@ export class Items {
     }
   }
 
-  public async addCategory(options: {
-    protocolId: number;
-    order: number;
-    name: string;
-    description?: string;
-    action?: ProtocolItemActionEnum;
-    meta?: Record<string, any>;
-    graphPreferences?: IGraphPreferences;
-  }) {
+  public async addCategory(
+    options: {
+      protocolId: number;
+      order: number;
+      name: string;
+      description?: string;
+      action?: ProtocolItemActionEnum;
+      meta?: Record<string, any>;
+      graphPreferences?: IGraphPreferences;
+    },
+    manager?: EntityManager,
+  ) {
     // Find the protocol
-    const protocol = await this.protocolService.findOne(options.protocolId, {
-      relations: ['user'],
-    });
+    const protocol = manager
+      ? await manager.findOne(Protocol, {
+          where: { id: options.protocolId },
+          relations: ['user'],
+        })
+      : await this.protocolService.findOne(options.protocolId, {
+          relations: ['user'],
+        });
     if (!protocol) {
       throw new NotFoundException('Protocol was  not found');
     }
@@ -146,7 +162,7 @@ export class Items {
     protocol.items = JSON.stringify(categories);
 
     // Save the protocol
-    await this.saveActiveItems(protocol, originalItems);
+    await this.saveActiveItems(protocol, originalItems, manager);
 
     // Return the new category
     return categories[order];
@@ -350,20 +366,28 @@ export class Items {
     return categories[newCategoryIndex];
   }
 
-  public async addObservable(options: {
-    protocolId: number;
-    categoryId: string;
-    name: string;
-    description?: string;
-    action?: ProtocolItemActionEnum;
-    meta?: Record<string, any>;
-    graphPreferences?: IGraphPreferences;
-    order?: number;
-  }) {
+  public async addObservable(
+    options: {
+      protocolId: number;
+      categoryId: string;
+      name: string;
+      description?: string;
+      action?: ProtocolItemActionEnum;
+      meta?: Record<string, any>;
+      graphPreferences?: IGraphPreferences;
+      order?: number;
+    },
+    manager?: EntityManager,
+  ) {
     // Find the protocol
-    const protocol = await this.protocolService.findOne(options.protocolId, {
-      relations: [],
-    });
+    const protocol = manager
+      ? await manager.findOne(Protocol, {
+          where: { id: options.protocolId },
+          relations: [],
+        })
+      : await this.protocolService.findOne(options.protocolId, {
+          relations: [],
+        });
     if (!protocol) {
       throw new NotFoundException('Protocol was not found');
     }
@@ -424,7 +448,7 @@ export class Items {
     protocol.items = JSON.stringify(categories);
 
     // Save the protocol
-    await this.saveActiveItems(protocol, originalItems);
+    await this.saveActiveItems(protocol, originalItems, manager);
 
     // Return the added observable
     return category.children[order];
@@ -597,15 +621,23 @@ export class Items {
   /**
    * Met à jour les préférences graphiques d'un item (catégorie ou observable)
    */
-  public async updateItemGraphPreferences(options: {
-    protocolId: number;
-    itemId: string;
-    preferences: UpdateProtocolItemGraphPreferencesDto;
-  }): Promise<ProtocolItem> {
+  public async updateItemGraphPreferences(
+    options: {
+      protocolId: number;
+      itemId: string;
+      preferences: UpdateProtocolItemGraphPreferencesDto;
+    },
+    manager?: EntityManager,
+  ): Promise<ProtocolItem> {
     // Find the protocol
-    const protocol = await this.protocolService.findOne(options.protocolId, {
-      relations: [],
-    });
+    const protocol = manager
+      ? await manager.findOne(Protocol, {
+          where: { id: options.protocolId },
+          relations: [],
+        })
+      : await this.protocolService.findOne(options.protocolId, {
+          relations: [],
+        });
     if (!protocol) {
       throw new NotFoundException('Protocol was not found');
     }
@@ -718,7 +750,7 @@ export class Items {
     protocol.items = JSON.stringify(items);
 
     // Save the protocol
-    await this.saveActiveItems(protocol, originalItems);
+    await this.saveActiveItems(protocol, originalItems, manager);
 
     return targetItem;
   }

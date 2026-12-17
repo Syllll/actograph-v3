@@ -3,6 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { urlencoded, json } from 'express';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { configureWebHttp, validateWebConfig } from './web-http';
 import { getMode } from 'config/mode';
 import { desktopTokenGuard, desktopDevCorsOrigin } from './desktop-http';
 
@@ -45,6 +46,7 @@ if (isDesktopSubprocess) {
 }
 
 async function bootstrap() {
+  if (!isDesktop) validateWebConfig(process.env);
   let port = process.env.BACKEND_DOCKER_APP_PORT_EXPOSED || 3000;
 
   // If the server is started in electron and prod mode, the port is passed as an argument
@@ -61,6 +63,7 @@ async function bootstrap() {
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     abortOnError: false,
+    ...(isDesktop ? {} : { bodyParser: false }),
   });
   // Register CORS before authentication so file: renderers can preflight and
   // read error responses as well as successful responses.
@@ -81,8 +84,12 @@ async function bootstrap() {
     if (!token) throw new Error('Missing desktop session token');
     app.use(desktopTokenGuard(token));
   }
-  app.use(json({ limit: '300mb' }));
-  app.use(urlencoded({ extended: true, limit: '150mb' }));
+  if (isDesktop) {
+    app.use(json({ limit: '300mb' }));
+    app.use(urlencoded({ extended: true, limit: '150mb' }));
+  } else {
+    configureWebHttp(app);
+  }
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -100,7 +107,7 @@ async function bootstrap() {
       forbidNonWhitelisted: true,
       forbidUnknownValues: true,
       // TODO: to verify
-      enableDebugMessages: true,
+      enableDebugMessages: isDesktop,
       // groups: []
       // disableErrorMessages: true,
       // validationError: {
@@ -111,7 +118,7 @@ async function bootstrap() {
   );
   const server = isDesktop
     ? await app.listen(port, '127.0.0.1')
-    : await app.listen(port);
+    : await app.listen(port, process.env.WEB_BIND_HOST || '127.0.0.1');
   console.info(`Server listening on port ${port}`);
   if (isDesktopSubprocess && process.connected) {
     process.send?.({ type: 'backend-ready', port: Number(port) });

@@ -91,4 +91,54 @@ describe('desktop license activation', () => {
       JSON.parse(await fs.readFile(path.join(folder, 'access.json'), 'utf8')),
     ).toEqual({ type: 'license', key: 'KEY' });
   });
+
+  test('Test installs refuse professional licensing and preserve offline student access', async () => {
+    const originalArgv = process.argv;
+    const originalLicenseApi = process.env.ACTOGRAPH_API;
+    process.argv = [
+      'node',
+      'main',
+      '--subprocess',
+      '3236',
+      '.env',
+      folder,
+      'test',
+    ];
+    process.env.ACTOGRAPH_API = 'https://example.invalid';
+    const probe = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    try {
+      await expect(security.electron.checkInternetConnection()).resolves.toBe(
+        false,
+      );
+      await expect(security.electron.activateLicense('KEY')).rejects.toThrow(
+        'unavailable',
+      );
+      await expect(
+        security.checkKeyOnActoGraphWebsiteServer('KEY'),
+      ).rejects.toThrow('unavailable');
+      await expect(
+        security.electron.determineAccessFirstStep(),
+      ).resolves.toMatchObject({
+        nextStep: 'use-student-access',
+      });
+      await fs.writeFile(
+        path.join(folder, 'access.json'),
+        '{"type":"license","key":"LEGACY"}',
+      );
+      await expect(
+        security.electron.determineAccessFirstStep(),
+      ).resolves.toMatchObject({
+        nextStep: 'choose-access-type',
+      });
+      await expect(security.electron.activateStudent()).resolves.toBe(true);
+      expect(probe).not.toHaveBeenCalled();
+      expect(remote).not.toHaveBeenCalled();
+    } finally {
+      process.argv = originalArgv;
+      if (originalLicenseApi === undefined) delete process.env.ACTOGRAPH_API;
+      else process.env.ACTOGRAPH_API = originalLicenseApi;
+    }
+  });
 });

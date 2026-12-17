@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import * as mode from 'config/mode';
 import { ok } from 'node:assert/strict';
 import { ProtocolItemTypeEnum, ReadingTypeEnum } from '@actograph/core';
 import {
@@ -248,7 +249,11 @@ describe('chronicle merge in SQLite', () => {
     await db.manager.update(Observation, sourceRight.id, {
       user: { id: otherUser.id },
     });
+    const modeMock = jest.spyOn(mode, 'isWebMode').mockReturnValue(true);
+    await expect(merge()).rejects.toBeInstanceOf(NotFoundException);
+    modeMock.mockReturnValue(false);
     await expect(merge()).rejects.toBeInstanceOf(UnauthorizedException);
+    modeMock.mockRestore();
     await expect(
       merge([sourceLeft.id, sourceRight.id + 1]),
     ).rejects.toBeInstanceOf(NotFoundException);

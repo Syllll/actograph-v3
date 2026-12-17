@@ -11,6 +11,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { isWebMode } from 'config/mode';
 import { JwtAuthGuard } from '@users/guards/jwt-auth.guard';
 import { UserRolesGuard } from '@users/guards/user-roles.guard';
 import { Roles } from '@users/utils/roles.decorator';
@@ -27,7 +28,11 @@ export class ExchangeController {
   @Post('legacy-protocol')
   @UseInterceptors(
     FileInterceptor('file', {
-      limits: { fileSize: 20 * 1024 * 1024, files: 1 },
+      limits: {
+        fileSize: 20 * 1024 * 1024,
+        files: 1,
+        ...(isWebMode() ? { fields: 0 } : {}),
+      },
     }),
   )
   legacyProtocol(

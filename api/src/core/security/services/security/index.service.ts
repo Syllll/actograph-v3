@@ -1,4 +1,9 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { isDesktopTest } from 'config/desktop-test';
 import { KeyTestor } from '../key-testor';
 import axios from 'axios';
 import { Electron } from './electron';
@@ -43,6 +48,11 @@ export class SecurityService {
   public async checkKeyOnActoGraphWebsiteServer(
     key: string,
   ): Promise<LicenseResponse> {
+    if (isDesktopTest()) {
+      throw new ForbiddenException(
+        'Professional licenses are unavailable in ActoGraph Test.',
+      );
+    }
     let response: any;
     try {
       response = await axios.post(

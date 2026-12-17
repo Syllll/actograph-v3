@@ -4,6 +4,7 @@ import { ProtocolService } from '../protocol/index.service';
 import { ReadingService } from '../reading.service';
 import { readingsForCopy } from '../reading-copy';
 import { NotFoundException } from '@nestjs/common';
+import { isWebMode } from 'config/mode';
 import {
   ObservationModeEnum,
   portableizeGraphPreferencesForExport,
@@ -144,7 +145,11 @@ export class Export {
             protocolItems = this.removeIdsFromProtocolItems(parsedItems);
           } catch (e) {
             // Si le parsing échoue, on continue sans items plutôt que de faire échouer l'export
-            console.error('Failed to parse protocol items:', e);
+            if (isWebMode()) {
+              console.error('Failed to parse protocol items');
+            } else {
+              console.error('Failed to parse protocol items:', e);
+            }
           }
         }
 
