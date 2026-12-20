@@ -11,7 +11,10 @@ export default {
     ownerGone: 'The observation tab is no longer available.',
     popupFailed: 'Allow pop-ups to detach the mini graph.',
   },
-  chronicle: { welcomeTitle: 'Welcome to ActoGraph Student' },
+  chronicle: {
+    welcomeTitle: 'Welcome to ActoGraph Student',
+    importFromJchronic: '.jchronic or .chronic file',
+  },
   chronicleActions: {
     exportSavedTo: 'File downloaded: {path}',
     openContainingFolder: 'Downloads',

@@ -755,6 +755,8 @@ export default {
     contact: 'Contact',
   },
   observationsList: {
+    loading: 'Chargement des chroniques…',
+    retry: 'Réessayer',
     none: 'Aucune chronique',
     viewAllWithCount: 'Voir toutes les chroniques ({count})',
     searchChronicle: 'Rechercher une chronique',

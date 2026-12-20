@@ -18,12 +18,11 @@ test('construit un protocole, enregistre au chronomètre, affiche et exporte les
   await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
   await text('Constituer mon protocole').click();
 
-  const row = page.locator('input:visible:not([readonly])').first();
-  await row.fill('Activité');
+  await page.getByRole('textbox', { name: 'Nom de la catégorie', exact: true }).fill('Activité');
   await text('ponctuelle').first().click();
   await button('Valider la ligne').click();
   await button('Ajouter un observable').click();
-  await row.fill('Geste');
+  await page.getByRole('textbox', { name: "Nom de l'observable", exact: true }).fill('Geste');
   await button('Valider la ligne').click();
   await expect(text('Geste').first()).toBeVisible();
   await button("Aller à l'observation").click();

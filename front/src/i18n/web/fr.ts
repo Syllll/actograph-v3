@@ -11,7 +11,10 @@ export default {
     ownerGone: 'L’onglet d’observation n’est plus disponible.',
     popupFailed: 'Autorisez les fenêtres pop-up pour détacher le mini-graphe.',
   },
-  chronicle: { welcomeTitle: 'Bienvenue sur ActoGraph Étudiant' },
+  chronicle: {
+    welcomeTitle: 'Bienvenue sur ActoGraph Étudiant',
+    importFromJchronic: 'Fichier .jchronic ou .chronic',
+  },
   chronicleActions: {
     exportSavedTo: 'Fichier téléchargé : {path}',
     openContainingFolder: 'Téléchargements',

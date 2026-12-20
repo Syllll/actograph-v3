@@ -27,6 +27,12 @@ bash scripts/web/local.sh down
 
 Les commandes sont indépendantes. `stop` suspend les services, `start` les reprend et `down` retire les conteneurs en conservant le volume. Après une modification du code ou après `down`, relancer `up`. Le [script](../scripts/web/local.sh) isole le projet `actograph-web-pg-local` et ne lit aucun `.env` applicatif. Il conserve les deux secrets PostgreSQL dans le répertoire d’état utilisateur (`~/.local/state/actograph-web/actograph-web-pg-local` par défaut). Les conserver avec le volume. Les ports de la SPA, de l’API et du faux site sont respectivement `18481`, `13236` et `13801`, liés à la boucle locale. Redéfinir `WEB_PORT`, `WEB_API_PORT` et `WEB_SITE_PORT` ensemble pour toutes les commandes si nécessaire. La configuration locale utilise un secret JWT de test public et des comptes partagés. Ne jamais l’exposer à un réseau ou y conserver de données sensibles.
 
+## Retrouver une chronique
+
+L’accueil affiche les huit chroniques les plus récemment modifiées. Dans **Mes chroniques**, choisissez **Rechercher une chronique** ou **Voir toutes les chroniques**. Saisissez une partie du nom et choisissez le tri par nom, par date de modification ou par date de création. Au clavier, utilisez Tab pour atteindre le titre puis Entrée pour ouvrir la chronique.
+
+Si la liste ne se charge pas, choisissez **Réessayer**. La recherche conserve le texte saisi et le tri. Le message **Aucune chronique trouvée** apparaît uniquement quand le serveur a répondu sans trouver de correspondance.
+
 ## Téléphone et tablette
 
 Lorsque la fenêtre web mesure moins de 1 024 pixels CSS de large, la barre de navigation se place en bas. Pour tester le site sur ordinateur, réduire la fenêtre ou émuler un écran tactile dans le navigateur. L’adresse de boucle locale est propre à l’ordinateur qui exécute les services.

@@ -1,44 +1,47 @@
 <template>
-  <div class="welcome-hero column items-center">
+  <div class="welcome-hero column items-center" :class="{ 'web-welcome': isWeb }">
     <div class="text-center q-mb-lg">
-      <div class="text-h4 text-weight-bold text-primary q-mb-xs">
+      <h1 class="text-h4 text-weight-bold text-primary q-mt-none q-mb-xs">
         {{ $t('chronicle.welcomeTitle') }}
-      </div>
+      </h1>
       <div class="text-body1 text-grey-7">
         {{ $t('chronicle.welcomeTagline') }}
       </div>
     </div>
 
     <div class="action-cards q-mb-md" :class="{ pair: !cloudEnabled }">
-      <div
+      <button
+        type="button"
         class="action-card cursor-pointer"
         v-ripple
         @click="$emit('create')"
       >
         <q-icon name="mdi-plus-circle-outline" size="40px" color="accent" class="action-card__icon" />
-        <div class="action-card__title text-subtitle1 text-weight-bold">
+        <span class="action-card__title text-subtitle1 text-weight-bold">
           {{ $t('chronicle.newChronicle') }}
-        </div>
-        <div class="action-card__caption text-caption text-grey-6">
+        </span>
+        <span class="action-card__caption text-caption text-neutral-high">
           {{ $t('chronicle.newChronicleBlank') }}
-        </div>
-      </div>
+        </span>
+      </button>
 
-      <div
+      <button
+        type="button"
         class="action-card cursor-pointer"
         v-ripple
         @click="$emit('import')"
       >
         <q-icon name="mdi-file-import-outline" size="40px" color="accent" class="action-card__icon" />
-        <div class="action-card__title text-subtitle1 text-weight-bold">
+        <span class="action-card__title text-subtitle1 text-weight-bold">
           {{ $t('chronicle.importShort') }}
-        </div>
-        <div class="action-card__caption text-caption text-grey-6">
+        </span>
+        <span class="action-card__caption text-caption text-neutral-high">
           {{ $t('chronicle.importFromJchronic') }}
-        </div>
-      </div>
+        </span>
+      </button>
 
-      <div
+      <button
+        type="button"
         v-if="cloudEnabled"
         class="action-card cursor-pointer"
         v-ripple
@@ -50,17 +53,17 @@
           :color="isCloudAuthenticated ? 'positive' : 'accent'"
           class="action-card__icon"
         />
-        <div class="action-card__title text-subtitle1 text-weight-bold">
+        <span class="action-card__title text-subtitle1 text-weight-bold">
           {{ $t('chronicle.cloudCardTitle') }}
-        </div>
-        <div class="action-card__caption text-caption text-grey-6">
+        </span>
+        <span class="action-card__caption text-caption text-neutral-high">
           {{
             isCloudAuthenticated
               ? $t('chronicle.cloudSyncCaption')
               : $t('chronicle.cloudLoginCaption')
           }}
-        </div>
-      </div>
+        </span>
+      </button>
     </div>
 
     <q-btn
@@ -77,12 +80,12 @@
 </template>
 
 <script lang="ts">
-import { cloudEnabled } from 'src/platform/runtime';
+import { cloudEnabled, isWeb } from 'src/platform/runtime';
 import { defineComponent } from 'vue';
 
 export default defineComponent({
   name: 'WelcomeHero',
-  setup() { return { cloudEnabled }; },
+  setup() { return { cloudEnabled, isWeb }; },
   props: {
     isCloudAuthenticated: {
       type: Boolean,
@@ -120,6 +123,9 @@ export default defineComponent({
 }
 
 .action-card {
+  font: inherit;
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-rows: 40px 3.5rem 2.5rem;
   justify-items: center;
@@ -136,6 +142,11 @@ export default defineComponent({
   background: var(--secondary);
   color: var(--text);
   transition: all 0.2s ease;
+
+  &:focus-visible {
+    outline: 3px solid var(--text-link);
+    outline-offset: 3px;
+  }
 
   &:hover {
     border-color: var(--accent);
@@ -163,8 +174,32 @@ export default defineComponent({
   line-height: 1.25rem;
 }
 
-/* Captions : .text-grey-6 est un gris Quasar fixe, illisible sur var(--secondary) en sombre */
-.body--dark .action-card .text-grey-6 {
-  color: rgba(255, 255, 255, 0.7) !important;
+@media (min-width: 1024px) {
+  .web-welcome {
+    padding: clamp(12px, 3vh, 32px) 16px 12px;
+
+    h1 { font-size: 24px; line-height: 1.25; }
+    .text-center { margin-bottom: 16px; }
+    .action-cards { max-width: 36rem; margin-bottom: 8px; }
+    .action-card {
+      grid-template-rows: 40px auto auto;
+      padding: 16px;
+      row-gap: 4px;
+    }
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 680px) {
+  .web-welcome .action-card {
+    grid-template-columns: 40px 1fr;
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    padding: 12px;
+    text-align: left;
+  }
+  .web-welcome .action-card__icon {
+    grid-row: span 2;
+    align-self: center;
+  }
 }
 </style>

@@ -93,12 +93,11 @@ test('saisie tactile au chronomètre et export par le menu', async ({ page }) =>
   await dialog.locator('input[type=text]').fill(title);
   await button(dialog, 'Créer').tap();
   await page.getByText('Constituer mon protocole', { exact: true }).tap();
-  const field = page.locator('input:visible:not([readonly])').first();
-  await field.fill('Activité');
+  await page.getByRole('textbox', { name: 'Nom de la catégorie', exact: true }).fill('Activité');
   await page.getByText('ponctuelle', { exact: true }).first().tap();
   await button(page, 'Valider la ligne').tap();
   await button(page, 'Ajouter un observable').tap();
-  await field.fill('Geste');
+  await page.getByRole('textbox', { name: "Nom de l'observable", exact: true }).fill('Geste');
   await button(page, 'Valider la ligne').tap();
   await expect(page.getByText('Geste', { exact: true }).first()).toBeVisible();
   await expectMobileLayout(page);

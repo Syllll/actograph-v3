@@ -1,6 +1,6 @@
 <template>
   <DPage>
-    <div class="home-workspace fit column relative-position">
+    <div class="home-workspace fit column no-wrap relative-position" :class="{ 'web-home': isWeb }">
       <div
         v-if="observation.sharedState.loading"
         class="loading-overlay column items-center justify-center"
@@ -23,7 +23,7 @@
           />
         </div>
 
-        <div class="home-panels col row" style="min-height: 0">
+        <div class="home-panels col row">
           <div class="col-7 column q-pa-xs">
             <div class="box col column">
               <HomeTitle class="col-auto" :title="$t('homePage.yourChronicles')" />
@@ -48,7 +48,7 @@
           </div>
         </div>
 
-        <div class="home-panels col row" style="min-height: 0">
+        <div class="home-panels col row">
           <div class="col-12 col-md-7 column q-pa-xs">
             <div class="box col column">
               <HomeTitle class="col-auto" :title="$t('homePage.yourChronicles')" />
@@ -75,7 +75,7 @@ import FirstSteps from './_components/first-steps/Index.vue';
 import ActiveChronicle from './_components/active-chronicle/Index.vue';
 import WelcomeHero from './_components/welcome-hero/Index.vue';
 import { useObservation } from 'src/composables/use-observation';
-import { cloudEnabled } from 'src/platform/runtime';
+import { cloudEnabled, isWeb } from 'src/platform/runtime';
 import { useCloud } from 'src/composables/use-cloud';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
 
@@ -102,6 +102,7 @@ export default defineComponent({
 
     return {
       observation,
+      isWeb,
       cloud,
       hasCurrentObservation,
       chronicleActions,
@@ -111,6 +112,20 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
+.home-panels { min-height: 0; }
+.web-home { overflow-wrap: anywhere; }
+
+@media (min-width: 1024px) {
+  .web-home .home-panels {
+    min-height: 250px;
+  }
+  .web-home .box > h2 {
+    margin: 0 0 12px;
+    font-size: 20px;
+    line-height: 1.4;
+  }
+}
+
 .loading-overlay {
   position: absolute;
   top: 0;

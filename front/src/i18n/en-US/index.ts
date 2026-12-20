@@ -747,6 +747,8 @@ export default {
     contact: 'Contact',
   },
   observationsList: {
+    loading: 'Loading chronicles…',
+    retry: 'Retry',
     none: 'No chronicle',
     viewAllWithCount: 'View all chronicles ({count})',
     searchChronicle: 'Search for a chronicle',
