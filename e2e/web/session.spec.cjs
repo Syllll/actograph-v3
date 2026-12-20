@@ -21,9 +21,10 @@ test('accès étudiant, données locales et déconnexion sur tous les onglets', 
     }
   });
   await login(page, id);
-  await expect(page).toHaveTitle('ActoGraph Étudiant');
+  await expect(page).toHaveTitle('ActoGraph Web');
   const notice = page.locator('.web-connection-notice:visible');
   await expect(notice).toContainText('Connexion Internet requise');
+  await expect(notice).toContainText('Données stockées sur le serveur ActoGraph');
   await context.setOffline(true);
   try {
     await expect(notice).toContainText('Hors connexion');
@@ -93,6 +94,8 @@ test('la version web locale n’utilise que le site simulé et explique les erre
   await context.route('**/*', route =>
     [origin, site].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort());
   await page.goto(origin);
+  await expect(page.locator('.web-login')).toContainText('Vos chroniques, protocoles et relevés sont stockés sur le serveur d’ActoGraph.');
+  await expect(page.locator('.web-login')).toContainText('Terrain sans Internet');
   await expect(page.getByText('Environnement local de test')).toBeVisible();
   await expect(page.locator('a[href^="http"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Utiliser ces identifiants' }).click();
@@ -104,7 +107,7 @@ test('la version web locale n’utilise que le site simulé et explique les erre
   await expect(page.locator('input[name=password]')).toHaveValue('');
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Check the test account credentials.');
-  await expect(page).toHaveTitle('ActoGraph Student');
+  await expect(page).toHaveTitle('ActoGraph Web');
   await expect(page.locator('.web-mode')).toContainText('Web mode');
   await signedOut(page);
 });

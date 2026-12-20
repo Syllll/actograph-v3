@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { Notify } from 'quasar';
 import { api } from '@lib-improba/boot/axios';
+import { useLicense } from 'src/composables/use-license';
 import { createWebAuth } from '../web';
 import { getWebSessionId, WEB_SESSION_KEY } from 'src/platform/web-session';
 import { actographAuthService } from '@services/cloud';
@@ -166,4 +167,19 @@ test('la révocation confirmée par le serveur efface la session partagée', asy
   expect(values.size).toBe(0);
   expect(window.location.reload).toHaveBeenCalled();
   expect(state.restoreFailed).toBe(false);
+});
+
+test('les droits web expirent pendant la session et sont effacés à la déconnexion', async () => {
+  const license = useLicense();
+  values.set(WEB_SESSION_KEY, 'A');
+  values.set('token', 'APP');
+  client.defaults.adapter = async config => response(config, config.url === '/auth-jwt/refreshToken'
+    ? { token: 'NEW' } : { id: 2, roles: ['user'], webProfessionalMs: 10000 });
+  await auth.init();
+  expect(license.isProfessionalAccess.value).toBe(true);
+  expect(license.sharedState.license).toBeNull();
+  jest.advanceTimersByTime(10000);
+  expect(license.isStudentAccess.value).toBe(true);
+  await auth.logout();
+  expect(license.sharedState.type).toBeNull();
 });

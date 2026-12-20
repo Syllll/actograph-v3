@@ -1,7 +1,7 @@
 <template>
   <q-layout v-if="isWeb" :view="compact ? 'hHh lpR fFf' : 'hHh lpR fff'" :class="{ 'compact-workspace': compact }">
     <q-header>
-      <WebConnectionNotice />
+      <WebConnectionNotice :workspace="workspace" />
     </q-header>
     <q-page-container class="web-viewport" :class="{ 'q-ml-sm': workspace && !compact && drawer.sharedState.showDrawer }">
       <router-view />

@@ -17,6 +17,8 @@ import { MinuteLimit } from '../../../web-http';
 interface WebSessionIdentity {
   id: number;
   sid: string;
+  // Absolute deadline in ms. Null means student, absent means not verified.
+  professionalUntil?: number | null;
 }
 
 export interface WebClaims extends WebSessionIdentity {
@@ -90,9 +92,36 @@ export class WebSessionService {
     throw new UnauthorizedException();
   }
 
+  private async checkLicense(siteToken: string, userId: number) {
+    const base = process.env.ACTOGRAPH_SITE_API_URL?.replace(/\/+$/, '');
+    try {
+      const { status, data } = await axios.get<{
+        userId: number;
+        professionalUntil: number | null;
+      }>(base + '/licenses/web-access', {
+        headers: { Authorization: 'Bearer ' + siteToken },
+        timeout: 5000,
+        maxRedirects: 0,
+        maxContentLength: 4096,
+        proxy: false,
+      });
+      if (status !== 200 || data?.userId !== userId) return undefined;
+      const until = data.professionalUntil;
+      if (until === null) return null;
+      if (Number.isSafeInteger(until) && until > 0) {
+        return Math.min(until, Date.now() + SESSION_LIFETIME);
+      }
+    } catch {
+      // Preserve access to existing work without granting professional rights.
+      // Axios errors contain the site bearer token and must never be logged.
+    }
+    return undefined;
+  }
+
   async exchange(siteToken: string) {
     const site = await this.verifySiteToken(siteToken);
     this.logins.check(site.id);
+    const professionalUntil = await this.checkLicense(siteToken, site.id);
     return this.accounts.write(async (manager) => {
       await lockSiteIdentity(manager, site.id);
       const now = Date.now();
@@ -102,11 +131,14 @@ export class WebSessionService {
       // Un seul poste actif. La nouvelle connexion révoque le poste précédent,
       // le renouvellement depuis un onglet conserve le même identifiant.
       await replaceWebSession(manager, sid, id, expiresAt);
-      return this.issue({ id, sid }, expiresAt);
+      return this.issue({ id, sid, professionalUntil }, expiresAt);
     });
   }
 
-  private issue({ id, sid }: WebSessionIdentity, expiresAt: number) {
+  private issue(
+    { id, sid, professionalUntil }: WebSessionIdentity,
+    expiresAt: number,
+  ) {
     const exp = Math.min(
       Math.floor(expiresAt / 1000),
       Math.floor(Date.now() / 1000) + 3600,
@@ -114,7 +146,7 @@ export class WebSessionService {
     if (exp * 1000 <= Date.now()) throw new UnauthorizedException();
     return {
       token: this.jwt.sign(
-        { id, sid, exp },
+        { id, sid, exp, professionalUntil },
         { algorithm: 'HS256', audience: WEB_AUDIENCE },
       ),
     };
@@ -163,7 +195,12 @@ export class WebSessionService {
     const { id, sid } = claims;
     // La déconnexion reste possible à quota épuisé, sous la limite IP globale.
     if (!revoking) this.requests.check(id);
-    return { id, sid, roles: [UserRoleEnum.User] };
+    return {
+      id,
+      sid,
+      professionalUntil: claims.professionalUntil,
+      roles: [UserRoleEnum.User],
+    };
   }
 
   async revoke(sid: string): Promise<void> {

@@ -30,6 +30,14 @@ createServer(async (req, res) => {
     if (tokens.size > 2000) tokens.delete(tokens.keys().next().value);
     return reply(200, { token });
   }
+  if (req.url === '/licenses/web-access' && req.method === 'GET') {
+    const userId = tokens.get(req.headers.authorization?.replace(/^Bearer /, ''));
+    if (!userId) return reply(401, {});
+    if (userId === 904) return reply(503, {});
+    return reply(200, {
+      userId, professionalUntil: [3, 9033].includes(userId) ? Date.now() + 86_400_000 : null,
+    });
+  }
   if (req.url === '/users/current' && req.method === 'GET') {
     const id = tokens.get(req.headers.authorization?.replace(/^Bearer /, ''));
     return id ? reply(200, { id, firstname: 'Camille', lastname: 'Test ' + id }) : reply(401, {});

@@ -71,7 +71,7 @@ export class WebAccountService {
     return user.id;
   }
 
-  async current(id: number) {
+  async current(id: number, professionalUntil?: number | null) {
     const profile = await this.db.manager.findOne(User, {
       where: { id },
       relations: { userJwt: true },
@@ -87,6 +87,11 @@ export class WebAccountService {
       roles,
       preferDarkTheme,
       isAdmin: false,
+      // Relative to server time, independent of the workstation clock.
+      webProfessionalMs:
+        professionalUntil === undefined
+          ? null
+          : Math.max(0, (professionalUntil ?? 0) - Date.now()),
       resetPasswordOngoing: false,
       userJwt: {
         id: userJwt.id,

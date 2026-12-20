@@ -1,6 +1,6 @@
 # Authentification
 
-Sur le bureau, le **JWT de l'API locale** donne accès aux données SQLite. Le **jeton cloud actograph.io** sert aux transferts de chroniques. La [version web étudiante](#version-web-étudiante) dispose de sa propre session. L'activation étudiant/pro est encore un autre mécanisme, décrit dans [comptes et licences](comptes-et-licences.md).
+Sur le bureau, le **JWT de l'API locale** donne accès aux données SQLite. Le **jeton cloud actograph.io** sert aux transferts de chroniques. La [version web](#version-web) dispose de sa propre session. L'activation étudiant/pro est encore un autre mécanisme, décrit dans [comptes et licences](comptes-et-licences.md).
 
 ## Session locale de l'application
 
@@ -25,7 +25,9 @@ Les appels métier portent `Authorization: Bearer <token>`. L'API signe les JWT 
 
 Le refresh intervient au rétablissement de la session, dans le parcours des intercepteurs et via un timer proactif de **25 minutes**. Un échec de refresh silencieux ne déconnecte pas immédiatement sur une erreur transitoire. L'intercepteur traite les erreurs d'authentification des requêtes. Les mots de passe locaux sont hashés avec `bcryptjs`, 10 rounds.
 
-## Version web étudiante
+<a id="version-web-étudiante"></a>
+
+## Version web
 
 **Disponible en développement local, sans publication du service.** La [SPA](web.md) protège les écrans de travail et les panneaux détachés. La configuration locale utilise un [site simulé](../e2e/web/mock-site.mjs). Y saisir uniquement les identifiants fictifs prévus. La connexion au site réel reste à valider avant ouverture.
 
@@ -38,8 +40,9 @@ Les chemins du tableau sont relatifs à l’API indiquée. `SITE_API_URL` est l�
 | 1. Connexion | Site, `POST /auth/login` | Le navigateur transmet `{ username, password }` au site, qui répond avec `{ token }`. |
 | 2. Échange | Application, `POST /security/web/session` | Le navigateur transmet le jeton du site dans `{ siteToken }`. L’application répond avec son propre `{ token }` après vérification. |
 | 3. Vérification pendant l’échange | Site, `GET /users/current` | Le serveur métier utilise `Authorization: Bearer <siteToken>`. Il exige une réponse HTTP 200 avec un identifiant entier positif. En cas de refus, de réponse invalide ou de délai dépassé, il renvoie HTTP 401 au navigateur. |
-| 4. Profil | Application, `GET /users/current` | Le navigateur présente le JWT de l’application. Le profil porte le rôle `user`, indépendamment des rôles et licences sur le site. |
-| 5. Renouvellement | Application, `POST /auth-jwt/refreshToken` | Un JWT valide dans `{ token }` permet de recevoir un nouveau `{ token }` pour la même session. |
+| 4. Licence pendant l’échange | Site, `GET /licenses/web-access` | Le même jeton donne `{ userId, professionalUntil }`. Le serveur vérifie la concordance de l’identité et borne l’échéance en millisecondes Unix à 24 heures. Une valeur nulle indique un compte étudiant. Une erreur laisse l’accès étudiant avec un avertissement. |
+| 5. Profil | Application, `GET /users/current` | Le navigateur présente le JWT de l’application. Le profil porte le rôle `user`, indépendamment des rôles et licences sur le site. `webProfessionalMs` donne la durée professionnelle restante, zéro en étudiant ou `null` en cas de vérification indisponible. |
+| 6. Renouvellement | Application, `POST /auth-jwt/refreshToken` | Un JWT valide dans `{ token }` permet de recevoir un nouveau `{ token }` pour la même session sans prolonger l’échéance de licence signée. |
 
 Le [service de comptes web](../api/src/core/security/services/web-account.service.ts) associe l’identifiant stable du site à un profil web unique. Il met à jour le prénom, le nom et la date de dernière connexion. Il ne rapproche jamais les comptes par leur nom. L’application ne conserve ni l’adresse électronique du site, ni son mot de passe, ni son jeton.
 
@@ -67,7 +70,7 @@ Le bureau envoie `{ login, password }` à `POST https://actograph.io/api/auth-to
 
 `login` accepte l'email ou l'identifiant historique. `value` est un **token opaque du contrat cloud**, utilisé via `X-Auth-Token`, pas le JWT local ni le JWT de l'espace client web.
 
-Le service conserve token, identifiant et mot de passe dans les clés `actograph_cloud_*` de localStorage pour renouveler la session. La déconnexion efface ces valeurs. En Electron de production, `desktopFetch` fait passer les requêtes cloud via le bridge du processus principal. En développement bureau, il peut utiliser `fetch`. L’application web étudiante n’initialise pas le cloud.
+Le service conserve token, identifiant et mot de passe dans les clés `actograph_cloud_*` de localStorage pour renouveler la session. La déconnexion efface ces valeurs. En Electron de production, `desktopFetch` fait passer les requêtes cloud via le bridge du processus principal. En développement bureau, il peut utiliser `fetch`. L’application web n’initialise pas le cloud.
 
 Le nuage connecté du tiroir ouvre `CloudDisconnectDialog` avec confirmation. « Changer de compte » dans `CloudSyncDialog` déconnecte puis propose une nouvelle connexion. Les transferts de chroniques passent par `use-cloud` et `actographCloudService`. La synchronisation des relevés vers SQLite ne fait pas de transfert cloud.
 

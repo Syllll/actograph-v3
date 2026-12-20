@@ -4,7 +4,7 @@ Le site émet les clés et conserve les informations de licence. Le bureau véri
 
 Ce parcours concerne le **bureau Electron standard**. Le choix étudiant fonctionne sans clé. La variante de recette [ActoGraph Test](plans/20261217-recette-bureau.md) utilise un profil isolé et refuse l’activation professionnelle.
 
-La [version web étudiante](web.md) fonctionne en développement local avec un site simulé. Elle n’est pas publiée. Le [compte du site](authentification.md#version-web-étudiante) identifie l’utilisateur. Le navigateur ouvre toujours l’accès étudiant, quelles que soient ses licences. L’API web n’expose ni `/security/electron/*` ni `/security/enabled-license`. La déconnexion et la suppression du profil web ne modifient aucune clé.
+La [version web](web.md) fonctionne en développement local avec un site simulé. Elle n’est pas publiée. Le [compte du site](authentification.md#version-web) identifie l’utilisateur. Le site indique si ce compte dispose d’un [accès professionnel valide](comptes-et-licences.md#quel-accès-dans-le-navigateur). L’API web n’expose ni `/security/electron/*` ni `/security/enabled-license`. La déconnexion et la suppression du profil web ne modifient aucune clé.
 
 ## Diagnostic rapide
 

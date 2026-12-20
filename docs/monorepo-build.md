@@ -10,7 +10,7 @@ Avec Node 20 et Yarn Classic 1.22, depuis la racine :
 yarn install:all
 ```
 
-Ce script installe core, graph, API, frontend et mobile. Pour travailler uniquement sur le bureau ou la [SPA étudiante](web.md) :
+Ce script installe core, graph, API, frontend et mobile. Pour travailler uniquement sur le bureau ou la [SPA web](web.md) :
 
 ```bash
 (cd packages/core && yarn install && yarn build)

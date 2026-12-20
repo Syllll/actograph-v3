@@ -8,7 +8,7 @@ Le [parseur commun](../scripts/release-tag.sh) sépare cible et canal. Le mot `t
 
 | Cible | Test | Production |
 |---|---|---|
-| Web étudiant | `web-vX.Y.Z-test`, environnement `web-test` | `web-vX.Y.Z-prod`, environnement `web-prod` |
+| Web | `web-vX.Y.Z-test`, environnement `web-test` | `web-vX.Y.Z-prod`, environnement `web-prod` |
 | Bureau Electron | `desktop-vX.Y.Z-test`, [ActoGraph Test](plans/20261217-recette-bureau.md), stockage privé | `prod-vX.Y.Z`, version stable |
 | Applications mobiles | `preprod-vX.Y.Z-mobile`, Play bêta et dépôt App Store Connect | `prod-vX.Y.Z-mobile`, Play production et soumission iOS |
 | Android ou iOS | Remplacer `mobile` par `android` ou `ios` | Même substitution |
@@ -184,9 +184,13 @@ Le premier `pod install` sur macOS génère `mobile/src-capacitor/ios/App/Podfil
 
 `desktop-mobile` n'est possible que si `front`, `api` et `mobile` sont déjà au même numéro. Le script les incrémente alors ensemble.
 
-## Version web étudiante
+<a id="version-web-étudiante"></a>
+
+## Version web
 
 [ActoGraph en local](web.md) utilise le service de comptes simulé. **Ne pas publier cette configuration locale.** La [livraison web](../.github/workflows/web-deploy.yml) requiert un tag explicite, une CI web verte et un environnement dédié. Les tests de routage s’exécutent avec `node --test scripts/release-tag.test.cjs` et `bash e2e/web/deploy-config.sh`, sans créer de tag.
+
+Déployer d’abord l’API du site avec `GET /licenses/web-access`. Avant ouverture, tester la [connexion](authentification.md#version-web) avec un compte sans licence et un bénéficiaire actif. Vérifier le mode affiché, le rappel sur Internet et le stockage serveur. Si la route est indisponible, les comptes restent en accès étudiant avec un avertissement.
 
 ### Préparer chaque canal
 

@@ -1,6 +1,6 @@
 # Architecture du bureau et de l’application web
 
-ActoGraph bureau associe Electron, le frontend Quasar/Vue 3, une API NestJS et une base SQLite TypeORM locale. La [version web étudiante](#application-web-étudiante) réutilise le frontend et l’API du bureau. Elle est disponible pour les essais locaux et reste à publier. Le mobile possède son propre parcours.
+ActoGraph bureau associe Electron, le frontend Quasar/Vue 3, une API NestJS et une base SQLite TypeORM locale. La [version web](#application-web) réutilise le frontend et l’API du bureau. Elle est disponible pour les essais locaux et reste à publier. Le mobile possède son propre parcours.
 
 ## Processus et données
 
@@ -47,7 +47,7 @@ L'activation d'une nouvelle licence pro contacte le serveur de licences. Une lic
 
 Le dépôt utilise des références `file:` sans workspaces. Vite consomme les sources partagées. L'API dépend de core compilé dans `dist`. Voir [monorepo et builds](monorepo-build.md).
 
-## Application web étudiante
+## Application web
 
 La [SPA](web.md) réutilise le routeur, les écrans et les packages du bureau. Quasar choisit la cible au build. En SPA, le routeur conserve le hash, le démarrage installe une implémentation navigateur de `window.api` et les routes de la passerelle bureau renvoient à l’espace utilisateur protégé. Electron conserve son preload natif, son superviseur et ses fichiers locaux. Le mode [de l’API](../api/config/mode.ts) dépend du sous-processus ou de `DEV_ELECTRON`, indépendamment du build du front.
 
@@ -59,7 +59,7 @@ Les boutons, la vidéo et le mini-graphe utilisent des panneaux détachés et `B
 
 ### API et stockage
 
-1. Le navigateur envoie les identifiants à l’API du site, simulée pour la recette locale. L’API métier vérifie le jeton du site avant d’émettre son propre JWT. Voir le [contrat des sessions web](authentification.md#version-web-étudiante).
+1. Le navigateur envoie les identifiants à l’API du site, simulée pour la recette locale. L’API métier vérifie le jeton du site et consulte les droits professionnels avant d’émettre son propre JWT. Voir le [contrat des sessions web](authentification.md#version-web).
 2. Une instance NestJS dessert les utilisateurs de la SPA. Elle charge les contrôleurs métier et le [contrôleur web](../api/src/core/security/controllers/web-session.controller.ts). Le mode web exclut les contrôleurs de comptes locaux, d’administration et de licences. Le [middleware HTTP](../api/src/web-http.ts) applique les limites par IP et les plafonds de requête. Le [service de session](../api/src/core/security/services/web-session.service.ts) distingue les comptes derrière une IP commune.
 3. PostgreSQL 18 conserve profils, associations avec le site, sessions et chroniques dans une base dédiée. Le [registre de migrations web](../api/migrations/postgres/index.ts) est distinct de celui du bureau. Les services métier partagent les mêmes entités. Les [verrous de transaction](../api/src/core/observations/services/observation-write-lock.ts) portent sur le propriétaire pour les quotas, puis sur la chronique pour les écritures. Les [opérations de session](../api/src/core/security/repositories/web-account.repository.ts) coordonnent les connexions par identifiant de site.
 4. Le [garde global](../api/src/core/users/guards/web-route.guard.ts) réserve les routes sans JWT à la santé, à l’échange de jeton et au renouvellement. Les requêtes métier utilisent l’identité vérifiée côté serveur. Voir les [contrôles et règles de maintenance](web-postgresql.md).

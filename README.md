@@ -2,7 +2,7 @@
 
 ActoGraph v3 est une application d'observation comportementale : création de chroniques, protocoles, collecte de relevés, graphe d'activité et statistiques. **L'application bureau Electron est le mode principal** sur Windows, macOS et Linux. Elle embarque une API NestJS et une base SQLite, et permet de travailler hors ligne après activation. Le cloud actograph.io sert à la connexion et aux échanges de chroniques ; il reste facultatif pour le travail local.
 
-Ce dépôt contient aussi l’application mobile Capacitor et la [version web étudiante en développement](docs/web.md). Le site actograph.io, l’espace client et le serveur cloud sont développés dans un dépôt distinct. La [référence produit](docs/reference-produit.md) précise les versions, les capacités et les offres.
+Ce dépôt contient aussi l’application mobile Capacitor et la [version web en développement](docs/web.md). Le site actograph.io, l’espace client et le serveur cloud sont développés dans un dépôt distinct. La [référence produit](docs/reference-produit.md) précise les versions, les capacités et les offres.
 
 ## Téléchargement
 

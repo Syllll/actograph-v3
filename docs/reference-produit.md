@@ -2,7 +2,7 @@
 
 **Que faut-il pour travailler sur le bureau ?** L’installateur est commun aux étudiants et aux professionnels pour chaque plateforme. Au premier lancement, l’étudiant peut travailler localement sans clé. Le professionnel active une clé en ligne. Un compte du site permet de retrouver ses licences et de transférer des chroniques dans le cloud. La connexion à ce compte est indépendante de l’activation.
 
-**ActoGraph Étudiant en ligne est disponible pour les essais locaux avec un site simulé.** L’adresse retenue, `https://v3.actograph.io`, désigne la cible de déploiement. Le service n’est pas ouvert au public. Pour travailler dès maintenant en accès étudiant, utiliser le [bureau](desktop.md).
+**ActoGraph Web est disponible pour les essais locaux avec un site simulé.** L’adresse retenue, `https://v3.actograph.io`, désigne la cible de déploiement. Le service n’est pas ouvert au public. Pour travailler dès maintenant en accès étudiant, utiliser le [bureau](desktop.md).
 
 ## Quelle application utilise la personne ?
 
@@ -14,15 +14,15 @@ Les numéros relevés le 17 décembre 2026 proviennent des manifestes du [bureau
 | ActoGraph Test, variante de recette locale | Vérifier le bureau en accès étudiant dans un profil séparé. Le cloud, les mises à jour automatiques et l’activation professionnelle sont désactivés. | [Recette bureau](plans/20261217-recette-bureau.md), [isolation du profil](../api/config/desktop-test.ts) |
 | Mobile, version 1.3.6 | Sur Android ou iOS, importer une chronique, observer, consulter les relevés et le graphe, échanger avec le cloud. Les routes mobiles ne comprennent ni activation de clé ni page de statistiques du bureau. | [Accueil mobile](../mobile/src/pages/Index.vue), [routes mobiles](../mobile/src/router/routes.ts), [services mobiles](../mobile/src/services/) |
 | Site actograph.io, version 0.5.24 | Téléchargements, devis, comptes, espace client, gestion et vérification des licences, service de transfert des chroniques. La page des chroniques de l’espace client indique que la fonction est indisponible. Les transferts passent par le bureau ou le mobile. | [Comptes et licences](comptes-et-licences.md), [connexion cloud](authentification.md#cloud-actographio) |
-| ActoGraph Étudiant en ligne, en développement | La V3 réutilise les écrans du bureau en accès étudiant. En local, le site simulé authentifie des comptes fictifs. L’application gère ses propres sessions et chroniques. | [État de la version web](web.md) |
+| ActoGraph Web, en développement | La V3 réutilise les écrans du bureau en accès étudiant ou professionnel. En local, le site simulé authentifie des comptes fictifs. L’application gère ses propres sessions et chroniques. | [État de la version web](web.md) |
 | Génération v1 | Ancien bureau Qt et site Symfony. Le bureau v3 importe les fichiers binaires `.chronic` et produit des `.jchronic`. La reprise des fichiers, du compte et de la clé se vérifie séparément. | [Import](../api/src/core/observations/services/observation/import/index.ts), [chroniques](chronic.md) |
 
 ## Qu’est-ce qui change selon l’accès ?
 
-| Fonction | Bureau étudiant | Bureau professionnel | Web étudiant en développement local |
+| Fonction | Bureau étudiant | Bureau professionnel | Web en développement local |
 |---|---|---|---|
 | Entrée dans l’application | « Je suis étudiant·e », sans clé, y compris hors ligne | « Je suis professionnel·le », première activation en ligne avec une clé | Connexion avec le compte du site, sans clé |
-| Protocole, observation et analyse | Écrans communs, filigrane « Accès étudiant » sur le graphe et mention sur les statistiques | Mêmes écrans sans les mentions étudiantes | Écrans et mentions de l’accès étudiant, même pour un compte titulaire d’une licence professionnelle |
+| Protocole, observation et analyse | Écrans communs, filigrane « Accès étudiant » sur le graphe et mention sur les statistiques | Mêmes écrans sans les mentions étudiantes | Accès professionnel automatique si le site confirme une licence valide pour le compte, accès étudiant sinon |
 | Stockage des chroniques | Sur le poste | Sur le poste | Sur le serveur de l’application, par utilisateur |
 | Vidéo, boutons et mini-graphe | Vidéo locale, panneaux détachables en fenêtres | Idem | Vidéo lue localement sans envoi du fichier au serveur, panneaux détachables en onglets |
 | Échanges de fichiers | Imports et exports sur le poste, cloud sur connexion séparée | Idem | Sélection de fichiers et téléchargements dans le navigateur, sans transfert cloud |

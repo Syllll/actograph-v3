@@ -1,7 +1,7 @@
 export default {
   dialogs: { createObservation: { electronUnavailable: 'Your browser cannot open this file.' } },
   services: { electronRequired: 'This file operation is unavailable in your browser.' },
-  drawer: { localAccount: 'My student account', accountMenuTooltip: 'Account and preferences' },
+  drawer: { localAccount: 'My ActoGraph account', accountMenuTooltip: 'Account and preferences' },
   licenseUi: {
     accessStudent: 'Student access',
     studentStatsNotice: 'Statistics shown with student access.',
@@ -12,7 +12,7 @@ export default {
     popupFailed: 'Allow pop-ups to detach the mini graph.',
   },
   chronicle: {
-    welcomeTitle: 'Welcome to ActoGraph Student',
+    welcomeTitle: 'Welcome to ActoGraph Web',
     importFromJchronic: '.jchronic or .chronic file',
   },
   chronicleActions: {
@@ -30,5 +30,5 @@ export default {
     videoDecodeFailedCaption: 'Check whether your browser supports the format of “{fileName}”.',
     selectNewVideoFile: 'Select video',
   },
-  help: { title: 'ActoGraph Student help', credits: 'ActoGraph, behavioral observation software' },
+  help: { title: 'ActoGraph Web help', credits: 'ActoGraph, behavioral observation software' },
 };

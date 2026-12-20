@@ -4,7 +4,8 @@ import { api } from '@lib-improba/boot/axios';
 import authService from '@services/users/auth.service';
 import { UserService } from '@services/users/user.service';
 import type { IUser } from '@services/users/user.interface';
-import { bindWebSession, getWebSessionId, WEB_SESSION_KEY } from 'src/platform/web-session';
+import { bindWebSession, getWebSessionId, WEB_NOTICE_KEY, WEB_SESSION_KEY } from 'src/platform/web-session';
+import { useLicense } from 'src/composables/use-license';
 import { serviceT } from 'src/i18n/service-translate';
 
 type Session = { user: IUser | null; token: string | null; loginDate: Date | null; restoreFailed: boolean };
@@ -24,6 +25,7 @@ export function createWebAuth(state: Session) {
     state.user = state.loginDate = state.token = null;
     state.restoreFailed = false;
     delete client.defaults.headers.common.Authorization;
+    useLicense().methods.clearAccess();
     bindWebSession(null);
     window.dispatchEvent(new Event('actograph:logout'));
     // Includes open dialogs and graphs outside the router view. A new document
@@ -37,6 +39,7 @@ export function createWebAuth(state: Session) {
     let token: string | null = null;
     if (activeId && activeId === localStorage.getItem(WEB_SESSION_KEY)) {
       token = localStorage.getItem(tokenKey);
+      localStorage.removeItem(WEB_NOTICE_KEY);
       localStorage.removeItem(WEB_SESSION_KEY);
       localStorage.removeItem(tokenKey);
     }
@@ -70,6 +73,7 @@ export function createWebAuth(state: Session) {
     if (ending) return;
     state.restoreFailed = true;
     state.user = state.loginDate = state.token = null;
+    useLicense().methods.clearAccess();
     bindWebSession(null);
   }
 
@@ -97,6 +101,7 @@ export function createWebAuth(state: Session) {
     const user = await UserService.getCurrentUser();
     requireSession();
     if (!user?.id || !user.roles?.includes('user')) throw new Error('Invalid user');
+    useLicense().methods.setWebAccess(user.webProfessionalMs);
     state.user = user;
     state.token = localStorage.getItem(tokenKey);
     state.loginDate = new Date();
@@ -167,8 +172,10 @@ export function createWebAuth(state: Session) {
 
     if (!activeId || !localStorage.getItem(tokenKey)) {
       localStorage.removeItem(tokenKey);
+      localStorage.removeItem(WEB_NOTICE_KEY);
       localStorage.removeItem(WEB_SESSION_KEY);
       activeId = null;
+      useLicense().methods.clearAccess();
       bindWebSession(null);
       return;
     }

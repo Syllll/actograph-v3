@@ -10,7 +10,7 @@ Pour choisir une offre ou vérifier l’existence d’un essai, consulter la [r�
 | Choisir l’usage étudiant ou professionnel | Choix étudiant ou clé professionnelle sur le poste | Mode de travail mémorisé dans `access.json` |
 | Consulter son profil, ses commandes et ses licences | Compte du site, avec adresse électronique ou ancien identifiant et mot de passe | Accès à l’espace client selon les liens du compte avec les ventes et licences |
 | Envoyer ou récupérer une chronique | Même compte du site, connexion cloud depuis le bureau ou le mobile | Session distincte pour les transferts demandés par l’utilisateur |
-| Travailler dans [ActoGraph Étudiant en ligne](web.md) en développement local | Compte du site, sans activation professionnelle | Session propre à l’application web et chroniques sur son serveur |
+| Travailler dans [ActoGraph Web](web.md) en développement local | Compte du site et vérification automatique des licences | Session propre à l’application web et chroniques sur son serveur |
 
 Une personne peut avoir plusieurs licences dans son espace client et une seule licence active sur un poste pour son compte local. L’activation d’une clé ne connecte pas le cloud. Changer de compte cloud conserve le choix étudiant ou professionnel.
 
@@ -29,11 +29,15 @@ Voir les sources du [chargement](../front/src/pages/gateway/Loading.vue), de la 
 
 ## Quel accès dans le navigateur ?
 
-**ActoGraph Étudiant en ligne fonctionne en développement local.** L’adresse `https://v3.actograph.io` reste la cible de déploiement. Le service n’est pas ouvert au public. La [version web locale](web.md) utilise des comptes fictifs sur un site simulé. Ne jamais y saisir de vrais identifiants.
+**ActoGraph Web fonctionne en développement local.** L’adresse `https://v3.actograph.io` reste la cible de déploiement. Le service n’est pas ouvert au public. La [version web locale](web.md) utilise des comptes fictifs sur un site simulé. Ne jamais y saisir de vrais identifiants.
 
-Le formulaire utilise la [connexion du site](authentification.md#version-web-étudiante). Avec le service de comptes réel, l’inscription et la récupération du mot de passe renvoient au site. L’application retrouve le profil associé à l’identifiant du site ou le crée à la première connexion. Toutes les sessions donnent l’**accès étudiant**, même si la personne possède une clé professionnelle ou administre le site. Le navigateur rétablit les mentions étudiantes à chaque chargement.
+Le formulaire utilise la [connexion du site](authentification.md#version-web). Avec le service de comptes réel, l’inscription et la récupération du mot de passe renvoient au site. L’application retrouve le profil associé à l’identifiant du site ou le crée à la première connexion. À chaque connexion, le site vérifie les licences du compte.
 
-Les chroniques du navigateur appartiennent au profil web. Le compte commun ne synchronise ni la base locale du bureau, ni les fichiers du cloud, ni les données web. Pour transférer le travail vers le bureau, exporter un [fichier de chronique](chronic.md) puis l’importer sur le poste. La vidéo reste sur l’ordinateur et doit être sélectionnée de nouveau si le navigateur n’y a plus accès.
+- **Accès professionnel** pour une licence Support ou Ultimate valide, y compris Éducation et les anciens libellés reconnus. Le compte doit être propriétaire, membre bénéficiaire ou titulaire d’un siège occupé. La facturation seule et le rôle d’administrateur ne donnent aucun droit d’usage.
+- **Accès étudiant** en l’absence de licence admissible ou à son expiration. Si la vérification est indisponible, le rappel le signale et invite à se reconnecter.
+- Une nouvelle connexion prend en compte les changements d’affectation ou de validité. La session dure au maximum 24 heures. Aucune saisie de clé ni activation de poste supplémentaire n’est nécessaire.
+
+**Internet est requis pendant toute l’observation.** Les chroniques, protocoles et relevés sont stockés sur le serveur ActoGraph dans le profil web. Le compte commun ne synchronise ni la base locale du bureau, ni les fichiers du cloud, ni les données web. Pour transférer le travail vers le bureau, exporter un [fichier de chronique](chronic.md) puis l’importer sur le poste. La vidéo reste sur l’ordinateur et doit être sélectionnée de nouveau si le navigateur n’y a plus accès.
 
 ### Quitter un poste partagé
 

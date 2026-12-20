@@ -6,7 +6,7 @@ const origin = 'http://127.0.0.1:' + port;
 const site = 'http://127.0.0.1:' + sitePort;
 const credentials = id => ({ username: 'student' + id + '@example.test', password: 'Test-Local-2026' });
 
-async function login(page, id) {
+async function login(page, id, { acknowledge = true } = {}) {
   // Synthetic credentials and fixtures must never reach the real site.
   await page.context().route('**/*', route => {
     const url = new URL(route.request().url());
@@ -18,6 +18,11 @@ async function login(page, id) {
   await page.locator('input[name=password]').fill(password);
   await page.locator('button[type=submit]').click();
   await expect(page).toHaveURL(/#\/userspace\/home/);
+  if (acknowledge) {
+    const notice = page.getByRole('dialog', { name: 'Vous utilisez la version web' });
+    await notice.getByRole('button', { name: 'Continuer en ligne' }).click();
+    await expect(notice).toBeHidden();
+  }
   await expect(page.getByText('Se déconnecter', { exact: true }).or(page.locator('.mobile-nav'))).toBeVisible();
 }
 

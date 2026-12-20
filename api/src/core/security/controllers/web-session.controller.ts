@@ -69,7 +69,7 @@ export class WebSessionController {
   @Get('users/current')
   @UseGuards(JwtAuthGuard)
   current(@Req() req: { user: WebUser }) {
-    return this.accounts.current(req.user.id);
+    return this.accounts.current(req.user.id, req.user.professionalUntil);
   }
 
   @Delete('users/current')

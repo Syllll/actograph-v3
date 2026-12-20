@@ -75,6 +75,17 @@ describe(`Web API with site identities on ${
     site.mockImplementation(async (_url, config) => {
       const header = config?.headers?.Authorization;
       const id = Number(String(header).replace(/^Bearer site-/, ''));
+      if (_url.endsWith('/licenses/web-access')) {
+        if (id === 970) throw new Error('timeout Bearer secret');
+        return {
+          status: 200,
+          data: {
+            userId: id === 971 ? 972 : id,
+            professionalUntil:
+              id === 973 ? 'invalid' : id >= 971 ? Date.now() + 60_000 : null,
+          },
+        };
+      }
       return {
         status: 200,
         data: {
@@ -295,6 +306,42 @@ describe(`Web API with site identities on ${
       await current(token).expect(401);
     } finally {
       clock.mockRestore();
+    }
+  });
+
+  it('binds professional access to the verified account and never extends it on refresh', async () => {
+    await http
+      .post('/security/web/session')
+      .send({ siteToken: 'site-972', professionalUntil: Date.now() + 100000 })
+      .expect(400);
+    const token = await login(972);
+    expect(site).toHaveBeenCalledWith(
+      'https://site.invalid/api/licenses/web-access',
+      expect.objectContaining({
+        headers: { Authorization: 'Bearer site-972' },
+        maxRedirects: 0,
+      }),
+    );
+    const profile = (await current(token).expect(200)).body;
+    expect(profile.webProfessionalMs).toBeGreaterThan(0);
+    expect(profile.roles).toEqual(['user']);
+    expect(profile.isAdmin).toBe(false);
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 61000);
+    try {
+      const renewed = (await refresh(token).expect(200)).body.token;
+      expect((await current(renewed).expect(200)).body.webProfessionalMs).toBe(
+        0,
+      );
+    } finally {
+      clock.mockRestore();
+    }
+    expect(
+      (await current(await login(969)).expect(200)).body.webProfessionalMs,
+    ).toBe(0);
+    for (const id of [970, 971, 973]) {
+      const result = await current(await login(id)).expect(200);
+      expect(result.body.webProfessionalMs).toBeNull();
+      expect(result.text).not.toContain('secret');
     }
   });
 

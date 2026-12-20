@@ -23,4 +23,5 @@ export interface IUser extends IEntity {
   isAdmin: boolean;
   userJwt?: IUserJWT;
   license?: ILicense;
+  webProfessionalMs?: number | null;
 }

@@ -11,6 +11,11 @@
             />
           </div>
           <h1 class="text-h5 text-weight-bold q-my-sm">{{ $t('web.title') }}</h1>
+          <div class="web-warning q-pa-md q-mb-md rounded-borders">
+            <strong><q-icon name="wifi" size="sm" class="q-mr-xs" />{{ $t('web.connectionRequired') }}</strong>
+            <p class="q-my-sm">{{ $t('web.storage') }}</p>
+            <p class="q-mb-none">{{ $t('web.fieldwork') }}</p>
+          </div>
           <section v-if="session.restoreFailed" class="q-mt-md">
             <p role="alert">{{ $t('web.restoreFailed') }}</p>
             <div class="row items-center q-gutter-sm">
@@ -148,6 +153,7 @@ export default defineComponent({
   min-height: 100%;
   background: linear-gradient(160deg, var(--secondary), var(--primary-lowest));
 }
+.web-warning { background: #fff3e7; color: #752c0b; }
 .demo {
   border-inline-start: 4px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--secondary));
