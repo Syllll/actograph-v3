@@ -263,6 +263,15 @@
       </div>
     </div>
 
+    <div
+      v-if="plotEditingEnabled"
+      class="graph-plot-hint text-caption text-grey-7 q-px-sm q-pt-xs"
+      data-test="graph-plot-edit-hint"
+    >
+      <q-icon name="mdi-cursor-default-click-outline" size="xs" class="q-mr-xs" />
+      {{ $t('graphUi.plotEditHint') }}
+    </div>
+
     <unmatched-readings-banner analysis class="q-mx-sm q-mb-xs" />
     <readings-after-last-stop-banner
       v-if="hasReadingsAfterLastStop"
@@ -333,6 +342,7 @@
 import { defineComponent, ref, reactive, watch, computed, onUnmounted } from 'vue';
 import { useQuasar } from 'quasar';
 import { useGraph } from './use-graph';
+import { useGraphPlotEditing } from './use-graph-plot-editing';
 import { useGraphCustomization } from '../graph-customization-drawer/use-graph-customization';
 import { useObservation } from 'src/composables/use-observation';
 import { observationService } from '@services/observations/index.service';
@@ -510,6 +520,9 @@ export default defineComponent({
 
     // Initialisation du composable de personnalisation du graphe
     const customization = useGraphCustomization();
+
+    // Saisie manuelle : un clic sur le tracé modifie ou ajoute une plage.
+    const plotEditing = useGraphPlotEditing(() => graph.sharedState.pixiApp);
 
     const persistGraphMetaQueue = observationGraphMetaPersistQueue;
 
@@ -1123,6 +1136,7 @@ export default defineComponent({
       isCalendarMode,
       methods,
       customization,
+      plotEditingEnabled: plotEditing.enabled,
       props,
       graphControlsDisabled,
       showSeparatorBeforeReset,
@@ -1147,6 +1161,10 @@ export default defineComponent({
   flex-shrink: 0;
   background-color: rgba(255, 255, 255, 0.95);
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.graph-plot-hint {
+  flex-shrink: 0;
 }
 
 .graph-scope-warning {

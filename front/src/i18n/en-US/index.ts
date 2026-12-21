@@ -677,6 +677,7 @@ export default {
     orientationLeft: 'Tilted left (-45°)',
     axesReset: 'Reset axes',
     friezeHeight: 'Frieze height',
+    plotEditHint: 'Click a range on the graph to edit it, or an empty row to add one.',
     axisUnitLabel: 'Ticks',
     axisUnitAuto: 'Automatic',
     axisUnitYear: 'Year',

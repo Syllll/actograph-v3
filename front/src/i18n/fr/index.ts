@@ -684,6 +684,7 @@ export default {
     orientationLeft: 'Incliné à gauche (-45°)',
     axesReset: 'Réinitialiser les axes',
     friezeHeight: 'Hauteur des frises',
+    plotEditHint: 'Cliquez sur une plage du graphique pour la modifier, ou sur une ligne vide pour en ajouter une.',
     axisUnitLabel: 'Graduations',
     axisUnitAuto: 'Automatiques',
     axisUnitYear: 'Année',
