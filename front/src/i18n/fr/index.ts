@@ -575,6 +575,23 @@ export default {
     colFilteredOccurrences: 'Occurrences filtrées',
   },
   graphUi: {
+    timeRange: {
+      groupLabel: 'Plage de temps visible',
+      from: 'Du',
+      to: 'Au',
+      fromAria: 'Début de la plage de temps visible',
+      toAria: 'Fin de la plage de temps visible',
+      trackAria: 'Plage de temps visible : glisser les poignées ou la fenêtre',
+      showAll: 'Tout afficher',
+      placeholder: {
+        date: 'JJ/MM/AAAA',
+        dateTime: 'JJ/MM/AAAA hh:mn:sec',
+        duration: '000j hh:mn:sec.ms',
+      },
+    },
+    exportSectionRange: 'Étendue',
+    exportRangeVisible: 'Plage visible',
+    exportRangeFull: 'Chronique entière',
     axesTitle: 'Axes',
     xAxisFontSize: 'Taille du texte horizontal',
     yAxisFontSize: 'Taille du texte vertical',

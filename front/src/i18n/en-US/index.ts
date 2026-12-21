@@ -568,6 +568,23 @@ export default {
     colFilteredOccurrences: 'Filtered occurrences',
   },
   graphUi: {
+    timeRange: {
+      groupLabel: 'Visible time range',
+      from: 'From',
+      to: 'To',
+      fromAria: 'Start of the visible time range',
+      toAria: 'End of the visible time range',
+      trackAria: 'Visible time range: drag the handles or the window',
+      showAll: 'Show all',
+      placeholder: {
+        date: 'DD/MM/YYYY',
+        dateTime: 'DD/MM/YYYY hh:mm:ss',
+        duration: '000j hh:mm:ss.ms',
+      },
+    },
+    exportSectionRange: 'Extent',
+    exportRangeVisible: 'Visible range',
+    exportRangeFull: 'Whole chronicle',
     axesTitle: 'Axes',
     xAxisFontSize: 'Horizontal text size',
     yAxisFontSize: 'Vertical text size',

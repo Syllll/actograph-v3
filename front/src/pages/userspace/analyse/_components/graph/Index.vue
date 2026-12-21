@@ -175,6 +175,21 @@
                   @click="exportSelection.format = opt.value"
                 />
               </div>
+              <template v-if="exportSelection.content !== 'legend' && isTimeRangeActive">
+                <div class="text-weight-medium q-mb-sm">{{ $t('graphUi.exportSectionRange') }}</div>
+                <q-option-group
+                  v-model="exportSelection.timeRange"
+                  type="radio"
+                  color="primary"
+                  dense
+                  data-test="export-time-range"
+                  :options="[
+                    { label: $t('graphUi.exportRangeVisible'), value: 'visible' },
+                    { label: $t('graphUi.exportRangeFull'), value: 'full' },
+                  ]"
+                  class="q-mb-md"
+                />
+              </template>
               <q-checkbox
                 v-if="exportSelection.format === 'png'"
                 v-model="exportSelection.transparentBackground"
@@ -250,6 +265,17 @@
         </div>
       </div>
     </div>
+
+    <time-range-slider
+      :data-bounds="graph.sharedState.dataTimeBounds"
+      :model-value="graph.sharedState.effectiveTimeRange"
+      :mode="timeRangeFieldMode"
+      :time-zone="observationTimeZone"
+      :date-only="timeDisplayFormat === TimeDisplayFormatEnum.DateOnly"
+      :disable="graphControlsDisabled"
+      @update:model-value="methods.previewTimeRange"
+      @change="methods.setTimeRange"
+    />
   </div>
 </template>
 
@@ -263,14 +289,21 @@ import { observationService } from '@services/observations/index.service';
 import { useI18n } from 'vue-i18n';
 import { DEFAULT_GRAPH_COLOR, TimeDisplayFormatEnum, type DrawError } from '@actograph/graph';
 import {
+  getObservationTimeZone,
   hasReadingsAfterLastStop as detectReadingsAfterLastStop,
   isCategoryVisible,
+  normalizeGraphTimeRange,
+  ObservationModeEnum,
+  serializeGraphTimeRange,
 } from '@actograph/core';
+import type { GraphExportTimeRangeMode } from '@actograph/graph';
+import type { TimeBoundsMs } from 'src/utils/graph-time-range';
 import {
   getObservableGraphPreferences,
   resolveGraphColor,
 } from '@services/observations/protocol-graph-preferences.utils';
 import StudentWatermark from '@components/student-watermark/Index.vue';
+import TimeRangeSlider from './TimeRangeSlider.vue';
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
 import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/ReadingsAfterLastStopBanner.vue';
 import { graphExportFile, type GraphExportFormat } from 'src/utils/graph-export-file';
@@ -297,6 +330,7 @@ import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'sr
 export default defineComponent({
   components: {
     StudentWatermark,
+    TimeRangeSlider,
     ReadingsAfterLastStopBanner,
     UnmatchedReadingsBanner,
   },
@@ -330,10 +364,13 @@ export default defineComponent({
       content: ExportContent;
       format: ExportFormat;
       transparentBackground: boolean;
+      /** Étendue exportée quand une plage de temps visible est active. */
+      timeRange: GraphExportTimeRangeMode;
     }>({
       content: 'graph',
       format: 'png',
       transparentBackground: readPngTransparentBackground(),
+      timeRange: 'visible',
     });
 
     watch(() => exportSelection.transparentBackground, persistPngTransparentBackground);
@@ -596,7 +633,9 @@ export default defineComponent({
           $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
           return null;
         }
-        const graphDataUrl = await graph.sharedState.pixiApp.exportAsImage('png', 0.92, { transparentBackground: transparent });
+        const graphDataUrl = await graph.sharedState.pixiApp.exportAsImage('png', 0.92, {
+          transparentBackground: transparent, timeRange: exportSelection.timeRange,
+        });
         if (!graphDataUrl) {
           $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
           return null;
@@ -636,7 +675,9 @@ export default defineComponent({
         if (format === 'svg') {
           let document: SvgDocument | null = null;
           if (content !== 'legend') {
-            document = await graph.sharedState.pixiApp?.exportAsSvg() ?? null;
+            document = await graph.sharedState.pixiApp?.exportAsSvg({
+              timeRange: exportSelection.timeRange,
+            }) ?? null;
             if (!document) {
               $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
               return;
@@ -659,7 +700,9 @@ export default defineComponent({
             $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
             return;
           }
-          dataUrl = await graph.sharedState.pixiApp.exportAsImage(format, 0.92, { transparentBackground: transparent });
+          dataUrl = await graph.sharedState.pixiApp.exportAsImage(format, 0.92, {
+            transparentBackground: transparent, timeRange: exportSelection.timeRange,
+          });
           if (!dataUrl) {
             $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
             return;
@@ -767,6 +810,31 @@ export default defineComponent({
           return 'cancelled';
         }
       },
+      /** Aperçu pendant le glissement de la réglette : pas de persistance. */
+      previewTimeRange: (range: TimeBoundsMs | null) => {
+        graph.setTimeRange(range);
+      },
+      /** Plage validée : appliquée puis persistée dans observation.meta. */
+      setTimeRange: (range: TimeBoundsMs | null) => {
+        graph.setTimeRange(range);
+        // Une nouvelle plage repropose l'export de la plage visible.
+        exportSelection.timeRange = 'visible';
+        methods.persistTimeRange(range);
+      },
+      // Même pattern que persistAxisStretch : écriture de meta fusionnée et
+      // ordonnée par la file partagée, l'affichage local a déjà changé.
+      persistTimeRange: (range: TimeBoundsMs | null) => {
+        const current = observation.sharedState.currentObservation;
+        if (!current?.id) return;
+        const graphTimeRange = serializeGraphTimeRange(
+          range ? { start: range.startMs, end: range.endMs } : null,
+        );
+        observation.sharedState.currentObservation = {
+          ...current,
+          meta: { ...(current.meta ?? {}), graphTimeRange },
+        } as typeof observation.sharedState.currentObservation;
+        persistGraphMetaQueue.schedule(current.id, { graphTimeRange }, persistObservationGraphMeta);
+      },
       retryDraw: () => {
         const pixiApp = graph.sharedState.pixiApp;
         if (!pixiApp) return;
@@ -856,6 +924,24 @@ export default defineComponent({
       { immediate: true }
     );
 
+    // Restaure la plage de temps visible depuis observation.meta à chaque
+    // chronique (persistée par persistTimeRange). L'identifiant fait partie de
+    // la source : une chronique sans plage ne garde pas celle de la précédente.
+    watch(
+      () => [
+        observation.sharedState.currentObservation?.id,
+        observation.sharedState.currentObservation?.meta?.graphTimeRange,
+      ] as const,
+      ([id, rangeFromMeta]) => {
+        if (id === undefined || id === null) return;
+        const range = normalizeGraphTimeRange(rangeFromMeta);
+        graph.setTimeRange(range
+          ? { startMs: range.start.getTime(), endMs: range.end.getTime() }
+          : null);
+      },
+      { immediate: true }
+    );
+
     watch(
       () => observation.sharedState.currentObservation,
       (current) => {
@@ -890,6 +976,14 @@ export default defineComponent({
 
     const hasCategoryDrawErrors = computed(() => state.categoryDrawErrors.length > 0);
 
+    const isTimeRangeActive = computed(() => graph.sharedState.effectiveTimeRange !== null);
+    const timeRangeFieldMode = computed<'calendar' | 'chronometer'>(() =>
+      observation.sharedState.currentObservation?.mode === ObservationModeEnum.Chronometer
+        ? 'chronometer'
+        : 'calendar');
+    const observationTimeZone = computed(() =>
+      getObservationTimeZone(observation.sharedState.currentObservation?.meta));
+
     return {
       graph,
       canvasRef,
@@ -908,6 +1002,10 @@ export default defineComponent({
       showSeparatorBeforeReset,
       hasReadingsAfterLastStop,
       hasCategoryDrawErrors,
+      isTimeRangeActive,
+      timeRangeFieldMode,
+      observationTimeZone,
+      TimeDisplayFormatEnum,
     };
   },
 });
