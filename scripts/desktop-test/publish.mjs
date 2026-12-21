@@ -1,3 +1,4 @@
+import { assertDesktopTestTag } from './tag.mjs';
 // Run from the repository root. Only the signed manifest and installer leave the machine.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -22,7 +23,7 @@ assert.equal(manifest.channel, 'test-' + target);
 assert.match(version, /^(0|[1-9]\d{0,7})(\.(0|[1-9]\d{0,7})){2}$/);
 assert.match(sha, /^[a-f0-9]{40}$/);
 assert.match(sha256, /^[a-f0-9]{64}$/);
-assert.equal(manifest.tag, 'desktop-v' + version + '-test');
+assertDesktopTestTag(manifest.tag, version);
 const hash = createHash('sha256');
 let count = 0;
 for await (const chunk of createReadStream(file)) {

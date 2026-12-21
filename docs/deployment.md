@@ -4,28 +4,32 @@ Ce document couvre le web, le bureau et le mobile. Pour **tester sans publier**,
 
 ## Choisir une cible et un canal
 
-Le [parseur commun](../scripts/release-tag.sh) sépare cible et canal. Le mot `test` désigne une installation isolée sur le bureau, un autre environnement pour le web et les circuits de bêta existants sur mobile. Les numéros du web et du bureau Test peuvent évoluer sans modifier la stable. Les tags sont uniques et ne sont jamais réaffectés.
+Sur le commit voulu de `main`, créer **un seul tag** au format `vX.Y.Z_cible1_cible2`. Séparer les cibles par `_`, dans l’ordre voulu. Chaque cible est indépendante. Le suffixe `-test` appartient au nom `desktop-test`. La CI applique le numéro de version du tag aux cibles sélectionnées dans sa copie de compilation. Un push sur `main` seul ne livre aucune version.
 
-| Cible | Test | Production |
-|---|---|---|
-| Web | `web-vX.Y.Z-test`, environnement `web-test` | `web-vX.Y.Z-prod`, environnement `web-prod` |
-| Bureau Electron | `desktop-vX.Y.Z-test`, [ActoGraph Test](plans/20261217-recette-bureau.md), stockage privé | `prod-vX.Y.Z`, version stable |
-| Applications mobiles | `preprod-vX.Y.Z-mobile`, Play bêta et dépôt App Store Connect | `prod-vX.Y.Z-mobile`, Play production et soumission iOS |
-| Android ou iOS | Remplacer `mobile` par `android` ou `ios` | Même substitution |
+| Tag d’exemple | Résultat demandé |
+|---|---|
+| `v3.1.6_desktop-test` | ActoGraph Test sur Linux, Windows et Mac, dépôt privé |
+| `v3.1.6_desktop` | Bureau stable, installateurs et mises à jour publics |
+| `v3.1.6_mobile` | Android sur Play en production et iOS soumis à Apple pour validation |
+| `v3.1.6_web` | Application web en production, environnement GitHub `web-prod` |
+| `v3.1.6_mobile_desktop_web` | Les trois en production |
+| `v3.1.6_mobile_desktop-test_web` | Mobile et web en production, bureau Test uniquement |
+| `v3.1.6_desktop_desktop-test` | Deux builds distincts pour le bureau, seul le stable rejoint la release publique |
 
-**Prévisualiser sans publier** avec une version d’exemple. La commande `format` accepte aussi les cibles historiques. Elle est sans effet sur Git.
+Pour sélectionner une seule plateforme mobile, utiliser `android` ou `ios`. Les composantes mineure et corrective d’une version mobile doivent rester inférieures à 100. Le [parseur commun](../scripts/release-tag.sh) refuse le tag entier avant le lancement des livraisons si une cible est inconnue, répétée ou redondante, par exemple `mobile_android`. Les cibles `mobile-test` et `web-test` sont réservées pour un usage futur. Les livraisons démarrent en parallèle et peuvent réussir ou échouer séparément.
+
+**Prévisualiser** la sélection et la révision Git sans rien publier.
 
 ```bash
-bash scripts/release-tag.sh format test desktop 3.1.4
-bash scripts/release-tag.sh format test web 3.1.4
-bash scripts/release-tag.sh format prod web 3.1.4
-bash scripts/release-tag.sh format test mobile 3.1.4
-bash scripts/release-tag.sh parse desktop-v3.1.4-test
+bash scripts/release-tag.sh parse v3.1.6_mobile_desktop-test_web
+bash scripts/publish.sh v3.1.6_mobile_desktop-test_web
 ```
 
-Pour les trois nouveaux couples `test desktop`, `test web` et `prod web`, `bash scripts/publish.sh test web 3.1.4` illustre la prévisualisation par défaut. Seule l’option supplémentaire `--push` crée et pousse le tag depuis HEAD après contrôle des fichiers suivis et du nom local. Vérifier la révision, la disponibilité du nom distant et les protections du canal auparavant. Le script ne pousse aucune branche pour ces trois couples. Une erreur de push peut laisser un tag local. Ne jamais forcer un tag pris.
+**Déclencher la livraison** en ajoutant `--push` à la commande `publish.sh` après vérification des cibles, des prérequis, de la version et du commit. Le script crée le tag sur HEAD et pousse uniquement ce tag. Il ne modifie aucun fichier. Ne jamais réaffecter un tag existant.
 
-La prévisualisation `test mobile` désigne le circuit `preprod mobile` existant. La publication mobile conserve le script historique et son incrément de version. Aucun tag de test ne combine bureau isolé et mobile. Le tag historique `preprod-vX.Y.Z` du bureau est une préversion publique du produit stable. Son profil et son fournisseur de mises à jour restent ceux de la stable.
+La cible `desktop-test` exige l’environnement de signature et le dépôt privé décrits dans le [guide des mises à jour](test-native-updates.md). La diffusion aux postes exige ensuite la signature et la mise en ligne du manifeste. La cible `web` exige la [configuration du serveur](#version-web) et l’activation explicite du déploiement. Seule la sélection du bureau stable peut mettre à jour la dernière release GitHub publique.
+
+Les anciens tags `desktop-vX.Y.Z-test`, `web-vX.Y.Z-prod` et `web-vX.Y.Z-test` restent reconnus. Le dernier nécessite un environnement web de test distinct, facultatif. Les anciens circuits mobiles de préproduction restent accessibles via `preprod-vX.Y.Z-mobile`.
 
 ## Circuits historiques du bureau et du mobile
 
@@ -196,9 +200,9 @@ Déployer d’abord l’API du site avec `GET /licenses/web-access`. Avant ouver
 
 ### Préparer chaque canal
 
-1. Créer les environnements GitHub `web-test` et `web-prod`, avec approbation et règles de protection des tags. Pour chaque canal, définir les secrets `WEB_SSH_DEST` (utilisateur et hôte), `WEB_SSH_PORT`, `WEB_SSH_KEY` et `WEB_KNOWN_HOSTS` après vérification de l’empreinte du serveur. Laisser la variable `WEB_DEPLOY_ENABLED` désactivée jusqu’à validation de l’environnement. Seule la valeur `true` permet le transfert.
+1. Créer l’environnement GitHub `web-prod` pour la cible `web` et, si nécessaire, `web-test` pour l’ancien tag de test, avec approbation et règles de protection des tags. Pour chaque canal, définir les secrets `WEB_SSH_DEST` (utilisateur et hôte), `WEB_SSH_PORT`, `WEB_SSH_KEY` et `WEB_KNOWN_HOSTS` après vérification de l’empreinte du serveur. Laisser la variable `WEB_DEPLOY_ENABLED` désactivée jusqu’à validation de l’environnement. Seule la valeur `true` permet le transfert.
 2. Préparer sur l’hôte Linux un compte dédié par environnement, Compose v2, Docker BuildKit, curl, flock, Python 3, OpenSSL et GnuPG. Sous `~/actograph-web/test` ou `~/actograph-web/prod`, placer `server.env` en mode 600 dans un dossier privé. Partir de [server.env.example](../docker/web/server.env.example). Le shell charge ce fichier de confiance. Entourer les textes et secrets de guillemets adaptés. Garder les secrets en dehors du dépôt et des images.
-3. Attribuer une origine HTTPS et deux ports locaux libres distincts à chaque environnement. La production exige `https://v3.actograph.io`. Le test exige une autre origine. Préparer deux jeux de comptes, des secrets JWT indépendants générés aléatoirement (32 caractères minimum), deux bases, des destinations de sauvegarde distinctes et un hébergement adapté. Renseigner les URL du site, le quota, les durées, les deux textes d’information et le contact. Valider les mentions avec le responsable de traitement. La purge reste inactive en local et la livraison serveur exige une durée positive explicite.
+3. Attribuer une origine HTTPS et deux ports locaux libres distincts à chaque environnement. La production exige `https://v3.actograph.io`. Le test exige une autre origine. Si les deux environnements sont déployés, préparer deux jeux de comptes, des secrets JWT indépendants générés aléatoirement (32 caractères minimum), deux bases, des destinations de sauvegarde distinctes et un hébergement adapté. Renseigner les URL du site, le quota, les durées, les deux textes d’information et le contact. Valider les mentions avec le responsable de traitement. La purge reste inactive en local et la livraison serveur exige une durée positive explicite.
 4. Le navigateur doit pouvoir joindre `SITE_API_URL` et le serveur métier doit pouvoir vérifier l’identité auprès du même service via `ACTOGRAPH_SITE_API_URL`. Faire autoriser l’origine de la SPA dans les règles CORS du site. Vérifier la connexion simultanée d’une classe derrière la même IP sur ce site. Les plafonds du site sont indépendants des [limites de l’application](../api/src/web-http.ts). Ne jamais brancher la configuration locale sur des comptes clients.
 5. Monter la destination hors hôte dans `WEB_BACKUP_DEST` et y placer le témoin `.actograph-backups` uniquement sur le volume distant. Vérifier la disponibilité, les droits et la prise en charge des liens physiques. Importer la clé publique de chiffrement, renseigner son empreinte complète dans `WEB_BACKUP_RECIPIENT`. Garder la clé privée de récupération sur un autre système. Le témoin seul ne garantit pas la disponibilité d’une copie distante.
 6. Préparer les [deux secrets PostgreSQL et le volume par canal](web-postgres-ops.md). Pour une instance PostgreSQL 16, [restaurer sur un nouveau volume](web-postgres-ops.md#passer-de-postgresql-16-à-18). Pour une ancienne base web SQLite, effectuer la [reprise contrôlée](migration-donnees-web.md) avant de démarrer la nouvelle API. L’initialisation automatique des exemples remplirait la base cible.

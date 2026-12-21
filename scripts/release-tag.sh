@@ -1,115 +1,102 @@
 #!/bin/bash
 
-# New tags: web-vX.Y.Z-{test|prod} and desktop-vX.Y.Z-test.
-# Preview without creating a tag: bash scripts/release-tag.sh format test web 3.1.4
-# Legacy release tags: {prod|preprod}-vX.Y.Z[-desktop|-mobile|-android|-ios|-desktop-mobile]
-#
-# A tag without a target suffix means desktop only.
-#   prod-v0.0.1                 -> desktop
-#   prod-v0.0.1-desktop         -> desktop
-#   prod-v0.0.1-mobile          -> Android and iOS
-#   prod-v0.0.1-android         -> Android only
-#   prod-v0.0.1-ios             -> iOS only
-#   preprod-v0.0.1-desktop-mobile -> desktop, Android and iOS
-#
-# Usage:
-#   bash scripts/release-tag.sh parse prod-v0.0.1
-# Prints KEY=value lines: CANAL, VERSION, DESKTOP, MOBILE, ANDROID, IOS, TARGETS
-
+# vX.Y.Z_target[_target...] selects independent destinations in any order.
+# Example: bash scripts/release-tag.sh parse v3.1.6_mobile_desktop-test_web
+# The older prod/preprod, desktop-v and web-v forms remain supported.
 parse_release_tag() {
-    local tag="$1"
-    local canal version suffix
-
-    # New channels are deliberately outside the legacy prod/preprod glob.
-    # Require explicit destinations and canonical version numbers for them.
+    local tag="$1" target destinations
     local semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
-    if [[ "$tag" =~ ^(web|desktop)-v($semver)-(test|prod)$ ]]; then
-        suffix="${BASH_REMATCH[1]}"
-        version="${BASH_REMATCH[2]}"
-        canal="${BASH_REMATCH[6]}"
-        if [[ "$suffix" = desktop && "$canal" != test ]]; then
-            echo "Stable desktop uses prod-vX.Y.Z" >&2
-            return 1
+    local -a targets
+    RELEASE_CANAL='' # Legacy tags only. Never infer a common channel for a list.
+    RELEASE_WEB=false
+    RELEASE_WEB_CHANNEL=''
+    RELEASE_DESKTOP=false
+    RELEASE_DESKTOP_STABLE=false
+    RELEASE_DESKTOP_TEST=false
+    RELEASE_MOBILE=false
+    RELEASE_MOBILE_CHANNEL=''
+    RELEASE_ANDROID=false
+    RELEASE_IOS=false
+
+    if [[ "$tag" =~ ^v($semver)_([a-z-]+(_[a-z-]+)*)$ ]]; then
+        RELEASE_VERSION="${BASH_REMATCH[1]}"
+        RELEASE_TARGETS="${BASH_REMATCH[5]}"
+        destinations="$RELEASE_TARGETS"
+    elif [[ "$tag" =~ ^(web|desktop)-v($semver)-(test|prod)$ ]]; then
+        RELEASE_TARGETS="${BASH_REMATCH[1]}"
+        RELEASE_VERSION="${BASH_REMATCH[2]}"
+        RELEASE_CANAL="${BASH_REMATCH[6]}"
+        destinations="$RELEASE_TARGETS"
+        if [[ "$destinations" = desktop ]]; then
+            [[ "$RELEASE_CANAL" = test ]] || return 1
+            destinations=desktop-test
         fi
     elif [[ "$tag" =~ ^(prod|preprod)-v([0-9]+)\.([0-9]+)\.([0-9]+)(-(desktop-mobile|desktop|mobile|android|ios))?$ ]]; then
-        canal="${BASH_REMATCH[1]}"
-        version="${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.${BASH_REMATCH[4]}"
-        suffix="${BASH_REMATCH[6]}"
+        RELEASE_CANAL="${BASH_REMATCH[1]}"
+        RELEASE_VERSION="${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.${BASH_REMATCH[4]}"
+        RELEASE_TARGETS="${BASH_REMATCH[6]:-desktop}"
+        destinations="${RELEASE_TARGETS/desktop-mobile/desktop_mobile}"
     else
         echo "Invalid release tag: $tag" >&2
         return 1
     fi
 
-    RELEASE_CANAL="$canal"
-    RELEASE_VERSION="$version"
-    RELEASE_WEB=false
-    RELEASE_DESKTOP=false
-    RELEASE_MOBILE=false
-    RELEASE_ANDROID=false
-    RELEASE_IOS=false
-
-    case "$suffix" in
-        web)
-            RELEASE_WEB=true
-            RELEASE_TARGETS="web"
-            ;;
-        ""|desktop)
-            RELEASE_DESKTOP=true
-            RELEASE_TARGETS="desktop"
-            ;;
-        mobile)
-            RELEASE_MOBILE=true
-            RELEASE_ANDROID=true
-            RELEASE_IOS=true
-            RELEASE_TARGETS="mobile"
-            ;;
-        android)
-            RELEASE_MOBILE=true
-            RELEASE_ANDROID=true
-            RELEASE_TARGETS="android"
-            ;;
-        ios)
-            RELEASE_MOBILE=true
-            RELEASE_IOS=true
-            RELEASE_TARGETS="ios"
-            ;;
-        desktop-mobile)
-            RELEASE_DESKTOP=true
-            RELEASE_MOBILE=true
-            RELEASE_ANDROID=true
-            RELEASE_IOS=true
-            RELEASE_TARGETS="desktop-mobile"
-            ;;
-        *)
-            echo "Invalid release target in tag: $tag" >&2
-            return 1
-            ;;
-    esac
+    IFS=_ read -r -a targets <<< "$destinations"
+    for target in "${targets[@]}"; do
+        case "$target" in
+            web)
+                [[ "$RELEASE_WEB" = false ]] || return 1
+                RELEASE_WEB=true
+                RELEASE_WEB_CHANNEL="${RELEASE_CANAL:-prod}"
+                ;;
+            desktop)
+                [[ "$RELEASE_DESKTOP_STABLE" = false ]] || return 1
+                RELEASE_DESKTOP_STABLE=true
+                RELEASE_DESKTOP=true
+                ;;
+            desktop-test)
+                [[ "$RELEASE_DESKTOP_TEST" = false ]] || return 1
+                RELEASE_DESKTOP_TEST=true
+                RELEASE_DESKTOP=true
+                ;;
+            mobile|android|ios)
+                if [[ "$target" != ios ]]; then
+                    [[ "$RELEASE_ANDROID" = false ]] || return 1
+                    RELEASE_ANDROID=true
+                fi
+                if [[ "$target" != android ]]; then
+                    [[ "$RELEASE_IOS" = false ]] || return 1
+                    RELEASE_IOS=true
+                fi
+                RELEASE_MOBILE=true
+                RELEASE_MOBILE_CHANNEL="${RELEASE_CANAL:-prod}"
+                ;;
+            *)
+                echo "Unknown release target: $target" >&2
+                return 1
+                ;;
+        esac
+    done
+    # The mobile build number reserves two digits each for minor and patch.
+    if [[ -z "$RELEASE_CANAL" && "$RELEASE_MOBILE" = true &&
+          ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
+        echo "Mobile minor and patch must be below 100" >&2
+        return 1
+    fi
 }
 
-# Return 0 when the tag ships the given target (desktop, mobile, android or ios).
+# Query a specific destination, including mobile aliases.
 tag_includes_target() {
-    local tag="$1"
-    local target="$2"
-
-    parse_release_tag "$tag" || return 1
-
-    if [ "$target" = "web" ] && [ "$RELEASE_WEB" = true ]; then
-        return 0
-    fi
-    if [ "$target" = "desktop" ] && [ "$RELEASE_DESKTOP" = true ]; then
-        return 0
-    fi
-    if [ "$target" = "mobile" ] && [ "$RELEASE_MOBILE" = true ]; then
-        return 0
-    fi
-    if [ "$target" = "android" ] && [ "$RELEASE_ANDROID" = true ]; then
-        return 0
-    fi
-    if [ "$target" = "ios" ] && [ "$RELEASE_IOS" = true ]; then
-        return 0
-    fi
-    return 1
+    parse_release_tag "$1" || return 1
+    case "$2" in
+        web) [[ "$RELEASE_WEB" = true ]] ;;
+        desktop) [[ "$RELEASE_DESKTOP_STABLE" = true ]] ;;
+        desktop-test) [[ "$RELEASE_DESKTOP_TEST" = true ]] ;;
+        mobile) [[ "$RELEASE_MOBILE" = true ]] ;;
+        android) [[ "$RELEASE_ANDROID" = true ]] ;;
+        ios) [[ "$RELEASE_IOS" = true ]] ;;
+        *) return 1 ;;
+    esac
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
@@ -139,7 +126,11 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
                 exit 1
             fi
             parse_release_tag "$2" || exit 1
-            echo "CANAL=$RELEASE_CANAL"
+            if [[ -n "$RELEASE_CANAL" ]]; then echo "CANAL=$RELEASE_CANAL"; fi
+            echo "WEB_CHANNEL=$RELEASE_WEB_CHANNEL"
+            echo "MOBILE_CHANNEL=$RELEASE_MOBILE_CHANNEL"
+            echo "DESKTOP_STABLE=$RELEASE_DESKTOP_STABLE"
+            echo "DESKTOP_TEST=$RELEASE_DESKTOP_TEST"
             echo "VERSION=$RELEASE_VERSION"
             echo "WEB=$RELEASE_WEB"
             echo "DESKTOP=$RELEASE_DESKTOP"

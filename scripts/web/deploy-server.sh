@@ -7,7 +7,7 @@ source scripts/release-tag.sh
 source scripts/web/postgres-common.sh
 parse_release_tag "${1:?expected a web tag}"
 [[ "$RELEASE_WEB" = true ]] || exit 1
-channel=$RELEASE_CANAL
+channel=$RELEASE_WEB_CHANNEL
 base="$HOME/actograph-web/$channel"
 check_private_file "$base/server.env" || { echo "Missing or non-private configuration at $base/server.env" >&2; exit 1; }
 # Trusted shell configuration owned by the operator, outside the checkout.

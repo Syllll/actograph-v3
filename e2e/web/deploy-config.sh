@@ -55,6 +55,10 @@ ENV
     refuse "$tag"
     echo "WEB_ORIGIN=$origin" >> "$base/server.env"
 done
+check v1.2.3_web
+check v1.2.3_mobile_desktop-test_web
+refuse v1.2.3_desktop-test_mobile
+refuse v1.2.3_web-test
 refuse desktop-v1.2.3-test
 refuse prod-v1.2.3
 refuse web-v1.2.3

@@ -1,3 +1,4 @@
+import { assertDesktopTestTag } from './desktop-test/tag.mjs';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
@@ -9,7 +10,10 @@ const packaged = 'front/dist/electron/Packaged';
 const build = JSON.parse(await readFile('front/package.json'));
 const sha = process.env.ACTOGRAPH_BUILD_SHA || process.env.GITHUB_SHA ||
   execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
-const tag = 'desktop-v' + build.version + '-test';
+const tag = process.env.GITHUB_REF?.startsWith('refs/tags/')
+  ? process.env.GITHUB_REF.slice('refs/tags/'.length)
+  : 'v' + build.version + '_desktop-test';
+assertDesktopTestTag(tag, build.version);
 const [command] = process.argv.slice(2);
 assert(['verify', 'upload'].includes(command), 'Use verify or upload');
 assert.match(sha, /^[a-f0-9]{40}$/);

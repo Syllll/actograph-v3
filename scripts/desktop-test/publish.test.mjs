@@ -31,12 +31,12 @@ set -eu
 [[ "$3" == "local:/srv/actograph-test/$TARGET/"* ]]
 cp "$2" "./server/\${3#local:/srv/actograph-test/}"
 `, { mode: 0o700 });
-    function publish(version, channel = 'test-' + target) {
+    function publish(version, channel = 'test-' + target, tag = 'desktop-v' + version + '-test') {
       const content = Buffer.from('synthetic ' + version);
       writeFileSync(join(dir, artifact), content);
       writeFileSync(join(dir, artifact + '.json'), JSON.stringify({
         product: 'ActoGraph Test', platform: target.split('-')[0], artifact, version, channel,
-        sha: 'a'.repeat(40), tag: 'desktop-v' + version + '-test', size: content.length,
+        sha: 'a'.repeat(40), tag, size: content.length,
         sha256: createHash('sha256').update(content).digest('hex'),
       }));
       const entry = target === 'linux-x64' ? 'publish-linux.mjs' : 'publish.mjs';
@@ -46,7 +46,7 @@ cp "$2" "./server/\${3#local:/srv/actograph-test/}"
       });
     }
     publish('3.1.9');
-    publish('3.1.10');
+    publish('3.1.10', undefined, 'v3.1.10_web_desktop-test_mobile');
     const current = () => readFileSync(join(destination, 'current.json'), 'utf8');
     const saved = current();
     const { payload, signature } = JSON.parse(saved);
@@ -57,6 +57,8 @@ cp "$2" "./server/\${3#local:/srv/actograph-test/}"
     assert.throws(() => publish('3.1.10'));
     assert.throws(() => publish('3.1.8'));
     assert.throws(() => publish('3.1.11', 'stable'));
+    assert.throws(() => publish('3.1.11', undefined, 'v3.1.11_desktop_mobile'));
+    assert.throws(() => publish('3.1.11', undefined, 'v3.1.12_desktop-test'));
     assert.equal(current(), saved);
   });
 }

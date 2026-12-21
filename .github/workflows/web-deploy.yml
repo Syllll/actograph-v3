@@ -1,6 +1,7 @@
 name: Release web
 
 on:
+  workflow_call:
   push:
     tags:
       - 'web-v*-test'
@@ -24,7 +25,7 @@ jobs:
           source scripts/release-tag.sh
           parse_release_tag "$GITHUB_REF_NAME"
           [[ "$RELEASE_WEB" = true ]]
-          echo "channel=$RELEASE_CANAL" >> "$GITHUB_OUTPUT"
+          echo "channel=$RELEASE_WEB_CHANNEL" >> "$GITHUB_OUTPUT"
 
   check:
     needs: target

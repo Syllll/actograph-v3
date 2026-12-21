@@ -143,7 +143,9 @@ Le résultat se trouve dans `front/dist/electron/Packaged/`. Le script construit
 
 Pour tester une version bureau, suivre le [plan de recette isolée](docs/plans/20261217-recette-bureau.md). Le canal `preprod` publie une préversion qui conserve l’identité de la stable. L’installer sur un profil de travail risque d’affecter les données de l’utilisateur.
 
-Pour publier une nouvelle version officielle :
+Depuis `main`, [sélectionner les cibles dans un seul tag](docs/deployment.md#choisir-une-cible-et-un-canal). Par exemple, `v3.1.6_mobile_desktop_web` livre les trois en production. `v3.1.6_desktop-test` sélectionne seulement le bureau Test. La commande `bash scripts/publish.sh v3.1.6_desktop-test` prévisualise le tag. Ajouter `--push` pour le créer et le pousser.
+
+Pour incrémenter et publier immédiatement la version officielle du bureau avec le script historique
 
 ```bash
 bash scripts/publish.sh prod desktop patch
