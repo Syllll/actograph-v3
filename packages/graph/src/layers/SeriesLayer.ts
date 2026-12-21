@@ -23,6 +23,7 @@ import {
   safeEllipse,
   SafeStrokeBatch,
 } from '../utils/safe-graphics.utils';
+import { clipXSpan, isXVisible } from '../utils/visible-x-bounds.utils';
 
 export class SeriesLayer extends BaseLayer {
   readonly container: Container;
@@ -121,13 +122,15 @@ export class SeriesLayer extends BaseLayer {
 
     const isDiscrete = category.action === ProtocolItemActionEnum.Discrete;
 
+    const visibleX = ctx.getVisibleXBounds();
+
     if (isDiscrete) {
       graphic.clear();
       for (const reading of readings) {
         if (reading.type === ReadingTypeEnum.DATA) {
           const xPos = ctx.getDateTimePos(reading.dateTime);
           const yPos = ctx.getYPos(category.id, reading.name || '');
-          if (yPos < 0 || !isFinitePoint(xPos, yPos)) {
+          if (yPos < 0 || !isFinitePoint(xPos, yPos) || !isXVisible(xPos, visibleX)) {
             continue;
           }
 
@@ -281,7 +284,13 @@ export class SeriesLayer extends BaseLayer {
 
     for (const segments of horizontalGroups.values()) {
       for (const segment of segments) {
-        strokeBatch.addLine(segment.x1, segment.y1, segment.x2, segment.y2, {
+        // Plage visible active : segments hors plage ignorés, les autres
+        // tronqués aux bornes (sans plage, segment inchangé).
+        const span = clipXSpan(segment.x1, segment.x2, visibleX);
+        if (!span) {
+          continue;
+        }
+        strokeBatch.addLine(span.x1, segment.y1, span.x2, segment.y2, {
           color: segment.color,
           width: segment.width,
         });
@@ -290,6 +299,9 @@ export class SeriesLayer extends BaseLayer {
     }
 
     for (const segment of verticals) {
+      if (!isXVisible(segment.x1, visibleX)) {
+        continue;
+      }
       strokeBatch.addLine(segment.x1, segment.y1, segment.x2, segment.y2, verticalStyle);
     }
     strokeBatch.flush();

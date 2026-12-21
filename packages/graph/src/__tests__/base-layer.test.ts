@@ -34,6 +34,7 @@ const mockContext: GraphContext = {
   getYPos: () => 0,
   getDateTimePos: () => 0,
   getAxisBounds: () => null,
+  getVisibleXBounds: () => null,
   getFriezeInfo: () => null,
   getObservablePreferences: () => null,
   getCategoryById: () => null,

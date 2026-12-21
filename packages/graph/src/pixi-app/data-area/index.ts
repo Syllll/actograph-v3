@@ -27,6 +27,7 @@ import { DEFAULT_GRAPH_RENDER_OPTIONS } from '../../types/graph-render-options';
 import { type IPlotBounds } from '../../utils/crosshair.utils';
 import { isPointInsidePlotBounds } from '../../utils/hover-overlay.utils';
 import { safeRect } from '../../utils/safe-graphics.utils';
+import { isPastVisibleTimeEnd } from '../../utils/visible-x-bounds.utils';
 
 export interface IDataAreaHoverController {
   scheduleUpdateFromWorldPointer(input: {
@@ -189,6 +190,13 @@ export class DataArea extends BaseGroup {
     }
 
     const plotPos = evt.getLocalPosition(plotParent);
+    // Plage visible active : au-delà de sa borne de fin (avant la flèche), le
+    // temps affiché serait postérieur à la plage.
+    const visibleTimeEndX = this.xAxis.isTimeRangeActive() ? this.xAxis.getTimeEndPos() : null;
+    if (isPastVisibleTimeEnd(plotPos.x, visibleTimeEndX)) {
+      controller.dismiss();
+      return;
+    }
     const dateTime = this.xAxis.getDateTimeFromPos(plotPos.x);
 
     controller.scheduleUpdateFromWorldPointer({

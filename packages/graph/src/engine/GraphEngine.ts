@@ -136,6 +136,13 @@ export class GraphEngine {
           },
         };
       },
+      getVisibleXBounds: () => {
+        if (!xAxis.isTimeRangeActive()) return null;
+        const yAxisStart = yAxis.getAxisStart();
+        const right = xAxis.getTimeEndPos();
+        if (!yAxisStart || right === null || !Number.isFinite(yAxisStart.x)) return null;
+        return right > yAxisStart.x ? { left: yAxisStart.x, right } : null;
+      },
       getFriezeInfo: (categoryId: string) => yAxis.getFriezeInfo(categoryId),
       getObservablePreferences: (category: ProtocolItem, observableName: string) =>
         this.getObservablePreferencesForReading(category, observableName),
