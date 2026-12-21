@@ -25,6 +25,8 @@ import { exportSvgScene } from '../engine/svg-scene-exporter';
 import type { SvgDocument } from '../utils/svg-document';
 import { HoverLayer } from '../layers/HoverLayer';
 import { AxisLabelOverlay } from '../layers/AxisLabelOverlay';
+import { FriezeLabelOverlay } from '../layers/FriezeLabelOverlay';
+import { collectFriezeLabelCandidates } from '../utils/frieze-label-layout.utils';
 import { clampAxisLabelViewport, fitAxisLabelViewport } from '../utils/axis-label-viewport.utils';
 import { computePlotBoundsInOverlay } from '../utils/hover-bounds.utils';
 import {
@@ -39,6 +41,7 @@ import {
 import {
   DEFAULT_GRAPH_RENDER_OPTIONS,
   hasGraphRenderOptionsChanged,
+  normalizeAxisFontSize,
   normalizeGraphRenderOptions,
   isTimeFormatOnlyChange,
   type IGraphRenderOptions,
@@ -106,6 +109,8 @@ export class PixiApp {
   private exportPipeline!: ExportPipeline;
   private hoverLayer!: HoverLayer;
   private axisLabelOverlay!: AxisLabelOverlay;
+  /** Étiquettes des frises (option `graphFriezeLabels`, désactivée par défaut). */
+  private friezeLabelOverlay!: FriezeLabelOverlay;
   private protocol: IProtocol | null = null;
   private isInteractive = true;
   private baseCanvasHeight = 0;
@@ -334,7 +339,14 @@ export class PixiApp {
       worldToOverlay: (p) => this.overlayRoot.toLocal(this.plot.toGlobal(p)),
     });
 
+    this.friezeLabelOverlay = new FriezeLabelOverlay();
+    this.friezeLabelOverlay.setProjectors({
+      worldToOverlay: (p) => this.overlayRoot.toLocal(this.plot.toGlobal(p)),
+      getBounds: () => this.getFriezeLabelBounds(),
+    });
+
     this.overlayRoot = new Container();
+    this.overlayRoot.addChild(this.friezeLabelOverlay.container);
     this.overlayRoot.addChild(this.axisLabelOverlay.container);
     this.overlayRoot.addChild(this.hoverLayer.container);
 
@@ -1328,10 +1340,46 @@ export class PixiApp {
       recreate: this.needsLabelTextureRefresh,
     });
     this.needsLabelTextureRefresh = false;
+    this.syncFriezeLabelOverlay();
   }
 
   private refreshAxisLabelOverlay(): void {
     this.axisLabelOverlay?.syncPositions();
+    this.friezeLabelOverlay?.syncPositions();
+  }
+
+  /**
+   * Étiquettes des frises : candidats relus à chaque scène construite,
+   * placement recalculé à chaque reprojection. Sans l'option : rien.
+   */
+  private syncFriezeLabelOverlay(): void {
+    if (!this.friezeLabelOverlay) return;
+    const mode = this.graphRenderOptions.graphFriezeLabels ?? 'off';
+    if (mode === 'off' || !this.graphEngine) {
+      this.friezeLabelOverlay.sync([], { mode: 'off', fontSize: 12 });
+      return;
+    }
+    this.friezeLabelOverlay.sync(collectFriezeLabelCandidates(this.graphEngine.buildContext()), {
+      mode,
+      fontSize: normalizeAxisFontSize(this.graphRenderOptions.yAxisFontSize),
+    });
+  }
+
+  /** Zone utile des étiquettes de frise, en px overlay. */
+  private getFriezeLabelBounds(): { minX: number; maxX: number; minY: number; maxY: number } | null {
+    const bounds = this.getPlotBoundsInOverlay();
+    if (!bounds) return null;
+    let right = bounds.rightX;
+    const timeEndX = this.xAxis.isTimeRangeActive() ? this.xAxis.getTimeEndPos() : null;
+    if (timeEndX !== null && Number.isFinite(timeEndX)) {
+      right = Math.min(right, this.overlayRoot.toLocal(this.xAxis.toGlobal({ x: timeEndX, y: 0 })).x);
+    }
+    return {
+      minX: Math.max(0, bounds.leftX),
+      maxX: Math.min(this.app.screen.width, right),
+      minY: 0,
+      maxY: this.app.screen.height,
+    };
   }
 
   private scheduleViewportPaint(includeLabelRefresh: boolean): void {
@@ -1369,6 +1417,7 @@ export class PixiApp {
     this.xAxis.clear();
     this.dataArea.clear();
     this.axisLabelOverlay.clear();
+    this.friezeLabelOverlay.clear();
     this.graphEngine.clearAll();
     this.dirtyRegistry.invalidateAll('full');
     this.dirtyRegistry.markAllMidDraw();
@@ -2188,6 +2237,7 @@ export class PixiApp {
       if (dataArea && !this.sceneTornDown) {
         this.sceneTornDown = true;
         this.axisLabelOverlay?.destroy();
+        this.friezeLabelOverlay?.destroy();
         this.hoverLayer?.destroy();
         this.graphEngine?.clearAll?.();
         this.graphEngine?.clearPatternSprites();

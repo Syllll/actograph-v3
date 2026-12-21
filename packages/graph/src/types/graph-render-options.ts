@@ -4,9 +4,11 @@ import {
   normalizeGraphAxisOrigin,
   normalizeGraphAxisUnit,
   normalizeGraphFriezeHeight,
+  normalizeGraphFriezeLabels,
   TimeDisplayFormatEnum,
   type CategoryGroupMeta,
   type GraphAxisUnit,
+  type GraphFriezeLabelMode,
 } from '@actograph/core';
 
 export type XAxisLabelOrientation = 'auto' | 0 | 45 | -45;
@@ -32,6 +34,12 @@ export interface IGraphRenderOptions {
   graphAxisOrigin?: string | null;
   /** Hauteur affichée des frises (px écran, 12 à 80) ; 40 par défaut. */
   graphFriezeHeight?: number;
+  /**
+   * Étiquettes des états dans les frises : `off` (défaut, aucun texte),
+   * `auto` (dans le bandeau, sinon déportée), `inside` (dans le bandeau
+   * seulement).
+   */
+  graphFriezeLabels?: GraphFriezeLabelMode;
   /**
    * Ordre et titres des groupes de catégories (`category.meta.group`).
    * Vide : axe Y historique, sans regroupement.
@@ -70,6 +78,7 @@ export function normalizeGraphRenderOptions(options: IGraphRenderOptions = {}): 
     graphAxisUnit: normalizeGraphAxisUnit(options.graphAxisUnit),
     graphAxisOrigin: normalizeGraphAxisOrigin(options.graphAxisOrigin),
     graphFriezeHeight: normalizeGraphFriezeHeight(options.graphFriezeHeight),
+    graphFriezeLabels: normalizeGraphFriezeLabels(options.graphFriezeLabels),
     categoryGroups: normalizeCategoryGroups(options.categoryGroups),
   };
 }
@@ -96,7 +105,8 @@ export function hasGraphRenderOptionsChanged(previous: IGraphRenderOptions, next
   return a.timeDisplayFormat !== b.timeDisplayFormat || a.maskPauses !== b.maskPauses ||
     a.timeZone !== b.timeZone || a.xAxisFontSize !== b.xAxisFontSize ||
     a.yAxisFontSize !== b.yAxisFontSize || a.xAxisLabelOrientation !== b.xAxisLabelOrientation ||
-    hasAxisScaleOptionsChanged(a, b) || hasYLayoutOptionsChanged(a, b);
+    hasAxisScaleOptionsChanged(a, b) || hasYLayoutOptionsChanged(a, b) ||
+    a.graphFriezeLabels !== b.graphFriezeLabels;
 }
 
 export function isTimeFormatOnlyChange(previous: IGraphRenderOptions, next: IGraphRenderOptions): boolean {
@@ -109,5 +119,6 @@ export function isTimeFormatOnlyChange(previous: IGraphRenderOptions, next: IGra
   return (a.timeDisplayFormat !== b.timeDisplayFormat || a.timeZone !== b.timeZone) &&
     a.maskPauses === b.maskPauses && a.xAxisFontSize === b.xAxisFontSize &&
     a.yAxisFontSize === b.yAxisFontSize && a.xAxisLabelOrientation === b.xAxisLabelOrientation &&
-    !hasAxisScaleOptionsChanged(a, b) && !hasYLayoutOptionsChanged(a, b) && !calendarTicksMoved;
+    !hasAxisScaleOptionsChanged(a, b) && !hasYLayoutOptionsChanged(a, b) && !calendarTicksMoved &&
+    a.graphFriezeLabels === b.graphFriezeLabels;
 }
