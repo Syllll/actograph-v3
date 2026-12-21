@@ -1,0 +1,41 @@
+name: Desktop Test CI
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-test-ci.yml'
+      - '.github/workflows/publish.yml'
+      - 'front/src-electron/**'
+      - 'scripts/desktop-test/**'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Encrypt a fixture without an existing keyring
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p front/dist/electron/Packaged
+          fixture=front/dist/electron/Packaged/ActoGraph-Test-x64.exe
+          echo sample > "$fixture"
+          echo '{}' > "$fixture.json"
+          bash scripts/desktop-test/encrypt.sh
+          test -s sealed/ActoGraph-Test-x64.exe.gpg
+          test -s sealed/ActoGraph-Test-x64.exe.json.gpg
+      - name: Exercise Windows file locking and native updates
+        working-directory: front
+        shell: bash
+        run: |
+          corepack enable
+          ELECTRON_SKIP_BINARY_DOWNLOAD=1 yarn install --frozen-lockfile --non-interactive
+          yarn test --runInBand src-electron/__tests__/test-desktop-updates.test.ts src-electron/__tests__/test-native-install.test.ts

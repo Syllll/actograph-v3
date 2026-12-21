@@ -165,7 +165,7 @@ export class TestDesktopUpdates {
       const hash = createHash('sha256');
       let bytes = 0;
       let percent = -1;
-      await pipeline(response, new Transform({
+      const validate = new Transform({
         transform(chunk, _, done) {
           bytes += chunk.length;
           if (bytes > release.size) return done(new Error('Oversized Test update'));
@@ -175,7 +175,16 @@ export class TestDesktopUpdates {
           percent = next;
           done(null, chunk);
         },
-      }), fs.createWriteStream(this.pending, { flags: 'wx', mode: 0o600 }));
+      });
+      const output = fs.createWriteStream(this.pending, { flags: 'wx', mode: 0o600 });
+      // On early rejection, pipeline can fail before the file descriptor closes.
+      // Windows cannot remove the staging directory while the handle is open.
+      const closed = new Promise<void>(resolve => output.once('close', resolve));
+      try {
+        await pipeline(response, validate, output);
+      } finally {
+        await closed;
+      }
       if (bytes !== release.size || hash.digest('hex') !== release.sha256)
         throw new Error('Invalid Test download');
     } catch (error) {
