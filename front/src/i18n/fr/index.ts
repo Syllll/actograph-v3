@@ -644,6 +644,7 @@ export default {
     axisScaleReset: 'Réinitialiser',
   },
   appRoot: {
+    testUpdateAvailable: 'ActoGraph Test {version} est disponible. Voir la mise à jour ?',
     updateAvailableTitle: 'Mise à jour disponible',
     updateAvailableMessage:
       'Une mise à jour est disponible. Souhaitez-vous l\'installer ?',

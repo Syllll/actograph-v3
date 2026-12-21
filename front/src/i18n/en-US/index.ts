@@ -637,6 +637,7 @@ export default {
     axisScaleReset: 'Reset',
   },
   appRoot: {
+    testUpdateAvailable: 'ActoGraph Test {version} is available. View the update?',
     updateAvailableTitle: 'Update available',
     updateAvailableMessage: 'An update is available. Install it now?',
     restoreSuccess: 'Restore successful',

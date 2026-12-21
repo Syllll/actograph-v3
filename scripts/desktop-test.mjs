@@ -35,7 +35,15 @@ const {size} = await stat(file);
 assert(size > 0);
 const hash = createHash('sha256');
 for await (const chunk of createReadStream(file)) hash.update(chunk);
+const updateBuild = process.env.ACTOGRAPH_TEST_UPDATES === '1' && process.platform === 'linux';
+if (updateBuild) {
+  assert.equal(artifact, 'ActoGraph-Test-x86_64.AppImage');
+  const main = await readFile('front/dist/electron/UnPackaged/electron-main.js', 'utf8');
+  const publicKey = (await readFile('front/desktop-test-public.pem', 'utf8')).split('\n')[1];
+  assert(main.includes(publicKey) && main.includes('desktop-test/linux-x64/'), 'Missing private Test updater');
+}
 const manifest = {
+  ...(updateBuild && { channel: 'test-linux-x64' }),
   tag, sha, version: build.version, product: 'ActoGraph Test', platform: process.platform,
   artifact, size, sha256: hash.digest('hex'), run: process.env.GITHUB_RUN_ID || 'local',
 };

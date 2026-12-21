@@ -17,6 +17,7 @@ import http from 'http';
 import { fork } from 'child_process';
 import { randomBytes } from 'crypto';
 import { BackendSupervisor } from './backend-supervisor';
+import { TestLinuxUpdates } from './test-linux-updates';
 import { UpdateController } from './update-controller';
 import { ExportDirectoryPreferences } from './export-directory-preferences';
 import type { ExportContext } from './export-directory-preferences';
@@ -95,6 +96,17 @@ const publicFolder = path.resolve(
   <string>process.env.QUASAR_PUBLIC_FOLDER
 );
 
+let testUpdates: TestLinuxUpdates | undefined;
+if (isDesktopTest && process.env.ACTOGRAPH_TEST_UPDATES === '1' && app.isPackaged &&
+    platform === 'linux' && process.arch === 'x64' && process.env.APPIMAGE) {
+  try {
+    testUpdates = new TestLinuxUpdates(process.env.APPIMAGE, app.getPath('userData'),
+      app.getVersion(), process.env.ACTOGRAPH_TEST_PUBLIC_KEY ?? '');
+  } catch (error) {
+    log.warn('Test updates unavailable', error);
+  }
+}
+
 const updateController = new UpdateController({
   needsNativePreparation: platform === 'darwin',
   notify: (state) => {
@@ -106,13 +118,19 @@ const updateController = new UpdateController({
   install: () => {
     assertUpdatesEnabled();
     quitAllowed = true;
+    if (testUpdates) {
+      const execPath = testUpdates.install();
+      app.relaunch({ execPath, args: [] });
+      app.quit();
+      return;
+    }
     autoUpdater.quitAndInstall(true, true);
   },
   quitAfterFailure: () => app.quit(),
 });
 
 function assertUpdatesEnabled(): void {
-  if (isDesktopTest) throw new Error('Updates are disabled in ActoGraph Test');
+  if (isDesktopTest && !testUpdates) throw new Error('Updates are disabled in ActoGraph Test');
 }
 
 function setupAutoUpdaterEventListeners() {
@@ -558,7 +576,10 @@ app.on('before-quit', (event) => {
       app.quit();
     });
 });
-app.on('will-quit', () => updateController.dispose());
+app.on('will-quit', () => {
+  updateController.dispose();
+  testUpdates?.dispose();
+});
 process.on('exit', () => backend?.killImmediately());
 process.on('uncaughtException', (error) => {
   log.error('Uncaught Exception:', error);
@@ -678,6 +699,13 @@ handleIpc('ready-to-check-updates', async (event, arg) => {
   // This just checks for updates but doesn't download automatically
   try {
     log.info('Checking for updates...');
+    if (testUpdates) {
+      if (updateController.getState().phase !== 'idle') return;
+      const version = await testUpdates.check();
+      log.info('Test channel:', version ?? 'up to date');
+      if (version) mainWindow?.webContents.send('update-available', { version });
+      return;
+    }
     const result = await autoUpdater.checkForUpdates();
     log.info('Update check result:', {
       updateInfo: result?.updateInfo,
@@ -697,6 +725,15 @@ handleIpc('download-update', async (event, arg) => {
   updateController.startDownload();
   try {
     log.info('Starting update download...');
+    if (testUpdates) {
+      await testUpdates.download((transferred, total) => {
+        mainWindow?.webContents.send('update-download-progress', {
+          percent: transferred * 100 / total, transferred, total,
+        });
+      });
+      updateController.downloaded();
+      return;
+    }
     const result = await autoUpdater.downloadUpdate();
     log.info('Update download started:', result);
     return result;
@@ -720,6 +757,14 @@ handleIpc('install-update', async (event, arg) => {
     // quitAndInstall(isSilent, isForceRunAfter)
     // isSilent: if true, run installer in silent mode (Windows/NSIS only; ignored on macOS/Linux)
     // isForceRunAfter: if true, relaunch the app once the (silent) install is done
+    if (testUpdates && updateController.getState().phase === 'ready') {
+      try {
+        await testUpdates.verifyPending();
+      } catch (error) {
+        updateController.fail(error);
+        throw error;
+      }
+    }
     await updateController.install();
   } catch (error) {
     log.error('Error installing update:', error);

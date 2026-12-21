@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build only. No tag, release, upload or automatic updates.
+# Build only. No tag, release or upload. ACTOGRAPH_TEST_UPDATES=1 enables the Linux reader.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export ACTOGRAPH_DESKTOP_CHANNEL=test

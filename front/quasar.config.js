@@ -82,6 +82,8 @@ module.exports = configure(function (ctx) {
   if (isDesktopTest && !ctx.prod) {
     throw new Error('ActoGraph Test requires a packaged Electron build');
   }
+  const testUpdates = isDesktopTest && process.platform === 'linux' &&
+    process.arch === 'x64' && process.env.ACTOGRAPH_TEST_UPDATES === '1';
   const buildSha = isDesktopTest
     ? process.env.ACTOGRAPH_BUILD_SHA || process.env.GITHUB_SHA ||
       execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
@@ -220,6 +222,9 @@ module.exports = configure(function (ctx) {
         API_URL: isDesktopTest ? '' : process.env.API_URL,
         APP_VERSION: version,
         APP_NAME: isDesktopTest ? testDesktop.packageName : appname,
+        ACTOGRAPH_TEST_UPDATES: testUpdates ? '1' : '0',
+        ACTOGRAPH_TEST_PUBLIC_KEY: testUpdates
+          ? fs.readFileSync('./desktop-test-public.pem', 'utf8') : '',
         ACTOGRAPH_DESKTOP_CHANNEL: isDesktopTest ? 'test' : 'prod',
         ...(isDesktopTest && {
           ACTOGRAPH_DESKTOP_APP_ID: testDesktop.appId,

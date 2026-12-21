@@ -24,7 +24,7 @@ export default defineComponent({
     AutosaveFilePicker,
   },
   setup() {
-    const updatesEnabled = isDesktop && !isDesktopTest;
+    const updatesEnabled = isDesktop && (!isDesktopTest || process.env.ACTOGRAPH_TEST_UPDATES === '1');
     if (isDesktopTest) document.title = process.env.ACTOGRAPH_DESKTOP_PRODUCT_NAME ?? '';
 
     const $q = useQuasar();
@@ -91,10 +91,12 @@ export default defineComponent({
 
       // Setup update checking (Electron only)
       if (updatesEnabled && window.api) {
-        systemService.onUpdateAvailable(async () => {
+        systemService.onUpdateAvailable(async ({ version }) => {
           const dialogResponse = await createDialog({
             title: t('appRoot.updateAvailableTitle'),
-            message: t('appRoot.updateAvailableMessage'),
+            message: isDesktopTest
+              ? t('appRoot.testUpdateAvailable', { version })
+              : t('appRoot.updateAvailableMessage'),
             cancel: t('appRoot.updateCancel'),
             ok: t('appRoot.updateOk'),
             persistent: true,
