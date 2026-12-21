@@ -20,7 +20,7 @@
           dense
           hide-bottom-space
           color="accent"
-          :label="t('rangesUi.category')"
+          :label="vt('rangesUi.category')"
           data-test="range-category"
           @update:model-value="onCategoryChange"
         >
@@ -114,6 +114,7 @@
 <script lang="ts">
 import { computed, defineComponent, reactive, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { useDialogPluginComponent } from 'quasar';
 import type { RangeEdit } from '@actograph/core';
 import {
@@ -164,6 +165,7 @@ export default defineComponent({
   emits: [...useDialogPluginComponent.emits],
   setup(props) {
     const { t } = useI18n();
+    const { vt } = useChronicleVocabulary();
     const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();
     const timeOptions = computed(() => ({
       kind: props.timeKind,
@@ -236,6 +238,7 @@ export default defineComponent({
     };
 
     return {
+      vt,
       t,
       dialogRef,
       onDialogHide,

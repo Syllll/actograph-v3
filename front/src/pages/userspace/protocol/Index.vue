@@ -4,7 +4,8 @@
       <div class="col-12">
         <div v-if="state.currentProtocol">
           <q-card-section>
-            <div class="protocol-heading row items-center no-wrap q-mb-md"><div class="text-h6 col">{{ computedState.pageHeading.value }}</div><tabular-exchange-actions kind="protocol" @applied="methods.loadProtocol" /></div>
+            <div class="protocol-heading row items-center no-wrap q-mb-md"><div class="text-h6 col">{{ computedState.pageHeading.value }}</div>
+              <tabular-exchange-actions kind="protocol" @applied="methods.loadProtocol" /></div>
             <unmatched-readings-banner class="q-mb-sm" />
             <p v-if="state.currentProtocol.description">
               {{ state.currentProtocol.description }}
@@ -13,13 +14,13 @@
             <div class="row q-gutter-sm q-mb-md">
               <q-btn
                 icon="mdi-plus"
-                :label="$t('protocolUi.addCategory')"
+                :label="vt('protocolUi.addCategory')"
                 class="protocol-cta-btn"
                 outline
                 color="accent"
                 no-caps
                 :disable="!state.currentProtocol?.id"
-                @click="methods.startInlineCategoryAdd"
+                @click="methods.startInlineCategoryAdd(null)"
               />
               <q-btn
                 icon="mdi-binoculars"
@@ -35,11 +36,13 @@
 
             <div v-if="state.treeData.length === 0" class="protocol-empty q-pa-md">
               <p class="text-body1 q-mb-md text-grey-8">
-                {{ $t('protocolUi.emptyState') }}
+                {{ vt('protocolUi.emptyState') }}
               </p>
               <ProtocolInlineAddFields
                 ref="emptyCategoryInlineRef"
                 mode="category"
+                :group-names="categoryGroupNames"
+                :default-explicit-end="defaultExplicitEnd"
                 :autofocus="true"
                 @commit="methods.commitInlineCategory"
                 @cancel="methods.cancelInlineCategory"
@@ -103,10 +106,10 @@
                         color="accent"
                         icon="arrow_upward"
                         :disable="prop.node.groupIndex <= 0 || state.savingGroups"
-                        :aria-label="$t('protocolUi.groups.moveUp')"
+                        :aria-label="vt('protocolUi.groups.moveUp')"
                         @click.stop="methods.moveGroup(prop.node.name, -1)"
                       >
-                        <q-tooltip>{{ $t('protocolUi.groups.moveUp') }}</q-tooltip>
+                        <q-tooltip>{{ vt('protocolUi.groups.moveUp') }}</q-tooltip>
                       </q-btn>
                       <q-btn
                         flat
@@ -116,10 +119,24 @@
                         color="accent"
                         icon="arrow_downward"
                         :disable="prop.node.groupIndex >= prop.node.groupTotal - 1 || state.savingGroups"
-                        :aria-label="$t('protocolUi.groups.moveDown')"
+                        :aria-label="vt('protocolUi.groups.moveDown')"
                         @click.stop="methods.moveGroup(prop.node.name, 1)"
                       >
-                        <q-tooltip>{{ $t('protocolUi.groups.moveDown') }}</q-tooltip>
+                        <q-tooltip>{{ vt('protocolUi.groups.moveDown') }}</q-tooltip>
+                      </q-btn>
+                      <q-btn
+                        flat
+                        round
+                        dense
+                        size="xs"
+                        color="accent"
+                        icon="mdi-plus"
+                        data-testid="group-add-category"
+                        :disable="state.savingGroups || !state.currentProtocol?.id"
+                        :aria-label="vt('protocolUi.groups.addCategory', { name: prop.node.name })"
+                        @click.stop="methods.startInlineCategoryAdd(prop.node.name)"
+                      >
+                        <q-tooltip>{{ vt('protocolUi.groups.addCategory', { name: prop.node.name }) }}</q-tooltip>
                       </q-btn>
                       <q-btn
                         flat
@@ -130,10 +147,10 @@
                         icon="edit"
                         :disable="state.savingGroups"
                         :loading="state.savingGroups"
-                        :aria-label="$t('protocolUi.groups.rename')"
+                        :aria-label="vt('protocolUi.groups.rename')"
                         @click.stop="methods.renameGroup(prop.node.name)"
                       >
-                        <q-tooltip>{{ $t('protocolUi.groups.rename') }}</q-tooltip>
+                        <q-tooltip>{{ vt('protocolUi.groups.rename') }}</q-tooltip>
                       </q-btn>
                     </div>
                   </div>
@@ -264,10 +281,10 @@
                           icon="content_copy"
                           :disable="state.duplicatingCategory"
                           :loading="state.duplicatingCategory"
-                          :aria-label="$t('protocolUi.tooltipDuplicateCategory')"
+                          :aria-label="vt('protocolUi.tooltipDuplicateCategory')"
                           @click.stop="methods.duplicateCategory(prop.node)"
                         >
-                          <q-tooltip>{{ $t('protocolUi.tooltipDuplicateCategory') }}</q-tooltip>
+                          <q-tooltip>{{ vt('protocolUi.tooltipDuplicateCategory') }}</q-tooltip>
                         </q-btn>
                       </div>
                       <div class="protocol-tree-header__action-cell">
@@ -347,10 +364,10 @@
                           dense
                           size="xs"
                           icon="drive_file_move_outline"
-                          :aria-label="$t('protocolUi.tooltipMoveObservable')"
+                          :aria-label="vt('protocolUi.tooltipMoveObservable')"
                           @click.stop="methods.openMoveObservableModal(prop.node)"
                         >
-                          <q-tooltip>{{ $t('protocolUi.tooltipMoveObservable') }}</q-tooltip>
+                          <q-tooltip>{{ vt('protocolUi.tooltipMoveObservable') }}</q-tooltip>
                         </q-btn>
                       </div>
                       <div class="protocol-tree-header__action-cell">
@@ -390,6 +407,9 @@
                 <ProtocolInlineAddFields
                   ref="extraCategoryInlineRef"
                   mode="category"
+                  :group-names="categoryGroupNames"
+                  :initial-group="state.inlineCategoryGroup"
+                  :default-explicit-end="defaultExplicitEnd"
                   :autofocus="true"
                   @commit="methods.commitInlineCategory"
                   @cancel="methods.cancelInlineCategoryAdd"
@@ -481,11 +501,15 @@ import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedRe
 import { useObservation } from 'src/composables/use-observation';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import EditCategoryModal from './_components/EditCategoryModal.vue';
 import RemoveCategoryModal from './_components/RemoveCategoryModal.vue';
 import EditObservableModal from './_components/EditObservableModal.vue';
 import ProtocolInlineAddFields from './_components/ProtocolInlineAddFields.vue';
-import type { ProtocolInlineAddFieldsExpose } from './_components/ProtocolInlineAddFields.vue';
+import type {
+  ProtocolInlineAddFieldsExpose,
+  ProtocolInlineAddPayload,
+} from './_components/ProtocolInlineAddFields.vue';
 import RemoveObservableModal from './_components/RemoveObservableModal.vue';
 import MoveObservableModal from './_components/MoveObservableModal.vue';
 import { useCategoryGroups } from './_composables/use-category-groups';
@@ -496,6 +520,7 @@ import {
   isStateEndObservable,
   normalizeCategoryGroups,
   syncCategoryGroups,
+  getNewCategoryDefaults,
 } from '@actograph/core';
 import {
   buildCategoryGroupSections,
@@ -507,6 +532,8 @@ import {
   nextObservableInsertOrder,
   setCategoryGroupShowTitle,
   visibleObservables,
+  listCategoryGroupNames,
+  buildNewCategoryMeta,
 } from 'src/utils/protocol-groups';
 
 const INLINE_OBSERVABLE_DRAFT_TYPE = 'inline-observable-draft';
@@ -548,6 +575,7 @@ export default defineComponent({
     const protocol = observation.protocol;
     const $q = useQuasar();
     const { t, locale } = useI18n();
+    const { vt } = useChronicleVocabulary();
 
     const emptyCategoryInlineRef = ref<ProtocolInlineAddFieldsExpose | null>(null);
     const extraCategoryInlineRef = ref<ProtocolInlineAddFieldsExpose | null>(null);
@@ -561,6 +589,21 @@ export default defineComponent({
         observation.sharedState.currentObservation?.meta?.categoryGroups,
         state.treeData
       )
+    );
+
+    const categoryGroupNames = computed(() =>
+      listCategoryGroupNames(
+        observation.sharedState.currentObservation?.meta?.categoryGroups,
+        state.treeData
+      )
+    );
+
+    // Fin explicite cochée par défaut si le profil de la chronique la prévoit
+    const defaultExplicitEnd = computed(
+      () =>
+        getNewCategoryDefaults(observation.sharedState.currentObservation?.meta, {
+          action: ProtocolItemActionEnum.Continuous,
+        }).meta?.explicitEnd === true
     );
 
     const buildCategoryNode = (category: any) => {
@@ -641,6 +684,8 @@ export default defineComponent({
       expandedNodes: [] as string[],
 
       addingCategoryInline: false,
+      // Groupe proposé à la catégorie en cours d'ajout (ajout depuis une section)
+      inlineCategoryGroup: null as string | null,
       // Single open draft at a time; '' = none.
       openObservableDraftCategoryId: '' as string,
       dropTargetKey: '' as string,
@@ -877,7 +922,8 @@ export default defineComponent({
         }
       },
 
-      startInlineCategoryAdd: async () => {
+      startInlineCategoryAdd: async (group: string | null = null) => {
+        state.inlineCategoryGroup = typeof group === 'string' ? group : null;
         if (state.treeData.length === 0) {
           await nextTick();
           emptyCategoryInlineRef.value?.focusName();
@@ -897,11 +943,7 @@ export default defineComponent({
         extraCategoryInlineRef.value?.reset();
       },
 
-      commitInlineCategory: async (payload: {
-        name: string;
-        description: string;
-        action: ProtocolItemActionEnum;
-      }) => {
+      commitInlineCategory: async (payload: ProtocolInlineAddPayload) => {
         const inlineRef =
           state.treeData.length === 0
             ? emptyCategoryInlineRef.value
@@ -913,6 +955,7 @@ export default defineComponent({
         }
 
         try {
+          const meta = buildNewCategoryMeta(payload, defaultExplicitEnd.value);
           await protocol.methods.addCategory({
             protocolId: state.currentProtocol.id,
             name: payload.name,
@@ -920,11 +963,14 @@ export default defineComponent({
             order: state.treeData.length,
             action: payload.action,
             type: ProtocolItemTypeEnum.Category,
+            ...(meta ? { meta } : {}),
           });
+          // Un nouveau groupe est ajouté à la fin de la liste des groupes
+          if (meta?.group) void categoryGroups.syncCategoryGroupsWithProtocol();
 
           $q.notify({
             type: 'positive',
-            message: t('protocolUi.categoryAdded'),
+            message: vt('protocolUi.categoryAdded'),
           });
 
           inlineRef?.finishCommit(true);
@@ -938,7 +984,7 @@ export default defineComponent({
           console.error('Failed to add category inline:', error);
           $q.notify({
             type: 'negative',
-            message: t('protocolUi.errAddCategoryFailed'),
+            message: vt('protocolUi.errAddCategoryFailed'),
           });
           inlineRef?.finishCommit(false);
         }
@@ -1337,11 +1383,11 @@ export default defineComponent({
       renameGroup: (name: string) => {
         if (!state.currentProtocol?.id || state.savingGroups) return;
         $q.dialog({
-          title: t('protocolUi.groups.rename'),
+          title: vt('protocolUi.groups.rename'),
           prompt: {
             model: name,
             type: 'text',
-            label: t('protocolUi.groups.renameLabel'),
+            label: vt('protocolUi.groups.renameLabel'),
             outlined: true,
             dense: true,
             isValid: (value: string) => value.trim().length > 0,
@@ -1370,7 +1416,7 @@ export default defineComponent({
             await methods.loadProtocol();
           } catch (error) {
             console.error('Failed to rename category group:', error);
-            $q.notify({ type: 'negative', message: t('protocolUi.groups.renameError') });
+            $q.notify({ type: 'negative', message: vt('protocolUi.groups.renameError') });
           } finally {
             state.savingGroups = false;
           }
@@ -1624,6 +1670,7 @@ export default defineComponent({
     });
 
     return {
+      vt,
       state,
       methods,
       computedState,
@@ -1635,6 +1682,8 @@ export default defineComponent({
       extraCategoryInlineRef,
       INLINE_OBSERVABLE_DRAFT_TYPE,
       CATEGORY_GROUP_HEADER_TYPE,
+      categoryGroupNames,
+      defaultExplicitEnd,
     };
   },
 });

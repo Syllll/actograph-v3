@@ -100,7 +100,7 @@
                 @update:model-value="methods.onAxisStretchXChange"
               />
 
-              <div class="text-caption text-grey-7">{{ $t('graphUi.axisScaleYLabel') }}</div>
+              <div class="text-caption text-grey-7">{{ vt('graphUi.axisScaleYLabel') }}</div>
               <q-slider
                 :model-value="axisStretch.y"
                 :min="0.4"
@@ -355,6 +355,7 @@ import { useGraphCustomization } from '../graph-customization-drawer/use-graph-c
 import { useObservation } from 'src/composables/use-observation';
 import { observationService } from '@services/observations/index.service';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { DEFAULT_GRAPH_COLOR, TimeDisplayFormatEnum, type DrawError } from '@actograph/graph';
 import {
   getObservationTimeZone,
@@ -427,6 +428,7 @@ export default defineComponent({
   setup(props) {
     const $q = useQuasar();
     const { t, locale } = useI18n();
+    const { vt } = useChronicleVocabulary();
 
     // Référence au canvas HTML qui sera utilisé par PixiJS pour le rendu WebGL
     const canvasRef = ref<HTMLCanvasElement | null>(null);
@@ -1149,6 +1151,7 @@ export default defineComponent({
       getObservationTimeZone(observation.sharedState.currentObservation?.meta));
 
     return {
+      vt,
       graph,
       canvasRef,
       state,

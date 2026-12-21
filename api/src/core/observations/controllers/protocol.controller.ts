@@ -445,6 +445,7 @@ export class ProtocolController extends BaseController {
         action: body.action,
         order: body.order ?? 0,
         meta: body.meta,
+        graphPreferences: body.graphPreferences,
       });
     } else if (body.type === ProtocolItemTypeEnum.Observable) {
       if (!body.parentId) {

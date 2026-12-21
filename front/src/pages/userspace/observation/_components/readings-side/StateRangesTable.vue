@@ -14,13 +14,13 @@
     </div>
 
     <div v-if="rows.length === 0" class="text-grey-7 q-pa-md" data-test="state-ranges-empty">
-      {{ t('rangesUi.empty') }}
+      {{ vt('rangesUi.empty') }}
     </div>
 
     <q-markup-table v-else flat dense bordered separator="horizontal" class="state-ranges__table">
       <thead>
         <tr>
-          <th class="text-left">{{ t('rangesUi.category') }}</th>
+          <th class="text-left">{{ vt('rangesUi.category') }}</th>
           <th class="text-left">{{ t('rangesUi.observable') }}</th>
           <th class="text-left">{{ t('rangesUi.start') }}</th>
           <th class="text-left">{{ t('rangesUi.end') }}</th>
@@ -65,6 +65,7 @@
 <script lang="ts">
 import { computed, defineComponent, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { getRangeDuration, type CategoryStateRanges, type StateRange } from '@actograph/core';
 import { formatRangeTime, type RangeTimeKind } from './range-time-text';
 
@@ -89,6 +90,7 @@ export default defineComponent({
   emits: ['add', 'edit', 'delete'],
   setup(props) {
     const { t } = useI18n();
+    const { vt } = useChronicleVocabulary();
     const options = computed(() => ({
       kind: props.timeKind,
       timeZone: props.timeZone,
@@ -115,7 +117,7 @@ export default defineComponent({
         });
     });
 
-    return { t, rows };
+    return { t, vt, rows };
   },
 });
 </script>

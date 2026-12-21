@@ -49,7 +49,7 @@
           :disable="isContinuousDisabled"
           @click="methods.handleSwitchClick(computedState.endObservable.value)"
         >
-          <q-tooltip>{{ $t('protocolUi.stateEnd.endTooltip', { category: category.name }) }}</q-tooltip>
+          <q-tooltip>{{ vt('protocolUi.stateEnd.endTooltip', { category: category.name }) }}</q-tooltip>
         </q-btn>
       </div>
 
@@ -80,6 +80,7 @@
 import { defineComponent, computed, PropType, reactive, onBeforeUnmount } from 'vue';
 import { ProtocolItem, ProtocolItemActionEnum } from '@services/observations/protocol.service';
 import { getStateEndObservable, hasExplicitStateEnd, isStateEndObservable } from '@actograph/core';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import SwitchButton from './SwitchButton.vue';
 import PressButton from './PressButton.vue';
 
@@ -126,6 +127,7 @@ export default defineComponent({
   emits: ['switchClick', 'pressClick', 'move', 'dragStart', 'dragEnd', 'resize', 'resizeEnd'],
 
   setup(props, { emit }) {
+    const { vt } = useChronicleVocabulary();
     const state = reactive({
       isDragging: false,
       isResizing: false,
@@ -453,6 +455,7 @@ export default defineComponent({
     });
 
     return {
+      vt,
       state,
       computedState,
       methods

@@ -11,6 +11,7 @@ import {
   protocolService,
 } from '@services/observations/protocol.service';
 import { reactive, watch } from 'vue';
+import { getNewCategoryDefaults } from '@actograph/core';
 import { isWeb } from 'src/platform/runtime';
 import { useWindowSync } from '../use-window-sync';
 import { isObservationMutationBlocked } from '@utils/observation-mutation-guard';
@@ -127,6 +128,7 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
         name: 'Catégorie 1',
         description: '',
         order: 0,
+        ...getNewCategoryDefaults(sharedStateFromObservation.currentObservation?.meta, {}),
       });
 
       // Create default observable in the category
@@ -187,7 +189,14 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
     addCategory: async (category: AddCategoryDto) => {
       requireWritable();
       const { type: _categoryType, ...payload } = category;
-      await protocolService.addCategory(payload);
+      // Profil de la chronique : une nouvelle catégorie continue reçoit les
+      // valeurs du préréglage (frise, fin explicite), sans remplacer celles
+      // déjà choisies. Sans profil, rien n'est ajouté.
+      const defaults = getNewCategoryDefaults(
+        sharedStateFromObservation.currentObservation?.meta,
+        payload
+      );
+      await protocolService.addCategory({ ...payload, ...defaults });
       // Reload the protocol to reflect changes
       await methods.loadProtocol(
         options.sharedStateFromObservation.currentObservation

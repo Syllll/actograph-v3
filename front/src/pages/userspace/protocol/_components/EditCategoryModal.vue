@@ -2,7 +2,7 @@
   <DDialog
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
-    :title="t('protocolUi.modalEditCategoryTitle')"
+    :title="vt('protocolUi.modalEditCategoryTitle')"
   >
     <div>
       <div v-if="state.error" class="text-negative q-mb-md">
@@ -12,7 +12,7 @@
       <q-form @submit.prevent="editCategory" class="q-gutter-md">
         <q-input
           v-model="state.form.name"
-          :label="t('protocolUi.fieldCategoryName')"
+          :label="vt('protocolUi.fieldCategoryName')"
           :rules="[(val: string) => !!val || t('protocolUi.formNameRequired')]"
           outlined
           dense
@@ -84,6 +84,7 @@ import {
 } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import {
   getCategoryGroup,
   getStateEndObservable,
@@ -131,6 +132,7 @@ export default defineComponent({
   setup(props, { emit }) {
     const $q = useQuasar();
     const { t } = useI18n();
+    const { vt } = useChronicleVocabulary();
     const observation = useObservation();
     const protocol = observation.protocol;
     const categoryGroups = useCategoryGroups();
@@ -216,7 +218,7 @@ export default defineComponent({
 
     const editCategory = async () => {
       if (!state.form.name) {
-        state.error = t('protocolUi.errCategoryNameRequired');
+        state.error = vt('protocolUi.errCategoryNameRequired');
         return;
       }
 
@@ -312,7 +314,7 @@ export default defineComponent({
 
         $q.notify({
           type: 'positive',
-          message: t('protocolUi.categoryEdited'),
+          message: vt('protocolUi.categoryEdited'),
         });
 
         emit('category-updated');
@@ -331,6 +333,7 @@ export default defineComponent({
     };
 
     return {
+      vt,
       t,
       state,
       editCategory,

@@ -46,6 +46,16 @@
         :aria-label="t('protocolUi.fieldActionType')"
       />
     </div>
+    <!-- Groupe (facultatif) et fin explicite, dès la création de la catégorie -->
+    <div v-if="mode === 'category'" class="col-12 col-md-11" data-testid="inline-category-options">
+      <CategoryOptionsFields
+        v-model:group="state.group"
+        v-model:explicit-end="state.explicitEnd"
+        :action="state.action"
+        :group-names="groupNames"
+        :disable="state.submitting"
+      />
+    </div>
     <div class="col-auto protocol-inline-add__submit">
       <q-btn
         round
@@ -93,8 +103,10 @@ import {
   PropType,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { QInput, useQuasar } from 'quasar';
 import { ProtocolItemActionEnum } from '@services/observations/protocol.service';
+import CategoryOptionsFields from './CategoryOptionsFields.vue';
 
 export type InlineAddMode = 'category' | 'observable';
 
@@ -104,8 +116,18 @@ export interface ProtocolInlineAddFieldsExpose {
   finishCommit: (success: boolean) => void;
 }
 
+/** Valeurs émises par `commit`. `group` et `explicitEnd` : catégorie seulement. */
+export interface ProtocolInlineAddPayload {
+  name: string;
+  description: string;
+  action: ProtocolItemActionEnum;
+  group: string | null;
+  explicitEnd: boolean;
+}
+
 export default defineComponent({
   name: 'ProtocolInlineAddFields',
+  components: { CategoryOptionsFields },
 
   props: {
     mode: {
@@ -116,12 +138,28 @@ export default defineComponent({
       type: Boolean,
       default: false,
     },
+    /** Groupes existants (catégorie seulement). */
+    groupNames: {
+      type: Array as PropType<string[]>,
+      default: () => [],
+    },
+    /** Groupe proposé (ajout depuis la section d'un groupe). */
+    initialGroup: {
+      type: String as PropType<string | null>,
+      default: null,
+    },
+    /** Fin explicite cochée par défaut (préréglage du profil). */
+    defaultExplicitEnd: {
+      type: Boolean,
+      default: false,
+    },
   },
 
   emits: ['commit', 'cancel'],
 
   setup(props, { emit, expose }) {
     const { t } = useI18n();
+    const { vt } = useChronicleVocabulary();
     const $q = useQuasar();
     const nameInputRef = ref<InstanceType<typeof QInput> | null>(null);
 
@@ -134,9 +172,28 @@ export default defineComponent({
       name: '',
       description: '',
       action: ProtocolItemActionEnum.Continuous,
+      group: props.initialGroup as string | null,
+      explicitEnd: props.defaultExplicitEnd,
       error: '',
       submitting: false,
     });
+
+    // Une catégorie discrète n'a pas de fin explicite ; revenir en continu
+    // reprend la valeur par défaut.
+    watch(
+      () => state.action,
+      (action) => {
+        state.explicitEnd = action === ProtocolItemActionEnum.Discrete
+          ? false
+          : props.defaultExplicitEnd;
+      }
+    );
+    watch(
+      () => props.initialGroup,
+      (group) => {
+        state.group = group;
+      }
+    );
 
     const actionOptions = computed(() => [
       {
@@ -151,7 +208,7 @@ export default defineComponent({
 
     const nameLabel = computed(() =>
       props.mode === 'category'
-        ? t('protocolUi.fieldCategoryName')
+        ? vt('protocolUi.fieldCategoryName')
         : t('protocolUi.fieldObservableName')
     );
 
@@ -159,6 +216,8 @@ export default defineComponent({
       state.name = '';
       state.description = '';
       state.action = ProtocolItemActionEnum.Continuous;
+      state.group = props.initialGroup;
+      state.explicitEnd = props.defaultExplicitEnd;
       state.error = '';
       state.submitting = false;
     };
@@ -183,17 +242,20 @@ export default defineComponent({
       if (!name) {
         state.error =
           props.mode === 'category'
-            ? t('protocolUi.errCategoryNameRequired')
+            ? vt('protocolUi.errCategoryNameRequired')
             : t('protocolUi.errObservableNameRequired');
         return;
       }
       state.error = '';
       state.submitting = true;
-      emit('commit', {
+      const payload: ProtocolInlineAddPayload = {
         name,
         description: state.description.trim(),
         action: state.action,
-      });
+        group: state.group,
+        explicitEnd: state.action !== ProtocolItemActionEnum.Discrete && state.explicitEnd,
+      };
+      emit('commit', payload);
     };
 
     const onEscape = () => {

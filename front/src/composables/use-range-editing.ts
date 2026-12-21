@@ -8,6 +8,7 @@
 import { computed } from 'vue';
 import { Dialog, Notify } from 'quasar';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import {
   getLocalTimeZone,
   getObservationTimeZone,
@@ -68,6 +69,7 @@ function confirm(componentProps: Record<string, unknown>): Promise<boolean> {
 
 export const useRangeEditing = () => {
   const { t } = useI18n();
+  const { vt } = useChronicleVocabulary();
   const observation = useObservation();
 
   const protocolItems = computed(() =>
@@ -193,7 +195,7 @@ export const useRangeEditing = () => {
   /** Ouvre l'éditeur (ajout si `initial` n'a pas de `rangeId`), puis planifie. */
   const openEditor = async (initial: RangeEditInitial | null = null): Promise<boolean> => {
     if (categoryOptions.value.length === 0) {
-      Notify.create({ type: 'warning', message: t('rangesUi.noContinuousCategory') });
+      Notify.create({ type: 'warning', message: vt('rangesUi.noContinuousCategory') });
       return false;
     }
     const result = await ask<RangeEditDialogResult>({

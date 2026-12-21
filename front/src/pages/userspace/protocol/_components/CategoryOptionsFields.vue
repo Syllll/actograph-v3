@@ -5,9 +5,9 @@
       ref="groupSelectRef"
       :model-value="group"
       :options="state.filteredOptions"
-      :label="t('protocolUi.groups.label')"
-      :hint="t('protocolUi.groups.hint')"
-      :placeholder="group ? undefined : t('protocolUi.groups.none')"
+      :label="vt('protocolUi.groups.label')"
+      :hint="vt('protocolUi.groups.hint')"
+      :placeholder="group ? undefined : vt('protocolUi.groups.none')"
       outlined
       dense
       clearable
@@ -29,7 +29,7 @@
           @click="selectTypedGroup"
         >
           <q-item-section>
-            {{ t('protocolUi.groups.create', { name: state.needle }) }}
+            {{ vt('protocolUi.groups.create', { name: state.needle }) }}
           </q-item-section>
         </q-item>
       </template>
@@ -40,7 +40,7 @@
           @click="selectTypedGroup"
         >
           <q-item-section>
-            {{ t('protocolUi.groups.create', { name: state.needle }) }}
+            {{ vt('protocolUi.groups.create', { name: state.needle }) }}
           </q-item-section>
         </q-item>
       </template>
@@ -56,7 +56,7 @@
         @update:model-value="(value: boolean) => $emit('update:explicitEnd', value)"
       />
       <div class="text-caption text-grey-7 q-mt-xs">
-        {{ isContinuous ? t('protocolUi.stateEnd.hint') : t('protocolUi.stateEnd.onlyContinuous') }}
+        {{ isContinuous ? vt('protocolUi.stateEnd.hint') : vt('protocolUi.stateEnd.onlyContinuous') }}
       </div>
     </div>
   </div>
@@ -65,6 +65,7 @@
 <script lang="ts">
 import { defineComponent, reactive, computed, ref, PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { QSelect } from 'quasar';
 import { ProtocolItemActionEnum } from '@services/observations/protocol.service';
 
@@ -99,6 +100,7 @@ export default defineComponent({
 
   setup(props, { emit }) {
     const { t } = useI18n();
+    const { vt } = useChronicleVocabulary();
     const groupSelectRef = ref<InstanceType<typeof QSelect> | null>(null);
 
     const state = reactive({
@@ -151,6 +153,7 @@ export default defineComponent({
     };
 
     return {
+      vt,
       t,
       state,
       groupSelectRef,

@@ -29,7 +29,7 @@
         <DCardSection>
           <div class="row items-center justify-between q-mb-md">
             <div class="text-h6">
-              {{ showGroups ? t('statisticsUi.generalPerGroupTitle') : t('statisticsUi.generalPerCategoryTitle') }}
+              {{ showGroups ? vt('statisticsUi.generalPerGroupTitle') : vt('statisticsUi.generalPerCategoryTitle') }}
             </div>
             <q-btn-toggle
               v-if="statistics.computedState.hasCategoryGroups.value"
@@ -46,7 +46,7 @@
           <q-markup-table v-if="showGroups" flat bordered dense data-test="statistics-group-table">
             <thead>
               <tr>
-                <th class="text-left">{{ t('statisticsUi.colGroup') }}</th>
+                <th class="text-left">{{ vt('statisticsUi.colGroup') }}</th>
                 <th class="text-right">{{ t('statisticsUi.colCoveredDuration') }}</th>
                 <th class="text-right">{{ t('statisticsUi.colCoveredPercentage') }}</th>
                 <th class="text-right">{{ t('statisticsUi.colOccurrences') }}</th>
@@ -85,6 +85,7 @@
 <script lang="ts">
 import { defineComponent, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { useStatistics } from 'src/composables/use-statistics';
 import { buildGroupStatisticsRows } from 'src/composables/use-statistics/group-statistics.utils';
 import { DCard, DCardSection } from '@lib-improba/components';
@@ -93,6 +94,7 @@ export default defineComponent({
   name: 'GeneralStatisticsView',
   setup() {
     const { t } = useI18n();
+    const { vt } = useChronicleVocabulary();
     const statistics = useStatistics();
 
     const tableColumns = computed(() => [
@@ -113,7 +115,7 @@ export default defineComponent({
     const categoryColumns = computed(() => [
       {
         name: 'categoryName',
-        label: t('statisticsUi.colCategory'),
+        label: vt('statisticsUi.colCategory'),
         field: 'categoryName',
         align: 'left' as const,
       },
@@ -181,19 +183,20 @@ export default defineComponent({
       statistics.computedState.hasCategoryGroups.value);
 
     const breakdownOptions = computed(() => [
-      { label: t('statisticsUi.breakdownByCategory'), value: 'category' },
-      { label: t('statisticsUi.breakdownByGroup'), value: 'group' },
+      { label: vt('statisticsUi.breakdownByCategory'), value: 'category' },
+      { label: vt('statisticsUi.breakdownByGroup'), value: 'group' },
     ]);
 
     const groupRows = computed(() => buildGroupStatisticsRows(
       statistics.sharedState.generalStatistics?.groups ?? [],
       {
         formatDuration: statistics.methods.formatDuration,
-        ungroupedLabel: t('statisticsUi.ungroupedLabel'),
+        ungroupedLabel: vt('statisticsUi.ungroupedLabel'),
       },
     ));
 
     return {
+      vt,
       t,
       statistics,
       showGroups,

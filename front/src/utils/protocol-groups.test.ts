@@ -1,6 +1,7 @@
 import {
   areCategoryGroupsEqual,
   buildCategoryGroupSections,
+  buildNewCategoryMeta,
   countStateEndReadings,
   findSectionNeighborIndex,
   hasAnyCategoryGroup,
@@ -152,5 +153,26 @@ describe('protocol-groups', () => {
       expect(nextObservableInsertOrder([obs('o1'), obs('o2')])).toBe(2);
       expect(nextObservableInsertOrder(undefined)).toBe(0);
     });
+  });
+});
+
+describe('buildNewCategoryMeta', () => {
+  it('ne pose rien sans groupe ni fin explicite (chronique classique)', () => {
+    expect(buildNewCategoryMeta({ action: 'continuous', group: null, explicitEnd: false }, false)).toBeNull();
+    expect(buildNewCategoryMeta({ action: 'continuous', group: '   ' }, false)).toBeNull();
+  });
+
+  it('rattache la catégorie à son groupe et garde la fin explicite cochée', () => {
+    expect(buildNewCategoryMeta({ action: 'continuous', group: ' Emploi ', explicitEnd: true }, false))
+      .toEqual({ group: 'Emploi', explicitEnd: true });
+  });
+
+  it('écrit un refus explicite quand le profil coche la fin par défaut', () => {
+    expect(buildNewCategoryMeta({ action: 'continuous', explicitEnd: false }, true)).toEqual({ explicitEnd: false });
+    expect(buildNewCategoryMeta({ action: 'continuous', explicitEnd: true }, true)).toEqual({ explicitEnd: true });
+  });
+
+  it('ignore la fin explicite d’une catégorie discrète', () => {
+    expect(buildNewCategoryMeta({ action: 'discrete', group: 'Faits', explicitEnd: true }, true)).toEqual({ group: 'Faits' });
   });
 });

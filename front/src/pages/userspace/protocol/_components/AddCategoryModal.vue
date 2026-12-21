@@ -2,7 +2,7 @@
   <DDialog
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
-    :title="t('protocolUi.addCategory')"
+    :title="vt('protocolUi.addCategory')"
   >
     <div>
       <div v-if="state.error" class="text-negative q-mb-md">
@@ -12,7 +12,7 @@
       <q-form @submit.prevent="addCategory" class="q-gutter-md">
         <q-input
           v-model="state.form.name"
-          :label="t('protocolUi.fieldCategoryName')"
+          :label="vt('protocolUi.fieldCategoryName')"
           :rules="[(val: string) => !!val || t('protocolUi.formNameRequired')]"
           outlined
           dense
@@ -79,6 +79,7 @@ import {
 } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { listCategoryGroupNames } from 'src/utils/protocol-groups';
 import CategoryOptionsFields from './CategoryOptionsFields.vue';
 import { useCategoryGroups } from '../_composables/use-category-groups';
@@ -114,6 +115,7 @@ export default defineComponent({
   setup(props, { emit }) {
     const $q = useQuasar();
     const { t } = useI18n();
+    const { vt } = useChronicleVocabulary();
     const observation = useObservation();
     const protocol = observation.protocol;
     const categoryGroups = useCategoryGroups();
@@ -172,7 +174,7 @@ export default defineComponent({
 
     const addCategory = async () => {
       if (!state.form.name) {
-        state.error = t('protocolUi.errCategoryNameRequired');
+        state.error = vt('protocolUi.errCategoryNameRequired');
         return;
       }
 
@@ -222,20 +224,21 @@ export default defineComponent({
 
         $q.notify({
           type: 'positive',
-          message: t('protocolUi.categoryAdded'),
+          message: vt('protocolUi.categoryAdded'),
         });
 
         emit('category-added');
         emit('update:modelValue', false);
       } catch (error) {
         console.error('Failed to add category:', error);
-        state.error = t('protocolUi.errAddCategoryFailed');
+        state.error = vt('protocolUi.errAddCategoryFailed');
       } finally {
         state.loading = false;
       }
     };
 
     return {
+      vt,
       t,
       state,
       addCategory,

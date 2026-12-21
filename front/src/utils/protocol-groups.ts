@@ -164,6 +164,25 @@ export function listCategoryGroupNames(
   return syncCategoryGroups(groups, categories).map((group) => group.name);
 }
 
+/**
+ * `meta` d'une nouvelle catégorie saisie dans la page Protocole : groupe
+ * facultatif et fin explicite (catégorie continue). La fin explicite n'est
+ * écrite que cochée, ou décochée alors que le profil la coche par défaut
+ * (le choix de l'utilisatrice l'emporte). `null` quand il n'y a rien à poser.
+ */
+export function buildNewCategoryMeta(
+  payload: { action?: string | null; group?: string | null; explicitEnd?: boolean },
+  defaultExplicitEnd: boolean,
+): Record<string, unknown> | null {
+  const meta: Record<string, unknown> = {};
+  const group = typeof payload.group === 'string' ? payload.group.trim() : '';
+  if (group) meta.group = group;
+  const continuous = payload.action !== 'discrete';
+  const explicitEnd = continuous && payload.explicitEnd === true;
+  if (explicitEnd || (continuous && defaultExplicitEnd)) meta.explicitEnd = explicitEnd;
+  return Object.keys(meta).length > 0 ? meta : null;
+}
+
 /** Nombre de relevés `DATA` portant le nom de l'observable de fin. */
 export function countStateEndReadings(
   readings: readonly ReadingLike[] | null | undefined,

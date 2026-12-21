@@ -2,7 +2,7 @@
   <DDialog
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
-    :title="$t('protocolUi.moveObservableTitle')"
+    :title="vt('protocolUi.moveObservableTitle')"
   >
     <div>
       <div v-if="state.error" class="text-negative q-mb-md">
@@ -17,12 +17,12 @@
           v-else
           v-model="state.selectedCategoryId"
           :options="categoryOptions"
-          :label="$t('protocolUi.targetCategoryLabel')"
+          :label="vt('protocolUi.targetCategoryLabel')"
           outlined
           dense
           emit-value
           map-options
-          :rules="[(val: string) => !!val || $t('protocolUi.selectTargetCategory')]"
+          :rules="[(val: string) => !!val || vt('protocolUi.selectTargetCategory')]"
         />
       </q-form>
     </div>
@@ -45,6 +45,7 @@
 import { defineComponent, reactive, watch, computed, PropType } from 'vue';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import {
   ProtocolItem,
   ProtocolItemTypeEnum,
@@ -91,6 +92,7 @@ export default defineComponent({
   setup(props, { emit }) {
     const $q = useQuasar();
     const { t } = useI18n();
+    const { vt } = useChronicleVocabulary();
     const observation = useObservation();
     const protocol = observation.protocol;
 
@@ -179,6 +181,7 @@ export default defineComponent({
     };
 
     return {
+      vt,
       state,
       moveObservable,
       categoryOptions,
