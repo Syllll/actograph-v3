@@ -1,6 +1,28 @@
 import { ReadingTypeEnum, ProtocolItemActionEnum } from '../enums';
 import { IReading, IProtocolItem, IPeriod, IObservableStatistics, ICategoryStatistics } from '../types';
 import { calculatePausePeriods, calculatePauseOverlap } from './period-calculator';
+import { isStateEndObservable } from '../utils/observation-graph-meta';
+
+/**
+ * Observables d'une catégorie vus par les statistiques :
+ * - `stateObservables` : les états, une ligne de statistique chacun ;
+ * - `terminatorNames` : tous les noms qui terminent l'état en cours, y compris
+ *   l'observable de fin explicite (`meta.role = 'stateEnd'`). Un relevé de fin
+ *   clôt l'état précédent mais n'est jamais compté comme un état.
+ *
+ * Sans observable de fin, les deux listes portent les mêmes observables :
+ * comportement historique inchangé.
+ */
+export function splitCategoryObservables(category: IProtocolItem): {
+  stateObservables: IProtocolItem[];
+  terminatorNames: string[];
+} {
+  const children = category.children || [];
+  return {
+    stateObservables: children.filter((child) => !isStateEndObservable(child)),
+    terminatorNames: children.map((child) => child.name || ''),
+  };
+}
 
 /**
  * Filter out comment readings (DATA readings with name starting with "#")
@@ -220,14 +242,14 @@ export function calculateCategoryStatistics(
     ? rawDuration
     : rawDuration - pauseDuration;
 
-  const observables = category.children || [];
+  const { stateObservables: observables, terminatorNames } = splitCategoryObservables(category);
   const isContinuous = !category.action || category.action === ProtocolItemActionEnum.Continuous;
 
   const observableStats: IObservableStatistics[] = observables.map((observable) => {
     if (isContinuous) {
       const durations = calculateContinuousObservableDurations(
         observable.name,
-        observables.map((o) => o.name),
+        terminatorNames,
         sortedReadings,
         pausePeriods,
         observationEnd,

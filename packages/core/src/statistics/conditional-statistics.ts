@@ -26,6 +26,7 @@ import {
 import {
   findObservablePeriods,
   countObservableActivationsInPeriods,
+  splitCategoryObservables,
 } from './category-statistics';
 import { scopeReadingsForStatistics } from './reading-scope';
 
@@ -247,11 +248,9 @@ export function calculateCategoryStatisticsForPeriods(
     throw new Error('Category not found');
   }
 
-  const observables = category.children || [];
+  const { stateObservables: observables, terminatorNames } = splitCategoryObservables(category);
   const pausePeriods = calculatePausePeriods(readings);
-  const categoryObservableNames = observables
-    .map((obs) => obs.name || '')
-    .filter(Boolean);
+  const categoryObservableNames = terminatorNames.filter(Boolean);
   const isContinuous =
     !category.action || category.action === ProtocolItemActionEnum.Continuous;
 

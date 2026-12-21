@@ -53,6 +53,30 @@ export interface ICategoryStatistics {
 }
 
 /**
+ * Détail d'une catégorie dans les statistiques par groupe.
+ */
+export interface ICategoryGroupStatisticsDetail {
+  categoryId: string;
+  categoryName: string;
+  /** Faux pour une catégorie ponctuelle : durée toujours nulle. */
+  continuous: boolean;
+  coveredDuration: number; // Durée couverte par les états de la catégorie (ms)
+  onCount: number; // Nombre d'états (continue) ou d'occurrences (ponctuelle)
+}
+
+/**
+ * Statistiques d'un groupe de catégories (`meta.group`).
+ */
+export interface ICategoryGroupStatistics {
+  /** `null` : catégories sans groupe. */
+  groupName: string | null;
+  coveredDuration: number; // Union des états des catégories du groupe, sans double compte (ms)
+  coveredPercentage: number; // Part de observationDuration (0-100)
+  onCount: number; // Somme des occurrences des catégories du groupe
+  categories: ICategoryGroupStatisticsDetail[];
+}
+
+/**
  * General statistics
  */
 export interface IGeneralStatistics {
@@ -62,6 +86,8 @@ export interface IGeneralStatistics {
   pauseDuration: number; // Total pause duration in milliseconds
   observationDuration: number; // Duration minus pauses in milliseconds
   categories: ICategoryStatisticsSummary[];
+  /** Présent seulement quand au moins une catégorie a un groupe. */
+  groups?: ICategoryGroupStatistics[];
 }
 
 /**

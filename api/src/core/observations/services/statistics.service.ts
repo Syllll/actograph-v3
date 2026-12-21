@@ -134,7 +134,12 @@ export class StatisticsService {
       normalized?.normalizedReadings ?? observation.readings;
 
     // Use core function to calculate statistics
-    const stats = calculateGeneralStatistics(readingsToUse, protocolItems);
+    const stats = calculateGeneralStatistics(
+      readingsToUse,
+      protocolItems,
+      false,
+      { categoryGroups: observation.meta?.categoryGroups },
+    );
 
     this.logger.debug(
       `General statistics calculated for observation ${observationId}: ` +

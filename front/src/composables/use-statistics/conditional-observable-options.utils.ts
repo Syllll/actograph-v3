@@ -1,3 +1,4 @@
+import { isStateEndObservable } from '@actograph/core';
 import { ProtocolItemActionEnum } from '@services/observations/interface';
 
 export interface IConditionalObservableOption {
@@ -10,6 +11,7 @@ export interface IConditionalObservableProtocolItem {
   id?: string;
   name?: string;
   action?: string;
+  meta?: Record<string, unknown> | null;
   children?: IConditionalObservableProtocolItem[];
 }
 
@@ -51,7 +53,8 @@ export function resolveCategoryIsContinuous(
 
 /**
  * Observables proposables comme conditions du mode avancé :
- * catégories continues uniquement, hors observables de la catégorie cible.
+ * catégories continues uniquement, hors observables de la catégorie cible et
+ * hors observables de fin explicite (une fin n'est pas un état).
  */
 export function buildConditionalObservableOptions(
   items: IConditionalObservableProtocolItem[],
@@ -85,6 +88,7 @@ export function buildConditionalObservableOptions(
       if (
         child.type === 'observable' &&
         child.name &&
+        !isStateEndObservable(child) &&
         !targetCategoryObservableNames.has(child.name)
       ) {
         observables.push({

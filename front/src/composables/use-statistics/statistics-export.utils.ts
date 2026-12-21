@@ -6,6 +6,7 @@ import {
   IObservableStatistics,
 } from '@services/observations/statistics.interface';
 import { sumTargetCategoryOccurrences } from './conditional-statistics.utils';
+import { buildGroupStatisticsRows } from './group-statistics.utils';
 
 export type StatisticsExportTab = 'general' | 'category' | 'advanced';
 type TranslateFn = (key: string) => string;
@@ -78,6 +79,8 @@ export interface BuildStatisticsWorksheetsInput {
   targetCategoryIsContinuous?: boolean;
   t: TranslateFn;
   formatDuration: FormatDurationFn;
+  /** Vue globale : « par groupe » remplace la feuille par catégorie quand des groupes existent. */
+  generalBreakdown?: 'category' | 'group';
 }
 
 export const buildStatisticsWorksheets = (
@@ -91,6 +94,7 @@ export const buildStatisticsWorksheets = (
     targetCategoryIsContinuous = true,
     t,
     formatDuration,
+    generalBreakdown = 'category',
   } = input;
 
   if (activeTab === 'general') {
@@ -128,7 +132,34 @@ export const buildStatisticsWorksheets = (
       },
     ];
 
-    if (generalStatistics.categories.length > 0) {
+    const groups = generalStatistics.groups ?? [];
+    if (generalBreakdown === 'group' && groups.length > 0) {
+      const rows = buildGroupStatisticsRows(groups, {
+        formatDuration,
+        ungroupedLabel: t('statisticsUi.ungroupedLabel'),
+      });
+      let currentGroup = '';
+      worksheets.push({
+        name: t('statisticsUi.exportSheetGeneralByGroup'),
+        columns: [
+          { header: t('statisticsUi.colGroup'), key: 'groupName', width: 30 },
+          { header: t('statisticsUi.colCategory'), key: 'categoryName', width: 30 },
+          { header: t('statisticsUi.colCoveredDuration'), key: 'duration', width: 20 },
+          { header: t('statisticsUi.colCoveredPercentage'), key: 'percentage', width: 20 },
+          { header: t('statisticsUi.colOccurrences'), key: 'onCount', width: 15 },
+        ],
+        rows: rows.map((row) => {
+          if (row.kind === 'group') currentGroup = row.name;
+          return {
+            groupName: currentGroup,
+            categoryName: row.kind === 'category' ? row.name : '',
+            duration: row.duration,
+            percentage: row.percentage,
+            onCount: row.onCount,
+          };
+        }),
+      });
+    } else if (generalStatistics.categories.length > 0) {
       worksheets.push({
         name: t('statisticsUi.exportSheetGeneralByCategory'),
         columns: [

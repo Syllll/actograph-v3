@@ -50,6 +50,7 @@ export const useStatisticsExport = (getActiveTab: () => StatisticsExportTab) => 
       targetCategoryIsContinuous: targetCategoryIsContinuous.value,
       t,
       formatDuration: statistics.methods.formatDuration,
+      generalBreakdown: statistics.sharedState.generalBreakdown,
     }), hasMissingStopReading(observation.readings.sharedState.currentReadings)
       ? t('statisticsUi.missingStopWarning') : null, t),
   );

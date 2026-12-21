@@ -5,6 +5,25 @@ export interface IGeneralStatistics {
   pauseDuration: number; // Total pause duration in milliseconds
   observationDuration: number; // Duration minus pauses in milliseconds
   categories: ICategoryStatisticsSummary[];
+  /** Présent seulement quand au moins une catégorie a un groupe. */
+  groups?: ICategoryGroupStatistics[];
+}
+
+export interface ICategoryGroupStatisticsDetail {
+  categoryId: string;
+  categoryName: string;
+  continuous: boolean;
+  coveredDuration: number; // ms
+  onCount: number;
+}
+
+export interface ICategoryGroupStatistics {
+  /** null : catégories sans groupe. */
+  groupName: string | null;
+  coveredDuration: number; // Union des états du groupe, sans double compte (ms)
+  coveredPercentage: number; // 0-100
+  onCount: number;
+  categories: ICategoryGroupStatisticsDetail[];
 }
 
 export interface ICategoryStatisticsSummary {
