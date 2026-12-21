@@ -161,7 +161,15 @@ describe('private update transport', () => {
     response(signed());
     response(data);
     await client.check();
-    await expect(client.download(jest.fn())).rejects.toThrow();
+    const writes = jest.spyOn(fs, 'createWriteStream');
+    try {
+      await expect(client.download(jest.fn())).rejects.toThrow(
+        Buffer.byteLength(data) > binary.length ? 'Oversized Test update' : 'Invalid Test download'
+      );
+      expect(writes.mock.results[0].value.closed).toBe(true);
+    } finally {
+      writes.mockRestore();
+    }
     expect(fs.readFileSync(image, 'utf8')).toBe('old');
     expect(fs.readdirSync(profile)).toHaveLength(2);
   });
