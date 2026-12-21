@@ -33,7 +33,8 @@ Le [parseur](../scripts/release-tag.sh) refuse **tout le tag** si une cible est 
 ### Déployer depuis main
 
 1. Vérifier la révision, le dernier numéro livré sur **chaque destination choisie** et les prérequis. Une même version ne doit pas être redéployée sur la même destination. Le nom du tag est public, même pour les paquets privés.
-2. Prévisualiser le tag. Ce bloc ne publie rien. Choisir un numéro neuf avant de le réutiliser.
+2. Pour toute combinaison contenant `desktop-test`, vérifier dans **Settings > Environments > desktop-test > Deployment branches and tags** que le tag complet est autorisé. Si les règles utilisent des noms exacts, ajouter une règle de type **Tag** pour le nouveau nom avant le push. Une autorisation pour `v3.1.6_desktop-test` ne couvre ni la version suivante ni `v3.1.6_desktop-test_web`. Le job web d’un tag mixte peut démarrer même si le bureau Test est bloqué.
+3. Prévisualiser le tag. Ce bloc ne publie rien. Choisir un numéro neuf avant de le réutiliser.
 
 ```bash
 git switch main
@@ -46,14 +47,14 @@ bash scripts/publish.sh "$tag"
 
 Pour ce seul canal, contrôler `DESKTOP_TEST=true`, `DESKTOP_STABLE=false`, `WEB=false`, `ANDROID=false` et `IOS=false`. L’indicateur général `DESKTOP=true` signifie qu’au moins une compilation bureau est demandée. Relire le SHA affiché.
 
-3. **Envoyer le tag** uniquement après ces vérifications. Cette commande crée le tag sur HEAD et pousse uniquement ce tag. Elle exige des fichiers suivis propres.
+4. **Envoyer le tag** uniquement après ces vérifications. Cette commande crée le tag sur HEAD et pousse uniquement ce tag. Elle exige des fichiers suivis propres.
 
 ```bash
 bash scripts/publish.sh "$tag" --push
 ```
 
-4. Surveiller [Build and Publish Release](https://github.com/Syllll/actograph-v3/actions/workflows/publish.yml). Les jobs hors périmètre sont ignorés. La CI écrit la version du tag dans les copies de compilation, sans modifier les versions de `main`. Les livraisons peuvent réussir ou échouer séparément. Un échec ne retire pas ce qui est déjà livré.
-5. Pour `desktop-test`, terminer la [publication privée](test-native-updates.md#construction-et-publication). Le tag lance les quatre compilations. Les postes voient la nouvelle version une fois le manifeste signé et installé pour leur plateforme. La première installation passe par un installateur et un fichier d’accès aux mises à jour. Pour `web`, vérifier les [prérequis du serveur](#version-web).
+5. Surveiller [Build and Publish Release](https://github.com/Syllll/actograph-v3/actions/workflows/publish.yml). Les jobs hors périmètre sont ignorés. La CI écrit la version du tag dans les copies de compilation, sans modifier les versions de `main`. Les livraisons peuvent réussir ou échouer séparément. Un échec ne retire pas ce qui est déjà livré.
+6. Pour `desktop-test`, terminer la [publication privée](test-native-updates.md#construction-et-publication). Le tag lance les quatre compilations. Les postes voient la nouvelle version une fois le manifeste signé et installé pour leur plateforme. La première installation passe par un installateur et un fichier d’accès aux mises à jour. Pour `web`, vérifier les [prérequis du serveur](#version-web).
 
 En cas d’erreur, lire les journaux avant de relancer uniquement les jobs en échec. Un échec du push peut laisser un tag local. Comparer `git rev-parse "$tag"` et `git ls-remote origin "refs/tags/$tag"`. Ne jamais déplacer un tag publié. Une correction de code nécessite une nouvelle version. Pour une promotion ultérieure du bureau Test vers le bureau stable, vérifier le SHA et créer un autre tag portant la cible `desktop` après validation. Le tag de test ne devient jamais stable par lui-même.
 
