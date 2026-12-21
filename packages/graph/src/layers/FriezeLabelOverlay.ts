@@ -49,12 +49,17 @@ export class FriezeLabelOverlay {
     this.projectors = projectors;
   }
 
-  /** Nouvelle scène : états candidats (monde), mode et taille de police. */
+  /**
+   * Nouvelle scène : états candidats (monde), mode et taille de police.
+   * `recreate` libère les `Text` (textures GPU périmées après un resize ou
+   * une restauration du contexte WebGL), comme pour `AxisLabelOverlay`.
+   */
   public sync(
     candidates: FriezeLabelCandidate[],
-    options: { mode: GraphFriezeLabelMode; fontSize: number },
+    options: { mode: GraphFriezeLabelMode; fontSize: number; recreate?: boolean },
   ): void {
     if (options.fontSize !== this.fontSize) this.widthCache.clear();
+    if (options.recreate) this.releaseTexts();
     this.mode = options.mode;
     this.fontSize = options.fontSize;
     this.candidates = options.mode === 'off' ? [] : candidates;
@@ -95,6 +100,14 @@ export class FriezeLabelOverlay {
     this.lastPlacements = [];
     this.texts.length = 0;
     this.container.destroy({ children: true });
+  }
+
+  private releaseTexts(): void {
+    for (const text of this.texts) {
+      this.container.removeChild(text);
+      text.destroy();
+    }
+    this.texts.length = 0;
   }
 
   private measure(text: string): number {

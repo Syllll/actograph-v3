@@ -1335,12 +1335,11 @@ export class PixiApp {
   }
 
   private syncAxisLabelOverlay(): void {
+    const recreate = this.needsLabelTextureRefresh;
     this.axisLabelOverlay.setViewportSize(this.app.screen.width);
-    this.axisLabelOverlay.sync(this.collectAxisLabelDescriptors(), {
-      recreate: this.needsLabelTextureRefresh,
-    });
+    this.axisLabelOverlay.sync(this.collectAxisLabelDescriptors(), { recreate });
     this.needsLabelTextureRefresh = false;
-    this.syncFriezeLabelOverlay();
+    this.syncFriezeLabelOverlay(recreate);
   }
 
   private refreshAxisLabelOverlay(): void {
@@ -1352,16 +1351,17 @@ export class PixiApp {
    * Étiquettes des frises : candidats relus à chaque scène construite,
    * placement recalculé à chaque reprojection. Sans l'option : rien.
    */
-  private syncFriezeLabelOverlay(): void {
+  private syncFriezeLabelOverlay(recreate = false): void {
     if (!this.friezeLabelOverlay) return;
     const mode = this.graphRenderOptions.graphFriezeLabels ?? 'off';
     if (mode === 'off' || !this.graphEngine) {
-      this.friezeLabelOverlay.sync([], { mode: 'off', fontSize: 12 });
+      this.friezeLabelOverlay.sync([], { mode: 'off', fontSize: 12, recreate });
       return;
     }
     this.friezeLabelOverlay.sync(collectFriezeLabelCandidates(this.graphEngine.buildContext()), {
       mode,
       fontSize: normalizeAxisFontSize(this.graphRenderOptions.yAxisFontSize),
+      recreate,
     });
   }
 

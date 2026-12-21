@@ -61,6 +61,11 @@ describe('FriezeLabelOverlay', () => {
     layer.sync(candidates.slice(0, 1), { mode: 'inside', fontSize: 12 });
     expect(layer.container.children.length).toBe(before);
     expect(texts(layer).map((text) => text.text)).toEqual(['Cheffe']);
+
+    const kept = texts(layer)[0];
+    layer.sync(candidates.slice(0, 1), { mode: 'inside', fontSize: 12, recreate: true });
+    expect(texts(layer)[0]).not.toBe(kept);
+    expect(texts(layer).map((text) => text.text)).toEqual(['Cheffe']);
   });
 
   it('is included in the SVG export, text and leader line', () => {
@@ -92,7 +97,7 @@ describe('PixiApp and frieze labels', () => {
     Object.assign(app, { friezeLabelOverlay: layer, graphEngine: { buildContext: () => ({}) } });
     (app as unknown as { syncFriezeLabelOverlay: () => void }).syncFriezeLabelOverlay();
     expect(collect).not.toHaveBeenCalled();
-    expect(sync).toHaveBeenCalledWith([], { mode: 'off', fontSize: 12 });
+    expect(sync).toHaveBeenCalledWith([], { mode: 'off', fontSize: 12, recreate: false });
     collect.mockRestore();
   });
 });
