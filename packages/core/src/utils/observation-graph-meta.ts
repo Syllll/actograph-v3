@@ -245,3 +245,78 @@ export function getCategoryGroup(category: ItemWithMeta | null | undefined): str
   const name = meta.group.trim();
   return name ? name : null;
 }
+
+/** Préfixe du nom de l'observable réservé de fin d'état. */
+export const STATE_END_OBSERVABLE_PREFIX = 'Fin · ';
+
+/**
+ * Nom de l'observable de fin d'une catégorie : « Fin · <catégorie> », suffixé
+ * « (2) », « (3) »… s'il est déjà porté par un autre observable du protocole
+ * (un relevé ne désigne un observable que par son nom).
+ */
+export function buildStateEndObservableName(
+  categoryName: string,
+  takenNames: Iterable<string>,
+): string {
+  const base = `${STATE_END_OBSERVABLE_PREFIX}${categoryName.trim()}`;
+  const taken = new Set(takenNames);
+  if (!taken.has(base)) return base;
+  let index = 2;
+  while (taken.has(`${base} (${index})`)) index += 1;
+  return `${base} (${index})`;
+}
+
+/**
+ * Catégorie dont `observableName` est l'observable de fin d'état, ou `null`
+ * (relevé ordinaire).
+ */
+export function findStateEndCategory<TCategory extends CategoryWithChildren<ItemWithMeta & { name?: string }>>(
+  categories: readonly TCategory[] | null | undefined,
+  observableName: string | null | undefined,
+): TCategory | null {
+  if (!categories || !observableName) return null;
+  return categories.find((category) =>
+    getStateEndObservable(category)?.name === observableName) ?? null;
+}
+
+/**
+ * Liste `categoryGroups` synchronisée avec les catégories : un groupe sans
+ * catégorie disparaît, un groupe porté par une catégorie mais absent de la
+ * liste est ajouté à la fin (titre affiché), dans l'ordre du protocole.
+ */
+export function syncCategoryGroups(
+  groups: unknown,
+  categories: readonly ItemWithMeta[] | null | undefined,
+): CategoryGroupMeta[] {
+  const used: string[] = [];
+  for (const category of categories ?? []) {
+    const group = getCategoryGroup(category);
+    if (group && !used.includes(group)) used.push(group);
+  }
+  const synced = normalizeCategoryGroups(groups).filter((group) => used.includes(group.name));
+  for (const name of used) {
+    if (!synced.some((group) => group.name === name)) synced.push({ name, showTitle: true });
+  }
+  return synced;
+}
+
+/**
+ * Renomme un groupe dans la liste `categoryGroups` en gardant sa place et son
+ * titre. Si le nouveau nom existe déjà, les deux groupes fusionnent sous
+ * l'entrée existante.
+ */
+export function renameCategoryGroupInList(
+  groups: unknown,
+  from: string,
+  to: string,
+): CategoryGroupMeta[] {
+  const source = from.trim();
+  const target = to.trim();
+  const normalized = normalizeCategoryGroups(groups);
+  if (!source || !target || source === target) return normalized;
+  const targetExists = normalized.some((group) => group.name === target);
+  return normalized.flatMap((group) => {
+    if (group.name !== source) return [group];
+    return targetExists ? [] : [{ ...group, name: target }];
+  });
+}
