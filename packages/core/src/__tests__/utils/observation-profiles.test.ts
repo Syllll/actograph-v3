@@ -1,0 +1,119 @@
+import { DisplayModeEnum, ProtocolItemActionEnum } from '../../enums';
+import {
+  buildApplyProfileMetaPatch,
+  buildRemoveProfileMetaPatch,
+  getNewCategoryDefaults,
+  getObservationProfile,
+  getProfileDefaults,
+  isStateEndLikeName,
+  isWhiteGraphColor,
+  suggestStateEndObservable,
+  withProfileDefaults,
+} from '../../utils/observation-profiles';
+
+describe('observation-profiles', () => {
+  it('décrit le préréglage Parcours', () => {
+    expect(getProfileDefaults('parcours')).toEqual({
+      observationMeta: {
+        profile: 'parcours',
+        entryMode: 'manual',
+        timeDisplayFormat: 'dateOnly',
+        graphAxisUnit: 'year',
+        graphFriezeLabels: 'auto',
+        graphFriezeHeight: 26,
+        readingsView: 'ranges',
+      },
+      continuousCategory: {
+        meta: { explicitEnd: true },
+        graphPreferences: { displayMode: DisplayModeEnum.Frieze },
+      },
+    });
+  });
+
+  it('ne connaît pas les autres profils et renvoie une copie', () => {
+    expect(getProfileDefaults(undefined)).toBeNull();
+    expect(getProfileDefaults('autre')).toBeNull();
+    const a = getProfileDefaults('parcours');
+    if (a) a.observationMeta.graphFriezeHeight = 99;
+    expect(getProfileDefaults('parcours')?.observationMeta.graphFriezeHeight).toBe(26);
+  });
+
+  it('lit le profil d’une chronique', () => {
+    expect(getObservationProfile({ profile: 'parcours' })).toBe('parcours');
+    expect(getObservationProfile({ profile: null })).toBeNull();
+    expect(getObservationProfile(null)).toBeNull();
+  });
+
+  it('complète la meta de création sans écraser ce qui est fourni', () => {
+    expect(withProfileDefaults({ entryMode: 'manual', graphFriezeHeight: 50 }, 'parcours')).toEqual({
+      profile: 'parcours',
+      entryMode: 'manual',
+      timeDisplayFormat: 'dateOnly',
+      graphAxisUnit: 'year',
+      graphFriezeLabels: 'auto',
+      graphFriezeHeight: 50,
+      readingsView: 'ranges',
+    });
+    expect(withProfileDefaults({ entryMode: 'manual' }, null)).toEqual({ entryMode: 'manual' });
+  });
+
+  describe('getNewCategoryDefaults', () => {
+    it('pose frise et fin explicite sur une catégorie continue d’une chronique Parcours', () => {
+      expect(getNewCategoryDefaults({ profile: 'parcours' }, { action: ProtocolItemActionEnum.Continuous, meta: { group: 'Emploi' } }))
+        .toEqual({
+          meta: { explicitEnd: true, group: 'Emploi' },
+          graphPreferences: { displayMode: DisplayModeEnum.Frieze },
+        });
+    });
+
+    it('garde un réglage déjà fait', () => {
+      expect(getNewCategoryDefaults({ profile: 'parcours' }, {
+        meta: { explicitEnd: false },
+        graphPreferences: { displayMode: DisplayModeEnum.Normal },
+      })).toEqual({ meta: { explicitEnd: false }, graphPreferences: { displayMode: DisplayModeEnum.Normal } });
+    });
+
+    it('ne pose rien sur une catégorie discrète ni hors profil', () => {
+      expect(getNewCategoryDefaults({ profile: 'parcours' }, { action: ProtocolItemActionEnum.Discrete })).toEqual({});
+      expect(getNewCategoryDefaults({}, { action: ProtocolItemActionEnum.Continuous, meta: { group: 'A' } }))
+        .toEqual({ meta: { group: 'A' } });
+    });
+  });
+
+  it('applique explicitement ou retire le profil', () => {
+    expect(buildApplyProfileMetaPatch('parcours')).toEqual(getProfileDefaults('parcours')?.observationMeta);
+    expect(buildApplyProfileMetaPatch('inconnu')).toBeNull();
+    expect(buildRemoveProfileMetaPatch()).toEqual({ profile: null });
+  });
+
+  describe('suggestStateEndObservable', () => {
+    it.each(['Fin', 'fin de contrat', 'Vide', 'Aucun poste', 'aucune', 'Fin·X', 'End'])('reconnaît le nom %p', (name) => {
+      expect(isStateEndLikeName(name)).toBe(true);
+    });
+
+    it.each(['Finance', 'Infirmière', 'Vidéo', '', null])('ignore le nom %p', (name) => {
+      expect(isStateEndLikeName(name)).toBe(false);
+    });
+
+    it.each(['#fff', '#FFFFFF', 'white', 'rgb(255, 255, 255)'])('reconnaît le blanc %p', (color) => {
+      expect(isWhiteGraphColor(color)).toBe(true);
+    });
+
+    it.each(['#fafafa', '#000', '', undefined])('ignore la couleur %p', (color) => {
+      expect(isWhiteGraphColor(color)).toBe(false);
+    });
+
+    it('préfère le nom, puis la couleur blanche', () => {
+      const white = { name: 'Pause', graphPreferences: { color: '#ffffff' } };
+      const named = { name: 'Aucun' };
+      expect(suggestStateEndObservable({ children: [white, named, { name: 'Poste' }] })).toBe(named);
+      expect(suggestStateEndObservable({ children: [{ name: 'Poste' }, white] })).toBe(white);
+      expect(suggestStateEndObservable({ children: [{ name: 'Poste' }] })).toBeNull();
+    });
+
+    it('ne propose rien si la catégorie a déjà une fin ou est discrète', () => {
+      expect(suggestStateEndObservable({ children: [{ name: 'Fin · A', meta: { role: 'stateEnd' } }, { name: 'Vide' }] })).toBeNull();
+      expect(suggestStateEndObservable({ action: 'discrete', children: [{ name: 'Vide' }] })).toBeNull();
+    });
+  });
+});
