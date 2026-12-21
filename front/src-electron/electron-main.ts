@@ -102,7 +102,8 @@ let windowsInstaller: string | undefined;
 if (isDesktopTest && process.env.ACTOGRAPH_TEST_UPDATES === '1' && app.isPackaged) {
   try {
     testUpdates = new TestDesktopUpdates(process.env.APPIMAGE, app.getPath('userData'),
-      app.getVersion(), process.env.ACTOGRAPH_TEST_PUBLIC_KEY ?? '', testTarget(platform, process.arch));
+      app.getVersion(), process.env.ACTOGRAPH_TEST_PUBLIC_KEY ?? '', testTarget(platform, process.arch),
+      process.env.ACTOGRAPH_TEST_FEED ?? '');
     if (platform === 'darwin') {
       // electron-updater also forwards native errors, even when its provider is unused.
       autoUpdater.on('error', (error) => log.warn('Native Test update failed', error));
@@ -723,16 +724,6 @@ handleIpc('minimize', (event, arg) => {
   mainWindow?.minimize();
 });
 
-handleIpc('import-test-reader', async () => {
-  if (!testUpdates || !mainWindow || updateController.getState().phase !== 'idle')
-    throw new Error('Test updates unavailable');
-  const selection = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] });
-  if (selection.canceled || !selection.filePaths[0]) return false;
-  const version = await testUpdates.importReader(selection.filePaths[0]);
-  if (version) mainWindow?.webContents.send('update-available', { version });
-  return true;
-});
-
 handleIpc('ready-to-check-updates', async (event, arg) => {
   assertUpdatesEnabled();
   // This just checks for updates but doesn't download automatically
@@ -740,7 +731,6 @@ handleIpc('ready-to-check-updates', async (event, arg) => {
     log.info('Checking for updates...');
     if (testUpdates) {
       if (updateController.getState().phase !== 'idle') return;
-      if (!fs.existsSync(testUpdates.readerFile)) return 'reader-missing';
       const version = await testUpdates.check();
       log.info('Test channel:', version ?? 'up to date');
       if (version) mainWindow?.webContents.send('update-available', { version });

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, verify } from 'crypto';
+import { createHash, verify } from 'crypto';
 import fs from 'fs';
 import { get } from 'https';
 import path from 'path';
@@ -49,19 +49,9 @@ export function readRelease(data: string, key: string, current: string, target: 
   return difference !== -1 && next[difference] > installed[difference] ? release : undefined;
 }
 
-async function readPassword(file: string) {
-  const stat = await fs.promises.lstat(file);
-  if (!stat.isFile() || stat.size > 128) throw new Error('Invalid Test access file');
-  const password = (await fs.promises.readFile(file, 'utf8')).trim();
-  if (!/^[a-f0-9]{64}$/.test(password)) throw new Error('Invalid Test access');
-  return password;
-}
-
-async function request(target: string, resource: string, password: string, timeout: number) {
+function request(target: string, feed: string, resource: string, timeout: number): Promise<import('http').IncomingMessage> {
   return new Promise<import('http').IncomingMessage>((resolve, reject) => {
-    get(origin + target + '/' + resource, {
-      // The initial server account is named linux. It has read access only.
-      auth: 'linux:' + password,
+    get(origin + target + '/links/' + feed + '/' + resource, {
       signal: AbortSignal.timeout(timeout),
       rejectUnauthorized: true,
       headers: { 'Cache-Control': 'no-cache' },
@@ -86,34 +76,17 @@ export class TestDesktopUpdates {
     private readonly profile: string,
     private readonly current: string,
     private readonly publicKey: string,
-    readonly target: string
+    readonly target: string,
+    private readonly feed: string
   ) {
     if (!Object.prototype.hasOwnProperty.call(targets, target)) throw new Error('Unknown Test target');
+    if (!/^feed-[a-f0-9]{64}$/.test(feed)) throw new Error('Invalid Test feed');
     if (target !== 'linux-x64') return;
     if (!image || !path.isAbsolute(image) || path.basename(image) !== targets[target])
       throw new Error('Unexpected Test AppImage path');
     this.original = fs.lstatSync(image);
     if (!this.original.isFile())
       throw new Error('Unexpected Test AppImage path');
-  }
-
-  get readerFile(): string {
-    return path.join(this.profile, 'update-reader');
-  }
-
-  async importReader(file: string): Promise<string | undefined> {
-    if (this.pending || this.checking) throw new Error('Test update in progress');
-    const password = await readPassword(file);
-    const release = await this.getManifest(password);
-    const temp = this.readerFile + '.' + randomBytes(12).toString('hex');
-    await fs.promises.writeFile(temp, password, { mode: 0o600, flag: 'wx' });
-    try {
-      await fs.promises.rename(temp, this.readerFile);
-    } finally {
-      await fs.promises.rm(temp, { force: true });
-    }
-    this.release = release;
-    return release?.version;
   }
 
   cleanPreviousDownloads(): void {
@@ -139,18 +112,14 @@ export class TestDesktopUpdates {
   }
 
   private async fetchRelease(): Promise<string | undefined> {
-    this.release = await this.getManifest(await readPassword(this.readerFile));
-    return this.release?.version;
-  }
-
-  private async getManifest(password: string): Promise<Release | undefined> {
-    const response = await request(this.target, 'current.json', password, 10000);
+    const response = await request(this.target, this.feed, 'current.json', 10000);
     let data = '';
     for await (const chunk of response) {
       data += chunk.toString('ascii');
       if (data.length > 8192) throw new Error('Oversized Test manifest');
     }
-    return readRelease(data, this.publicKey, this.current, this.target);
+    this.release = readRelease(data, this.publicKey, this.current, this.target);
+    return this.release?.version;
   }
 
   async download(progress: (transferred: number, total: number) => void): Promise<void> {
@@ -161,7 +130,7 @@ export class TestDesktopUpdates {
     const directory = await fs.promises.mkdtemp(prefix);
     this.pending = path.join(directory, artifact);
     try {
-      const response = await request(this.target, release.version + '/' + artifact, await readPassword(this.readerFile), 600000);
+      const response = await request(this.target, this.feed, release.version + '/' + artifact, 600000);
       const hash = createHash('sha256');
       let bytes = 0;
       let percent = -1;

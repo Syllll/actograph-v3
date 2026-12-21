@@ -41,6 +41,7 @@ const hash = createHash('sha256');
 for await (const chunk of createReadStream(file)) hash.update(chunk);
 const updateBuild = process.env.ACTOGRAPH_TEST_UPDATES === '1';
 const target = process.platform + '-' + process.arch;
+let feed;
 if (updateBuild) {
   const targets = JSON.parse(await readFile('front/src-electron/test-targets.json', 'utf8'));
   assert.equal(artifact, targets[target], 'Native target and package name must agree');
@@ -62,14 +63,18 @@ if (updateBuild) {
   const main = await readFile('front/dist/electron/UnPackaged/electron-main.js', 'utf8');
   const publicKey = (await readFile('front/desktop-test-public.pem', 'utf8')).split('\n')[1].trim();
   assert(main.includes(publicKey) && main.includes('desktop-test/') && main.includes(artifact), 'Missing private Test updater');
+  const feeds = new Set(main.match(/feed-[a-f0-9]{64}/g));
+  assert.equal(feeds.size, 1, 'Expected one private Test feed in the main process');
+  [feed] = feeds;
 }
 const manifest = {
-  ...(updateBuild && { channel: 'test-' + target }),
+  ...(updateBuild && { channel: 'test-' + target, feedHash: createHash('sha256').update(feed).digest('hex') }),
   tag, sha, version: build.version, product: 'ActoGraph Test', platform: process.platform,
   artifact, size, sha256: hash.digest('hex'), run: process.env.GITHUB_RUN_ID || 'local',
 };
 const metadata = file + '.json';
-await writeFile(metadata, JSON.stringify(manifest, null, 2) + '\n');
+// The link belongs only in the encrypted handoff. Log its fingerprint for the publisher.
+await writeFile(metadata, JSON.stringify({ ...manifest, feed }, null, 2) + '\n', { mode: 0o600 });
 console.log(manifest);
 if (command === 'upload') {
   // A private HTTPS PUT endpoint with immutable object paths is required.
