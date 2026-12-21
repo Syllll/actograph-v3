@@ -110,4 +110,30 @@ describe('StatisticsService : groupes et fin explicite', () => {
       stats.observables.map((o) => [o.observableName, o.onDuration]),
     ).toEqual([['Cheffe', 3 * MIN]]);
   });
+
+  it('compte en saisie manuelle les états saisis avant le START', async () => {
+    // START posé à la création (après les dates saisies), aucun STOP.
+    const manualReadings = [
+      { type: ReadingTypeEnum.DATA, dateTime: at(1), name: 'Cheffe' },
+      { type: ReadingTypeEnum.DATA, dateTime: at(4), name: 'Fin · Poste' },
+      { type: ReadingTypeEnum.START, dateTime: at(10) },
+    ];
+    const build = (meta: unknown) =>
+      serviceFor({
+        id: 1,
+        meta,
+        protocol: { items: JSON.stringify(items) },
+        readings: manualReadings,
+      });
+    const classic = await build(null).getGeneralStatistics(1);
+    expect(classic.observationDuration).toBe(0);
+    const manual = await build({ entryMode: 'manual' }).getGeneralStatistics(1);
+    expect(manual.observationDuration).toBe(9 * MIN);
+    expect(
+      manual.categories.map((c) => [c.categoryName, c.totalDuration]),
+    ).toEqual([
+      ['Poste', 3 * MIN],
+      ['Lieu', 0],
+    ]);
+  });
 });

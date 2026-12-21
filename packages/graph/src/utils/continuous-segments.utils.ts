@@ -1,5 +1,10 @@
-import type { IProtocolItem, IReading } from '@actograph/core';
-import { getStateEndObservable, ReadingTypeEnum } from '@actograph/core';
+import type { IProtocolItem, IReading, ReadingBoundsMode } from '@actograph/core';
+import {
+  getGraphDisplayTimeBounds,
+  getStateEndObservable,
+  isReadingSessionOpen,
+  ReadingTypeEnum,
+} from '@actograph/core';
 
 /**
  * Nom de l'observable réservé de fin d'état d'une catégorie
@@ -37,6 +42,30 @@ export function extractSessionBoundaryReadings(readings: IReading[]): IReading[]
   return sortReadingsByTime(readings).filter(
     (reading) => reading.type === ReadingTypeEnum.STOP,
   );
+}
+
+/** Nom du STOP synthétique qui prolonge les états ouverts jusqu'à la fin de l'axe. */
+export const OPEN_STATE_AXIS_END_NAME = '__open-state-axis-end__';
+
+/**
+ * Bornes `readings` : quand aucun STOP ne suit le dernier état de la
+ * chronique, renvoie un STOP synthétique (sans identifiant, jamais enregistré)
+ * à la fin de l'axe, pour que le dernier état de chaque catégorie continue y
+ * soit prolongé. `null` en bornes `session` (rendu historique) ou si la
+ * chronique est close.
+ */
+export function buildOpenStateAxisEndReading(
+  readings: IReading[],
+  readingBounds: ReadingBoundsMode | undefined,
+): IReading | null {
+  if (readingBounds !== 'readings' || !isReadingSessionOpen(readings)) return null;
+  const bounds = getGraphDisplayTimeBounds(readings, { readingBounds });
+  if (!bounds) return null;
+  return {
+    type: ReadingTypeEnum.STOP,
+    name: OPEN_STATE_AXIS_END_NAME,
+    dateTime: new Date(bounds.endMs),
+  };
 }
 
 /**

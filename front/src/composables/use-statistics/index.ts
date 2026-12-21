@@ -18,9 +18,11 @@ import {
   calculateGeneralStatistics,
   calculateCategoryStatistics,
   calculateConditionalStatistics,
+  normalizeReadingBounds,
   scopeReadingsForStatistics,
   ReadingTypeEnum,
   type IReading as ICoreReading,
+  type ReadingBoundsMode,
   type IProtocolItem,
 } from '@actograph/core';
 import {
@@ -56,13 +58,16 @@ const resetStatisticsCache = () => {
   sharedState.generalBreakdown = 'category';
 };
 
-function normalizeReadingsForStatistics(readings: ICoreReading[]): {
+function normalizeReadingsForStatistics(
+  readings: ICoreReading[],
+  readingBounds: ReadingBoundsMode,
+): {
   normalizedReadings: ICoreReading[];
   observationStart: Date;
   observationEnd: Date;
 } | null {
   const { scopedReadings, observationStart, observationEnd } =
-    scopeReadingsForStatistics(readings);
+    scopeReadingsForStatistics(readings, { readingBounds });
 
   if (!observationStart || !observationEnd || scopedReadings.length === 0) {
     return null;
@@ -91,13 +96,15 @@ function getLocalStatisticsInputs(observation: ReturnType<typeof useObservation>
     return null;
   }
 
-  const normalized = normalizeReadingsForStatistics(readings);
+  // Bornes de la chronique (saisie manuelle : dès le premier relevé).
+  const readingBounds = normalizeReadingBounds(observation.sharedState.currentObservation?.meta);
+  const normalized = normalizeReadingsForStatistics(readings, readingBounds);
   if (!normalized) {
     return null;
   }
 
   const protocolItems = protocolService.parseProtocolItems(protocol) as IProtocolItem[];
-  return { ...normalized, protocolItems };
+  return { ...normalized, protocolItems, readingBounds };
 }
 
 /**
@@ -110,7 +117,9 @@ export const useStatistics = () => {
   /** Durée observée de la chronique (bornes des statistiques), pour choisir le format des durées. */
   const observedDurationMs = computed(() => {
     const readings = (observation.readings.sharedState.currentReadings || []) as ICoreReading[];
-    const { observationStart, observationEnd } = scopeReadingsForStatistics(readings);
+    const { observationStart, observationEnd } = scopeReadingsForStatistics(readings, {
+      readingBounds: normalizeReadingBounds(observation.sharedState.currentObservation?.meta),
+    });
     return observationStart && observationEnd
       ? observationEnd.getTime() - observationStart.getTime()
       : 0;
@@ -170,7 +179,10 @@ export const useStatistics = () => {
             inputs.normalizedReadings,
             inputs.protocolItems,
             true,
-            { categoryGroups: currentObservation.meta?.categoryGroups },
+            {
+              categoryGroups: currentObservation.meta?.categoryGroups,
+              readingBounds: inputs.readingBounds,
+            },
           );
         } else {
           sharedState.generalStatistics =
@@ -268,6 +280,7 @@ export const useStatistics = () => {
             inputs.protocolItems,
             request,
             true,
+            { readingBounds: inputs.readingBounds },
           );
           sharedState.conditionalStatistics = mapConditionalStatisticsResult(
             request,

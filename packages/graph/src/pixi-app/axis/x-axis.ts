@@ -488,7 +488,9 @@ export class xAxis extends BaseGroup {
       return ta - tb;
     });
 
-    const displayBounds = getGraphDisplayTimeBounds(readings);
+    const displayBounds = getGraphDisplayTimeBounds(readings, {
+      readingBounds: this.graphRenderOptions.readingBounds,
+    });
 
     let minTimeInMsec: number;
     let maxTimeInMsec: number;

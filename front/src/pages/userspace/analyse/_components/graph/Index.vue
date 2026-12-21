@@ -1108,7 +1108,11 @@ export default defineComponent({
           graphFriezeHeight: options.graphFriezeHeight ?? DEFAULT_GRAPH_FRIEZE_HEIGHT,
           graphFriezeLabels: options.graphFriezeLabels ?? 'off',
         });
-        graph.setGraphOptions({ ...axisOptions, categoryGroups: options.categoryGroups ?? [] });
+        graph.setGraphOptions({
+          ...axisOptions,
+          categoryGroups: options.categoryGroups ?? [],
+          readingBounds: options.readingBounds,
+        });
       },
       { immediate: true },
     );

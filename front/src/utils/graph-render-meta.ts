@@ -1,4 +1,4 @@
-import { getObservationTimeZone, type TimeDisplayFormatEnum } from '@actograph/core';
+import { getObservationTimeZone, normalizeReadingBounds, type TimeDisplayFormatEnum } from '@actograph/core';
 import {
   normalizeGraphRenderOptions,
   type IGraphRenderOptions,
@@ -18,5 +18,6 @@ export function graphRenderOptionsFromMeta(meta: Record<string, unknown> | null 
     graphFriezeHeight: meta?.graphFriezeHeight as number,
     graphFriezeLabels: meta?.graphFriezeLabels as IGraphRenderOptions['graphFriezeLabels'],
     categoryGroups: meta?.categoryGroups as IGraphRenderOptions['categoryGroups'],
+    readingBounds: normalizeReadingBounds(meta),
   });
 }

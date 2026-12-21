@@ -9,6 +9,12 @@
  * Aucune logique propre à un profil ici : `profile` n'est qu'une étiquette.
  */
 
+import {
+  DEFAULT_READING_BOUNDS,
+  READING_BOUNDS_MODES,
+  type ReadingBoundsMode,
+} from './reading-graph-scope';
+
 // ---------------------------------------------------------------------------
 // Clés de `observation.meta`
 // ---------------------------------------------------------------------------
@@ -22,7 +28,24 @@ export const OBSERVATION_META_KEYS = {
   graphFriezeLabels: 'graphFriezeLabels',
   categoryGroups: 'categoryGroups',
   readingsView: 'readingsView',
+  readingBounds: 'readingBounds',
 } as const;
+
+/**
+ * Bornes de la chronique (`meta.readingBounds`, voir `ReadingBoundsMode`).
+ * Une valeur valide l'emporte ; sinon `readings` en saisie manuelle (les dates
+ * saisies peuvent précéder le START posé à la création, et le dernier état
+ * se prolonge jusqu'à la fin de l'axe), `session` pour toute autre chronique
+ * (comportement historique).
+ */
+export function normalizeReadingBounds(meta: unknown): ReadingBoundsMode {
+  const source = isRecord(meta) ? meta : {};
+  const value = source[OBSERVATION_META_KEYS.readingBounds];
+  if (typeof value === 'string' && (READING_BOUNDS_MODES as readonly string[]).includes(value)) {
+    return value as ReadingBoundsMode;
+  }
+  return source.entryMode === 'manual' ? 'readings' : DEFAULT_READING_BOUNDS;
+}
 
 /** Vue de la liste des relevés : relevés bruts (défaut) ou plages (début, fin, durée). */
 export const READINGS_VIEWS = ['readings', 'ranges'] as const;

@@ -19,6 +19,7 @@ import {
   hydrateProtocolItemsFromStringIfNeeded,
 } from '../../utils/protocol.utils';
 import {
+  buildOpenStateAxisEndReading,
   extractSessionBoundaryReadings,
   mergeContinuousCategoryReadings,
 } from '../../utils/continuous-segments.utils';
@@ -278,6 +279,12 @@ export class DataArea extends BaseGroup {
       }
 
       const sessionBoundaryReadings = extractSessionBoundaryReadings(sortedReadings);
+      // Bornes `readings` : l'état ouvert se prolonge jusqu'à la fin de l'axe.
+      const openStateEnd = buildOpenStateAxisEndReading(
+        sortedReadings,
+        this.graphRenderOptions.readingBounds,
+      );
+      if (openStateEnd) sessionBoundaryReadings.push(openStateEnd);
 
       for (const categoryEntry of this.readingsPerCategory) {
         const isContinuous = !categoryEntry.category.action ||

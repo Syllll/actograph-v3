@@ -12,6 +12,8 @@ import {
   calculateCategoryStatistics,
   calculateConditionalStatistics,
   scopeReadingsForStatistics,
+  normalizeReadingBounds,
+  type ReadingBoundsMode,
 } from '@actograph/core';
 import { GeneralStatisticsDto } from '../dtos/statistics-general.dto';
 import { CategoryStatisticsDto } from '../dtos/statistics-category.dto';
@@ -41,13 +43,16 @@ function parseProtocolItems(
  * Video timestamps can be outside [START, STOP] (e.g. negative -2ms bug), causing wrong totals.
  * Returns { normalizedReadings, observationStart, observationEnd } or null if no valid bounds.
  */
-function normalizeReadingsForStatistics(readings: IReading[]): {
+function normalizeReadingsForStatistics(
+  readings: IReading[],
+  readingBounds: ReadingBoundsMode,
+): {
   normalizedReadings: IReading[];
   observationStart: Date;
   observationEnd: Date;
 } | null {
   const { scopedReadings, observationStart, observationEnd } =
-    scopeReadingsForStatistics(readings);
+    scopeReadingsForStatistics(readings, { readingBounds });
 
   if (!observationStart || !observationEnd || scopedReadings.length === 0) {
     return null;
@@ -129,7 +134,10 @@ export class StatisticsService {
     const protocolItems = parseProtocolItems(observation.protocol);
 
     // Normalize readings for video mode (clamp DATA timestamps to observation bounds)
-    const normalized = normalizeReadingsForStatistics(observation.readings);
+    const normalized = normalizeReadingsForStatistics(
+      observation.readings,
+      normalizeReadingBounds(observation.meta),
+    );
     const readingsToUse =
       normalized?.normalizedReadings ?? observation.readings;
 
@@ -138,7 +146,10 @@ export class StatisticsService {
       readingsToUse,
       protocolItems,
       false,
-      { categoryGroups: observation.meta?.categoryGroups },
+      {
+        categoryGroups: observation.meta?.categoryGroups,
+        readingBounds: normalizeReadingBounds(observation.meta),
+      },
     );
 
     this.logger.debug(
@@ -200,7 +211,10 @@ export class StatisticsService {
       );
 
       // Normalize readings for video mode (clamp DATA timestamps, use min START / max STOP)
-      const normalized = normalizeReadingsForStatistics(observation.readings);
+      const normalized = normalizeReadingsForStatistics(
+        observation.readings,
+        normalizeReadingBounds(observation.meta),
+      );
       if (!normalized) {
         return {
           categoryId: category.id,
@@ -275,13 +289,24 @@ export class StatisticsService {
     const protocolItems = parseProtocolItems(observation.protocol);
 
     // Normalize readings for video mode (clamp DATA timestamps to observation bounds)
-    const normalized = normalizeReadingsForStatistics(observation.readings);
+    const normalized = normalizeReadingsForStatistics(
+      observation.readings,
+      normalizeReadingBounds(observation.meta),
+    );
     const readingsToUse =
       normalized?.normalizedReadings ?? observation.readings;
 
     // Use core function to calculate conditional statistics
     const { categoryStatistics: targetCategoryStats, filteredPeriods } =
-      calculateConditionalStatistics(readingsToUse, protocolItems, request);
+      calculateConditionalStatistics(
+        readingsToUse,
+        protocolItems,
+        request,
+        false,
+        {
+          readingBounds: normalizeReadingBounds(observation.meta),
+        },
+      );
 
     // Calculate filtered duration from the filtered periods
     const filteredDuration = filteredPeriods.reduce(
