@@ -5,6 +5,7 @@ import observationTabs from './observation-tabs';
 import web from './student';
 
 export default {
+  desktopTestNotice: 'Test version',
   observationTabs,
   web,
   miniGraph: {

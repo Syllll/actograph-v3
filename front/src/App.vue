@@ -7,6 +7,10 @@
       <router-view />
     </q-page-container>
   </q-layout>
+  <div v-else-if="testPopup" class="test-popup">
+    <DesktopTestNotice />
+    <router-view />
+  </div>
   <router-view v-else />
 </template>
 
@@ -14,17 +18,19 @@
 import { computed, defineComponent } from 'vue';
 import { useRoute } from 'vue-router';
 import { compactWorkspace, useDrawer } from 'src/composables/use-drawer';
-import { isWeb } from 'src/platform/runtime';
+import DesktopTestNotice from 'src/components/DesktopTestNotice.vue';
+import { isDesktopTest, isWeb } from 'src/platform/runtime';
 import WebConnectionNotice from 'src/components/WebConnectionNotice.vue';
 
 export default defineComponent({
   name: 'App',
-  components: { WebConnectionNotice },
+  components: { DesktopTestNotice, WebConnectionNotice },
   setup() {
     const route = useRoute();
     const workspace = computed(() => route.matched.some(record => record.name === 'user'));
     const compact = computed(() => workspace.value && compactWorkspace.value);
-    return { isWeb, workspace, compact, drawer: useDrawer() };
+    const testPopup = computed(() => isDesktopTest && (route.name === 'popup' || route.name === 'mini_graph_popup'));
+    return { testPopup, isWeb, workspace, compact, drawer: useDrawer() };
   },
 });
 </script>
@@ -38,5 +44,16 @@ export default defineComponent({
 .web-viewport .popup-view-root,
 .web-viewport .mini-graph-popup {
   height: 100%;
+}
+.test-popup {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.test-popup > .popup-view-root,
+.test-popup > .mini-graph-popup {
+  flex: 1;
+  min-height: 0;
+  height: auto;
 }
 </style>

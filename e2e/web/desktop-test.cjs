@@ -86,6 +86,16 @@ async function assertChronicleAnalysis(page, chronicle) {
   await expect(categoryRow.getByRole('cell', { name: '1', exact: true })).toBeVisible();
 }
 
+async function checkTestNotice(page) {
+  const notice = page.locator('.desktop-test-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('Version de test');
+  const box = await notice.boundingBox();
+  assert(box && box.y <= 34 && box.height >= 30 && box.x === 0);
+  assert.equal(box.width, await page.evaluate(() => window.innerWidth));
+  assert.equal(await notice.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 179, 41)');
+}
+
 async function main() {
   assert.equal(process.platform, 'linux');
   const interfaces = Object.entries(os.networkInterfaces());
@@ -151,6 +161,7 @@ async function main() {
     page.setDefaultTimeout(15000);
     await page.getByRole('button', { name: /Je suis étudiant|I am a student/ }).waitFor({ timeout: 25000 });
     await page.getByRole('button', { name: 'FR', exact: true }).click();
+    await checkTestNotice(page);
     const student = page.getByRole('button', { name: /Je suis étudiant/ });
     assert.equal(await page.getByRole('button', { name: /professionnel|I am a professional/ }).count(), 0);
     const identity = await application.evaluate(({ app }) => ({
@@ -213,7 +224,9 @@ async function main() {
       category: 'Activité de recette',
       observable: 'Geste de recette',
     };
+    await checkTestNotice(page);
     await createRecordedChronicle(page, chronicle);
+    await checkTestNotice(page);
     await assertChronicleAnalysis(page, chronicle);
 
     await application.close();
@@ -238,6 +251,7 @@ async function main() {
       'Fin de la chronique',
     ]);
     await assertChronicleAnalysis(restored, chronicle);
+    await checkTestNotice(restored);
     await application.close();
     application = undefined;
     await assertBackendClosed(reopenedConnection);

@@ -4,32 +4,62 @@ Ce document couvre le web, le bureau et le mobile. Pour **tester sans publier**,
 
 ## Choisir une cible et un canal
 
-Sur le commit voulu de `main`, créer **un seul tag** au format `vX.Y.Z_cible1_cible2`. Séparer les cibles par `_`, dans l’ordre voulu. Chaque cible est indépendante. Le suffixe `-test` appartient au nom `desktop-test`. La CI applique le numéro de version du tag aux cibles sélectionnées dans sa copie de compilation. Un push sur `main` seul ne livre aucune version.
+**Pour livrer uniquement le bureau Test, utiliser `vX.Y.Z_desktop-test`.** Remplacer `X.Y.Z` par le prochain numéro de version disponible. Par exemple, `v3.1.6_desktop-test` ne demande aucune livraison stable, web ou mobile. Fusionner sur `main` ou créer le tag seulement en local ne lance aucune livraison.
 
-| Tag d’exemple | Résultat demandé |
+### Lire un tag
+
+Dans `v3.1.6_mobile_desktop-test_web`, le premier bloc donne la version commune. Chaque bloc après un trait de soulignement `_` est une destination complète. Le trait d’union de `desktop-test` fait partie de son nom. **Ce tag envoie le mobile et le web en production.** L’ordre des blocs est libre.
+
+| Cible | Destination |
 |---|---|
-| `v3.1.6_desktop-test` | ActoGraph Test sur Linux, Windows et Mac, dépôt privé |
-| `v3.1.6_desktop` | Bureau stable, installateurs et mises à jour publics |
-| `v3.1.6_mobile` | Android sur Play en production et iOS soumis à Apple pour validation |
-| `v3.1.6_web` | Application web en production, environnement GitHub `web-prod` |
-| `v3.1.6_mobile_desktop_web` | Les trois en production |
-| `v3.1.6_mobile_desktop-test_web` | Mobile et web en production, bureau Test uniquement |
-| `v3.1.6_desktop_desktop-test` | Deux builds distincts pour le bureau, seul le stable rejoint la release publique |
+| `desktop-test` | ActoGraph Test sur Linux x64, Windows x64, Mac Intel et Apple Silicon. Bandeau orange « VERSION DE TEST », profil et mises à jour privés. |
+| `desktop` | Bureau stable sur les mêmes plateformes, installateurs et mises à jour publics sur GitHub. |
+| `mobile` | Les deux plateformes mobiles en production. Équivaut à `android_ios`. |
+| `android` | Google Play, piste de production. |
+| `ios` | Soumission à Apple, publication après approbation. |
+| `web` | Application web de production. Nécessite le serveur et l’environnement `web-prod` activé. |
 
-Pour sélectionner une seule plateforme mobile, utiliser `android` ou `ios`. Les composantes mineure et corrective d’une version mobile doivent rester inférieures à 100. Le [parseur commun](../scripts/release-tag.sh) refuse le tag entier avant le lancement des livraisons si une cible est inconnue, répétée ou redondante, par exemple `mobile_android`. Les cibles `mobile-test` et `web-test` sont réservées pour un usage futur. Les livraisons démarrent en parallèle et peuvent réussir ou échouer séparément.
+| Exemple | Effet |
+|---|---|
+| `v3.1.6_desktop-test` | Bureau Test seulement. |
+| `v3.1.6_desktop` | Bureau stable seulement. |
+| `v3.1.6_desktop_mobile_web` | Bureau, mobile et web en production. |
+| `v3.1.6_web_desktop-test` | Web en production et bureau Test. |
+| `v3.1.6_desktop_desktop-test` | Deux builds bureau distincts. Seul le stable alimente la release publique. |
+| `v3.1.6_android_web` | Android et web en production. iOS est exclu. |
 
-**Prévisualiser** la sélection et la révision Git sans rien publier.
+Le [parseur](../scripts/release-tag.sh) refuse **tout le tag** si une cible est inconnue, vide, répétée ou redondante. Le workflow refuse par exemple `v3.1.6_desktop_test`, `v3.1.6_mobile_android`, `v3.1.6_web-test` et `v3.1.6_mobile-test`. Ces deux derniers noms ne sont pas activés. Un tag sans cible, comme `v3.1.6`, ne déclenche pas ce workflow. Écrire trois entiers sans zéros initiaux. Pour le mobile, les valeurs mineure et corrective doivent rester sous 100.
+
+### Déployer depuis main
+
+1. Vérifier la révision, le dernier numéro livré sur **chaque destination choisie** et les prérequis. Une même version ne doit pas être redéployée sur la même destination. Le nom du tag est public, même pour les paquets privés.
+2. Prévisualiser le tag. Ce bloc ne publie rien. Choisir un numéro neuf avant de le réutiliser.
 
 ```bash
-bash scripts/release-tag.sh parse v3.1.6_mobile_desktop-test_web
-bash scripts/publish.sh v3.1.6_mobile_desktop-test_web
+git switch main
+git pull --ff-only origin main
+git status --short
+tag=v3.1.6_desktop-test
+bash scripts/release-tag.sh parse "$tag"
+bash scripts/publish.sh "$tag"
 ```
 
-**Déclencher la livraison** en ajoutant `--push` à la commande `publish.sh` après vérification des cibles, des prérequis, de la version et du commit. Le script crée le tag sur HEAD et pousse uniquement ce tag. Il ne modifie aucun fichier. Ne jamais réaffecter un tag existant.
+Pour ce seul canal, contrôler `DESKTOP_TEST=true`, `DESKTOP_STABLE=false`, `WEB=false`, `ANDROID=false` et `IOS=false`. L’indicateur général `DESKTOP=true` signifie qu’au moins une compilation bureau est demandée. Relire le SHA affiché.
 
-La cible `desktop-test` exige l’environnement de signature et le dépôt privé décrits dans le [guide des mises à jour](test-native-updates.md). La diffusion aux postes exige ensuite la signature et la mise en ligne du manifeste. La cible `web` exige la [configuration du serveur](#version-web) et l’activation explicite du déploiement. Seule la sélection du bureau stable peut mettre à jour la dernière release GitHub publique.
+3. **Envoyer le tag** uniquement après ces vérifications. Cette commande crée le tag sur HEAD et pousse uniquement ce tag. Elle exige des fichiers suivis propres.
 
-Les anciens tags `desktop-vX.Y.Z-test`, `web-vX.Y.Z-prod` et `web-vX.Y.Z-test` restent reconnus. Le dernier nécessite un environnement web de test distinct, facultatif. Les anciens circuits mobiles de préproduction restent accessibles via `preprod-vX.Y.Z-mobile`.
+```bash
+bash scripts/publish.sh "$tag" --push
+```
+
+4. Surveiller [Build and Publish Release](https://github.com/Syllll/actograph-v3/actions/workflows/publish.yml). Les jobs hors périmètre sont ignorés. La CI écrit la version du tag dans les copies de compilation, sans modifier les versions de `main`. Les livraisons peuvent réussir ou échouer séparément. Un échec ne retire pas ce qui est déjà livré.
+5. Pour `desktop-test`, terminer la [publication privée](test-native-updates.md#construction-et-publication). Le tag lance les quatre compilations. Les postes voient la nouvelle version une fois le manifeste signé et installé pour leur plateforme. La première installation passe par un installateur et un fichier d’accès aux mises à jour. Pour `web`, vérifier les [prérequis du serveur](#version-web).
+
+En cas d’erreur, lire les journaux avant de relancer uniquement les jobs en échec. Un échec du push peut laisser un tag local. Comparer `git rev-parse "$tag"` et `git ls-remote origin "refs/tags/$tag"`. Ne jamais déplacer un tag publié. Une correction de code nécessite une nouvelle version. Pour une promotion ultérieure du bureau Test vers le bureau stable, vérifier le SHA et créer un autre tag portant la cible `desktop` après validation. Le tag de test ne devient jamais stable par lui-même.
+
+### Compatibilité
+
+Les anciens tags `desktop-vX.Y.Z-test`, `web-vX.Y.Z-prod` et `web-vX.Y.Z-test` restent reconnus. Le dernier nécessite un environnement de test web séparé. Sa présence dans le code ne signifie pas qu’un site de test existe. Le circuit historique `preprod-vX.Y.Z` est une préversion publique du bureau stable, avec le profil de la stable. Utiliser `desktop-test` pour une installation isolée.
 
 ## Circuits historiques du bureau et du mobile
 
