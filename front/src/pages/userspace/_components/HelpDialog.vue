@@ -68,13 +68,6 @@
           <div class="column q-gutter-md q-pa-sm">
             <div class="text-body1">{{ appVersion }}</div>
             <code v-if="buildSha" class="text-caption">{{ buildSha }}</code>
-            <q-btn
-              v-if="testUpdates"
-              no-caps outline color="primary" icon="system_update_alt"
-              :label="$t('help.importTestReader')"
-              :loading="state.importing"
-              @click="methods.importReader"
-            />
             <q-separator />
             <div class="text-subtitle2 text-weight-medium">{{ $t('help.shortcuts') }}</div>
             <div class="text-caption text-neutral-high">{{ $t('help.shortcutsEmpty') }}</div>
@@ -89,7 +82,7 @@
 
 <script lang="ts">
 import { defineComponent, reactive, computed } from 'vue';
-import { useDialogPluginComponent, useQuasar } from 'quasar';
+import { useDialogPluginComponent } from 'quasar';
 import { isWeb } from 'src/platform/runtime';
 import { siteUrl } from 'src/platform/site';
 import { useI18n } from 'vue-i18n';
@@ -103,9 +96,7 @@ export default defineComponent({
   setup() {
     const { dialogRef, onDialogHide, onDialogCancel } = useDialogPluginComponent();
 
-    const $q = useQuasar();
     const state = reactive({
-      importing: false,
       tab: 'guide' as 'guide' | 'links' | 'about',
     });
 
@@ -142,19 +133,6 @@ export default defineComponent({
     );
 
     const methods = {
-      importReader: async () => {
-        if (!isDesktopTest || !window.api) return;
-        state.importing = true;
-        try {
-          if (await window.api.invoke('import-test-reader', undefined)) {
-            $q.notify({ type: 'positive', message: t('help.testReaderAccepted') });
-          }
-        } catch {
-          $q.notify({ type: 'negative', message: t('help.testReaderFailed') });
-        } finally {
-          state.importing = false;
-        }
-      },
       openExternalLink: (url: string) => {
         if (window.api && window.api.openExternal) {
           window.api.openExternal(url);
@@ -172,7 +150,6 @@ export default defineComponent({
       steps,
       usefulLinks,
       appVersion,
-      testUpdates: isDesktopTest && process.env.ACTOGRAPH_TEST_UPDATES === '1',
       buildSha: isDesktopTest ? process.env.ACTOGRAPH_BUILD_SHA : '',
       methods,
     };

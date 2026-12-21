@@ -31,11 +31,13 @@ set -eu
 [[ "$3" == "local:/srv/actograph-test/$TARGET/"* ]]
 cp "$2" "./server/\${3#local:/srv/actograph-test/}"
 `, { mode: 0o700 });
-    function publish(version, channel = 'test-' + target, tag = 'desktop-v' + version + '-test') {
+    const makeFeed = version => 'feed-' + createHash('sha256').update(version).digest('hex');
+    function publish(version, channel = 'test-' + target, tag = 'desktop-v' + version + '-test', feed = makeFeed(version)) {
       const content = Buffer.from('synthetic ' + version);
       writeFileSync(join(dir, artifact), content);
       writeFileSync(join(dir, artifact + '.json'), JSON.stringify({
         product: 'ActoGraph Test', platform: target.split('-')[0], artifact, version, channel,
+        feed, feedHash: createHash('sha256').update(feed).digest('hex'),
         sha: 'a'.repeat(40), tag, size: content.length,
         sha256: createHash('sha256').update(content).digest('hex'),
       }));
@@ -49,6 +51,15 @@ cp "$2" "./server/\${3#local:/srv/actograph-test/}"
     publish('3.1.10', undefined, 'v3.1.10_web_desktop-test_mobile');
     const current = () => readFileSync(join(destination, 'current.json'), 'utf8');
     const saved = current();
+    for (const version of ['3.1.9', '3.1.10']) {
+      const link = join(destination, 'links', makeFeed(version));
+      assert.equal(readFileSync(join(link, 'current.json'), 'utf8'), saved);
+      assert.equal(readFileSync(join(link, '3.1.10', artifact), 'utf8'), 'synthetic 3.1.10');
+      assert(!saved.includes(makeFeed(version)));
+    }
+    assert.equal(readFileSync(join(dir, 'install-url.txt'), 'utf8').trim(),
+      'https://test-web-api.actograph.io/desktop-test/' + target + '/links/' + makeFeed('3.1.10') + '/3.1.10/' + artifact);
+    assert.throws(() => publish('3.1.11', undefined, undefined, '../unsafe'));
     const { payload, signature } = JSON.parse(saved);
     assert(verify(null, Buffer.from(payload), publicKey, Buffer.from(signature, 'base64')));
     assert.equal(JSON.parse(payload).channel, 'test-' + target);

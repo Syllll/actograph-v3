@@ -9,8 +9,10 @@ const { expect } = require('@playwright/test');
 const { startDisplay, createRecordedChronicle, assertChronicleAnalysis, assertBackendClosed } = require('./desktop-test.cjs');
 
 async function main() {
-  const [source, reader, manifest] = process.argv.slice(2);
-  assert(source && reader && manifest, 'Pass initial AppImage, reader file and target .AppImage.json');
+  const [source, second, third] = process.argv.slice(2);
+  const manifest = third || second;
+  const reader = third ? second : undefined;
+  assert(source && manifest, 'Pass initial AppImage, optional legacy reader and target .AppImage.json');
   const target = JSON.parse(await fs.readFile(manifest, 'utf8'));
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'actograph-linux-update-'));
   const executablePath = path.join(root, 'ActoGraph-Test-x86_64.AppImage');
@@ -43,12 +45,16 @@ async function main() {
     await page.getByRole('button', { name: 'FR', exact: true }).click();
     await page.getByRole('button', { name: /Je suis étudiant/ }).click();
     await page.waitForURL(/#\/userspace\/home$/);
+    if (!reader) {
+      await page.getByText('ActoGraph Test ' + target.version, { exact: false }).first().waitFor();
+      await page.getByRole('button', { name: /^(Non|No)$/i }).click();
+    }
     await createRecordedChronicle(page, chronicle);
     await assertChronicleAnalysis(page, chronicle);
     console.log('Initial version works without reader credentials, test chronicle recorded.');
     await application.close();
     application = undefined;
-    await fs.copyFile(reader, path.join(profile, 'update-reader'));
+    if (reader) await fs.copyFile(reader, path.join(profile, 'update-reader'));
     application = await launch();
     const update = await application.firstWindow();
     update.setDefaultTimeout(25000);

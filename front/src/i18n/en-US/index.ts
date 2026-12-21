@@ -37,10 +37,6 @@ export default {
     },
   },
   help: {
-    testReaderMissing: 'To enable private updates, import your access file under Help > About.',
-    importTestReader: 'Import update access file',
-    testReaderAccepted: 'Test channel verified. Updates will be checked on startup.',
-    testReaderFailed: 'Access could not be verified. Check your file and connection, then try again.',
     title: 'Help - ActoGraph V3',
     tabGuide: 'Quick guide',
     tabLinks: 'Useful links',

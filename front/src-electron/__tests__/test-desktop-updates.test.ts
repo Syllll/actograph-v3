@@ -10,6 +10,7 @@ jest.mock('https', () => ({ get: jest.fn() }));
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const key = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+const feed = 'feed-' + 'a'.repeat(64);
 const binary = Buffer.from('new test binary');
 const release = {
   channel: 'test-linux-x64',
@@ -53,8 +54,7 @@ describe('private update transport', () => {
     profile = fs.mkdtempSync(path.join(os.tmpdir(), 'test-update-'));
     image = path.join(profile, release.artifact);
     fs.writeFileSync(image, 'old');
-    fs.writeFileSync(path.join(profile, 'update-reader'), 'a'.repeat(64));
-    client = new TestDesktopUpdates(image, profile, '3.1.9', key, 'linux-x64');
+    client = new TestDesktopUpdates(image, profile, '3.1.9', key, 'linux-x64', feed);
   });
   afterEach(() => fs.rmSync(profile, { recursive: true, force: true }));
 
@@ -64,7 +64,7 @@ describe('private update transport', () => {
     ['darwin', 'arm64', 'ActoGraph-Test-arm64.zip'],
   ])('isolates %s %s and pins the download to the approved version', async (platform, arch, artifact) => {
     const target = testTarget(platform, arch);
-    client = new TestDesktopUpdates(undefined, profile, '3.1.9', key, target);
+    client = new TestDesktopUpdates(undefined, profile, '3.1.9', key, target, feed);
     const envelope = signed({ channel: 'test-' + target, artifact });
     for (const other of ['linux-x64', 'win32-x64', 'darwin-x64', 'darwin-arm64']) {
       if (target !== other) expect(() => readRelease(envelope, key, '3.1.9', other)).toThrow();
@@ -74,7 +74,7 @@ describe('private update transport', () => {
     expect(await client.check()).toBe('3.1.10');
     expect(await client.check()).toBe('3.1.10');
     await client.download(jest.fn());
-    const base = 'https://test-web-api.actograph.io/desktop-test/' + target + '/';
+    const base = 'https://test-web-api.actograph.io/desktop-test/' + target + '/links/' + feed + '/';
     expect(mockGet.mock.calls.map(([url]) => url)).toEqual([base + 'current.json', base + '3.1.10/' + artifact]);
     const staged = await client.verifyPending();
     expect(path.basename(staged)).toBe(artifact);
@@ -84,24 +84,18 @@ describe('private update transport', () => {
     expect(fs.existsSync(staged)).toBe(false);
   });
 
-  it('only replaces reader credentials after checking the signed feed', async () => {
-    const next = path.join(profile, 'imported');
-    fs.writeFileSync(next, 'b'.repeat(64) + '\r\n');
-    response('', 401);
-    await expect(client.importReader(next)).rejects.toThrow('401');
-    expect(fs.readFileSync(client.readerFile, 'utf8')).toBe('a'.repeat(64));
-    response(signed({ channel: 'test-win32-x64' }));
-    await expect(client.importReader(next)).rejects.toThrow('Invalid Test release');
-    expect(fs.readFileSync(client.readerFile, 'utf8')).toBe('a'.repeat(64));
+  it('ignores legacy credentials and refuses invalid feed paths', async () => {
+    fs.writeFileSync(path.join(profile, 'update-reader'), 'invalid legacy file');
     response(signed());
-    expect(await client.importReader(next)).toBe('3.1.10');
-    expect(fs.readFileSync(client.readerFile, 'utf8')).toBe('b'.repeat(64));
-    expect(mockGet.mock.calls[2][1].auth).toBe('linux:' + 'b'.repeat(64));
-    if (process.platform !== 'win32') expect(fs.statSync(client.readerFile).mode & 0o077).toBe(0);
+    await expect(client.check()).resolves.toBe('3.1.10');
+    expect(mockGet.mock.calls[0][1]).not.toHaveProperty('auth');
+    for (const bad of ['', '../', 'https://other.invalid/', feed + '/..']) {
+      expect(() => new TestDesktopUpdates(image, profile, '3.1.9', key, 'linux-x64', bad)).toThrow();
+    }
   });
 
   it('leaves NSIS its file until the next launch, then removes only the owned installer', async () => {
-    client = new TestDesktopUpdates(undefined, profile, '3.1.9', key, 'win32-x64');
+    client = new TestDesktopUpdates(undefined, profile, '3.1.9', key, 'win32-x64', feed);
     response(signed({ channel: 'test-win32-x64', artifact: 'ActoGraph-Test-x64.exe' }));
     response(binary);
     await client.check();
@@ -134,14 +128,14 @@ describe('private update transport', () => {
     expect(mockGet).toHaveBeenCalledTimes(1);
     await client.download(jest.fn());
     expect(mockGet.mock.calls.map(([url]) => url)).toEqual([
-      'https://test-web-api.actograph.io/desktop-test/linux-x64/current.json',
-      'https://test-web-api.actograph.io/desktop-test/linux-x64/3.1.10/' + release.artifact,
+      'https://test-web-api.actograph.io/desktop-test/linux-x64/links/' + feed + '/current.json',
+      'https://test-web-api.actograph.io/desktop-test/linux-x64/links/' + feed + '/3.1.10/' + release.artifact,
     ]);
     expect(fs.readFileSync(image, 'utf8')).toBe('old');
     await client.verifyPending();
     expect(client.installLinux()).toBe(image);
     expect(fs.readFileSync(image)).toEqual(binary);
-    expect(fs.readdirSync(profile)).toHaveLength(2);
+    expect(fs.readdirSync(profile)).toHaveLength(1);
   });
 
   it('cleans up a declined installation and refuses a stable target', async () => {
@@ -151,10 +145,10 @@ describe('private update transport', () => {
     await client.download(jest.fn());
     client.dispose();
     expect(fs.readFileSync(image, 'utf8')).toBe('old');
-    expect(fs.readdirSync(profile)).toHaveLength(2);
+    expect(fs.readdirSync(profile)).toHaveLength(1);
     const stable = path.join(profile, 'ActoGraph-v3-x86_64.AppImage');
     fs.writeFileSync(stable, 'stable');
-    expect(() => new TestDesktopUpdates(stable, profile, '3.1.9', key, 'linux-x64')).toThrow();
+    expect(() => new TestDesktopUpdates(stable, profile, '3.1.9', key, 'linux-x64', feed)).toThrow();
   });
 
   it.each(['short', 'new fake binary', 'oversized test binary'])('rejects bad data: %s', async data => {
@@ -171,6 +165,6 @@ describe('private update transport', () => {
       writes.mockRestore();
     }
     expect(fs.readFileSync(image, 'utf8')).toBe('old');
-    expect(fs.readdirSync(profile)).toHaveLength(2);
+    expect(fs.readdirSync(profile)).toHaveLength(1);
   });
 });

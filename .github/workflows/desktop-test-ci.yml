@@ -5,15 +5,22 @@ on:
       - '.github/workflows/desktop-test-ci.yml'
       - '.github/workflows/publish.yml'
       - 'front/src-electron/**'
+      - 'front/quasar.config.js'
       - 'scripts/desktop-test/**'
+      - 'scripts/desktop-test.mjs'
+      - 'e2e/web/desktop-native.cjs'
 
 permissions:
   contents: read
 
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 15
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,21 +28,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Encrypt a fixture without an existing keyring
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Build a disposable Test installer without release credentials
+        shell: bash
+        env:
+          ACTOGRAPH_TEST_UPDATES: '1'
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+          ELECTRON_BUILDER_ARCH: ${{ matrix.os == 'macos-15' && 'arm64' || matrix.os == 'macos-15-intel' && 'x64' || '' }}
+        run: |
+          set -euo pipefail
+          python -m pip install setuptools wheel
+          npm install -g yarn
+          bash scripts/build-desktop-test.sh
+      - name: Exercise native updates and check encrypted handoff
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p front/dist/electron/Packaged
-          fixture=front/dist/electron/Packaged/ActoGraph-Test-x64.exe
-          echo sample > "$fixture"
-          echo '{}' > "$fixture.json"
+          (cd front && yarn test --runInBand src-electron/__tests__/test-desktop-updates.test.ts src-electron/__tests__/test-native-install.test.ts)
           bash scripts/desktop-test/encrypt.sh
-          test -s sealed/ActoGraph-Test-x64.exe.gpg
-          test -s sealed/ActoGraph-Test-x64.exe.json.gpg
-      - name: Exercise Windows file locking and native updates
-        working-directory: front
+          test "$(find sealed -name '*.gpg' | wc -l)" -eq 2
+      - name: Install, open and check the Test banner and automatic startup check
         shell: bash
         run: |
-          corepack enable
-          ELECTRON_SKIP_BINARY_DOWNLOAD=1 yarn install --frozen-lockfile --non-interactive
-          yarn test --runInBand src-electron/__tests__/test-desktop-updates.test.ts src-electron/__tests__/test-native-install.test.ts
+          set -euo pipefail
+          (cd e2e/web && npm ci --ignore-scripts)
+          node e2e/web/desktop-native.cjs

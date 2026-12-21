@@ -557,6 +557,11 @@ module.exports = configure(function (ctx) {
         },
       }),
       extendElectronMainConf(esbuildConf) {
+        // Only the native Test process needs the per-build download link.
+        esbuildConf.define ??= {};
+        esbuildConf.define['process.env.ACTOGRAPH_TEST_FEED'] = JSON.stringify(
+          testUpdates ? 'feed-' + require('crypto').randomBytes(32).toString('hex') : ''
+        );
         // Ajouter les arguments pour désactiver le sandbox sur Linux
         if (process.platform === 'linux') {
           // Ces arguments seront passés au processus Electron
