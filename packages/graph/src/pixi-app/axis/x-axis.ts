@@ -19,7 +19,12 @@ import {
 } from '../../utils/duration.utils';
 import { CHRONOMETER_T0 } from '../../utils/chronometer.constants';
 import { safeMoveTo, safeLineTo, safeStrokeLine } from '../../utils/safe-graphics.utils';
-import { worldTickLengthForStretch } from '../../utils/tick-stretch.utils';
+import {
+  AXIS_LABEL_OFFSET,
+  AXIS_TICK_LENGTH,
+  worldLabelOffsetForStretch,
+  worldTickLengthForStretch,
+} from '../../utils/tick-stretch.utils';
 import { AxisStrokeCommitState } from '../../utils/axis-stroke-commit';
 import type { IGraphRenderOptions } from '../../types/graph-render-options';
 import { DEFAULT_GRAPH_RENDER_OPTIONS, normalizeGraphRenderOptions } from '../../types/graph-render-options';
@@ -111,7 +116,7 @@ export class xAxis extends BaseGroup {
 
   private styleOptions = {
     axis: { color: 'black', width: 2 },
-    tick: { color: 'black', width: 1, length: 10 },
+    tick: { color: 'black', width: 1, length: AXIS_TICK_LENGTH },
     label: { color: 'black', fontSize: 12, fontFamily: 'Arial' },
     /** Mention de format sous la flèche de fin d'axe (ex. "(hh:mn:sec)") — voir getFormatMentionText(). */
     formatMention: { color: '#666666', fontSize: 11, fontFamily: 'Arial', fontStyle: 'italic' as const },
@@ -416,7 +421,8 @@ export class xAxis extends BaseGroup {
     const bounds = rotatedLabelBounds(maxLabelWidth, fontSize * 1.2, angle,
       angle < 0 ? 1 : angle === 0 ? 0.5 : 0);
     const rotatedExtent = bounds.bottom;
-    const labelOffsetFromAxis = 12; // doit rester aligné avec `label.y = xAxisStart.y + 12` dans draw()
+    // Même écart que les libellés (getLabelDescriptors), en px écran.
+    const labelOffsetFromAxis = AXIS_LABEL_OFFSET;
     const safetyPadding = 8;
 
     return Math.ceil(labelOffsetFromAxis + rotatedExtent + safetyPadding);
@@ -724,7 +730,7 @@ export class xAxis extends BaseGroup {
 
     const xAxisStart = this.axisStart;
     const xAxisEnd = this.axisEnd;
-    const labelOffsetFromAxis = 12;
+    const labelOffsetFromAxis = worldLabelOffsetForStretch(this.axisStretch.y);
     const descriptors: AxisLabelDescriptor[] = [];
 
     for (const tick of this.ticks) {

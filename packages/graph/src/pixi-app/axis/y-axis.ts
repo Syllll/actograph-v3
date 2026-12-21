@@ -16,7 +16,13 @@ import {
 } from '@actograph/core';
 import { parseProtocolItems, ProtocolItem } from '../../utils/protocol.utils';
 import { safeMoveTo, safeLineTo, safeStrokeLine } from '../../utils/safe-graphics.utils';
-import { worldTickLengthForStretch } from '../../utils/tick-stretch.utils';
+import {
+  AXIS_FRIEZE_TICK_LENGTH,
+  AXIS_LABEL_OFFSET,
+  AXIS_TICK_LENGTH,
+  worldLabelOffsetForStretch,
+  worldTickLengthForStretch,
+} from '../../utils/tick-stretch.utils';
 import { AxisStrokeCommitState } from '../../utils/axis-stroke-commit';
 import { normalizeAxisFontSize } from '../../types/graph-render-options';
 import { measureAxisTextWidth } from '../../utils/text-metrics.utils';
@@ -35,14 +41,14 @@ const AXIS_CONFIG = {
 
 const TICK_CONFIG = {
   CATEGORY_SPACING: Y_AXIS_LAYOUT.CATEGORY_SPACING,
-  TICK_LENGTH: 10,
-  FRIEZE_TICK_LENGTH: 5,
+  TICK_LENGTH: AXIS_TICK_LENGTH,
+  FRIEZE_TICK_LENGTH: AXIS_FRIEZE_TICK_LENGTH,
   TICK_WIDTH: 1,
   COLOR: 'black',
 } as const;
 
 const LABEL_CONFIG = {
-  OFFSET: 12,
+  OFFSET: AXIS_LABEL_OFFSET,
   FONT_FAMILY: 'Arial',
   COLOR: 'black',
 } as const;
@@ -510,6 +516,7 @@ export class YAxis extends BaseGroup {
     }
 
     const axisX = this.axisStart.x;
+    const labelOffset = worldLabelOffsetForStretch(this.axisStretch.x);
     const descriptors: AxisLabelDescriptor[] = [];
 
     for (const tick of this.ticks) {
@@ -520,7 +527,7 @@ export class YAxis extends BaseGroup {
       descriptors.push({
         id: `y-tick-${tick.category.id}-${tick.label}`,
         text: tick.label,
-        worldX: axisX - LABEL_CONFIG.OFFSET,
+        worldX: axisX - labelOffset,
         worldY: tick.pos,
         angleDeg: 0,
         anchorX: 1,
@@ -541,7 +548,7 @@ export class YAxis extends BaseGroup {
       descriptors.push({
         id: `y-group-${title.name}`,
         text: title.name,
-        worldX: axisX - LABEL_CONFIG.OFFSET,
+        worldX: axisX - labelOffset,
         worldY: title.pos,
         angleDeg: 0,
         anchorX: 1,

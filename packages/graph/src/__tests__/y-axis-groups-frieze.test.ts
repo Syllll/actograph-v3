@@ -174,3 +174,22 @@ describe('YAxis : groupes de catégories', () => {
     expect(a1 - frieze).toBe(15 + 15 + 20);
   });
 });
+
+describe('YAxis : écart graduation-libellé sous étirement', () => {
+  it('compense l\'étirement horizontal pour garder le même écart à l\'écran', () => {
+    const gapOnScreen = (stretchX: number) => {
+      const axis = new YAxis({ screen: { width: 800, height: 600 } } as Application);
+      axis.setAxisStretch({ x: stretchX, y: 1 });
+      axis.setProtocol({ items: protocolItems() });
+      axis.beginPaint();
+      axis.draw();
+      axis.commitPaint();
+      const axisX = axis.getAxisStart()!.x;
+      const label = axis.getLabelDescriptors().find((d) => d.text === 'A1')!;
+      return (axisX - label.worldX) * stretchX;
+    };
+    expect(gapOnScreen(1)).toBeCloseTo(8);
+    expect(gapOnScreen(3)).toBeCloseTo(8);
+    expect(gapOnScreen(0.5)).toBeCloseTo(8);
+  });
+});
