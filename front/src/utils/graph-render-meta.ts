@@ -13,5 +13,7 @@ export function graphRenderOptionsFromMeta(meta: Record<string, unknown> | null 
     xAxisFontSize: meta?.graphXAxisFontSize as number,
     yAxisFontSize: meta?.graphYAxisFontSize as number,
     xAxisLabelOrientation: meta?.graphXAxisLabelOrientation as XAxisLabelOrientation,
+    graphAxisUnit: meta?.graphAxisUnit as IGraphRenderOptions['graphAxisUnit'],
+    graphAxisOrigin: meta?.graphAxisOrigin as string | null,
   });
 }

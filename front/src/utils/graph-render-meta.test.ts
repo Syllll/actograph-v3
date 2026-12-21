@@ -12,3 +12,15 @@ it('uses the same normalized axes for analysis and independent mini-graphs', () 
     timeDisplayFormat: TimeDisplayFormatEnum.Auto,
   });
 });
+
+it('reads the calendar axis unit and origin, historical values by default', () => {
+  expect(graphRenderOptionsFromMeta({})).toMatchObject({ graphAxisUnit: 'auto', graphAxisOrigin: null });
+  expect(graphRenderOptionsFromMeta({ graphAxisUnit: 'year', graphAxisOrigin: '2006-01-01',
+    graphTimeRange: { start: '2010-01-01T00:00:00Z', end: '2012-01-01T00:00:00Z' } }))
+    .toMatchObject({ graphAxisUnit: 'year', graphAxisOrigin: '2006-01-01' });
+  expect(graphRenderOptionsFromMeta({ graphAxisUnit: 'week', graphAxisOrigin: 'hier' }))
+    .toMatchObject({ graphAxisUnit: 'auto', graphAxisOrigin: null });
+  // La plage visible n'est jamais une option de rendu : le mini-graphe ne l'applique pas.
+  expect(graphRenderOptionsFromMeta({ graphTimeRange: { start: '2010-01-01', end: '2011-01-01' } }))
+    .not.toHaveProperty('graphTimeRange');
+});

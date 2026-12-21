@@ -248,6 +248,21 @@ export const useGraph = (options?: {
   };
 
   /**
+   * Options générales de l'axe et des frises (unité calendaire, origine d'axe,
+   * hauteur des frises…). La persistance dans observation.meta est gérée par
+   * graph/Index.vue. L'origine peut changer les bornes de données : la
+   * réglette est resynchronisée aussitôt.
+   */
+  const setGraphOptions = (next: Partial<IGraphRenderOptions>): void => {
+    sharedState.graphRenderOptions = { ...sharedState.graphRenderOptions, ...next };
+    if (observation.sharedState.loading) return;
+    const pixiApp = sharedState.pixiApp;
+    if (!sharedState.ready || !pixiApp) return;
+    pixiApp.setGraphRenderOptions(sharedState.graphRenderOptions);
+    syncTimeRangeState(pixiApp);
+  };
+
+  /**
    * Étirement indépendant des axes (x = temps, y = catégories), par-dessus le
    * zoom uniforme existant. La persistance par chronique
    * (observation.meta.graphXStretch/graphYCompact) est gérée par graph/Index.vue.
@@ -464,6 +479,7 @@ export const useGraph = (options?: {
     onCanvasResize,
     setTimeDisplayFormat,
     setAxisLabelOptions,
+    setGraphOptions,
     setAxisStretch,
     setTimeRange,
     /** Redessin complet immédiat (setData + draw). */

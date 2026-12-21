@@ -58,6 +58,20 @@
             <q-icon name="mdi-clock-outline" size="xs" />
           </template>
         </q-select>
+        <q-select
+          v-if="isCalendarMode"
+          dense
+          outlined
+          emit-value
+          map-options
+          options-dense
+          data-test="graph-axis-unit"
+          :model-value="axisOptions.graphAxisUnit"
+          :options="axisUnitOptions"
+          :label="$t('graphUi.axisUnitLabel')"
+          style="min-width: 140px"
+          @update:model-value="methods.setAxisUnit"
+        />
         <q-separator v-if="showSeparatorBeforeReset" vertical />
         <q-btn
           flat
@@ -125,6 +139,32 @@
                 :label="$t('graphUi.xAxisOrientation')"
                 @update:model-value="methods.setAxisLabels({ xAxisLabelOrientation: $event })"
               />
+              <template v-if="isCalendarMode">
+                <q-separator class="q-mb-md" />
+                <div class="text-caption text-grey-7">{{ $t('graphUi.axisOriginLabel') }}</div>
+                <div class="row items-center no-wrap q-gutter-x-sm q-mb-md">
+                  <q-input
+                    class="col"
+                    dense
+                    outlined
+                    type="date"
+                    data-test="graph-axis-origin"
+                    :model-value="axisOptions.graphAxisOrigin ?? ''"
+                    :hint="axisOptions.graphAxisOrigin ? $t('graphUi.axisOriginHint') : $t('graphUi.axisOriginAutoHint')"
+                    :aria-label="$t('graphUi.axisOriginLabel')"
+                    @update:model-value="methods.onAxisOriginInput"
+                  />
+                  <q-btn
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    :label="$t('graphUi.axisOriginAuto')"
+                    :disable="!axisOptions.graphAxisOrigin"
+                    @click="methods.setAxisOrigin(null)"
+                  />
+                </div>
+              </template>
               <q-btn
                 flat
                 dense
@@ -292,8 +332,11 @@ import {
   getObservationTimeZone,
   hasReadingsAfterLastStop as detectReadingsAfterLastStop,
   isCategoryVisible,
+  normalizeGraphAxisOrigin,
+  normalizeGraphAxisUnit,
   normalizeGraphTimeRange,
   ObservationModeEnum,
+  type GraphAxisUnit,
   serializeGraphTimeRange,
 } from '@actograph/core';
 import type { GraphExportTimeRangeMode } from '@actograph/graph';
@@ -310,7 +353,11 @@ import { graphExportFile, type GraphExportFormat } from 'src/utils/graph-export-
 import { buildLegendSvg, type GraphLegendRow } from 'src/utils/graph-legend-export';
 import { combineSvgDocuments, type SvgDocument } from '@actograph/graph';
 import { graphRenderOptionsFromMeta } from 'src/utils/graph-render-meta';
-import { normalizeGraphRenderOptions, type XAxisLabelOrientation } from '@actograph/graph/types/graph-render-options';
+import {
+  normalizeGraphRenderOptions,
+  type IGraphRenderOptions,
+  type XAxisLabelOrientation,
+} from '@actograph/graph/types/graph-render-options';
 import { readPngTransparentBackground, persistPngTransparentBackground } from 'src/utils/graph-export-preferences';
 import { buildGraphLegendCanvas, combineGraphLegendCanvas } from 'src/utils/graph-raster-export';
 import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
@@ -400,6 +447,20 @@ export default defineComponent({
       { label: t('graphUi.orientationHorizontal'), value: 0 },
       { label: t('graphUi.orientationRight'), value: 45 },
       { label: t('graphUi.orientationLeft'), value: -45 },
+    ]);
+
+    // Options générales de l'axe du temps (mode calendrier), persistées par
+    // chronique dans observation.meta.graphAxisUnit / graphAxisOrigin.
+    const axisOptions = reactive({
+      graphAxisUnit: 'auto' as GraphAxisUnit,
+      graphAxisOrigin: null as string | null,
+    });
+    const axisUnitOptions = computed(() => [
+      { label: t('graphUi.axisUnitAuto'), value: 'auto' },
+      { label: t('graphUi.axisUnitYear'), value: 'year' },
+      { label: t('graphUi.axisUnitMonth'), value: 'month' },
+      { label: t('graphUi.axisUnitIsoWeek'), value: 'isoWeek' },
+      { label: t('graphUi.axisUnitDay'), value: 'day' },
     ]);
 
     const timeFormatOptions = computed(() => {
@@ -526,6 +587,37 @@ export default defineComponent({
       resetAxes: () => {
         methods.setAxisStretch({ x: 1, y: 1 });
         methods.setAxisLabels({ xAxisFontSize: 12, yAxisFontSize: 12, xAxisLabelOrientation: 45 });
+        if (axisOptions.graphAxisOrigin !== null) methods.setAxisOrigin(null);
+      },
+      /** Applique et persiste des options générales du graphe (observation.meta). */
+      applyGraphMetaOptions: (
+        options: Partial<IGraphRenderOptions>,
+        patch: Record<string, unknown>,
+      ) => {
+        graph.setGraphOptions(options);
+        const current = observation.sharedState.currentObservation;
+        if (!current?.id) return;
+        observation.sharedState.currentObservation = {
+          ...current, meta: { ...(current.meta ?? {}), ...patch },
+        } as typeof observation.sharedState.currentObservation;
+        persistGraphMetaQueue.schedule(current.id, patch, persistObservationGraphMeta);
+      },
+      setAxisUnit: (value: unknown) => {
+        const graphAxisUnit = normalizeGraphAxisUnit(value);
+        if (graphAxisUnit === axisOptions.graphAxisUnit) return;
+        axisOptions.graphAxisUnit = graphAxisUnit;
+        methods.applyGraphMetaOptions({ graphAxisUnit }, { graphAxisUnit });
+      },
+      /** Champ date : seule une date complète et valide est appliquée. */
+      onAxisOriginInput: (value: string | number | null) => {
+        const origin = normalizeGraphAxisOrigin(value);
+        if (origin) methods.setAxisOrigin(origin);
+      },
+      setAxisOrigin: (value: string | null) => {
+        const graphAxisOrigin = normalizeGraphAxisOrigin(value);
+        if (graphAxisOrigin === axisOptions.graphAxisOrigin) return;
+        axisOptions.graphAxisOrigin = graphAxisOrigin;
+        methods.applyGraphMetaOptions({ graphAxisOrigin }, { graphAxisOrigin });
       },
       setAxisLabels: (next: {
         xAxisFontSize?: number | null; yAxisFontSize?: number | null;
@@ -950,6 +1042,11 @@ export default defineComponent({
         Object.assign(axisLabels, { xAxisFontSize: options.xAxisFontSize,
           yAxisFontSize: options.yAxisFontSize, xAxisLabelOrientation: options.xAxisLabelOrientation });
         graph.setAxisLabelOptions(axisLabels);
+        Object.assign(axisOptions, {
+          graphAxisUnit: options.graphAxisUnit ?? 'auto',
+          graphAxisOrigin: options.graphAxisOrigin ?? null,
+        });
+        graph.setGraphOptions({ ...axisOptions });
       },
       { immediate: true },
     );
@@ -981,6 +1078,7 @@ export default defineComponent({
       observation.sharedState.currentObservation?.mode === ObservationModeEnum.Chronometer
         ? 'chronometer'
         : 'calendar');
+    const isCalendarMode = computed(() => timeRangeFieldMode.value === 'calendar');
     const observationTimeZone = computed(() =>
       getObservationTimeZone(observation.sharedState.currentObservation?.meta));
 
@@ -995,6 +1093,9 @@ export default defineComponent({
       axisStretch,
       axisLabels,
       axisOrientationOptions,
+      axisOptions,
+      axisUnitOptions,
+      isCalendarMode,
       methods,
       customization,
       props,
