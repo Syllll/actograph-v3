@@ -139,6 +139,16 @@
                 :label="$t('graphUi.xAxisOrientation')"
                 @update:model-value="methods.setAxisLabels({ xAxisLabelOrientation: $event })"
               />
+              <div class="row justify-between text-caption text-grey-7">
+                <span>{{ $t('graphUi.friezeHeight') }}</span><span>{{ axisOptions.graphFriezeHeight }} px</span>
+              </div>
+              <q-slider
+                :model-value="axisOptions.graphFriezeHeight" :min="12" :max="80" :step="2"
+                dense label :label-value="`${axisOptions.graphFriezeHeight} px`"
+                data-test="graph-frieze-height"
+                :aria-label="$t('graphUi.friezeHeight')"
+                @update:model-value="methods.setFriezeHeight"
+              />
               <template v-if="isCalendarMode">
                 <q-separator class="q-mb-md" />
                 <div class="text-caption text-grey-7">{{ $t('graphUi.axisOriginLabel') }}</div>
@@ -332,8 +342,11 @@ import {
   getObservationTimeZone,
   hasReadingsAfterLastStop as detectReadingsAfterLastStop,
   isCategoryVisible,
+  DEFAULT_GRAPH_FRIEZE_HEIGHT,
+  isStateEndObservable,
   normalizeGraphAxisOrigin,
   normalizeGraphAxisUnit,
+  normalizeGraphFriezeHeight,
   normalizeGraphTimeRange,
   ObservationModeEnum,
   type GraphAxisUnit,
@@ -454,6 +467,7 @@ export default defineComponent({
     const axisOptions = reactive({
       graphAxisUnit: 'auto' as GraphAxisUnit,
       graphAxisOrigin: null as string | null,
+      graphFriezeHeight: DEFAULT_GRAPH_FRIEZE_HEIGHT,
     });
     const axisUnitOptions = computed(() => [
       { label: t('graphUi.axisUnitAuto'), value: 'auto' },
@@ -588,6 +602,14 @@ export default defineComponent({
         methods.setAxisStretch({ x: 1, y: 1 });
         methods.setAxisLabels({ xAxisFontSize: 12, yAxisFontSize: 12, xAxisLabelOrientation: 45 });
         if (axisOptions.graphAxisOrigin !== null) methods.setAxisOrigin(null);
+        methods.setFriezeHeight(DEFAULT_GRAPH_FRIEZE_HEIGHT);
+      },
+      setFriezeHeight: (value: number | null) => {
+        if (value === null) return;
+        const graphFriezeHeight = normalizeGraphFriezeHeight(value);
+        if (graphFriezeHeight === axisOptions.graphFriezeHeight) return;
+        axisOptions.graphFriezeHeight = graphFriezeHeight;
+        methods.applyGraphMetaOptions({ graphFriezeHeight }, { graphFriezeHeight });
       },
       /** Applique et persiste des options générales du graphe (observation.meta). */
       applyGraphMetaOptions: (
@@ -690,6 +712,8 @@ export default defineComponent({
           });
           for (const observable of category.children || []) {
             if (String(observable?.type ?? '').toLowerCase() !== 'observable') continue;
+            // L'observable réservé de fin d'état n'est jamais dessiné.
+            if (isStateEndObservable(observable)) continue;
             rows.push({
               label: `  ${observable.name}`,
               color: resolveGraphColor(
@@ -1045,8 +1069,9 @@ export default defineComponent({
         Object.assign(axisOptions, {
           graphAxisUnit: options.graphAxisUnit ?? 'auto',
           graphAxisOrigin: options.graphAxisOrigin ?? null,
+          graphFriezeHeight: options.graphFriezeHeight ?? DEFAULT_GRAPH_FRIEZE_HEIGHT,
         });
-        graph.setGraphOptions({ ...axisOptions });
+        graph.setGraphOptions({ ...axisOptions, categoryGroups: options.categoryGroups ?? [] });
       },
       { immediate: true },
     );

@@ -92,3 +92,15 @@ it('filters observable names or a whole category without changing protocol order
   expect(filterObservableCategories(groups, 'unknown')).toEqual([]);
   expect(groups[0].names).toEqual(['Walking', 'Sitting']);
 });
+
+it('presents the reserved end observable last, as the category « Fin », and still recognizes it', () => {
+  const poste = category('poste', 'Poste', ['Fin · Poste', 'Cheffe', 'Adjointe']);
+  (poste.children![0] as { meta?: unknown }).meta = { role: 'stateEnd' };
+  const [group] = buildObservableCategories([poste]);
+  expect(group.names).toEqual(['Cheffe', 'Adjointe', 'Fin · Poste']);
+  expect(group.endName).toBe('Fin · Poste');
+  expect(indexObservableCategories([group]).get('Fin · Poste')?.id).toBe('poste');
+
+  const [plain] = buildObservableCategories([category('lieu', 'Lieu', ['Lyon'])]);
+  expect(plain).not.toHaveProperty('endName');
+});

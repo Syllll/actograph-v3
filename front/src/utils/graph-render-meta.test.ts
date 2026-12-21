@@ -24,3 +24,10 @@ it('reads the calendar axis unit and origin, historical values by default', () =
   expect(graphRenderOptionsFromMeta({ graphTimeRange: { start: '2010-01-01', end: '2011-01-01' } }))
     .not.toHaveProperty('graphTimeRange');
 });
+
+it('reads the frieze height and category groups, historical layout by default', () => {
+  expect(graphRenderOptionsFromMeta({})).toMatchObject({ graphFriezeHeight: 40, categoryGroups: [] });
+  expect(graphRenderOptionsFromMeta({ graphFriezeHeight: 26,
+    categoryGroups: [{ name: 'Emploi', showTitle: false }] }))
+    .toMatchObject({ graphFriezeHeight: 26, categoryGroups: [{ name: 'Emploi', showTitle: false }] });
+});

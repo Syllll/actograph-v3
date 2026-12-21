@@ -15,7 +15,10 @@
           @mousedown="methods.handleDragStart"
           @touchstart.prevent="methods.handleDragStart"
         />
-        <div class="text-subtitle1 q-ml-sm">{{ category.name }}</div>
+        <div class="q-ml-sm">
+          <div v-if="groupName" class="category-group text-caption" data-test="category-group">{{ groupName }}</div>
+          <div class="text-subtitle1">{{ category.name }}</div>
+        </div>
       </div>
       <div v-if="category.description" class="category-description text-caption q-mt-xs">
         {{ category.description }}
@@ -25,18 +28,34 @@
     <q-card-section class="category-content">
       <div v-if="computedState.isContinuous.value" class="buttons-container row q-gutter-x-sm q-gutter-y-sm">
         <SwitchButton
-          v-for="observable in category.children"
+          v-for="observable in computedState.stateObservables.value"
           :key="observable.id"
           :observable="observable"
           :active="computedState.activeObservableId.value === observable.id"
           :disabled="isContinuousDisabled"
           @click="methods.handleSwitchClick(observable)"
         />
+        <!-- Fin explicite : bouton distinct qui termine l'état en cours. -->
+        <q-btn
+          v-if="computedState.endObservable.value"
+          outline
+          no-caps
+          dense
+          icon="mdi-flag-checkered"
+          class="state-end-button"
+          data-test="state-end-button"
+          :color="computedState.activeObservableId.value === computedState.endObservable.value.id ? 'accent' : 'grey-8'"
+          :label="$t('protocolUi.stateEnd.endLabel')"
+          :disable="isContinuousDisabled"
+          @click="methods.handleSwitchClick(computedState.endObservable.value)"
+        >
+          <q-tooltip>{{ $t('protocolUi.stateEnd.endTooltip', { category: category.name }) }}</q-tooltip>
+        </q-btn>
       </div>
 
       <div v-else class="buttons-container row q-gutter-x-sm q-gutter-y-sm">
         <PressButton
-          v-for="observable in category.children"
+          v-for="observable in computedState.stateObservables.value"
           :key="observable.id"
           :observable="observable"
           :disabled="isDiscreteDisabled"
@@ -60,6 +79,7 @@
 <script lang="ts">
 import { defineComponent, computed, PropType, reactive, onBeforeUnmount } from 'vue';
 import { ProtocolItem, ProtocolItemActionEnum } from '@services/observations/protocol.service';
+import { getStateEndObservable, hasExplicitStateEnd, isStateEndObservable } from '@actograph/core';
 import SwitchButton from './SwitchButton.vue';
 import PressButton from './PressButton.vue';
 
@@ -95,6 +115,11 @@ export default defineComponent({
     isDiscreteDisabled: {
       type: Boolean,
       default: false
+    },
+    /** Groupe de la catégorie, affiché au-dessus de son nom (null : sans groupe). */
+    groupName: {
+      type: String as PropType<string | null>,
+      default: null
     }
   },
 
@@ -120,7 +145,15 @@ export default defineComponent({
       }),
       activeObservableId: computed(() => {
         return props.activeObservableIdByCategoryId[props.category.id] || null;
-      })
+      }),
+      /** Observables saisissables : sans l'observable réservé de fin d'état. */
+      stateObservables: computed(() =>
+        (props.category.children ?? []).filter((child) => !isStateEndObservable(child))),
+      /** Observable de fin, seulement si la fin explicite est active (catégorie continue). */
+      endObservable: computed(() => {
+        if (!hasExplicitStateEnd(props.category)) return null;
+        return getStateEndObservable(props.category as ProtocolItem & { meta?: Record<string, unknown> });
+      }),
     };
 
     const methods = {
@@ -429,6 +462,11 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.category-group {
+  color: var(--q-grey-7, #616161);
+  font-style: italic;
+  line-height: 1.1;
+}
 .category-container {
   width: 100%;
   border-radius: 8px;

@@ -110,6 +110,7 @@
             :width="methods.getCategoryWidth(category.id)"
             :is-continuous-disabled="computedState.isContinuousDisabled.value"
             :is-discrete-disabled="computedState.isDiscreteDisabled.value"
+            :group-name="methods.getCategoryGroupName(category)"
             :style="methods.getCategoryStyle(category.id)"
             @switch-click="methods.handleSwitchClick"
             @press-click="methods.handlePressClick"
@@ -156,6 +157,8 @@ import { observationService } from '@services/observations/index.service';
 import { ProtocolItem, ProtocolItemActionEnum, ProtocolItemTypeEnum } from '@services/observations/protocol.service';
 import { IReading, ReadingTypeEnum } from '@services/observations/interface';
 import Category from './Category.vue';
+import { getCategoryGroup, isStateEndObservable } from '@actograph/core';
+import { hasAnyCategoryGroup, orderCategoriesForDisplay } from 'src/utils/protocol-groups';
 import ObservationSessionBar from '../ObservationSessionBar.vue';
 import ImportProtocolDialog from '../ImportProtocolDialog.vue';
 import { useQuasar } from 'quasar';
@@ -299,6 +302,29 @@ export default defineComponent({
       () => !isManualEntry.value && isPaused.value && !observation.isChronometerMode.value
     );
 
+    // Catégories du protocole, dans l'ordre du protocole.
+    const rawCategories = computed(() => {
+      if (!sharedState.currentProtocol || !sharedState.currentProtocol._items) {
+        return [] as ProtocolItem[];
+      }
+      
+      // Ensure _items is an array
+      const items = Array.isArray(sharedState.currentProtocol._items) 
+        ? sharedState.currentProtocol._items 
+        : [];
+      
+      // Filter categories - use loose comparison to handle potential type mismatches
+      return items
+        .filter((item: any) => {
+          // Handle both string and enum comparisons
+          const itemType = item?.type;
+          return itemType === ProtocolItemTypeEnum.Category || 
+                 itemType === 'category' ||
+                 (typeof itemType === 'string' && itemType.toLowerCase() === 'category');
+        })
+        .map((item: any) => item as ProtocolItem);
+    });
+
     const computedState = {
       isRecordingStarted,
       isPaused,
@@ -306,27 +332,10 @@ export default defineComponent({
       isLockedByCalendarPause,
       isContinuousDisabled: computed(() => isLockedByCalendarPause.value),
       isDiscreteDisabled: computed(() => isLockedByCalendarPause.value),
-      categories: computed(() => {
-        if (!sharedState.currentProtocol || !sharedState.currentProtocol._items) {
-          return [] as ProtocolItem[];
-        }
-        
-        // Ensure _items is an array
-        const items = Array.isArray(sharedState.currentProtocol._items) 
-          ? sharedState.currentProtocol._items 
-          : [];
-        
-        // Filter categories - use loose comparison to handle potential type mismatches
-        return items
-          .filter((item: any) => {
-            // Handle both string and enum comparisons
-            const itemType = item?.type;
-            return itemType === ProtocolItemTypeEnum.Category || 
-                   itemType === 'category' ||
-                   (typeof itemType === 'string' && itemType.toLowerCase() === 'category');
-          })
-          .map((item: any) => item as ProtocolItem);
-      }),
+      // Catégories dans l'ordre d'affichage : sans groupe d'abord, puis par
+      // groupe (observation.meta.categoryGroups). Sans groupe : ordre du protocole.
+      categories: computed(() => orderCategoriesForDisplay(rawCategories.value,
+        observation.sharedState.currentObservation?.meta?.categoryGroups)),
     };
 
     // Debounce de la persistance du uiScale : on attend que l'utilisateur
@@ -443,9 +452,8 @@ export default defineComponent({
       // Calculate grid-based positions for categories
       calculateCategoryPositions: (forceReset = false) => {
         if (!sharedState.currentProtocol || !sharedState.currentProtocol._items) return;
-        const items = sharedState.currentProtocol._items
-          .filter((item: any) => item.type === ProtocolItemTypeEnum.Category)
-          .map((item: any) => item as ProtocolItem);
+        // Grille par défaut dans l'ordre d'affichage (groupes contigus).
+        const items = computedState.categories.value;
         let row = 0;
         let column = 0;
         const maxColumns = 2;
@@ -487,7 +495,9 @@ export default defineComponent({
         if (category.action !== ProtocolItemActionEnum.Continuous || observables.length === 0) {
           return null;
         }
-        const lastObservable = observables[observables.length - 1] as ProtocolItem;
+        // L'observable réservé de fin n'est jamais l'état par défaut.
+        const stateObservables = observables.filter((observable) => !isStateEndObservable(observable));
+        const lastObservable = stateObservables[stateObservables.length - 1] as ProtocolItem | undefined;
         return (lastObservable?.id as string) || null;
       },
 
@@ -812,6 +822,10 @@ export default defineComponent({
           props.popoutHandler();
         }
       },
+
+      // Groupe affiché sur la carte, seulement quand des groupes existent.
+      getCategoryGroupName: (category: ProtocolItem): string | null =>
+        hasAnyCategoryGroup(rawCategories.value) ? getCategoryGroup(category) : null,
 
       // Get styles for a category
       getCategoryStyle: (categoryId: string) => {

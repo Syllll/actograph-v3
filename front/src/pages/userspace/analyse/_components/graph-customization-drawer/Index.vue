@@ -122,7 +122,7 @@
             <div class="observables-container">
               <!-- Lignes Observables -->
               <div
-                v-for="observable in category.children ?? []"
+                v-for="observable in (category.children ?? []).filter((child) => !isStateEndObservable(child))"
                 :key="observable.id"
                 class="observable-row customization-row"
               >
@@ -238,6 +238,7 @@ import { useI18n } from 'vue-i18n';
 import { useGraph } from '../graph/use-graph';
 import { DScrollArea, DDialogCard } from '@lib-improba/components';
 import { DEFAULT_GRAPH_COLOR } from '@actograph/graph';
+import { isStateEndObservable } from '@actograph/core';
 import DrawerLabelCell from './DrawerLabelCell.vue';
 import DisplayModeSelect from './DisplayModeSelect.vue';
 import {
@@ -860,6 +861,7 @@ export default defineComponent({
     };
 
     return {
+      isStateEndObservable,
       customization,
       protocol,
       graph,
