@@ -933,7 +933,11 @@ export class PixiApp {
       if (Math.abs(this.zoomState.scale - this.fitViewport.scaleX) < 1e-6) this.needsInitialFit = true;
     }
     this.yAxis.setFontSize(this.graphRenderOptions.yAxisFontSize);
+    // Unité ou origine d'axe : l'axe X recalcule ses bornes et peut changer la
+    // plage visible effective (bornée aux données).
+    const previousTimeRange = this.xAxis.getVisibleTimeRange();
     this.xAxis.setGraphRenderOptions(this.graphRenderOptions);
+    this.emitTimeRangeIfChanged(previousTimeRange);
     this.dataArea.setGraphRenderOptions(this.graphRenderOptions);
     this.hoverLayer.setGraphRenderOptions(this.graphRenderOptions);
     if (drawOptions?.redraw === false) {

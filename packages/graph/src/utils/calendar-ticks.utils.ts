@@ -1,0 +1,242 @@
+/**
+ * Graduations calendaires réelles de l'axe X (mode calendrier).
+ *
+ * Les graduations tombent au 1er janvier, au 1er du mois, au lundi des
+ * semaines ISO 8601 (semaine 1 = celle qui contient le premier jeudi) ou à
+ * minuit, calculés dans le fuseau de la chronique (heure locale de l'appareil
+ * sans fuseau). Quand il y aurait trop de graduations, un pas multiple est
+ * choisi automatiquement (tous les 2, 5, 10 ans ; tous les 3 ou 6 mois…).
+ *
+ * Module pur : aucune dépendance à PixiJS.
+ */
+import { getCalendarDateParts } from '@actograph/core';
+
+export type CalendarTickUnit = 'year' | 'month' | 'isoWeek' | 'day';
+
+export interface CalendarTick {
+  timeMs: number;
+  label: string;
+}
+
+export interface CalendarTicksInput {
+  startMs: number;
+  endMs: number;
+  unit: CalendarTickUnit;
+  /** Fuseau IANA de la chronique ; absent = heure locale de l'appareil. */
+  timeZone?: string;
+  /** Nombre maximal de graduations avant de passer à un pas multiple. */
+  maxTicks?: number;
+}
+
+export const DEFAULT_CALENDAR_MAX_TICKS = 10;
+
+/** Pas multiples candidats, par unité, du plus fin au plus large. */
+export const CALENDAR_TICK_STEPS: Readonly<Record<CalendarTickUnit, readonly number[]>> = {
+  year: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000],
+  month: [1, 2, 3, 6, 12, 24, 60, 120],
+  isoWeek: [1, 2, 4, 13, 26, 52, 104, 260, 520],
+  day: [1, 2, 7, 14, 28, 91, 182, 364, 728],
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface CivilDate {
+  year: number;
+  month: number;
+  day: number;
+}
+
+// ---------------------------------------------------------------------------
+// Arithmétique civile pure (calendrier grégorien proleptique)
+// ---------------------------------------------------------------------------
+
+/** Jours depuis le 1970-01-01 (algorithme « days from civil »). */
+export function daysFromCivil(year: number, month: number, day: number): number {
+  const y = month <= 2 ? year - 1 : year;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const mp = (month + 9) % 12;
+  const doy = Math.floor((153 * mp + 2) / 5) + day - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+/** Date civile d'un nombre de jours depuis le 1970-01-01. */
+export function civilFromDays(days: number): CivilDate {
+  const z = days + 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp < 10 ? mp + 3 : mp - 9;
+  return { year: yoe + era * 400 + (month <= 2 ? 1 : 0), month, day };
+}
+
+function mod(value: number, divisor: number): number {
+  return ((value % divisor) + divisor) % divisor;
+}
+
+/** Indice de semaine absolu : semaines commençant le lundi (lundi 1969-12-29 = 0). */
+function weekIndexFromDays(days: number): number {
+  return Math.floor((days + 3) / 7);
+}
+
+function mondayDaysOfWeekIndex(weekIndex: number): number {
+  return weekIndex * 7 - 3;
+}
+
+/** Numéro et année de semaine ISO 8601 d'un jour. */
+export function isoWeekOfDays(days: number): { isoYear: number; week: number } {
+  const monday = mondayDaysOfWeekIndex(weekIndexFromDays(days));
+  const thursday = civilFromDays(monday + 3);
+  const firstOfYear = daysFromCivil(thursday.year, 1, 1);
+  return {
+    isoYear: thursday.year,
+    week: Math.floor((monday + 3 - firstOfYear) / 7) + 1,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Conversions instant ↔ date civile dans un fuseau
+// ---------------------------------------------------------------------------
+
+function civilOfInstant(ms: number, timeZone?: string): CivilDate {
+  const parts = getCalendarDateParts(new Date(ms), timeZone);
+  return { year: parts.year, month: parts.month, day: parts.day };
+}
+
+function wallOffsetMs(ms: number, timeZone?: string): number {
+  const p = getCalendarDateParts(new Date(ms), timeZone);
+  const wallAsUtc = daysFromCivil(p.year, p.month, p.day) * DAY_MS +
+    ((p.hour * 60 + p.minute) * 60 + p.second) * 1000 + p.millisecond;
+  return wallAsUtc - ms;
+}
+
+/**
+ * Premier instant d'un jour civil dans le fuseau : minuit, ou le premier
+ * instant existant si minuit est sauté par un changement d'heure.
+ */
+export function startOfCivilDayMs(year: number, month: number, day: number, timeZone?: string): number {
+  const wall = daysFromCivil(year, month, day) * DAY_MS;
+  const first = wall - wallOffsetMs(wall, timeZone);
+  const second = wall - wallOffsetMs(first, timeZone);
+  const candidates = [...new Set([first, second])].sort((a, b) => a - b);
+  for (const candidate of candidates) {
+    const civil = civilOfInstant(candidate, timeZone);
+    if (civil.year === year && civil.month === month && civil.day === day) {
+      return candidate;
+    }
+  }
+  return Math.max(first, second);
+}
+
+// ---------------------------------------------------------------------------
+// Unités : indice ↔ instant de début
+// ---------------------------------------------------------------------------
+
+function unitIndexOfCivil(unit: CalendarTickUnit, civil: CivilDate): number {
+  switch (unit) {
+    case 'year': return civil.year;
+    case 'month': return civil.year * 12 + (civil.month - 1);
+    case 'isoWeek': return weekIndexFromDays(daysFromCivil(civil.year, civil.month, civil.day));
+    case 'day': return daysFromCivil(civil.year, civil.month, civil.day);
+  }
+}
+
+function civilOfUnitIndex(unit: CalendarTickUnit, index: number): CivilDate {
+  switch (unit) {
+    case 'year': return { year: index, month: 1, day: 1 };
+    case 'month': return { year: Math.floor(index / 12), month: mod(index, 12) + 1, day: 1 };
+    case 'isoWeek': return civilFromDays(mondayDaysOfWeekIndex(index));
+    case 'day': return civilFromDays(index);
+  }
+}
+
+function unitStartMs(unit: CalendarTickUnit, index: number, timeZone?: string): number {
+  const civil = civilOfUnitIndex(unit, index);
+  return startOfCivilDayMs(civil.year, civil.month, civil.day, timeZone);
+}
+
+/** Alignement des pas multiples (jours : lundis pour un pas de 7). */
+function alignmentOffset(unit: CalendarTickUnit): number {
+  return unit === 'day' ? 3 : 0;
+}
+
+function pad(value: number, width = 2): string {
+  return String(value).padStart(width, '0');
+}
+
+/** Libellé d'une graduation : 2014 ; 01/2014 ; S12 2014 ; 03/01/2014. */
+export function formatCalendarTickLabel(
+  timeMs: number,
+  unit: CalendarTickUnit,
+  timeZone?: string,
+): string {
+  if (!Number.isFinite(timeMs)) return '';
+  const civil = civilOfInstant(timeMs, timeZone);
+  switch (unit) {
+    case 'year': return String(civil.year);
+    case 'month': return `${pad(civil.month)}/${civil.year}`;
+    case 'isoWeek': {
+      const { isoYear, week } = isoWeekOfDays(daysFromCivil(civil.year, civil.month, civil.day));
+      return `S${pad(week)} ${isoYear}`;
+    }
+    case 'day': return `${pad(civil.day)}/${pad(civil.month)}/${civil.year}`;
+  }
+}
+
+/** Pas multiple le plus fin qui ne dépasse pas `maxTicks` graduations. */
+export function chooseCalendarStep(unit: CalendarTickUnit, unitCount: number, maxTicks: number): number {
+  const limit = Math.max(1, Math.floor(maxTicks));
+  const steps = CALENDAR_TICK_STEPS[unit];
+  for (const step of steps) {
+    if (Math.ceil(unitCount / step) <= limit) return step;
+  }
+  let step = steps[steps.length - 1]!;
+  while (Math.ceil(unitCount / step) > limit) step *= 10;
+  return step;
+}
+
+/**
+ * Graduations calendaires de `[startMs, endMs]`, bornes incluses.
+ * Renvoie une liste vide pour une plage invalide.
+ */
+export function computeCalendarTicks(input: CalendarTicksInput): CalendarTick[] {
+  const { startMs, endMs, unit, timeZone } = input;
+  const maxTicks = input.maxTicks ?? DEFAULT_CALENDAR_MAX_TICKS;
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return [];
+
+  let firstIndex = unitIndexOfCivil(unit, civilOfInstant(startMs, timeZone));
+  if (unitStartMs(unit, firstIndex, timeZone) < startMs) firstIndex += 1;
+  const lastIndex = unitIndexOfCivil(unit, civilOfInstant(endMs, timeZone));
+  if (lastIndex < firstIndex) return [];
+
+  const step = chooseCalendarStep(unit, lastIndex - firstIndex + 1, maxTicks);
+  const offset = alignmentOffset(unit);
+  const alignedFirst = firstIndex + mod(-(firstIndex + offset), step);
+
+  const ticks: CalendarTick[] = [];
+  for (let index = alignedFirst; index <= lastIndex; index += step) {
+    const timeMs = unitStartMs(unit, index, timeZone);
+    if (timeMs < startMs || timeMs > endMs) continue;
+    ticks.push({ timeMs, label: formatCalendarTickLabel(timeMs, unit, timeZone) });
+  }
+  return ticks;
+}
+
+/**
+ * Origine d'axe en millisecondes : date seule `YYYY-MM-DD` (minuit dans le
+ * fuseau) ou instant ISO complet. `null` si absente ou illisible.
+ */
+export function resolveAxisOriginMs(origin: string | null | undefined, timeZone?: string): number | null {
+  if (typeof origin !== 'string' || !origin.trim()) return null;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(origin.trim());
+  if (dateOnly) {
+    const ms = startOfCivilDayMs(Number(dateOnly[1]), Number(dateOnly[2]), Number(dateOnly[3]), timeZone);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  const ms = new Date(origin).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}

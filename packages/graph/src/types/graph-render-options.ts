@@ -1,5 +1,10 @@
 /** Graph-level render options, separate from category protocol preferences. */
-import { TimeDisplayFormatEnum } from '@actograph/core';
+import {
+  normalizeGraphAxisOrigin,
+  normalizeGraphAxisUnit,
+  TimeDisplayFormatEnum,
+  type GraphAxisUnit,
+} from '@actograph/core';
 
 export type XAxisLabelOrientation = 'auto' | 0 | 45 | -45;
 
@@ -11,6 +16,17 @@ export interface IGraphRenderOptions {
   xAxisFontSize?: number;
   yAxisFontSize?: number;
   xAxisLabelOrientation?: XAxisLabelOrientation;
+  /**
+   * Unité des graduations calendaires (mode calendrier seulement).
+   * `auto` (défaut) garde le calcul historique des graduations.
+   */
+  graphAxisUnit?: GraphAxisUnit;
+  /**
+   * Origine de l'axe X (mode calendrier) : date `YYYY-MM-DD` dans le fuseau
+   * de la chronique ou instant ISO. Remplace la borne de début quand elle
+   * précède le premier relevé ; `null` = borne de début historique.
+   */
+  graphAxisOrigin?: string | null;
 }
 
 export const DEFAULT_GRAPH_RENDER_OPTIONS = {
@@ -41,7 +57,14 @@ export function normalizeGraphRenderOptions(options: IGraphRenderOptions = {}): 
     xAxisFontSize: normalizeAxisFontSize(options.xAxisFontSize),
     yAxisFontSize: normalizeAxisFontSize(options.yAxisFontSize),
     xAxisLabelOrientation: normalizeXAxisLabelOrientation(options.xAxisLabelOrientation),
+    graphAxisUnit: normalizeGraphAxisUnit(options.graphAxisUnit),
+    graphAxisOrigin: normalizeGraphAxisOrigin(options.graphAxisOrigin),
   };
+}
+
+/** Options qui changent l'échelle ou les graduations de l'axe X. */
+function hasAxisScaleOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions): boolean {
+  return a.graphAxisUnit !== b.graphAxisUnit || a.graphAxisOrigin !== b.graphAxisOrigin;
 }
 
 export function hasGraphRenderOptionsChanged(previous: IGraphRenderOptions, next: IGraphRenderOptions): boolean {
@@ -49,13 +72,19 @@ export function hasGraphRenderOptionsChanged(previous: IGraphRenderOptions, next
   const b = normalizeGraphRenderOptions(next);
   return a.timeDisplayFormat !== b.timeDisplayFormat || a.maskPauses !== b.maskPauses ||
     a.timeZone !== b.timeZone || a.xAxisFontSize !== b.xAxisFontSize ||
-    a.yAxisFontSize !== b.yAxisFontSize || a.xAxisLabelOrientation !== b.xAxisLabelOrientation;
+    a.yAxisFontSize !== b.yAxisFontSize || a.xAxisLabelOrientation !== b.xAxisLabelOrientation ||
+    hasAxisScaleOptionsChanged(a, b);
 }
 
 export function isTimeFormatOnlyChange(previous: IGraphRenderOptions, next: IGraphRenderOptions): boolean {
   const a = normalizeGraphRenderOptions(previous);
   const b = normalizeGraphRenderOptions(next);
+  // Graduations calendaires ou origine en date seule : le fuseau déplace les
+  // graduations ou la borne de début, pas seulement les libellés.
+  const calendarTicksMoved = a.timeZone !== b.timeZone &&
+    (a.graphAxisUnit !== 'auto' || a.graphAxisOrigin !== null);
   return (a.timeDisplayFormat !== b.timeDisplayFormat || a.timeZone !== b.timeZone) &&
     a.maskPauses === b.maskPauses && a.xAxisFontSize === b.xAxisFontSize &&
-    a.yAxisFontSize === b.yAxisFontSize && a.xAxisLabelOrientation === b.xAxisLabelOrientation;
+    a.yAxisFontSize === b.yAxisFontSize && a.xAxisLabelOrientation === b.xAxisLabelOrientation &&
+    !hasAxisScaleOptionsChanged(a, b) && !calendarTicksMoved;
 }

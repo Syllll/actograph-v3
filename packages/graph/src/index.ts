@@ -69,3 +69,10 @@ export type {
 } from './engine/ExportPipeline';
 export type { GraphTimeRangeInput } from './utils/time-range.utils';
 export { clampTimeRangeToData } from './utils/time-range.utils';
+export {
+  computeCalendarTicks,
+  formatCalendarTickLabel,
+  resolveAxisOriginMs,
+  startOfCivilDayMs,
+} from './utils/calendar-ticks.utils';
+export type { CalendarTick, CalendarTickUnit } from './utils/calendar-ticks.utils';

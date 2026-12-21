@@ -69,4 +69,23 @@ describe('PixiApp time range API', () => {
     expect(draw).not.toHaveBeenCalled();
     expect(app.getTimeRange()).not.toBeNull();
   });
+
+  it('rebuilds the world when the axis unit or origin changes', () => {
+    const app = new PixiApp();
+    const xAxis = { ...fakeXAxis(), setGraphRenderOptions: jest.fn() };
+    const stub = { setGraphRenderOptions: jest.fn(), setFontSize: jest.fn() };
+    Object.assign(app, { xAxis, yAxis: stub, dataArea: stub, hoverLayer: stub,
+      isInitialized: true, lastObservation: {} });
+    const scheduleDraw = jest.spyOn(app as unknown as { scheduleDraw: () => void }, 'scheduleDraw')
+      .mockImplementation(() => undefined);
+
+    app.setGraphRenderOptions({ graphAxisUnit: 'auto' });
+    expect(scheduleDraw).not.toHaveBeenCalled();
+    app.setGraphRenderOptions({ graphAxisUnit: 'year' });
+    expect(scheduleDraw).toHaveBeenCalledTimes(1);
+    app.setGraphRenderOptions({ graphAxisOrigin: '2006-01-01' });
+    expect(scheduleDraw).toHaveBeenCalledTimes(2);
+    expect(xAxis.setGraphRenderOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ graphAxisUnit: 'year', graphAxisOrigin: '2006-01-01' }));
+  });
 });
