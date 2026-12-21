@@ -46,7 +46,10 @@ import {
 import {
   GRAPH_CANVAS_CURSOR_IDLE,
   GRAPH_CANVAS_CURSOR_PANNING,
+  GRAPH_CANVAS_CURSOR_PLOT_ACTION,
 } from '../utils/graph-cursor.constants';
+import { PlotClickTracker } from '../utils/plot-click.utils';
+import { hitTestPlot, type PlotHit } from '../utils/plot-hit-test.utils';
 import {
   canPaintPartial,
   canPaintResizePresent,
@@ -190,8 +193,21 @@ export class PixiApp {
    */
   private pendingTimeRange: GraphTimeRangeInput | null = null;
 
-  /** Émetteur d'événements pour notifier les changements d'état (ex: zoom) */
+  /**
+   * Émetteur d'événements : `zoom`, `timeRange`, `drawErrors`, `drawError`,
+   * et `plotClick` (charge utile `PlotHit`) sur un clic simple dans le tracé
+   * (ni fin de glissement, ni pinch). `plotClick` est toujours émis ; sans
+   * écouteur il n'a aucun effet.
+   */
   public events = new EventEmitter();
+
+  /** Sépare les clics simples des gestes de pan et de pinch. */
+  private readonly plotClickTracker = new PlotClickTracker();
+  /**
+   * L'hôte écoute `plotClick` pour agir sur le tracé : le curseur devient
+   * alors un pointeur au-dessus d'une ligne cliquable. Désactivé par défaut.
+   */
+  private plotInteractionEnabled = false;
 
   /** Erreurs de la dernière tentative de draw (catégories ou draw complet). */
   private _lastDrawErrors: ReadonlyArray<DrawError> = [];
@@ -1571,6 +1587,8 @@ export class PixiApp {
         return;
       }
 
+      this.plotClickTracker.down(evt);
+
       if (evt.pointerType === 'touch') {
         this.zoomState.isPanning = true;
         this.zoomState.panStartX = evt.clientX - this.zoomState.x;
@@ -1587,6 +1605,7 @@ export class PixiApp {
     };
 
     const pointerMoveHandler = (evt: PointerEvent) => {
+      this.plotClickTracker.move(evt);
       const target = evt.target as HTMLElement;
       if (target && target.closest('.q-splitter__separator, .q-avatar')) {
         if (this.zoomState.isPanning) {
@@ -1606,20 +1625,32 @@ export class PixiApp {
         );
         evt.preventDefault();
       } else if (evt.pointerType === 'mouse') {
-        this.app.canvas.style.cursor = GRAPH_CANVAS_CURSOR_IDLE;
+        this.app.canvas.style.cursor = this.resolveIdleCursor(evt.clientX, evt.clientY);
         this.hoverLayer.syncDismissWithPointer(evt.clientX, evt.clientY);
       }
     };
 
     const pointerUpHandler = (evt: PointerEvent) => {
+      const click = this.plotClickTracker.up(evt);
       if (evt.pointerType === 'touch' || evt.pointerType === 'mouse') {
         this.zoomState.isPanning = false;
-        this.app.canvas.style.cursor = GRAPH_CANVAS_CURSOR_IDLE;
+        this.app.canvas.style.cursor = evt.pointerType === 'mouse'
+          ? this.resolveIdleCursor(evt.clientX, evt.clientY)
+          : GRAPH_CANVAS_CURSOR_IDLE;
         evt.preventDefault();
+      }
+      if (click) {
+        this.emitPlotClickAt(click.clientX, click.clientY);
       }
     };
 
+    const pointerCancelHandler = (evt: PointerEvent) => {
+      this.plotClickTracker.cancel();
+      pointerUpHandler(evt);
+    };
+
     const pointerLeaveHandler = () => {
+      this.plotClickTracker.cancel();
       this.zoomState.isPanning = false;
       this.app.canvas.style.cursor = 'default';
       // Canvas exit: Pixi hit-area pointerleave alone does not cover leaving
@@ -1674,6 +1705,7 @@ export class PixiApp {
         };
         this.zoomState.isPinching = true;
         this.zoomState.isPanning = false;
+        this.plotClickTracker.cancel();
       }
     };
 
@@ -1757,7 +1789,7 @@ export class PixiApp {
     this.app.canvas.addEventListener('pointerdown', pointerDownHandler);
     this.app.canvas.addEventListener('pointermove', pointerMoveHandler);
     this.app.canvas.addEventListener('pointerup', pointerUpHandler);
-    this.app.canvas.addEventListener('pointercancel', pointerUpHandler);
+    this.app.canvas.addEventListener('pointercancel', pointerCancelHandler);
     this.app.canvas.addEventListener('pointerleave', pointerLeaveHandler);
 
     // Touch events (mobile) — pour le pinch-to-zoom, non couvert par Pointer Events
@@ -1771,13 +1803,74 @@ export class PixiApp {
       pointerdown: pointerDownHandler,
       pointermove: pointerMoveHandler,
       pointerup: pointerUpHandler,
-      pointercancel: pointerUpHandler,
+      pointercancel: pointerCancelHandler,
       pointerleave: pointerLeaveHandler,
       touchstart: touchStartHandler,
       touchmove: touchMoveHandler,
       touchend: touchEndHandler,
       touchcancel: touchEndHandler,
     };
+  }
+
+  /**
+   * Active le retour visuel de l'interaction avec le tracé (curseur pointeur
+   * au-dessus d'une ligne cliquable). `plotClick` est émis dans tous les cas.
+   */
+  public setPlotInteraction(enabled: boolean): void {
+    this.plotInteractionEnabled = enabled;
+    if (!enabled && this.isInitialized && !this.zoomState.isPanning) {
+      const canvas = this.viewCanvas;
+      if (canvas && canvas.style.cursor === GRAPH_CANVAS_CURSOR_PLOT_ACTION) {
+        canvas.style.cursor = GRAPH_CANVAS_CURSOR_IDLE;
+      }
+    }
+  }
+
+  public isPlotInteractionEnabled(): boolean {
+    return this.plotInteractionEnabled;
+  }
+
+  /**
+   * Test de position sur le tracé pour un point du repère du plot (monde).
+   * `null` tant qu'aucune scène cohérente n'est affichée.
+   */
+  public hitTestPlotPoint(point: { x: number; y: number }): PlotHit | null {
+    if (!this.isInitialized || !this.graphEngine || !this.hasCommittedWorld ||
+        this.scenePaintState !== 'stable' || this.drawInProgress) {
+      return null;
+    }
+    const ctx = this.graphEngine.buildContext();
+    return hitTestPlot(
+      { ...ctx, getDateTimeFromPos: (x: number) => this.xAxis.getDateTimeFromPos(x) },
+      point,
+    );
+  }
+
+  /** Test de position pour un point écran (coordonnées client du navigateur). */
+  public hitTestAtClient(clientX: number, clientY: number): PlotHit | null {
+    const canvas = this.viewCanvas;
+    if (!canvas || !this.plot || !this.isInitialized) {
+      return null;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const local = this.plot.toLocal({ x: clientX - rect.left, y: clientY - rect.top });
+    return this.hitTestPlotPoint({ x: local.x, y: local.y });
+  }
+
+  private emitPlotClickAt(clientX: number, clientY: number): void {
+    const hit = this.hitTestAtClient(clientX, clientY);
+    if (hit) {
+      this.events.emit('plotClick', hit);
+    }
+  }
+
+  /** Curseur au repos : pointeur au-dessus d'une ligne cliquable si l'hôte l'a demandé. */
+  private resolveIdleCursor(clientX: number, clientY: number): string {
+    if (!this.plotInteractionEnabled) {
+      return GRAPH_CANVAS_CURSOR_IDLE;
+    }
+    const hit = this.hitTestAtClient(clientX, clientY);
+    return hit?.continuous ? GRAPH_CANVAS_CURSOR_PLOT_ACTION : GRAPH_CANVAS_CURSOR_IDLE;
   }
 
   private updateTimeScale() {

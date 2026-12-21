@@ -76,3 +76,8 @@ export {
   startOfCivilDayMs,
 } from './utils/calendar-ticks.utils';
 export type { CalendarTick, CalendarTickUnit } from './utils/calendar-ticks.utils';
+
+// Interaction avec le tracé (événement `plotClick` de PixiApp)
+export { hitTestPlot } from './utils/plot-hit-test.utils';
+export type { PlotHit, PlotHitRange, PlotHitContext } from './utils/plot-hit-test.utils';
+export { PlotClickTracker, PLOT_CLICK_MAX_MOVE_PX } from './utils/plot-click.utils';
