@@ -1,5 +1,5 @@
 <template>
-  <q-layout view="hHh lpR fff">
+  <q-layout :view="bottomNavigation ? 'hHh lpR fFf' : 'hHh lpR fff'">
     <q-header v-if="$q.platform.is.electron">
       <ElectronBar />
     </q-header>
@@ -8,7 +8,7 @@
 
     <q-page-container
       :class="{
-        'q-ml-sm': drawer.sharedState.showDrawer,
+        'q-ml-sm': !bottomNavigation && drawer.sharedState.showDrawer,
       }"
     >
       <slot><router-view /></slot>
@@ -22,6 +22,7 @@ import ElectronBar from './../electron-bar/Index.vue';
 import { useDrawer } from 'src/composables/use-drawer';
 
 export default defineComponent({
+  props: { bottomNavigation: Boolean },
   components: {
     ElectronBar,
   },

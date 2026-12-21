@@ -1,4 +1,8 @@
-import { InternalServerErrorException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  InternalServerErrorException,
+} from '@nestjs/common';
+import { isDesktopTest } from 'config/desktop-test';
 import { SecurityService } from './index.service';
 import { getConfigPath } from 'config/path';
 import * as fs from 'fs';
@@ -62,7 +66,7 @@ export class Electron {
         message: 'Use free student access.',
       };
     }
-    if (access?.type === 'license') {
+    if (access?.type === 'license' && !isDesktopTest()) {
       return {
         nextStep: 'use-license-access',
         message: 'Use license access.',
@@ -87,6 +91,7 @@ export class Electron {
       );
     }
 
+    if (isDesktopTest()) return false;
     const apiBase = (process.env.ACTOGRAPH_API || '').replace(/\/$/, '');
     if (!apiBase) {
       return false;
@@ -128,6 +133,11 @@ export class Electron {
   public async checkLicenseFromLicenseFile(options: {
     userId: number;
   }): Promise<License> {
+    if (isDesktopTest()) {
+      throw new ForbiddenException(
+        'Professional licenses are unavailable in ActoGraph Test.',
+      );
+    }
     const mode = getMode();
     if (mode !== 'electron') {
       throw new InternalServerErrorException(
@@ -202,6 +212,11 @@ export class Electron {
   }
 
   public async activateLicense(key: string): Promise<boolean> {
+    if (isDesktopTest()) {
+      throw new ForbiddenException(
+        'Professional licenses are unavailable in ActoGraph Test.',
+      );
+    }
     const mode = getMode();
     if (mode !== 'electron') {
       throw new InternalServerErrorException(

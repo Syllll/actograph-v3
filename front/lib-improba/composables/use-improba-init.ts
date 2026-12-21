@@ -3,6 +3,7 @@ import { useTheme } from 'src/../lib-improba/composables/use-theme';
 import { useAuth } from 'src/../lib-improba/composables/use-auth';
 import { QVueGlobals } from 'quasar';
 import { Router } from 'vue-router';
+import { isWeb } from 'src/platform/runtime';
 
 // Une fenêtre pop-out (vidéo / boutons) est ouverte via window.open sur une URL
 // en hash mode `#/popup/<component>?observationId=...`. Elle partage le même SPA
@@ -32,7 +33,8 @@ export const useImprobaInit = async (quasar: QVueGlobals, router: Router) => {
   // route par défaut. On l'escale pour les pop-out (serverPort est lu directement
   // depuis window.location.search par http.utils, le pop-out n'a pas besoin du store).
   const qp = useQueryParams(router);
-  if (!popup) {
+  // En SPA, laisser Vue Router lire le hash après installation du garde auth.
+  if (!popup && !isWeb) {
     await qp.methods.initRouteQuery();
   }
 

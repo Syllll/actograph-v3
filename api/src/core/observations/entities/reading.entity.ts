@@ -1,6 +1,7 @@
 import { BaseEntity } from '@utils/entities/base.entity';
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { Observation } from './observation.entity';
+import { isWebMode } from 'config/mode';
 import { ReadingTypeEnum } from '@actograph/core';
 
 @Entity('readings')
@@ -38,7 +39,17 @@ export class Reading extends BaseEntity {
 
   // Position explicite pour les relevés qui partagent le même horodatage.
   // Null conserve la compatibilité avec les chroniques antérieures.
-  @Column({ type: 'integer', nullable: true })
+  // pg returns BIGINT as text. Positions are bounded by MAX_SAFE_INTEGER in
+  // both the HTTP DTO and the file parser, and must stay numeric in the API.
+  @Column({
+    type: isWebMode() ? 'bigint' : 'integer',
+    nullable: true,
+    transformer: {
+      to: (position: number | null) => position,
+      from: (position: string | number | null) =>
+        typeof position === 'string' ? Number(position) : position,
+    },
+  })
   sortOrder?: number | null;
 
   // The temporary id of the reading

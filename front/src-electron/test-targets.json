@@ -1,0 +1,6 @@
+{
+  "linux-x64": "ActoGraph-Test-x86_64.AppImage",
+  "win32-x64": "ActoGraph-Test-x64.exe",
+  "darwin-x64": "ActoGraph-Test-x64.zip",
+  "darwin-arm64": "ActoGraph-Test-arm64.zip"
+}

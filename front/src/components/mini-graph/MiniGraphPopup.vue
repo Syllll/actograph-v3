@@ -20,6 +20,9 @@
 
 <script lang="ts">
 import { defineComponent, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { isWeb } from 'src/platform/runtime';
+import { serviceT } from 'src/i18n/service-translate';
+import { initialPanelTimeout, panelGone } from '@utils/panel-window';
 import { useRoute } from 'vue-router';
 import { miniGraphChannelName, type MiniGraphMessage } from 'src/utils/mini-graph-window';
 import type { MiniGraphSnapshot } from 'src/utils/mini-graph-data';
@@ -36,10 +39,12 @@ export default defineComponent({
     let channel: BroadcastChannel | null = null;
     let timer: ReturnType<typeof setInterval> | null = null;
     let revision = 0;
-    let lastOwner = Date.now();
+    const openedAt = Date.now();
+    let lastOwner = openedAt;
     let disposed = false;
     let observationId: number | undefined;
     const send = (message: MiniGraphMessage) => { if (!disposed) channel?.postMessage(message); };
+    const heartbeat = () => send({ type: snapshot.value ? 'ping' : 'ready' });
     const cleanup = () => {
       if (disposed) return;
       send({ type: 'closed' });
@@ -49,6 +54,11 @@ export default defineComponent({
       channel?.close();
       channel = null;
       window.removeEventListener('beforeunload', cleanup);
+      if (isWeb) {
+        document.removeEventListener('visibilitychange', heartbeat);
+        window.removeEventListener('pagehide', cleanup);
+        window.removeEventListener('actograph:logout', close);
+      }
     };
     const close = () => { cleanup(); window.close(); };
     const attach = () => { send({ type: 'attach' }); close(); };
@@ -75,18 +85,24 @@ export default defineComponent({
           && previous.dataVersion === message.snapshot.dataVersion
           ? { ...message.snapshot, observation: previous.observation }
           : message.snapshot;
-        document.title = `${message.snapshot.observation.name} - ActoGraph`;
+        document.title = `${message.snapshot.observation.name} - ${isWeb ? serviceT('web.title') : 'ActoGraph'}`;
       };
       send({ type: 'ready' });
       timer = setInterval(() => {
-        if (Date.now() - lastOwner > (snapshot.value ? 8000 : 20000)) {
+        if ((!snapshot.value && initialPanelTimeout(openedAt))
+          || panelGone(isWeb ? window.opener : null, lastOwner, snapshot.value ? 8000 : 20000)) {
           expired.value = true;
           close();
           return;
         }
-        send({ type: snapshot.value ? 'ping' : 'ready' });
+        heartbeat();
       }, 1000);
       window.addEventListener('beforeunload', cleanup);
+      if (isWeb) {
+        document.addEventListener('visibilitychange', heartbeat);
+        window.addEventListener('pagehide', cleanup);
+        window.addEventListener('actograph:logout', close);
+      }
     });
     onBeforeUnmount(cleanup);
     return { snapshot, viewer, expired, attach };

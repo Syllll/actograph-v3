@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { isWebMode } from 'config/mode';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ObservationRepository } from '../repositories/obsavation.repository';
 import { ReadingRepository } from '../repositories/reading.repository';
@@ -222,6 +223,7 @@ export class StatisticsService {
 
       return result;
     } catch (error) {
+      if (isWebMode()) throw error;
       this.logger.error(
         `Error calculating category statistics for observation ${observationId}, category ${categoryId}: ${
           error instanceof Error ? error.message : String(error)

@@ -289,7 +289,7 @@ describe('reading writes and observation deletion', () => {
       let deletionFinished = false;
       const deleting = (
         operation === 'removeMany'
-          ? readings.removeMany([{ id: original.id }])
+          ? readings.removeMany([original.id], target.id)
           : readings.removeAllForObservation(target.id)
       ).then(() => {
         deletionFinished = true;

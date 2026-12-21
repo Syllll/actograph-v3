@@ -1,3 +1,5 @@
+import { isWeb } from 'src/platform/runtime';
+import { requestObservationLock, type ObservationLock } from './owner-lock';
 import { reactive, computed, watch } from 'vue';
 import {
   IObservation,
@@ -8,7 +10,7 @@ import {
 import { observationService } from '@services/observations/index.service';
 import { getLocalTimeZone, isRecordingActiveFromReadings } from '@actograph/core';
 import { useProtocol } from './use-protocol';
-import { useReadings } from './use-readings';
+import { hasPendingReadingWrites, useReadings, waitForPendingReadingSynchronization } from './use-readings';
 import { useDuration } from '../use-duration';
 import { CHRONOMETER_T0 } from '@utils/chronometer.constants';
 import { useWindowSync } from '../use-window-sync';
@@ -17,6 +19,7 @@ import { isObservationMutationBlocked, trackObservationTask } from '@utils/obser
 const sharedState = reactive({
   loading: false,
   currentObservation: null as IObservation | null,
+  readOnlyObservation: null as IObservation | null,
   isPlaying: false,
   elapsedTime: 0,
   startTime: null as number | null,
@@ -34,6 +37,7 @@ let intervalId: number | null = null;
 let hasSetupObservationWindowSync = false;
 let followerObservationMetaHydrated = false;
 let observationLoadRevision = 0;
+let ownerLock: ObservationLock | null = null;
 
 type ObservationMetaPayload = Pick<
   IObservation,
@@ -68,6 +72,7 @@ export const useObservation = (options?: { init?: boolean }) => {
 
   const readings = useReadings({
     sharedStateFromObservation: sharedState,
+    updateTimeFromSource: () => updateTimeFromSource(),
   });
 
   if (init) {
@@ -137,6 +142,7 @@ export const useObservation = (options?: { init?: boolean }) => {
 
   const timerMethods = {
     startTimer: () => {
+      if (isWeb && !windowSync.canEdit(sharedState.currentObservation?.id)) return;
       if (isObservationMutationBlocked(sharedState.currentObservation?.id)) return;
       if (sharedState.currentObservation?.meta?.entryMode === 'manual') return;
       if (sharedState.isPlaying) return;
@@ -177,6 +183,7 @@ export const useObservation = (options?: { init?: boolean }) => {
     },
 
     pauseTimer: () => {
+      if (isWeb && !windowSync.canEdit(sharedState.currentObservation?.id)) return;
       if (isObservationMutationBlocked(sharedState.currentObservation?.id)) return;
       if (sharedState.currentObservation?.meta?.entryMode === 'manual') return;
       // Dernier refresh avant de figer : le relevé "début de pause" doit
@@ -195,6 +202,7 @@ export const useObservation = (options?: { init?: boolean }) => {
     },
 
     stopTimer: () => {
+      if (isWeb && !windowSync.canEdit(sharedState.currentObservation?.id)) return;
       if (isObservationMutationBlocked(sharedState.currentObservation?.id)) return;
       if (sharedState.currentObservation?.meta?.entryMode === 'manual') return;
       if (intervalId) {
@@ -264,6 +272,33 @@ export const useObservation = (options?: { init?: boolean }) => {
     },
   };
 
+  const releaseObservation = () => {
+    observationLoadRevision += 1;
+    windowSync.setObservationId(null);
+    ownerLock?.release();
+    ownerLock = null;
+    sharedState.readOnlyObservation = null;
+    followerObservationMetaHydrated = false;
+
+    if (intervalId) {
+      clearInterval(intervalId);
+      intervalId = null;
+    }
+  };
+
+  const clearObservation = () => {
+    releaseObservation();
+    sharedState.loading = false;
+    sharedState.currentObservation = null;
+    sharedState.isPlaying = false;
+    sharedState.elapsedTime = 0;
+    sharedState.startTime = null;
+    sharedState.currentDate = null;
+    readings.sharedState.currentReadings = [];
+    readings.sharedState.selectedReading = null;
+    protocol.sharedState.currentProtocol = null;
+  };
+
   const methods = {
     cloneExampleObservation: async () => {
       const cloned = await observationService.cloneExampleObservation();
@@ -287,14 +322,41 @@ export const useObservation = (options?: { init?: boolean }) => {
 
     loadObservation: async (id: number) => {
       if (isObservationMutationBlocked(id)) return;
+      const mainTab = isWeb && !windowSync.isPopupWindow;
+      const retrying = sharedState.readOnlyObservation?.id === id;
+      if (mainTab) {
+        if (sharedState.currentObservation) {
+          if (!await methods.closeObservation()) return;
+        } else {
+          clearObservation();
+        }
+      }
       const revision = ++observationLoadRevision;
       sharedState.loading = true;
       try {
         await trackObservationTask(id, async () => {
+          if (mainTab) {
+            const lock = await requestObservationLock(id, retrying);
+            if (revision !== observationLoadRevision || isObservationMutationBlocked(id)) {
+              lock?.release();
+              return;
+            }
+            if (!lock) {
+              // Garder les données consultables hors du modèle modifiable. Aucun
+              // enregistrement automatique ni initialisation de saisie manuelle.
+              const snapshot = await observationService.findOne(id, { includes: ['readings'] });
+              if (revision === observationLoadRevision) sharedState.readOnlyObservation = snapshot;
+              return;
+            }
+            ownerLock = lock;
+          }
           const response = await observationService.findOne(id);
           if (revision !== observationLoadRevision || isObservationMutationBlocked(id)) return;
           await methods._loadObservation(response, revision);
         });
+      } catch (error) {
+        if (mainTab && revision === observationLoadRevision) clearObservation();
+        throw error;
       } finally {
         if (revision === observationLoadRevision
           && !isObservationMutationBlocked(sharedState.currentObservation?.id)) {
@@ -327,6 +389,7 @@ export const useObservation = (options?: { init?: boolean }) => {
       mode?: ObservationModeEnum;
     }) => {
       const revision = observationLoadRevision;
+      if (isWeb && !windowSync.canEdit(id)) throw new Error('Read-only observation');
       const response = await observationService.update(id, updateData);
 
       if (isObservationMutationBlocked(id) || revision !== observationLoadRevision) return response;
@@ -345,29 +408,31 @@ export const useObservation = (options?: { init?: boolean }) => {
       return response;
     },
 
-    closeObservation: () => {
-      observationLoadRevision += 1;
-      windowSync.setObservationId(null);
-      followerObservationMetaHydrated = false;
-
-      if (intervalId) {
-        clearInterval(intervalId);
-        intervalId = null;
+    closeObservation: async (): Promise<boolean> => {
+      const currentId = sharedState.currentObservation?.id;
+      if (isWeb && currentId && windowSync.isOwner && !isObservationMutationBlocked(currentId)) {
+        const revision = observationLoadRevision;
+        try {
+          await Promise.all([
+            readings.methods.synchronizeReadings(),
+            waitForPendingReadingSynchronization(),
+          ]);
+        } catch {
+          // La synchronisation signale l'échec. Le modèle et son verrou restent actifs.
+          return false;
+        }
+        if (revision !== observationLoadRevision) return false;
       }
-
-      sharedState.loading = false;
-      sharedState.currentObservation = null;
-      sharedState.isPlaying = false;
-      sharedState.elapsedTime = 0;
-      sharedState.startTime = null;
-      sharedState.currentDate = null;
-      readings.sharedState.currentReadings = [];
-      readings.sharedState.selectedReading = null;
-      protocol.sharedState.currentProtocol = null;
+      clearObservation();
+      return true;
     },
 
     _loadObservation: async (observation: IObservation, requestedRevision?: number) => {
       if (isObservationMutationBlocked(observation.id)) return;
+      if (isWeb && requestedRevision === undefined) {
+        await methods.loadObservation(observation.id);
+        return;
+      }
       const revision = requestedRevision ?? ++observationLoadRevision;
       const shouldApply = () => revision === observationLoadRevision
         && !isObservationMutationBlocked(observation.id);
@@ -375,7 +440,7 @@ export const useObservation = (options?: { init?: boolean }) => {
 
       await trackObservationTask(observation.id, async () => {
         if (!shouldApply()) return;
-        windowSync.setObservationId(observation?.id ?? null);
+        if (!isWeb) windowSync.setObservationId(observation?.id ?? null);
         sharedState.loading = true;
         sharedState.currentObservation = null;
         readings.sharedState.currentReadings = [];
@@ -401,6 +466,10 @@ export const useObservation = (options?: { init?: boolean }) => {
           if (!shouldApply()) return;
           await protocol.methods.loadProtocol(observation, shouldApply);
           if (!shouldApply()) return;
+          if (isWeb && !windowSync.isPopupWindow) {
+            if (ownerLock?.id !== observation.id) return;
+            windowSync.setObservationId(observation.id);
+          }
           sharedState.currentObservation = observation;
           if (windowSync.isOwner && observation.meta?.entryMode === 'manual'
             && readings.sharedState.currentReadings.length === 0) {
@@ -420,6 +489,29 @@ export const useObservation = (options?: { init?: boolean }) => {
 
   if (!hasSetupObservationWindowSync) {
     hasSetupObservationWindowSync = true;
+
+    if (isWeb) {
+      watch(() => {
+        const obs = sharedState.currentObservation;
+        return obs && windowSync.canEdit(obs.id) ? [obs.id, obs.videoPath] as const : null;
+      }, (scope) => {
+        window.api?.setMediaScope?.(scope?.[0] ?? null, scope?.[1]);
+      }, { immediate: true, flush: 'sync' });
+      window.addEventListener('actograph:logout', clearObservation);
+      if (!windowSync.isPopupWindow) {
+        window.addEventListener('beforeunload', (event) => {
+          if (!windowSync.isOwner || !hasPendingReadingWrites()) return;
+          event.preventDefault();
+          event.returnValue = '';
+        });
+        // À ce stade le navigateur a déjà accepté la sortie. Une requête
+        // asynchrone n'est plus garantie, d'où l'avertissement beforeunload.
+        // Release ownership without mutating currentObservation. WebKit and
+        // Chromium can run this handler before other pagehide listeners that
+        // record the playhead. A bfcache restore reloads the document.
+        window.addEventListener('pagehide', releaseObservation);
+      }
+    }
 
     watch(
       () => sharedState.isPlaying,

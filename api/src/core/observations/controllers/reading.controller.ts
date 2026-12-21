@@ -1,3 +1,4 @@
+import { IsEntityId } from '../dtos/is-entity-id';
 import {
   Body,
   Controller,
@@ -32,7 +33,6 @@ import { ReadingTypeEnum } from '@actograph/core';
 import {
   IsArray,
   IsNotEmpty,
-  IsNumber,
   IsInt,
   Min,
   Max,
@@ -81,7 +81,7 @@ export class CreateReadingDto {
 }
 
 export class UpdateReadingDto {
-  @IsNumber()
+  @IsEntityId()
   @IsOptional()
   id?: number;
 
@@ -118,7 +118,7 @@ export class CreateReadingsDto {
   @Type(() => CreateReadingDto)
   readings!: CreateReadingDto[];
 
-  @IsNumber()
+  @IsEntityId()
   @IsNotEmpty()
   observationId!: number;
 }
@@ -129,17 +129,17 @@ export class UpdateReadingsDto {
   @Type(() => UpdateReadingDto)
   readings!: UpdateReadingDto[];
 
-  @IsNumber()
+  @IsEntityId()
   @IsNotEmpty()
   observationId!: number;
 }
 
 class DeleteReadingsDto {
   @IsArray()
-  @IsNumber({}, { each: true })
+  @IsEntityId(true)
   ids!: number[];
 
-  @IsNumber()
+  @IsEntityId()
   @IsNotEmpty()
   observationId!: number;
 }
@@ -251,28 +251,12 @@ export class ReadingController extends BaseController {
       userId: user.id,
     });
 
-    // Check all the readings are associated with the observation
-    const observation = await this.observationService.findOne(
-      body.observationId,
-      {
-        relations: ['readings'],
-      },
-    );
-    if (!observation || !observation.readings) {
-      throw new NotFoundException('Observation not found');
-    }
-
-    // Filter readings that have an id (persisted readings)
+    // updateMany checks every persisted ID against the locked observation.
     const readingsWithId = body.readings.filter((r) => r.id);
-    if (readingsWithId.length === 0) {
-      // No readings to update (all are new readings without id)
-      return [];
-    }
-
-    const readings = observation.readings.filter((reading) =>
-      readingsWithId.some((r) => r.id === reading.id),
-    );
-    if (readings.length !== readingsWithId.length) {
+    if (!readingsWithId.length) return [];
+    if (
+      new Set(readingsWithId.map((r) => r.id)).size !== readingsWithId.length
+    ) {
       throw new NotFoundException('Some readings were not found');
     }
 
@@ -303,30 +287,6 @@ export class ReadingController extends BaseController {
       userId: user.id,
     });
 
-    // Check all the readings are associated with the observation
-    const observation = await this.observationService.findOne(
-      body.observationId,
-      {
-        relations: ['readings'],
-      },
-    );
-    if (!observation || !observation.readings) {
-      throw new NotFoundException('Observation not found');
-    }
-    const readings = observation.readings.filter((reading) =>
-      body.ids.includes(reading.id),
-    );
-    if (readings.length !== body.ids.length) {
-      throw new NotFoundException('Some readings were not found');
-    }
-
-    // Delete the readings
-    return this.readingService.removeMany(
-      body.ids.map((id) => {
-        return {
-          id,
-        };
-      }),
-    );
+    return this.readingService.removeMany(body.ids, body.observationId);
   }
 }

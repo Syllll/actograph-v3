@@ -1,0 +1,11 @@
+{
+  "name": "actograph-web-e2e",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "load": "node load.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.60.0"
+  }
+}

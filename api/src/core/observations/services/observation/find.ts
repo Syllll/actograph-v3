@@ -1,3 +1,4 @@
+import { EntityManager } from 'typeorm';
 import { Observation } from '@core/observations/entities/observation.entity';
 import {
   IPaginationOptions,
@@ -16,27 +17,53 @@ export class Find {
   ) {}
 
   // Return the number of observations with the same name, for a given user and excluding the last ({number})
-  async findObservationsCountWithSameName(options: {
-    userId: number;
-    name: string;
-  }): Promise<number> {
+  async findObservationsCountWithSameName(
+    options: { userId: number; name: string },
+    manager?: EntityManager,
+  ): Promise<number> {
     // Extract the base name (removing any trailing numbering pattern)
     const baseName = options.name.replace(/\s*\(\d+\)$/, '');
 
     // Find observations with the same base name
-    const observations = await this.observationRepository.find({
+    const repository =
+      manager?.getRepository(Observation) ?? this.observationRepository;
+    const observations = await repository.find({
       where: {
         user: { id: options.userId },
       },
     });
 
     // Count observations that match the base name or follow the pattern "baseName (n)"
-    const namePattern = new RegExp(`^${baseName}(\\s*\\(\\d+\\))?$`);
-    const matchingObservations = observations.filter((obs) =>
-      namePattern.test(obs.name),
-    );
+    // User-supplied names (notably brackets and parentheses) are literal.
+    const matchingObservations = observations.filter(({ name }) => {
+      if (!name?.startsWith(baseName)) return false;
+      const suffix = name.slice(baseName.length);
+      return suffix === '' || /^\s*\(\d+\)$/.test(suffix);
+    });
 
     return matchingObservations.length;
+  }
+
+  async generateUniqueImportName(
+    originalName: string,
+    userId: number,
+    manager?: EntityManager,
+  ): Promise<string> {
+    const repository =
+      manager?.getRepository(Observation) ?? this.observationRepository;
+    const observations = await repository.find({
+      where: { user: { id: userId } },
+      select: { name: true },
+    });
+    const names = new Set(observations.map(({ name }) => name));
+    if (!names.has(originalName)) return originalName;
+
+    let candidate = `Copie de ${originalName}`;
+    let copyNumber = 1;
+    while (names.has(candidate)) {
+      candidate = `Copie (${++copyNumber}) de ${originalName}`;
+    }
+    return candidate;
   }
 
   async findAllForUser(userId: number): Promise<Observation[]> {
@@ -96,6 +123,7 @@ export class Find {
           type: TypeEnum.AND,
           key: 'name',
           operator: OperatorEnum.LIKE,
+          caseless: true,
           value: searchOptions.searchString,
         });
       }

@@ -1,3 +1,4 @@
+import { isWeb } from 'src/platform/runtime';
 import { api } from 'src/../lib-improba/boot/axios';
 
 const urlsThatDoNotTriggerLoginRefresh: string[] = [
@@ -38,14 +39,14 @@ async function tryToRefreshLoginToken(user: any, auth: any) {
 }
 
 export const init = async (auth: { methods: any; sharedState: any }) => {
-  // Try to login in cas the user is coming back on the app after closing
-  // it it fails then it is normal, the user will have to login again,
-  // hence the warning.
-  try {
-    await auth.methods.attemptLogin(true);
-  } catch (err: any) {
-    const warning = `use-auth/axios: ${err.message ?? err}`;
-    console.warn(warning);
+  // La SPA vient déjà de restaurer la session dans useAuth.init().
+  if (!isWeb) {
+    try {
+      await auth.methods.attemptLogin(true);
+    } catch (err: any) {
+      const warning = `use-auth/axios: ${err.message ?? err}`;
+      console.warn(warning);
+    }
   }
 
   const axiosInstance = api();

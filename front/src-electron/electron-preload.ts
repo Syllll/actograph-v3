@@ -5,6 +5,7 @@ const validChannels = [
   'maximize',
   'minimize',
   'ready-to-check-updates',
+  'import-test-reader',
   'update-available',
   'download-update',
   'install-update',

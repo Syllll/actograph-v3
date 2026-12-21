@@ -1,6 +1,6 @@
 <template>
   <div class="first-steps fit column">
-    <q-scroll-area class="col">
+    <component :is="compactWorkspace ? 'div' : QScrollArea" class="col">
       <div class="column">
         <!-- Section : Exemples intégrés -->
         <div class="help-section q-pa-md q-mb-md">
@@ -25,15 +25,16 @@
         </div>
 
         <!-- Section : Documentation et aide -->
-        <div class="help-section q-pa-md q-mb-md">
+        <div v-if="!isWeb || siteUrl('', locale)" class="help-section q-pa-md q-mb-md">
           <div class="text-subtitle2 text-weight-bold text-primary q-mb-md">
             {{ $t('helpLinks.docSection') }}
           </div>
           <div class="column q-gutter-sm">
             <q-item
+              v-if="!isWeb || siteUrl('features', locale)"
               clickable
               v-ripple
-              @click="methods.openExternalLink('https://www.actograph.io/fr/features')"
+              @click="methods.openExternalLink(isWeb ? siteUrl('features', locale) : 'https://www.actograph.io/fr/features')"
               class="help-link"
             >
               <q-item-section avatar>
@@ -48,9 +49,10 @@
             </q-item>
 
             <q-item
+              v-if="!isWeb || siteUrl('resources', locale)"
               clickable
               v-ripple
-              @click="methods.openExternalLink('https://www.actograph.io/fr/resources#tutorials')"
+              @click="methods.openExternalLink(isWeb ? siteUrl('resources', locale) + '#tutorials' : 'https://www.actograph.io/fr/resources#tutorials')"
               class="help-link"
             >
               <q-item-section avatar>
@@ -65,9 +67,10 @@
             </q-item>
 
             <q-item
+              v-if="!isWeb || siteUrl('resources', locale)"
               clickable
               v-ripple
-              @click="methods.openExternalLink('https://www.actograph.io/fr/resources#faq')"
+              @click="methods.openExternalLink(isWeb ? siteUrl('resources', locale) + '#faq' : 'https://www.actograph.io/fr/resources#faq')"
               class="help-link"
             >
               <q-item-section avatar>
@@ -84,15 +87,23 @@
         </div>
 
         <!-- Section : Liens externes -->
-        <div class="help-section q-pa-md q-mb-md">
+        <div v-if="!isWeb || siteUrl('', locale)" class="help-section q-pa-md q-mb-md">
           <div class="text-subtitle2 text-weight-bold text-primary q-mb-md">
             {{ $t('helpLinks.learnMore') }}
           </div>
           <div class="column q-gutter-sm">
             <q-item
+              v-if="isWeb && siteUrl('download', locale)" clickable v-ripple class="help-link"
+              @click="methods.openExternalLink(siteUrl('download', locale))"
+            >
+              <q-item-section avatar><q-icon name="mdi-download" color="primary" /></q-item-section>
+              <q-item-section>{{ $t('web.download') }}</q-item-section>
+            </q-item>
+            <q-item
+              v-if="!isWeb || siteUrl('', locale)"
               clickable
               v-ripple
-              @click="methods.openExternalLink('https://www.actograph.io')"
+              @click="methods.openExternalLink(isWeb ? siteUrl('', locale) : 'https://www.actograph.io')"
               class="help-link"
             >
               <q-item-section avatar>
@@ -109,15 +120,16 @@
         </div>
 
         <!-- Section : Informations légales -->
-        <div class="help-section q-pa-md">
+        <div v-if="!isWeb || siteUrl('', locale)" class="help-section q-pa-md">
           <div class="text-subtitle2 text-weight-bold text-primary q-mb-md">
-            Informations
+            {{ isWeb ? $t('helpLinks.infoSection') : 'Informations' }}
           </div>
           <div class="column q-gutter-sm">
             <q-item
+              v-if="!isWeb || siteUrl('contact', locale)"
               clickable
               v-ripple
-              @click="methods.openExternalLink('https://www.actograph.io/web/fr/contact')"
+              @click="methods.openExternalLink(isWeb ? siteUrl('contact', locale) : 'https://www.actograph.io/web/fr/contact')"
               class="help-link"
             >
               <q-item-section avatar>
@@ -133,17 +145,23 @@
           </div>
         </div>
       </div>
-    </q-scroll-area>
+    </component>
   </div>
 </template>
 
 <script lang="ts">
+import { compactWorkspace } from 'src/composables/use-drawer';
+import { QScrollArea } from 'quasar';
+import { isWeb } from 'src/platform/runtime';
+import { siteUrl } from 'src/platform/site';
+import { useI18n } from 'vue-i18n';
 import { defineComponent } from 'vue';
 
 export default defineComponent({
   name: 'FirstSteps',
   emits: ['load-named-example'],
   setup() {
+    const { locale } = useI18n();
     const methods = {
       openExternalLink: (url: string) => {
         // Check if we're in Electron environment
@@ -157,7 +175,9 @@ export default defineComponent({
     };
 
     return {
-      methods,
+      compactWorkspace,
+      QScrollArea,
+      isWeb, siteUrl, locale, methods,
     };
   },
 });

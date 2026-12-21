@@ -27,6 +27,40 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
+# Preview an explicit tag at HEAD, without bumping package versions.
+if [[ "$1" == v* || "$1" == test || "${2:-}" == web ]]; then
+    scriptDir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+    cd "$scriptDir/.."
+    if [[ "$1" == v* ]]; then
+        [[ $# -le 2 ]] || exit 1
+        tag=$1
+        bash scripts/release-tag.sh parse "$tag" >/dev/null
+        mode=${2:---dry-run}
+    else
+        [[ $# -ge 3 && $# -le 4 && -n "$3" ]] || {
+            echo "Usage: $0 {test|prod} TARGET X.Y.Z [--push]" >&2
+            exit 1
+        }
+        tag=$(bash scripts/release-tag.sh format "$1" "$2" "$3")
+        mode=${4:---dry-run}
+        if [[ "$mode" == --push && "$2" != desktop && "$2" != web ]]; then
+            echo "Use preprod $2 with the legacy mobile version increment." >&2
+            exit 1
+        fi
+    fi
+    [[ "$mode" == --dry-run || "$mode" == --push ]] || exit 1
+    echo "$tag at $(git rev-parse --short HEAD)"
+    [[ "$mode" == --push ]] || exit 0
+    git diff --quiet HEAD -- || { echo "Commit tracked changes before tagging." >&2; exit 1; }
+    if git show-ref --verify --quiet "refs/tags/$tag"; then
+        echo "Tag $tag already exists" >&2
+        exit 1
+    fi
+    git tag "$tag" HEAD
+    git push --no-follow-tags origin "refs/tags/$tag"
+    exit 0
+fi
+
 deployType="$1"
 if [ "$deployType" != "prod" ] && [ "$deployType" != "preprod" ]; then
     echo "Invalid channel: $deployType (expected prod or preprod)"
@@ -190,6 +224,7 @@ latestVersion=""
 while IFS= read -r tag; do
     [ -z "$tag" ] && continue
     parse_release_tag "$tag" 2>/dev/null || continue
+    [[ "${RELEASE_CANAL:-prod}" = "$deployType" ]] || continue
     included=false
     for check_target in "${check_targets[@]}"; do
         if tag_includes_target "$tag" "$check_target"; then
@@ -203,7 +238,7 @@ while IFS= read -r tag; do
     if [ -z "$latestVersion" ] || version_is_newer "$RELEASE_VERSION" "$latestVersion"; then
         latestVersion="$RELEASE_VERSION"
     fi
-done < <(git tag -l "${deployType}-v*")
+done < <(git tag -l "${deployType}-v*" "v*_*")
 
 if [ -n "$latestVersion" ] && version_is_newer "$latestVersion" "$currentVersion"; then
     echo "Warning: Latest $deployType tag version ($latestVersion) is newer than current version ($currentVersion)"
@@ -227,13 +262,7 @@ if [ "$target" != "desktop" ]; then
     fi
 fi
 
-if [ "$target" = "desktop" ]; then
-    tagSuffix=""
-else
-    tagSuffix="-$target"
-fi
-
-releaseTag="${deployType}-v${newVersion}${tagSuffix}"
+releaseTag=$(bash "$scriptFolderPath/release-tag.sh" format "$deployType" "$target" "$newVersion")
 
 if git rev-parse -q --verify "refs/tags/$releaseTag" >/dev/null; then
     echo "Tag $releaseTag already exists"

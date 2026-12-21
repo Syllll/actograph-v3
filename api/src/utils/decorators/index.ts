@@ -1,3 +1,5 @@
+import { isWebMode } from 'config/mode';
+import { webInteger } from '@utils/pipes/web-number.pipe';
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 import {
   ParseFilterPipe,
@@ -41,17 +43,25 @@ export const SearchQueryParams = createParamDecorator(
 
     // If the pagination parameter is enabled, parse the pagination parameters
     if (data.pagination) {
-      const limit = parseIntOrUndefinedPipe.transform(query.limit, {
-        type: 'query',
-        metatype: Number,
-        data: 'limit',
-      });
+      // Le lecteur demande 1 000 relevés à la fois. Ne pas tronquer les
+      // paramètres mal formés avec parseInt en mode web.
+      const limit =
+        isWebMode() && query.limit !== undefined
+          ? webInteger(query.limit, 1, 1000)
+          : parseIntOrUndefinedPipe.transform(query.limit, {
+              type: 'query',
+              metatype: Number,
+              data: 'limit',
+            });
 
-      const offset = parseIntOrUndefinedPipe.transform(query.offset, {
-        type: 'query',
-        metatype: Number,
-        data: 'offset',
-      });
+      const offset =
+        isWebMode() && query.offset !== undefined
+          ? webInteger(query.offset, 0, 2147483647)
+          : parseIntOrUndefinedPipe.transform(query.offset, {
+              type: 'query',
+              metatype: Number,
+              data: 'offset',
+            });
 
       const orderBy = parseStringOrUndefinedPipe.transform(query.orderBy, {
         type: 'query',

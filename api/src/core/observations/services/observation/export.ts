@@ -4,6 +4,7 @@ import { ProtocolService } from '../protocol/index.service';
 import { ReadingService } from '../reading.service';
 import { readingsForCopy } from '../reading-copy';
 import { NotFoundException } from '@nestjs/common';
+import { isWebMode } from 'config/mode';
 import {
   ObservationModeEnum,
   portableizeGraphPreferencesForExport,
@@ -127,9 +128,9 @@ export class Export {
     // ÉTAPE 3 : Traiter le protocole si présent
     // Le protocole est stocké séparément, on doit le charger explicitement
     if (observation.protocol && observation.protocol.id) {
-      const protocol = await this.protocolService.findOne(
-        observation.protocol.id,
-      );
+      // Export the same snapshot as the readings even if a concurrent
+      // protocol replacement commits while the archive is being serialized.
+      const protocol = observation.protocol;
 
       if (protocol && protocol.name) {
         // Les items du protocole sont stockés en JSON dans la colonne items
@@ -144,7 +145,11 @@ export class Export {
             protocolItems = this.removeIdsFromProtocolItems(parsedItems);
           } catch (e) {
             // Si le parsing échoue, on continue sans items plutôt que de faire échouer l'export
-            console.error('Failed to parse protocol items:', e);
+            if (isWebMode()) {
+              console.error('Failed to parse protocol items');
+            } else {
+              console.error('Failed to parse protocol items:', e);
+            }
           }
         }
 

@@ -1,0 +1,124 @@
+import { Controller, Logger, Post } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import request = require('supertest');
+import { QueryFailedError } from 'typeorm';
+import { configureWebHttp, MinuteLimit, validateWebConfig } from './web-http';
+
+describe('Web HTTP configuration', () => {
+  const valid = {
+    NODE_ENV: 'production',
+    DB_TYPE: 'postgres',
+    DB_NAME: 'isolated',
+    DB_USERNAME: 'actograph',
+    DB_HOST: 'postgres',
+    DB_PASSWORD: 'test',
+    JWT_SECRET: 'x'.repeat(32),
+    FRONTEND_URL: 'https://app.example.org',
+    ACTOGRAPH_SITE_API_URL: 'https://site.example.org/api',
+  };
+
+  it('requires a valid web configuration and a dedicated PostgreSQL database', () => {
+    expect(() => validateWebConfig(valid)).not.toThrow();
+    for (const key of [
+      'DB_TYPE',
+      'DB_NAME',
+      'DB_HOST',
+      'DB_USERNAME',
+      'DB_PASSWORD',
+      'FRONTEND_URL',
+      'ACTOGRAPH_SITE_API_URL',
+      'JWT_SECRET',
+    ]) {
+      expect(() => validateWebConfig({ ...valid, [key]: ' ' })).toThrow(key);
+    }
+    for (const invalid of [
+      { DB_TYPE: 'better-sqlite3' },
+      { DB_PORT: '5432px' },
+      { DB_PORT: '65536' },
+      { DB_POOL_SIZE: '0' },
+      { DB_POOL_SIZE: '51' },
+      { DB_SSL: 'off' },
+      { DB_SSL: 'false', DB_SSLCERT: 'cert' },
+      { JWT_SECRET: 'short' },
+    ]) {
+      expect(() => validateWebConfig({ ...valid, ...invalid })).toThrow();
+    }
+    for (const value of [
+      '*',
+      'http://site.example.org',
+      'https://site.example.org/path',
+    ]) {
+      expect(() =>
+        validateWebConfig({ ...valid, FRONTEND_URL: value }),
+      ).toThrow('FRONTEND_URL');
+    }
+    expect(() =>
+      validateWebConfig({ ...valid, ACTOGRAPH_SITE_API_URL: 'http://site' }),
+    ).toThrow('ACTOGRAPH_SITE_API_URL');
+  });
+
+  it('filters browser requests before parsing and redacts SQL errors', async () => {
+    @Controller()
+    class TestController {
+      @Post('test')
+      fail() {
+        throw new QueryFailedError(
+          'SELECT private_query',
+          ['private_value'],
+          Object.assign(new Error('private_details'), { code: '23505' }),
+        );
+      }
+    }
+
+    const module = await Test.createTestingModule({
+      controllers: [TestController],
+    }).compile();
+    const app = module.createNestApplication<NestExpressApplication>({
+      bodyParser: false,
+    });
+    configureWebHttp(app, valid.FRONTEND_URL);
+    await app.init();
+    const log = jest.spyOn(Logger, 'error').mockImplementation(() => undefined);
+    const send = () => request(app.getHttpServer()).post('/test');
+    try {
+      await send().set('Origin', 'null').send({}).expect(403);
+      await send()
+        .set('Origin', valid.FRONTEND_URL + '.invalid')
+        .send({})
+        .expect(403);
+      await send().type('form').send({ x: '1' }).expect(415);
+      await send().set('Content-Encoding', 'gzip').send({}).expect(415);
+      await send().attach('file', Buffer.from('hi'), 'foo').expect(415);
+      expect(log).not.toHaveBeenCalled();
+      const result = await send()
+        .set('Origin', valid.FRONTEND_URL)
+        .send({})
+        .expect(500);
+      expect(JSON.stringify([result.body, log.mock.calls])).not.toContain(
+        'private_',
+      );
+      expect(log).toHaveBeenCalledWith(
+        'Database error (SQLSTATE 23505)',
+        'WebAPI',
+      );
+    } finally {
+      log.mockRestore();
+      await app.close();
+    }
+  });
+
+  it('counts each key separately and clears counters on the next minute', () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
+    try {
+      const limit = new MinuteLimit(1);
+      limit.check(1);
+      expect(() => limit.check(1)).toThrow('Too many requests');
+      limit.check(2);
+      clock.mockReturnValue(60_000);
+      limit.check(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});

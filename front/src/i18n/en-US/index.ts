@@ -1,7 +1,12 @@
 // This is just an example,
 // so you can safely delete all default props below
 
+import observationTabs from './observation-tabs';
+import web from './student';
+
 export default {
+  observationTabs,
+  web,
   miniGraph: {
     title: 'Mini graph',
     canvasLabel: 'Complete chronicle graph',
@@ -31,6 +36,10 @@ export default {
     },
   },
   help: {
+    testReaderMissing: 'To enable private updates, import your access file under Help > About.',
+    importTestReader: 'Import update access file',
+    testReaderAccepted: 'Test channel verified. Updates will be checked on startup.',
+    testReaderFailed: 'Access could not be verified. Check your file and connection, then try again.',
     title: 'Help - ActoGraph V3',
     tabGuide: 'Quick guide',
     tabLinks: 'Useful links',
@@ -140,6 +149,7 @@ export default {
     loadExampleError: 'Could not load the example chronicle',
   },
   observation: {
+    videoAutoplayBlocked: 'The browser blocked autoplay. Click Play to resume.',
     sessionResume: 'Resume',
     sessionInactive: 'No observation in progress',
     sessionActive: 'Observation in progress',
@@ -631,6 +641,7 @@ export default {
     axisScaleReset: 'Reset',
   },
   appRoot: {
+    testUpdateAvailable: 'ActoGraph Test {version} is available. View the update?',
     updateAvailableTitle: 'Update available',
     updateAvailableMessage: 'An update is available. Install it now?',
     restoreSuccess: 'Restore successful',
@@ -741,6 +752,8 @@ export default {
     contact: 'Contact',
   },
   observationsList: {
+    loading: 'Loading chronicles…',
+    retry: 'Retry',
     none: 'No chronicle',
     viewAllWithCount: 'View all chronicles ({count})',
     searchChronicle: 'Search for a chronicle',

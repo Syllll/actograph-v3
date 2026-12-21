@@ -7,6 +7,7 @@
  *
  * @module AuthJwtModule
  */
+import { isWebMode } from 'config/mode';
 import { Module } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt';
@@ -28,9 +29,9 @@ import { TypeOrmExModule } from 'src/database/typeorm-ex.module';
       // signOptions: { expiresIn: 3600 }, // secs - Optionnel : expiration des tokens
     }),
   ],
-  controllers: [AuthJwtController],
+  controllers: isWebMode() ? [] : [AuthJwtController],
   providers: [UserJwtService],
   // Export du service pour utilisation dans d'autres modules
-  exports: [UserJwtService],
+  exports: [UserJwtService, JwtModule],
 })
 export class AuthJwtModule {}

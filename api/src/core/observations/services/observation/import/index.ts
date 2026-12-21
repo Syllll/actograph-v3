@@ -112,34 +112,6 @@ export class Import {
   }
 
   /**
-   * Génère un nom unique pour une observation importée
-   */
-  private async generateUniqueObservationName(
-    originalName: string,
-    userId: number,
-  ): Promise<string> {
-    const existingObservations =
-      await this.observationService.find.findAllForUser(userId);
-    const nameExists = existingObservations.some(
-      (obs) => obs.name === originalName,
-    );
-
-    if (!nameExists) {
-      return originalName;
-    }
-
-    let candidateName = `Copie de ${originalName}`;
-    let copyNumber = 1;
-
-    while (existingObservations.some((obs) => obs.name === candidateName)) {
-      copyNumber++;
-      candidateName = `Copie (${copyNumber}) de ${originalName}`;
-    }
-
-    return candidateName;
-  }
-
-  /**
    * Importe une observation depuis un fichier .jchronic ou .chronic
    *
    * @param fileContent Contenu du fichier
@@ -158,23 +130,20 @@ export class Import {
     // Normalize data
     const normalizedData = this.normalizeImportData(data, format);
 
-    // Generate unique name
-    const uniqueName = await this.generateUniqueObservationName(
-      normalizedData.observation.name,
-      userId,
-    );
-
     // Create observation
-    const observation = await this.observationService.create({
-      userId,
-      name: uniqueName,
-      description: normalizedData.observation.description,
-      videoPath: normalizedData.observation.videoPath,
-      mode: normalizedData.observation.mode,
-      meta: normalizedData.observation.meta,
-      protocol: normalizedData.protocol,
-      readings: normalizedData.readings,
-    });
+    const observation = await this.observationService.create(
+      {
+        userId,
+        name: normalizedData.observation.name,
+        description: normalizedData.observation.description,
+        videoPath: normalizedData.observation.videoPath,
+        mode: normalizedData.observation.mode,
+        meta: normalizedData.observation.meta,
+        protocol: normalizedData.protocol,
+        readings: normalizedData.readings,
+      },
+      { uniqueImportName: true },
+    );
 
     return observation;
   }

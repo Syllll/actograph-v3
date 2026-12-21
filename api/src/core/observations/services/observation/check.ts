@@ -1,4 +1,5 @@
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { isWebMode } from 'config/mode';
 import { ObservationService } from './index.service';
 
 export class Check {
@@ -20,6 +21,7 @@ export class Check {
     const { observationId, userId, throwError = true } = options;
 
     const observation = await this.observationService.findOne(observationId, {
+      where: isWebMode() ? { user: { id: userId } } : undefined,
       relations: ['user'],
     });
 

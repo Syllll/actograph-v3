@@ -37,6 +37,7 @@ import { waitForPendingReadingSynchronization } from 'src/composables/use-observ
 import { tabularExchangeService, type ExchangePreview } from '@services/observations/tabular-exchange.service';
 import { ObservationModeEnum, type TabularExchangeDocument } from '@actograph/core';
 import { createChronicleGeneration } from 'src/utils/chronicle-generation';
+import { isWeb } from 'src/platform/runtime';
 
 export default defineComponent({
   name: 'TabularExchangeActions',
@@ -95,9 +96,11 @@ export default defineComponent({
       const id = observation.sharedState.currentObservation?.id;
       if (!id || recording.value) return;
       const capturedGeneration = generation.capture();
+      const isCurrentTarget = () => generation.isCurrent(capturedGeneration)
+        && observation.sharedState.currentObservation?.id === id && !recording.value;
       busy.value = true;
       try {
-        await synchronize();
+        if (!isWeb) await synchronize();
         const mode = observation.sharedState.currentObservation?.mode === 'chronometer' ? ObservationModeEnum.Chronometer : ObservationModeEnum.Calendar;
         const selected = await tabularExchangeService.read(id, props.kind, mode, () => new Promise((resolve) => {
           Dialog.create({ title: t('exchange.timeZoneTitle'), message: t('exchange.timeZoneHelp'), prompt: { model: Intl.DateTimeFormat().resolvedOptions().timeZone, type: 'text' }, cancel: true, persistent: true })
@@ -109,7 +112,12 @@ export default defineComponent({
             .onCancel(() => resolve(null));
         }));
         if (!selected) return;
-        if (!generation.isCurrent(capturedGeneration) || observation.sharedState.currentObservation?.id !== id || recording.value) throw new Error(t('exchange.stale'));
+        if (!isCurrentTarget()) throw new Error(t('exchange.stale'));
+        if (isWeb) {
+          // Open the file picker while the browser still grants the click's user activation.
+          await synchronize();
+          if (!isCurrentTarget()) throw new Error(t('exchange.stale'));
+        }
         previewObservationId = id;
         document.value = selected.document;
         legacy.value = selected.legacy;

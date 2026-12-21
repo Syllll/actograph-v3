@@ -7,6 +7,7 @@ import {
   dialog,
   shell,
   powerMonitor,
+  session,
   autoUpdater as nativeAutoUpdater,
 } from 'electron';
 import path from 'path';
@@ -16,6 +17,8 @@ import http from 'http';
 import { fork } from 'child_process';
 import { randomBytes } from 'crypto';
 import { BackendSupervisor } from './backend-supervisor';
+import { TestDesktopUpdates, testTarget } from './test-desktop-updates';
+import { launchWindowsInstaller, prepareMacInstaller, verifyWindowsInstaller } from './test-native-install';
 import { UpdateController } from './update-controller';
 import { ExportDirectoryPreferences } from './export-directory-preferences';
 import type { ExportContext } from './export-directory-preferences';
@@ -26,9 +29,35 @@ import {
 } from './trusted-url';
 import { getPort } from 'get-port-please';
 import { autoUpdater } from 'electron-updater';
+import { ensureTestDirectory, getTestChronicleDirectory } from './test-desktop-paths';
+
+const isDesktopTest = process.env.ACTOGRAPH_DESKTOP_CHANNEL === 'test';
+const testProductName = process.env.ACTOGRAPH_DESKTOP_PRODUCT_NAME ?? '';
+if (isDesktopTest) {
+  // The packaged renderer only needs the numeric loopback address of NestJS.
+  app.commandLine.appendSwitch('no-proxy-server');
+  app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1');
+  const appData = app.getPath('appData');
+  fs.mkdirSync(appData, { recursive: true, mode: 0o700 });
+  app.setName(testProductName);
+  if (process.platform === 'win32') {
+    app.setAppUserModelId(process.env.ACTOGRAPH_DESKTOP_APP_ID ?? '');
+  }
+  const profile = ensureTestDirectory(appData, testProductName);
+  app.setPath('userData', profile);
+  app.setPath('sessionData', ensureTestDirectory(profile, 'Session'));
+  app.setAppLogsPath(ensureTestDirectory(profile, 'Logs'));
+}
+
 const log = require('electron-log');
 
-autoUpdater.logger = log;
+if (isDesktopTest) {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  log.transports.file.resolvePathFn = () => path.join(app.getPath('logs'), 'main.log');
+} else {
+  autoUpdater.logger = log;
+}
 log.transports.file.level = 'info';
 
 const exportDirectoryPreferences = new ExportDirectoryPreferences(
@@ -68,23 +97,72 @@ const publicFolder = path.resolve(
   <string>process.env.QUASAR_PUBLIC_FOLDER
 );
 
+let testUpdates: TestDesktopUpdates | undefined;
+let windowsInstaller: string | undefined;
+if (isDesktopTest && process.env.ACTOGRAPH_TEST_UPDATES === '1' && app.isPackaged) {
+  try {
+    testUpdates = new TestDesktopUpdates(process.env.APPIMAGE, app.getPath('userData'),
+      app.getVersion(), process.env.ACTOGRAPH_TEST_PUBLIC_KEY ?? '', testTarget(platform, process.arch));
+    if (platform === 'darwin') {
+      // electron-updater also forwards native errors, even when its provider is unused.
+      autoUpdater.on('error', (error) => log.warn('Native Test update failed', error));
+    }
+  } catch (error) {
+    log.warn('Test updates unavailable', error);
+  }
+}
+
 const updateController = new UpdateController({
-  needsNativePreparation: platform === 'darwin',
+  needsNativePreparation: platform === 'darwin' && !isDesktopTest,
+  prepareInstall: testUpdates ? async () => {
+    try {
+      const file = await testUpdates!.verifyPending();
+      if (platform === 'win32') {
+        await verifyWindowsInstaller(file);
+        windowsInstaller = file;
+      } else if (platform === 'darwin') {
+        await prepareMacInstaller(file, nativeAutoUpdater);
+      }
+    } catch (error) {
+      testUpdates!.dispose();
+      throw error;
+    }
+  } : undefined,
   notify: (state) => {
     log.info('Update state:', state);
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send('update-state', state);
   },
   shutdown: stopBackend,
-  install: () => {
+  install: async () => {
+    assertUpdatesEnabled();
     quitAllowed = true;
+    if (testUpdates) {
+      if (platform === 'win32') {
+        if (!windowsInstaller) throw new Error('No verified Windows installer');
+        await launchWindowsInstaller(windowsInstaller);
+        testUpdates.handOffWindows();
+        app.quit();
+      } else if (platform === 'darwin') {
+        nativeAutoUpdater.quitAndInstall();
+      } else {
+        const execPath = testUpdates.installLinux();
+        app.relaunch({ execPath, args: [] });
+        app.quit();
+      }
+      return;
+    }
     autoUpdater.quitAndInstall(true, true);
   },
   quitAfterFailure: () => app.quit(),
 });
 
+function assertUpdatesEnabled(): void {
+  if (isDesktopTest && !testUpdates) throw new Error('Updates are disabled in ActoGraph Test');
+}
+
 function setupAutoUpdaterEventListeners() {
-  if (isAutoUpdaterConfigured) {
+  if (isDesktopTest || isAutoUpdaterConfigured) {
     return;
   }
 
@@ -264,24 +342,21 @@ function createBackend(port: number): BackendSupervisor {
   return new BackendSupervisor({
     port,
     spawn: () => {
+      const apiDirectory = path.join(process.resourcesPath, 'src-electron/extra-resources/api');
       const child = fork(
-        path.join(
-          process.resourcesPath,
-          'src-electron/extra-resources/api/api.bundle.js'
-        ),
+        path.join(apiDirectory, 'api.bundle.js'),
         [
           '--subprocess',
           String(port),
-          path.join(
-            process.resourcesPath,
-            'src-electron/extra-resources/api/.env'
-          ),
+          path.join(apiDirectory, '.env'),
           app.getPath('userData'),
+          ...(isDesktopTest ? ['test'] : []),
         ],
         {
           stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
+          ...(isDesktopTest && { cwd: apiDirectory, execArgv: [] }),
           env: {
-            ...process.env,
+            ...(isDesktopTest ? { SystemRoot: process.env.SystemRoot } : process.env),
             PROD: 'true',
             ELECTRON_RUN_AS_NODE: '1',
             ACTOGRAPH_DESKTOP_TOKEN: backendToken,
@@ -387,8 +462,22 @@ function setupPowerMonitor() {
   });
 }
 
+let testChronicleDirectory: string | undefined;
+function getTestChronicleFolder(): string {
+  testChronicleDirectory ??= getTestChronicleDirectory(
+    () => app.getPath('documents'),
+    app.getPath('userData'),
+    testProductName
+  );
+  return testChronicleDirectory;
+}
+
 function ensureActographFolder() {
   try {
+    if (isDesktopTest) {
+      getTestChronicleFolder();
+      return;
+    }
     const documentsPath = app.getPath('documents');
     const actographFolder = path.join(documentsPath, 'Actograph');
 
@@ -414,12 +503,28 @@ if (!hasInstanceLock) {
   void app
     .whenReady()
     .then(async () => {
+      if (isDesktopTest) {
+        session.defaultSession.webRequest.onBeforeRequest(
+          { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
+          (details, callback) => {
+            const allowedOrigin = serverPort && `http://127.0.0.1:${serverPort}`;
+            callback({ cancel: new URL(details.url).origin !== allowedOrigin });
+          }
+        );
+      }
+      testUpdates?.cleanPreviousDownloads();
       ensureActographFolder();
       log.info('Application log:', log.transports.file.getFile().path);
       if (process.env.PROD) {
-        serverPort = await getPort({ host: '127.0.0.1' });
-        if (isAppQuitting) return;
-        backend = createBackend(serverPort);
+        try {
+          serverPort = await getPort({ host: '127.0.0.1' });
+          if (isAppQuitting) return;
+          backend = createBackend(serverPort);
+        } catch (error) {
+          if (!isDesktopTest) throw error;
+          log.error('Could not allocate a local backend port', error);
+          notifyBackendStatus('error', 'Impossible de démarrer le serveur local.');
+        }
       }
       await createWindow();
       if (process.env.PROD) {
@@ -500,7 +605,10 @@ app.on('before-quit', (event) => {
       app.quit();
     });
 });
-app.on('will-quit', () => updateController.dispose());
+app.on('will-quit', () => {
+  updateController.dispose();
+  testUpdates?.dispose();
+});
 process.on('exit', () => backend?.killImmediately());
 process.on('uncaughtException', (error) => {
   log.error('Uncaught Exception:', error);
@@ -557,6 +665,7 @@ handleIpc(
       body?: ArrayBuffer;
     }
   ) => {
+    if (isDesktopTest) throw new Error('Cloud is disabled in ActoGraph Test');
     if (
       !request ||
       !isTrustedCloudUrl(request.url) ||
@@ -589,10 +698,10 @@ handleIpc(
   }
 );
 
-handleIpc('get-backend-connection', () => ({
-  port: serverPort,
-  token: backendToken,
-}));
+handleIpc('get-backend-connection', () => {
+  if (isDesktopTest && !backend) throw new Error('Local backend is unavailable');
+  return { port: serverPort, token: backendToken };
+});
 
 handleIpc('open-logs', () =>
   shell.showItemInFolder(log.transports.file.getFile().path)
@@ -614,10 +723,29 @@ handleIpc('minimize', (event, arg) => {
   mainWindow?.minimize();
 });
 
+handleIpc('import-test-reader', async () => {
+  if (!testUpdates || !mainWindow || updateController.getState().phase !== 'idle')
+    throw new Error('Test updates unavailable');
+  const selection = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] });
+  if (selection.canceled || !selection.filePaths[0]) return false;
+  const version = await testUpdates.importReader(selection.filePaths[0]);
+  if (version) mainWindow?.webContents.send('update-available', { version });
+  return true;
+});
+
 handleIpc('ready-to-check-updates', async (event, arg) => {
+  assertUpdatesEnabled();
   // This just checks for updates but doesn't download automatically
   try {
     log.info('Checking for updates...');
+    if (testUpdates) {
+      if (updateController.getState().phase !== 'idle') return;
+      if (!fs.existsSync(testUpdates.readerFile)) return 'reader-missing';
+      const version = await testUpdates.check();
+      log.info('Test channel:', version ?? 'up to date');
+      if (version) mainWindow?.webContents.send('update-available', { version });
+      return;
+    }
     const result = await autoUpdater.checkForUpdates();
     log.info('Update check result:', {
       updateInfo: result?.updateInfo,
@@ -632,10 +760,20 @@ handleIpc('ready-to-check-updates', async (event, arg) => {
 
 // Add these new IPC handlers
 handleIpc('download-update', async (event, arg) => {
+  assertUpdatesEnabled();
   // Manually trigger the download when user approves
   updateController.startDownload();
   try {
     log.info('Starting update download...');
+    if (testUpdates) {
+      await testUpdates.download((transferred, total) => {
+        mainWindow?.webContents.send('update-download-progress', {
+          percent: transferred * 100 / total, transferred, total,
+        });
+      });
+      updateController.downloaded();
+      return;
+    }
     const result = await autoUpdater.downloadUpdate();
     log.info('Update download started:', result);
     return result;
@@ -646,9 +784,13 @@ handleIpc('download-update', async (event, arg) => {
   }
 });
 
-handleIpc('get-update-state', () => updateController.getState());
+handleIpc('get-update-state', () => {
+  assertUpdatesEnabled();
+  return updateController.getState();
+});
 
 handleIpc('install-update', async (event, arg) => {
+  assertUpdatesEnabled();
   // Manually trigger the installation
   try {
     log.info('Installing update and quitting...');
@@ -685,6 +827,7 @@ handleIpc('show-item-in-folder', async (event, filePath: string) => {
 });
 
 handleIpc('get-actograph-folder', async (event) => {
+  if (isDesktopTest) return getTestChronicleFolder();
   // Get the Documents directory path
   const documentsPath = app.getPath('documents');
   const actographFolder = path.join(documentsPath, 'Actograph');
@@ -867,22 +1010,24 @@ handleIpc(
 
     // Get the Actograph folder path (will be created if it doesn't exist)
     let defaultFolder: string;
-    try {
-      const documentsPath = app.getPath('documents');
-      defaultFolder = path.join(documentsPath, 'Actograph');
+    if (isDesktopTest) {
+      defaultFolder = getTestChronicleFolder();
+    } else {
+      try {
+        const documentsPath = app.getPath('documents');
+        defaultFolder = path.join(documentsPath, 'Actograph');
 
-      // Create the folder if it doesn't exist
-      if (!fs.existsSync(defaultFolder)) {
-        fs.mkdirSync(defaultFolder, { recursive: true });
-        log.info('Created Actograph folder:', defaultFolder);
+        if (!fs.existsSync(defaultFolder)) {
+          fs.mkdirSync(defaultFolder, { recursive: true });
+          log.info('Created Actograph folder:', defaultFolder);
+        }
+      } catch (error) {
+        log.warn(
+          'Failed to get/create Actograph folder, using Documents:',
+          error
+        );
+        defaultFolder = app.getPath('documents');
       }
-    } catch (error) {
-      // Fallback to Documents if Actograph folder creation fails
-      log.warn(
-        'Failed to get/create Actograph folder, using Documents:',
-        error
-      );
-      defaultFolder = app.getPath('documents');
     }
 
     const defaultPath = exportDirectoryPreferences.resolveDefaultPath(
@@ -943,8 +1088,9 @@ handleIpc(
     }
 
     // Utiliser le dossier fourni, sinon Documents/Actograph (dossier chroniques)
-    const documentsPath = app.getPath('documents');
-    const actographFolder = path.join(documentsPath, 'Actograph');
+    const actographFolder = isDesktopTest
+      ? getTestChronicleFolder()
+      : path.join(app.getPath('documents'), 'Actograph');
     const defaultPath = options.defaultPath || actographFolder;
 
     const result = await dialog.showOpenDialog(mainWindow, {

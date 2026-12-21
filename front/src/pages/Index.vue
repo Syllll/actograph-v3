@@ -1,6 +1,6 @@
 <template>
   <router-view />
-  <UpdateModal v-model:trigger-open="state.showUpdateModal" />
+  <UpdateModal v-if="updatesEnabled" v-model:trigger-open="state.showUpdateModal" />
 </template>
 
 <script lang="ts">
@@ -16,6 +16,7 @@ import { autosaveService } from '@services/observations/autosave.service';
 import { importService } from '@services/observations/import.service';
 import { observationService } from '@services/observations/index.service';
 import { useI18n } from 'vue-i18n';
+import { isDesktop, isDesktopTest } from 'src/platform/runtime';
 
 export default defineComponent({
   components: {
@@ -23,6 +24,9 @@ export default defineComponent({
     AutosaveFilePicker,
   },
   setup() {
+    const updatesEnabled = isDesktop && (!isDesktopTest || process.env.ACTOGRAPH_TEST_UPDATES === '1');
+    if (isDesktopTest) document.title = process.env.ACTOGRAPH_DESKTOP_PRODUCT_NAME ?? '';
+
     const $q = useQuasar();
     const { t } = useI18n();
     const observation = useObservation({
@@ -86,11 +90,13 @@ export default defineComponent({
       // }
 
       // Setup update checking (Electron only)
-      if (process.env.MODE === 'electron' && window.api) {
-        systemService.onUpdateAvailable(async () => {
+      if (updatesEnabled && window.api) {
+        systemService.onUpdateAvailable(async ({ version }) => {
           const dialogResponse = await createDialog({
             title: t('appRoot.updateAvailableTitle'),
-            message: t('appRoot.updateAvailableMessage'),
+            message: isDesktopTest
+              ? t('appRoot.testUpdateAvailable', { version })
+              : t('appRoot.updateAvailableMessage'),
             cancel: t('appRoot.updateCancel'),
             ok: t('appRoot.updateOk'),
             persistent: true,
@@ -102,7 +108,11 @@ export default defineComponent({
           state.showUpdateModal = true;
         });
 
-        void systemService.readyToCheckUpdates().catch((error) => {
+        void systemService.readyToCheckUpdates().then((result) => {
+          if (isDesktopTest && result === 'reader-missing') {
+            $q.notify({ message: t('help.testReaderMissing'), timeout: 8000 });
+          }
+        }).catch((error) => {
           console.error('Error while checking for updates', error);
         });
       }
@@ -341,6 +351,7 @@ export default defineComponent({
       state,
       observation,
       methods,
+      updatesEnabled,
     };
   },
 });

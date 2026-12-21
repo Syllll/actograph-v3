@@ -1,3 +1,4 @@
+import { isWebMode } from 'config/mode';
 import * as Validator from 'class-validator';
 
 import { PipeTransform, BadRequestException } from '@nestjs/common';
@@ -43,6 +44,10 @@ export class ParseEnumArrayPipe implements PipeTransform {
       items = value.split(this.seperator);
     } catch (error) {
       throw new BadRequestException('Given input is not parsable.');
+    }
+
+    if (isWebMode() && new Set(items).size !== items.length) {
+      throw new BadRequestException('Duplicate list item');
     }
 
     return items.map((item) => {

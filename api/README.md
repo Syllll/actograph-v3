@@ -1,6 +1,6 @@
 # API ActoGraph v3
 
-Backend NestJS + TypeORM. Le mode principal est l'API SQLite locale de l'application Electron ; le mode web peut utiliser PostgreSQL. Le [README principal](../README.md) décrit Node 20, les `.env` et la préparation du clone.
+Backend NestJS + TypeORM. Le bureau embarque une API SQLite par installation. La version web utilise une instance NestJS et une base PostgreSQL 18, partagée entre les comptes avec contrôle de propriété. Le [README principal](../README.md) décrit Node 20, les `.env` et la préparation du clone.
 
 ## Développement bureau
 
@@ -13,6 +13,10 @@ yarn start:dev-electron
 Ce script définit `DEV_ELECTRON=true`. Configurer `DB_TYPE=better-sqlite3` et `DB_NAME=data_dev/actograph.db` dans `api/.env` ; créer `api/data_dev/` avant le premier lancement. Le port vient de `BACKEND_DOCKER_APP_PORT_EXPOSED` (3236 dans l'exemple). TypeORM applique les migrations au démarrage (`migrationsRun: true`, `synchronize: false`).
 
 L'API résout `@actograph/core` depuis `../packages/core/dist`. Après modification du core, le reconstruire avant de relancer l'API. Les commandes locales sont adaptées au bureau ; les conteneurs Docker sont utilisés pour le workflow web.
+
+## Développement web
+
+Depuis la racine, `bash scripts/web/local.sh up` démarre [la pile locale complète](../docs/web.md). Le processus web laisse `DEV_ELECTRON` absent, ignore `api/.env` et charge éventuellement `api/.env.web` en développement. Les [migrations PostgreSQL](migrations/postgres/index.ts) sont propres au web. Le répertoire `migrations/web/` conserve le schéma SQLite historique pour les essais de reprise. [Sessions](../docs/authentification.md#version-web-étudiante) et [exploitation](../docs/deployment.md#version-web-étudiante).
 
 ## Compiler et bundler
 
@@ -30,28 +34,31 @@ Le résultat est `dist/api.bundle.js`. Le build Electron orchestre ces étapes v
 
 ## Entités et migrations
 
-Créer les entités dans `src/**/entities/*.entity.ts` et les migrations dans `migrations/`. `scripts/generate-indexes.js` découvre ces fichiers et génère :
+Créer les entités dans `src/**/entities/*.entity.ts` et les migrations **SQLite du bureau** directement dans `migrations/`. `scripts/generate-indexes.js` découvre ces fichiers et génère :
 
 - `src/database/all-entities.ts`
 - `src/database/all-migrations.ts`
 
 Ne pas modifier ces index à la main. La découverte est exécutée explicitement par `generate:indexes`, `build:bundle` et le hook Electron ; un simple `yarn build` ne relance pas le générateur.
 
-Depuis `api/`, pour générer une migration sur la base configurée :
+Depuis `api/`, générer une migration bureau sur une copie SQLite de développement.
 
 ```bash
 yarn generate:indexes
-yarn migration:generate migrations/NomDeLaMigration
+DEV_ELECTRON=true yarn migration:generate migrations/NomDeLaMigration
 yarn generate:indexes
 ```
 
 La génération compare les entités au schéma de la base courante ; préparer la connexion et vérifier le contenu de la migration. Reconstruire ensuite l'API si elle doit être bundlée.
+
+Pour PostgreSQL, écrire chaque évolution dans `migrations/postgres/`, puis la référencer dans le [registre web](migrations/postgres/index.ts). Une évolution métier commune peut exiger deux migrations. Le CLI utilise PostgreSQL par défaut et refuse une configuration incomplète. Préfixer les commandes SQLite du bureau par `DEV_ELECTRON=true`. Depuis la racine du dépôt, `bash e2e/web/postgres.sh` vérifie la reprise, la conformité du schéma et les requêtes concurrentes sur une base jetable. Consulter le [guide des évolutions](../docs/web-postgresql.md).
 
 ## Commandes
 
 | Commande | Description |
 |---|---|
 | `yarn start:dev` | Développement web NestJS |
+| `NODE_ENV=production yarn start:prod` | Démarrage après compilation, avec les variables du processus |
 | `yarn start:dev-electron` | Développement API bureau séparée |
 | `yarn generate:indexes` | Régénération des index TypeORM |
 | `yarn build` | Compilation NestJS et réécriture des alias |

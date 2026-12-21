@@ -3,7 +3,7 @@
     <div class="row full-width">
       <div class="col-4 row justify-start"></div>
       <div class="col-4 row justify-center text-white text-bold">
-        ActoGraph v{{ stateless.appVersion }}
+        {{ stateless.appName }} v{{ stateless.appVersion }}
       </div>
 
       <div class="col-4 row justify-end">
@@ -43,6 +43,7 @@ import {
 } from 'vue';
 import { useRouter } from 'vue-router';
 import systemService from 'src/services/system/index.service';
+import { isDesktopTest } from 'src/platform/runtime';
 
 export default defineComponent({
   setup(props) {
@@ -52,6 +53,7 @@ export default defineComponent({
     const computedState = {};
 
     const stateless = {
+      appName: isDesktopTest ? process.env.ACTOGRAPH_DESKTOP_PRODUCT_NAME : 'ActoGraph',
       appVersion: process.env.APP_VERSION,
     };
 

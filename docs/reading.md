@@ -1,6 +1,6 @@
 # Relevés : collecte, édition et synchronisation
 
-Référence bureau mise à jour le 27 octobre 2026. Un relevé (`reading`) porte un nom, une description optionnelle, un type et un horodatage dans une observation. Les types frontend sont dans `front/src/services/observations/interface.ts`, les types communs dans `packages/core/src/`.
+Référence pour ActoGraph bureau 3.1.3. Un relevé (`reading`) porte un nom, une description optionnelle, un type et un horodatage dans une observation. Les types frontend sont dans `front/src/services/observations/interface.ts`, les types communs dans `packages/core/src/`.
 
 ## Types et temps
 
@@ -16,9 +16,9 @@ Un DATA référence l'observable par **son nom**, pas par un ID de protocole. Un
 
 Les objets locaux utilisent `Date` ; `readingService.createMany` et `updateMany` sérialisent les objets Date en chaînes ISO avec millisecondes, attendues par la validation backend `IsDateString`.
 
-- **Calendrier** : date/heure réelle.
+- **Calendrier** : date et heure réelles. La barre d'observation et l'éditeur de relevés utilisent le fuseau enregistré dans `observation.meta.timeZone` lorsqu'il est valide. Les anciennes chroniques sans ce champ utilisent le fuseau de la machine.
 - **Chronomètre** : `dateTime = CHRONOMETER_T0 + durée`, t0 étant le 9 février 1989 à 00:00:00 UTC.
-- **Vidéo** : mode chronomètre ; `dateTime = t0 + video.currentTime`, y compris avant le premier Rec.
+- **Vidéo** : mode chronomètre avec `dateTime = t0 + video.currentTime`, y compris avant le premier démarrage.
 
 L'interface affiche des dates/heures en calendrier et des durées en chronomètre. Le changement de mode reste possible après création seulement si la chronique n'a pas démarré, ne contient pas de relevés et n'a pas de vidéo attachée. Voir [parcours bureau](desktop.md).
 
@@ -93,15 +93,25 @@ En calendrier, les observables sont verrouillés pendant la pause ; en chronomè
 - Suppression individuelle et effacement complet avec confirmation.
 - Tri chronologique ; les relevés qui partagent le même instant gardent un ordre
   stable via `sortOrder`, persisté en base et conservé dans les fichiers
-  `.jchronic`. Aucun décalage artificiel de l'horodatage n'est appliqué. Les
-  anciennes chroniques sans ce champ restent compatibles et leur ouverture
-  ne déclenche pas de réécriture des relevés.
+  `.jchronic`. L'API et les utilitaires d'analyse trient par date, puis sur
+  `sortOrder` ou l'ID à défaut, et enfin sur l'ID. Les horodatages restent
+  identiques à leur valeur saisie.
 
 Le panneau se dimensionne selon le contenu, avec un splitter pour l'ajuster.
 Un espace de présentation après le dernier relevé permet de l'amener sous
 l'en-tête fixe, sans ajouter de donnée aux compteurs ou exports. Sa hauteur
 suit les redimensionnements du tableau. Une sélection par clic ou focus ne
-recentre pas la vue ; les sélections externes hors écran restent révélées. Le bandeau `ReadingsAfterLastStopBanner` signale les relevés après le dernier STOP. Ces données restent visibles pour correction ; ne pas supposer qu'elles ont été effacées.
+recentre pas la vue. Les sélections externes hors écran restent révélées. Un
+bandeau signale les relevés orphelins après un STOP, entre deux sessions ou
+après le dernier arrêt. Le graphe et les statistiques les écartent de l'analyse.
+Ils restent dans la table et dans les exports de relevés.
+
+Un autre bandeau indique les libellés sans observable correspondant ou
+présents plusieurs fois dans le protocole. **Afficher** filtre la table sur
+les relevés sans correspondance ou ambigus. **Afficher tous les relevés**
+retire ce filtre.
+Les marqueurs de session et les commentaires commençant par `#` sont exclus
+du diagnostic de correspondance.
 
 ## Parcours de saisie manuelle
 
@@ -112,6 +122,28 @@ protocole existant. Ce choix survit à la réouverture et à l'export/réimport.
 Les actions de timer sont inactives dans ce parcours, y compris lorsqu'un
 ancien callback les appelle. L'ajout par les observables copie le contexte
 temporel sélectionné sans nécessiter de START ni injecter l'heure courante.
+
+## Échange CSV et Excel
+
+Utiliser **Importer** ou **Exporter** dans l'en-tête du panneau Relevés de la
+chronique ouverte. L'export inclut toute la table, même si une recherche filtre
+l'affichage. **Ajouter** insère les lignes importées avec leurs temps et leurs
+types. Les doublons potentiels sont signalés et conservés. **Remplacer**
+substitue toutes les lignes après confirmation et crée une copie récupérable
+de la chronique. Le protocole est conservé dans les deux cas.
+
+Pour un fichier externe, les colonnes requises sont `name`, `type` et
+`timestamp` en calendrier ou `time_ms` en chronomètre. Utiliser un horodatage
+ISO 8601 avec fuseau explicite, par exemple `2026-10-11T09:00:00.000+02:00`.
+En chronomètre, `time_ms` contient des millisecondes entières à partir du
+zéro du chronomètre. La colonne `order` permet d'ordonner les relevés
+simultanés. Lorsqu'elle est omise, le fichier donne leur ordre. Le mode
+déclaré dans un fichier ActoGraph doit correspondre à celui de la chronique.
+
+Le panneau accepte aussi l'export texte ActoGraph V1 (`.txt`). Pour un fichier
+calendrier V1, renseigner le fuseau IANA d'origine, par exemple
+`Europe/Paris`. Le parcours complet et le choix d'une feuille Excel figurent
+dans [échanges tabulaires](chronic.md#échanger-des-relevés-ou-un-protocole).
 
 ## Synchronisation avec l'API locale
 

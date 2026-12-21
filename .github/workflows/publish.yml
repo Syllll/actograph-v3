@@ -3,14 +3,20 @@ name: Build and Publish Release
 on:
   push:
     tags:
+      - 'v*_*'
       - 'prod-v*'
       - 'preprod-v*'
+      - 'desktop-v*-test'
 
 jobs:
   parse:
     runs-on: ubuntu-latest
     outputs:
-      canal: ${{ steps.parse.outputs.canal }}
+      mobile_channel: ${{ steps.parse.outputs.mobile_channel }}
+      prerelease: ${{ steps.parse.outputs.prerelease }}
+      web: ${{ steps.parse.outputs.web }}
+      desktop_stable: ${{ steps.parse.outputs.desktop_stable }}
+      desktop_channels: ${{ steps.parse.outputs.desktop_channels }}
       version: ${{ steps.parse.outputs.version }}
       desktop: ${{ steps.parse.outputs.desktop }}
       mobile: ${{ steps.parse.outputs.mobile }}
@@ -26,44 +32,60 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF#refs/tags/}"
-          parsed="$(mktemp)"
-          bash scripts/release-tag.sh parse "$tag" > "$parsed"
-          while IFS='=' read -r key value; do
-            case "$key" in
-              CANAL) echo "canal=$value" >> "$GITHUB_OUTPUT" ;;
-              VERSION) echo "version=$value" >> "$GITHUB_OUTPUT" ;;
-              DESKTOP) echo "desktop=$value" >> "$GITHUB_OUTPUT" ;;
-              MOBILE) echo "mobile=$value" >> "$GITHUB_OUTPUT" ;;
-              ANDROID) echo "android=$value" >> "$GITHUB_OUTPUT" ;;
-              IOS) echo "ios=$value" >> "$GITHUB_OUTPUT" ;;
-              TARGETS) echo "targets=$value" >> "$GITHUB_OUTPUT" ;;
-            esac
-          done < "$parsed"
-          for key in canal version desktop mobile android ios targets; do
-            if ! grep -q "^${key}=" "$GITHUB_OUTPUT"; then
-              echo "Missing parse output: $key" >&2
-              exit 1
-            fi
-          done
-          echo "Tag $tag -> canal=$(grep '^canal=' "$GITHUB_OUTPUT" | cut -d= -f2) version=$(grep '^version=' "$GITHUB_OUTPUT" | cut -d= -f2) targets=$(grep '^targets=' "$GITHUB_OUTPUT" | cut -d= -f2)"
+          source scripts/release-tag.sh
+          parse_release_tag "$GITHUB_REF_NAME"
+          channels='[]'
+          if [[ "$RELEASE_DESKTOP_STABLE" = true && "$RELEASE_DESKTOP_TEST" = true ]]; then
+            channels='["prod","test"]'
+          elif [[ "$RELEASE_DESKTOP_STABLE" = true ]]; then
+            channels='["prod"]'
+          elif [[ "$RELEASE_DESKTOP_TEST" = true ]]; then
+            channels='["test"]'
+          fi
+          prerelease=false
+          if [[ "$RELEASE_CANAL" = preprod ]]; then prerelease=true; fi
+          {
+            echo "version=$RELEASE_VERSION"
+            echo "targets=$RELEASE_TARGETS"
+            echo "web=$RELEASE_WEB"
+            echo "desktop=$RELEASE_DESKTOP"
+            echo "desktop_stable=$RELEASE_DESKTOP_STABLE"
+            echo "desktop_channels=$channels"
+            echo "mobile=$RELEASE_MOBILE"
+            echo "mobile_channel=$RELEASE_MOBILE_CHANNEL"
+            echo "android=$RELEASE_ANDROID"
+            echo "ios=$RELEASE_IOS"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+  deploy-web:
+    needs: parse
+    if: needs.parse.outputs.web == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/web-deploy.yml
 
   build-and-upload:
     needs: parse
     if: needs.parse.outputs.desktop == 'true'
     strategy:
+      fail-fast: false
       matrix:
+        channel: ${{ fromJSON(needs.parse.outputs.desktop_channels) }}
+        os: [ubuntu-latest, windows-latest, macos-15-intel, macos-15]
         include:
-          - os: ubuntu-latest
-          - os: windows-latest
           - os: macos-15-intel # Intel x64 runner
             electron_arch: "x64"
           - os: macos-15 # Apple Silicon arm64 runner
             electron_arch: "arm64"
     runs-on: ${{ matrix.os }}
-    environment: deploy
+    environment: ${{ matrix.channel == 'test' && 'desktop-test' || 'deploy' }}
     permissions:
-      contents: write 
+      contents: read
+    env:
+      ACTOGRAPH_DESKTOP_CHANNEL: ${{ matrix.channel }}
+      ACTOGRAPH_BUILD_SHA: ${{ github.sha }}
+      ACTOGRAPH_TEST_UPDATES: ${{ matrix.channel == 'test' && '1' || '0' }}
 
     steps:
       - name: Checkout code
@@ -108,6 +130,7 @@ jobs:
         run: ./.github/scripts/connect-simplysign.ps1
 
       - name: Replace security functions
+        if: matrix.channel == 'prod'
         shell: bash
         env:
           PKV_GET_KEY_BYTE: ${{ secrets.PKVGETKEYBYTE }}
@@ -147,6 +170,7 @@ jobs:
           fi
 
       - name: Create API .env file
+        if: matrix.channel == 'prod'
         shell: bash
         run: |
           echo "# Container exposed ports on the host
@@ -186,6 +210,7 @@ jobs:
           ACTOGRAPH_API_PASSWORD=${{ secrets.ACTOGRAPH_API_PASSWORD }}" > api/.env
 
       - name: Create Frontend .env file
+        if: matrix.channel == 'prod'
         shell: bash
         run: |
           echo "FRONT_DOCKER_PORT_EXPOSED=8044
@@ -317,7 +342,7 @@ jobs:
           echo "APPLE_API_ISSUER=$APP_STORE_CONNECT_API_ISSUER_ID" >> "$GITHUB_ENV"
 
       - name: Inspect API issuer public certificate metadata
-        if: matrix.electron_arch == 'arm64'
+        if: matrix.electron_arch == 'arm64' && matrix.channel == 'prod'
         continue-on-error: true
         shell: bash
         env:
@@ -326,8 +351,13 @@ jobs:
           APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
         run: node scripts/diagnose-desktop-notary.mjs --certificates
 
-      - name: Run deploy script
-        run: bash scripts/build-electron.sh
+      - name: Build desktop without publishing
+        run: |
+          if [[ "$ACTOGRAPH_DESKTOP_CHANNEL" = test ]]; then
+            bash scripts/build-desktop-test.sh
+          else
+            bash scripts/build-electron.sh
+          fi
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -343,13 +373,23 @@ jobs:
           # Skip Electron binary download during yarn install - electron-builder will handle it
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
           # AmCharts license key for build-time
-          AMCHART5_LICENCE_KEY: ${{ secrets.AMCHART5_LICENCE_KEY }}
+          AMCHART5_LICENCE_KEY: ${{ matrix.channel == 'prod' && secrets.AMCHART5_LICENCE_KEY || '' }}
           # macOS code signing + notarization (CSC_KEYCHAIN/CSC_IDENTITY set via GITHUB_ENV)
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           # Empty legacy fields prevent electron-builder from selecting Apple ID.
           APPLE_ID: ''
           APPLE_APP_SPECIFIC_PASSWORD: ''
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Check Test channel and native installer adapters
+        if: matrix.channel == 'test'
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            node --test scripts/desktop-test/publish.test.mjs scripts/release-tag.test.cjs
+          fi
+          cd front
+          yarn test --runInBand src-electron/__tests__/test-desktop-updates.test.ts src-electron/__tests__/test-native-install.test.ts src-electron/__tests__/update-controller.test.ts
 
       - name: Verify Windows code signature
         if: matrix.os == 'windows-latest'
@@ -451,8 +491,16 @@ jobs:
             Write-Host "SimplySign Desktop not running; nothing to clean up."
           }
 
-      # Instead of uploading to release here, let's save artifacts
+      - name: Deliver test installer and SHA-256 manifest to private storage
+        if: matrix.channel == 'test'
+        env:
+          DESKTOP_TEST_UPLOAD_URL: ${{ vars.DESKTOP_TEST_UPLOAD_URL }}
+          DESKTOP_TEST_UPLOAD_TOKEN: ${{ secrets.DESKTOP_TEST_UPLOAD_TOKEN }}
+        run: node scripts/desktop-test.mjs upload
+
+      # Test installers must never be exposed as public Actions artifacts.
       - name: Upload artifacts
+        if: matrix.channel == 'prod'
         uses: actions/upload-artifact@v4
         with:
           name: electron-artifacts-${{ matrix.os }}
@@ -469,7 +517,7 @@ jobs:
     needs: parse
     if: needs.parse.outputs.android == 'true'
     runs-on: ubuntu-latest
-    environment: ${{ needs.parse.outputs.canal == 'prod' && 'deploy' || 'preprod' }}
+    environment: ${{ needs.parse.outputs.mobile_channel == 'prod' && 'deploy' || 'preprod' }}
     permissions:
       contents: read
     steps:
@@ -547,7 +595,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.actograph.mobile
           releaseFiles: mobile/actograph-mobile-release.aab
-          track: ${{ needs.parse.outputs.canal == 'prod' && 'production' || 'beta' }}
+          track: ${{ needs.parse.outputs.mobile_channel == 'prod' && 'production' || 'beta' }}
           status: completed
 
       - name: Upload Android artifact
@@ -561,7 +609,7 @@ jobs:
     if: needs.parse.outputs.ios == 'true'
     runs-on: macos-26
     timeout-minutes: 120
-    environment: ${{ needs.parse.outputs.canal == 'prod' && 'deploy' || 'preprod' }}
+    environment: ${{ needs.parse.outputs.mobile_channel == 'prod' && 'deploy' || 'preprod' }}
     permissions:
       contents: read
     steps:
@@ -683,7 +731,7 @@ jobs:
             --apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID"
 
       - name: Submit iOS production version to App Review
-        if: needs.parse.outputs.canal == 'prod'
+        if: needs.parse.outputs.mobile_channel == 'prod'
         shell: bash
         timeout-minutes: 55
         env:
@@ -695,12 +743,14 @@ jobs:
           export APP_STORE_CONNECT_API_KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
           node scripts/submit-ios-release.mjs "$IOS_RELEASE_VERSION"
 
+  # Only stable-profile Electron builds have a public desktop update feed.
   create-release:
     needs: [parse, build-and-upload, build-android, build-ios]
     if: |
       always() &&
       needs.parse.result == 'success' &&
-      contains(fromJSON('["success","skipped"]'), needs.build-and-upload.result) &&
+      needs.parse.outputs.desktop_stable == 'true' &&
+      needs.build-and-upload.result == 'success' &&
       contains(fromJSON('["success","skipped"]'), needs.build-android.result) &&
       contains(fromJSON('["success","skipped"]'), needs.build-ios.result)
     runs-on: ubuntu-latest
@@ -845,6 +895,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if compgen -G 'artifacts/release/ActoGraph-Test-*' > /dev/null; then
+            echo "::error::Private installer in public release" >&2
+            exit 1
+          fi
           required_files=(
             ActoGraph-v3-arm64.zip
             ActoGraph-v3-x64.zip
@@ -865,12 +919,12 @@ jobs:
           done
 
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
-          name: actograph-v3 v${{ needs.parse.outputs.version }} (${{ needs.parse.outputs.canal }}, ${{ needs.parse.outputs.targets }})
+          name: actograph-v3 v${{ needs.parse.outputs.version }} (${{ needs.parse.outputs.targets }})
           tag_name: ${{ github.ref_name }}
           files: artifacts/release/*
           draft: false
-          prerelease: ${{ needs.parse.outputs.canal == 'preprod' }}
+          prerelease: ${{ needs.parse.outputs.prerelease == 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

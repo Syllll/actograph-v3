@@ -11,6 +11,7 @@ import {
   protocolService,
 } from '@services/observations/protocol.service';
 import { reactive, watch } from 'vue';
+import { isWeb } from 'src/platform/runtime';
 import { useWindowSync } from '../use-window-sync';
 import { isObservationMutationBlocked } from '@utils/observation-mutation-guard';
 
@@ -39,6 +40,12 @@ let followerProtocolHydrated = false;
  */
 export const useProtocol = (options: { sharedStateFromObservation: any }) => {
   const { sharedStateFromObservation } = options;
+
+  const requireWritable = () => {
+    if (isWeb && !windowSync.canEdit(sharedStateFromObservation.currentObservation?.id)) {
+      throw new Error('Read-only observation');
+    }
+  };
 
   const methods = {
     /**
@@ -109,6 +116,7 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
      * @returns Promise that resolves when the template is created
      */
     createDefaultTemplate: async (): Promise<void> => {
+      requireWritable();
       if (!sharedState.currentProtocol?.id) {
         throw new Error('Current protocol ID is not available');
       }
@@ -143,6 +151,7 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
      * @param itemId - ID of the item to remove
      */
     removeItem: async (itemId: string) => {
+      requireWritable();
       if (!sharedState.currentProtocol?.id) {
         throw new Error('Current protocol ID is not available');
       }
@@ -176,6 +185,7 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
      * @param category - Category data to add
      */
     addCategory: async (category: AddCategoryDto) => {
+      requireWritable();
       const { type: _categoryType, ...payload } = category;
       await protocolService.addCategory(payload);
       // Reload the protocol to reflect changes
@@ -190,6 +200,7 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
      * @param observable - Observable data to add
      */
     addObservable: async (observable: AddObservableDto) => {
+      requireWritable();
       await protocolService.addObservable(observable);
       // Reload the protocol to reflect changes
       await methods.loadProtocol(
@@ -203,6 +214,7 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
      * @param item - Updated item data
      */
     editProtocolItem: async (item: EditItemDto) => {
+      requireWritable();
       const observation = options.sharedStateFromObservation.currentObservation;
       if (!observation?.id) {
         throw new Error('Impossible de modifier : aucune observation chargée');

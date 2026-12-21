@@ -1,3 +1,4 @@
+import { cloudEnabled } from 'src/platform/runtime';
 import { desktopFetch } from 'src/utils/desktop-fetch';
 import { actographAuthService } from './actograph-auth.service';
 
@@ -65,6 +66,7 @@ class ActographCloudService {
     url: string,
     options: RequestInit = {}
   ): Promise<Response> {
+    if (!cloudEnabled) throw new Error('Cloud disabled');
     const token = actographAuthService.getToken();
 
     if (!token) {
@@ -165,6 +167,7 @@ class ActographCloudService {
     description: string,
     content: string
   ): Promise<ICloudUploadResult> {
+    if (!cloudEnabled) return { success: false };
     try {
       // Vérifier la limite
       const listResult = await this.listChronicles();

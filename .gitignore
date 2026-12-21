@@ -14,3 +14,17 @@ node_modules
 # macOS signing material (scripts live outside repo: ../../scripts/macos-signing/)
 *.p12
 *.key
+# Local-only web configuration and databases
+.env.web
+.env.web.*
+*.db
+*.db-wal
+*.db-shm
+server.env
+
+# Local secrets and backups for the web service
+postgres-app.password
+postgres-admin.password
+*.pg.dump
+*.pg.dump.gpg
+*.db.gz.gpg

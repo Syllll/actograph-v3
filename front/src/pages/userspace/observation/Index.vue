@@ -1,11 +1,16 @@
 <template>
   <DPage>
+    <WorkspacePanels
+      :class="{ 'video-workspace': hasVideo }"
+      first-icon="mdi-view-grid-outline" :first-label="$t('web.mobile.board')"
+      second-icon="mdi-format-list-bulleted" :second-label="$t('web.mobile.readings')"
+    >
     <div ref="containerRef" class="fit column no-wrap">
       <q-splitter
         v-if="hasVideo"
         :key="`video-splitter-${observation.sharedState.currentObservation?.id || 'new'}`"
-        v-model="state.videoSplitterModel"
-        horizontal
+        v-model="videoSplit"
+        :horizontal="!sideBySideVideo"
         :style="{ height: state.containerHeight + 'px' }"
         :limits="[10, 75]"
       >
@@ -20,14 +25,18 @@
                 dense
                 size="sm"
                 class="popout-btn"
-                :title="$t('observation.popoutVideoTooltip')"
+                :title="$t(isWeb ? 'observationTabs.detachVideo' : 'observation.popoutVideoTooltip')"
                 :disable="!observation.sharedState.currentObservation?.id"
                 @click="methods.popOutVideo"
               />
             </template>
             <div v-else class="popout-placeholder col column items-center justify-center q-pa-lg">
-              <q-icon name="open_in_new" size="48px" color="grey-6" />
-              <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t('observation.popoutVideoActive') }}</div>
+              <q-banner v-if="popout.sharedState.videoHidden && observation.sharedState.isPlaying"
+                dense role="alert" class="bg-orange-1 text-dark">{{ $t('observationTabs.hidden') }}</q-banner>
+              <template v-else>
+                <q-icon name="open_in_new" size="48px" color="grey-6" />
+                <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t(isWeb ? 'observationTabs.videoDetached' : 'observation.popoutVideoActive') }}</div>
+              </template>
               <q-btn
                 outline
                 color="primary"
@@ -44,8 +53,8 @@
             color="accent"
             text-color="white"
             size="md"
-            icon="mdi-arrow-up-down"
-            class="video-resize-handle"
+            :icon="sideBySideVideo ? 'mdi-arrow-left-right' : 'mdi-arrow-up-down'"
+            :class="sideBySideVideo ? 'readings-resize-handle' : 'video-resize-handle'"
             :aria-label="$t('observation.resizeVideoPanesTooltip')"
           >
             <q-tooltip>{{ $t('observation.resizeVideoPanesTooltip') }}</q-tooltip>
@@ -56,7 +65,7 @@
           <div class="fit column no-wrap">
             <q-splitter
               v-model="state.splitterModel"
-              class="col"
+              class="col workspace-split"
               before-class="observation-plateau-panel"
               after-class="observation-readings-panel"
               unit="px"
@@ -75,7 +84,7 @@
                   </template>
                   <div v-else class="popout-placeholder col column items-center justify-center q-pa-lg">
                     <q-icon name="open_in_new" size="48px" color="grey-6" />
-                    <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t('observation.popoutButtonsActive') }}</div>
+                    <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t(isWeb ? 'observationTabs.buttonsDetached' : 'observation.popoutButtonsActive') }}</div>
                     <q-btn
                       outline
                       color="primary"
@@ -118,7 +127,7 @@
 
         <q-splitter
           v-model="state.splitterModel"
-          class="col"
+          class="col workspace-split"
           before-class="observation-plateau-panel"
           after-class="observation-readings-panel"
           unit="px"
@@ -137,7 +146,7 @@
               </template>
               <div v-else class="popout-placeholder col column items-center justify-center q-pa-lg">
                 <q-icon name="open_in_new" size="48px" color="grey-6" />
-                <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t('observation.popoutButtonsActive') }}</div>
+                <div class="text-subtitle1 q-mt-md text-grey-7">{{ $t(isWeb ? 'observationTabs.buttonsDetached' : 'observation.popoutButtonsActive') }}</div>
                 <q-btn
                   outline
                   color="primary"
@@ -166,11 +175,18 @@
         </q-splitter>
       </div>
     </div>
+    </WorkspacePanels>
   </DPage>
 </template>
 
 <script lang="ts">
+import { compactWorkspace } from 'src/composables/use-drawer';
+import WorkspacePanels from '../_components/WorkspacePanels.vue';
 import { defineComponent, reactive, ref, computed, onMounted, onUnmounted } from 'vue';
+import { isWeb } from 'src/platform/runtime';
+import { openPanelWindow } from '@utils/panel-window';
+import { useQuasar } from 'quasar';
+import { serviceT } from 'src/i18n/service-translate';
 import ButtonsSideIndex from './_components/buttons-side/Index.vue';
 import ReadingsSideIndex from './_components/readings-side/Index.vue';
 import CalendarToolbar from './_components/CalendarToolbar.vue';
@@ -180,6 +196,7 @@ import { usePopout, PopoutComponent } from 'src/composables/use-popout';
 
 export default defineComponent({
   components: {
+    WorkspacePanels,
     ButtonsSideIndex,
     ReadingsSideIndex,
     CalendarToolbar,
@@ -187,6 +204,10 @@ export default defineComponent({
   },
 
   setup() {
+    const $q = useQuasar();
+    const notify = isWeb ? $q.notify : undefined;
+    const sideBySideVideo = computed(() => compactWorkspace.value
+      && $q.screen.width >= 640 && $q.screen.width > $q.screen.height);
     const observation = useObservation();
     const popout = usePopout();
     const containerRef = ref<HTMLElement | null>(null);
@@ -208,8 +229,17 @@ export default defineComponent({
     const state = reactive({
       splitterModel: 0,
       videoSplitterModel: 25,
+      compactVideoSplit: 40,
       containerHeight: 600,
       attachInProgress: false,
+    });
+
+    const videoSplit = computed({
+      get: () => compactWorkspace.value ? state.compactVideoSplit : state.videoSplitterModel,
+      set: (value: number) => {
+        if (compactWorkspace.value) state.compactVideoSplit = value;
+        else state.videoSplitterModel = value;
+      },
     });
 
     const READINGS_PANEL_MIN_PX = 240;
@@ -245,7 +275,7 @@ export default defineComponent({
       clampReadingsSplitter();
     };
 
-    const popoutWindows: Record<PopoutComponent, Window | null> = {
+    const popoutWindows: Record<PopoutComponent, Window | null> = isWeb ? popout.windows : {
       video: null,
       buttons: null,
     };
@@ -272,15 +302,19 @@ export default defineComponent({
         cleanUrl.searchParams.set('serverPort', serverPort);
       }
       const baseUrl = cleanUrl.toString();
-      const popup = window.open(
-        `${baseUrl}#/popup/${component}?observationId=${observationId}`,
-        `actograph-${component}`,
+      const ownerId = isWeb ? popout.ownerId.value : null;
+      if (isWeb && !ownerId) return;
+      const popup = openPanelWindow(
+        `${baseUrl}#/popup/${component}?observationId=${observationId}${ownerId ? '&owner=' + ownerId : ''}`,
+        `actograph-${component}${ownerId ? '-' + ownerId : ''}`,
         `width=${width},height=${height},left=${left},top=${top},resizable=yes`,
       );
 
       if (popup) {
         popoutWindows[component] = popup;
-        popout.markOpened(component);
+        popout.markOpened(component, popup);
+      } else if (isWeb) {
+        notify?.({ type: 'warning', message: serviceT('observationTabs.blocked') });
       }
     };
 
@@ -352,11 +386,14 @@ export default defineComponent({
     });
 
     return {
+      isWeb,
       observation,
       popout,
       containerRef,
       hasVideo,
       showAttachVideoToolbar,
+      sideBySideVideo,
+      videoSplit,
       state,
       methods,
       readingsSplitterLimits,

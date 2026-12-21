@@ -1,0 +1,126 @@
+name: Web CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Enable Yarn
+        run: corepack enable
+
+      # Build the local packages before Yarn copies them into their consumers.
+      - name: Build and test core
+        working-directory: packages/core
+        run: |
+          yarn install --frozen-lockfile --non-interactive
+          yarn build
+          yarn test --runInBand
+
+      - name: Build and test graph
+        working-directory: packages/graph
+        run: |
+          yarn install --frozen-lockfile --non-interactive
+          yarn build
+          yarn test --runInBand
+
+      - name: Check API
+        working-directory: api
+        run: |
+          yarn install --frozen-lockfile --non-interactive
+          yarn lint
+          yarn test --runInBand
+
+      - name: PostgreSQL migrations, SQLite transfer, isolation and concurrency
+        run: bash e2e/web/postgres.sh
+
+      - name: Check frontend
+        working-directory: front
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          yarn install --frozen-lockfile --non-interactive
+          yarn lint
+          yarn typecheck
+          yarn test --runInBand
+
+      - name: Build SPA
+        working-directory: front
+        env:
+          API_URL: http://localhost:3236
+          VUE_ROUTER_MODE: hash
+        run: yarn quasar build -m spa
+
+      - name: Check release routing
+        run: |
+          node --test scripts/desktop-test/publish.test.mjs scripts/release-tag.test.cjs scripts/inject-key-validator.test.cjs
+          python3 -B scripts/web/test_rotate.py
+          bash e2e/web/deploy-config.sh
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install browser test dependencies
+        working-directory: e2e/web
+        run: |
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install --with-deps chromium firefox webkit
+      - name: Build and start disposable local services
+        run: bash scripts/web/local.sh up
+      # Run the large-file case in a fresh WebKitGTK process. Linux WebKit
+      # can report MEDIA_ERR_SRC_NOT_SUPPORTED on a reopen after a seek.
+      - name: Check large local video in WebKit
+        working-directory: e2e/web
+        env:
+          VIDEO_TEST_DIR: /dev/shm
+          # Only the cross-window scenario uses the original unpadded MP4.
+          # The dedicated 1.1 GB decode and seek test always runs.
+          WEBKIT_COMPACT_REOPEN: '1'
+        run: xvfb-run -a npm test -- --project=webkit --headed --grep @large-video --retries=2 --output="$RUNNER_TEMP/large-video"
+      - name: Test student workflows in WebKit
+        working-directory: e2e/web
+        run: npm test -- --project=webkit --grep-invert @large-video --output=test-results-webkit
+      - name: Test student workflows in Chromium and Firefox
+        working-directory: e2e/web
+        run: npm test -- --project=chromium --project=firefox
+      - name: Reopen each browser export with the bundled desktop API
+        shell: bash
+        run: |
+          set -euo pipefail
+          corepack enable
+          (cd packages/core && yarn install --frozen-lockfile --non-interactive && yarn build)
+          (cd api && yarn install --frozen-lockfile --non-interactive && yarn generate:indexes && yarn build && yarn build:bundle)
+          shopt -s nullglob
+          exports=(e2e/web/test-results{,-webkit}/*/export.jchronic)
+          [[ ${#exports[@]} == 3 ]]
+          for file in "${exports[@]}"; do
+            export ACTOGRAPH_WEB_TEST_EXPORT="$PWD/$file"
+            (cd api && yarn test:desktop --bundle)
+          done
+      - name: Check recovery on a fresh volume
+        run: bash e2e/web/backup.sh
+      - name: Stop local services
+        if: always()
+        run: bash scripts/web/local.sh down

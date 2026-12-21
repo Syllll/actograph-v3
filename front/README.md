@@ -16,6 +16,8 @@ yarn test --runInBand
 
 Pour un installeur, utiliser `bash scripts/build-electron.sh` depuis la racine. `yarn build` dans ce dossier construit le mode web. Les sources partagées sont résolues par les alias Vite vers `../packages/core/src` et `../packages/graph/src`, en développement comme au build.
 
+Depuis la racine, `bash scripts/web/local.sh up` permet un essai avec comptes fictifs. Le [guide web](../docs/web.md) précise la configuration de la SPA et ses limites. Le point d’entrée `src/boot/platform.ts` est enregistré uniquement dans le build SPA. Le mode Electron conserve son preload.
+
 ## Repères dans le code
 
 - `src/pages/gateway/` : chargement de l'API, connexion locale automatique et choix de l'accès étudiant/pro.

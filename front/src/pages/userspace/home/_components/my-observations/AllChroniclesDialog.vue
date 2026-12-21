@@ -1,7 +1,7 @@
 <template>
   <q-dialog v-model="localShow" class="actograph-dialog" @hide="methods.handleHide">
-    <q-card class="all-chronicles-dialog column">
-      <q-card-section class="col-auto row items-center q-pb-none">
+    <q-card class="all-chronicles-dialog column no-wrap">
+      <q-card-section class="col-auto row items-center no-wrap q-pb-none">
         <h5 class="all-chronicles-dialog__title q-ma-none">
           {{ $t('observationsList.dialogTitle') }}
         </h5>
@@ -17,12 +17,15 @@
       </q-card-section>
 
       <q-card-section class="col-auto q-pb-none">
-        <div class="row items-center q-gutter-sm">
-          <DSearchInput
-            class="col"
-            v-model:searchText="state.searchText"
-            :placeholder="$t('observationsList.searchPlaceholder')"
-            @update:searchText="methods.handleSearch"
+        <div class="chronicle-filters">
+          <q-input
+            v-model="state.searchText"
+            type="search"
+            :maxlength="isWeb ? 510 : undefined"
+            dense
+            outlined
+            :label="$t('observationsList.searchChronicle')"
+            @update:model-value="methods.handleSearch"
           />
           <q-select
             v-model="state.sortField"
@@ -34,15 +37,21 @@
             color="accent"
             emit-value
             map-options
-            class="col-auto"
-            style="min-width: 220px"
-            @update:model-value="methods.triggerReload"
+            @update:model-value="methods.fetchAll()"
           />
         </div>
       </q-card-section>
 
-      <q-card-section class="col q-pt-sm" style="min-height: 0">
+      <q-card-section class="col q-pt-sm scroll" style="min-height: 0">
+        <ChronicleListStatus
+          v-if="state.loading || state.failed || !state.rows.length"
+          :loading="state.loading"
+          :failed="state.failed"
+          :filtered="!!state.searchText.trim()"
+          @retry="methods.fetchAll()"
+        />
         <q-table
+          v-else
           class="fit virtual-table"
           flat
           dense
@@ -55,7 +64,7 @@
           :rows-per-page-options="[0]"
           hide-pagination
           hide-bottom
-          :loading="state.loading"
+          :visible-columns="narrow ? ['name', 'actions'] : undefined"
           @row-click="methods.handleRowClick"
         >
           <template v-slot:body-cell-name="cellProps">
@@ -68,14 +77,19 @@
                   size="xs"
                   class="q-mr-sm"
                 />
-                <span
+                <button
+                  type="button"
+                  class="chronicle-name cursor-pointer"
                   :class="{
                     'text-weight-bold all-chronicles-dialog__active-name':
                       methods.isActive(cellProps.row.id),
                   }"
                 >
                   {{ cellProps.row.name }}
-                </span>
+                  <span v-if="narrow" class="block text-caption text-neutral-high">
+                    {{ methods.formatMode(cellProps.row.mode) }} · {{ methods.formatDate(cellProps.row.updatedAt) }}
+                  </span>
+                </button>
               </div>
             </q-td>
           </template>
@@ -103,19 +117,12 @@
               <ChronicleActionsMenu :observation="cellProps.row" />
             </q-td>
           </template>
-
-          <template v-slot:no-data>
-            <div class="full-width column items-center q-pa-lg text-neutral-high">
-              <q-icon name="mdi-magnify" size="48px" class="q-mb-md" />
-              <div class="text-body1">{{ $t('observationsList.noResults') }}</div>
-            </div>
-          </template>
         </q-table>
       </q-card-section>
 
       <q-card-section class="col-auto q-pt-none">
         <div class="row items-center justify-between">
-          <div class="text-body2 text-neutral-high">
+          <div v-if="!state.failed && !state.loading" class="text-body2 text-neutral-high">
             {{ state.totalCount }}
             {{
               state.totalCount === 1
@@ -126,8 +133,7 @@
           <q-btn
             unelevated
             no-caps
-            rounded
-            color="accent"
+            class="q-ml-auto bg-accent-strong"
             text-color="white"
             :label="$t('observationsList.close')"
             @click="methods.handleHide"
@@ -142,20 +148,21 @@
 import { defineComponent, reactive, watch, computed, onUnmounted } from 'vue';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
+import { isWeb } from 'src/platform/runtime';
 import { useAppResume } from 'src/composables/use-app-resume';
 import { observationService } from '@services/observations/index.service';
 import { IObservation } from '@services/observations/interface';
-import { DSearchInput } from '@lib-improba/components/app/inputs';
 import { useObservation } from 'src/composables/use-observation';
 import { relativeDay } from '@lib-improba/utils/date-format.utils';
+import ChronicleListStatus from './ChronicleListStatus.vue';
 import ChronicleActionsMenu from './ChronicleActionsMenu.vue';
 import { deletingObservationIds, observationDeletionRevision, isObservationDeleted } from 'src/utils/observation-mutation-guard';
 
 export default defineComponent({
   name: 'AllChroniclesDialog',
   components: {
-    DSearchInput,
     ChronicleActionsMenu,
+    ChronicleListStatus,
   },
   props: {
     modelValue: {
@@ -166,6 +173,7 @@ export default defineComponent({
   emits: ['update:modelValue', 'selected'],
   setup(props, { emit }) {
     const $q = useQuasar();
+    const narrow = computed(() => $q.screen.width < 600);
     const observation = useObservation();
     const { t, locale } = useI18n();
 
@@ -183,16 +191,16 @@ export default defineComponent({
           align: 'center' as const,
           label: t('observationsList.colMode'),
           field: 'mode',
-          style: 'width: 120px',
+          headerStyle: 'width: 120px',
         },
         {
           name: 'updatedAt',
           align: 'left' as const,
           label: t('observationsList.colUpdatedAt'),
           field: 'updatedAt',
-          style: 'width: 200px',
+          headerStyle: 'width: 168px',
         },
-        { name: 'actions', label: '', field: 'id', align: 'right' as const, style: 'width: 48px' },
+        { name: 'actions', label: '', field: 'id', align: 'right' as const, headerStyle: 'width: 60px' },
       ];
     });
 
@@ -207,11 +215,11 @@ export default defineComponent({
 
     const state = reactive({
       rows: [] as IObservation[],
-      loading: false,
+      loading: true,
+      failed: false,
       searchText: '',
       sortField: 'updatedAt',
       totalCount: 0,
-      searchDebounceTimeout: null as NodeJS.Timeout | null,
     });
 
     const localShow = computed({
@@ -220,49 +228,48 @@ export default defineComponent({
     });
 
     let fetchGeneration = 0;
+    let searchTimer: ReturnType<typeof setTimeout> | undefined;
+    function cancelSearch() {
+      clearTimeout(searchTimer);
+      fetchGeneration += 1;
+    }
+
     const methods = {
       handleSearch() {
-        if (state.searchDebounceTimeout) {
-          clearTimeout(state.searchDebounceTimeout);
-        }
-        state.searchDebounceTimeout = setTimeout(() => {
-          methods.fetchAll();
-        }, 300);
-      },
-
-      triggerReload() {
-        methods.fetchAll();
+        cancelSearch();
+        state.loading = true;
+        searchTimer = setTimeout(() => methods.fetchAll(), 300);
       },
 
       async fetchAll(options?: { silent?: boolean }) {
+        clearTimeout(searchTimer);
         const generation = ++fetchGeneration;
         const silent = options?.silent === true;
         if (!silent) {
           state.loading = true;
         }
         try {
+          // The web API accepts up to 512 characters, including the two
+          // wildcard markers. It escapes literal SQL wildcards in the term.
+          const term = state.searchText.trim();
+          const searchString = isWeb && term ? `*${term}*` : term;
           const response = await observationService.findWithPagination(
             {
               limit: 500,
               offset: 0,
               orderBy: state.sortField,
-              order: 'DESC',
+              order: state.sortField === 'name' ? 'ASC' : 'DESC',
             },
             {
-              searchString: state.searchText || undefined,
+              searchString: searchString || undefined,
             }
           );
           if (generation !== fetchGeneration) return;
+          state.failed = false;
           state.rows = response.results.filter((obs) => !isObservationDeleted(obs.id));
           state.totalCount = Math.max(0, response.count - (response.results.length - state.rows.length));
-        } catch (error) {
-          console.error('Error fetching all observations:', error);
-          if (!silent && generation === fetchGeneration) {
-            $q.notify({
-              type: 'negative',
-              message: t('observationsList.loadError'),
-            });
-          }
+        } catch {
+          if (generation === fetchGeneration) state.failed = true;
         } finally {
           if (generation === fetchGeneration) {
             state.loading = false;
@@ -301,6 +308,8 @@ export default defineComponent({
           state.searchText = '';
           state.sortField = 'updatedAt';
           methods.fetchAll();
+        } else {
+          cancelSearch();
         }
       }
     );
@@ -317,14 +326,11 @@ export default defineComponent({
       if (props.modelValue) void methods.fetchAll();
     });
 
-    onUnmounted(() => {
-      fetchGeneration += 1;
-      if (state.searchDebounceTimeout) {
-        clearTimeout(state.searchDebounceTimeout);
-      }
-    });
+    onUnmounted(cancelSearch);
 
     return {
+      isWeb,
+      narrow,
       tableColumns,
       sortOptions,
       state,
@@ -345,6 +351,33 @@ export default defineComponent({
   box-shadow: 0 16px 36px var(--neutral-high-20);
   overflow: hidden;
 
+  @media (max-width: 599px) {
+    :deep(td:last-child .q-btn) { width: 44px; height: 44px; }
+    :deep(td:last-child) { padding-inline: 8px; }
+  }
+
+  .chronicle-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 220px;
+    gap: 8px;
+
+    @media (max-width: 599px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .chronicle-name {
+    background: none;
+    border: 0;
+    padding: 6px 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+
   &__title {
     font-size: 1rem;
     line-height: 1.35;
@@ -352,17 +385,17 @@ export default defineComponent({
     text-transform: uppercase;
   }
 
-  &__active-name {
-    color: var(--accent);
-  }
-
-  :deep(.q-field--filled.q-field--focused:not(.q-field--error) .q-field__control:before) {
-    border-color: var(--accent);
+  .chronicle-name.all-chronicles-dialog__active-name {
+    color: var(--text-link);
   }
 
   .virtual-table {
     :deep(.q-table__middle) {
       max-height: 100%;
+    }
+
+    :deep(table) {
+      table-layout: fixed;
     }
 
     :deep(thead tr th) {

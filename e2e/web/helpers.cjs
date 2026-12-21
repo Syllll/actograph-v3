@@ -1,0 +1,42 @@
+const { expect } = require('@playwright/test');
+const port = process.env.WEB_PORT || '18481';
+const sitePort = process.env.WEB_SITE_PORT || '13801';
+if (![port, sitePort].every(v => /^\d{4,5}$/.test(v))) throw Error('Invalid local ports');
+const origin = 'http://127.0.0.1:' + port;
+const site = 'http://127.0.0.1:' + sitePort;
+const credentials = id => ({ username: 'student' + id + '@example.test', password: 'Test-Local-2026' });
+
+async function login(page, id, { acknowledge = true } = {}) {
+  // Synthetic credentials and fixtures must never reach the real site.
+  await page.context().route('**/*', route => {
+    const url = new URL(route.request().url());
+    return [origin, site].includes(url.origin) ? route.continue() : route.abort();
+  });
+  const { username, password } = credentials(id);
+  await page.goto(origin);
+  await page.locator('input[name=username]').fill(username);
+  await page.locator('input[name=password]').fill(password);
+  await page.locator('button[type=submit]').click();
+  await expect(page).toHaveURL(/#\/userspace\/home/);
+  if (acknowledge) {
+    const notice = page.getByRole('dialog', { name: 'Vous utilisez la version web' });
+    await notice.getByRole('button', { name: 'Continuer en ligne' }).click();
+    await expect(notice).toBeHidden();
+  }
+  await expect(page.getByText('Se déconnecter', { exact: true }).or(page.locator('.mobile-nav'))).toBeVisible();
+}
+
+module.exports = { origin, site, credentials, login };
+
+// Use only for the specs which keep the same synthetic identity until teardown.
+// Repeated runs should not consume the 50-chronicle quota of a local fixture.
+module.exports.removeFixtureProfile = async ({ context }) => {
+  const page = context.pages().find(candidate => candidate.url().startsWith(origin + '/'));
+  if (!page) return;
+  const token = await page.evaluate(() => localStorage.getItem('token'));
+  if (!token) return;
+  const response = await context.request.delete(origin + '/api/users/current', {
+    headers: { Authorization: 'Bearer ' + token }, maxRedirects: 0,
+  });
+  expect(response.status()).toBe(204);
+};

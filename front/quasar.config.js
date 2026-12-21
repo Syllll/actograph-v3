@@ -10,12 +10,19 @@
 
 const { configure } = require('quasar/wrappers');
 const path = require('path');
-const { spawn } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const fs = require('fs-extra');
 
 const packageJson = fs.readFileSync('./package.json');
 const version = JSON.parse(packageJson).version || 0;
 const appname = JSON.parse(packageJson).name;
+const desktopChannel = process.env.ACTOGRAPH_DESKTOP_CHANNEL ?? 'prod';
+const testDesktop = {
+  appId: 'com.symalgo.actograph-v3.test',
+  packageName: 'actograph-test',
+  productName: 'ActoGraph Test',
+  artifactName: 'ActoGraph-Test-${arch}.${ext}',
+};
 
 // Required to parse .env file
 require('dotenv').config();
@@ -67,7 +74,32 @@ const sassOptions = {
   },
 };
 
-module.exports = configure(function (/* ctx */) {
+module.exports = configure(function (ctx) {
+  if (desktopChannel !== 'prod' && desktopChannel !== 'test') {
+    throw new Error('ACTOGRAPH_DESKTOP_CHANNEL must be prod or test');
+  }
+  const isDesktopTest = ctx.mode.electron && desktopChannel === 'test';
+  if (isDesktopTest && !ctx.prod) {
+    throw new Error('ActoGraph Test requires a packaged Electron build');
+  }
+  const testUpdates = isDesktopTest && process.env.ACTOGRAPH_TEST_UPDATES === '1';
+  if (testUpdates) {
+    const targets = fs.readJsonSync('./src-electron/test-targets.json');
+    const arch = process.env.ELECTRON_BUILDER_ARCH || process.arch;
+    if (arch !== process.arch || !targets[process.platform + '-' + arch])
+      throw new Error('Build Test updates on a supported native runner');
+  }
+  const buildSha = isDesktopTest
+    ? process.env.ACTOGRAPH_BUILD_SHA || process.env.GITHUB_SHA ||
+      execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+    : '';
+  if (isDesktopTest && !/^[0-9a-f]{40}$/i.test(buildSha)) {
+    throw new Error('ACTOGRAPH_BUILD_SHA must be a full Git commit SHA');
+  }
+
+  // Les fenêtres détachées utilisent des URL #/popup/... même si le .env
+  // local a conservé l'ancien réglage history.
+  const routerMode = ctx.mode.spa ? 'hash' : process.env.VUE_ROUTER_MODE ?? 'hash';
   return {
     // https://v2.quasar.dev/quasar-cli-vite/prefetch-feature
     // preFetch: true,
@@ -75,7 +107,14 @@ module.exports = configure(function (/* ctx */) {
     // app boot file (/src/boot)
     // --> boot files are part of "main.js"
     // https://v2.quasar.dev/quasar-cli-vite/boot-files
-    boot: ['amcharts', 'lib-improba', 'preferences', 'error-handler'],
+    boot: [
+      ...(ctx.mode.spa ? ['platform'] : []),
+      'amcharts',
+      'lib-improba',
+      ...(ctx.mode.spa ? ['web-session'] : []),
+      'preferences',
+      'error-handler',
+    ],
 
     // https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#css
     css: ['app.scss'],
@@ -101,7 +140,7 @@ module.exports = configure(function (/* ctx */) {
         node: 'node20',
       },
 
-      vueRouterMode: process.env.VUE_ROUTER_MODE ?? 'hash', // available values: 'hash', 'history'
+      vueRouterMode: routerMode, // available values: 'hash', 'history'
       // vueRouterBase,
       // vueDevtools,
       // vueOptionsAPI: false,
@@ -185,12 +224,29 @@ module.exports = configure(function (/* ctx */) {
       ],
       env: {
         // dev
-        API_URL: process.env.API_URL, // 'http://localhost:3000',
+        API_URL: isDesktopTest ? '' : process.env.API_URL,
         APP_VERSION: version,
-        APP_NAME: appname,
-        VUE_ROUTER_MODE: process.env.VUE_ROUTER_MODE || 'hash',
+        APP_NAME: isDesktopTest ? testDesktop.packageName : appname,
+        ACTOGRAPH_TEST_UPDATES: testUpdates ? '1' : '0',
+        ACTOGRAPH_TEST_PUBLIC_KEY: testUpdates
+          ? fs.readFileSync('./desktop-test-public.pem', 'utf8').replace(/\r\n/g, '\n') : '',
+        ACTOGRAPH_DESKTOP_CHANNEL: isDesktopTest ? 'test' : 'prod',
+        ...(isDesktopTest && {
+          ACTOGRAPH_DESKTOP_APP_ID: testDesktop.appId,
+          ACTOGRAPH_DESKTOP_PRODUCT_NAME: testDesktop.productName,
+          ACTOGRAPH_BUILD_SHA: buildSha,
+        }),
+        VUE_ROUTER_MODE: routerMode,
+        ...(ctx.mode.spa && {
+          SITE_URL: process.env.SITE_URL || '',
+          SITE_API_URL: process.env.SITE_API_URL || '',
+          WEB_PRIVACY_NOTICE_FR: process.env.WEB_PRIVACY_NOTICE_FR || '',
+          WEB_PRIVACY_NOTICE_EN: process.env.WEB_PRIVACY_NOTICE_EN || '',
+          WEB_PRIVACY_CONTACT: process.env.WEB_PRIVACY_CONTACT || '',
+          WEB_LOCAL_DEMO: process.env.WEB_LOCAL_DEMO || '',
+        }),
         DEFAULT_COLOR_MODE: process.env.DEFAULT_COLOR_MODE || 'light',
-        AMCHART5_LICENCE_KEY: process.env.AMCHART5_LICENCE_KEY,
+        AMCHART5_LICENCE_KEY: isDesktopTest ? '' : process.env.AMCHART5_LICENCE_KEY,
       },
       beforeBuild: ({ quasarConf }) => {
         if (!quasarConf.ctx.mode.electron) {
@@ -356,8 +412,12 @@ module.exports = configure(function (/* ctx */) {
                 './src-electron/extra-resources/api/node_modules'
               );
 
-              // Copy environment file if present
-              if (await fs.pathExists('../api/.env')) {
+              if (isDesktopTest) {
+                await fs.writeFile(
+                  './src-electron/extra-resources/api/.env',
+                  'ACTOGRAPH_DESKTOP_CHANNEL=test\nDB_TYPE=better-sqlite3\nDB_NAME=actograph.sqlite\n'
+                );
+              } else if (await fs.pathExists('../api/.env')) {
                 await fs.copy(
                   '../api/.env',
                   './src-electron/extra-resources/api/.env'
@@ -490,6 +550,12 @@ module.exports = configure(function (/* ctx */) {
 
     // Full list of options: https://v2.quasar.dev/quasar-cli-vite/developing-electron-apps/configuring-electron
     electron: {
+      ...(isDesktopTest && {
+        extendPackageJson(pkg) {
+          pkg.name = testDesktop.packageName;
+          pkg.productName = testDesktop.productName;
+        },
+      }),
       extendElectronMainConf(esbuildConf) {
         // Ajouter les arguments pour désactiver le sandbox sur Linux
         if (process.platform === 'linux') {
@@ -584,6 +650,7 @@ module.exports = configure(function (/* ctx */) {
         linux: {
           target: ['AppImage'],
           category: 'Utility',
+          ...(isDesktopTest && { executableName: testDesktop.packageName }),
         },
         publish: [
           {
@@ -592,6 +659,18 @@ module.exports = configure(function (/* ctx */) {
             repo: 'actograph-v3',
           },
         ],
+        ...(isDesktopTest && {
+          appId: testDesktop.appId,
+          artifactName: testDesktop.artifactName,
+          productName: testDesktop.productName,
+          extraResources: [
+            {
+              from: 'src-electron/extra-resources/api',
+              to: 'src-electron/extra-resources/api',
+            },
+          ],
+          publish: null,
+        }),
       },
     },
 

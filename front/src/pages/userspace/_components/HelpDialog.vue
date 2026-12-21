@@ -67,6 +67,14 @@
         <q-tab-panel name="about">
           <div class="column q-gutter-md q-pa-sm">
             <div class="text-body1">{{ appVersion }}</div>
+            <code v-if="buildSha" class="text-caption">{{ buildSha }}</code>
+            <q-btn
+              v-if="testUpdates"
+              no-caps outline color="primary" icon="system_update_alt"
+              :label="$t('help.importTestReader')"
+              :loading="state.importing"
+              @click="methods.importReader"
+            />
             <q-separator />
             <div class="text-subtitle2 text-weight-medium">{{ $t('help.shortcuts') }}</div>
             <div class="text-caption text-neutral-high">{{ $t('help.shortcutsEmpty') }}</div>
@@ -81,8 +89,12 @@
 
 <script lang="ts">
 import { defineComponent, reactive, computed } from 'vue';
-import { useDialogPluginComponent } from 'quasar';
+import { useDialogPluginComponent, useQuasar } from 'quasar';
+import { isWeb } from 'src/platform/runtime';
+import { siteUrl } from 'src/platform/site';
+import { useI18n } from 'vue-i18n';
 import { DDialogCard } from '@lib-improba/components';
+import { isDesktopTest } from 'src/platform/runtime';
 
 export default defineComponent({
   name: 'HelpDialog',
@@ -91,18 +103,30 @@ export default defineComponent({
   setup() {
     const { dialogRef, onDialogHide, onDialogCancel } = useDialogPluginComponent();
 
+    const $q = useQuasar();
     const state = reactive({
+      importing: false,
       tab: 'guide' as 'guide' | 'links' | 'about',
     });
 
-    const steps = [
+    const { t, locale } = useI18n();
+    const steps = isWeb ? [
+      { title: t('chronicle.newChronicle'), description: t('web.guideCreate') },
+      { title: t('chronicle.ctaProtocol'), description: t('web.guideProtocol') },
+      { title: t('chronicle.ctaObservation'), description: t('web.guideObserve') },
+      { title: t('chronicle.ctaGraph'), description: t('web.guideAnalyse') },
+    ] : [
       { title: 'Créer une chronique', description: "Depuis l'accueil, créez une nouvelle chronique (in situ ou vidéo)." },
       { title: 'Définir le protocole', description: "Ajoutez des catégories et observables dans l'onglet Protocole." },
       { title: 'Observer', description: "Lancez l'enregistrement et cliquez sur les boutons d'observables." },
       { title: 'Analyser', description: "Consultez le graphe d'activité et les statistiques." },
     ];
 
-    const usefulLinks = [
+    const usefulLinks = isWeb ? [
+      { label: t('web.download'), url: siteUrl('download', locale.value), icon: 'mdi-download' },
+      { label: t('helpLinks.documentation'), url: siteUrl('resources', locale.value), icon: 'mdi-book-open-variant' },
+      { label: t('helpLinks.contact'), url: siteUrl('contact', locale.value), icon: 'mdi-email-outline' },
+    ].filter(link => link.url) : [
       { label: 'Didacticiel "Premiers pas"', url: 'https://www.actograph.io/web/fr/software/description', icon: 'mdi-book-open-variant' },
       { label: 'Documentation', url: 'https://www.actograph.io/web/fr/software/install', icon: 'mdi-file-document-outline' },
       { label: 'Tutoriels', url: 'https://www.actograph.io/web/fr/software/tutorial', icon: 'mdi-school-outline' },
@@ -112,10 +136,25 @@ export default defineComponent({
     ];
 
     const appVersion = computed(
-      () => `ActoGraph V3 — v${process.env.APP_VERSION ?? '0.0.0'}`
+      () => isDesktopTest
+        ? `${process.env.ACTOGRAPH_DESKTOP_PRODUCT_NAME} v${process.env.APP_VERSION}`
+        : `ActoGraph V3 — v${process.env.APP_VERSION ?? '0.0.0'}`
     );
 
     const methods = {
+      importReader: async () => {
+        if (!isDesktopTest || !window.api) return;
+        state.importing = true;
+        try {
+          if (await window.api.invoke('import-test-reader', undefined)) {
+            $q.notify({ type: 'positive', message: t('help.testReaderAccepted') });
+          }
+        } catch {
+          $q.notify({ type: 'negative', message: t('help.testReaderFailed') });
+        } finally {
+          state.importing = false;
+        }
+      },
       openExternalLink: (url: string) => {
         if (window.api && window.api.openExternal) {
           window.api.openExternal(url);
@@ -133,6 +172,8 @@ export default defineComponent({
       steps,
       usefulLinks,
       appVersion,
+      testUpdates: isDesktopTest && process.env.ACTOGRAPH_TEST_UPDATES === '1',
+      buildSha: isDesktopTest ? process.env.ACTOGRAPH_BUILD_SHA : '',
       methods,
     };
   },

@@ -1,3 +1,5 @@
+import { isWebMode } from 'config/mode';
+import { isDesktopTest } from 'config/desktop-test';
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -29,14 +31,17 @@ import { DataSource } from 'typeorm';
       // disable throwing uncaughtException if an error event is emitted and it has no listeners
       ignoreErrors: false,
     }),
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      ignoreEnvFile: isWebMode() || isDesktopTest(),
+    }),
     TypeOrmModule.forRoot(typeOrmConfig),
     ScheduleModule.forRoot(),
     GeneralModule,
     CoreModule,
     // glutamat: config:imports
   ],
-  controllers: [AppController],
+  controllers: isWebMode() ? [] : [AppController],
   providers: [AppService],
 })
 export class AppModule {

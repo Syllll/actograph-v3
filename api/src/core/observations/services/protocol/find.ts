@@ -9,6 +9,7 @@ import {
   OperatorEnum,
 } from '@utils/repositories/base.repositories';
 import { NotFoundException } from '@nestjs/common';
+import { isWebMode } from 'config/mode';
 
 export class Find {
   constructor(
@@ -56,13 +57,14 @@ export class Find {
 
     if (searchOptions) {
       if (searchOptions.userId) {
-        if (!relations.includes('user')) {
-          relations.push('user');
+        const ownerRelation = isWebMode() ? 'observation' : 'user';
+        if (!relations.includes(ownerRelation)) {
+          relations.push(ownerRelation);
         }
 
         conditions.push({
           type: TypeEnum.AND,
-          key: 'user.id',
+          key: ownerRelation === 'observation' ? 'observation.user' : 'user.id',
           operator: OperatorEnum.EQUAL,
           value: searchOptions.userId,
         });
@@ -88,6 +90,7 @@ export class Find {
           type: TypeEnum.AND,
           key: 'observation.name',
           operator: OperatorEnum.LIKE,
+          caseless: true,
           value: searchOptions.searchString,
         });
       }

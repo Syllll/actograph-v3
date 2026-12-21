@@ -1,3 +1,5 @@
+import { isWeb } from 'src/platform/runtime';
+import { webDestination } from 'src/platform/web-session';
 import { Router } from 'vue-router';
 
 function haveCommonEntry(arr1: string[], arr2: string[]): boolean {
@@ -14,6 +16,10 @@ export const init = (
 ) => {
   // Function to check if the user is allowed to access the route
   const checkAuth = (to: any, from: any, next: any) => {
+    if (isWeb && to.name === 'auth_login' && auth.sharedState.user) {
+      next(webDestination(to.query.r));
+      return;
+    }
     const record = to.matched.find((record: any) => record.meta.auth);
 
     if (record) {
@@ -37,7 +43,7 @@ export const init = (
         }
 
         if (!allowAccessToRoute) {
-          console.warn('not allowed');
+          if (!isWeb) console.warn('not allowed');
           next({
             name: 'auth_login',
             query: {

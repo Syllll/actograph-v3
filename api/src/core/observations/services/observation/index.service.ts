@@ -31,12 +31,53 @@ import { Import } from './import';
 import { Protocol, ProtocolItem } from '../../entities/protocol.entity';
 import { Reading } from '../../entities/reading.entity';
 import { ActivityGraph } from '../../entities/activity-graph.entity';
-import { In, IsNull } from 'typeorm';
+import { EntityManager, In, IsNull } from 'typeorm';
+import { isWebMode } from 'config/mode';
 import {
   lockActiveObservationWrite,
   withObservationWriteLocks,
+  withObservationWriteTransaction,
 } from '../observation-write-lock';
+import {
+  assertObservationQuota,
+  lockObservationOwner,
+} from '../observation-quota';
 import { mergeProtocolItems } from './merge-protocol-items';
+
+interface CreateObservationOptions {
+  userId: number;
+  name: string;
+  description?: string;
+  videoPath?: string;
+  mode?: ObservationModeEnum;
+  meta?: Record<string, any>;
+  protocol?: {
+    name?: string;
+    description?: string;
+    categories?: {
+      name: string;
+      description?: string;
+      action?: string;
+      meta?: Record<string, any>;
+      graphPreferences?: IGraphPreferences;
+      observables?: {
+        name: string;
+        description?: string;
+        action?: string;
+        meta?: Record<string, any>;
+        order?: number;
+        graphPreferences?: IGraphPreferences;
+      }[];
+    }[];
+  };
+  readings?: {
+    name: string;
+    type: ReadingTypeEnum;
+    dateTime: Date;
+    sortOrder?: number | null;
+  }[];
+  activityGraph?: object;
+}
 
 @Injectable()
 export class ObservationService extends BaseService<
@@ -79,6 +120,7 @@ export class ObservationService extends BaseService<
   public async update(
     id: number,
     updateData: Partial<Observation>,
+    { mergeMeta = false } = {},
   ): Promise<Observation> {
     if (!(await this.findOne(id))) {
       throw new NotFoundException('Observation not found');
@@ -89,10 +131,19 @@ export class ObservationService extends BaseService<
       () =>
         this.observationRepository.manager.transaction(async (manager) => {
           await lockActiveObservationWrite(manager, id);
+          let changes = updateData;
+          if (mergeMeta && updateData.meta !== undefined) {
+            // Patch against the latest committed values under the write lock.
+            const current = await manager.findOneBy(Observation, { id });
+            changes = {
+              ...updateData,
+              meta: { ...(current?.meta ?? {}), ...updateData.meta },
+            };
+          }
           const result = await manager.update(
             Observation,
             { id, deletedAt: IsNull() },
-            updateData,
+            changes,
           );
           if (result.affected === 0) {
             throw new NotFoundException('Observation not found');
@@ -130,49 +181,102 @@ export class ObservationService extends BaseService<
     await this.readingService.removeAllForObservation(<number>observation.id);
   }
 
-  public override async delete(id: number): Promise<Observation | undefined> {
-    return withObservationWriteLocks(
-      this.observationRepository.manager.connection,
-      [id],
-      () =>
-        this.observationRepository.manager.transaction(async (manager) => {
-          await lockActiveObservationWrite(manager, id);
-          const observation = await manager.findOne(Observation, {
-            where: { id },
-          });
-          if (!observation) {
-            throw new NotFoundException('Observation not found');
-          }
+  public override async delete(
+    id: number,
+    transaction?: EntityManager,
+  ): Promise<Observation | undefined> {
+    const remove = async (manager: EntityManager) => {
+      await lockActiveObservationWrite(manager, id);
+      const observation = await manager.findOne(Observation, {
+        where: { id },
+      });
+      if (!observation) {
+        throw new NotFoundException('Observation not found');
+      }
 
-          // Every write uses the transaction manager: a failed child or observation
-          // deletion must leave the entire chronicle available for retry.
-          const childrenCriteria = {
-            observation: { id },
-            deletedAt: IsNull(),
-          };
-          await manager.softDelete(Reading, childrenCriteria);
-          await manager.softDelete(Protocol, childrenCriteria);
-          await manager.softDelete(ActivityGraph, childrenCriteria);
-          await manager.softDelete(Observation, id);
-          return observation;
-        }),
-    );
+      // Every write uses the transaction manager: a failed child or observation
+      // deletion must leave the entire chronicle available for retry.
+      const childrenCriteria = {
+        observation: { id },
+        deletedAt: IsNull(),
+      };
+      await manager.softDelete(Reading, childrenCriteria);
+      await manager.softDelete(Protocol, childrenCriteria);
+      await manager.softDelete(ActivityGraph, childrenCriteria);
+      await manager.softDelete(Observation, id);
+      return observation;
+    };
+    return transaction
+      ? remove(transaction)
+      : withObservationWriteTransaction(
+          this.observationRepository.manager.connection,
+          [id],
+          remove,
+        );
   }
 
   public async clone(observationId: number, newUserId: number) {
-    const observation = await this.findOne(observationId, {
-      relations: ['protocol', 'activityGraph'],
-    });
+    if (!isWebMode()) return this.cloneObservation(observationId, newUserId);
+
+    return withObservationWriteTransaction(
+      this.observationRepository.manager.connection,
+      [observationId],
+      (manager) => this.cloneObservation(observationId, newUserId, manager),
+    );
+  }
+
+  private async cloneObservation(
+    observationId: number,
+    newUserId: number,
+    manager?: EntityManager,
+  ) {
+    const relations = ['protocol', 'activityGraph'];
+    const repository =
+      manager?.getRepository(Observation) ?? this.observationRepository;
+    if (manager?.connection.options.type === 'postgres') {
+      // Hold the owner row first, then a shared lock on the source across
+      // protocol, graph and reading copies. Other clones may share this lock.
+      await lockObservationOwner(manager, newUserId);
+      const source = await manager
+        .createQueryBuilder(Observation, 'source')
+        .select('source.id')
+        .where('source.id = :observationId', { observationId })
+        .andWhere(
+          '(source.user = :newUserId OR (source.user IS NULL AND source.type = :example))',
+          {
+            newUserId,
+            example: ObservationType.Example,
+          },
+        )
+        .setLock('pessimistic_read')
+        .getOne();
+      if (!source) throw new NotFoundException('Observation not found');
+    }
+    const observation = manager
+      ? await repository.findOne({
+          where: { id: observationId },
+          relations: [...relations, 'user'],
+        })
+      : await this.findOne(observationId, { relations });
     if (!observation || !observation.id) {
       throw new NotFoundException('Observation not found');
     }
 
+    if (manager) {
+      const owned = observation.user?.id === newUserId;
+      const example =
+        observation.type === ObservationType.Example && !observation.user;
+      if (!owned && !example)
+        throw new NotFoundException('Observation not found');
+      await assertObservationQuota(manager, newUserId);
+    }
+
     // Find observation with same name
     const sameNameObservationsCount =
-      await this.find.findObservationsCountWithSameName({
-        userId: newUserId,
-        name: observation.name ?? '',
-      });
+      await this.find.findObservationsCountWithSameName(
+        { userId: newUserId, name: observation.name ?? '' },
+        manager,
+      );
     let clonedObservationName = `${observation.name}`;
     if (sameNameObservationsCount > 0) {
       clonedObservationName = `${observation.name} (${
@@ -190,88 +294,92 @@ export class ObservationService extends BaseService<
       'deletedAt',
     );
 
-    const _clonedObservation = this.observationRepository.create({
-      ...observationFields,
-      user: {
-        id: newUserId,
-      },
-      type: ObservationType.Normal,
-      exampleKey: null,
-      name: clonedObservationName,
-    });
-    const clonedObservation = await this.observationRepository.save(
-      _clonedObservation,
+    const clonedObservation = await repository.save(
+      repository.create({
+        ...observationFields,
+        user: {
+          id: newUserId,
+        },
+        type: ObservationType.Normal,
+        exampleKey: null,
+        name: clonedObservationName,
+      }),
     );
 
     // Clone the protocol
     if (observation.protocol) {
-      await this.protocolService.clone({
-        protocolId: observation.protocol.id,
-        observationIdToCopyTo: clonedObservation.id,
-        newUserId: newUserId,
-      });
+      await this.protocolService.clone(
+        {
+          protocolId: observation.protocol.id,
+          observationIdToCopyTo: clonedObservation.id,
+          newUserId: newUserId,
+        },
+        manager,
+      );
     }
 
     // Clone the activity graph
     if (observation.activityGraph) {
-      await this.activityGraphService.clone({
-        activityGraphId: observation.activityGraph.id,
-        observationIdToCopyTo: clonedObservation.id,
-      });
+      await this.activityGraphService.clone(
+        {
+          activityGraphId: observation.activityGraph.id,
+          observationIdToCopyTo: clonedObservation.id,
+        },
+        manager,
+      );
     }
 
     // Clone the readings
-    await this.readingService.cloneAndAttributeToObservation({
-      observationIdToCopyFrom: observation.id,
-      observationIdToCopyTo: clonedObservation.id,
-      // Pour les chroniques exemples, recale les relevés démo sur "maintenant"
-      // afin que les relevés ajoutés ensuite par l'utilisateur (horodatés en
-      // temps réel) tombent juste après, plutôt qu'à des mois/années d'écart.
-      rebaseLastReadingToNow: observation.type === ObservationType.Example,
-    });
+    await this.readingService.cloneAndAttributeToObservation(
+      {
+        observationIdToCopyFrom: observation.id,
+        observationIdToCopyTo: clonedObservation.id,
+        // Pour les chroniques exemples, recale les relevés démo sur "maintenant"
+        // afin que les relevés ajoutés ensuite par l'utilisateur (horodatés en
+        // temps réel) tombent juste après, plutôt qu'à des mois/années d'écart.
+        rebaseLastReadingToNow: observation.type === ObservationType.Example,
+      },
+      manager,
+    );
 
     return clonedObservation;
   }
 
-  public async create(options: {
-    userId: number;
-    name: string;
-    description?: string;
-    videoPath?: string;
-    mode?: ObservationModeEnum;
-    meta?: Record<string, any>;
-    protocol?: {
-      name?: string;
-      description?: string;
-      categories?: {
-        name: string;
-        description?: string;
-        action?: string;
-        meta?: Record<string, any>;
-        graphPreferences?: IGraphPreferences;
-        observables?: {
-          name: string;
-          description?: string;
-          action?: string;
-          meta?: Record<string, any>;
-          order?: number;
-          graphPreferences?: IGraphPreferences;
-        }[];
-      }[];
-    };
-    readings?: {
-      name: string;
-      type: ReadingTypeEnum;
-      dateTime: Date;
-      sortOrder?: number | null;
-    }[];
-    activityGraph?: object;
-  }) {
-    const observation = this.observationRepository.create({
+  public async create(
+    options: CreateObservationOptions,
+    { uniqueImportName = false } = {},
+  ) {
+    if (!isWebMode()) return this.createObservation(options, uniqueImportName);
+
+    return withObservationWriteTransaction(
+      this.observationRepository.manager.connection,
+      [],
+      async (manager) => {
+        await assertObservationQuota(manager, options.userId);
+        return this.createObservation(options, uniqueImportName, manager);
+      },
+    );
+  }
+
+  private async createObservation(
+    options: CreateObservationOptions,
+    uniqueImportName: boolean,
+    manager?: EntityManager,
+  ) {
+    const repository =
+      manager?.getRepository(Observation) ?? this.observationRepository;
+    const name = uniqueImportName
+      ? await this.find.generateUniqueImportName(
+          options.name,
+          options.userId,
+          manager,
+        )
+      : options.name;
+    const observation = repository.create({
       user: {
         id: options.userId,
       },
-      name: options.name ?? 'Nouvelle observation',
+      name: name ?? 'Nouvelle observation',
       description: options.description,
       videoPath: options.videoPath,
       mode: options.mode,
@@ -279,15 +387,18 @@ export class ObservationService extends BaseService<
       type: ObservationType.Normal,
     });
 
-    const savedObservation = await this.observationRepository.save(observation);
+    const savedObservation = await repository.save(observation);
 
     // Create the protocol
     if (options.protocol) {
-      const protocol = await this.protocolService.create({
-        observationId: savedObservation.id,
-        name: options.protocol.name ?? 'Protocol - ' + savedObservation.name,
-        description: options.protocol.description,
-      });
+      const protocol = await this.protocolService.create(
+        {
+          observationId: savedObservation.id,
+          name: options.protocol.name ?? 'Protocol - ' + savedObservation.name,
+          description: options.protocol.description,
+        },
+        manager,
+      );
 
       // Create the categories
       if (options.protocol.categories) {
@@ -314,17 +425,20 @@ export class ObservationService extends BaseService<
               (value) => value !== undefined && value !== null,
             );
 
-          const savedCategory = await this.protocolService.items.addCategory({
-            protocolId: protocol.id,
-            name: category.name,
-            description: category.description,
-            action: category.action as ProtocolItemActionEnum | undefined,
-            meta: category.meta,
-            graphPreferences: hasGraphPreferencesForCreate
-              ? graphPreferencesForCreate
-              : undefined,
-            order: categoryOrder,
-          });
+          const savedCategory = await this.protocolService.items.addCategory(
+            {
+              protocolId: protocol.id,
+              name: category.name,
+              description: category.description,
+              action: category.action as ProtocolItemActionEnum | undefined,
+              meta: category.meta,
+              graphPreferences: hasGraphPreferencesForCreate
+                ? graphPreferencesForCreate
+                : undefined,
+              order: categoryOrder,
+            },
+            manager,
+          );
 
           createdCategories.push({
             id: savedCategory.id,
@@ -336,16 +450,21 @@ export class ObservationService extends BaseService<
           if (category.observables) {
             let observableOrder = 0;
             for (const observable of category.observables) {
-              await this.protocolService.items.addObservable({
-                protocolId: protocol.id,
-                categoryId: savedCategory.id,
-                name: observable.name,
-                description: observable.description,
-                action: observable.action as ProtocolItemActionEnum | undefined,
-                meta: observable.meta,
-                graphPreferences: observable.graphPreferences,
-                order: observable.order ?? observableOrder,
-              });
+              await this.protocolService.items.addObservable(
+                {
+                  protocolId: protocol.id,
+                  categoryId: savedCategory.id,
+                  name: observable.name,
+                  description: observable.description,
+                  action: observable.action as
+                    | ProtocolItemActionEnum
+                    | undefined,
+                  meta: observable.meta,
+                  graphPreferences: observable.graphPreferences,
+                  order: observable.order ?? observableOrder,
+                },
+                manager,
+              );
               observableOrder++;
             }
           }
@@ -365,13 +484,16 @@ export class ObservationService extends BaseService<
           );
 
           if (resolved?.supportCategoryId) {
-            await this.protocolService.items.updateItemGraphPreferences({
-              protocolId: protocol.id,
-              itemId: created.id,
-              preferences: {
-                supportCategoryId: resolved.supportCategoryId,
+            await this.protocolService.items.updateItemGraphPreferences(
+              {
+                protocolId: protocol.id,
+                itemId: created.id,
+                preferences: {
+                  supportCategoryId: resolved.supportCategoryId,
+                },
               },
-            });
+              manager,
+            );
           }
         }
       }
@@ -386,14 +508,18 @@ export class ObservationService extends BaseService<
             observationId: savedObservation.id,
           };
         }),
+        manager,
       );
     }
 
     // Create the activity graph
     if (options.activityGraph) {
-      await this.activityGraphService.create({
-        observationId: savedObservation.id,
-      });
+      await this.activityGraphService.create(
+        {
+          observationId: savedObservation.id,
+        },
+        manager,
+      );
     }
 
     return savedObservation;
@@ -410,8 +536,10 @@ export class ObservationService extends BaseService<
     const sourceIds = [sourceObservationId1, sourceObservationId2];
     const connection = this.observationRepository.manager.connection;
 
-    return withObservationWriteLocks(connection, sourceIds, () =>
-      connection.transaction(async (manager) => {
+    return withObservationWriteTransaction(
+      connection,
+      sourceIds,
+      async (manager) => {
         const owners = await manager.find(Observation, {
           where: { id: In(sourceIds) },
           relations: ['user'],
@@ -421,6 +549,9 @@ export class ObservationService extends BaseService<
           throw new NotFoundException('One or both observations not found');
         }
         if (owners.some((owner) => owner.user?.id !== userId)) {
+          if (isWebMode()) {
+            throw new NotFoundException('One or both observations not found');
+          }
           throw new UnauthorizedException(
             'You cannot merge observations you do not own',
           );
@@ -431,6 +562,7 @@ export class ObservationService extends BaseService<
           );
         }
 
+        await assertObservationQuota(manager, userId);
         // Lock in ID order so concurrent merges can read consistent sources.
         for (const id of [...sourceIds].sort((a, b) => a - b)) {
           await lockActiveObservationWrite(manager, id);
@@ -450,6 +582,9 @@ export class ObservationService extends BaseService<
           throw new NotFoundException('One or both observations not found');
         }
         if (left.user?.id !== userId || right.user?.id !== userId) {
+          if (isWebMode()) {
+            throw new NotFoundException('One or both observations not found');
+          }
           throw new UnauthorizedException(
             'You cannot merge observations you do not own',
           );
@@ -520,7 +655,7 @@ export class ObservationService extends BaseService<
           await manager.save(Reading, readings, { chunk: 500 });
         }
         return observation;
-      }),
+      },
     );
   }
 

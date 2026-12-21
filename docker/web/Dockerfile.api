@@ -1,0 +1,24 @@
+FROM node:20 AS build
+WORKDIR /app/packages/core
+COPY packages/core/ ./
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile --non-interactive && yarn build
+
+WORKDIR /app/api
+COPY api/package.json api/yarn.lock ./
+ENV npm_config_nodedir=/usr/local
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile --non-interactive && node -e "require('better-sqlite3')(':memory:').close()"
+COPY api/ ./
+RUN yarn generate:indexes && yarn build && test -f dist/src/main.js
+
+FROM node:20-bookworm-slim
+WORKDIR /app/api
+ENV NODE_ENV=production WEB_BIND_HOST=0.0.0.0
+COPY --from=build /app/packages/core/dist /app/packages/core/dist
+COPY --from=build /app/api/node_modules ./node_modules
+COPY --from=build /app/api/dist ./dist
+COPY --from=build /app/api/scripts/migrate-web-sqlite.cjs ./scripts/
+COPY docker/web/api-entrypoint.sh ./
+RUN command -v setpriv
+EXPOSE 3236
+ENTRYPOINT ["sh", "./api-entrypoint.sh"]
+CMD ["node", "dist/src/main.js"]

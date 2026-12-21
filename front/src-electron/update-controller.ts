@@ -3,8 +3,9 @@ import type { DesktopUpdateState } from '../src/utils/desktop-update-state';
 interface UpdateControllerOptions {
   needsNativePreparation: boolean;
   notify: (state: DesktopUpdateState) => void;
+  prepareInstall?: () => Promise<void>;
   shutdown: () => Promise<void>;
-  install: () => void;
+  install: () => void | Promise<void>;
   quitAfterFailure: () => void;
   preparationTimeoutMs?: number;
   installationTimeoutMs?: number;
@@ -69,6 +70,8 @@ export class UpdateController {
     this.setState({ phase: 'installing' });
     this.installation = Promise.resolve().then(async () => {
       try {
+        if (this.options.prepareInstall) await this.options.prepareInstall();
+        if (this.state.phase !== 'installing') throw new Error('Installation cancelled');
         this.shutdownStarted = true;
         await this.options.shutdown();
         this.shutdownFinished = true;
@@ -77,8 +80,9 @@ export class UpdateController {
         this.timer = setTimeout(() => {
           this.fail('Update installation timed out', 'installation-timeout');
         }, this.options.installationTimeoutMs ?? 30_000);
-        this.options.install();
+        await this.options.install();
       } catch (error) {
+        if (!this.shutdownStarted) this.installation = undefined;
         this.fail(error);
         if (this.shutdownStarted && !this.shutdownFinished)
           this.options.quitAfterFailure();

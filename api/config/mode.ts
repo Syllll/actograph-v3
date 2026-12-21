@@ -15,3 +15,5 @@ export const getMode = (): 'web' | 'electron' => {
     return 'web';
 }
 
+
+export const isWebMode = (): boolean => getMode() === 'web';

@@ -9,7 +9,7 @@
       </div>
     </div>
 
-    <div v-else class="fit column relative-position">
+    <div v-else class="statistics-workspace fit column no-wrap relative-position">
       <div class="row items-center justify-between statistics-toolbar">
         <q-tabs
           v-model="state.activeTab"

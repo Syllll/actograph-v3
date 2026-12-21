@@ -2,13 +2,13 @@
 
 ActoGraph v3 est une application d'observation comportementale : création de chroniques, protocoles, collecte de relevés, graphe d'activité et statistiques. **L'application bureau Electron est le mode principal** sur Windows, macOS et Linux. Elle embarque une API NestJS et une base SQLite, et permet de travailler hors ligne après activation. Le cloud actograph.io sert à la connexion et aux échanges de chroniques ; il reste facultatif pour le travail local.
 
-Ce dépôt contient aussi le frontend web et l'application mobile Capacitor. Le site vitrine, l'espace client et le serveur cloud sont dans un dépôt distinct.
+Ce dépôt contient aussi l’application mobile Capacitor et la [version web en développement](docs/web.md). Le site actograph.io, l’espace client et le serveur cloud sont développés dans un dépôt distinct. La [référence produit](docs/reference-produit.md) précise les versions, les capacités et les offres.
 
 ## Téléchargement
 
 La [page officielle de téléchargement](https://actograph.io/fr/download) propose l'installeur adapté au système, y compris macOS Intel ou Apple Silicon. Les binaires officiels sont distribués par les [GitHub Releases](https://github.com/Syllll/actograph-v3/releases).
 
-- **Étudiants** : accès gratuit, sans clé de licence.
+- **Étudiants** : accès académique non commercial sans clé sur le bureau, selon la [licence](LICENSE).
 - **Professionnels** : activation avec une licence achetée sur [actograph.io](https://actograph.io/fr/).
 
 Voir [comptes et licences](docs/comptes-et-licences.md) pour distinguer accès local, activation et compte cloud.
@@ -92,15 +92,13 @@ Si Electron affiche `ERR_CONNECTION_REFUSED`, consulter aussi le terminal Quasar
 
 **Après une modification de `packages/core/src`, reconstruire `core` pour l'API.** Les alias Vite frontend et mobile pointent vers les sources, y compris lors de leurs builds ; le mapping TypeScript de l'API pointe vers `packages/core/dist`.
 
-### Mode web alternatif
+### Développer ActoGraph Étudiant en ligne
 
-Le mode web utilise les configurations Docker et PostgreSQL :
+Le même frontend Quasar se construit en SPA pour le navigateur. Consulter le [guide web](docs/web.md) pour lancer le build local et savoir quels parcours sont disponibles. Avec Docker Compose v2, lancer `bash scripts/web/local.sh up` puis ouvrir [ActoGraph web en local](http://127.0.0.1:18481/). Cliquer sur **Utiliser ces identifiants**. Le site de comptes est simulé. Employer uniquement des données fictives.
 
-```bash
-bash scripts/dev-web.sh
-```
+Pour qualifier les mêmes écrans avec un profil bureau distinct, voir [ActoGraph Test](docs/plans/20261217-recette-bureau.md). Le [guide des tags](docs/deployment.md#choisir-une-cible-et-un-canal) indique comment préparer une livraison sans la lancer.
 
-Préparer les `.env` pour ce mode, notamment les paramètres PostgreSQL de `api/.env`. Les ports viennent des `.env`, pas d'un port fixe `9000`. Les commandes Docker concernent ce workflow web ; le développement bureau exécute les commandes localement.
+La cible retenue est `v3.actograph.io`, avec une API NestJS et une base PostgreSQL 18 propres au service. Voir les [règles de migration et de maintenance](docs/web-postgresql.md). Les [anciens scripts Docker avec PostgreSQL](docs/deployment.md#ancien-montage-docker) ne préparent pas cette cible.
 
 ## Structure du dépôt
 
@@ -143,7 +141,11 @@ bash scripts/build-electron.sh
 
 Le résultat se trouve dans `front/dist/electron/Packaged/`. Le script construit `core`, puis `graph`, puis Electron avec son API bundlée et son driver SQLite reconstruit pour Electron. Un build local utilise les bouchons publics du validateur PKV ; les builds officiels injectent le validateur privé en CI. Voir [validation des licences](docs/license-validation.md).
 
-Pour publier une nouvelle version officielle :
+Pour tester une version bureau, suivre le [plan de recette isolée](docs/plans/20261217-recette-bureau.md). Le canal `preprod` publie une préversion qui conserve l’identité de la stable. L’installer sur un profil de travail risque d’affecter les données de l’utilisateur.
+
+Depuis `main`, [sélectionner les cibles dans un seul tag](docs/deployment.md#choisir-une-cible-et-un-canal). Par exemple, `v3.1.6_mobile_desktop_web` livre les trois en production. `v3.1.6_desktop-test` sélectionne seulement le bureau Test. La commande `bash scripts/publish.sh v3.1.6_desktop-test` prévisualise le tag. Ajouter `--push` pour le créer et le pousser.
+
+Pour incrémenter et publier immédiatement la version officielle du bureau avec le script historique
 
 ```bash
 bash scripts/publish.sh prod desktop patch
@@ -159,37 +161,6 @@ Créer normalement une branche depuis `main`, vérifier les changements, puis ou
 
 ## Licence
 
-ActoGraph v3 est la propriété exclusive de **SymAlgo Technologies**. Le code source est disponible en open source sous une licence dual avec les conditions suivantes :
+ActoGraph v3 appartient à SymAlgo Technologies. La publication du code ne dispense pas de respecter la [licence du dépôt](LICENSE). Elle précise les conditions d’usage académique non commercial pour les étudiants et les établissements publics d’enseignement, ainsi que l’obligation d’une licence commerciale par utilisateur pour les usages professionnels concernés. Le [guide des comptes](docs/comptes-et-licences.md) explique l’activation et les affectations.
 
-### 🎓 Utilisation par les étudiants
-
-Le code source d'ActoGraph v3 peut être utilisé **librement par les étudiants** à des fins éducatives et non commerciales. Les étudiants peuvent :
-- Utiliser le logiciel dans le cadre de leurs activités académiques
-- Étudier, modifier et adapter le code source
-- Partager le code modifié avec d'autres étudiants ou enseignants dans un contexte éducatif
-
-### 🏢 Utilisation par les entreprises
-
-**Toute utilisation par des entreprises est strictement interdite** sans l'obtention préalable d'une licence commerciale auprès de SymAlgo Technologies.
-
-**Modèle de licence par utilisateur :**
-- **1 licence = 1 utilisateur** : Chaque licence commerciale est accordée pour un seul utilisateur
-- **Plusieurs utilisateurs = plusieurs licences** : Si votre entreprise a besoin de plusieurs utilisateurs, une licence distincte est requise pour chaque utilisateur
-- Le partage d'une licence entre plusieurs utilisateurs est strictement interdit
-
-Une licence commerciale est requise pour :
-- Toute utilisation à des fins commerciales ou professionnelles
-- Toute utilisation dans un contexte commercial, même si elle n'est pas directement monétisée
-- Toute intégration dans des produits ou services commerciaux
-- Toute utilisation par des consultants ou prestataires de services
-
-### 📄 Détails complets
-
-Pour plus d'informations sur les conditions d'utilisation, consultez le fichier [LICENSE](LICENSE) à la racine du projet.
-
-**Pour obtenir une licence commerciale**, veuillez contacter SymAlgo Technologies :
-- Site web : https://actograph.io
-
-## Support
-
-Pour toute question ou problème, contactez l'équipe de développement.
+Pour une demande de licence ou d’assistance, consulter [actograph.io](https://actograph.io/fr/).

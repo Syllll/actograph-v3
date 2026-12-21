@@ -19,11 +19,15 @@
   <div v-else-if="observation.isChronometerMode.value" class="video-player-container column">
     <!-- Video container -->
     <div class="video-wrapper col">
+      <!-- WebKit reports MEDIA_ERR_SRC_NOT_SUPPORTED for an empty src.
+           Wait for the local File or the prompt to select it again. -->
       <video
+        v-if="!isWeb || videoSrc"
         ref="videoRef"
         :src="videoSrc"
         class="video-element"
         :controls="false"
+        playsinline
         @loadedmetadata="methods.handleVideoLoaded"
         @seeked="methods.handleSeeked"
         @timeupdate="methods.handleTimeUpdate"
@@ -135,6 +139,8 @@ import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { pauseObservationWithFeedback } from './observation-session-actions';
 import { getObservationTimeZone } from '@actograph/core';
+import { isWeb } from 'src/platform/runtime';
+import { saveVideoPosition } from 'src/platform/observation-session';
 
 export default defineComponent({
   name: 'VideoPlayer',
@@ -184,6 +190,7 @@ export default defineComponent({
     let pendingSeekSeconds: number | null = null;
     let videoSelectInProgress = false;
     let loadGeneration = 0;
+    let lastLoadRetry = -1;
 
     // Available playback speeds
     const playbackSpeeds = [
@@ -280,7 +287,7 @@ export default defineComponent({
       // et annule un pendingSeek (watchers path + observation peuvent tous deux tirer).
       if (
         state.currentVideoPath === videoPath
-        && videoSrc.value
+        && (videoSrc.value || (isWeb && state.isLoading))
         && !state.videoError
       ) {
         return;
@@ -296,12 +303,16 @@ export default defineComponent({
         state.isLoading = true;
         state.videoError = null;
 
-        // Check file stats if Electron API is available
+        // The web bridge can request a File from another panel for this observation.
+        let mediaUrl: string | null = null;
         if (window.api && window.api.getFileStats) {
           const statsResult = await window.api.getFileStats(videoPath);
           if (generation !== loadGeneration) return;
+          if (isWeb && statsResult.exists) {
+            mediaUrl = window.api.resolveMediaUrl?.(videoPath) ?? null;
+          }
 
-          if (!statsResult.success || !statsResult.exists) {
+          if (!statsResult.success || !statsResult.exists || (isWeb && !mediaUrl)) {
             videoSrc.value = '';
             state.videoError = t('observation.videoMissingAtPath', { fileName });
             state.isLoading = false;
@@ -332,7 +343,7 @@ export default defineComponent({
             return;
           }
 
-          if (statsResult.size && statsResult.size > MAX_FILE_SIZE_WARNING) {
+          if (!isWeb && statsResult.size && statsResult.size > MAX_FILE_SIZE_WARNING) {
             const sizeStr = formatFileSize(statsResult.size);
             $q.notify({
               type: 'warning',
@@ -345,10 +356,8 @@ export default defineComponent({
 
         if (generation !== loadGeneration) return;
 
-        // Use file:// protocol directly - allows browser to stream the video
-        // This is much more efficient than loading the entire file in memory
-        // (:src change triggers load; do not call video.load() again — it resets seek.)
-        videoSrc.value = pathToFileUrl(videoPath);
+        // The source change triggers loading without resetting a pending seek.
+        videoSrc.value = isWeb ? (mediaUrl ?? '') : pathToFileUrl(videoPath);
         state.isLoading = false;
         state.videoError = null; // Réinitialiser l'erreur si le chargement réussit
       } catch (error: any) {
@@ -385,6 +394,7 @@ export default defineComponent({
       selectVideoFile: async () => {
         if (videoSelectInProgress) return;
 
+        const selectedObservationId = observation.sharedState.currentObservation?.id;
         const hasExistingVideo = !!observation.sharedState.currentObservation?.videoPath;
         const isPlaying = observation.sharedState.isPlaying;
         const elapsed = observation.sharedState.elapsedTime;
@@ -418,8 +428,10 @@ export default defineComponent({
           return;
         }
 
+        let selectedPath: string | undefined;
         try {
           const dialogResult = await window.api.showOpenDialog({
+            purpose: 'video',
             filters: [
               { name: t('dialogs.createObservation.videoFiles'), extensions: ['mp4', 'webm', 'ogg', 'mov', 'avi'] },
               { name: t('dialogs.createObservation.allFiles'), extensions: ['*'] },
@@ -429,6 +441,8 @@ export default defineComponent({
           if (dialogResult.canceled || !dialogResult.filePaths || dialogResult.filePaths.length === 0) {
             return;
           }
+          selectedPath = dialogResult.filePaths[0];
+          if (isWeb && selectedObservationId !== observation.sharedState.currentObservation?.id) return;
 
           // Re-vérifier après le dialog (Play possible pendant la sélection).
           if (!hasExistingVideo && (
@@ -451,7 +465,7 @@ export default defineComponent({
             return;
           }
 
-          const filePath = dialogResult.filePaths[0];
+          const filePath = selectedPath;
           const observationId = observation.sharedState.currentObservation?.id;
           if (!observationId) return;
 
@@ -486,16 +500,23 @@ export default defineComponent({
             message: t('dialogs.createObservation.videoSelectError'),
             caption: error.message,
           });
+        } finally {
+          if (selectedPath) window.api?.discardMediaFile?.(selectedPath);
         }
       },
 
       handleVideoLoaded: () => {
-        if (videoRef.value) {
-          state.duration = videoRef.value.duration;
+        const video = videoRef.value;
+        if (video) {
+          state.duration = video.duration;
           state.videoError = null;
           state.isLoading = false;
           // Set initial playback rate
-          videoRef.value.playbackRate = state.playbackRate;
+          video.playbackRate = state.playbackRate;
+
+          if (isWeb && pendingSeekSeconds == null && observation.sharedState.elapsedTime > 0) {
+            pendingSeekSeconds = observation.sharedState.elapsedTime;
+          }
 
           if (pendingSeekSeconds != null) {
             const seekTo = Math.min(
@@ -506,15 +527,25 @@ export default defineComponent({
             );
             // Ne pas clear pendingSeekSeconds ici : attendre seeked pour
             // continuer à ignorer les timeupdate à 0.
-            videoRef.value.currentTime = seekTo;
+            video.currentTime = seekTo;
             state.currentTime = seekTo;
             if (state.duration > 0) {
               state.progressPercent = (seekTo / state.duration) * 100;
             }
             // Certains navigateurs ne émettent pas seeked si déjà à la cible.
-            if (Math.abs(videoRef.value.currentTime - seekTo) < 0.05) {
+            if (Math.abs(video.currentTime - seekTo) < 0.05) {
               methods.handleSeeked();
             }
+          }
+
+          if (isWeb && observation.sharedState.isPlaying && video.paused) {
+            const generation = loadGeneration;
+            void video.play().catch((error: DOMException) => {
+              if (error.name !== 'NotAllowedError' || generation !== loadGeneration
+                || !observation.sharedState.isPlaying || !video.paused) return;
+              pauseObservationWithFeedback(observation);
+              $q.notify({ type: 'warning', message: t('observation.videoAutoplayBlocked') });
+            });
           }
         }
       },
@@ -537,6 +568,21 @@ export default defineComponent({
       },
 
       handleVideoError: () => {
+        // WebKit can fail to open a local File when detaching or reattaching
+        // the player. Retry once per load, before metadata, preserving the seek.
+        const video = videoRef.value;
+        const path = state.currentVideoPath;
+        if (isWeb && path && video?.error && videoSrc.value.startsWith('blob:')
+          && video.readyState === 0 && !Number.isFinite(video.duration)
+          && video.src === videoSrc.value && lastLoadRetry !== loadGeneration) {
+          lastLoadRetry = loadGeneration;
+          window.api?.releaseMediaUrl?.(path);
+          const fresh = window.api?.resolveMediaUrl?.(path);
+          if (fresh && fresh !== videoSrc.value) {
+            videoSrc.value = fresh;
+            return;
+          }
+        }
         pendingSeekSeconds = null;
         const fileName = state.currentVideoPath
           ? getFileName(state.currentVideoPath)
@@ -886,6 +932,7 @@ export default defineComponent({
       async (newPath, oldPath) => {
         // Ne charger la vidéo QUE si on est en mode chronomètre
         if (!observation.isChronometerMode.value) {
+          if (isWeb) ++loadGeneration;
           // En mode calendrier, ne pas charger de vidéo même si videoPath existe
           videoSrc.value = '';
           state.currentVideoPath = null;
@@ -909,6 +956,10 @@ export default defineComponent({
           }
         } else {
           // Si videoPath est supprimé, vider la source
+          if (isWeb) {
+            ++loadGeneration;
+            state.isLoading = false;
+          }
           videoSrc.value = '';
           state.currentVideoPath = null;
         }
@@ -956,6 +1007,7 @@ export default defineComponent({
       (isChronometerMode) => {
         if (!isChronometerMode) {
           // En mode calendrier, réinitialiser complètement l'état vidéo
+          if (isWeb) ++loadGeneration;
           videoSrc.value = '';
           state.currentVideoPath = null;
           state.videoError = null;
@@ -996,6 +1048,7 @@ export default defineComponent({
     // IMPORTANT: This is a fallback in case watchers don't trigger correctly
     // IMPORTANT: Ne charger la vidéo QUE si on est en mode chronomètre
     onMounted(async () => {
+      if (isWeb) return;
       // Ne charger la vidéo QUE si on est en mode chronomètre
       if (!observation.isChronometerMode.value) {
         // En mode calendrier, ne pas charger de vidéo même si videoPath existe
@@ -1053,7 +1106,7 @@ export default defineComponent({
       () => observation.sharedState.isPlaying,
       (playing) => {
         const video = videoRef.value;
-        if (!video || videoSelectInProgress) {
+        if (!video || videoSelectInProgress || (isWeb && video.readyState < 1)) {
           return;
         }
         if (playing && video.paused) {
@@ -1069,8 +1122,22 @@ export default defineComponent({
       },
     );
 
+    // The main tab alone owns the resume marker. Capture the playhead on exit.
+    if (isWeb && !windowSync.isPopupWindow) {
+      const rememberPlayback = () => {
+        const current = observation.sharedState.currentObservation;
+        const video = videoRef.value;
+        if (current?.videoPath && video?.readyState && !state.videoError) {
+          saveVideoPosition(current.id, video.currentTime);
+        }
+      };
+      window.addEventListener('pagehide', rememberPlayback, true);
+      onUnmounted(() => window.removeEventListener('pagehide', rememberPlayback, true));
+    }
+
     // Cleanup on unmount
     onUnmounted(() => {
+      if (isWeb) ++loadGeneration;
       // Cleanup debounce timer
       if (currentTimeDebounceTimer !== null) {
         clearTimeout(currentTimeDebounceTimer);
@@ -1096,17 +1163,13 @@ export default defineComponent({
         }
       }
       
-      // Clear video source URL to free memory (only for blob URLs)
-      if (videoSrc.value && videoSrc.value.startsWith('blob:')) {
-        try {
-          URL.revokeObjectURL(videoSrc.value);
-        } catch (e) {
-          // Ignore errors during cleanup
-        }
+      if (state.currentVideoPath) {
+        window.api?.releaseMediaUrl?.(state.currentVideoPath);
       }
     });
 
     return {
+      isWeb,
       observation,
       readings,
       videoRef,

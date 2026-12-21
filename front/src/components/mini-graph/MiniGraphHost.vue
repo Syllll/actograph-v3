@@ -18,8 +18,8 @@
         <q-btn flat round dense size="sm" icon="fit_screen" :aria-label="$t('miniGraph.fit')" @click="viewer?.fit()">
           <q-tooltip>{{ $t('miniGraph.fit') }}</q-tooltip>
         </q-btn>
-        <q-btn flat round dense size="sm" icon="open_in_new" :disable="opening" :aria-label="$t('miniGraph.detach')" @click="detach">
-          <q-tooltip>{{ $t('miniGraph.detach') }}</q-tooltip>
+        <q-btn flat round dense size="sm" icon="open_in_new" :disable="opening" :aria-label="$t(isWeb ? 'observationTabs.detachGraph' : 'miniGraph.detach')" @click="detach">
+          <q-tooltip>{{ $t(isWeb ? 'observationTabs.detachGraph' : 'miniGraph.detach') }}</q-tooltip>
         </q-btn>
         <q-btn flat round dense size="sm" icon="close" :aria-label="$t('miniGraph.close')" @click="miniGraph.requested.value = false">
           <q-tooltip>{{ $t('miniGraph.close') }}</q-tooltip>
@@ -47,6 +47,7 @@ import { useObservation } from 'src/composables/use-observation';
 import { useMiniGraph } from 'src/composables/use-mini-graph';
 import { buildMiniGraphObservation, type MiniGraphSnapshot } from 'src/utils/mini-graph-data';
 import { clampMiniGraphRect, readMiniGraphRect, saveMiniGraphRect, type MiniGraphRect } from 'src/utils/mini-graph-geometry';
+import { isWeb } from 'src/platform/runtime';
 import { openMiniGraphWindow } from 'src/utils/mini-graph-window';
 import MiniGraphViewer from './MiniGraphViewer.vue';
 
@@ -145,9 +146,10 @@ export default defineComponent({
         snapshot: () => snapshot.value,
         onDetached: () => { if (!disposed && visible.value) { detached.value = true; opening.value = false; } },
         onAttached: () => { if (!disposed) { remote = null; detached.value = opening.value = false; } },
-        onFailure: () => {
+        onFailure: (reason) => {
           opening.value = false;
-          $q.notify({ type: 'warning', message: t('miniGraph.popupFailed') });
+          const message = isWeb && reason === 'blocked' ? 'observationTabs.blocked' : 'miniGraph.popupFailed';
+          $q.notify({ type: 'warning', message: t(message) });
         },
       });
     };
@@ -196,6 +198,7 @@ export default defineComponent({
     window.addEventListener('resize', onWindowResize);
     const onUnload = () => closeRemote();
     window.addEventListener('beforeunload', onUnload);
+    if (isWeb) window.addEventListener('pagehide', onUnload);
     onBeforeUnmount(() => {
       disposed = true;
       stop();
@@ -203,8 +206,9 @@ export default defineComponent({
       miniGraph.requested.value = false;
       window.removeEventListener('resize', onWindowResize);
       window.removeEventListener('beforeunload', onUnload);
+      if (isWeb) window.removeEventListener('pagehide', onUnload);
     });
-    return { miniGraph, visible, snapshot, viewer, detached, opening, panelStyle, detach, startGesture,
+    return { isWeb, miniGraph, visible, snapshot, viewer, detached, opening, panelStyle, detach, startGesture,
       onMoveKey: (event: KeyboardEvent) => keyboardRect(event, false),
       onResizeKey: (event: KeyboardEvent) => keyboardRect(event, true) };
   },

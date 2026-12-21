@@ -10,15 +10,16 @@ Avec Node 20 et Yarn Classic 1.22, depuis la racine :
 yarn install:all
 ```
 
-Ce script installe core, graph, API, frontend et mobile. Pour travailler uniquement sur le bureau :
+Ce script installe core, graph, API, frontend et mobile. Pour travailler uniquement sur le bureau ou la [SPA web](web.md) :
 
 ```bash
-(cd packages/core && yarn install)
-(cd packages/graph && yarn install)
+(cd packages/core && yarn install && yarn build)
+(cd packages/graph && yarn install && yarn build)
 (cd api && yarn install)
 (cd front && yarn install)
-yarn build:packages
 ```
+
+Construire chaque package avant l’installation de ses consommateurs permet à Yarn de copier les fichiers compilés. Le dépôt suit une partie de `packages/graph/dist`. Après compilation, examiner séparément les changements générés pour éviter de les inclure dans un lot qui ne modifie pas le moteur.
 
 Les références locales sont `file:../packages/core` depuis l'API/frontend/mobile, `file:../packages/graph` depuis le frontend/mobile et `file:../core` depuis graph. Éviter les exemples avec `cd ../api` exécuté depuis `packages/core` : ce chemin ne mène pas à l'API racine.
 
@@ -49,11 +50,13 @@ Pour l'API, `yarn dev:core` dans un terminal permet de reconstruire core en watc
 
 | Dossier | Développement | Build | Tests |
 |---|---|---|---|
-| `api/` | `yarn start:dev-electron` pour SQLite bureau ; `yarn start:dev` pour web | `yarn build`, puis `yarn build:bundle` pour esbuild | `yarn test --runInBand` |
+| `api/` | `yarn start:dev-electron` pour SQLite bureau ; `yarn start:dev` pour PostgreSQL web | `yarn build`, puis `yarn build:bundle` pour esbuild | `yarn test --runInBand` |
 | `front/` | `yarn quasar dev -m electron` pour bureau ; `yarn dev` pour web | `yarn quasar build -m electron --publish never` pour bureau ; `yarn build` pour web | `yarn test --runInBand` |
 | `mobile/` | `yarn dev`, `yarn dev:ios` | `yarn build`, `yarn build:ios` | Voir [README mobile](../mobile/README.md) |
 | `packages/core/` | `yarn dev` | `yarn build` | `yarn test --runInBand` |
 | `packages/graph/` | `yarn dev` | `yarn build` | `yarn test --runInBand` |
+
+Pour les tests de bout en bout, utiliser [la pile Docker locale](web.md) et les dépendances npm indépendantes de `e2e/web`. Pour compiler le bureau de test, voir [ActoGraph Test](plans/20261217-recette-bureau.md).
 
 À la racine, `dev:api` et `dev:front` lancent le **mode web** des sous-projets. `build:front` lance également un build Quasar web, pas un installeur Electron. Pour le bureau, utiliser [le démarrage du README](../README.md#développer-lapplication-bureau) et :
 

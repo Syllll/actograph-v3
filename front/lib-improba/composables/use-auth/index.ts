@@ -1,4 +1,6 @@
 import { reactive } from 'vue';
+import { createWebAuth } from './web';
+import { isWeb } from 'src/platform/runtime';
 import { Cookies } from 'quasar';
 import { api } from 'src/../lib-improba/boot/axios';
 import { Router, useRouter } from 'vue-router';
@@ -8,6 +10,8 @@ import httpUtils from '@services/utils/http.utils';
 import { init as initAxios } from './axios';
 import { init as initRouter } from './router';
 
+let webAuth: ReturnType<typeof createWebAuth>;
+
 const cookieOptions = {
   expires: 30, // 30 days
   path: '/',
@@ -16,6 +20,7 @@ const cookieOptions = {
 
 const sharedState = reactive({
   user: null as null | any,
+  restoreFailed: false,
   loginDate: null as null | Date,
   token: null as null | string,
 });
@@ -66,6 +71,7 @@ export const useAuth = (router: Router) => {
 
   const methods = {
     async attemptLogin(throwError = false, options?: { silent?: boolean }) {
+      if (isWeb) return webAuth.refreshOnce();
       const silent = options?.silent === true;
       try {
         // First, try to get token from localStorage (fallback if cookies are not available)
@@ -115,6 +121,11 @@ export const useAuth = (router: Router) => {
       password: string,
       options?: { redirect?: boolean }
     ) {
+      if (isWeb) {
+        await webAuth.login(login, password);
+        if (options?.redirect !== false) await router.replace({ name: 'user' });
+        return;
+      }
       const userLogin = await authService.login(login, password);
 
       setCookiesWithToken(userLogin.token);
@@ -124,7 +135,8 @@ export const useAuth = (router: Router) => {
 
       if (options?.redirect !== false) router.push('/');
     },
-    logout() {
+    logout(revoke = true) {
+      if (isWeb) return webAuth.logout(revoke);
       removeCurrentUser();
       router.push({ name: 'home' });
     },
@@ -140,6 +152,12 @@ export const useAuth = (router: Router) => {
       return response.data;
     },
     init: async () => {
+      if (isWeb) {
+        webAuth = createWebAuth(sharedState);
+        await webAuth.init();
+        initRouter(router, { sharedState, methods });
+        return;
+      }
       await methods.attemptLogin(false);
       initRouter(router, { sharedState, methods });
       await initAxios({ sharedState, methods });

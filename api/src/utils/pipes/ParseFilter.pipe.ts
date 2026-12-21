@@ -1,4 +1,4 @@
-// import * as validator from 'class-validator';
+import { isWebMode } from 'config/mode';
 
 import {
   PipeTransform,
@@ -7,14 +7,11 @@ import {
 } from '@nestjs/common';
 
 export class ParseFilterPipe implements PipeTransform {
-  // constructor(options: any) {}
-  constructor() {}
-
   private escapeLikeWildcards(value: string): string {
     return value.replace(/[\\%_]/g, (char) => `\\${char}`);
   }
 
-  parseAndValidate(value: any, metadata: ArgumentMetadata) {
+  parseAndValidate(value: unknown, metadata: ArgumentMetadata) {
     if (typeof value !== 'string')
       throw new BadRequestException(
         `${metadata.data ?? '-'}: Given item must be a string.`,
@@ -26,7 +23,18 @@ export class ParseFilterPipe implements PipeTransform {
   transform(value: any, metadata: ArgumentMetadata) {
     if (value === undefined) return;
 
-    const parsedValue = [...this.parseAndValidate(value, metadata)];
+    const filter = this.parseAndValidate(value, metadata);
+    if (isWebMode()) {
+      if (filter.length > 512 || filter.includes('\0')) {
+        throw new BadRequestException('Invalid search filter');
+      }
+
+      // Échapper les caractères SQL fournis avant de convertir uniquement
+      // les jokers explicites aux extrémités du filtre.
+      return this.escapeLikeWildcards(filter).replace(/^\*|\*$/g, '%');
+    }
+
+    const parsedValue = [...filter];
 
     if (parsedValue.length > 0) {
       if (parsedValue[0] === '*') parsedValue[0] = '%';

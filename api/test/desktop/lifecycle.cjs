@@ -137,6 +137,38 @@ const {
       ),
       { type: 'student' },
     );
+    // Optional interoperability check using a synthetic browser download.
+    const webExport = process.env.ACTOGRAPH_WEB_TEST_EXPORT;
+    if (webExport) {
+      const file = await fs.readFile(webExport);
+      const source = JSON.parse(file.toString('utf8'));
+      const form = new FormData();
+      form.append(
+        'file',
+        new Blob([file], { type: 'application/json' }),
+        'browser.jchronic',
+      );
+      const headers = { Authorization: `Bearer ${jwt}` };
+      const imported = await request('/observations/import', token, {
+        method: 'POST',
+        headers,
+        body: form,
+      });
+      assert.equal(imported.status, 201);
+      const { id } = await imported.json();
+      const exported = await request(`/observations/${id}/export`, token, {
+        headers,
+      });
+      assert.equal(exported.status, 200);
+      const desktop = await exported.json();
+      assert.equal(desktop.observation.name, source.observation.name);
+      assert.equal(desktop.observation.mode, source.observation.mode);
+      assert.deepEqual(desktop.protocol, source.protocol);
+      assert.deepEqual(desktop.readings, source.readings);
+      console.log(
+        'Web to desktop round trip OK, protocol and readings preserved',
+      );
+    }
     assert.ok(statuses.includes('ready'));
     children[0].kill('SIGKILL');
     await new Promise((resolve) => children[0].once('close', resolve));

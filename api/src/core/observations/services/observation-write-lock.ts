@@ -32,6 +32,10 @@ export async function withObservationWriteLocks<T>(
   observationIds: number[],
   operation: () => Promise<T>,
 ): Promise<T> {
+  // PostgreSQL coordinates all processes with row locks. Local queues would
+  // also serialize students who only read the same built-in example.
+  if (dataSource.options.type === 'postgres') return operation();
+
   // better-sqlite3 has one connection per DataSource. Concurrent TypeORM
   // transactions can therefore become nested SAVEPOINTs, which do not lock
   // each other and can roll back one another's writes. Serialize all such
@@ -75,16 +79,41 @@ export async function withObservationWriteLocks<T>(
   }
 }
 
+export function withObservationWriteTransaction<T>(
+  dataSource: DataSource,
+  observationIds: number[],
+  operation: (manager: EntityManager) => Promise<T>,
+): Promise<T> {
+  // After waiting for the owner row, the quota query must see the previous
+  // transaction's commit. A repeatable-read snapshot could miss its insert.
+  if (dataSource.options.type === 'postgres') {
+    return dataSource.transaction('READ COMMITTED', operation);
+  }
+  return withObservationWriteLocks(dataSource, observationIds, () =>
+    dataSource.transaction(operation),
+  );
+}
+
 /**
  * Acquire the database write lock used by both observation deletion and child
- * writes. A same-value UPDATE works with SQLite and PostgreSQL, unlike
- * TypeORM's pessimistic locks on SQLite. The active-row predicate also makes
- * a waiting writer fail after a deletion commits.
+ * writes. SQLite uses a same-value UPDATE in place of a row lock.
+ * The active-row predicate rejects waiting writers after a deletion commits.
  */
 export async function lockActiveObservationWrite(
   manager: EntityManager,
   observationId: number,
 ): Promise<void> {
+  if (manager.connection.options.type === 'postgres') {
+    // No outer joins: PostgreSQL cannot lock the nullable side of a join.
+    const active = await manager.findOne(Observation, {
+      select: { id: true },
+      where: { id: observationId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!active) throw new NotFoundException('Observation not found');
+    return;
+  }
+
   const updatedAtColumn = manager.connection
     .getMetadata(Observation)
     .findColumnWithPropertyName('updatedAt');

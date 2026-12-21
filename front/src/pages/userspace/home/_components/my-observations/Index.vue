@@ -1,6 +1,12 @@
 <template>
   <div class="my-observations fit column">
-    <q-scroll-area class="col">
+    <component :is="compactWorkspace ? 'div' : QScrollArea" class="col">
+      <ChronicleListStatus
+        v-if="state.failed || !state.recentObservations.length"
+        :loading="state.loading"
+        :failed="state.failed"
+        @retry="methods.fetchRecent()"
+      />
       <q-list dense separator>
         <q-item
           v-for="obs in state.recentObservations"
@@ -24,14 +30,8 @@
             <ChronicleActionsMenu :observation="obs" />
           </q-item-section>
         </q-item>
-
-        <q-item v-if="!state.loading && state.recentObservations.length === 0">
-          <q-item-section class="text-grey-6 text-center q-pa-md">
-            {{ $t('observationsList.none') }}
-          </q-item-section>
-        </q-item>
       </q-list>
-    </q-scroll-area>
+    </component>
 
     <div class="col-auto q-pa-sm">
       <div class="row items-center justify-between">
@@ -45,7 +45,7 @@
           @click="methods.openAllChronicles"
           class="text-body2"
         />
-        <div class="text-caption text-grey-6">
+        <div v-if="!state.failed && !state.loading" class="text-caption text-neutral-high">
           {{ $t('observationsList.totalCount', { count: state.totalCount }) }}
         </div>
       </div>
@@ -59,15 +59,17 @@
 </template>
 
 <script lang="ts">
+import { compactWorkspace } from 'src/composables/use-drawer';
+import { QScrollArea } from 'quasar';
 import { defineComponent, reactive, watch, computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useQuasar } from 'quasar';
 import { useAppResume } from 'src/composables/use-app-resume';
 import { observationService } from '@services/observations/index.service';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
 import { relativeDay } from '@lib-improba/utils/date-format.utils';
 import AllChroniclesDialog from './AllChroniclesDialog.vue';
+import ChronicleListStatus from './ChronicleListStatus.vue';
 import ChronicleActionsMenu from './ChronicleActionsMenu.vue';
 import { deletingObservationIds, observationDeletionRevision, isObservationDeleted } from 'src/utils/observation-mutation-guard';
 
@@ -78,22 +80,23 @@ export default defineComponent({
   components: {
     AllChroniclesDialog,
     ChronicleActionsMenu,
+    ChronicleListStatus,
   },
   setup() {
-    const $q = useQuasar();
     const observation = useObservation();
     const { t, locale } = useI18n();
 
     const state = reactive({
       recentObservations: [] as IObservation[],
       totalCount: 0,
-      loading: false,
+      loading: true,
+      failed: false,
       showAllDialog: false,
     });
 
     const viewAllLabel = computed(() => {
       void locale.value;
-      if (state.totalCount > MAX_RECENT_ITEMS) {
+      if (!state.failed && state.totalCount > MAX_RECENT_ITEMS) {
         return t('observationsList.viewAllWithCount', {
           count: state.totalCount,
         });
@@ -117,16 +120,11 @@ export default defineComponent({
             order: 'DESC',
           });
           if (generation !== fetchGeneration) return;
+          state.failed = false;
           state.recentObservations = response.results.filter((obs) => !isObservationDeleted(obs.id));
           state.totalCount = Math.max(0, response.count - (response.results.length - state.recentObservations.length));
-        } catch (error) {
-          console.error('Error fetching recent observations:', error);
-          if (!silent && generation === fetchGeneration) {
-            $q.notify({
-              type: 'negative',
-              message: t('observationsList.loadError'),
-            });
-          }
+        } catch {
+          if (generation === fetchGeneration) state.failed = true;
         } finally {
           if (generation === fetchGeneration) {
             state.loading = false;
@@ -182,6 +180,8 @@ export default defineComponent({
     );
 
     return {
+      compactWorkspace,
+      QScrollArea,
       state,
       viewAllLabel,
       methods,
@@ -193,6 +193,7 @@ export default defineComponent({
 <style lang="scss" scoped>
 .my-observations {
   .observation-item {
+    overflow-wrap: anywhere;
     border-radius: 0.25rem;
     color: var(--primary);
     transition: background 0.15s ease;

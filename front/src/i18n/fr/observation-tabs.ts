@@ -1,0 +1,18 @@
+export default {
+  openIn: 'Ouvrir les panneaux dans',
+  tab: 'Un onglet',
+  window: 'Une fenêtre séparée',
+  detachVideo: 'Détacher la vidéo',
+  videoDetached: 'Panneau vidéo détaché',
+  buttonsDetached: 'Panneau de boutons détaché',
+  detachGraph: 'Détacher le mini-graphe',
+  saveFailed: 'Enregistrement des relevés impossible. Gardez cet onglet ouvert et réessayez.',
+  blocked: 'Autorisez les fenêtres pop-up pour ce site, puis réessayez.',
+  busy: 'Cette chronique est déjà ouverte dans un autre onglet.',
+  unsupported: 'Le navigateur ne permet pas de verrouiller cette chronique. Utilisez un navigateur récent en HTTPS.',
+  readOnly: 'Lecture seule. Seuls les relevés déjà enregistrés sont affichés.',
+  retry: 'Réessayer',
+  close: 'Fermer',
+  hidden: 'L’onglet vidéo est masqué. Détachez-le dans sa propre fenêtre pour qu’il reste visible.',
+  disconnected: 'La connexion à la chronique est interrompue. Rouvrez ce panneau depuis l’onglet principal.',
+};

@@ -17,7 +17,9 @@
  * Un nettoyage par expiration (staleness) côté owner réintègre le panneau si la
  * fenêtre pop-out a disparu sans envoyer `popout:closed` (crash, kill, etc.).
  */
-import { reactive } from 'vue';
+import { reactive, watch, effectScope } from 'vue';
+import { isWeb } from 'src/platform/runtime';
+import { initialPanelTimeout, panelGone } from '@utils/panel-window';
 import { useWindowSync } from '../use-window-sync';
 
 export type PopoutComponent = 'video' | 'buttons';
@@ -29,7 +31,10 @@ const COMPONENTS: PopoutComponent[] = ['video', 'buttons'];
 const HEARTBEAT_INTERVAL_MS = 2000;
 const STALE_TIMEOUT_MS = 6000;
 
-const sharedState = reactive<Record<PopoutComponent, boolean>>({
+const opening = new Set<PopoutComponent>();
+const windows: Record<PopoutComponent, Window | null> = { video: null, buttons: null };
+const sharedState = reactive({
+  videoHidden: false,
   video: false,
   buttons: false,
 });
@@ -40,7 +45,14 @@ const lastSeen: Record<PopoutComponent, number> = {
 };
 
 let initialized = false;
-let stalenessTimer: number | null = null;
+
+const resetPanel = (component: PopoutComponent) => {
+  opening.delete(component);
+  windows[component] = null;
+  sharedState[component] = false;
+  lastSeen[component] = 0;
+  if (component === 'video') sharedState.videoHidden = false;
+};
 
 const isPopoutComponent = (value: unknown): value is PopoutComponent =>
   value === 'video' || value === 'buttons';
@@ -52,6 +64,7 @@ const ensureInitialized = () => {
   const windowSync = useWindowSync();
 
   const markSeen = (component: PopoutComponent) => {
+    opening.delete(component);
     sharedState[component] = true;
     lastSeen[component] = Date.now();
   };
@@ -64,26 +77,35 @@ const ensureInitialized = () => {
   });
   windowSync.on('popout:closed', (payload: { component?: unknown }) => {
     if (isPopoutComponent(payload?.component)) {
-      sharedState[payload.component] = false;
-      lastSeen[payload.component] = 0;
+      resetPanel(payload.component);
     }
   });
 
-  // Réintégration automatique si une fenêtre pop-out disparaît sans prévenir.
-  if (windowSync.isOwner && typeof window !== 'undefined') {
-    stalenessTimer = window.setInterval(() => {
-      const now = Date.now();
-      COMPONENTS.forEach((component) => {
-        if (
-          sharedState[component] &&
-          lastSeen[component] > 0 &&
-          now - lastSeen[component] > STALE_TIMEOUT_MS
-        ) {
-          sharedState[component] = false;
-          lastSeen[component] = 0;
+  if (isWeb) {
+    windowSync.on('popout:video-hidden', (hidden) => {
+      sharedState.videoHidden = hidden === true;
+    });
+    // Le suivi persiste pendant les changements de vue du même document.
+    effectScope(true).run(() => watch(windowSync.ownerId, () => {
+      for (const component of COMPONENTS) {
+        windows[component]?.close();
+        resetPanel(component);
+      }
+    }, { flush: 'sync' }));
+  }
+  if (!windowSync.isPopupWindow && typeof window !== 'undefined') {
+    const checkPanels = () => {
+      for (const component of COMPONENTS) {
+        const timedOut = opening.has(component) && initialPanelTimeout(lastSeen[component], 150000);
+        if (timedOut || (sharedState[component] && panelGone(windows[component], lastSeen[component], STALE_TIMEOUT_MS))) {
+          if (timedOut) windows[component]?.close();
+          resetPanel(component);
+          if (isWeb) windowSync.broadcast('popout:closed', { component });
         }
-      });
-    }, HEARTBEAT_INTERVAL_MS);
+      }
+    };
+    window.setInterval(checkPanels, HEARTBEAT_INTERVAL_MS);
+    if (isWeb) document.addEventListener('visibilitychange', checkPanels);
   }
 };
 
@@ -92,7 +114,11 @@ export const usePopout = () => {
   const windowSync = useWindowSync();
 
   /** Marque (et diffuse) l'ouverture d'un panneau dans une fenêtre séparée. */
-  const markOpened = (component: PopoutComponent) => {
+  const markOpened = (component: PopoutComponent, popup?: Window) => {
+    if (isWeb && popup) {
+      windows[component] = popup;
+      opening.add(component);
+    }
     sharedState[component] = true;
     lastSeen[component] = Date.now();
     windowSync.broadcast('popout:opened', { component });
@@ -100,8 +126,7 @@ export const usePopout = () => {
 
   /** Marque (et diffuse) la fermeture d'un panneau incrusté. */
   const markClosed = (component: PopoutComponent) => {
-    sharedState[component] = false;
-    lastSeen[component] = 0;
+    resetPanel(component);
     windowSync.broadcast('popout:closed', { component });
   };
 
@@ -113,10 +138,15 @@ export const usePopout = () => {
   /** Signale que la fenêtre pop-out est toujours vivante (heartbeat). */
   const heartbeat = (component: PopoutComponent) => {
     windowSync.broadcast('popout:alive', { component });
+    if (isWeb && component === 'video') {
+      windowSync.broadcast('popout:video-hidden', document.visibilityState === 'hidden');
+    }
   };
 
   return {
     sharedState,
+    windows,
+    ownerId: windowSync.ownerId,
     heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
     markOpened,
     markClosed,

@@ -1,6 +1,6 @@
-# Architecture de l'application bureau
+# Architecture du bureau et de l’application web
 
-Référence revue sur `main` le 11 octobre 2026. ActoGraph bureau associe Electron, le frontend Quasar/Vue 3, une API NestJS et une base SQLite TypeORM locale. Le web et le mobile réutilisent une partie du code mais ont des workflows distincts.
+ActoGraph bureau associe Electron, le frontend Quasar/Vue 3, une API NestJS et une base SQLite TypeORM locale. La [version web](#application-web) réutilise le frontend et l’API du bureau. Elle est disponible pour les essais locaux et reste à publier. Le mobile possède son propre parcours.
 
 ## Processus et données
 
@@ -17,19 +17,21 @@ API NestJS embarquée (api.bundle.js)
 Base locale dans userData/actograph.sqlite
 ```
 
-Le renderer appelle aussi l'API HTTP locale pour les opérations métier. En production, l'API écoute sur `127.0.0.1` avec un port disponible choisi au lancement. Le secret de session `ACTOGRAPH_DESKTOP_TOKEN` est transmis au sous-processus et la connexion est fournie au renderer par le preload ; le JWT local s'ajoute pour les routes métier. Ce secret n'est pas le token cloud.
+Le renderer appelle aussi l'API HTTP locale pour les opérations métier. En production, l'API écoute sur `127.0.0.1` avec un port disponible choisi au lancement. Le secret de session `ACTOGRAPH_DESKTOP_TOKEN` est transmis au sous-processus et la connexion est fournie au renderer par le preload. Le JWT local s'ajoute pour les routes métier. Ce secret n'est pas le token cloud.
 
 Le processus principal maintient une seule instance de l'application. Le superviseur attend le message IPC `backend-ready`, puis une réponse HTTP de santé du même processus, avant de déclarer l'API prête. Il sérialise les essais, la reprise après crash et l'arrêt pour éviter des processus concurrents sur SQLite. À la fermeture, il demande un arrêt IPC, attend Nest/SQLite, puis applique les signaux de terminaison si nécessaire.
 
 En développement Electron, l'API est lancée séparément avec `yarn start:dev-electron`, son port vient de `api/.env` et `API_URL` configure le frontend. Le mode `DEV_ELECTRON` active le comportement bureau de l'API. Voir [README](../README.md) pour les commandes.
 
+La variante de recette [ActoGraph Test](plans/20261217-recette-bureau.md) conserve Electron et l’API embarquée. Elle utilise un [profil isolé](../api/config/desktop-test.ts), sans connexion cloud ni activation professionnelle. Les paragraphes sur la licence et la distribution concernent le bureau standard.
+
 ## Stockage et accès
 
 - SQLite conserve chroniques, protocoles, relevés, utilisateurs locaux et licences.
-- TypeORM applique automatiquement les migrations ; `synchronize` est désactivé.
-- `access.json` conserve le choix étudiant ou la clé pro. Le compte local Electron est créé et connecté automatiquement ; il est distinct du compte actograph.io.
+- TypeORM applique automatiquement les migrations. `synchronize` est désactivé.
+- `access.json` conserve le choix étudiant ou la clé pro. Le compte local Electron est créé et connecté automatiquement. Il est distinct du compte actograph.io.
 - Les fichiers `.jchronic` permettent d'exporter/importer une chronique indépendamment des IDs de la base. L'autosave écrit des fichiers de récupération via Electron.
-- La vidéo est référencée par un chemin local ; elle n'est pas incorporée au fichier `.jchronic`.
+- La vidéo est référencée par un chemin local. Elle n'est pas incorporée au fichier `.jchronic`.
 
 L'activation d'une nouvelle licence pro contacte le serveur de licences. Une licence déjà enregistrée peut fonctionner hors ligne si la copie locale reste valide. L'accès étudiant ne nécessite pas de clé. Voir [validation des licences](license-validation.md).
 
@@ -43,7 +45,26 @@ L'activation d'une nouvelle licence pro contacte le serveur de licences. Une lic
 | `packages/graph/` | Façade `PixiApp`, moteur v2, axes et rendu PixiJS partagé |
 | `mobile/` | Application Capacitor Android/iOS, stockage et synchronisation propres au mobile |
 
-Le dépôt utilise des références `file:` sans workspaces. Vite consomme les sources partagées ; l'API dépend de core compilé dans `dist`. Voir [monorepo et builds](monorepo-build.md).
+Le dépôt utilise des références `file:` sans workspaces. Vite consomme les sources partagées. L'API dépend de core compilé dans `dist`. Voir [monorepo et builds](monorepo-build.md).
+
+## Application web
+
+La [SPA](web.md) réutilise le routeur, les écrans et les packages du bureau. Quasar choisit la cible au build. En SPA, le routeur conserve le hash, le démarrage installe une implémentation navigateur de `window.api` et les routes de la passerelle bureau renvoient à l’espace utilisateur protégé. Electron conserve son preload natif, son superviseur et ses fichiers locaux. Le mode [de l’API](../api/config/mode.ts) dépend du sous-processus ou de `DEV_ELECTRON`, indépendamment du build du front.
+
+### Frontend et sessions
+
+Le [pont navigateur](../front/src/platform/web-bridge/index.ts) utilise les sélecteurs de fichiers et les téléchargements. Il ne dispose pas du dossier de récupération d’Electron. Le [registre vidéo](../front/src/platform/web-bridge/file-registry.ts) garde le fichier en mémoire et permet de le partager entre les panneaux de la même session pour la même chronique. La vidéo reste sur le poste. Si le navigateur perd l’accès au fichier, l’utilisateur doit le sélectionner de nouveau.
+
+Les boutons, la vidéo et le mini-graphe utilisent des panneaux détachés et `BroadcastChannel`. Le [verrou de la chronique](../front/src/composables/use-observation/owner-lock.ts) repose sur Web Locks. Un autre onglet qui ne peut pas obtenir le verrou reste en lecture seule. La coordination entre postes repose sur la session unique du serveur. Une nouvelle connexion avec le même compte invalide la précédente.
+
+### API et stockage
+
+1. Le navigateur envoie les identifiants à l’API du site, simulée pour la recette locale. L’API métier vérifie le jeton du site et consulte les droits professionnels avant d’émettre son propre JWT. Voir le [contrat des sessions web](authentification.md#version-web).
+2. Une instance NestJS dessert les utilisateurs de la SPA. Elle charge les contrôleurs métier et le [contrôleur web](../api/src/core/security/controllers/web-session.controller.ts). Le mode web exclut les contrôleurs de comptes locaux, d’administration et de licences. Le [middleware HTTP](../api/src/web-http.ts) applique les limites par IP et les plafonds de requête. Le [service de session](../api/src/core/security/services/web-session.service.ts) distingue les comptes derrière une IP commune.
+3. PostgreSQL 18 conserve profils, associations avec le site, sessions et chroniques dans une base dédiée. Le [registre de migrations web](../api/migrations/postgres/index.ts) est distinct de celui du bureau. Les services métier partagent les mêmes entités. Les [verrous de transaction](../api/src/core/observations/services/observation-write-lock.ts) portent sur le propriétaire pour les quotas, puis sur la chronique pour les écritures. Les [opérations de session](../api/src/core/security/repositories/web-account.repository.ts) coordonnent les connexions par identifiant de site.
+4. Le [garde global](../api/src/core/users/guards/web-route.guard.ts) réserve les routes sans JWT à la santé, à l’échange de jeton et au renouvellement. Les requêtes métier utilisent l’identité vérifiée côté serveur. Voir les [contrôles et règles de maintenance](web-postgresql.md).
+
+L’API web ignore `api/.env`. Les variables du processus suffisent en test et en production. En développement, `api/.env.web` peut les compléter. Le [guide web](web.md) distingue les essais locaux du déploiement prévu dans le [plan de réalisation](plans/20261217-version-web-etudiante-revue.md).
 
 ## Cloud et site
 

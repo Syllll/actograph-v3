@@ -2,6 +2,8 @@ import { nextTick } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { cloudEnabled, isWeb } from 'src/platform/runtime';
+import { requestObservationLock } from 'src/composables/use-observation/owner-lock';
 import { useObservation } from 'src/composables/use-observation';
 import { useCloud } from 'src/composables/use-cloud';
 import { createDialog } from '@lib-improba/utils/dialog.utils';
@@ -36,11 +38,13 @@ import {
  * delegate to these methods instead of reimplementing the logic.
  */
 export const useChronicleActions = () => {
+  // The web interceptor already displayed the translated quota and limit.
+  const isQuotaError = (error: any) => error?.response?.data?.code === 'OBSERVATION_QUOTA_EXCEEDED';
   const $q = useQuasar();
   const router = useRouter();
   const { t } = useI18n();
   const observation = useObservation();
-  const cloud = useCloud();
+  const cloud = cloudEnabled ? useCloud() : null;
 
   const deleteObservation = async (target: Pick<IObservation, 'id' | 'name'>): Promise<boolean> => {
     if (!target.id || isObservationMutationBlocked(target.id)) return false;
@@ -64,6 +68,11 @@ export const useChronicleActions = () => {
       return false;
     }
     const active = observation.sharedState.currentObservation?.id === target.id;
+    const lock = isWeb && !active ? await requestObservationLock(target.id) : null;
+    if (isWeb && !active && !lock) {
+      $q.notify({ type: 'warning', message: t(navigator.locks ? 'observationTabs.busy' : 'observationTabs.unsupported') });
+      return false;
+    }
     setObservationMutationBlocked(target.id, true);
     try {
       if (active) {
@@ -89,6 +98,7 @@ export const useChronicleActions = () => {
       $q.notify({ type: 'negative', message: t('chronicleActions.deleteError') });
       return false;
     } finally {
+      lock?.release();
       setObservationMutationBlocked(target.id, false);
       if (active && observation.sharedState.currentObservation?.id === target.id) {
         observation.sharedState.loading = false;
@@ -145,6 +155,7 @@ export const useChronicleActions = () => {
           : 'user_observation',
       });
     } catch (error) {
+      if (isQuotaError(error)) return;
       console.error('createObservation failed:', error);
       $q.notify({
         type: 'negative',
@@ -194,6 +205,7 @@ export const useChronicleActions = () => {
         caption: newObservation.name,
       });
     } catch (error: any) {
+      if (isQuotaError(error)) return;
       console.error('importObservation failed:', error);
       $q.notify({
         type: 'negative',
@@ -238,7 +250,7 @@ export const useChronicleActions = () => {
             ? [{
                 label: t('chronicleActions.openContainingFolder'),
                 color: 'white',
-                handler: () => { window.api?.showItemInFolder(filePath); },
+                handler: () => { window.api?.showItemInFolder?.(filePath); },
               }]
             : undefined,
         });
@@ -285,6 +297,7 @@ export const useChronicleActions = () => {
         caption: newObservation.name,
       });
     } catch (error) {
+      if (isQuotaError(error)) return;
       console.error('saveAsObservation failed:', error);
       $q.notify({
         type: 'negative',
@@ -336,6 +349,7 @@ export const useChronicleActions = () => {
   };
 
   const openCloud = async () => {
+    if (!cloud) return;
     await cloud.methods.init();
 
     if (!cloud.sharedState.isAuthenticated) {
@@ -350,6 +364,7 @@ export const useChronicleActions = () => {
   };
 
   const uploadActiveChronicleToCloud = async () => {
+    if (!cloud) return;
     await cloud.methods.init();
 
     const currentObservation = observation.sharedState.currentObservation;
@@ -409,6 +424,7 @@ export const useChronicleActions = () => {
       const exampleObservation = await observation.methods.cloneExampleObservation();
       await observation.methods.loadObservation(exampleObservation.id);
     } catch (error) {
+      if (isQuotaError(error)) return;
       console.error('loadExample failed:', error);
       $q.notify({
         type: 'negative',
@@ -425,6 +441,7 @@ export const useChronicleActions = () => {
         await observation.methods.cloneExampleObservationByKey(exampleKey);
       await observation.methods.loadObservation(exampleObservation.id);
     } catch (error) {
+      if (isQuotaError(error)) return;
       console.error('loadNamedExample failed:', error);
       $q.notify({
         type: 'negative',

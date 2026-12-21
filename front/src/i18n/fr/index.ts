@@ -1,7 +1,12 @@
 // This is just an example,
 // so you can safely delete all default props below
 
+import observationTabs from './observation-tabs';
+import web from './student';
+
 export default {
+  observationTabs,
+  web,
   miniGraph: {
     title: 'Mini-graphe',
     canvasLabel: 'Graphe complet de la chronique',
@@ -31,6 +36,10 @@ export default {
     },
   },
   help: {
+    testReaderMissing: 'Pour activer les mises à jour privées, importe ton fichier d’accès dans Aide > À propos.',
+    importTestReader: 'Importer le fichier d’accès aux mises à jour',
+    testReaderAccepted: 'Accès au canal Test vérifié. Les mises à jour seront recherchées au démarrage.',
+    testReaderFailed: 'Accès non validé. Vérifie le fichier et ta connexion, puis réessaie.',
     title: 'Aide - ActoGraph V3',
     tabGuide: 'Guide rapide',
     tabLinks: 'Liens utiles',
@@ -140,6 +149,7 @@ export default {
     loadExampleError: 'Erreur lors du chargement de l\'exemple',
   },
   observation: {
+    videoAutoplayBlocked: 'Le navigateur a bloqué la lecture automatique. Cliquez sur Lecture pour reprendre.',
     sessionResume: 'Reprendre',
     sessionInactive: 'Aucune observation en cours',
     sessionActive: 'Observation en cours',
@@ -638,6 +648,7 @@ export default {
     axisScaleReset: 'Réinitialiser',
   },
   appRoot: {
+    testUpdateAvailable: 'ActoGraph Test {version} est disponible. Voir la mise à jour ?',
     updateAvailableTitle: 'Mise à jour disponible',
     updateAvailableMessage:
       'Une mise à jour est disponible. Souhaitez-vous l\'installer ?',
@@ -749,6 +760,8 @@ export default {
     contact: 'Contact',
   },
   observationsList: {
+    loading: 'Chargement des chroniques…',
+    retry: 'Réessayer',
     none: 'Aucune chronique',
     viewAllWithCount: 'Voir toutes les chroniques ({count})',
     searchChronicle: 'Rechercher une chronique',

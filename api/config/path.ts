@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { getMode } from './mode';
+import { getDesktopTestAccessProfile, isDesktopTest } from './desktop-test';
 import {
   readAccessFile,
   writeAccessFile,
@@ -41,6 +42,8 @@ const getEnvConfigPath = (appName: string): string => {
 
 // Get the path to the config directory
 export const getConfigPath = async (): Promise<string> => {
+  if (isDesktopTest()) return getDesktopTestAccessProfile();
+
   // macos path: /Users/jeremy/Library/Application Support/actograph
   // windows path: C:\Users\jeremy\AppData\Roaming\actograph
   // linux path: /home/jeremy/.config/actograph

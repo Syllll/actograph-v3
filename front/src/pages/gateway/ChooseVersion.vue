@@ -4,7 +4,7 @@
       <div class="row justify-center items-center">
         <h1 class="col-12 text-center">{{ $t('gateway.chooseVersionTitle') }}</h1>
         <p class="col-12 text-left q-mb-none">{{ $t('gateway.chooseVersionSubtitle') }}</p>
-        <p class="col-12 text-left">{{ $t('gateway.chooseVersionLegacyHint') }}</p>
+        <p v-if="!isDesktopTest" class="col-12 text-left">{{ $t('gateway.chooseVersionLegacyHint') }}</p>
       </div>
       <div class="row justify-center q-col-gutter-md">
         <VersionCard
@@ -17,6 +17,7 @@
           @activate="methods.activateStudent"
         />
         <VersionCard
+          v-if="!isDesktopTest"
           class="col-6"
           :title="$t('gateway.proVersionTitle')"
           :subtitle="$t('gateway.proVersionSubtitle')"
@@ -38,6 +39,7 @@ import { useRouter } from 'vue-router';
 import { useQuasar } from 'quasar';
 import { useAuth } from '@lib-improba/composables/use-auth';
 import securityService from '@services/security/index.service';
+import { isDesktopTest } from 'src/platform/runtime';
 
 export default defineComponent({
   components: { EmptyLayout, VersionCard },
@@ -75,6 +77,7 @@ export default defineComponent({
     return {
       auth,
       loadingStudent,
+      isDesktopTest,
       methods,
     };
   },
