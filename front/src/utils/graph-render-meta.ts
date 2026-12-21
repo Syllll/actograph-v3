@@ -16,6 +16,7 @@ export function graphRenderOptionsFromMeta(meta: Record<string, unknown> | null 
     graphAxisUnit: meta?.graphAxisUnit as IGraphRenderOptions['graphAxisUnit'],
     graphAxisOrigin: meta?.graphAxisOrigin as string | null,
     graphFriezeHeight: meta?.graphFriezeHeight as number,
+    graphFriezeLabels: meta?.graphFriezeLabels as IGraphRenderOptions['graphFriezeLabels'],
     categoryGroups: meta?.categoryGroups as IGraphRenderOptions['categoryGroups'],
   });
 }

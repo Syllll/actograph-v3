@@ -138,8 +138,22 @@
                   class="observable-label-cell"
                 />
 
-                <!-- Mode d'affichage (espace réservé) -->
-                <div class="cell-select" aria-hidden="true" />
+                <!-- Étiquette dans la frise (colonne du mode d'affichage) -->
+                <div
+                  v-if="methods.showsFriezeLabelColumn(category)"
+                  class="cell-select cell-label"
+                  data-test="frieze-label-cell"
+                >
+                  <q-checkbox
+                    :model-value="observable.graphPreferences?.showLabel !== false"
+                    dense
+                    :label="$t('graphUi.friezeLabelColumn')"
+                    @update:model-value="methods.onObservableShowLabelChange(observable.id, $event)"
+                  >
+                    <q-tooltip>{{ $t('graphUi.friezeLabelTooltip') }}</q-tooltip>
+                  </q-checkbox>
+                </div>
+                <div v-else class="cell-select" aria-hidden="true" />
 
                 <!-- Couleur -->
                 <div class="cell-color">
@@ -240,7 +254,7 @@ import { useI18n } from 'vue-i18n';
 import { useGraph } from '../graph/use-graph';
 import { DScrollArea, DDialogCard } from '@lib-improba/components';
 import { DEFAULT_GRAPH_COLOR } from '@actograph/graph';
-import { isStateEndObservable, syncCategoryGroups } from '@actograph/core';
+import { isStateEndObservable, normalizeGraphFriezeLabels, syncCategoryGroups } from '@actograph/core';
 import DrawerLabelCell from './DrawerLabelCell.vue';
 import DisplayModeSelect from './DisplayModeSelect.vue';
 import {
@@ -329,6 +343,9 @@ export default defineComponent({
         id: '',
       },
     });
+
+    const friezeLabelsEnabled = computed(() => normalizeGraphFriezeLabels(
+      observation.sharedState.currentObservation?.meta?.graphFriezeLabels) !== 'off');
 
     /** Groupes de catégories proposés comme cible d'arrière-plan, dans l'ordre de l'axe. */
     const groupOptions = computed(() => syncCategoryGroups(
@@ -580,6 +597,20 @@ export default defineComponent({
 
       onObservableStrokeWidthChange: (observableId: string, val: number | null) => {
         methods.updateObservablePreference(observableId, { strokeWidth: val ?? undefined });
+      },
+
+      /**
+       * Colonne « Étiquette » : observables des catégories en frise, quand la
+       * chronique affiche les étiquettes des frises.
+       */
+      showsFriezeLabelColumn: (category: ProtocolItem): boolean =>
+        friezeLabelsEnabled.value &&
+        !isDiscreteCategory(category) &&
+        resolveCategoryDisplayMode(category) === DisplayModeEnum.Frieze,
+
+      /** `showLabel` non défini = étiquette affichée ; seul `false` la masque. */
+      onObservableShowLabelChange: (observableId: string, val: boolean) => {
+        methods.updateObservablePreference(observableId, { showLabel: val });
       },
 
       onObservablePatternChange: (observableId: string, val: BackgroundPatternEnum) => {
@@ -1010,6 +1041,13 @@ export default defineComponent({
     white-space: nowrap;
     min-width: 0;
   }
+}
+
+.cell-label {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .cell-visible {

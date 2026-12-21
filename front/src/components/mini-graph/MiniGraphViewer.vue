@@ -42,7 +42,8 @@ export default defineComponent({
 
     const update = () => {
       renderer?.update(buildMiniGraphObservation(props.observation, null),
-        { ...graphRenderOptionsFromMeta(props.observation.meta) });
+        // Le mini-graphe n'affiche pas les étiquettes des frises.
+        { ...graphRenderOptionsFromMeta(props.observation.meta), graphFriezeLabels: 'off' });
     };
     const restart = async () => {
       const run = ++generation;

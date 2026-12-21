@@ -149,6 +149,14 @@
                 :aria-label="$t('graphUi.friezeHeight')"
                 @update:model-value="methods.setFriezeHeight"
               />
+              <q-select
+                class="q-my-md" dense outlined emit-value map-options options-dense
+                data-test="graph-frieze-labels"
+                :model-value="axisOptions.graphFriezeLabels"
+                :options="friezeLabelOptions"
+                :label="$t('graphUi.friezeLabels')"
+                @update:model-value="methods.setFriezeLabels"
+              />
               <template v-if="isCalendarMode">
                 <q-separator class="q-mb-md" />
                 <div class="text-caption text-grey-7">{{ $t('graphUi.axisOriginLabel') }}</div>
@@ -357,9 +365,11 @@ import {
   normalizeGraphAxisOrigin,
   normalizeGraphAxisUnit,
   normalizeGraphFriezeHeight,
+  normalizeGraphFriezeLabels,
   normalizeGraphTimeRange,
   ObservationModeEnum,
   type GraphAxisUnit,
+  type GraphFriezeLabelMode,
   serializeGraphTimeRange,
 } from '@actograph/core';
 import type { GraphExportTimeRangeMode } from '@actograph/graph';
@@ -478,7 +488,13 @@ export default defineComponent({
       graphAxisUnit: 'auto' as GraphAxisUnit,
       graphAxisOrigin: null as string | null,
       graphFriezeHeight: DEFAULT_GRAPH_FRIEZE_HEIGHT,
+      graphFriezeLabels: 'off' as GraphFriezeLabelMode,
     });
+    const friezeLabelOptions = computed(() => [
+      { label: t('graphUi.friezeLabelsOff'), value: 'off' },
+      { label: t('graphUi.friezeLabelsAuto'), value: 'auto' },
+      { label: t('graphUi.friezeLabelsInside'), value: 'inside' },
+    ]);
     const axisUnitOptions = computed(() => [
       { label: t('graphUi.axisUnitAuto'), value: 'auto' },
       { label: t('graphUi.axisUnitYear'), value: 'year' },
@@ -623,6 +639,13 @@ export default defineComponent({
         if (graphFriezeHeight === axisOptions.graphFriezeHeight) return;
         axisOptions.graphFriezeHeight = graphFriezeHeight;
         methods.applyGraphMetaOptions({ graphFriezeHeight }, { graphFriezeHeight });
+      },
+      /** Étiquettes des frises : aucune, automatique ou dans le bandeau seulement. */
+      setFriezeLabels: (value: unknown) => {
+        const graphFriezeLabels = normalizeGraphFriezeLabels(value);
+        if (graphFriezeLabels === axisOptions.graphFriezeLabels) return;
+        axisOptions.graphFriezeLabels = graphFriezeLabels;
+        methods.applyGraphMetaOptions({ graphFriezeLabels }, { graphFriezeLabels });
       },
       /** Applique et persiste des options générales du graphe (observation.meta). */
       applyGraphMetaOptions: (
@@ -1083,6 +1106,7 @@ export default defineComponent({
           graphAxisUnit: options.graphAxisUnit ?? 'auto',
           graphAxisOrigin: options.graphAxisOrigin ?? null,
           graphFriezeHeight: options.graphFriezeHeight ?? DEFAULT_GRAPH_FRIEZE_HEIGHT,
+          graphFriezeLabels: options.graphFriezeLabels ?? 'off',
         });
         graph.setGraphOptions({ ...axisOptions, categoryGroups: options.categoryGroups ?? [] });
       },
@@ -1133,6 +1157,7 @@ export default defineComponent({
       axisOrientationOptions,
       axisOptions,
       axisUnitOptions,
+      friezeLabelOptions,
       isCalendarMode,
       methods,
       customization,

@@ -31,3 +31,9 @@ it('reads the frieze height and category groups, historical layout by default', 
     categoryGroups: [{ name: 'Emploi', showTitle: false }] }))
     .toMatchObject({ graphFriezeHeight: 26, categoryGroups: [{ name: 'Emploi', showTitle: false }] });
 });
+
+it('reads the frieze label mode, off by default', () => {
+  expect(graphRenderOptionsFromMeta({})).toMatchObject({ graphFriezeLabels: 'off' });
+  expect(graphRenderOptionsFromMeta({ graphFriezeLabels: 'auto' })).toMatchObject({ graphFriezeLabels: 'auto' });
+  expect(graphRenderOptionsFromMeta({ graphFriezeLabels: 'partout' })).toMatchObject({ graphFriezeLabels: 'off' });
+});
