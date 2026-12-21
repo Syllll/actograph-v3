@@ -37,12 +37,12 @@ unshare -Urn sh -c 'ip link set lo up && exec node e2e/web/desktop-test.cjs "$1"
 
 ## R2. Construire, signer et distribuer
 
-Prévisualiser avec `bash scripts/publish.sh test desktop 3.1.4`. Le [guide des tags](../deployment.md#choisir-une-cible-et-un-canal) explique la publication. Le tag `desktop-vX.Y.Z-test` ne passe par aucun magasin mobile, service web ou GitHub Release. Le workflow applique la version aux manifestes de la copie de compilation. Les secrets du validateur de licences et les fichiers de configuration habituels du bureau sont exclus de ce canal.
+Prévisualiser avec `bash scripts/publish.sh v3.1.6_desktop-test`. Le [guide des tags](../deployment.md#choisir-une-cible-et-un-canal) explique la publication. Le tag `vX.Y.Z_desktop-test` ne passe par aucun magasin mobile, service web ou GitHub Release. Le workflow applique la version aux manifestes de la copie de compilation. Les secrets du validateur de licences et les fichiers de configuration habituels du bureau sont exclus de ce canal.
 
 1. Protéger les tags et l’environnement GitHub `desktop-test`, limiter les approbations et placer les accès de signature dans l’environnement approprié. Le dépôt étant public, ne jamais écrire de données privées dans les journaux ou fichiers suivis.
 2. Préparer les certificats et contrôles de signature de Windows x64, de notarisation et de Gatekeeper sur macOS x64 et arm64. Contrôler aussi le paquet AppImage Linux x64. Ne diffuser que les cibles qualifiées.
-3. Définir `DESKTOP_TEST_UPLOAD_URL` comme variable et `DESKTOP_TEST_UPLOAD_TOKEN` comme secret de cet environnement. Le stockage privé doit accepter un PUT HTTPS avec authentification Bearer et `If-None-Match: *`, refuser les réécritures et protéger aussi les lectures. Chaque installateur et son manifeste sont déposés sous `<base>/<tag>/<sha>/<nom>`. Tester le refus d’accès anonyme, la rétention et le retrait d’une version.
-4. Promouvoir la version auprès des testeurs une fois toutes les architectures validées. La présence d’un fichier dans le stockage ne suffit pas à valider la livraison. Le workflow Test n’expose aucun paquet par les artefacts publics Actions. Il ne distribue pas de mise à jour automatique.
+3. Vérifier la présence du bandeau orange sur l’écran d’accueil et pendant une observation. Déchiffrer les paquets selon le [guide de publication privée](../test-native-updates.md#construction-et-publication).
+4. Signer le manifeste de chaque architecture validée et vérifier la mise à jour privée. Aucun installateur Test en clair ne doit être publié sur GitHub.
 
 ## R3. Canal Linux x64 et extension aux autres plateformes
 

@@ -111,6 +111,9 @@ test('workflow expands the selected desktop builds and isolates private artifact
   assert(workflow.includes(" - 'v*_*'"));
   assert(workflow.includes("needs.parse.outputs.desktop_stable == 'true' &&"));
   assert(workflow.includes("name: Upload artifacts\n        if: matrix.channel == 'prod'"));
-  assert(workflow.includes("node scripts/desktop-test.mjs upload"));
+  assert(workflow.includes("bash scripts/desktop-test/deliver.sh"));
+  assert(workflow.includes("path: sealed/*.gpg"));
+  assert(workflow.includes("needs.authorize-test.result == 'success'"));
+  assert(workflow.includes("git merge-base --is-ancestor HEAD origin/main"));
   assert(workflow.includes("uses: ./.github/workflows/web-deploy.yml"));
 });

@@ -17,7 +17,21 @@ Choisir **Aide > À propos > Importer le fichier d’accès aux mises à jour** 
 | Mac Apple Silicon | `darwin-arm64` | `ActoGraph-Test-arm64.zip` |
 | [Linux x64](test-linux-updates.md) | `linux-x64` | `ActoGraph-Test-x86_64.AppImage` |
 
-Le [workflow de publication](../.github/workflows/publish.yml) active le canal pour la cible `desktop-test`, par exemple `v3.1.6_desktop-test`, et les anciens tags `desktop-vX.Y.Z-test`. Chaque machine de compilation doit correspondre à l’architecture ciblée. Le workflow attend un environnement GitHub `desktop-test` avec les identifiants de signature Certum, le certificat Developer ID, les identifiants de notarisation et une destination de dépôt privée. Les secrets s’utilisent uniquement dans les étapes concernées. L’URL de dépôt HTTPS en écriture et son jeton sont distincts du serveur de lecture. Les paquets Test restent privés, même si le tag demande également la version stable.
+Le [workflow de publication](../.github/workflows/publish.yml) traite la [cible `desktop-test`](deployment.md#choisir-une-cible-et-un-canal). L’environnement GitHub `desktop-test` autorise les tags de test. Vérifier ses règles avant le push. Le job `authorize-test` exige que le commit appartienne à `main`. Pour Windows et Mac, la signature Certum, Developer ID et la notarisation utilisent les identités existantes de `deploy`. Les étapes de configuration métier et de diffusion de la stable ne s’exécutent pas pour Test.
+
+Les installateurs et leurs métadonnées sont chiffrés sur chaque machine de compilation avec [la clé publique de transport](../scripts/desktop-test/transport.asc). GitHub conserve uniquement les fichiers chiffrés pendant un jour. La clé privée de déchiffrement reste sur le poste de publication, distincte de la clé de signature des mises à jour et de l’accès de lecture. Ne jamais déposer ces secrets dans Git ou dans une release publique.
+
+Après succès du workflow, récupérer les fichiers dans un dossier privé vide. `RUN_ID` désigne l’exécution du tag et `TRANSPORT_HOME` le trousseau GnuPG local protégé. En cas de relance, ne retenir que la tentative validée pour chaque architecture.
+
+```bash
+umask 077
+gh run download "$RUN_ID" --pattern 'sealed-test-*' --dir "$PACKAGE_DIR"
+for item in "$PACKAGE_DIR"/sealed-test-*/*.gpg; do
+  gpg --homedir "$TRANSPORT_HOME" --batch --output "${item%.gpg}" --decrypt "$item" || exit 1
+done
+```
+
+Pour chaque plateforme, comparer le tag, le SHA Git, le numéro d’exécution, le nom, la taille et la somme SHA-256 aux journaux GitHub. Vérifier la signature Windows, la notarisation Mac et le bandeau orange « VERSION DE TEST ». Désigner ensuite par `PACKAGE_DIR` le sous-dossier de la plateforme contenant le paquet déchiffré et son fichier `.json`. Après signature, contrôler `current.json` et le téléchargement authentifié de chaque paquet, puis vérifier le refus de lecture anonyme.
 
 Pour une construction locale sur le système cible, aligner les versions de l’API et du front dans une copie propre, charger les mêmes paramètres de signature que dans le workflow puis exécuter `ACTOGRAPH_TEST_UPDATES=1 bash scripts/build-desktop-test.sh`. Sur Windows, utiliser Git Bash. Le script contrôle le nom du paquet et l’architecture de l’exécutable. Pour chaque lot, vérifier les signatures natives avant de transférer le paquet et son fichier `.json` vers le poste de publication. Comparer le SHA du commit et l’empreinte au journal de compilation.
 

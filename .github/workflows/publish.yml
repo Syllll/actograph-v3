@@ -16,6 +16,7 @@ jobs:
       prerelease: ${{ steps.parse.outputs.prerelease }}
       web: ${{ steps.parse.outputs.web }}
       desktop_stable: ${{ steps.parse.outputs.desktop_stable }}
+      desktop_test: ${{ steps.parse.outputs.desktop_test }}
       desktop_channels: ${{ steps.parse.outputs.desktop_channels }}
       version: ${{ steps.parse.outputs.version }}
       desktop: ${{ steps.parse.outputs.desktop }}
@@ -50,6 +51,7 @@ jobs:
             echo "web=$RELEASE_WEB"
             echo "desktop=$RELEASE_DESKTOP"
             echo "desktop_stable=$RELEASE_DESKTOP_STABLE"
+            echo "desktop_test=$RELEASE_DESKTOP_TEST"
             echo "desktop_channels=$channels"
             echo "mobile=$RELEASE_MOBILE"
             echo "mobile_channel=$RELEASE_MOBILE_CHANNEL"
@@ -65,9 +67,26 @@ jobs:
       contents: read
     uses: ./.github/workflows/web-deploy.yml
 
-  build-and-upload:
+  authorize-test:
     needs: parse
-    if: needs.parse.outputs.desktop == 'true'
+    if: needs.parse.outputs.desktop_test == 'true'
+    runs-on: ubuntu-latest
+    environment: desktop-test
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a reviewed revision from main before native signing
+        run: git merge-base --is-ancestor HEAD origin/main
+
+  build-and-upload:
+    needs: [parse, authorize-test]
+    if: |
+      !cancelled() && needs.parse.result == 'success' && needs.parse.outputs.desktop == 'true' &&
+      (needs.parse.outputs.desktop_test == 'false' || needs.authorize-test.result == 'success')
     strategy:
       fail-fast: false
       matrix:
@@ -79,7 +98,9 @@ jobs:
           - os: macos-15 # Apple Silicon arm64 runner
             electron_arch: "arm64"
     runs-on: ${{ matrix.os }}
-    environment: ${{ matrix.channel == 'test' && 'desktop-test' || 'deploy' }}
+    # Existing native signing identities stay in their original environment.
+    # The Test build never runs the stable configuration or publication steps.
+    environment: ${{ matrix.channel == 'test' && matrix.os == 'ubuntu-latest' && 'desktop-test' || 'deploy' }}
     permissions:
       contents: read
     env:
@@ -491,14 +512,21 @@ jobs:
             Write-Host "SimplySign Desktop not running; nothing to clean up."
           }
 
-      - name: Deliver test installer and SHA-256 manifest to private storage
+      - name: Encrypt the Test installer and its metadata for the release operator
         if: matrix.channel == 'test'
-        env:
-          DESKTOP_TEST_UPLOAD_URL: ${{ vars.DESKTOP_TEST_UPLOAD_URL }}
-          DESKTOP_TEST_UPLOAD_TOKEN: ${{ secrets.DESKTOP_TEST_UPLOAD_TOKEN }}
-        run: node scripts/desktop-test.mjs upload
+        shell: bash
+        run: bash scripts/desktop-test/deliver.sh
 
-      # Test installers must never be exposed as public Actions artifacts.
+      - name: Transfer only the encrypted files
+        if: matrix.channel == 'test'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sealed-test-${{ matrix.os }}-${{ github.run_attempt }}
+          path: sealed/*.gpg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
       - name: Upload artifacts
         if: matrix.channel == 'prod'
         uses: actions/upload-artifact@v4
