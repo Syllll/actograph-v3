@@ -26,6 +26,12 @@ import { DEFAULT_GRAPH_RENDER_OPTIONS, normalizeGraphRenderOptions } from '../..
 
 import { measureAxisTextWidth } from '../../utils/text-metrics.utils';
 import { rotatedLabelBounds } from '../../utils/axis-label-layout.utils';
+import {
+  clampTimeRangeToData,
+  toTimeRangeMs,
+  type GraphTimeRangeInput,
+  type TimeRangeMs,
+} from '../../utils/time-range.utils';
 
 const timeSteps = {
   '10ms': 10,
@@ -80,6 +86,14 @@ export class xAxis extends BaseGroup {
   /** Min/max timestamps from setData (START/STOP or sorted bounds) */
   private minTimeInMsec = 0;
   private maxTimeInMsec = 0;
+  /** True once setData received readings (data bounds are meaningful). */
+  private hasDataBounds = false;
+  /** Plage demandée par l'appelant (non bornée), réappliquée à chaque setData. */
+  private requestedTimeRange: TimeRangeMs | null = null;
+  /** Plage visible effective, bornée aux données ; null = toute la chronique. */
+  private visibleTimeRange: TimeRangeMs | null = null;
+  /** Export « chronique entière » : plage ignorée le temps d'une capture. */
+  private timeRangeSuspended = false;
   /** Total duration in ms for adaptive label formatting (Bug 3.9) */
   private totalDurationMs = 0;
   private graphRenderOptions: IGraphRenderOptions = { ...DEFAULT_GRAPH_RENDER_OPTIONS };
@@ -206,6 +220,8 @@ export class xAxis extends BaseGroup {
     this.axisEndTimeInMsec = 0;
     this.minTimeInMsec = 0;
     this.maxTimeInMsec = 0;
+    this.hasDataBounds = false;
+    this.visibleTimeRange = null;
     this.totalDurationMs = 0;
     this.axisStart = null;
     this.axisEnd = null;
@@ -233,6 +249,69 @@ export class xAxis extends BaseGroup {
   /** True when setData has produced ticks that a format change can relabel. */
   public hasTicks(): boolean {
     return this.ticks.length > 0;
+  }
+
+  /**
+   * Plage de temps visible. `null` = toute la chronique. La plage est bornée
+   * aux données ; une plage invalide, de largeur nulle, hors données ou
+   * couvrant toutes les données revient à `null`. Sans données, la demande
+   * est conservée et appliquée au prochain setData.
+   * Ne dessine pas : l'appelant planifie un draw.
+   * @returns la plage effective après bornage
+   */
+  public setVisibleTimeRange(range: GraphTimeRangeInput | null): { start: Date; end: Date } | null {
+    this.requestedTimeRange = toTimeRangeMs(range);
+    if (this.hasDataBounds) {
+      this.visibleTimeRange = clampTimeRangeToData(this.requestedTimeRange, {
+        startMs: this.minTimeInMsec,
+        endMs: this.maxTimeInMsec,
+      });
+      this.rebuildTicks();
+    }
+    return this.getVisibleTimeRange();
+  }
+
+  /** Plage visible effective, ou `null` quand toute la chronique est affichée. */
+  public getVisibleTimeRange(): { start: Date; end: Date } | null {
+    if (!this.hasDataBounds || !this.visibleTimeRange) return null;
+    return {
+      start: new Date(this.visibleTimeRange.startMs),
+      end: new Date(this.visibleTimeRange.endMs),
+    };
+  }
+
+  /** True when the axis is currently scaled on a visible time range. */
+  public isTimeRangeActive(): boolean {
+    return this.hasDataBounds && this.visibleTimeRange !== null && !this.timeRangeSuspended;
+  }
+
+  /**
+   * Ignore temporairement la plage visible (export de toute la chronique)
+   * sans perdre la plage demandée. Ne dessine pas.
+   * @returns true si l'échelle de l'axe a changé
+   */
+  public setTimeRangeSuspended(suspended: boolean): boolean {
+    if (this.timeRangeSuspended === suspended) return false;
+    this.timeRangeSuspended = suspended;
+    if (!this.hasDataBounds || this.visibleTimeRange === null) return false;
+    this.rebuildTicks();
+    return true;
+  }
+
+  /** Bornes de données (START → dernier STOP), `null` sans relevés. */
+  public getDataTimeBounds(): { start: Date; end: Date } | null {
+    if (!this.hasDataBounds) return null;
+    return { start: new Date(this.minTimeInMsec), end: new Date(this.maxTimeInMsec) };
+  }
+
+  /**
+   * Abscisse monde de la fin de l'axe temporel (borne de fin, avant la
+   * flèche). Disponible après draw().
+   */
+  public getTimeEndPos(): number | null {
+    if (!this.axisStart || !this.axisEnd) return null;
+    const x = this.axisEnd.x - 20;
+    return Number.isFinite(x) ? x : null;
   }
 
   /** Labels currently stored on ticks (positions unchanged). */
@@ -327,6 +406,8 @@ export class xAxis extends BaseGroup {
       this.readings = [];
       this.minTimeInMsec = now;
       this.maxTimeInMsec = now + 1;
+      this.hasDataBounds = false;
+      this.visibleTimeRange = null;
       this.totalDurationMs = 1;
       this.ticks = [{ dateTime: new Date(now), label: '' }];
       return;
@@ -376,6 +457,29 @@ export class xAxis extends BaseGroup {
     }
     this.minTimeInMsec = minTimeInMsec;
     this.maxTimeInMsec = maxTimeInMsec;
+    this.hasDataBounds = true;
+    this.visibleTimeRange = clampTimeRangeToData(this.requestedTimeRange, {
+      startMs: minTimeInMsec,
+      endMs: maxTimeInMsec,
+    });
+    this.rebuildTicks();
+  }
+
+  /**
+   * Bornes de l'axe : la plage visible si elle est active, sinon les bornes
+   * de données (calcul historique, inchangé).
+   */
+  private getAxisTimeBounds(): TimeRangeMs {
+    const range = this.timeRangeSuspended ? null : this.visibleTimeRange;
+    return range ?? {
+      startMs: this.minTimeInMsec,
+      endMs: this.maxTimeInMsec,
+    };
+  }
+
+  /** Graduations sur les bornes de l'axe (données ou plage visible). */
+  private rebuildTicks(): void {
+    const { startMs: minTimeInMsec, endMs: maxTimeInMsec } = this.getAxisTimeBounds();
     this.totalDurationMs = maxTimeInMsec - minTimeInMsec;
 
     const idealTimeStep = (maxTimeInMsec - minTimeInMsec) / 5;
@@ -467,12 +571,14 @@ export class xAxis extends BaseGroup {
 
     const axisLengthInPixels = xAxisEnd.x - xAxisStart.x - 20;
 
-    // Bug 3.3: Use stored min/max from setData (START/STOP bounds)
-    this.axisStartTimeInMsec = this.minTimeInMsec;
-    this.axisEndTimeInMsec = this.maxTimeInMsec;
+    // Bug 3.3: Use stored min/max from setData (START/STOP bounds), or the
+    // visible time range when one is active.
+    const axisTimeBounds = this.getAxisTimeBounds();
+    this.axisStartTimeInMsec = axisTimeBounds.startMs;
+    this.axisEndTimeInMsec = axisTimeBounds.endMs;
 
     // Bug 3.8: Guard against zero or negative duration (avoids NaN/Infinity)
-    let axisTimeLengthInMsec = this.maxTimeInMsec - this.minTimeInMsec;
+    let axisTimeLengthInMsec = this.axisEndTimeInMsec - this.axisStartTimeInMsec;
     if (axisTimeLengthInMsec <= 0 || !Number.isFinite(axisTimeLengthInMsec)) {
       axisTimeLengthInMsec = 1; // 1ms minimum to avoid division by zero
     }

@@ -14,7 +14,13 @@ import { DirtyRegistry } from '../engine/DirtyRegistry';
 import { GraphEngine } from '../engine/GraphEngine';
 import type { DrawError } from '../engine/types';
 import { toDrawErrorMessage } from '../engine/types';
-import { ExportPipeline, type GraphImageExportOptions } from '../engine/ExportPipeline';
+import {
+  ExportPipeline,
+  type GraphImageExportOptions,
+  type GraphSvgExportOptions,
+  type PrepareExportScene,
+} from '../engine/ExportPipeline';
+import type { GraphTimeRangeInput } from '../utils/time-range.utils';
 import { exportSvgScene } from '../engine/svg-scene-exporter';
 import type { SvgDocument } from '../utils/svg-document';
 import { HoverLayer } from '../layers/HoverLayer';
@@ -178,6 +184,11 @@ export class PixiApp {
   /** At most one auto-retry per failed draw until the next success. */
   private drawFailureAutoRetryArmed = false;
   private drawFailureAutoRetryRafId: number | null = null;
+  /**
+   * Plage de temps visible demandée avant init() (xAxis pas encore créé).
+   * Appliquée dès la création de l'axe.
+   */
+  private pendingTimeRange: GraphTimeRangeInput | null = null;
 
   /** Émetteur d'événements pour notifier les changements d'état (ex: zoom) */
   public events = new EventEmitter();
@@ -286,6 +297,7 @@ export class PixiApp {
 
     this.yAxis = new YAxis(this.app);
     this.xAxis = new xAxis(this.app, this.yAxis);
+    this.xAxis.setVisibleTimeRange(this.pendingTimeRange);
     this.dataArea = new DataArea(this.app, this.yAxis, this.xAxis, {
       interactive: this.isInteractive,
     });
@@ -853,7 +865,9 @@ export class PixiApp {
     this.yAxis.setFontSize(this.graphRenderOptions.yAxisFontSize);
     this.yAxis.setData(graphObservation);
     this.xAxis.setGraphRenderOptions(this.graphRenderOptions);
+    const previousTimeRange = this.xAxis.getVisibleTimeRange();
     this.xAxis.setData(graphObservation);
+    this.emitTimeRangeIfChanged(previousTimeRange);
     this.dataArea.setPausePeriods(this.pausePeriods);
     this.dataArea.setGraphRenderOptions(this.graphRenderOptions);
     this.dataArea.setData(graphObservation);
@@ -1418,6 +1432,9 @@ export class PixiApp {
     marker.clear();
     const bounds = this.getPlotBoundsInOverlay();
     if (!bounds) return;
+    const visibleRange = this.xAxis.isTimeRangeActive() ? this.xAxis.getVisibleTimeRange() : null;
+    if (visibleRange && (this.selectedReadingTime < visibleRange.start.getTime()
+      || this.selectedReadingTime > visibleRange.end.getTime())) return;
     const worldX = this.xAxis.getPosFromDateTime(new Date(this.selectedReadingTime));
     const point = this.overlayRoot.toLocal(this.xAxis.toGlobal({ x: worldX, y: 0 }));
     const top = Math.max(0, bounds.topY);
@@ -1752,7 +1769,71 @@ export class PixiApp {
   }
 
   private updateTimeScale() {
-    // Future: implémenter l'ajustement dynamique des graduations
+    // Le zoom caméra (molette, +/-) reste une loupe : il ne change pas les
+    // graduations. La plage de temps visible passe par setTimeRange().
+  }
+
+  /**
+   * Plage de temps visible sur l'axe X (zoom temporel, distinct du zoom
+   * caméra). `null` = toute la chronique. La plage est ramenée dans les bornes
+   * de données ; une plage invalide, de largeur nulle, hors données ou
+   * couvrant toutes les données revient à `null`. Les graduations sont
+   * recalculées sur la plage et les couches du monde sont découpées au tracé.
+   * Émet `timeRange` avec la plage effective quand elle change.
+   * @returns la plage effective, après le redessin
+   */
+  public setTimeRange(
+    range: GraphTimeRangeInput | null,
+    options?: { redraw?: boolean },
+  ): Promise<{ start: Date; end: Date } | null> {
+    this.pendingTimeRange = range ? { start: range.start, end: range.end } : null;
+    if (!this.xAxis) {
+      return Promise.resolve(null);
+    }
+    const previous = this.xAxis.getVisibleTimeRange();
+    const effective = this.xAxis.setVisibleTimeRange(this.pendingTimeRange);
+    const changed = this.emitTimeRangeIfChanged(previous);
+    if (!changed || options?.redraw === false || !this.isInitialized || !this.lastObservation) {
+      return Promise.resolve(effective);
+    }
+    return this.draw().then(() => this.getTimeRange());
+  }
+
+  /** Plage de temps visible effective, ou `null` quand tout est affiché. */
+  public getTimeRange(): { start: Date; end: Date } | null {
+    return this.xAxis?.getVisibleTimeRange() ?? null;
+  }
+
+  /** Bornes de données de la chronique (START → dernier STOP), `null` sans relevés. */
+  public getDataTimeBounds(): { start: Date; end: Date } | null {
+    return this.xAxis?.getDataTimeBounds() ?? null;
+  }
+
+  private emitTimeRangeIfChanged(previous: { start: Date; end: Date } | null): boolean {
+    const next = this.xAxis.getVisibleTimeRange();
+    const same =
+      previous === next ||
+      (previous !== null &&
+        next !== null &&
+        previous.start.getTime() === next.start.getTime() &&
+        previous.end.getTime() === next.end.getTime());
+    if (same) return false;
+    this.events.emit('timeRange', next);
+    return true;
+  }
+
+  /** Lifts the visible time range for a « whole chronicle » export. */
+  private prepareExportTimeRange(mode: 'visible' | 'full' | undefined): PrepareExportScene | undefined {
+    if (mode !== 'full') return undefined;
+    return () => {
+      if (!this.xAxis?.setTimeRangeSuspended(true)) {
+        this.xAxis?.setTimeRangeSuspended(false);
+        return null;
+      }
+      return () => {
+        this.xAxis?.setTimeRangeSuspended(false);
+      };
+    };
   }
 
   public isEngineReady(): boolean {
@@ -1924,10 +2005,13 @@ export class PixiApp {
     options: GraphImageExportOptions = {},
   ): Promise<string | null> {
     const snapshot = { ...options };
-    return this.queueExport(() => this.exportPipeline.exportAsImage(format, quality, snapshot));
+    return this.queueExport(() => this.exportPipeline.exportAsImage(
+      format, quality, snapshot, this.prepareExportTimeRange(snapshot.timeRange),
+    ));
   }
 
-  public async exportAsSvg(): Promise<SvgDocument | null> {
+  public async exportAsSvg(options: GraphSvgExportOptions = {}): Promise<SvgDocument | null> {
+    const snapshot = { ...options };
     return this.queueExport(() => this.exportPipeline.capturePreparedScene(
       (stage) => {
         // Match renderer.extract's local-bounds frame, including labels that
@@ -1938,6 +2022,7 @@ export class PixiApp {
           new Set([this.hoverLayer.container]), { x: bounds.minX, y: bounds.minY },
         );
       },
+      this.prepareExportTimeRange(snapshot.timeRange),
     ));
   }
 

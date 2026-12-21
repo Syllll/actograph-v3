@@ -95,6 +95,29 @@ describe('SVG scene export with real Pixi Graphics', () => {
     expect(markup).not.toMatch(/<image|data:image/);
   });
 
+  it('exports a time-range mask as a clipPath without drawing the mask itself', () => {
+    const stage = new Container();
+    const world = stage.addChild(new Container());
+    world.addChild(new Graphics().rect(-200, 10, 900, 20).fill('#ff0000'));
+    const clip = world.addChild(new Graphics().rect(50, -100, 600, 500).fill('#00ff00'));
+    world.mask = clip;
+    const { markup } = exportSvgScene(stage, 800, 600);
+    expect(markup).toContain('<clipPath id="clip-');
+    expect(markup).toContain('<rect x="50" y="-100" width="600" height="500"/>');
+    expect(markup).toMatch(/<g clip-path="url\(#clip-\d+\)">/);
+    expect(markup).toContain('#ff0000');
+    expect(markup).not.toContain('#00ff00');
+  });
+
+  it('still rejects a mask that is not owned by the masked node', () => {
+    const stage = new Container();
+    const world = stage.addChild(new Container());
+    world.addChild(new Graphics().rect(0, 0, 10, 10).fill('#ff0000'));
+    const outside = stage.addChild(new Graphics().rect(0, 0, 5, 5).fill('#00ff00'));
+    world.mask = outside;
+    expect(() => exportSvgScene(stage, 100, 100)).toThrow('unsupported scene effect');
+  });
+
   it('fails explicitly on unknown sprites instead of silently losing content', () => {
     const stage = new Container();
     stage.addChild(new Sprite(Texture.EMPTY));

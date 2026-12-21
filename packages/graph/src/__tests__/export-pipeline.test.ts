@@ -212,4 +212,51 @@ it.each(['webgl', 'webgpu'] as const)('keeps transparent PNG semantic colors wit
     if (originalDocument === undefined) delete (globalThis as { document?: Document }).document;
     else Object.defineProperty(globalThis, 'document', { configurable: true, value: originalDocument });
   }
+
+});
+
+describe('ExportPipeline time-range scene preparation', () => {
+  it('applies a temporary scene change before the export draw and restores it before the restore draw', async () => {
+    const events: string[] = [];
+    const app = {
+      canvas: {}, screen: { width: 800, height: 400 }, stage: {},
+      renderer: { extract: { base64: jest.fn(async () => { events.push('extract'); return 'data:'; }) } },
+    } as unknown as Application;
+    const pipeline = new ExportPipeline({
+      app, isInteractive: () => true, getRequiredCanvasHeight: () => 400,
+      enqueueDrawBody: jest.fn(async () => { events.push('draw'); }),
+      setViewportTransform: jest.fn(), setHoverSuppressed: jest.fn(), resizeRenderer: jest.fn(),
+      updateWorldBounds: jest.fn(), recalculateFitViewport: jest.fn(),
+      getWorldBounds: () => ({ width: 800, height: 400 }),
+      getZoomState: () => ({ scale: 1, minScale: 0.1, maxScale: 5 }),
+      getViewportTransform: () => ({ scale: 1, x: 0, y: 0 }),
+      presentCommittedScene: jest.fn(),
+    });
+    await expect(pipeline.exportAsImage('png', 0.92, { timeRange: 'full' }, () => {
+      events.push('prepare');
+      return () => events.push('restore');
+    })).resolves.toBe('data:');
+    expect(events).toEqual(['prepare', 'draw', 'extract', 'restore', 'draw']);
+  });
+
+  it('redraws a non-interactive graph only when the scene was changed for export', async () => {
+    const enqueueDrawBody = jest.fn().mockResolvedValue(undefined);
+    const app = {
+      canvas: {}, screen: { width: 800, height: 400 }, stage: {},
+      renderer: { extract: { base64: jest.fn().mockResolvedValue('data:') } },
+    } as unknown as Application;
+    const pipeline = new ExportPipeline({
+      app, isInteractive: () => false, getRequiredCanvasHeight: () => 400, enqueueDrawBody,
+      setViewportTransform: jest.fn(), setHoverSuppressed: jest.fn(), resizeRenderer: jest.fn(),
+      updateWorldBounds: jest.fn(), recalculateFitViewport: jest.fn(),
+      getWorldBounds: () => ({ width: 800, height: 400 }),
+      getZoomState: () => ({ scale: 1, minScale: 0.1, maxScale: 5 }),
+      getViewportTransform: () => ({ scale: 1, x: 0, y: 0 }),
+      presentCommittedScene: jest.fn(),
+    });
+    await pipeline.exportAsImage('png');
+    expect(enqueueDrawBody).toHaveBeenCalledTimes(1);
+    await pipeline.exportAsImage('png', 0.92, {}, () => () => undefined);
+    expect(enqueueDrawBody).toHaveBeenCalledTimes(3);
+  });
 });

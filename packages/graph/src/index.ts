@@ -62,4 +62,10 @@ export type { AxisLabelDescriptor, AxisLabelKind } from './layers/AxisLabelOverl
 export { createSvgDocument, combineSvgDocuments, escapeXml } from './utils/svg-document';
 export type { SvgDocument } from './utils/svg-document';
 
-export type { GraphImageExportOptions } from './engine/ExportPipeline';
+export type {
+  GraphImageExportOptions,
+  GraphSvgExportOptions,
+  GraphExportTimeRangeMode,
+} from './engine/ExportPipeline';
+export type { GraphTimeRangeInput } from './utils/time-range.utils';
+export { clampTimeRangeToData } from './utils/time-range.utils';
