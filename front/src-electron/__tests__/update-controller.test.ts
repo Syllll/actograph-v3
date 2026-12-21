@@ -170,3 +170,22 @@ describe('desktop update lifecycle', () => {
     expect(stalled.quitAfterFailure).toHaveBeenCalledTimes(1);
   });
 });
+
+it('waits for consent and native verification before shutting down, and permits retry', async () => {
+  const prepareInstall = jest.fn().mockRejectedValueOnce(new Error('Invalid signature')).mockResolvedValueOnce(undefined);
+  const shutdown = jest.fn(async () => undefined);
+  const install = jest.fn();
+  const controller = new UpdateController({
+    needsNativePreparation: false, prepareInstall, shutdown, install, notify: jest.fn(), quitAfterFailure: jest.fn(),
+  });
+  prepare(controller);
+  expect(prepareInstall).not.toHaveBeenCalled();
+  await expect(controller.install()).rejects.toThrow('Invalid signature');
+  expect(shutdown).not.toHaveBeenCalled();
+  prepare(controller);
+  await Promise.all([controller.install(), controller.install()]);
+  expect(prepareInstall).toHaveBeenCalledTimes(2);
+  expect(shutdown).toHaveBeenCalledTimes(1);
+  expect(install).toHaveBeenCalledTimes(1);
+  controller.dispose();
+});

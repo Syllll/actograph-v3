@@ -9,7 +9,7 @@
 | R0. Référence | Compilation du bureau stable, tests du cycle de vie de l’API native et de son bundle | Rejouer le parcours sur les OS et architectures distribués |
 | R1. Isolation | Nom, identifiant, stockage, API, accès étudiant, désactivation du réseau distant et des mises à jour automatiques, paquet Linux | Tester la coexistence et les installations successives avec la stable sur chaque système |
 | R2. Distribution | Tag dédié, construction, contrôles et remise privée préparés dans le [workflow](../../.github/workflows/publish.yml) | Fournir signature et stockage privé, tester une vraie livraison limitée à des testeurs habilités |
-| R3. Mise à jour privée | Linux x64, transition 3.1.4 vers 3.1.5 vérifiée avec une chronique fictive | Windows et macOS restent en installation manuelle |
+| R3. Mise à jour privée | Linux x64, transition 3.1.4 vers 3.1.5 vérifiée avec une chronique fictive | [Windows x64, Mac Intel et Apple Silicon](../test-native-updates.md) implémentés, qualification native en attente |
 
 ## R0 et R1. Construire localement
 
@@ -46,7 +46,7 @@ Prévisualiser avec `bash scripts/publish.sh test desktop 3.1.4`. Le [guide des 
 
 ## R3. Canal Linux x64 et extension aux autres plateformes
 
-Le [guide du canal Linux](../test-linux-updates.md) décrit le flux déployé. Les contrôles R1 sans réseau restent valides par défaut. La variante Linux activée utilise le contrôleur d’installation existant et un transport HTTPS Node distinct du navigateur. Le manifeste signé couvre l’empreinte du fichier. Le téléchargement est intégral, sans blockmap. Les étapes ci-dessous restent à qualifier pour les autres plateformes.
+Le [guide du canal Linux](../test-linux-updates.md) décrit le flux déployé. Les contrôles R1 sans réseau restent valides par défaut. La variante Linux activée utilise le contrôleur d’installation existant et un transport HTTPS Node distinct du navigateur. Le manifeste signé couvre l’empreinte du fichier. Le téléchargement est intégral, sans blockmap. Le [guide Windows et macOS](../test-native-updates.md) détaille les contrôles natifs des trois autres cibles. Leur première diffusion et la recette de bout en bout restent à réaliser.
 
 1. **Préparer le serveur.** Choisir une origine HTTPS privée et indépendante du web étudiant et des Releases GitHub. Protéger les métadonnées, les binaires et les blockmaps par le même contrôle d’accès. Valider sur les postes de test le mécanisme d’accès de l’updater, par exemple une autorisation à durée limitée obtenue par le poste. Garder tout secret de publication dans la CI.
 2. **Figer le fournisseur dans le paquet.** Configurer le fournisseur générique et son origine dans la variante recette avec mises à jour. Séparer le cache de téléchargement et fixer `allowDowngrade = false` après la configuration du canal. Limiter les requêtes à l’origine et au chemin recette autorisés, y compris pour les URL issues des métadonnées et les redirections. En cas d’échec, afficher une erreur et garder la version installée.

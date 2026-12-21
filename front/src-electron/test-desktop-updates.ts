@@ -1,4 +1,4 @@
-import { createHash, verify } from 'crypto';
+import { createHash, randomBytes, verify } from 'crypto';
 import fs from 'fs';
 import { get } from 'https';
 import path from 'path';
@@ -7,8 +7,15 @@ import { Transform } from 'stream';
 
 // This transport is deliberately independent of Chromium and the stable GitHub provider.
 // No server-controlled URLs, redirects, proxy fallback or credentials in the renderer.
-const origin = 'https://test-web-api.actograph.io/desktop-test/linux-x64/';
-const artifact = 'ActoGraph-Test-x86_64.AppImage';
+const origin = 'https://test-web-api.actograph.io/desktop-test/';
+const targets: Record<string, string> = require('./test-targets.json');
+
+export function testTarget(platform: string, arch: string): string {
+  const name = platform + '-' + arch;
+  if (!Object.prototype.hasOwnProperty.call(targets, name))
+    throw new Error('Unsupported Test platform');
+  return name;
+}
 const maxBytes = 512 * 1024 * 1024;
 
 interface Release {
@@ -25,13 +32,13 @@ function segments(version: string): number[] {
   return version.split('.').map(Number);
 }
 
-export function readRelease(data: string, key: string, current: string): Release | undefined {
+export function readRelease(data: string, key: string, current: string, target: string): Release | undefined {
   const { payload, signature } = JSON.parse(data);
   if (typeof payload !== 'string' || typeof signature !== 'string' ||
       !verify(null, Buffer.from(payload), key, Buffer.from(signature, 'base64')))
     throw new Error('Invalid Test signature');
   const release: Release = JSON.parse(payload);
-  if (release.channel !== 'test-linux-x64' || release.artifact !== artifact ||
+  if (!targets[target] || release.channel !== 'test-' + target || release.artifact !== targets[target] ||
       !Number.isSafeInteger(release.size) || release.size <= 0 || release.size > maxBytes ||
       typeof release.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(release.sha256) ||
       typeof release.version !== 'string')
@@ -42,11 +49,18 @@ export function readRelease(data: string, key: string, current: string): Release
   return difference !== -1 && next[difference] > installed[difference] ? release : undefined;
 }
 
-async function request(resource: string, profile: string, timeout: number) {
-  const password = (await fs.promises.readFile(path.join(profile, 'update-reader'), 'utf8')).trim();
+async function readPassword(file: string) {
+  const stat = await fs.promises.lstat(file);
+  if (!stat.isFile() || stat.size > 128) throw new Error('Invalid Test access file');
+  const password = (await fs.promises.readFile(file, 'utf8')).trim();
   if (!/^[a-f0-9]{64}$/.test(password)) throw new Error('Invalid Test access');
+  return password;
+}
+
+async function request(target: string, resource: string, password: string, timeout: number) {
   return new Promise<import('http').IncomingMessage>((resolve, reject) => {
-    get(origin + resource, {
+    get(origin + target + '/' + resource, {
+      // The initial server account is named linux. It has read access only.
       auth: 'linux:' + password,
       signal: AbortSignal.timeout(timeout),
       rejectUnauthorized: true,
@@ -61,21 +75,59 @@ async function request(resource: string, profile: string, timeout: number) {
   });
 }
 
-export class TestLinuxUpdates {
+export class TestDesktopUpdates {
   private release?: Release;
   private pending?: string;
   private checking?: Promise<string | undefined>;
-  private readonly original: fs.Stats;
+  private readonly original?: fs.Stats;
 
   constructor(
-    private readonly image: string,
+    private readonly image: string | undefined,
     private readonly profile: string,
     private readonly current: string,
-    private readonly publicKey: string
+    private readonly publicKey: string,
+    readonly target: string
   ) {
-    this.original = fs.lstatSync(image);
-    if (!path.isAbsolute(image) || path.basename(image) !== artifact || !this.original.isFile())
+    if (!Object.prototype.hasOwnProperty.call(targets, target)) throw new Error('Unknown Test target');
+    if (target !== 'linux-x64') return;
+    if (!image || !path.isAbsolute(image) || path.basename(image) !== targets[target])
       throw new Error('Unexpected Test AppImage path');
+    this.original = fs.lstatSync(image);
+    if (!this.original.isFile())
+      throw new Error('Unexpected Test AppImage path');
+  }
+
+  get readerFile(): string {
+    return path.join(this.profile, 'update-reader');
+  }
+
+  async importReader(file: string): Promise<string | undefined> {
+    if (this.pending || this.checking) throw new Error('Test update in progress');
+    const password = await readPassword(file);
+    const release = await this.getManifest(password);
+    const temp = this.readerFile + '.' + randomBytes(12).toString('hex');
+    await fs.promises.writeFile(temp, password, { mode: 0o600, flag: 'wx' });
+    try {
+      await fs.promises.rename(temp, this.readerFile);
+    } finally {
+      await fs.promises.rm(temp, { force: true });
+    }
+    this.release = release;
+    return release?.version;
+  }
+
+  cleanPreviousDownloads(): void {
+    if (this.original) return;
+    for (const entry of fs.readdirSync(this.profile, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !/^test-installer-[a-zA-Z0-9]{6}$/.test(entry.name)) continue;
+      const dir = path.join(this.profile, entry.name);
+      try {
+        fs.rmSync(path.join(dir, targets[this.target]), { force: true });
+        fs.rmdirSync(dir);
+      } catch {
+        // NSIS can still have the file open during the first relaunch.
+      }
+    }
   }
 
   check(): Promise<string | undefined> {
@@ -87,23 +139,29 @@ export class TestLinuxUpdates {
   }
 
   private async fetchRelease(): Promise<string | undefined> {
-    const response = await request('current.json', this.profile, 10000);
+    this.release = await this.getManifest(await readPassword(this.readerFile));
+    return this.release?.version;
+  }
+
+  private async getManifest(password: string): Promise<Release | undefined> {
+    const response = await request(this.target, 'current.json', password, 10000);
     let data = '';
     for await (const chunk of response) {
       data += chunk.toString('ascii');
       if (data.length > 8192) throw new Error('Oversized Test manifest');
     }
-    this.release = readRelease(data, this.publicKey, this.current);
-    return this.release?.version;
+    return readRelease(data, this.publicKey, this.current, this.target);
   }
 
   async download(progress: (transferred: number, total: number) => void): Promise<void> {
     const release = this.release;
     if (!release || this.pending) throw new Error('No Test update available');
-    const directory = await fs.promises.mkdtemp(this.image + '.pending-');
+    const artifact = targets[this.target];
+    const prefix = this.original ? this.image + '.pending-' : path.join(this.profile, 'test-installer-');
+    const directory = await fs.promises.mkdtemp(prefix);
     this.pending = path.join(directory, artifact);
     try {
-      const response = await request(release.version + '/' + artifact, this.profile, 600000);
+      const response = await request(this.target, release.version + '/' + artifact, await readPassword(this.readerFile), 600000);
       const hash = createHash('sha256');
       let bytes = 0;
       let percent = -1;
@@ -126,18 +184,20 @@ export class TestLinuxUpdates {
     }
   }
 
-  async verifyPending(): Promise<void> {
+  async verifyPending(): Promise<string> {
     if (!this.pending || !this.release) throw new Error('No pending Test update');
+    if (!fs.lstatSync(this.pending).isFile()) throw new Error('Invalid pending Test file');
     const hash = createHash('sha256');
     for await (const chunk of fs.createReadStream(this.pending)) hash.update(chunk);
     if (hash.digest('hex') !== this.release.sha256) {
       this.dispose();
       throw new Error('Test update changed');
     }
+    return this.pending;
   }
 
-  install(): string {
-    if (!this.pending) throw new Error('No pending Test update');
+  installLinux(): string {
+    if (!this.original || !this.image || !this.pending) throw new Error('No pending Test update');
     const target = fs.lstatSync(this.image);
     if (target.dev !== this.original.dev || target.ino !== this.original.ino ||
         target.ctimeMs !== this.original.ctimeMs || !fs.lstatSync(this.pending).isFile())
@@ -147,6 +207,12 @@ export class TestLinuxUpdates {
     fs.renameSync(this.pending, this.image);
     this.dispose();
     return this.image;
+  }
+
+  // The NSIS process owns its executable until it exits. Clean up on the next launch.
+  handOffWindows(): void {
+    if (this.target !== 'win32-x64' || !this.pending) throw new Error('No Windows installer');
+    this.pending = undefined;
   }
 
   dispose(): void {

@@ -27,7 +27,7 @@ assert(unpacked, 'Missing unpacked build');
 const resources = join(packaged, unpacked, process.platform === 'darwin'
   ? 'ActoGraph Test.app/Contents/Resources' : 'resources');
 assert(!existsSync(join(resources, 'app-update.yml')), 'Unexpected updater');
-const env = await readFile(join(resources, 'src-electron/extra-resources/api/.env'), 'utf8');
+const env = (await readFile(join(resources, 'src-electron/extra-resources/api/.env'), 'utf8')).replace(/\r\n/g, '\n');
 assert(env.trim() === 'ACTOGRAPH_DESKTOP_CHANNEL=test\nDB_TYPE=better-sqlite3\nDB_NAME=actograph.sqlite',
   'Unexpected backend configuration in test package');
 const file = join(packaged, artifact);
@@ -35,15 +35,32 @@ const {size} = await stat(file);
 assert(size > 0);
 const hash = createHash('sha256');
 for await (const chunk of createReadStream(file)) hash.update(chunk);
-const updateBuild = process.env.ACTOGRAPH_TEST_UPDATES === '1' && process.platform === 'linux';
+const updateBuild = process.env.ACTOGRAPH_TEST_UPDATES === '1';
+const target = process.platform + '-' + process.arch;
 if (updateBuild) {
-  assert.equal(artifact, 'ActoGraph-Test-x86_64.AppImage');
+  const targets = JSON.parse(await readFile('front/src-electron/test-targets.json', 'utf8'));
+  assert.equal(artifact, targets[target], 'Native target and package name must agree');
+  if (process.platform === 'win32') {
+    // NSIS itself may be 32-bit. Check the installed Electron executable.
+    const exe = await readFile(join(packaged, unpacked, 'ActoGraph Test.exe'));
+    const pe = exe.readUInt32LE(0x3c);
+    assert.equal(exe.readUInt32LE(pe), 0x4550, 'Invalid Windows executable');
+    assert.equal(exe.readUInt16LE(pe + 4), 0x8664, 'Expected Windows x64');
+  } else if (process.platform === 'darwin') {
+    const plist = join(resources, '../Info.plist');
+    const info = key => execFileSync('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', plist],
+      { encoding: 'utf8' }).trim();
+    assert.equal(info('CFBundleIdentifier'), 'com.symalgo.actograph-v3.test');
+    assert.equal(info('CFBundleShortVersionString'), build.version);
+    const binary = join(resources, '../MacOS', info('CFBundleExecutable'));
+    execFileSync('/usr/bin/lipo', [binary, '-verify_arch', process.arch === 'arm64' ? 'arm64' : 'x86_64']);
+  }
   const main = await readFile('front/dist/electron/UnPackaged/electron-main.js', 'utf8');
-  const publicKey = (await readFile('front/desktop-test-public.pem', 'utf8')).split('\n')[1];
-  assert(main.includes(publicKey) && main.includes('desktop-test/linux-x64/'), 'Missing private Test updater');
+  const publicKey = (await readFile('front/desktop-test-public.pem', 'utf8')).split('\n')[1].trim();
+  assert(main.includes(publicKey) && main.includes('desktop-test/') && main.includes(artifact), 'Missing private Test updater');
 }
 const manifest = {
-  ...(updateBuild && { channel: 'test-linux-x64' }),
+  ...(updateBuild && { channel: 'test-' + target }),
   tag, sha, version: build.version, product: 'ActoGraph Test', platform: process.platform,
   artifact, size, sha256: hash.digest('hex'), run: process.env.GITHUB_RUN_ID || 'local',
 };

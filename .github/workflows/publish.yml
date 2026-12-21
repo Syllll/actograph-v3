@@ -68,6 +68,7 @@ jobs:
     env:
       ACTOGRAPH_DESKTOP_CHANNEL: ${{ needs.parse.outputs.canal == 'test' && 'test' || 'prod' }}
       ACTOGRAPH_BUILD_SHA: ${{ github.sha }}
+      ACTOGRAPH_TEST_UPDATES: ${{ needs.parse.outputs.canal == 'test' && '1' || '0' }}
 
     steps:
       - name: Checkout code
@@ -362,6 +363,16 @@ jobs:
           APPLE_ID: ''
           APPLE_APP_SPECIFIC_PASSWORD: ''
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Check Test channel and native installer adapters
+        if: needs.parse.outputs.canal == 'test'
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            node --test scripts/desktop-test/publish.test.mjs scripts/release-tag.test.cjs
+          fi
+          cd front
+          yarn test --runInBand src-electron/__tests__/test-desktop-updates.test.ts src-electron/__tests__/test-native-install.test.ts src-electron/__tests__/update-controller.test.ts
 
       - name: Verify Windows code signature
         if: matrix.os == 'windows-latest'

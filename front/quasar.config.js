@@ -82,8 +82,13 @@ module.exports = configure(function (ctx) {
   if (isDesktopTest && !ctx.prod) {
     throw new Error('ActoGraph Test requires a packaged Electron build');
   }
-  const testUpdates = isDesktopTest && process.platform === 'linux' &&
-    process.arch === 'x64' && process.env.ACTOGRAPH_TEST_UPDATES === '1';
+  const testUpdates = isDesktopTest && process.env.ACTOGRAPH_TEST_UPDATES === '1';
+  if (testUpdates) {
+    const targets = require('./src-electron/test-targets.json');
+    const arch = process.env.ELECTRON_BUILDER_ARCH || process.arch;
+    if (arch !== process.arch || !targets[process.platform + '-' + arch])
+      throw new Error('Build Test updates on a supported native runner');
+  }
   const buildSha = isDesktopTest
     ? process.env.ACTOGRAPH_BUILD_SHA || process.env.GITHUB_SHA ||
       execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
@@ -224,7 +229,7 @@ module.exports = configure(function (ctx) {
         APP_NAME: isDesktopTest ? testDesktop.packageName : appname,
         ACTOGRAPH_TEST_UPDATES: testUpdates ? '1' : '0',
         ACTOGRAPH_TEST_PUBLIC_KEY: testUpdates
-          ? fs.readFileSync('./desktop-test-public.pem', 'utf8') : '',
+          ? fs.readFileSync('./desktop-test-public.pem', 'utf8').replace(/\r\n/g, '\n') : '',
         ACTOGRAPH_DESKTOP_CHANNEL: isDesktopTest ? 'test' : 'prod',
         ...(isDesktopTest && {
           ACTOGRAPH_DESKTOP_APP_ID: testDesktop.appId,

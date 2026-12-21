@@ -108,7 +108,11 @@ export default defineComponent({
           state.showUpdateModal = true;
         });
 
-        void systemService.readyToCheckUpdates().catch((error) => {
+        void systemService.readyToCheckUpdates().then((result) => {
+          if (isDesktopTest && result === 'reader-missing') {
+            $q.notify({ message: t('help.testReaderMissing'), timeout: 8000 });
+          }
+        }).catch((error) => {
           console.error('Error while checking for updates', error);
         });
       }

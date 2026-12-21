@@ -17,7 +17,8 @@ import http from 'http';
 import { fork } from 'child_process';
 import { randomBytes } from 'crypto';
 import { BackendSupervisor } from './backend-supervisor';
-import { TestLinuxUpdates } from './test-linux-updates';
+import { TestDesktopUpdates, testTarget } from './test-desktop-updates';
+import { launchWindowsInstaller, prepareMacInstaller, verifyWindowsInstaller } from './test-native-install';
 import { UpdateController } from './update-controller';
 import { ExportDirectoryPreferences } from './export-directory-preferences';
 import type { ExportContext } from './export-directory-preferences';
@@ -96,32 +97,59 @@ const publicFolder = path.resolve(
   <string>process.env.QUASAR_PUBLIC_FOLDER
 );
 
-let testUpdates: TestLinuxUpdates | undefined;
-if (isDesktopTest && process.env.ACTOGRAPH_TEST_UPDATES === '1' && app.isPackaged &&
-    platform === 'linux' && process.arch === 'x64' && process.env.APPIMAGE) {
+let testUpdates: TestDesktopUpdates | undefined;
+let windowsInstaller: string | undefined;
+if (isDesktopTest && process.env.ACTOGRAPH_TEST_UPDATES === '1' && app.isPackaged) {
   try {
-    testUpdates = new TestLinuxUpdates(process.env.APPIMAGE, app.getPath('userData'),
-      app.getVersion(), process.env.ACTOGRAPH_TEST_PUBLIC_KEY ?? '');
+    testUpdates = new TestDesktopUpdates(process.env.APPIMAGE, app.getPath('userData'),
+      app.getVersion(), process.env.ACTOGRAPH_TEST_PUBLIC_KEY ?? '', testTarget(platform, process.arch));
+    if (platform === 'darwin') {
+      // electron-updater also forwards native errors, even when its provider is unused.
+      autoUpdater.on('error', (error) => log.warn('Native Test update failed', error));
+    }
   } catch (error) {
     log.warn('Test updates unavailable', error);
   }
 }
 
 const updateController = new UpdateController({
-  needsNativePreparation: platform === 'darwin',
+  needsNativePreparation: platform === 'darwin' && !isDesktopTest,
+  prepareInstall: testUpdates ? async () => {
+    try {
+      const file = await testUpdates!.verifyPending();
+      if (platform === 'win32') {
+        await verifyWindowsInstaller(file);
+        windowsInstaller = file;
+      } else if (platform === 'darwin') {
+        await prepareMacInstaller(file, nativeAutoUpdater);
+      }
+    } catch (error) {
+      testUpdates!.dispose();
+      throw error;
+    }
+  } : undefined,
   notify: (state) => {
     log.info('Update state:', state);
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send('update-state', state);
   },
   shutdown: stopBackend,
-  install: () => {
+  install: async () => {
     assertUpdatesEnabled();
     quitAllowed = true;
     if (testUpdates) {
-      const execPath = testUpdates.install();
-      app.relaunch({ execPath, args: [] });
-      app.quit();
+      if (platform === 'win32') {
+        if (!windowsInstaller) throw new Error('No verified Windows installer');
+        await launchWindowsInstaller(windowsInstaller);
+        testUpdates.handOffWindows();
+        app.quit();
+      } else if (platform === 'darwin') {
+        nativeAutoUpdater.quitAndInstall();
+      } else {
+        const execPath = testUpdates.installLinux();
+        app.relaunch({ execPath, args: [] });
+        app.quit();
+      }
       return;
     }
     autoUpdater.quitAndInstall(true, true);
@@ -484,6 +512,7 @@ if (!hasInstanceLock) {
           }
         );
       }
+      testUpdates?.cleanPreviousDownloads();
       ensureActographFolder();
       log.info('Application log:', log.transports.file.getFile().path);
       if (process.env.PROD) {
@@ -694,6 +723,16 @@ handleIpc('minimize', (event, arg) => {
   mainWindow?.minimize();
 });
 
+handleIpc('import-test-reader', async () => {
+  if (!testUpdates || !mainWindow || updateController.getState().phase !== 'idle')
+    throw new Error('Test updates unavailable');
+  const selection = await dialog.showOpenDialog(mainWindow, { properties: ['openFile'] });
+  if (selection.canceled || !selection.filePaths[0]) return false;
+  const version = await testUpdates.importReader(selection.filePaths[0]);
+  if (version) mainWindow?.webContents.send('update-available', { version });
+  return true;
+});
+
 handleIpc('ready-to-check-updates', async (event, arg) => {
   assertUpdatesEnabled();
   // This just checks for updates but doesn't download automatically
@@ -701,6 +740,7 @@ handleIpc('ready-to-check-updates', async (event, arg) => {
     log.info('Checking for updates...');
     if (testUpdates) {
       if (updateController.getState().phase !== 'idle') return;
+      if (!fs.existsSync(testUpdates.readerFile)) return 'reader-missing';
       const version = await testUpdates.check();
       log.info('Test channel:', version ?? 'up to date');
       if (version) mainWindow?.webContents.send('update-available', { version });
@@ -757,14 +797,6 @@ handleIpc('install-update', async (event, arg) => {
     // quitAndInstall(isSilent, isForceRunAfter)
     // isSilent: if true, run installer in silent mode (Windows/NSIS only; ignored on macOS/Linux)
     // isForceRunAfter: if true, relaunch the app once the (silent) install is done
-    if (testUpdates && updateController.getState().phase === 'ready') {
-      try {
-        await testUpdates.verifyPending();
-      } catch (error) {
-        updateController.fail(error);
-        throw error;
-      }
-    }
     await updateController.install();
   } catch (error) {
     log.error('Error installing update:', error);

@@ -36,6 +36,10 @@ export default {
     },
   },
   help: {
+    testReaderMissing: 'Pour activer les mises à jour privées, importe ton fichier d’accès dans Aide > À propos.',
+    importTestReader: 'Importer le fichier d’accès aux mises à jour',
+    testReaderAccepted: 'Accès au canal Test vérifié. Les mises à jour seront recherchées au démarrage.',
+    testReaderFailed: 'Accès non validé. Vérifie le fichier et ta connexion, puis réessaie.',
     title: 'Aide - ActoGraph V3',
     tabGuide: 'Guide rapide',
     tabLinks: 'Liens utiles',
