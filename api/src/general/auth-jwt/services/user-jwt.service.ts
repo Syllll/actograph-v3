@@ -21,7 +21,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import * as sgMail from '@sendgrid/mail';
 
@@ -87,7 +87,7 @@ export class UserJwtService {
 
     // Préparer les données de l'utilisateur à créer
     const UserToBeCreated = {
-      activationToken: uuidv4(), // Générer un token d'activation unique
+      activationToken: randomUUID(), // Générer un token d'activation unique
       password: encryptedPassword,
       username: userCreateDto.username,
       activated: true, // Par défaut, les utilisateurs sont activés immédiatement
@@ -340,7 +340,7 @@ export class UserJwtService {
     }
 
     // Générer et sauvegarder un nouveau token de réinitialisation
-    user.forgetPasswordToken = uuidv4();
+    user.forgetPasswordToken = randomUUID();
     await this.userJwtRepository.save(user);
 
     // Émettre un événement de demande de réinitialisation
@@ -394,7 +394,7 @@ export class UserJwtService {
       throw new NotFoundException();
     }
 
-    user.forgetPasswordToken = uuidv4();
+    user.forgetPasswordToken = randomUUID();
     await this.userJwtRepository.save(user);
 
     return user.forgetPasswordToken;

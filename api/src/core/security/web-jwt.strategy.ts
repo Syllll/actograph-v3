@@ -30,7 +30,7 @@ export class WebJwtStrategy extends PassportStrategy(Strategy, 'jwt-user') {
   constructor(private readonly sessions: WebSessionService) {
     super({
       jwtFromRequest: webBearer,
-      secretOrKey: process.env.JWT_SECRET,
+      secretOrKey: process.env.JWT_SECRET as string,
       algorithms: ['HS256'],
       audience: WEB_AUDIENCE,
       passReqToCallback: true,

@@ -20,7 +20,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt-user') {
       // Ne pas ignorer l'expiration du token
       ignoreExpiration: false,
       // Clé secrète pour vérifier la signature du token (depuis les variables d'environnement)
-      secretOrKey: process.env.JWT_SECRET,
+      secretOrKey: process.env.JWT_SECRET as string,
     });
   }
 
