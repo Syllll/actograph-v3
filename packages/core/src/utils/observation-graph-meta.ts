@@ -21,7 +21,20 @@ export const OBSERVATION_META_KEYS = {
   graphFriezeHeight: 'graphFriezeHeight',
   graphFriezeLabels: 'graphFriezeLabels',
   categoryGroups: 'categoryGroups',
+  readingsView: 'readingsView',
 } as const;
+
+/** Vue de la liste des relevés : relevés bruts (défaut) ou plages (début, fin, durée). */
+export const READINGS_VIEWS = ['readings', 'ranges'] as const;
+export type ReadingsView = (typeof READINGS_VIEWS)[number];
+export const DEFAULT_READINGS_VIEW: ReadingsView = 'readings';
+
+/** `meta.readingsView` : `'readings'` si absent ou invalide. */
+export function normalizeReadingsView(value: unknown): ReadingsView {
+  return typeof value === 'string' && (READINGS_VIEWS as readonly string[]).includes(value)
+    ? (value as ReadingsView)
+    : DEFAULT_READINGS_VIEW;
+}
 
 /** Profils de chronique connus. Absent = chronique classique. */
 export const OBSERVATION_PROFILES = ['parcours'] as const;
