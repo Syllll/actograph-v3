@@ -790,6 +790,24 @@ export const useReadings = (options: {
     },
 
     /**
+     * Reflète localement un renommage de relevés déjà fait par le serveur
+     * (renommage d'une catégorie à fin explicite : l'API renomme l'observable
+     * de fin et ses relevés dans la même transaction). Les relevés courants et
+     * l'instantané de synchronisation sont renommés ensemble : aucun envoi au
+     * serveur, et une modification ultérieure n'y renverra pas l'ancien nom.
+     */
+    applyServerReadingsRename: (oldName: string, newName: string) => {
+      if (!oldName || !newName || oldName === newName) return;
+      const rename = (reading: IReading) => {
+        if (reading.type === ReadingTypeEnum.DATA && reading.name === oldName) {
+          reading.name = newName;
+        }
+      };
+      sharedState.currentReadings.forEach(rename);
+      stateless.initialReadings.forEach(rename);
+    },
+
+    /**
      * Copies the protocol observable description onto existing DATA readings.
      *
      * A reading stores its own description (copied from the button at click

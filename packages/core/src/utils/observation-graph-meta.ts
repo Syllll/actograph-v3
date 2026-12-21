@@ -218,8 +218,8 @@ interface CategoryWithChildren<TChild extends ItemWithMeta> extends ItemWithMeta
 }
 
 /** Vrai pour l'observable réservé de fin d'état (`meta.role = 'stateEnd'`). */
-export function isStateEndObservable(item: ItemWithMeta | null | undefined): boolean {
-  const meta = item?.meta;
+export function isStateEndObservable(item: unknown): boolean {
+  const meta = isRecord(item) ? item.meta : undefined;
   return isRecord(meta) && meta.role === STATE_END_OBSERVABLE_ROLE;
 }
 

@@ -51,6 +51,7 @@ import {
 } from '@services/observations/protocol.service';
 import { moveObservableToCategory } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
+import { isStateEndObservable } from '@actograph/core';
 
 import {
   DDialog,
@@ -125,7 +126,8 @@ export default defineComponent({
         return;
       }
 
-      if (!props.observable?.id) {
+      // L'observable de fin ne se déplace qu'avec sa catégorie
+      if (!props.observable?.id || isStateEndObservable(props.observable)) {
         state.error = t('protocolUi.invalidObservable');
         return;
       }

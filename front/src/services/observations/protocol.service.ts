@@ -6,6 +6,7 @@ import {
 } from '@lib-improba/utils/pagination.utils';
 import { IUser } from '@services/users/user.interface';
 import { IProtocol, IGraphPreferences } from './interface';
+import { nextObservableInsertOrder } from 'src/utils/protocol-groups';
 
 const apiUrl = httpUtils.apiUrl();
 
@@ -40,6 +41,8 @@ export interface AddCategoryDto {
   type: ProtocolItemTypeEnum.Category;
   protocolId: number;
   order?: number;
+  /** `{ explicitEnd: true }` crée l'observable de fin avec la catégorie (continue seulement). */
+  meta?: Record<string, any>;
 }
 
 export interface AddObservableDto {
@@ -254,6 +257,23 @@ export const protocolService = {
   },
 
   /**
+   * Renomme un groupe de catégories (`meta.group`, `supportGroupName` et
+   * `observation.meta.categoryGroups`) en une transaction côté API. Si le
+   * nouveau nom existe déjà, les deux groupes fusionnent.
+   */
+  renameCategoryGroup: async (data: {
+    protocolId: number;
+    from: string;
+    to: string;
+  }): Promise<{ items: ProtocolItem[]; categoryGroups: unknown }> => {
+    const response = await api().post(
+      `${apiUrl}/observations/protocols/category-groups/rename`,
+      data
+    );
+    return response.data;
+  },
+
+  /**
    * Helper function to parse protocol items
    */
   parseProtocolItems: (protocol: IProtocol): ProtocolItem[] => {
@@ -343,7 +363,8 @@ export const moveObservableToCategory = async (options: {
   await protocolService.deleteItem(observable.id, protocolId);
 
   const targetCategory = categories.find((c) => c.id === targetCategoryId);
-  const targetOrder = targetCategory?.children?.length ?? 0;
+  // Avant l'observable de fin éventuel, pour rester le dernier observable visible.
+  const targetOrder = nextObservableInsertOrder(targetCategory?.children);
 
   const payload: Omit<AddObservableDto, 'type'> = {
     protocolId,

@@ -48,6 +48,14 @@
           emit-value
           map-options
         />
+
+        <CategoryOptionsFields
+          v-model:group="state.form.group"
+          v-model:explicit-end="state.form.explicitEnd"
+          :action="state.form.action"
+          :group-names="groupNames"
+          :disable="state.loading"
+        />
       </q-form>
     </div>
     <template #actions>
@@ -76,6 +84,17 @@ import {
 } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
 import { useI18n } from 'vue-i18n';
+import {
+  getCategoryGroup,
+  getStateEndObservable,
+  hasExplicitStateEnd,
+} from '@actograph/core';
+import {
+  countStateEndReadings,
+  listCategoryGroupNames,
+} from 'src/utils/protocol-groups';
+import CategoryOptionsFields from './CategoryOptionsFields.vue';
+import { useCategoryGroups } from '../_composables/use-category-groups';
 
 import {
   DDialog,
@@ -89,6 +108,7 @@ export default defineComponent({
     DDialog,
     DCancelBtn,
     DSubmitBtn,
+    CategoryOptionsFields,
   },
 
   props: {
@@ -113,6 +133,7 @@ export default defineComponent({
     const { t } = useI18n();
     const observation = useObservation();
     const protocol = observation.protocol;
+    const categoryGroups = useCategoryGroups();
 
     const actionOptions = computed(() => [
       { label: t('protocolUi.actionTypeContinuous'), value: ProtocolItemActionEnum.Continuous },
@@ -129,8 +150,41 @@ export default defineComponent({
         description: '',
         order: 0,
         action: ProtocolItemActionEnum.Continuous,
+        group: null as string | null,
+        explicitEnd: false,
       },
     });
+
+    const groupNames = computed(() =>
+      listCategoryGroupNames(
+        observation.sharedState.currentObservation?.meta?.categoryGroups,
+        observation.protocol.sharedState.currentProtocol?._items
+      )
+    );
+
+    // Passer la catégorie en discrète décoche la fin explicite
+    watch(
+      () => state.form.action,
+      (action) => {
+        if (action === ProtocolItemActionEnum.Discrete) {
+          state.form.explicitEnd = false;
+        }
+      }
+    );
+
+    /** Demande confirmation avant de retirer le bouton « Fin » (relevés conservés). */
+    const confirmDisableStateEnd = (count: number): Promise<boolean> =>
+      new Promise((resolve) => {
+        $q.dialog({
+          title: t('protocolUi.stateEnd.disableTitle'),
+          message: t('protocolUi.stateEnd.disableConfirm', { count }),
+          cancel: true,
+          persistent: true,
+        })
+          .onOk(() => resolve(true))
+          .onCancel(() => resolve(false))
+          .onDismiss(() => resolve(false));
+      });
 
     watch(
       () => props.category,
@@ -143,6 +197,8 @@ export default defineComponent({
             description: category.description || '',
             order: props.categoryIndex,
             action: category.action || ProtocolItemActionEnum.Continuous,
+            group: getCategoryGroup(category),
+            explicitEnd: hasExplicitStateEnd(category),
           };
         }
       },
@@ -184,6 +240,38 @@ export default defineComponent({
         return;
       }
 
+      const category = props.category;
+      const endObservable = getStateEndObservable(category);
+      const isContinuous = state.form.action !== ProtocolItemActionEnum.Discrete;
+      const wasExplicitEnd = hasExplicitStateEnd(category);
+      const nextExplicitEnd = isContinuous && state.form.explicitEnd;
+
+      // Désactivation alors que des relevés de fin existent : ils sont toujours
+      // conservés, mais l'utilisateur doit le confirmer. Annuler ne change rien.
+      if (wasExplicitEnd && !nextExplicitEnd && endObservable) {
+        const count = countStateEndReadings(
+          observation.readings.sharedState.currentReadings,
+          endObservable.name
+        );
+        if (count > 0 && !(await confirmDisableStateEnd(count))) {
+          state.form.explicitEnd = true;
+          if (!isContinuous) {
+            state.form.action = category?.action || ProtocolItemActionEnum.Continuous;
+          }
+          return;
+        }
+      }
+
+      // `meta` n'est envoyé que s'il change, fusionné avec l'existant
+      // (position, taille…) ; les options restées désactivées n'y sont pas ajoutées.
+      const metaChanges: Record<string, unknown> = {};
+      if (state.form.group !== getCategoryGroup(category)) {
+        metaChanges.group = state.form.group;
+      }
+      if (nextExplicitEnd !== wasExplicitEnd) {
+        metaChanges.explicitEnd = nextExplicitEnd;
+      }
+
       try {
         state.loading = true;
         state.error = '';
@@ -200,7 +288,27 @@ export default defineComponent({
         if (state.form.order !== state.initialOrder) {
           editPayload.order = state.form.order;
         }
+        if (Object.keys(metaChanges).length > 0) {
+          editPayload.meta = { ...(category?.meta || {}), ...metaChanges };
+        }
         await protocol.methods.editProtocolItem(editPayload);
+
+        // L'API a renommé l'observable de fin et ses relevés avec la catégorie :
+        // on reflète le renommage dans les relevés chargés.
+        if (endObservable && category && state.form.name !== category.name) {
+          const items = (protocol.sharedState.currentProtocol?._items ??
+            []) as ProtocolItem[];
+          const reloaded = items.find((item) => item.id === category.id);
+          const renamedEnd = getStateEndObservable(reloaded);
+          if (renamedEnd && renamedEnd.name !== endObservable.name) {
+            observation.readings.methods.applyServerReadingsRename(
+              endObservable.name,
+              renamedEnd.name
+            );
+          }
+        }
+
+        void categoryGroups.syncCategoryGroupsWithProtocol();
 
         $q.notify({
           type: 'positive',
@@ -227,6 +335,7 @@ export default defineComponent({
       state,
       editCategory,
       actionOptions,
+      groupNames,
     };
   },
 });

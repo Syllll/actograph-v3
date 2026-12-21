@@ -48,6 +48,13 @@
           emit-value
           map-options
         />
+
+        <CategoryOptionsFields
+          v-model:group="state.form.group"
+          v-model:explicit-end="state.form.explicitEnd"
+          :action="state.form.action"
+          :group-names="groupNames"
+        />
       </q-form>
     </div>
     <template #actions>
@@ -72,6 +79,9 @@ import {
 } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
 import { useI18n } from 'vue-i18n';
+import { listCategoryGroupNames } from 'src/utils/protocol-groups';
+import CategoryOptionsFields from './CategoryOptionsFields.vue';
+import { useCategoryGroups } from '../_composables/use-category-groups';
 
 import {
   DDialog,
@@ -85,6 +95,7 @@ export default defineComponent({
     DDialog,
     DCancelBtn,
     DSubmitBtn,
+    CategoryOptionsFields,
   },
 
   props: {
@@ -105,6 +116,7 @@ export default defineComponent({
     const { t } = useI18n();
     const observation = useObservation();
     const protocol = observation.protocol;
+    const categoryGroups = useCategoryGroups();
 
     const actionOptions = computed(() => [
       { label: t('protocolUi.actionTypeContinuous'), value: ProtocolItemActionEnum.Continuous },
@@ -119,8 +131,27 @@ export default defineComponent({
         description: '',
         order: props.defaultOrder,
         action: ProtocolItemActionEnum.Continuous,
+        group: null as string | null,
+        explicitEnd: false,
       },
     });
+
+    const groupNames = computed(() =>
+      listCategoryGroupNames(
+        observation.sharedState.currentObservation?.meta?.categoryGroups,
+        observation.protocol.sharedState.currentProtocol?._items
+      )
+    );
+
+    // Une catégorie discrète ne peut pas avoir de fin explicite
+    watch(
+      () => state.form.action,
+      (action) => {
+        if (action === ProtocolItemActionEnum.Discrete) {
+          state.form.explicitEnd = false;
+        }
+      }
+    );
 
     watch(
       () => props.modelValue,
@@ -132,6 +163,8 @@ export default defineComponent({
             description: '',
             order: props.defaultOrder,
             action: ProtocolItemActionEnum.Continuous,
+            group: null,
+            explicitEnd: false,
           };
         }
       }
@@ -162,6 +195,18 @@ export default defineComponent({
         state.loading = true;
         state.error = '';
 
+        // Options génériques : rien n'est envoyé quand elles restent désactivées
+        const meta: Record<string, unknown> = {};
+        if (state.form.group) {
+          meta.group = state.form.group;
+        }
+        if (
+          state.form.explicitEnd &&
+          state.form.action === ProtocolItemActionEnum.Continuous
+        ) {
+          meta.explicitEnd = true;
+        }
+
         await protocol.methods.addCategory({
           protocolId: observation.protocol.sharedState.currentProtocol.id,
           name: state.form.name,
@@ -169,7 +214,11 @@ export default defineComponent({
           order: state.form.order,
           action: state.form.action,
           type: ProtocolItemTypeEnum.Category,
+          ...(Object.keys(meta).length > 0 ? { meta } : {}),
         });
+
+        // Un nouveau groupe est ajouté à la fin de la liste des groupes
+        void categoryGroups.syncCategoryGroupsWithProtocol();
 
         $q.notify({
           type: 'positive',
@@ -191,6 +240,7 @@ export default defineComponent({
       state,
       addCategory,
       actionOptions,
+      groupNames,
     };
   },
 });
