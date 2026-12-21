@@ -1,6 +1,36 @@
 <template>
   <div class="readings-side-container">
     <div ref="contentRef" class="readings-side-content q-pa-sm column">
+      <!-- Saisie manuelle : bascule entre relevés bruts et plages (début, fin, durée). -->
+      <div v-if="isManualEntry" class="col-auto row items-center q-mb-xs">
+        <q-btn-toggle
+          :model-value="readingsView"
+          dense
+          no-caps
+          unelevated
+          toggle-color="accent"
+          :options="readingsViewOptions"
+          data-test="readings-view-toggle"
+          @update:model-value="setReadingsView"
+        />
+      </div>
+
+      <template v-if="showRanges">
+        <div class="col table-wrapper">
+          <state-ranges-table
+            :categories="rangeEditing.stateRanges.value.categories"
+            :time-kind="rangeEditing.timeKind.value"
+            :time-zone="rangeEditing.timeZone.value"
+            :duration-origin="rangeEditing.durationOrigin.value"
+            :format-duration="formatRangeDuration"
+            @add="rangeEditing.openEditor()"
+            @edit="rangeEditing.editRange"
+            @delete="(range) => rangeEditing.submitDelete(range.id)"
+          />
+        </div>
+      </template>
+
+      <template v-else>
       <!-- Search and observation actions stay outside the table. -->
       <readings-toolbar
         class="col-auto"
@@ -27,6 +57,7 @@
           @invalid-timestamps="hasInvalidTimestamps = $event"
         />
       </div>
+      </template>
 
       <readings-after-last-stop-banner
         v-if="hasReadingsAfterLastStop"
@@ -54,6 +85,12 @@ import AutoCorrectReadingsDialog from './AutoCorrectReadingsDialog.vue';
 import EditReadingDialog, { type EditReadingPayload } from './EditReadingDialog.vue';
 import AddCommentDialog from './AddCommentDialog.vue';
 import ReadingsConfirmDialog from './ReadingsConfirmDialog.vue';
+import StateRangesTable from './StateRangesTable.vue';
+import { useRangeEditing } from 'src/composables/use-range-editing';
+import { normalizeReadingsView, scopeReadingsForStatistics, type ReadingsView, type IReading as ICoreReading } from '@actograph/core';
+import { observationService } from '@services/observations/index.service';
+import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
+import { createStatisticsDurationFormatter } from 'src/composables/use-statistics/statistics-duration.utils';
 
 export default defineComponent({
   name: 'ReadingsSideIndex',
@@ -64,6 +101,7 @@ export default defineComponent({
     ReadingsTable,
     ReadingsAfterLastStopBanner,
     AutoCorrectReadingsDialog,
+    StateRangesTable,
   },
 
   emits: ['content-width'],
@@ -400,6 +438,51 @@ export default defineComponent({
 
     const hasReadings = computed(() => sharedState.currentReadings.length > 0);
 
+    // --- Vue Plages (saisie manuelle) -------------------------------------
+    const rangeEditing = useRangeEditing();
+    const isManualEntry = computed(() =>
+      observation.sharedState.currentObservation?.meta?.entryMode === 'manual');
+    const readingsView = computed<ReadingsView>(() =>
+      normalizeReadingsView(observation.sharedState.currentObservation?.meta?.readingsView));
+    const showRanges = computed(() => isManualEntry.value && readingsView.value === 'ranges');
+    const readingsViewOptions = computed(() => [
+      { label: t('rangesUi.viewReadings'), value: 'readings' },
+      { label: t('rangesUi.viewRanges'), value: 'ranges' },
+    ]);
+
+    /** Choix mémorisé par chronique (`observation.meta.readingsView`). */
+    const setReadingsView = (value: unknown) => {
+      const next = normalizeReadingsView(value);
+      const current = observation.sharedState.currentObservation;
+      if (!current?.id || next === readingsView.value) return;
+      observation.sharedState.currentObservation = {
+        ...current, meta: { ...(current.meta ?? {}), readingsView: next },
+      } as typeof observation.sharedState.currentObservation;
+      void observationGraphMetaPersistQueue.schedule(current.id, { readingsView: next }, async (id, patch) => {
+        try {
+          const updated = await observationService.update(Number(id), { meta: patch });
+          if (observationGraphMetaPersistQueue.hasPending(id)) return;
+          const merged = mergeMetaIfSameObservation(observation.sharedState.currentObservation, id, updated?.meta);
+          if (merged) observation.sharedState.currentObservation = merged as typeof observation.sharedState.currentObservation;
+        } catch (error) {
+          console.error('Failed to persist readings view:', error);
+        }
+      });
+    };
+
+    /** Durées des plages : années, mois, jours quand la chronique dépasse 60 jours. */
+    const formatRangeDuration = computed(() => {
+      const { observationStart, observationEnd } =
+        scopeReadingsForStatistics(sharedState.currentReadings as unknown as ICoreReading[]);
+      const span = observationStart && observationEnd ? observationEnd.getTime() - observationStart.getTime() : 0;
+      return createStatisticsDurationFormatter(span, {
+        year: t('statisticsUi.durationUnitYear'),
+        month: t('statisticsUi.durationUnitMonth'),
+        day: t('statisticsUi.durationUnitDay'),
+        lessThanOneDay: t('statisticsUi.durationLessThanOneDay'),
+      });
+    });
+
     let lastEmittedContentWidth = 0;
     let measureRafId = 0;
 
@@ -461,6 +544,13 @@ export default defineComponent({
     });
 
     return {
+      rangeEditing,
+      isManualEntry,
+      readingsView,
+      showRanges,
+      readingsViewOptions,
+      setReadingsView,
+      formatRangeDuration,
       readingsTableRef,
       hasInvalidTimestamps,
       t,

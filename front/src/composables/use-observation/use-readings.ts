@@ -25,7 +25,9 @@ import { useWindowSync } from '../use-window-sync';
 import {
   autoCorrectReadings as coreAutoCorrectReadings,
   getObservationTimeZone,
+  getReadingRef,
   type IAutoCorrectAction,
+  type RangeOperation,
 } from '@actograph/core';
 import {
   localizeAutoCorrectAction,
@@ -662,6 +664,79 @@ export const useReadings = (options: {
         ...patch,
         updatedAt: new Date(),
       };
+      applyChronologicalOrder();
+    },
+
+    /**
+     * Applique les opérations d'un plan de plage (`planRangeEdit`,
+     * `planRangeDelete`) en un seul lot transactionnel côté API, puis reflète
+     * le résultat dans les relevés chargés. Les écritures locales en attente
+     * sont d'abord synchronisées : le lot ne désigne que des relevés persistés.
+     * En cas d'erreur, rien n'est écrit ni modifié localement.
+     */
+    applyRangeOperations: async (operations: RangeOperation[]): Promise<void> => {
+      requireWritable();
+      if (operations.length === 0) return;
+      const observationId = observationSharedState.currentObservation?.id;
+      if (!observationId) throw new Error('No observation loaded');
+      if (isObservationMutationBlocked(observationId)) throw new Error('Read-only observation');
+      await methods.synchronizeReadings();
+      await waitForPendingReadingSynchronization();
+
+      const byRef = new Map<string, IReading>();
+      sharedState.currentReadings.forEach((reading, index) => {
+        byRef.set(getReadingRef(reading, index), reading);
+        if (reading.id != null) byRef.set(`id:${reading.id}`, reading);
+        if (reading.tempId) byRef.set(`tmp:${reading.tempId}`, reading);
+      });
+      const persisted = (ref: string): IReading & { id: number } => {
+        const reading = byRef.get(ref);
+        if (!reading?.id) throw new RangeError(`Reading not persisted: ${ref}`);
+        return reading as IReading & { id: number };
+      };
+
+      const create = operations.flatMap((operation) => operation.type === 'create'
+        ? [{ name: operation.name, type: ReadingTypeEnum.DATA, dateTime: operation.dateTime, tempId: uuidv4(), description: '' }]
+        : []);
+      const update = operations.flatMap((operation) => {
+        if (operation.type !== 'update') return [];
+        const reading = persisted(operation.readingId);
+        return [{
+          id: reading.id,
+          name: operation.name ?? reading.name ?? '',
+          description: reading.description,
+          type: reading.type,
+          dateTime: operation.dateTime ?? new Date(reading.dateTime),
+        }];
+      });
+      const deleteIds = operations.flatMap((operation) =>
+        operation.type === 'delete' ? [persisted(operation.readingId).id] : []);
+
+      const result = await readingService.applyBatch({ observationId, create, update, delete: deleteIds });
+      if (observationSharedState.currentObservation?.id !== observationId) return;
+
+      const hydrate = (reading: IReading): IReading => ({
+        ...reading,
+        dateTime: new Date(reading.dateTime),
+        createdAt: reading.createdAt ? new Date(reading.createdAt) : undefined,
+        updatedAt: reading.updatedAt ? new Date(reading.updatedAt) : undefined,
+      });
+      const deleted = new Set(result.deletedIds);
+      const updatedById = new Map(result.updated.map((reading) => [reading.id, hydrate(reading)]));
+      sharedState.currentReadings = [
+        ...sharedState.currentReadings
+          .filter((reading) => reading.id == null || !deleted.has(reading.id))
+          .map((reading) => {
+            const updated = reading.id != null ? updatedById.get(reading.id) : undefined;
+            return updated ? { ...reading, name: updated.name, dateTime: updated.dateTime, updatedAt: updated.updatedAt } : reading;
+          }),
+        ...result.created.map(hydrate),
+      ];
+      removeInitialReadingsByIds(result.deletedIds);
+      upsertInitialReadings([...updatedById.values(), ...result.created.map(hydrate)]);
+      if (sharedState.selectedReading?.id != null && deleted.has(sharedState.selectedReading.id)) {
+        sharedState.selectedReading = null;
+      }
       applyChronologicalOrder();
     },
 

@@ -33,6 +33,9 @@ jest.mock('src/composables/use-observation/use-readings', () => ({ useReadings: 
 jest.mock('@services/observations/protocol.service', () => ({
   ProtocolItemTypeEnum: { Category: 'category' },
 }));
+jest.mock('@services/observations/index.service', () => ({
+  observationService: { update: (...args: unknown[]) => mockObservationUpdate(...args) },
+}));
 jest.mock('./EditReadingDialog.vue', () => ({ name: 'EditReadingDialog', render: () => null }));
 jest.mock('./AddCommentDialog.vue', () => ({ name: 'AddCommentDialog', render: () => null }));
 jest.mock('./AutoCorrectReadingsDialog.vue', () => ({ name: 'AutoCorrectReadingsDialog', render: () => null }));
@@ -47,6 +50,7 @@ jest.mock('quasar', () => ({
 }));
 
 const mockNotify = jest.fn();
+const mockObservationUpdate = jest.fn();
 const origin = new Date('2026-10-20T08:00:00.000Z');
 const reading = (tempId: string, offset = 0, extra: Partial<IReading> = {}): IReading => ({
   tempId,
@@ -689,5 +693,60 @@ describe('automatic correction through the readings interface', () => {
     const wrapper = mountSide();
     expect(tableRows(wrapper)).toHaveLength(0);
     expect(wrapper.find('button[data-icon="add"]').attributes('disabled')).toBeUndefined();
+  });
+});
+
+describe('chronique en dates seules', () => {
+  it('affiche une date sans heure et enregistre midi dans le fuseau de la chronique', async () => {
+    mockObservation.sharedState.currentObservation.meta = { timeZone: 'Europe/Paris', timeDisplayFormat: 'dateOnly' } as never;
+    const wrapper = mountTable([reading('one')]);
+    const input = wrapper.find('.reading-time-input');
+    expect((input.element as HTMLInputElement).value).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+    await input.setValue('15/03/2021');
+    await input.trigger('blur');
+    await settle();
+    expect(mockObservation.readings.sharedState.currentReadings[0].dateTime).toEqual(new Date('2021-03-15T11:00:00.000Z'));
+  });
+
+  it('garde la saisie complète dans les autres formats', () => {
+    const wrapper = mountTable([reading('one')]);
+    expect((wrapper.find('.reading-time-input').element as HTMLInputElement).value)
+      .toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}\.\d{3}$/);
+  });
+});
+
+describe('bascule Relevés / Plages (saisie manuelle)', () => {
+  const mountSide = () => {
+    const wrapper = mount(ReadingsSide, { global: readingsUiGlobal });
+    wrappers.push(wrapper);
+    return wrapper;
+  };
+
+  it('n\'apparaît pas hors saisie manuelle', () => {
+    const wrapper = mountSide();
+    expect(wrapper.find('[data-test="readings-view-toggle"]').exists()).toBe(false);
+    expect(wrapper.findComponent(ReadingsTable).exists()).toBe(true);
+  });
+
+  it('affiche les plages mémorisées et enregistre le choix dans la chronique', async () => {
+    mockObservationUpdate.mockResolvedValue({ id: 12, meta: { entryMode: 'manual', readingsView: 'readings' } });
+    mockObservation.sharedState.currentObservation.meta = {
+      timeZone: 'Europe/Paris', entryMode: 'manual', readingsView: 'ranges',
+    } as never;
+    mockObservation.protocol.sharedState.currentProtocol._items = [{
+      id: 'poste', name: 'Poste', type: ProtocolItemTypeEnum.Category,
+      children: [{ id: 'a', name: 'Cheffe', type: ProtocolItemTypeEnum.Observable }],
+    }];
+    mockObservation.readings.sharedState.currentReadings = [reading('one', 0, { name: 'Cheffe' })];
+    const wrapper = mountSide();
+    await settle();
+    expect(wrapper.find('[data-test="readings-view-toggle"]').exists()).toBe(true);
+    expect(wrapper.findComponent(ReadingsTable).exists()).toBe(false);
+    expect(wrapper.findAll('[data-test="state-ranges-row"]')).toHaveLength(1);
+
+    (wrapper.vm as unknown as { setReadingsView: (value: string) => void }).setReadingsView('readings');
+    await settle();
+    expect(mockObservationUpdate).toHaveBeenCalledWith(12, { meta: { readingsView: 'readings' } });
+    expect(wrapper.findComponent(ReadingsTable).exists()).toBe(true);
   });
 });
