@@ -52,18 +52,36 @@ export function sanitizeGraphPreferencePatch(
     patch.supportCategoryId = preference.supportCategoryId;
   }
 
+  if (preference.supportGroupName === null) {
+    patch.supportGroupName = null;
+  } else if (typeof preference.supportGroupName === 'string') {
+    patch.supportGroupName = preference.supportGroupName.trim() || null;
+  }
+
+  // Cibles d'arrière-plan exclusives : catégorie ou groupe.
+  if (patch.supportCategoryId) {
+    patch.supportGroupName = null;
+  } else if (patch.supportGroupName) {
+    patch.supportCategoryId = null;
+  }
+
   if (patch.displayMode !== undefined && patch.displayMode !== DisplayModeEnum.Background) {
     patch.supportCategoryId = null;
+    patch.supportGroupName = null;
   }
 
   if (typeof preference.visible === 'boolean') {
     patch.visible = preference.visible;
   }
 
+  if (typeof preference.showLabel === 'boolean') {
+    patch.showLabel = preference.showLabel;
+  }
+
   return patch;
 }
 
-/** Préférences héritables par les observables (pas displayMode ni supportCategoryId). */
+/** Préférences héritables par les observables (pas displayMode ni les cibles d'arrière-plan). */
 export function getObservablePropagationPatch(
   preference: Partial<IGraphPreferences>
 ): Partial<IGraphPreferences> {
@@ -116,7 +134,17 @@ export function listBackgroundSupportCategories(
 export type DisplayModeChoice = {
   displayMode: DisplayModeEnum;
   supportCategoryId: string | null;
+  /** Arrière-plan ciblant un groupe (exclusif avec supportCategoryId). */
+  supportGroupName?: string | null;
 };
+
+/** Groupe ciblé par un arrière-plan, `null` hors arrière-plan ou sans groupe. */
+export function resolveSupportGroupName(category: IProtocolItem): string | null {
+  if (resolveCategoryDisplayMode(category) !== DisplayModeEnum.Background) return null;
+  if (category.graphPreferences?.supportCategoryId) return null;
+  const name = category.graphPreferences?.supportGroupName;
+  return typeof name === 'string' && name.trim() ? name.trim() : null;
+}
 
 /** Patch de correction pour une catégorie dont les prefs graphiques sont incohérentes. */
 export function getCategoryPreferenceRepairPatch(
@@ -137,6 +165,9 @@ export function getCategoryPreferenceRepairPatch(
     if (prefs.supportCategoryId) {
       patch.supportCategoryId = null;
     }
+    if (prefs.supportGroupName) {
+      patch.supportGroupName = null;
+    }
   } else {
     if (prefs.displayMode !== undefined && !isValidDisplayMode(prefs.displayMode)) {
       patch.displayMode = DisplayModeEnum.Normal;
@@ -152,8 +183,13 @@ export function getCategoryPreferenceRepairPatch(
       if (prefs.supportCategoryId && resolvedSupport === null) {
         patch.supportCategoryId = null;
       }
-    } else if (prefs.supportCategoryId) {
-      patch.supportCategoryId = null;
+    } else {
+      if (prefs.supportCategoryId) {
+        patch.supportCategoryId = null;
+      }
+      if (prefs.supportGroupName) {
+        patch.supportGroupName = null;
+      }
     }
   }
 
@@ -175,7 +211,8 @@ export function collectCategoryPreferenceRepairs(
 export function shouldApplyDisplayModeUpdate(
   category: IProtocolItem,
   nextMode: DisplayModeEnum,
-  nextSupportCategoryId?: string | null
+  nextSupportCategoryId?: string | null,
+  nextSupportGroupName?: string | null
 ): boolean {
   const rawMode = category.graphPreferences?.displayMode;
   const effectiveMode = resolveCategoryDisplayMode(category);
@@ -192,7 +229,9 @@ export function shouldApplyDisplayModeUpdate(
   if (nextMode === DisplayModeEnum.Background) {
     const currentSupport = category.graphPreferences?.supportCategoryId ?? null;
     const nextSupport = nextSupportCategoryId ?? null;
-    return currentSupport !== nextSupport;
+    const currentGroup = currentSupport ? null : resolveSupportGroupName(category);
+    const nextGroup = nextSupport ? null : nextSupportGroupName ?? null;
+    return currentSupport !== nextSupport || currentGroup !== nextGroup;
   }
 
   return false;

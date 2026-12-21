@@ -701,6 +701,8 @@ export default {
     displayBackground: 'Background',
     backgroundOfAll: 'Background of all',
     backgroundOfCategory: 'Background of {name}',
+    backgroundOfGroup: 'Background of group {name}',
+    backgroundGroupOption: 'Group: {name}',
     placeholderBgCategory: 'Background for…',
     graphBackgroundOption: 'Chart background',
     tooltipZoomIn: 'Zoom in',

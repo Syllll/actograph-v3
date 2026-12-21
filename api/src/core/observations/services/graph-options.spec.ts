@@ -178,6 +178,42 @@ describe('options générales du graphe (DTO et persistance)', () => {
       expect(resolved).toEqual({ showLabel: true });
     });
 
+    it('garde une seule cible d’arrière-plan : la dernière réglée', async () => {
+      const { protocol, category } = await createChronicle();
+      const items = JSON.parse(protocol.items) as ProtocolItem[];
+      const other = items[1];
+
+      const onCategory = await protocols.items.updateItemGraphPreferences({
+        protocolId: protocol.id,
+        itemId: category.id,
+        preferences: {
+          displayMode: DisplayModeEnum.Background,
+          supportCategoryId: other.id,
+        },
+      });
+      expect(onCategory.graphPreferences?.supportCategoryId).toBe(other.id);
+
+      const switched = await protocols.items.updateItemGraphPreferences({
+        protocolId: protocol.id,
+        itemId: category.id,
+        preferences: { supportGroupName: 'Groupe A' },
+      });
+      expect(switched.graphPreferences).toMatchObject({
+        supportGroupName: 'Groupe A',
+        supportCategoryId: null,
+      });
+
+      const back = await protocols.items.updateItemGraphPreferences({
+        protocolId: protocol.id,
+        itemId: category.id,
+        preferences: { supportCategoryId: other.id },
+      });
+      expect(back.graphPreferences).toMatchObject({
+        supportCategoryId: other.id,
+        supportGroupName: null,
+      });
+    });
+
     it('efface supportGroupName hors arrière-plan et l’ignore sur un observable', async () => {
       const { protocol, category, observable } = await createChronicle();
 

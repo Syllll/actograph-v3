@@ -64,11 +64,31 @@
                 <q-item
                   clickable
                   v-close-popup="2"
-                  :active="isBackground && !supportCategoryId"
+                  :active="isBackgroundOfAll"
                   @click="selectBackground(null)"
                 >
                   <q-item-section>{{ $t('graphUi.backgroundOfAll') }}</q-item-section>
-                  <q-item-section v-if="isBackground && !supportCategoryId" side>
+                  <q-item-section v-if="isBackgroundOfAll" side>
+                    <q-icon name="check" size="xs" />
+                  </q-item-section>
+                </q-item>
+                <q-separator v-if="groupOptions.length > 0" />
+                <q-item
+                  v-for="group in groupOptions"
+                  :key="`group-${group}`"
+                  clickable
+                  v-close-popup="2"
+                  :active="isBackground && !supportCategoryId && supportGroupName === group"
+                  data-test="background-group-target"
+                  @click="selectBackgroundGroup(group)"
+                >
+                  <q-item-section class="ellipsis">
+                    {{ $t('graphUi.backgroundGroupOption', { name: group }) }}
+                  </q-item-section>
+                  <q-item-section
+                    v-if="isBackground && !supportCategoryId && supportGroupName === group"
+                    side
+                  >
                     <q-icon name="check" size="xs" />
                   </q-item-section>
                 </q-item>
@@ -128,6 +148,16 @@ export default defineComponent({
       type: Array as PropType<BackgroundSupportOption[]>,
       default: () => [],
     },
+    /** Groupe ciblé par l'arrière-plan (exclusif avec supportCategoryId). */
+    supportGroupName: {
+      type: String as PropType<string | null>,
+      default: null,
+    },
+    /** Groupes de catégories proposés comme cible d'arrière-plan. */
+    groupOptions: {
+      type: Array as PropType<string[]>,
+      default: () => [],
+    },
   },
   emits: {
     change: (_payload: DisplayModeChoice) => true,
@@ -138,6 +168,8 @@ export default defineComponent({
     const isNormal = computed(() => props.displayMode === DisplayModeEnum.Normal);
     const isFrieze = computed(() => props.displayMode === DisplayModeEnum.Frieze);
     const isBackground = computed(() => props.displayMode === DisplayModeEnum.Background);
+    const isBackgroundOfAll = computed(() =>
+      isBackground.value && !props.supportCategoryId && !props.supportGroupName);
 
     const currentLabel = computed(() => {
       if (props.disable || isNormal.value) {
@@ -148,7 +180,9 @@ export default defineComponent({
       }
       if (isBackground.value) {
         if (!props.supportCategoryId) {
-          return t('graphUi.backgroundOfAll');
+          return props.supportGroupName
+            ? t('graphUi.backgroundOfGroup', { name: props.supportGroupName })
+            : t('graphUi.backgroundOfAll');
         }
         const supportName = props.supportOptions.find(
           (option) => option.id === props.supportCategoryId,
@@ -164,6 +198,7 @@ export default defineComponent({
       emit('change', {
         displayMode: DisplayModeEnum.Normal,
         supportCategoryId: null,
+        supportGroupName: null,
       });
     };
 
@@ -171,6 +206,7 @@ export default defineComponent({
       emit('change', {
         displayMode: DisplayModeEnum.Frieze,
         supportCategoryId: null,
+        supportGroupName: null,
       });
     };
 
@@ -178,6 +214,15 @@ export default defineComponent({
       emit('change', {
         displayMode: DisplayModeEnum.Background,
         supportCategoryId,
+        supportGroupName: null,
+      });
+    };
+
+    const selectBackgroundGroup = (supportGroupName: string) => {
+      emit('change', {
+        displayMode: DisplayModeEnum.Background,
+        supportCategoryId: null,
+        supportGroupName,
       });
     };
 
@@ -186,9 +231,11 @@ export default defineComponent({
       isNormal,
       isFrieze,
       isBackground,
+      isBackgroundOfAll,
       selectNormal,
       selectFrieze,
       selectBackground,
+      selectBackgroundGroup,
     };
   },
 });

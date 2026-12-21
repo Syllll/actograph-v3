@@ -48,7 +48,11 @@ export interface IGraphPreferences {
   backgroundPattern?: BackgroundPatternEnum;
   displayMode?: DisplayModeEnum;
   supportCategoryId?: string | null;
+  /** Arrière-plan ciblant un groupe de catégories (exclusif avec supportCategoryId). */
+  supportGroupName?: string | null;
   visible?: boolean;
+  /** Étiquette de l'observable dans sa frise (non défini = réglage de la chronique). */
+  showLabel?: boolean;
 }
 
 export interface IProtocolItem {

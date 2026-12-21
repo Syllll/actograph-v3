@@ -16,7 +16,10 @@ import type { PatternTextureStore } from '../gpu/PatternTextureStore';
 import { BaseLayer } from './Layer';
 import { LayerDoubleBuffer } from './LayerDoubleBuffer';
 import type { CategoryReadingsEntry } from '../engine/GraphContext';
-import { getBackgroundZoneForCategory } from '../utils/background-zone.utils';
+import {
+  getBackgroundZoneForCategory,
+  sortBackgroundsForDrawing,
+} from '../utils/background-zone.utils';
 import {
   getStateEndObservableName,
   iterContinuousDataPairs,
@@ -124,12 +127,8 @@ export class BackgroundLayer extends BaseLayer {
         isCategoryVisible(entry.category) &&
         ctx.getEffectiveDisplayMode(entry.category) === DisplayModeEnum.Background,
     );
-    entries.sort((a, b) => {
-      const aHasSupport = a.category.graphPreferences?.supportCategoryId ? 1 : 0;
-      const bHasSupport = b.category.graphPreferences?.supportCategoryId ? 1 : 0;
-      return aHasSupport - bHasSupport;
-    });
-    return entries;
+    // Du plus large au plus étroit : tout le graphe, groupes, catégories.
+    return sortBackgroundsForDrawing(entries);
   }
 
   private drawCategoryBackground(

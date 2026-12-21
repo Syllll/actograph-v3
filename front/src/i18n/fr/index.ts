@@ -708,6 +708,8 @@ export default {
     displayBackground: 'Arrière-plan',
     backgroundOfAll: 'Arrière-plan de tout',
     backgroundOfCategory: 'Arrière-plan de {name}',
+    backgroundOfGroup: 'Arrière-plan du groupe {name}',
+    backgroundGroupOption: 'Groupe : {name}',
     placeholderBgCategory: 'Arrière-plan de…',
     graphBackgroundOption: 'Arrière-plan du graph',
     tooltipZoomIn: 'Zoom avant',

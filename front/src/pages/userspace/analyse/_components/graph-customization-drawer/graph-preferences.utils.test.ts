@@ -15,6 +15,7 @@ import {
   sanitizeGraphPreferencePatch,
   shouldApplyDisplayModeUpdate,
   listBackgroundSupportCategories,
+  resolveSupportGroupName,
 } from './graph-preferences.utils';
 
 const makeCategory = (overrides: Partial<IProtocolItem> = {}): IProtocolItem => ({
@@ -161,6 +162,39 @@ describe('graph-preferences.utils', () => {
     expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, 'cat-2')).toBe(false);
     expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, null)).toBe(true);
     expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, 'cat-3')).toBe(true);
+  });
+
+  it('garde une seule cible d\'arrière-plan : catégorie ou groupe', () => {
+    expect(sanitizeGraphPreferencePatch({
+      displayMode: DisplayModeEnum.Background, supportGroupName: ' Emploi ',
+    })).toEqual({ displayMode: DisplayModeEnum.Background, supportGroupName: 'Emploi', supportCategoryId: null });
+    expect(sanitizeGraphPreferencePatch({
+      displayMode: DisplayModeEnum.Background, supportCategoryId: 'cat-2', supportGroupName: null,
+    })).toEqual({ displayMode: DisplayModeEnum.Background, supportCategoryId: 'cat-2', supportGroupName: null });
+    expect(sanitizeGraphPreferencePatch({ displayMode: DisplayModeEnum.Frieze, supportGroupName: 'Emploi' }))
+      .toMatchObject({ supportCategoryId: null, supportGroupName: null });
+    expect(sanitizeGraphPreferencePatch({ showLabel: false })).toEqual({ showLabel: false });
+  });
+
+  it('lit et compare la cible groupe', () => {
+    const category = makeCategory({
+      graphPreferences: { displayMode: DisplayModeEnum.Background, supportGroupName: 'Emploi' },
+    });
+    expect(resolveSupportGroupName(category)).toBe('Emploi');
+    expect(resolveSupportGroupName(makeCategory({
+      graphPreferences: { displayMode: DisplayModeEnum.Frieze, supportGroupName: 'Emploi' },
+    }))).toBeNull();
+    expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, null, 'Emploi')).toBe(false);
+    expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, null, 'Santé')).toBe(true);
+    expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, null, null)).toBe(true);
+    expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, 'cat-2', null)).toBe(true);
+  });
+
+  it('répare une cible groupe hors arrière-plan', () => {
+    const category = makeCategory({
+      graphPreferences: { displayMode: DisplayModeEnum.Normal, supportGroupName: 'Emploi' },
+    });
+    expect(getCategoryPreferenceRepairPatch(category, [category])).toMatchObject({ supportGroupName: null });
   });
 
   it('autorise continu, événement et frise comme cibles d\'arrière-plan', () => {

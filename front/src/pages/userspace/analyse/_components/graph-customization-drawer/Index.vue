@@ -66,6 +66,8 @@
                   :display-mode="methods.getCategoryDisplayMode(category)"
                   :support-category-id="methods.getCategorySupportCategoryId(category)"
                   :support-options="methods.getSupportOptions(category.id)"
+                  :support-group-name="methods.getCategorySupportGroupName(category)"
+                  :group-options="groupOptions"
                   @change="methods.onCategoryDisplayChoice(category.id, $event)"
                 />
               </div>
@@ -238,7 +240,7 @@ import { useI18n } from 'vue-i18n';
 import { useGraph } from '../graph/use-graph';
 import { DScrollArea, DDialogCard } from '@lib-improba/components';
 import { DEFAULT_GRAPH_COLOR } from '@actograph/graph';
-import { isStateEndObservable } from '@actograph/core';
+import { isStateEndObservable, syncCategoryGroups } from '@actograph/core';
 import DrawerLabelCell from './DrawerLabelCell.vue';
 import DisplayModeSelect from './DisplayModeSelect.vue';
 import {
@@ -248,6 +250,7 @@ import {
   listBackgroundSupportCategories,
   resolveCategoryDisplayMode,
   resolveSupportCategoryId,
+  resolveSupportGroupName,
   sanitizeGraphPreferencePatch,
   shouldApplyDisplayModeUpdate,
   type DisplayModeChoice,
@@ -326,6 +329,12 @@ export default defineComponent({
         id: '',
       },
     });
+
+    /** Groupes de catégories proposés comme cible d'arrière-plan, dans l'ordre de l'axe. */
+    const groupOptions = computed(() => syncCategoryGroups(
+      observation.sharedState.currentObservation?.meta?.categoryGroups,
+      (protocol.sharedState.currentProtocol?._items ?? []) as unknown as Array<{ meta?: Record<string, unknown> }>,
+    ).map((group) => group.name));
 
     const patternOptions = computed(() => {
       void locale.value;
@@ -506,6 +515,9 @@ export default defineComponent({
         return category.graphPreferences?.supportCategoryId || null;
       },
 
+      getCategorySupportGroupName: (category: ProtocolItem): string | null =>
+        resolveSupportGroupName(category),
+
       onCategoryDisplayChoice: (categoryId: string, choice: DisplayModeChoice) => {
         const currentProtocol = protocol.sharedState.currentProtocol;
         const items = (currentProtocol?._items || []) as ProtocolItem[];
@@ -515,6 +527,9 @@ export default defineComponent({
         }
 
         let nextSupport: string | null = null;
+        const nextGroup = choice.displayMode === DisplayModeEnum.Background && !choice.supportCategoryId
+          ? choice.supportGroupName ?? null
+          : null;
         if (choice.displayMode === DisplayModeEnum.Background) {
           if (choice.supportCategoryId) {
             nextSupport = resolveSupportCategoryId(
@@ -532,7 +547,8 @@ export default defineComponent({
           !shouldApplyDisplayModeUpdate(
             category,
             choice.displayMode,
-            nextSupport
+            nextSupport,
+            nextGroup
           )
         ) {
           return;
@@ -543,6 +559,7 @@ export default defineComponent({
             ? {
                 displayMode: choice.displayMode,
                 supportCategoryId: nextSupport,
+                supportGroupName: nextGroup,
               }
             : { displayMode: choice.displayMode };
 
@@ -640,6 +657,7 @@ export default defineComponent({
           const isStructuralCategoryChange =
             sanitizedPreference.displayMode !== undefined ||
             sanitizedPreference.supportCategoryId !== undefined ||
+            sanitizedPreference.supportGroupName !== undefined ||
             sanitizedPreference.visible !== undefined;
 
           if (isStructuralCategoryChange) {
@@ -867,6 +885,7 @@ export default defineComponent({
       graph,
       state,
       patternOptions,
+      groupOptions,
       DisplayModeEnum,
       DEFAULT_GRAPH_COLOR,
       isCompactMode,

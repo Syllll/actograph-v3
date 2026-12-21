@@ -940,6 +940,13 @@ export class Items {
           normalizedPreferences.supportCategoryId = null;
         }
       }
+      // Cibles exclusives : la dernière réglée gagne (la catégorie, plus
+      // précise, l'emporte si les deux arrivent ensemble).
+      if (normalizedPreferences.supportCategoryId) {
+        normalizedPreferences.supportGroupName = null;
+      } else if (normalizedPreferences.supportGroupName) {
+        normalizedPreferences.supportCategoryId = null;
+      }
     } else {
       normalizedPreferences.supportCategoryId = undefined;
       normalizedPreferences.supportGroupName = undefined;
