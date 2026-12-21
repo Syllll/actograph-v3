@@ -21,11 +21,11 @@ Conserver la clé privée Ed25519 hors du dépôt et du serveur de téléchargem
 
 ## Installer et vérifier
 
-Pour une première installation, fournir une AppImage validée et un fichier de lecture confidentiel contenant le mot de passe hexadécimal du lecteur HTTP `linux`. Seul son hachage figure dans `/etc/apache2/desktop-test.htpasswd`. Le fichier local `update-reader` est privé et distinct de la clé de signature. Pour révoquer l’accès, changer le mot de passe côté serveur et renouveler le fichier des postes autorisés.
+Dès la 3.1.7, transmettre le [lien privé du paquet](test-native-updates.md#transmettre-les-liens-et-maintenir-les-anciennes-installations). Aucun fichier d’accès à importer. Une 3.1.6 déjà configurée peut recevoir la nouvelle version par son ancien canal. Pour le test de transition ci-dessous, donner le fichier de lecture historique uniquement si la version de départ est antérieure à 3.1.7.
 
 ```bash
-bash scripts/desktop-test/install-linux.sh "$APPIMAGE_FILE" "$READER_FILE"
-node e2e/web/desktop-update.cjs "$PREVIOUS_APPIMAGE" "$READER_FILE" "$package/ActoGraph-Test-x86_64.AppImage.json"
+bash scripts/desktop-test/install-linux.sh "$APPIMAGE_FILE"
+node e2e/web/desktop-update.cjs "$PREVIOUS_APPIMAGE" "$package/ActoGraph-Test-x86_64.AppImage.json"
 ```
 
 Le scénario en ligne utilise deux versions, un profil jetable, Xvfb et une chronique fictive. Pour retirer un candidat, suspendre la lecture de son manifeste, puis publier une version corrigée de numéro supérieur. Garder le paquet précédent et sauvegarder le profil fermé avant toute restauration manuelle, en particulier après une migration SQLite.

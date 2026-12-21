@@ -15,7 +15,9 @@ assert(Object.hasOwn(targets, target), 'Unsupported Test channel');
 const artifact = targets[target];
 const file = join(directory, artifact);
 const manifest = JSON.parse(await readFile(file + '.json', 'utf8'));
-const { version, sha256, size, sha } = manifest;
+const { version, sha256, size, sha, feed, feedHash } = manifest;
+assert(typeof feed === 'string' && /^feed-[a-f0-9]{64}$/.test(feed), 'Invalid Test feed');
+assert.equal(createHash('sha256').update(feed).digest('hex'), feedHash);
 assert.equal(manifest.product, 'ActoGraph Test');
 assert.equal(manifest.platform, target.split('-')[0]);
 assert.equal(manifest.artifact, artifact);
@@ -48,6 +50,7 @@ execFileSync('scp', ['-B', file, host + ':' + root + '/' + stage + '/' + artifac
 // Check bytes and version again under the promotion lock. The old current.json
 // remains live until every file is in place. Keep immutable versions for recovery.
 remote(`
+  read -r feed
   exec 9> .publish.lock
   flock -x 9
   if test -f current.json; then
@@ -61,8 +64,24 @@ if tuple(map(int, old.split("."))) >= tuple(map(int, sys.argv[1].split("."))):
   cat > ${stage}/manifest.json
   chmod 640 ${stage}/${artifact} ${stage}/manifest.json
   chmod 2750 ${stage}
+  # Old and new clients can fetch the same immutable bytes. Never put the link
+  # into the public manifest, SSH command line or the server's directory index.
+  mkdir -p links
+  mkdir "links/$feed"
+  for dir in links/feed-*; do
+    test -d "$dir" && test ! -L "$dir"
+    mkdir "$dir/${version}"
+    ln ${stage}/${artifact} "$dir/${version}/${artifact}"
+    ln ${stage}/manifest.json "$dir/${stage}.json"
+  done
   mv -T ${stage} ${version}
+  for dir in links/feed-*; do
+    mv -Tf "$dir/${stage}.json" "$dir/current.json"
+  done
   ln ${version}/manifest.json ${stage}.json
   mv -Tf ${stage}.json current.json
-`, envelope);
+`, feed + '\n' + envelope);
+await writeFile(join(directory, 'install-url.txt'),
+  'https://test-web-api.actograph.io/desktop-test/' + target + '/links/' + feed + '/' + version + '/' + artifact + '\n',
+  { mode: 0o600 });
 console.log('ActoGraph Test ' + target + ' ' + version + ' published privately.');
