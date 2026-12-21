@@ -27,20 +27,29 @@ import { UserRolesGuard } from '@users/guards/user-roles.guard';
 import { SearchQueryParams, ISearchQueryParams } from '@utils/decorators';
 import { ParseEnumArrayPipe, ParseFilterPipe } from '@utils/pipes';
 import { IPaginationOutput } from '@utils/repositories/base.repositories';
-import { ProtocolItemActionEnum, ProtocolItemTypeEnum } from '@actograph/core';
+import {
+  OBSERVATION_PROFILES,
+  ObservationModeEnum,
+  ProtocolItemActionEnum,
+  ProtocolItemTypeEnum,
+} from '@actograph/core';
 import {
   Protocol,
   ProtocolItem,
   IGraphPreferences,
 } from '../entities/protocol.entity';
 import {
+  IsArray,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsObject,
   IsOptional,
   IsString,
   IsEnum,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { UpdateProtocolItemGraphPreferencesDto } from '../dtos/protocol-item-graph-preferences.dto';
 import { CloneProtocolDto } from '../dtos/clone-protocol.dto';
 
@@ -128,6 +137,36 @@ class RenameCategoryGroupDto {
   @IsNotEmpty()
   @IsString()
   to!: string;
+}
+
+class StateEndDesignationDto {
+  @IsNotEmpty()
+  @IsString()
+  categoryId!: string;
+
+  @IsNotEmpty()
+  @IsString()
+  observableId!: string;
+}
+
+class ApplyProfileDto {
+  @IsNotEmpty()
+  @IsEntityId()
+  protocolId!: number;
+
+  @IsIn(OBSERVATION_PROFILES as unknown as string[])
+  profile!: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => StateEndDesignationDto)
+  stateEnds?: StateEndDesignationDto[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  newStateEndCategoryIds?: string[];
 }
 
 @Controller('observations/protocols')
@@ -358,6 +397,39 @@ export class ProtocolController extends BaseController {
       protocolId: body.protocolId,
       from: body.from,
       to: body.to,
+    });
+  }
+
+  /**
+   * Applique un profil à la chronique du protocole (meta, frises, observables
+   * de fin désignés ou créés) en une transaction. Retirer le profil passe par
+   * la mise à jour de `observation.meta` (`profile: null`).
+   */
+  @Post('apply-profile')
+  @UseGuards(JwtAuthGuard, UserRolesGuard)
+  @Roles(UserRoleEnum.User)
+  async applyProfile(@Body() body: ApplyProfileDto, @Req() req: any) {
+    const user = req.user;
+    const protocol = await this.protocolService.findOne(body.protocolId, {
+      relations: ['observation'],
+    });
+    if (!protocol?.observation) {
+      throw new NotFoundException('Protocol not found');
+    }
+    await this.observationService.check.canUserAccessObservation({
+      observationId: protocol.observation.id,
+      userId: user.id,
+    });
+    if (protocol.observation.mode === ObservationModeEnum.Chronometer) {
+      throw new BadRequestException(
+        'Le modèle est réservé aux chroniques en mode calendrier.',
+      );
+    }
+    return await this.protocolService.items.applyProfile({
+      protocolId: body.protocolId,
+      profile: body.profile,
+      stateEnds: body.stateEnds,
+      newStateEndCategoryIds: body.newStateEndCategoryIds,
     });
   }
 

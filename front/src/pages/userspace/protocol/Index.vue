@@ -5,6 +5,32 @@
         <div v-if="state.currentProtocol">
           <q-card-section>
             <div class="protocol-heading row items-center no-wrap q-mb-md"><div class="text-h6 col">{{ computedState.pageHeading.value }}</div>
+              <q-btn
+                v-if="profileCanApply || chronicleProfileName"
+                flat
+                dense
+                no-caps
+                icon="mdi-timeline-text-outline"
+                :label="$t('profileUi.menuLabel')"
+                data-testid="chronicle-template-menu"
+              >
+                <q-menu>
+                  <q-list dense>
+                    <q-item v-if="profileCanApply" clickable v-close-popup @click="methods.applyParcoursProfile">
+                      <q-item-section>
+                        <q-item-label>{{ $t('profileUi.applyAction') }}</q-item-label>
+                        <q-item-label caption>{{ $t('profileUi.applyCaption') }}</q-item-label>
+                      </q-item-section>
+                    </q-item>
+                    <q-item v-if="chronicleProfileName" clickable v-close-popup @click="removeChronicleProfile">
+                      <q-item-section>
+                        <q-item-label>{{ $t('profileUi.removeAction') }}</q-item-label>
+                        <q-item-label caption>{{ $t('profileUi.removeCaption') }}</q-item-label>
+                      </q-item-section>
+                    </q-item>
+                  </q-list>
+                </q-menu>
+              </q-btn>
               <tabular-exchange-actions kind="protocol" @applied="methods.loadProtocol" /></div>
             <unmatched-readings-banner class="q-mb-sm" />
             <p v-if="state.currentProtocol.description">
@@ -513,6 +539,7 @@ import type {
 import RemoveObservableModal from './_components/RemoveObservableModal.vue';
 import MoveObservableModal from './_components/MoveObservableModal.vue';
 import { useCategoryGroups } from './_composables/use-category-groups';
+import { useChronicleProfile } from './_composables/use-chronicle-profile';
 import {
   getCategoryGroup,
   getStateEndObservable,
@@ -582,6 +609,7 @@ export default defineComponent({
     const observableInlineRefs = new Map<string, ProtocolInlineAddFieldsExpose | null>();
 
     const categoryGroups = useCategoryGroups();
+    const chronicleProfile = useChronicleProfile();
 
     // Groupes dans l'ordre d'affichage, alignés sur les catégories présentes
     const effectiveCategoryGroups = computed(() =>
@@ -919,6 +947,13 @@ export default defineComponent({
           observableInlineRefs.set(categoryId, resolved);
         } else {
           observableInlineRefs.delete(categoryId);
+        }
+      },
+
+      /** Modèle Parcours appliqué : la page relit le protocole transformé. */
+      applyParcoursProfile: async () => {
+        if (await chronicleProfile.applyParcours()) {
+          await methods.loadProtocol();
         }
       },
 
@@ -1684,6 +1719,9 @@ export default defineComponent({
       CATEGORY_GROUP_HEADER_TYPE,
       categoryGroupNames,
       defaultExplicitEnd,
+      profileCanApply: chronicleProfile.canApply,
+      chronicleProfileName: chronicleProfile.profile,
+      removeChronicleProfile: chronicleProfile.removeProfile,
     };
   },
 });

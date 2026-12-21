@@ -276,6 +276,24 @@ export const protocolService = {
   },
 
   /**
+   * Applique un profil à la chronique du protocole, en une transaction côté
+   * API : meta de la chronique, frises, observables de fin désignés (renommés
+   * « Fin · <catégorie> » avec leurs relevés) ou créés. Rien n'est supprimé.
+   */
+  applyProfile: async (data: {
+    protocolId: number;
+    profile: string;
+    stateEnds: Array<{ categoryId: string; observableId: string }>;
+    newStateEndCategoryIds: string[];
+  }): Promise<{ items: ProtocolItem[]; meta: Record<string, unknown> }> => {
+    const response = await api().post(
+      `${apiUrl}/observations/protocols/apply-profile`,
+      data
+    );
+    return response.data;
+  },
+
+  /**
    * Helper function to parse protocol items
    */
   parseProtocolItems: (protocol: IProtocol): ProtocolItem[] => {

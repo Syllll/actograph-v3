@@ -26,6 +26,7 @@ import {
   isEligibleBackgroundSupportCategory,
   isGraphCategoryType,
   normalizeProtocolItemAction,
+  buildApplyProfileMetaPatch,
 } from '@actograph/core';
 import { randomUUID } from 'node:crypto';
 import { UpdateProtocolItemGraphPreferencesDto } from '../../dtos/protocol-item-graph-preferences.dto';
@@ -1064,6 +1065,156 @@ export class Items {
       },
     );
     return { items, categoryGroups };
+  }
+
+  /**
+   * Applique explicitement un profil à une chronique existante, en une
+   * transaction :
+   * - `observation.meta` reçoit les valeurs du préréglage (elles remplacent
+   *   les réglages courants : c'est le seul cas où elles le font) ;
+   * - les catégories continues affichées en mode normal passent en frise
+   *   (arrière-plans et frises inchangés) ;
+   * - `stateEnds` : un observable existant devient l'observable de fin de sa
+   *   catégorie (`meta.role = 'stateEnd'`, `explicitEnd` sur la catégorie).
+   *   Il est renommé « Fin · <catégorie> » avec ses relevés, comme lors d'un
+   *   renommage de catégorie à fin explicite : le nom réservé reste unique et
+   *   suit ensuite la catégorie. Son nom doit être unique dans le protocole,
+   *   sinon ses relevés ne peuvent pas lui être attribués ;
+   * - `newStateEndCategoryIds` : fin explicite activée, avec création de
+   *   l'observable de fin.
+   * Rien n'est supprimé.
+   */
+  public async applyProfile(options: {
+    protocolId: number;
+    profile: string;
+    stateEnds?: Array<{ categoryId: string; observableId: string }>;
+    newStateEndCategoryIds?: string[];
+  }): Promise<{ items: ProtocolItem[]; meta: Record<string, unknown> }> {
+    const patch = buildApplyProfileMetaPatch(options.profile);
+    if (!patch) throw new BadRequestException('Profil inconnu.');
+    const protocol = await this.protocolService.findOne(options.protocolId, {
+      relations: [],
+    });
+    if (!protocol) throw new NotFoundException('Protocol was not found');
+    const originalItems = protocol.items;
+    const items = this.getItemsAsJson(protocol.items);
+
+    const findContinuousCategory = (categoryId: string): ProtocolItem => {
+      const category = items.find(
+        (item) => item.id === categoryId && isGraphCategoryType(item.type),
+      );
+      if (!category) throw new NotFoundException('Category was not found');
+      if (
+        normalizeProtocolItemAction(category.action) !==
+        ProtocolItemActionEnum.Continuous
+      ) {
+        throw new BadRequestException(
+          'La fin explicite est réservée aux catégories continues.',
+        );
+      }
+      return category;
+    };
+
+    const handled = new Set<string>();
+    const renames: Array<{ from: string; to: string }> = [];
+    for (const designation of options.stateEnds ?? []) {
+      const category = findContinuousCategory(designation.categoryId);
+      if (handled.has(category.id) || getStateEndObservable(category)) {
+        throw new BadRequestException(
+          `La catégorie « ${category.name} » a déjà un observable de fin.`,
+        );
+      }
+      const observable = (category.children ?? []).find(
+        (child) => child.id === designation.observableId,
+      );
+      if (!observable) throw new NotFoundException('Observable was not found');
+      const others = this.observableNames(items, observable);
+      if (others.includes(observable.name)) {
+        throw new ConflictException(
+          `Le nom « ${observable.name} » est porté par un autre observable : ses relevés ne peuvent pas être attribués à la fin de « ${category.name} ».`,
+        );
+      }
+      const nextName = buildStateEndObservableName(category.name, others);
+      if (nextName !== observable.name) {
+        renames.push({ from: observable.name, to: nextName });
+        observable.name = nextName;
+      }
+      observable.meta = {
+        ...(observable.meta ?? {}),
+        role: STATE_END_OBSERVABLE_ROLE,
+      };
+      category.meta = { ...(category.meta ?? {}), explicitEnd: true };
+      handled.add(category.id);
+    }
+
+    for (const categoryId of options.newStateEndCategoryIds ?? []) {
+      const category = findContinuousCategory(categoryId);
+      if (handled.has(category.id)) {
+        throw new BadRequestException(
+          `La catégorie « ${category.name} » a déjà un observable de fin.`,
+        );
+      }
+      category.meta = { ...(category.meta ?? {}), explicitEnd: true };
+      if (!getStateEndObservable(category)) {
+        category.children = [
+          ...(category.children ?? []),
+          {
+            id: randomUUID(),
+            name: buildStateEndObservableName(
+              category.name,
+              this.observableNames(items),
+            ),
+            type: ProtocolItemTypeEnum.Observable,
+            meta: { role: STATE_END_OBSERVABLE_ROLE },
+          },
+        ];
+      }
+      handled.add(category.id);
+    }
+
+    // Frises : seules les catégories continues tracées en mode normal changent.
+    for (const item of items) {
+      if (
+        isGraphCategoryType(item.type) &&
+        normalizeProtocolItemAction(item.action) ===
+          ProtocolItemActionEnum.Continuous &&
+        getEffectiveDisplayMode(item) === DisplayModeEnum.Normal
+      ) {
+        item.graphPreferences = {
+          ...(item.graphPreferences ?? {}),
+          displayMode: DisplayModeEnum.Frieze,
+        };
+      }
+    }
+
+    protocol.items = JSON.stringify(items);
+    let meta: Record<string, unknown> = {};
+    await this.saveActiveItems(
+      protocol,
+      originalItems,
+      undefined,
+      async (manager, observationId) => {
+        for (const rename of renames) {
+          await this.renameDataReadings(
+            manager,
+            observationId,
+            rename.from,
+            rename.to,
+          );
+        }
+        const observation = await manager.findOne(Observation, {
+          where: { id: observationId },
+        });
+        if (!observation) throw new NotFoundException('Observation not found');
+        meta = { ...(observation.meta ?? {}), ...patch };
+        await manager.update(
+          Observation,
+          { id: observationId },
+          { meta: meta as Observation['meta'] },
+        );
+      },
+    );
+    return { items, meta };
   }
 
   /**
