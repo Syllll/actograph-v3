@@ -128,40 +128,21 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
   // Recreate fixtures/local-video.mp4 with
   // ffmpeg -f lavfi -i testsrc2=size=128x72:rate=24:duration=12 -c:v libx264 -preset veryfast -crf 30
   //   -threads 1 -g 12 -bf 0 -profile:v baseline -pix_fmt yuv420p -movflags +faststart -an fixtures/local-video.mp4
-  // Split the single chunk into two equal chunks at a keyframe. The first
-  // six seconds start immediately. Seeking to 9s must read beyond 1 GiB.
+  // Keep the 288 samples contiguous at EOF. Reserve sparse space inside
+  // mdat before its only chunk, so the first frame already requires a
+  // seek beyond 1 GiB without a giant top-level free box.
   const source = await fs.readFile(path.join(__dirname, 'fixtures', 'local-video.mp4'));
   const mdat = source.indexOf('mdat') - 4;
   const stco = source.indexOf('stco');
-  const stsc = source.indexOf('stsc');
-  const stsz = source.indexOf('stsz');
+  const fileSize = 1_100_000_000;
+  const samples = source.subarray(mdat + 8);
   expect(source.readUInt32BE(stco + 8)).toBe(1);
   expect(source.readUInt32BE(stco + 12)).toBe(mdat + 8);
-  expect(source.readUInt32BE(stsc + 16)).toBe(288);
-  expect(source.readUInt32BE(stsz + 12)).toBe(288);
-  const samples = 144;
-  let firstBytes = 0;
-  for (let i = 0; i < samples; i++) firstBytes += source.readUInt32BE(stsz + 16 + 4 * i);
-
-  // Add one 32-bit offset to stco, accounting for it in each enclosing box.
-  for (const name of ['moov', 'trak', 'mdia', 'minf', 'stbl', 'stco']) {
-    const index = source.indexOf(name) - 4;
-    source.writeUInt32BE(source.readUInt32BE(index) + 4, index);
-  }
-  const fileSize = 1_100_000_000;
-  const secondChunk = source.subarray(mdat + 8 + firstBytes);
-  const secondOffset = fileSize - secondChunk.length;
-  source.writeUInt32BE(fileSize - (mdat + 4), mdat);
-  source.writeUInt32BE(samples, stsc + 16);
-  source.writeUInt32BE(2, stco + 8);
-  source.writeUInt32BE(mdat + 12, stco + 12);
-  const extra = Buffer.alloc(4);
-  extra.writeUInt32BE(secondOffset);
-  await fs.writeFile(videoPath, Buffer.concat([
-    source.subarray(0, stco + 16), extra, source.subarray(stco + 16, mdat + 8 + firstBytes),
-  ]));
-  await fs.truncate(videoPath, secondOffset);
-  await fs.appendFile(videoPath, secondChunk);
+  source.writeUInt32BE(fileSize - mdat, mdat);
+  source.writeUInt32BE(fileSize - samples.length, stco + 12);
+  await fs.writeFile(videoPath, source.subarray(0, mdat + 8));
+  await fs.truncate(videoPath, fileSize - samples.length);
+  await fs.appendFile(videoPath, samples);
   expect((await fs.stat(videoPath)).size).toBe(fileSize);
   try {
     await login(page, 522);
@@ -178,12 +159,11 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
     expect(await video.evaluate(async element => {
       element.muted = true;
       await element.play();
+      await new Promise(resolve => element.addEventListener('timeupdate', resolve, { once: true }));
       const playing = !element.paused;
       element.pause();
       return playing && element.paused;
     })).toBe(true);
-    await video.evaluate(element => { element.currentTime = 9; });
-    await expectSeekCompleted(video, 9);
     await video.evaluate((element) => {
       element.currentTime = 1;
     });
@@ -209,6 +189,8 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
     await chooseFile(page, selectAgain, videoPath);
     const resumed = await expectLocalVideo(page, 60000);
     await expectSeekCompleted(resumed);
+    await resumed.evaluate(element => { element.currentTime = 9; });
+    await expectSeekCompleted(resumed, 9);
     expect(unexpectedRequests).toEqual([]);
     // Release the browser's reference before removing the sparse file.
     await page.locator('.q-drawer').getByText('Mes chroniques', { exact: true }).click();
