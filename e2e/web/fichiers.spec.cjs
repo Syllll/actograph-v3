@@ -25,7 +25,7 @@ async function expectLocalVideo(page, timeout = 20000) {
   await expect(video).toHaveAttribute('src', /^blob:/);
   await expect.poll(() => video.evaluate(element => ({
     duration: element.duration,
-    error: element.error?.message || null,
+    error: element.error && { code: element.error.code, message: element.error.message },
     readyState: element.readyState,
     networkState: element.networkState,
   })), { timeout }).toMatchObject({ duration: 12, error: null });
@@ -123,8 +123,11 @@ test('réessaie une seule fois une ouverture vidéo en échec avant de proposer 
 
 test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async ({ page }, testInfo) => {
   test.setTimeout(240000);
-  const videoPath = testInfo.outputPath('observation-locale.mp4');
-  await fs.mkdir(path.dirname(videoPath), { recursive: true });
+  const directory = process.env.VIDEO_TEST_DIR
+    ? await fs.mkdtemp(path.join(process.env.VIDEO_TEST_DIR, 'actograph-video-'))
+    : testInfo.outputDir;
+  const videoPath = path.join(directory, 'observation-locale.mp4');
+  await fs.mkdir(directory, { recursive: true });
   // Recreate fixtures/local-video.mp4 with
   // ffmpeg -f lavfi -i testsrc2=size=128x72:rate=24:duration=12 -c:v libx264 -preset veryfast -crf 30
   //   -threads 1 -g 12 -bf 0 -profile:v baseline -pix_fmt yuv420p -movflags +faststart -an fixtures/local-video.mp4
@@ -197,6 +200,7 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
     await expect(page.locator('video')).toHaveCount(0);
   } finally {
     await fs.rm(videoPath, { force: true });
+    if (process.env.VIDEO_TEST_DIR) await fs.rmdir(directory);
   }
 });
 
