@@ -84,7 +84,7 @@ module.exports = configure(function (ctx) {
   }
   const testUpdates = isDesktopTest && process.env.ACTOGRAPH_TEST_UPDATES === '1';
   if (testUpdates) {
-    const targets = require('./src-electron/test-targets.json');
+    const targets = fs.readJsonSync('./src-electron/test-targets.json');
     const arch = process.env.ELECTRON_BUILDER_ARCH || process.arch;
     if (arch !== process.arch || !targets[process.platform + '-' + arch])
       throw new Error('Build Test updates on a supported native runner');
