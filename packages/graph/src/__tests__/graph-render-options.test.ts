@@ -113,3 +113,23 @@ describe('axis render options', () => {
       timeDisplayFormat: TimeDisplayFormatEnum.Full })).toBe(false);
   });
 });
+
+describe('options de disposition : hauteur des frises et groupes', () => {
+  it('normalise vers la disposition historique', () => {
+    expect(normalizeGraphRenderOptions({})).toMatchObject({ graphFriezeHeight: 40, categoryGroups: [] });
+    expect(normalizeGraphRenderOptions({ graphFriezeHeight: 5,
+      categoryGroups: [{ name: ' Emploi ', showTitle: false }, { name: 'Emploi' } as never] }))
+      .toMatchObject({ graphFriezeHeight: 12, categoryGroups: [{ name: 'Emploi', showTitle: false }] });
+  });
+
+  it('impose une reconstruction quand la hauteur ou les groupes changent', () => {
+    expect(hasGraphRenderOptionsChanged({}, { graphFriezeHeight: 40, categoryGroups: [] })).toBe(false);
+    expect(hasGraphRenderOptionsChanged({}, { graphFriezeHeight: 26 })).toBe(true);
+    expect(hasGraphRenderOptionsChanged(
+      { categoryGroups: [{ name: 'A', showTitle: true }] },
+      { categoryGroups: [{ name: 'A', showTitle: false }] },
+    )).toBe(true);
+    expect(isTimeFormatOnlyChange({}, { graphFriezeHeight: 26,
+      timeDisplayFormat: TimeDisplayFormatEnum.Full })).toBe(false);
+  });
+});

@@ -1,5 +1,26 @@
-import type { IReading } from '@actograph/core';
-import { ReadingTypeEnum } from '@actograph/core';
+import type { IProtocolItem, IReading } from '@actograph/core';
+import { getStateEndObservable, ReadingTypeEnum } from '@actograph/core';
+
+/**
+ * Nom de l'observable réservé de fin d'état d'une catégorie
+ * (`meta.role = 'stateEnd'`), ou `null` si la catégorie n'en a pas.
+ */
+export function getStateEndObservableName(
+  category: Pick<IProtocolItem, 'children'> | null | undefined,
+): string | null {
+  const name = getStateEndObservable(category as { children?: IProtocolItem[] } | null)?.name;
+  return typeof name === 'string' && name ? name : null;
+}
+
+/** Vrai pour un relevé DATA qui marque la fin explicite d'un état. */
+export function isStateEndReading(
+  reading: IReading | undefined,
+  endObservableName: string | null | undefined,
+): boolean {
+  return !!endObservableName &&
+    reading?.type === ReadingTypeEnum.DATA &&
+    reading.name === endObservableName;
+}
 
 function getReadingTimeMs(reading: IReading): number {
   return new Date(reading.dateTime).getTime();
@@ -116,6 +137,19 @@ export function getContinuousSegmentStartIndices(readings: readonly IReading[]):
  * normal trace.
  */
 export function iterContinuousDataPairs(
+  readings: readonly IReading[],
+  options?: { endObservableName?: string | null },
+): Array<{ from: IReading; to: IReading }> {
+  const pairs = iterAllContinuousDataPairs(readings);
+  const endObservableName = options?.endObservableName;
+  // Fin explicite : un relevé de fin termine l'état précédent (il reste la
+  // borne `to` de la paire) et rien n'est dessiné jusqu'au relevé suivant.
+  // Sans observable de fin, les paires sont exactement celles d'avant.
+  if (!endObservableName) return pairs;
+  return pairs.filter(({ from }) => !isStateEndReading(from, endObservableName));
+}
+
+function iterAllContinuousDataPairs(
   readings: readonly IReading[],
 ): Array<{ from: IReading; to: IReading }> {
   const starts = getContinuousSegmentStartIndices(readings);

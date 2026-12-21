@@ -1,8 +1,11 @@
 /** Graph-level render options, separate from category protocol preferences. */
 import {
+  normalizeCategoryGroups,
   normalizeGraphAxisOrigin,
   normalizeGraphAxisUnit,
+  normalizeGraphFriezeHeight,
   TimeDisplayFormatEnum,
+  type CategoryGroupMeta,
   type GraphAxisUnit,
 } from '@actograph/core';
 
@@ -27,6 +30,13 @@ export interface IGraphRenderOptions {
    * précède le premier relevé ; `null` = borne de début historique.
    */
   graphAxisOrigin?: string | null;
+  /** Hauteur affichée des frises (px écran, 12 à 80) ; 40 par défaut. */
+  graphFriezeHeight?: number;
+  /**
+   * Ordre et titres des groupes de catégories (`category.meta.group`).
+   * Vide : axe Y historique, sans regroupement.
+   */
+  categoryGroups?: CategoryGroupMeta[];
 }
 
 export const DEFAULT_GRAPH_RENDER_OPTIONS = {
@@ -59,7 +69,20 @@ export function normalizeGraphRenderOptions(options: IGraphRenderOptions = {}): 
     xAxisLabelOrientation: normalizeXAxisLabelOrientation(options.xAxisLabelOrientation),
     graphAxisUnit: normalizeGraphAxisUnit(options.graphAxisUnit),
     graphAxisOrigin: normalizeGraphAxisOrigin(options.graphAxisOrigin),
+    graphFriezeHeight: normalizeGraphFriezeHeight(options.graphFriezeHeight),
+    categoryGroups: normalizeCategoryGroups(options.categoryGroups),
   };
+}
+
+function sameCategoryGroups(a: CategoryGroupMeta[] = [], b: CategoryGroupMeta[] = []): boolean {
+  return a.length === b.length &&
+    a.every((group, index) => group.name === b[index]?.name && group.showTitle === b[index]?.showTitle);
+}
+
+/** Options qui changent la disposition de l'axe Y (frises, groupes). */
+function hasYLayoutOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions): boolean {
+  return a.graphFriezeHeight !== b.graphFriezeHeight ||
+    !sameCategoryGroups(a.categoryGroups, b.categoryGroups);
 }
 
 /** Options qui changent l'échelle ou les graduations de l'axe X. */
@@ -73,7 +96,7 @@ export function hasGraphRenderOptionsChanged(previous: IGraphRenderOptions, next
   return a.timeDisplayFormat !== b.timeDisplayFormat || a.maskPauses !== b.maskPauses ||
     a.timeZone !== b.timeZone || a.xAxisFontSize !== b.xAxisFontSize ||
     a.yAxisFontSize !== b.yAxisFontSize || a.xAxisLabelOrientation !== b.xAxisLabelOrientation ||
-    hasAxisScaleOptionsChanged(a, b);
+    hasAxisScaleOptionsChanged(a, b) || hasYLayoutOptionsChanged(a, b);
 }
 
 export function isTimeFormatOnlyChange(previous: IGraphRenderOptions, next: IGraphRenderOptions): boolean {
@@ -86,5 +109,5 @@ export function isTimeFormatOnlyChange(previous: IGraphRenderOptions, next: IGra
   return (a.timeDisplayFormat !== b.timeDisplayFormat || a.timeZone !== b.timeZone) &&
     a.maskPauses === b.maskPauses && a.xAxisFontSize === b.xAxisFontSize &&
     a.yAxisFontSize === b.yAxisFontSize && a.xAxisLabelOrientation === b.xAxisLabelOrientation &&
-    !hasAxisScaleOptionsChanged(a, b) && !calendarTicksMoved;
+    !hasAxisScaleOptionsChanged(a, b) && !hasYLayoutOptionsChanged(a, b) && !calendarTicksMoved;
 }

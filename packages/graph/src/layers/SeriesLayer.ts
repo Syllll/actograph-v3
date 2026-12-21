@@ -16,6 +16,8 @@ import { BaseLayer } from './Layer';
 import { LayerDoubleBuffer } from './LayerDoubleBuffer';
 import {
   getContinuousSegmentStartIndices,
+  getStateEndObservableName,
+  isStateEndReading,
   shouldSkipInContinuousDraw,
 } from '../utils/continuous-segments.utils';
 import {
@@ -151,9 +153,15 @@ export class SeriesLayer extends BaseLayer {
       return;
     }
 
-    const firstDataReading = readings.find(
-      (reading) => reading.type === ReadingTypeEnum.DATA,
+    // Fin explicite d'un état : sans observable de fin, `endObservableName`
+    // est null et le tracé est exactement l'historique.
+    const endObservableName = getStateEndObservableName(category);
+    const firstDataIndex = readings.findIndex(
+      (reading) =>
+        reading.type === ReadingTypeEnum.DATA &&
+        !isStateEndReading(reading, endObservableName),
     );
+    const firstDataReading = firstDataIndex >= 0 ? readings[firstDataIndex] : undefined;
     if (!firstDataReading) {
       return;
     }
@@ -187,7 +195,11 @@ export class SeriesLayer extends BaseLayer {
     const horizontals: HorizontalSegment[] = [];
     const verticals: VerticalSegment[] = [];
 
-    for (let i = 1; i < readings.length; i++) {
+    // Après un relevé de fin : rien n'est tracé jusqu'au relevé suivant de la
+    // catégorie, qui reprend sans trait vertical.
+    let afterStateEnd = false;
+
+    for (let i = endObservableName ? firstDataIndex + 1 : 1; i < readings.length; i++) {
       const reading = readings[i];
       if (!reading) {
         throw new Error('No reading found');
@@ -199,7 +211,34 @@ export class SeriesLayer extends BaseLayer {
         continue;
       }
 
-      if (reading.type === ReadingTypeEnum.DATA && newSegmentIndices.has(i)) {
+      const isStateEnd = isStateEndReading(reading, endObservableName);
+      if (isStateEnd && newSegmentIndices.has(i)) {
+        // Fin juste après un STOP : l'état est déjà terminé, rien à tracer.
+        afterStateEnd = true;
+        continue;
+      }
+      if (afterStateEnd) {
+        if (reading.type !== ReadingTypeEnum.DATA || isStateEnd) {
+          continue;
+        }
+        const yPos = ctx.getYPos(category.id, reading.name || '');
+        let xPos = ctx.getDateTimePos(reading.dateTime);
+        if (yPos < 0 || !Number.isFinite(xPos)) {
+          continue;
+        }
+        if (xPos < last.x) {
+          xPos = last.x;
+        }
+        if (xPos > axisEndX) {
+          xPos = axisEndX;
+        }
+        last.x = xPos;
+        last.y = yPos;
+        afterStateEnd = false;
+        continue;
+      }
+
+      if (reading.type === ReadingTypeEnum.DATA && newSegmentIndices.has(i) && !isStateEnd) {
         const yPos = ctx.getYPos(category.id, reading.name || '');
         if (yPos < 0) {
           continue;
@@ -222,10 +261,14 @@ export class SeriesLayer extends BaseLayer {
         continue;
       }
 
+      // Un relevé de fin termine le trait horizontal sans trait vertical.
       const yPos =
-        reading.type === ReadingTypeEnum.STOP
+        reading.type === ReadingTypeEnum.STOP || isStateEnd
           ? -1
           : ctx.getYPos(category.id, reading.name || '');
+      if (isStateEnd) {
+        afterStateEnd = true;
+      }
 
       let xPos = ctx.getDateTimePos(reading.dateTime);
       if (!Number.isFinite(xPos)) {

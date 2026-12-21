@@ -73,7 +73,7 @@ describe('PixiApp time range API', () => {
   it('rebuilds the world when the axis unit or origin changes', () => {
     const app = new PixiApp();
     const xAxis = { ...fakeXAxis(), setGraphRenderOptions: jest.fn() };
-    const stub = { setGraphRenderOptions: jest.fn(), setFontSize: jest.fn() };
+    const stub = { setGraphRenderOptions: jest.fn(), setFontSize: jest.fn(), setLayoutOptions: jest.fn() };
     Object.assign(app, { xAxis, yAxis: stub, dataArea: stub, hoverLayer: stub,
       isInitialized: true, lastObservation: {} });
     const scheduleDraw = jest.spyOn(app as unknown as { scheduleDraw: () => void }, 'scheduleDraw')

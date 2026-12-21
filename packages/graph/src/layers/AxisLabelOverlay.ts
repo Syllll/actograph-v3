@@ -1,7 +1,7 @@
 import { Container, Text, type TextStyleFontStyle, type TextStyleFontWeight } from 'pixi.js';
 import { selectNonOverlappingLabels, rotatedLabelBounds, resolveAutomaticLabelAngle } from '../utils/axis-label-layout.utils';
 
-export type AxisLabelKind = 'x-tick' | 'y-tick' | 'format-mention';
+export type AxisLabelKind = 'x-tick' | 'y-tick' | 'y-group-title' | 'format-mention';
 
 export type AxisLabelDescriptor = {
   id: string;

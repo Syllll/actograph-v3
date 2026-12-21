@@ -863,6 +863,10 @@ export class PixiApp {
     this.pausePeriods = getGraphPausePeriods(graphObservation.readings ?? []);
 
     this.yAxis.setFontSize(this.graphRenderOptions.yAxisFontSize);
+    this.yAxis.setLayoutOptions({
+      friezeHeight: this.graphRenderOptions.graphFriezeHeight,
+      categoryGroups: this.graphRenderOptions.categoryGroups,
+    });
     this.yAxis.setData(graphObservation);
     this.xAxis.setGraphRenderOptions(this.graphRenderOptions);
     const previousTimeRange = this.xAxis.getVisibleTimeRange();
@@ -933,6 +937,10 @@ export class PixiApp {
       if (Math.abs(this.zoomState.scale - this.fitViewport.scaleX) < 1e-6) this.needsInitialFit = true;
     }
     this.yAxis.setFontSize(this.graphRenderOptions.yAxisFontSize);
+    this.yAxis.setLayoutOptions({
+      friezeHeight: this.graphRenderOptions.graphFriezeHeight,
+      categoryGroups: this.graphRenderOptions.categoryGroups,
+    });
     // Unité ou origine d'axe : l'axe X recalcule ses bornes et peut changer la
     // plage visible effective (bornée aux données).
     const previousTimeRange = this.xAxis.getVisibleTimeRange();

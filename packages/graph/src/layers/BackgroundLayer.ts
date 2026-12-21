@@ -17,7 +17,10 @@ import { BaseLayer } from './Layer';
 import { LayerDoubleBuffer } from './LayerDoubleBuffer';
 import type { CategoryReadingsEntry } from '../engine/GraphContext';
 import { getBackgroundZoneForCategory } from '../utils/background-zone.utils';
-import { iterContinuousDataPairs } from '../utils/continuous-segments.utils';
+import {
+  getStateEndObservableName,
+  iterContinuousDataPairs,
+} from '../utils/continuous-segments.utils';
 import { safeRect } from '../utils/safe-graphics.utils';
 import { clipXSpan } from '../utils/visible-x-bounds.utils';
 
@@ -175,7 +178,8 @@ export class BackgroundLayer extends BaseLayer {
     this.graphicsStore.clearTilingSpritesForCategory(category);
 
     const visibleX = ctx.getVisibleXBounds();
-    for (const { from, to } of iterContinuousDataPairs(readings)) {
+    const endObservableName = getStateEndObservableName(category);
+    for (const { from, to } of iterContinuousDataPairs(readings, { endObservableName })) {
       const rawStartX = ctx.getDateTimePos(from.dateTime);
       const rawEndX = ctx.getDateTimePos(to.dateTime);
       if (rawEndX - rawStartX <= 0) {
