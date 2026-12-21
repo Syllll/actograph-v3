@@ -20,18 +20,23 @@ async function exportChronicle(page, testInfo, name) {
   return { file, content: JSON.parse(await fs.readFile(file, 'utf8')) };
 }
 
-async function expectLocalVideo(page) {
+async function expectLocalVideo(page, timeout = 20000) {
   const video = page.locator('video');
   await expect(video).toHaveAttribute('src', /^blob:/);
-  await expect.poll(() => video.evaluate((element) => element.duration), { timeout: 20000 }).toBe(12);
+  await expect.poll(() => video.evaluate(element => ({
+    duration: element.duration,
+    error: element.error?.message || null,
+    readyState: element.readyState,
+    networkState: element.networkState,
+  })), { timeout }).toMatchObject({ duration: 12, error: null });
   expect(await video.evaluate(element => element.error?.code || 0)).toBe(0);
   return video;
 }
 
-async function expectSeekCompleted(video) {
+async function expectSeekCompleted(video, seconds = 1) {
   await expect.poll(() => video.evaluate(element =>
     element.error || element.seeking || element.readyState < 2 ? null : element.currentTime
-  ), { timeout: 20000 }).toBeCloseTo(1, 1);
+  ), { timeout: 20000 }).toBeCloseTo(seconds, 1);
 }
 
 test('réimporte les chroniques, les protocoles CSV et les classeurs Excel téléchargés', async ({ page }, testInfo) => {
@@ -117,27 +122,47 @@ test('réessaie une seule fois une ouverture vidéo en échec avant de proposer 
 });
 
 test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async ({ page }, testInfo) => {
-  test.setTimeout(120000);
+  test.setTimeout(240000);
   const videoPath = testInfo.outputPath('observation-locale.mp4');
   await fs.mkdir(path.dirname(videoPath), { recursive: true });
   // Recreate fixtures/local-video.mp4 with
   // ffmpeg -f lavfi -i testsrc2=size=128x72:rate=24:duration=12 -c:v libx264 -preset veryfast -crf 30
   //   -threads 1 -g 12 -bf 0 -profile:v baseline -pix_fmt yuv420p -movflags +faststart -an fixtures/local-video.mp4
-  // This generated MP4 has one track and a single chunk. Put the sparse
-  // free box BEFORE the media data, keeping the last sample at EOF.
+  // Split the single chunk into two equal chunks at a keyframe. The first
+  // six seconds start immediately. Seeking to 9s must read beyond 1 GiB.
   const source = await fs.readFile(path.join(__dirname, 'fixtures', 'local-video.mp4'));
-  const padding = 1_100_000_000 - source.length;
   const mdat = source.indexOf('mdat') - 4;
   const stco = source.indexOf('stco');
+  const stsc = source.indexOf('stsc');
+  const stsz = source.indexOf('stsz');
   expect(source.readUInt32BE(stco + 8)).toBe(1);
   expect(source.readUInt32BE(stco + 12)).toBe(mdat + 8);
-  source.writeUInt32BE(mdat + 8 + padding, stco + 12);
-  const free = Buffer.alloc(8);
-  free.writeUInt32BE(padding, 0);
-  free.write('free', 4);
-  await fs.writeFile(videoPath, Buffer.concat([source.subarray(0, mdat), free]));
-  await fs.truncate(videoPath, mdat + padding);
-  await fs.appendFile(videoPath, source.subarray(mdat));
+  expect(source.readUInt32BE(stsc + 16)).toBe(288);
+  expect(source.readUInt32BE(stsz + 12)).toBe(288);
+  const samples = 144;
+  let firstBytes = 0;
+  for (let i = 0; i < samples; i++) firstBytes += source.readUInt32BE(stsz + 16 + 4 * i);
+
+  // Add one 32-bit offset to stco, accounting for it in each enclosing box.
+  for (const name of ['moov', 'trak', 'mdia', 'minf', 'stbl', 'stco']) {
+    const index = source.indexOf(name) - 4;
+    source.writeUInt32BE(source.readUInt32BE(index) + 4, index);
+  }
+  const fileSize = 1_100_000_000;
+  const secondChunk = source.subarray(mdat + 8 + firstBytes);
+  const secondOffset = fileSize - secondChunk.length;
+  source.writeUInt32BE(fileSize - (mdat + 4), mdat);
+  source.writeUInt32BE(samples, stsc + 16);
+  source.writeUInt32BE(2, stco + 8);
+  source.writeUInt32BE(mdat + 12, stco + 12);
+  const extra = Buffer.alloc(4);
+  extra.writeUInt32BE(secondOffset);
+  await fs.writeFile(videoPath, Buffer.concat([
+    source.subarray(0, stco + 16), extra, source.subarray(stco + 16, mdat + 8 + firstBytes),
+  ]));
+  await fs.truncate(videoPath, secondOffset);
+  await fs.appendFile(videoPath, secondChunk);
+  expect((await fs.stat(videoPath)).size).toBe(fileSize);
   try {
     await login(page, 522);
     const unexpectedRequests = [];
@@ -149,7 +174,7 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
       }
     });
     await createVideoObservation(page, videoPath);
-    const video = await expectLocalVideo(page);
+    const video = await expectLocalVideo(page, 60000);
     expect(await video.evaluate(async element => {
       element.muted = true;
       await element.play();
@@ -157,6 +182,8 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
       element.pause();
       return playing && element.paused;
     })).toBe(true);
+    await video.evaluate(element => { element.currentTime = 9; });
+    await expectSeekCompleted(video, 9);
     await video.evaluate((element) => {
       element.currentTime = 1;
     });
@@ -167,10 +194,10 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
       page.getByTitle('Détacher la vidéo', { exact: true }).click(),
     ]);
     await expect(panel.locator('.web-mode')).toContainText('Mode web');
-    await expectLocalVideo(panel);
+    await expectLocalVideo(panel, 60000);
     await panel.close();
 
-    const reattached = await expectLocalVideo(page);
+    const reattached = await expectLocalVideo(page, 60000);
     await reattached.evaluate(element => { element.currentTime = 1; });
     await expectSeekCompleted(reattached);
     await page.reload();
@@ -180,7 +207,7 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async 
     const selectAgain = page.locator('.video-error-overlay').getByRole('button', { name: 'Sélectionner la vidéo' });
     await expect(selectAgain).toBeVisible();
     await chooseFile(page, selectAgain, videoPath);
-    const resumed = await expectLocalVideo(page);
+    const resumed = await expectLocalVideo(page, 60000);
     await expectSeekCompleted(resumed);
     expect(unexpectedRequests).toEqual([]);
     // Release the browser's reference before removing the sparse file.
