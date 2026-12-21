@@ -277,6 +277,12 @@ export function convertMobileProtocolItems(items: IMobileProtocolItem[]): IProto
       graphPreferences,
     };
 
+    // meta porte des options génériques (groupe, fin explicite, rôle de
+    // l'observable de fin, position…) : la transmettre telle quelle.
+    if (item.meta && typeof item.meta === 'object') {
+      converted.meta = { ...item.meta };
+    }
+
     // Recursively convert children
     if (item.children && item.children.length > 0) {
       converted.children = convertMobileProtocolItems(item.children);

@@ -678,6 +678,10 @@ export class Items {
     if (normalizedPreferences.supportCategoryId === '') {
       normalizedPreferences.supportCategoryId = null;
     }
+    if (typeof normalizedPreferences.supportGroupName === 'string') {
+      normalizedPreferences.supportGroupName =
+        normalizedPreferences.supportGroupName.trim() || null;
+    }
 
     // Coherence rule: supportCategoryId only applies to categories in Background mode.
     if (isGraphCategoryType(targetItem.type)) {
@@ -699,6 +703,9 @@ export class Items {
       });
       if (nextDisplayMode !== DisplayModeEnum.Background) {
         normalizedPreferences.supportCategoryId = null;
+        if (normalizedPreferences.supportGroupName !== undefined) {
+          normalizedPreferences.supportGroupName = null;
+        }
       }
       if (normalizedPreferences.supportCategoryId) {
         const supportItem = findItem(
@@ -714,6 +721,7 @@ export class Items {
       }
     } else {
       normalizedPreferences.supportCategoryId = undefined;
+      normalizedPreferences.supportGroupName = undefined;
     }
 
     if (!targetItem.graphPreferences) {
@@ -740,6 +748,13 @@ export class Items {
     }
     if (normalizedPreferences.visible !== undefined) {
       targetItem.graphPreferences.visible = normalizedPreferences.visible;
+    }
+    if (normalizedPreferences.showLabel !== undefined) {
+      targetItem.graphPreferences.showLabel = normalizedPreferences.showLabel;
+    }
+    if (normalizedPreferences.supportGroupName !== undefined) {
+      targetItem.graphPreferences.supportGroupName =
+        normalizedPreferences.supportGroupName;
     }
 
     if (getEffectiveDisplayMode(targetItem) === DisplayModeEnum.Background) {

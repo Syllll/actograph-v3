@@ -58,6 +58,18 @@ describe('graph-preferences utils', () => {
 
       expect(merged).toEqual({ color: '#ff0000' });
     });
+
+    it('conserve showLabel (héritable) et ne propage pas supportGroupName', () => {
+      expect(
+        mergeGraphPreferences(
+          { color: '#ff0000', showLabel: true, supportGroupName: 'Groupe A' },
+          { strokeWidth: 2 },
+        ),
+      ).toEqual({ color: '#ff0000', strokeWidth: 2, showLabel: true });
+      expect(
+        mergeGraphPreferences({ showLabel: true }, { showLabel: false }),
+      ).toEqual({ showLabel: false });
+    });
   });
 
   describe('portable support category references', () => {

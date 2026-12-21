@@ -37,4 +37,15 @@ export class UpdateProtocolItemGraphPreferencesDto {
   @IsBoolean()
   @IsOptional()
   visible?: boolean;
+
+  /** Étiquette de l'observable dans sa frise (non défini = réglage global). */
+  @IsBoolean()
+  @IsOptional()
+  showLabel?: boolean;
+
+  /** Arrière-plan ciblant un groupe de catégories (référence par nom). */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsString()
+  supportGroupName?: string | null;
 }

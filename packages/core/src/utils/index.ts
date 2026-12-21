@@ -9,3 +9,4 @@ export * from './graph-preferences';
 export * from './graph-display-mode';
 export * from './observation-time-zone';
 
+export * from './observation-graph-meta';

@@ -27,11 +27,15 @@ export function normalizeProtocolItemAction(
     : ProtocolItemActionEnum.Continuous;
 }
 
-/** Champs héritables catégorie → observable (pas displayMode ni supportCategoryId). */
+/**
+ * Champs héritables catégorie → observable (pas displayMode, supportCategoryId
+ * ni supportGroupName, propres à la catégorie).
+ */
 const INHERITABLE_GRAPH_PREFERENCE_KEYS = [
   'color',
   'strokeWidth',
   'backgroundPattern',
+  'showLabel',
 ] as const;
 
 type InheritableGraphPreferenceKey = (typeof INHERITABLE_GRAPH_PREFERENCE_KEYS)[number];
@@ -100,7 +104,7 @@ export function resolvePortableGraphPreferencesOnImport(
  * Fusionne les préférences héritables parent (catégorie) puis enfant (observable),
  * champ par champ. Les valeurs définies sur l'enfant priment sur le parent.
  *
- * displayMode et supportCategoryId ne sont pas hérités : ils restent propres à la catégorie.
+ * displayMode, supportCategoryId et supportGroupName ne sont pas hérités : ils restent propres à la catégorie.
  */
 export function mergeGraphPreferences(
   parent?: IGraphPreferences | null,

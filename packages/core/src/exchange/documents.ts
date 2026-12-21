@@ -323,8 +323,10 @@ function validateProtocol(
             (prefs.backgroundPattern !== undefined &&
               !enumValue(prefs.backgroundPattern, BackgroundPatternEnum)) ||
             (prefs.visible !== undefined && typeof prefs.visible !== 'boolean') ||
+            (prefs.showLabel !== undefined && typeof prefs.showLabel !== 'boolean') ||
             !optionalText(prefs.supportCategoryId) ||
-            !optionalText(prefs.supportCategoryName);
+            !optionalText(prefs.supportCategoryName) ||
+            !optionalText(prefs.supportGroupName);
           if (invalid)
             errors.push({
               code: 'preferences',
