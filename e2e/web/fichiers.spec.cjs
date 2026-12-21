@@ -23,18 +23,11 @@ async function exportChronicle(page, testInfo, name) {
 async function expectLocalVideo(page, timeout = 20000) {
   const video = page.locator('video');
   await expect(video).toHaveAttribute('src', /^blob:/);
-  await expect.poll(async () => {
-    const status = await video.evaluate(element => ({
-      duration: element.duration,
-      error: element.error?.code,
-      overlay: !!document.querySelector('.video-error-overlay'),
-    }));
-    // A transient error may recover via the player's own retry. Once the
-    // selection prompt appears the load is terminal and waiting cannot help.
-    if (status.error && status.overlay) throw Error('Video open failed, MediaError ' + status.error);
-    return status.duration;
-  }, { timeout }).toBe(12);
-  expect(await video.evaluate(element => element.error?.code || 0)).toBe(0);
+  // The prompt may still be visible while the replacement source opens.
+  await expect.poll(() => video.evaluate(element => ({
+    duration: element.duration,
+    error: element.error?.code || 0,
+  })), { timeout }).toEqual({ duration: 12, error: 0 });
   return video;
 }
 
@@ -126,7 +119,17 @@ test('réessaie une seule fois une ouverture vidéo en échec avant de proposer 
   expect(await page.evaluate(() => window.videoAttempts)).toBe(4);
 });
 
-test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', { tag: '@large-video' }, async ({ page }, testInfo) => {
+// Keep the high-offset decode mandatory even on hosted WebKitGTK, where
+// reopening the same sparse blob across windows can fail with MediaError 4.
+test('lit et déplace la tête de lecture au-delà de 1 Gio', { tag: '@large-video' }, async ({ page }, testInfo) => {
+  await checkLocalFile(page, testInfo, false);
+});
+
+test('détache, rattache et resélectionne la vidéo locale', { tag: '@large-video' }, async ({ page }, testInfo) => {
+  await checkLocalFile(page, testInfo, true);
+});
+
+async function checkLocalFile(page, testInfo, reopen) {
   test.setTimeout(240000);
   const directory = process.env.VIDEO_TEST_DIR
     ? await fs.mkdtemp(path.join(process.env.VIDEO_TEST_DIR, 'actograph-video-'))
@@ -136,24 +139,27 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', { tag:
   // Recreate fixtures/local-video.mp4 with
   // ffmpeg -f lavfi -i testsrc2=size=128x72:rate=24:duration=12 -c:v libx264 -preset veryfast -crf 30
   //   -threads 1 -g 12 -bf 0 -profile:v baseline -pix_fmt yuv420p -movflags +faststart -an fixtures/local-video.mp4
-  // Keep the 288 samples contiguous at EOF. Reserve sparse space inside
-  // mdat before its only chunk, so the first frame already requires a
-  // seek beyond 1 GiB without a giant top-level free box.
   const source = await fs.readFile(path.join(__dirname, 'fixtures', 'local-video.mp4'));
-  const mdat = source.indexOf('mdat') - 4;
-  const stco = source.indexOf('stco');
   const fileSize = 1_100_000_000;
-  const samples = source.subarray(mdat + 8);
-  expect(source.readUInt32BE(stco + 8)).toBe(1);
-  expect(source.readUInt32BE(stco + 12)).toBe(mdat + 8);
-  source.writeUInt32BE(fileSize - mdat, mdat);
-  source.writeUInt32BE(fileSize - samples.length, stco + 12);
-  await fs.writeFile(videoPath, source.subarray(0, mdat + 8));
-  await fs.truncate(videoPath, fileSize - samples.length);
-  await fs.appendFile(videoPath, samples);
-  expect((await fs.stat(videoPath)).size).toBe(fileSize);
   try {
-    await login(page, 522);
+    const compact = reopen && testInfo.project.name === 'webkit' && process.env.WEBKIT_COMPACT_REOPEN === '1';
+    if (compact) {
+      await fs.writeFile(videoPath, source);
+    } else {
+      // The first frame is already beyond 1 GiB. Keep every sample at EOF.
+      const mdat = source.indexOf('mdat') - 4;
+      const stco = source.indexOf('stco');
+      const samples = source.subarray(mdat + 8);
+      expect(source.readUInt32BE(stco + 8)).toBe(1);
+      expect(source.readUInt32BE(stco + 12)).toBe(mdat + 8);
+      source.writeUInt32BE(fileSize - mdat, mdat);
+      source.writeUInt32BE(fileSize - samples.length, stco + 12);
+      await fs.writeFile(videoPath, source.subarray(0, mdat + 8));
+      await fs.truncate(videoPath, fileSize - samples.length);
+      await fs.appendFile(videoPath, samples);
+    }
+    expect((await fs.stat(videoPath)).size).toBe(compact ? source.length : fileSize);
+    await login(page, reopen ? 522 : 525);
     const unexpectedRequests = [];
     page.context().on('request', (request) => {
       const headers = request.headers();
@@ -177,28 +183,33 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', { tag:
     });
     await expectSeekCompleted(video);
 
-    const [panel] = await Promise.all([
-      page.waitForEvent('popup'),
-      page.getByTitle('Détacher la vidéo', { exact: true }).click(),
-    ]);
-    await expect(panel.locator('.web-mode')).toContainText('Mode web');
-    await expectLocalVideo(panel, 60000);
-    await panel.close();
+    if (!reopen) {
+      await video.evaluate(element => { element.currentTime = 9; });
+      await expectSeekCompleted(video, 9);
+    } else {
+      const [panel] = await Promise.all([
+        page.waitForEvent('popup'),
+        page.getByTitle('Détacher la vidéo', { exact: true }).click(),
+      ]);
+      await expect(panel.locator('.web-mode')).toContainText('Mode web');
+      await expectLocalVideo(panel, 60000);
+      await panel.close();
 
-    const reattached = await expectLocalVideo(page, 60000);
-    await reattached.evaluate(element => { element.currentTime = 1; });
-    await expectSeekCompleted(reattached);
-    await page.reload();
-    await expect(page).toHaveURL(/#\/userspace\/observation/);
-    await expect(page.locator('.video-error-overlay')).toContainText('Sélectionnez à nouveau la vidéo « observation-locale.mp4 »');
-    await expect(page.locator('video')).toHaveCount(0);
-    const selectAgain = page.locator('.video-error-overlay').getByRole('button', { name: 'Sélectionner la vidéo' });
-    await expect(selectAgain).toBeVisible();
-    await chooseFile(page, selectAgain, videoPath);
-    const resumed = await expectLocalVideo(page, 60000);
-    await expectSeekCompleted(resumed);
-    await resumed.evaluate(element => { element.currentTime = 9; });
-    await expectSeekCompleted(resumed, 9);
+      const reattached = await expectLocalVideo(page, 60000);
+      await reattached.evaluate(element => { element.currentTime = 1; });
+      await expectSeekCompleted(reattached);
+      await page.reload();
+      await expect(page).toHaveURL(/#\/userspace\/observation/);
+      await expect(page.locator('.video-error-overlay')).toContainText('Sélectionnez à nouveau la vidéo « observation-locale.mp4 »');
+      await expect(page.locator('video')).toHaveCount(0);
+      const selectAgain = page.locator('.video-error-overlay').getByRole('button', { name: 'Sélectionner la vidéo' });
+      await expect(selectAgain).toBeVisible();
+      await chooseFile(page, selectAgain, videoPath);
+      const resumed = await expectLocalVideo(page, 60000);
+      await expectSeekCompleted(resumed);
+      await resumed.evaluate(element => { element.currentTime = 9; });
+      await expectSeekCompleted(resumed, 9);
+    }
     expect(unexpectedRequests).toEqual([]);
     // Release the browser's reference before removing the sparse file.
     await page.locator('.q-drawer').getByText('Mes chroniques', { exact: true }).click();
@@ -207,7 +218,7 @@ test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', { tag:
     await fs.rm(videoPath, { force: true });
     if (process.env.VIDEO_TEST_DIR) await fs.rmdir(directory);
   }
-});
+}
 
 test('télécharge une image du graphe et un rapport d’erreur dans le navigateur', async ({ page }) => {
   await login(page, 523);

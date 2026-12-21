@@ -92,3 +92,10 @@ for file in e2e/web/test-results/*/export.jchronic; do
 done
 unset ACTOGRAPH_WEB_TEST_EXPORT
 ```
+
+
+### Vidéo locale dans la CI
+
+Chaque navigateur doit décoder le MP4 synthétique dont les images commencent au-delà de 1 Gio et vérifier les déplacements à 1 et 9 secondes. Un second scénario contrôle le détachement, le retour dans la fenêtre principale et la resélection après rechargement. Les deux contrôlent l’absence d’envoi de la vidéo.
+
+Sur les machines Linux hébergées de GitHub, WebKit peut signaler `MediaError 4` après plusieurs ouvertures du fichier synthétique de 1,1 Go. Pour le second scénario uniquement, la CI utilise le MP4 original sans remplissage dans WebKit. Chromium et Firefox conservent les 1,1 Go pour les deux scénarios. En local, le scénario complet sur le grand fichier reste celui par défaut pour les trois moteurs. Pour le rejouer, lancer `npm test -- --grep @large-video` depuis `e2e/web` avec la pile locale active.
