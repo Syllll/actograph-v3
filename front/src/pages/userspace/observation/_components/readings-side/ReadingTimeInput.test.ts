@@ -215,3 +215,14 @@ describe('inline segmented reading time editor', () => {
     expect(value(wrapper)).toBe('21/10/2026 12:12:56.789');
   });
 });
+
+describe('date seule', () => {
+  it('saisit une date sans heure et la valide à Entrée', async () => {
+    const wrapper = mountInput({ modelValue: '21/10/2026', kind: 'date' });
+    caret(wrapper, 0, 10);
+    await type(wrapper, '15032021');
+    expect(value(wrapper)).toBe('15/03/2021');
+    await wrapper.get('input').trigger('keydown', { key: 'Enter' });
+    expect(wrapper.emitted('commit')).toEqual([['15/03/2021']]);
+  });
+});

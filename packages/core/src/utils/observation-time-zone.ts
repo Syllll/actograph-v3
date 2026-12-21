@@ -194,3 +194,14 @@ export function parseCalendarDateTimeInTimeZone(
   if (matches.length === 0 || (matches.length > 1 && disambiguation === 'reject')) return null;
   return disambiguation === 'later' ? matches[matches.length - 1] : matches[0];
 }
+
+/**
+ * Saisie en date seule (`timeDisplayFormat = dateOnly`) : `JJ/MM/AAAA` devient
+ * midi ce jour-là dans le fuseau de la chronique. Midi reste dans le même jour
+ * civil quels que soient les changements d'heure. `null` si la date est invalide.
+ */
+export function parseCalendarDateAtNoonInTimeZone(dateText: string, timeZone: string): Date | null {
+  const trimmed = dateText.trim();
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) return null;
+  return parseCalendarDateTimeInTimeZone(`${trimmed} 12:00:00.000`, timeZone);
+}

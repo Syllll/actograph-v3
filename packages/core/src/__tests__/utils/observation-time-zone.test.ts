@@ -5,6 +5,7 @@ import {
   getObservationTimeZone,
   isValidTimeZone,
   parseCalendarDateTimeInTimeZone,
+  parseCalendarDateAtNoonInTimeZone,
 } from '../../utils/observation-time-zone';
 
 describe('observation time zone helpers', () => {
@@ -46,5 +47,22 @@ describe('observation time zone helpers', () => {
       .toBe('2026-10-25T00:10:00.123Z');
     expect(parseCalendarDateTimeInTimeZone('25/10/2026', 'Europe/Paris')?.toISOString())
       .toBe('2026-10-24T22:00:00.000Z');
+  });
+});
+
+describe('parseCalendarDateAtNoonInTimeZone', () => {
+  it('enregistre midi dans le fuseau de la chronique', () => {
+    expect(parseCalendarDateAtNoonInTimeZone('15/03/2021', 'Europe/Paris')?.toISOString())
+      .toBe('2021-03-15T11:00:00.000Z');
+    expect(parseCalendarDateAtNoonInTimeZone('15/07/2021', 'Europe/Paris')?.toISOString())
+      .toBe('2021-07-15T10:00:00.000Z');
+    expect(parseCalendarDateAtNoonInTimeZone('28/03/2021', 'America/New_York')?.toISOString())
+      .toBe('2021-03-28T16:00:00.000Z');
+  });
+
+  it('refuse une date invalide ou incomplète', () => {
+    expect(parseCalendarDateAtNoonInTimeZone('31/02/2021', 'Europe/Paris')).toBeNull();
+    expect(parseCalendarDateAtNoonInTimeZone('1/2/2021', 'Europe/Paris')).toBeNull();
+    expect(parseCalendarDateAtNoonInTimeZone('15/03/2021 08:00', 'Europe/Paris')).toBeNull();
   });
 });

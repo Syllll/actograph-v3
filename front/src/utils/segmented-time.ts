@@ -1,6 +1,8 @@
-export type SegmentedTimeKind = 'calendar' | 'duration';
+/** `date` : date seule `JJ/MM/AAAA` (chronique en `timeDisplayFormat = dateOnly`). */
+export type SegmentedTimeKind = 'calendar' | 'duration' | 'date';
 
 const calendarPattern = /^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}:\d{2}\.\d{3}$/;
+const datePattern = /^\d{2}\/\d{2}\/\d{4}$/;
 const durationPattern = /^\d{3,8}j \d{2}:\d{2}:\d{2}\.\d{3}$/;
 
 export function formatSegmentedDuration(milliseconds: number): string {
@@ -26,8 +28,8 @@ export function parseSegmentedDuration(text: string): number | null {
 /** Validate without normalizing impossible dates such as 31 February. Zone/DST validation belongs to the caller. */
 export function isValidSegmentedTime(text: string, kind: SegmentedTimeKind): boolean {
   if (kind === 'duration') return parseSegmentedDuration(text) !== null;
-  if (!calendarPattern.test(text)) return false;
-  const [day, month, year, hours, minutes, seconds] = (text.match(/\d+/g) ?? []).map(Number);
+  if (!(kind === 'date' ? datePattern : calendarPattern).test(text)) return false;
+  const [day, month, year, hours = 0, minutes = 0, seconds = 0] = (text.match(/\d+/g) ?? []).map(Number);
   if (year < 1 || month < 1 || month > 12 || day < 1 || hours > 23 || minutes > 59 || seconds > 59) return false;
   const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const monthDays = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -37,7 +39,9 @@ export function isValidSegmentedTime(text: string, kind: SegmentedTimeKind): boo
 export function hasSegmentedTimeShape(text: string, kind: SegmentedTimeKind): boolean {
   const pattern = kind === 'calendar'
     ? /^[\d_]{2}\/[\d_]{2}\/[\d_]{4} [\d_]{2}:[\d_]{2}:[\d_]{2}\.[\d_]{3}$/
-    : /^[\d_]{3,8}j [\d_]{2}:[\d_]{2}:[\d_]{2}\.[\d_]{3}$/;
+    : kind === 'date'
+      ? /^[\d_]{2}\/[\d_]{2}\/[\d_]{4}$/
+      : /^[\d_]{3,8}j [\d_]{2}:[\d_]{2}:[\d_]{2}\.[\d_]{3}$/;
   return pattern.test(text);
 }
 
