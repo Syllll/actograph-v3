@@ -23,12 +23,17 @@ async function exportChronicle(page, testInfo, name) {
 async function expectLocalVideo(page, timeout = 20000) {
   const video = page.locator('video');
   await expect(video).toHaveAttribute('src', /^blob:/);
-  await expect.poll(() => video.evaluate(element => ({
-    duration: element.duration,
-    error: element.error && { code: element.error.code, message: element.error.message },
-    readyState: element.readyState,
-    networkState: element.networkState,
-  })), { timeout }).toMatchObject({ duration: 12, error: null });
+  await expect.poll(async () => {
+    const status = await video.evaluate(element => ({
+      duration: element.duration,
+      error: element.error?.code,
+      overlay: !!document.querySelector('.video-error-overlay'),
+    }));
+    // A transient error may recover via the player's own retry. Once the
+    // selection prompt appears the load is terminal and waiting cannot help.
+    if (status.error && status.overlay) throw Error('Video open failed, MediaError ' + status.error);
+    return status.duration;
+  }, { timeout }).toBe(12);
   expect(await video.evaluate(element => element.error?.code || 0)).toBe(0);
   return video;
 }
@@ -121,7 +126,7 @@ test('réessaie une seule fois une ouverture vidéo en échec avant de proposer 
   expect(await page.evaluate(() => window.videoAttempts)).toBe(4);
 });
 
-test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', async ({ page }, testInfo) => {
+test('lit, détache et resélectionne une vidéo locale de plus de 1 Go', { tag: '@large-video' }, async ({ page }, testInfo) => {
   test.setTimeout(240000);
   const directory = process.env.VIDEO_TEST_DIR
     ? await fs.mkdtemp(path.join(process.env.VIDEO_TEST_DIR, 'actograph-video-'))

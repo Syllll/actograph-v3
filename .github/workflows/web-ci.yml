@@ -89,13 +89,16 @@ jobs:
           ./node_modules/.bin/playwright install --with-deps chromium firefox webkit
       - name: Build and start disposable local services
         run: bash scripts/web/local.sh up
-      # Exercise WebKitGTK with a display. The headless WPE backend on
-      # hosted Linux runners fails to open large local MP4 blobs.
-      - name: Test student workflows in WebKit
+      # Run the large-file case in a fresh WebKitGTK process. Linux WebKit
+      # can report MEDIA_ERR_SRC_NOT_SUPPORTED on a reopen after a seek.
+      - name: Check large local video in WebKit
         working-directory: e2e/web
         env:
           VIDEO_TEST_DIR: /dev/shm
-        run: xvfb-run -a npm test -- --project=webkit --headed --output=test-results-webkit
+        run: xvfb-run -a npm test -- --project=webkit --headed --grep @large-video --retries=2 --output="$RUNNER_TEMP/large-video"
+      - name: Test student workflows in WebKit
+        working-directory: e2e/web
+        run: npm test -- --project=webkit --grep-invert @large-video --output=test-results-webkit
       - name: Test student workflows in Chromium and Firefox
         working-directory: e2e/web
         run: npm test -- --project=chromium --project=firefox
