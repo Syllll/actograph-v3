@@ -44,7 +44,7 @@ async function createRecordedChronicle(page, chronicle) {
   await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
   await page.getByText('Constituer mon protocole', { exact: true }).click();
 
-  const row = page.locator('input:visible:not([readonly])').first();
+  const row = page.locator('.protocol-inline-add input:visible:not([readonly])').first();
   await row.fill(chronicle.category);
   await page.getByText('ponctuelle', { exact: true }).first().click();
   await button('Valider la ligne').click();
@@ -263,7 +263,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
+module.exports = { startDisplay, createRecordedChronicle, assertChronicleAnalysis, assertBackendClosed };
+
+if (require.main === module) main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

@@ -79,6 +79,8 @@ bash scripts/publish.sh preprod desktop-mobile patch
 
 ### Pipeline CI/CD
 
+Pour [les mises à jour privées d’ActoGraph Test Linux](test-linux-updates.md), la publication signée est une opération distincte du workflow GitHub. Le canal Linux ne suit aucune release publique.
+
 Le workflow `.github/workflows/publish.yml` lit le tag (`scripts/release-tag.sh`), puis lance les jobs demandés. Le bureau stable et sa préversion utilisent l'environnement GitHub `deploy`, là où sont les certificats Electron. Les jobs Android et iOS utilisent `deploy` en production et `preprod` en préproduction.
 
 Le bureau produit les installeurs Electron et une release GitHub. Le canal `preprod` marque cette release comme préversion. Il conserve le même identifiant de paquet, les chemins de données et la même source de mises à jour. Ce marquage seul ne garantit ni la coexistence des installations ni l’isolation des comptes et fichiers. Le [plan de recette bureau](plans/20261217-recette-bureau.md) décrit les protections de la variante isolée et les vérifications avant diffusion.
