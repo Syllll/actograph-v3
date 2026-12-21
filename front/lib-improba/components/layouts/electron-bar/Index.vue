@@ -31,6 +31,7 @@
       </div>
     </div>
   </q-bar>
+  <DesktopTestNotice v-if="isDesktopTest" />
 </template>
 
 <script lang="ts">
@@ -43,9 +44,11 @@ import {
 } from 'vue';
 import { useRouter } from 'vue-router';
 import systemService from 'src/services/system/index.service';
+import DesktopTestNotice from 'src/components/DesktopTestNotice.vue';
 import { isDesktopTest } from 'src/platform/runtime';
 
 export default defineComponent({
+  components: { DesktopTestNotice },
   setup(props) {
     const router = useRouter();
     const state = reactive({});
@@ -74,6 +77,7 @@ export default defineComponent({
     onUnmounted(() => {});
 
     return {
+      isDesktopTest,
       props,
       state,
       stateless,
