@@ -152,6 +152,7 @@
 <script lang="ts">
 import { defineComponent, ref, reactive, computed, onMounted, onUnmounted, watch, nextTick, PropType } from 'vue';
 import { compactWorkspace } from 'src/composables/use-drawer';
+import { needsInitialState } from '../initial-states';
 import { useObservation } from 'src/composables/use-observation';
 import { observationService } from '@services/observations/index.service';
 import { ProtocolItem, ProtocolItemActionEnum, ProtocolItemTypeEnum } from '@services/observations/protocol.service';
@@ -1049,14 +1050,7 @@ export default defineComponent({
 
           state.activeObservableIdByCategoryId[category.id] = activeObservable.id as string;
 
-          const hasReadingForThisStart = allReadings.some((reading: IReading) => (
-            reading.type === ReadingTypeEnum.DATA
-            && reading.name === activeObservable.name
-            && new Date(reading.dateTime).getTime() === startTimestamp
-          ));
-          if (hasReadingForThisStart) {
-            return;
-          }
+          if (!needsInitialState(allReadings, observables, startTimestamp)) return;
 
           readings.methods.addReading({
             categoryName: category.name,
