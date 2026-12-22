@@ -16,10 +16,25 @@ interface ProtocolItem {
   order?: number;
   children?: ProtocolItem[];        // Observables d'une catégorie
   graphPreferences?: IGraphPreferences;
+  meta?: Record<string, unknown>;   // group, explicitEnd, role, position…
 }
 ```
 
 `Continuous` désigne un observable continu ; `Discrete` un événement ponctuel. Les préférences graphiques comprennent couleur, épaisseur, motif, visibilité et modes `normal`, `background` ou `frieze`, avec héritage depuis la catégorie. Elles font partie du protocole et sont transportées lors des copies et exports.
+
+## Groupes, fin explicite et profil
+
+Ces options sont générales : une chronique qui ne les utilise pas garde son protocole et son rendu habituels.
+
+**Groupes de catégories.** Une catégorie porte son groupe dans `meta.group`. La liste ordonnée des groupes, avec l'affichage de leur titre, vit dans la chronique (`observation.meta.categoryGroups`), ce qui permet de régler l'ordre sans toucher au protocole. La page Protocole affiche les catégories par groupe (sans groupe d'abord), propose un champ « Groupe » (choix ou création) dans les fenêtres de catégorie et permet de renommer et de réordonner les groupes. Le renommage passe par `POST /category-groups/rename`, qui met à jour en une transaction les catégories, les cibles d'arrière-plan (`graphPreferences.supportGroupName`) et la liste de la chronique ; un nom déjà pris fusionne les deux groupes. Le graphe et les statistiques par groupe suivent cet ordre.
+
+**Fin explicite.** Une catégorie continue peut recevoir `meta.explicitEnd = true`. L'API crée alors l'observable réservé « Fin · <catégorie> » (`meta.role = 'stateEnd'`), dont le nom est unique dans le protocole (suffixé en cas de collision). Un relevé désigne un observable par son nom : quand la catégorie est renommée, l'observable de fin et ses relevés sont renommés dans la même transaction, après synchronisation des relevés locaux en attente. L'observable de fin ne peut être ni supprimé, ni renommé, ni déplacé seul, et la page Protocole ne le liste pas. La saisie le présente comme un bouton « Fin ». Une catégorie ponctuelle ne peut pas avoir de fin explicite, ni à la création ni à la modification.
+
+**Observable de fin.** Désactiver la fin explicite retire l'observable de fin s'il n'a aucun relevé. Ses relevés sont comptés dans la transaction, sous le verrou de la chronique : s'il en a, il est conservé et ses relevés continuent de terminer les états. La fenêtre de la catégorie le signale alors. Une fois ces relevés supprimés, enregistrer de nouveau la catégorie le retire, car le front renvoie `explicitEnd: false` tant qu'un observable de fin subsiste.
+
+**Cohérence à la création.** `POST /item` applique à une nouvelle catégorie les règles de la mise à jour des préférences : modes d'affichage permis selon l'action (trait vertical pour une catégorie ponctuelle seulement ; arrière-plan et frise pour une continue), cible d'arrière-plan ou de trait vertical existante et éligible, sinon retirée.
+
+**Profil.** Un profil (`observation.meta.profile`) ne change pas le protocole par lui-même ; il pose des valeurs par défaut sur les nouvelles catégories continues (frise et fin explicite pour Parcours) et change quelques libellés (grande catégorie, sous-catégorie, plage). Appliquer le modèle Parcours à une chronique existante passe en frise les catégories continues tracées en mode normal et peut désigner, pour chaque catégorie continue, un observable existant comme fin. Retirer le modèle ne revient pas sur ces changements de protocole. Voir [Profil Parcours](features/parcours.md).
 
 ## Création et copie
 
@@ -131,11 +146,14 @@ Les routes sont sous `/observations/protocols`, protégées par JWT et les contr
 | GET | `/paginate` | Liste paginée |
 | GET | `/from-observation/:observationId` | Protocole d'une observation |
 | POST | `/clone` | `{ sourceObservationId, targetObservationId }` |
-| POST | `/item` | Ajout avec `protocolId`, `type`, nom et parent si observable |
+| POST | `/item` | Ajout avec `protocolId`, `type`, nom et parent si observable ; mêmes règles de cohérence que la mise à jour |
 | PATCH | `/item/:id` | Modification d'un item |
 | DELETE | `/item/:protocolId/:itemId` | Suppression d'un item |
 | GET / PATCH | `/item/:protocolId/:itemId/graph-preferences` | Lecture / mise à jour des préférences |
 | GET | `/observable/:protocolId/:observableId/graph-preferences-with-inheritance` | Préférences héritées |
+| POST | `/category-groups/rename` | `{ protocolId, from, to }`, renommage ou fusion d'un groupe |
+| POST | `/apply-profile` | `{ protocolId, profile, stateEnds?, newStateEndCategoryIds? }`, application du modèle en une transaction |
+| POST | `/remove-profile` | `{ protocolId }`, retrait du modèle et rétablissement des réglages sauvegardés |
 
 Le contrat exact des DTO et des validations est dans `api/src/core/observations/controllers/protocol.controller.ts`, les traitements dans `services/protocol/` et le client dans `front/src/services/observations/protocol.service.ts`.
 

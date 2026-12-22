@@ -79,6 +79,42 @@ Le menu **Axes** conserve les commandes d'étirement et ajoute des tailles de te
 
 Ces réglages sont conservés dans les métadonnées de la chronique, partagés avec le mini-graphe et appliqués aux exports. Les chroniques sans ces valeurs gardent les réglages historiques, 12 px et +45°. La normalisation est commune au moteur et à l'interface ; les écritures des métadonnées restent fusionnées et ordonnées par chronique.
 
+## Options générales du graphe
+
+Chaque option ci-dessous est utilisable dans toute chronique, désactivée par défaut, et lue par un normaliseur de `packages/core` (`observation-graph-meta.ts`) qui renvoie la valeur historique quand la clé est absente ou invalide. Une chronique qui n'en active aucune garde exactement le rendu de `main` ; le test `axes-default-render.test.ts` fixe les positions et longueurs des graduations des deux axes, avec et sans étirement. Le moteur ne lit jamais le profil de la chronique : il ne connaît que ces options. Le profil Parcours se contente de les poser (voir [Profil Parcours](features/parcours.md)).
+
+### Plage de temps visible
+
+`observation.meta.graphTimeRange` (`{ start, end }` en ISO 8601, absent ou `null` pour toute la chronique) restreint l'axe X à une partie de la chronique. Le moteur l'applique par `PixiApp.setTimeRange()` : l'axe X recalcule ses bornes, ses graduations et ses conversions sur la plage, et les couches ne construisent que la géométrie visible. Une plage qui couvre toutes les données vaut l'absence de plage. Le zoom à la molette reste une loupe posée sur cette plage.
+
+Le front affiche sous le graphe d'analyse la réglette `TimeRangeSlider.vue` : deux poignées, déplacement de la fenêtre entière en glissant entre elles, champs « Du » et « Au », bouton « Tout afficher », pilotage au clavier. Les champs suivent le format de la chronique (date et heure, dates seules ou durée en chronomètre). La plage est enregistrée dans la `meta` de la chronique. Elle ne change pas les données : les statistiques et la liste des relevés restent complètes. L'export propose « plage visible » (choisi par défaut quand une plage est active) ou « chronique entière ». Le mini-graphe ignore la plage.
+
+### Graduations calendaires et origine d'axe
+
+En mode calendrier, `graphAxisUnit` (`auto` par défaut, `year`, `month`, `isoWeek`, `day`) remplace le pas adaptatif par des graduations calendaires réelles, calculées dans le fuseau de la chronique par `utils/calendar-ticks.utils.ts` : 1er janvier, 1er du mois, lundi des semaines ISO 8601 ou minuit. Les libellés sont `2014`, `01/2014`, `S12 2014` ou `03/01/2014`. Quand il y aurait trop de graduations, le moteur espace les graduations (tous les 2, 5 ou 10 ans ; tous les 3 ou 6 mois). Sans graduation calendaire dans la plage, le calcul historique reprend. Le réglage est dans le menu « Format d'affichage du temps ».
+
+`graphAxisOrigin` (date `YYYY-MM-DD`, minuit dans le fuseau, ou instant ISO) place l'origine de l'axe X avant le premier relevé. Absente, l'origine reste la borne de début historique. Le menu « Axes » la propose avec un bouton « Automatique ».
+
+### Hauteur et étiquettes des frises
+
+`graphFriezeHeight` règle la hauteur en pixels de toutes les frises, de 12 à 80 (40 par défaut, la hauteur historique) ; il est dans le menu « Axes ». Les étiquettes des frises (`graphFriezeLabels`) sont décrites plus haut, dans le contrat de rendu.
+
+### Groupes de catégories
+
+Une catégorie porte un groupe dans `meta.group`. `observation.meta.categoryGroups` donne l'ordre des groupes et, pour chacun, l'affichage de son titre (`showTitle`). Sur l'axe Y, les catégories sans groupe viennent d'abord, puis chaque groupe dans l'ordre demandé ; un groupe absent de la liste suit les groupes connus. Un groupe ajoute un écart de 15 px avant lui et, si son titre est affiché, un bandeau de titre (taille de police plus 10 px) dans lequel le titre s'aligne à droite comme les libellés de catégories. Sans aucun groupe, l'axe Y garde ses positions au pixel près.
+
+### Fin explicite d'un état
+
+Une catégorie continue avec `meta.explicitEnd = true` possède un observable réservé « Fin · <catégorie> » (`meta.role = 'stateEnd'`). Un relevé de cet observable termine l'état en cours sans en commencer un autre : rien n'est dessiné jusqu'au relevé suivant de la catégorie, en mode normal, frise ou arrière-plan. L'observable de fin n'a pas de ligne sur l'axe Y et n'apparaît ni dans la légende ni dans les statistiques. Au même instant, le relevé de fin passe avant l'état (`compareStateEndFirst` dans `core`) ; la règle est commune au graphe, aux statistiques et aux plages, et ne s'applique pas à une catégorie sans observable de fin.
+
+### Bornes de l'axe en saisie manuelle
+
+`readingBounds` vaut `session` quand la clé est absente : l'axe X court du START au STOP, comme avant. Avec `readings`, écrit à la création de toute chronique en saisie manuelle, l'axe part du premier relevé, même s'il précède le START posé à la création, et un état encore ouvert se prolonge jusqu'à la fin de l'axe. Le mobile reçoit la même option.
+
+### Édition depuis le graphique
+
+En saisie manuelle, un clic sur un état, ou sur une zone vide d'une ligne, ouvre l'éditeur de plage (catégorie, observable existant ou nouveau, début, fin facultative). Un conflit avec une plage voisine ouvre un dialogue d'ajustement qui montre l'avant et l'après ; rien n'est écrit avant l'accord, et l'écriture passe par la route groupée des relevés. Le contrat du moteur (`plotClick`, `hitTestPlot`) est décrit plus haut.
+
 ## Classe PixiApp
 
 ### Initialisation
@@ -442,7 +478,7 @@ choisi à l'intérieur de cette plage.
 
 ### Calcul des graduations adaptatives
 
-Le système choisit automatiquement le pas de temps optimal parmi une liste de pas prédéfinis :
+Sans unité d'axe calendaire (`graphAxisUnit = 'auto'`, voir [Options générales du graphe](#graduations-calendaires-et-origine-daxe)), le système choisit automatiquement le pas de temps optimal parmi une liste de pas prédéfinis :
 
 **Pas disponibles** : 10ms, 100ms, 1s, 10s, 1m, 10m, 30m, 1h, 2h, 4h, 6h, 8h, 12h, 1d, 2d, 3d, 4d, 5d, 6d, 7d, 8d, 1w, 2w, 3w, 4w, 1M, 2M, 3M, 6M, 1y, 2y, 3y, 4y, 5y, 6y, 10y, 20y
 
