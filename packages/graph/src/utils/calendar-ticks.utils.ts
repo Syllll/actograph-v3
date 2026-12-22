@@ -4,8 +4,12 @@
  * Les graduations tombent au 1er janvier, au 1er du mois, au lundi des
  * semaines ISO 8601 (semaine 1 = celle qui contient le premier jeudi) ou à
  * minuit, calculés dans le fuseau de la chronique (heure locale de l'appareil
- * sans fuseau). Quand il y aurait trop de graduations, un pas multiple est
- * choisi automatiquement (tous les 2, 5, 10 ans ; tous les 3 ou 6 mois…).
+ * sans fuseau). Quand il y aurait trop de graduations, l'unité monte à
+ * l'unité supérieure alignée (jour, semaine, mois, année) plutôt qu'à un
+ * multiple arbitraire de jours ou de semaines ; seuls les mois (tous les 2, 3
+ * ou 6 mois, alignés sur janvier) et les années (tous les 2, 5, 10 ans…)
+ * prennent un pas multiple. Sur une plage plus courte (réglette), l'unité
+ * choisie redevient effective.
  *
  * Module pur : aucune dépendance à PixiJS.
  */
@@ -199,21 +203,82 @@ export function chooseCalendarStep(unit: CalendarTickUnit, unitCount: number, ma
   return step;
 }
 
+/** Unité supérieure alignée, `null` pour l'année. */
+const NEXT_CALENDAR_UNIT: Readonly<Record<CalendarTickUnit, CalendarTickUnit | null>> = {
+  day: 'isoWeek',
+  isoWeek: 'month',
+  month: 'year',
+  year: null,
+};
+
+/**
+ * Pas multiples gardés avant de monter d'unité : aucun pour les jours et les
+ * semaines (leurs multiples tomberaient sur des dates arbitraires), des
+ * diviseurs de 12 pour les mois (alignés sur janvier).
+ */
+const ALIGNED_STEPS: Readonly<Record<CalendarTickUnit, readonly number[] | null>> = {
+  day: [1],
+  isoWeek: [1],
+  month: [1, 2, 3, 6],
+  year: null,
+};
+
+export interface CalendarTickPlan {
+  /** Unité effectivement utilisée (l'unité demandée ou une unité supérieure). */
+  unit: CalendarTickUnit;
+  step: number;
+  ticks: CalendarTick[];
+}
+
+/**
+ * Graduations calendaires de `[startMs, endMs]`, bornes incluses, avec
+ * l'unité effective. `null` pour une plage invalide ou sans graduation.
+ */
+export function computeCalendarTickPlan(input: CalendarTicksInput): CalendarTickPlan | null {
+  const { startMs, endMs, timeZone } = input;
+  const maxTicks = Math.max(1, Math.floor(input.maxTicks ?? DEFAULT_CALENDAR_MAX_TICKS));
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return null;
+
+  let unit: CalendarTickUnit = input.unit;
+  for (;;) {
+    let firstIndex = unitIndexOfCivil(unit, civilOfInstant(startMs, timeZone));
+    if (unitStartMs(unit, firstIndex, timeZone) < startMs) firstIndex += 1;
+    const lastIndex = unitIndexOfCivil(unit, civilOfInstant(endMs, timeZone));
+    if (lastIndex < firstIndex) return null;
+    const count = lastIndex - firstIndex + 1;
+    const aligned = ALIGNED_STEPS[unit];
+    const next = NEXT_CALENDAR_UNIT[unit];
+    let step: number | undefined;
+    if (aligned) {
+      step = aligned.find((candidate) => Math.ceil(count / candidate) <= maxTicks);
+      if (step === undefined && next) {
+        unit = next;
+        continue;
+      }
+    }
+    step ??= chooseCalendarStep(unit, count, maxTicks);
+    const ticks = buildTicks(unit, step, firstIndex, lastIndex, startMs, endMs, timeZone);
+    return ticks.length > 0 ? { unit, step, ticks } : null;
+  }
+}
+
 /**
  * Graduations calendaires de `[startMs, endMs]`, bornes incluses.
  * Renvoie une liste vide pour une plage invalide.
  */
 export function computeCalendarTicks(input: CalendarTicksInput): CalendarTick[] {
-  const { startMs, endMs, unit, timeZone } = input;
-  const maxTicks = input.maxTicks ?? DEFAULT_CALENDAR_MAX_TICKS;
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return [];
+  return computeCalendarTickPlan(input)?.ticks ?? [];
+}
 
-  let firstIndex = unitIndexOfCivil(unit, civilOfInstant(startMs, timeZone));
-  if (unitStartMs(unit, firstIndex, timeZone) < startMs) firstIndex += 1;
-  const lastIndex = unitIndexOfCivil(unit, civilOfInstant(endMs, timeZone));
-  if (lastIndex < firstIndex) return [];
-
-  const step = chooseCalendarStep(unit, lastIndex - firstIndex + 1, maxTicks);
+function buildTicks(
+  unit: CalendarTickUnit,
+  step: number,
+  firstIndex: number,
+  lastIndex: number,
+  startMs: number,
+  endMs: number,
+  timeZone?: string,
+): CalendarTick[] {
   const offset = alignmentOffset(unit);
   const alignedFirst = firstIndex + mod(-(firstIndex + offset), step);
 

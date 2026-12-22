@@ -1,6 +1,7 @@
 import {
   chooseCalendarStep,
   civilFromDays,
+  computeCalendarTickPlan,
   computeCalendarTicks,
   daysFromCivil,
   formatCalendarTickLabel,
@@ -120,13 +121,43 @@ describe('computeCalendarTicks', () => {
     expect(isoList(dst)).toEqual(['2024-03-30T23:00:00.000Z', '2024-03-31T22:00:00.000Z']);
   });
 
-  it('jours : pas de 7 aligné sur les lundis', () => {
-    const ticks = computeCalendarTicks({
+  it('jours trop nombreux : monte aux semaines ISO (lundis), jamais à un multiple de jours', () => {
+    const plan = computeCalendarTickPlan({
       startMs: ms('2024-01-01T00:00:00Z'), endMs: ms('2024-03-01T00:00:00Z'),
       unit: 'day', timeZone: 'UTC',
     });
-    expect(ticks.length).toBeLessThanOrEqual(10);
-    for (const tick of ticks) expect(new Date(tick.timeMs).getUTCDay()).toBe(1);
+    expect(plan?.unit).toBe('isoWeek');
+    expect(plan?.step).toBe(1);
+    expect(plan!.ticks.length).toBeLessThanOrEqual(10);
+    for (const tick of plan!.ticks) expect(new Date(tick.timeMs).getUTCDay()).toBe(1);
+    expect(plan!.ticks[0]!.label).toBe('S01 2024');
+  });
+
+  it('jour ou semaine sur plusieurs années : monte jusqu’à l’année, graduations au 1er janvier', () => {
+    for (const unit of ['day', 'isoWeek'] as const) {
+      const plan = computeCalendarTickPlan({
+        startMs: ms('2009-01-01T11:00:00Z'), endMs: ms('2024-12-31T11:00:00Z'),
+        unit, timeZone: 'Europe/Paris',
+      });
+      expect(plan?.unit).toBe('year');
+      expect(plan!.ticks.map((t) => t.label)).toEqual(['2010', '2012', '2014', '2016', '2018', '2020', '2022', '2024']);
+    }
+    // Quelques mois : la semaine devient le mois, aligné sur le 1er.
+    const months = computeCalendarTickPlan({
+      startMs: ms('2024-01-01T00:00:00Z'), endMs: ms('2024-06-15T00:00:00Z'),
+      unit: 'isoWeek', timeZone: 'UTC',
+    });
+    expect(months?.unit).toBe('month');
+    expect(months!.ticks.map((t) => t.label)).toEqual(['01/2024', '02/2024', '03/2024', '04/2024', '05/2024', '06/2024']);
+  });
+
+  it('l’unité choisie redevient effective sur une plage courte (réglette)', () => {
+    const plan = computeCalendarTickPlan({
+      startMs: ms('2014-03-01T00:00:00Z'), endMs: ms('2014-03-08T00:00:00Z'),
+      unit: 'day', timeZone: 'UTC',
+    });
+    expect(plan?.unit).toBe('day');
+    expect(plan!.ticks).toHaveLength(8);
   });
 
   it('bornes incluses ; plage invalide ou sans graduation : liste vide', () => {

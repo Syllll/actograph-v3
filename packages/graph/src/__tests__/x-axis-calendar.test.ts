@@ -103,7 +103,9 @@ describe('xAxis : unité d\'axe calendaire', () => {
     axis.setData(makeLongObservation());
     axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', graphAxisUnit: 'month' });
     const monthly = snapshot(axis);
-    expect(monthly.ticks.every((t) => /^\d{2}\/\d{4}$/.test(t.label))).toBe(true);
+    // Six ans en mois dépasseraient le maximum même tous les 6 mois : l'axe
+    // monte à l'année alignée plutôt qu'à un pas arbitraire.
+    expect(monthly.ticks.map((t) => t.label)).toEqual(['2009', '2010', '2011', '2012', '2013', '2014']);
     axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', graphAxisUnit: 'auto' });
     expect(snapshot(axis)).toEqual(referenceSnapshot);
   });

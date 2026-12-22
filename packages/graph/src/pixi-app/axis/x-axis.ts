@@ -32,7 +32,7 @@ import { DEFAULT_GRAPH_RENDER_OPTIONS, normalizeGraphRenderOptions } from '../..
 import { measureAxisTextWidth } from '../../utils/text-metrics.utils';
 import { rotatedLabelBounds } from '../../utils/axis-label-layout.utils';
 import {
-  computeCalendarTicks,
+  computeCalendarTickPlan,
   formatCalendarTickLabel,
   resolveAxisOriginMs,
   type CalendarTickUnit,
@@ -125,6 +125,8 @@ export class xAxis extends BaseGroup {
   private ticks: { dateTime: Date; label: string; pos?: number }[] = [];
   /** True quand les graduations courantes sont calendaires (unité d'axe). */
   private calendarTicksActive = false;
+  /** Unité des graduations calendaires dessinées (peut être supérieure à l'unité choisie). */
+  private effectiveCalendarUnit: CalendarTickUnit | null = null;
   private axisStart: { x: number; y: number } | null = null;
   private axisEnd: { x: number; y: number } | null = null;
 
@@ -429,7 +431,7 @@ export class xAxis extends BaseGroup {
   }
 
   private computeLabelForTick(dateTime: Date): string {
-    const calendarUnit = this.getCalendarTickUnit();
+    const calendarUnit = this.effectiveCalendarUnit ?? this.getCalendarTickUnit();
     if (calendarUnit && this.calendarTicksActive) {
       return formatCalendarTickLabel(dateTime.getTime(), calendarUnit, this.graphRenderOptions.timeZone);
     }
@@ -556,16 +558,18 @@ export class xAxis extends BaseGroup {
     // année sur quelques mois), le calcul historique reste utilisé.
     const calendarUnit = this.getCalendarTickUnit();
     this.calendarTicksActive = false;
+    this.effectiveCalendarUnit = null;
     if (calendarUnit) {
-      const calendarTicks = computeCalendarTicks({
+      const plan = computeCalendarTickPlan({
         startMs: minTimeInMsec,
         endMs: maxTimeInMsec,
         unit: calendarUnit,
         timeZone: this.graphRenderOptions.timeZone,
       });
-      if (calendarTicks.length > 0) {
+      if (plan) {
         this.calendarTicksActive = true;
-        this.ticks = calendarTicks.map((tick) => ({
+        this.effectiveCalendarUnit = plan.unit;
+        this.ticks = plan.ticks.map((tick) => ({
           dateTime: new Date(tick.timeMs),
           label: tick.label,
         }));
