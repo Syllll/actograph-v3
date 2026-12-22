@@ -1,5 +1,6 @@
 import type { IReading } from '../types/reading.types';
 import { ReadingTypeEnum } from '../enums/reading-type.enum';
+import { isEndRequired } from './observation-graph-meta';
 import { getReadingTimeMs, sortReadingsByTime } from './reading-order';
 
 function lastSessionMarker(sorted: IReading[]): ReadingTypeEnum | undefined {
@@ -15,6 +16,14 @@ export function hasMissingStopReading(readings: IReading[]): boolean {
   return (
     readings.length > 0 && lastSessionMarker(sortReadingsByTime(readings)) !== ReadingTypeEnum.STOP
   );
+}
+
+/**
+ * Il manque le relevé Fin d'une chronique qui l'exige (`meta.endRequired`) :
+ * pas de statistiques, et le graphe s'arrête au dernier relevé.
+ */
+export function isRequiredEndMissing(meta: unknown, readings: IReading[]): boolean {
+  return isEndRequired(meta) && hasMissingStopReading(readings);
 }
 
 export function isRecordingActiveFromReadings(readings: IReading[]): boolean {

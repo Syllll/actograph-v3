@@ -1,7 +1,8 @@
-import type { IProtocolItem, IReading, OpenStateEndMode } from '@actograph/core';
+import type { IProtocolItem, IReading } from '@actograph/core';
 import {
-  closeOpenSession,
+  getGraphDisplayScope,
   getStateEndObservable,
+  isReadingSessionOpen,
   ReadingTypeEnum,
   sortCategoryReadingsByTime,
 } from '@actograph/core';
@@ -45,21 +46,19 @@ export function extractSessionBoundaryReadings(readings: IReading[]): IReading[]
 }
 
 /**
- * Option `openStateEnd = 'axisEnd'` : quand aucun STOP ne suit le dernier état de la
- * chronique, renvoie le STOP synthétique (sans identifiant, jamais enregistré)
- * qui prolonge le dernier état de chaque catégorie continue jusqu'à maintenant.
- * C'est la même fin que dans les statistiques (`closeOpenSession`) ; l'axe peut
- * aller un peu plus loin, jusqu'à la fin de son unité. `null` avec
- * `lastReading` (rendu historique) ou si la chronique est close.
+ * Option `drawOpenStates` : quand aucun STOP ne suit le dernier état, renvoie
+ * un STOP synthétique (jamais enregistré) au dernier relevé. L'état en cours
+ * de chaque catégorie continue est alors tracé jusque-là, au lieu de rester
+ * invisible. `null` sans l'option (rendu historique) ou si la chronique est close.
  */
 export function buildOpenStateEndReading(
   readings: IReading[],
-  openStateEnd: OpenStateEndMode | undefined,
-  mode?: string | null,
-  nowMs?: number,
+  drawOpenStates: boolean | undefined,
 ): IReading | null {
-  const closed = closeOpenSession(readings, { openStateEnd, mode, nowMs });
-  return closed === readings ? null : closed[closed.length - 1] ?? null;
+  if (!drawOpenStates) return null;
+  const { scopedReadings, bounds } = getGraphDisplayScope(readings);
+  if (!bounds || !isReadingSessionOpen(scopedReadings)) return null;
+  return { type: ReadingTypeEnum.STOP, name: '', dateTime: new Date(bounds.endMs) };
 }
 
 /**

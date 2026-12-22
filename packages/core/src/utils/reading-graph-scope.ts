@@ -1,4 +1,3 @@
-import { ObservationModeEnum } from '../enums/observation.enum';
 import { ReadingTypeEnum } from '../enums/reading-type.enum';
 import type { IReading } from '../types/reading.types';
 import { getReadingTimeMs, sortReadingsByTime } from './reading-order';
@@ -28,17 +27,6 @@ export function hasSessionStartAfterLastStop(readings: IReading[]): boolean {
   const sorted = sortReadingsByTime(readings);
   return hasRestart(sorted, lastStopIndex(sorted));
 }
-
-/**
- * Fin d'un état resté ouvert (`observation.meta.openStateEnd`) :
- * - `lastReading` (défaut, historique) : le tracé s'arrête au dernier relevé ;
- * - `axisEnd` : l'état se prolonge jusqu'à maintenant, sur le graphe comme
- *   dans les statistiques (saisie manuelle).
- * Le début ne dépend d'aucune option : le premier START fait foi partout.
- */
-export const OPEN_STATE_END_MODES = ['lastReading', 'axisEnd'] as const;
-export type OpenStateEndMode = (typeof OPEN_STATE_END_MODES)[number];
-export const DEFAULT_OPEN_STATE_END: OpenStateEndMode = 'lastReading';
 
 function displayBounds(sorted: IReading[]): { startMs: number; endMs: number } | null {
   if (!sorted.length) return null;
@@ -75,31 +63,6 @@ export function isReadingSessionOpen(readings: IReading[]): boolean {
     if (sorted[i].type === ReadingTypeEnum.STOP) return false;
   }
   return true;
-}
-
-/** Nom du STOP synthétique d'une chronique restée ouverte ; jamais enregistré. */
-export const OPEN_SESSION_END_NAME = '__open-session-end__';
-
-/**
- * Relevés d'une chronique restée ouverte, terminés par un STOP synthétique à
- * l'instant présent (ou au dernier relevé s'il est plus tardif). C'est la
- * même fin que sur le graphe. Avec `lastReading`, en chronomètre ou si la
- * chronique est close, les relevés sont renvoyés tels quels.
- */
-export function closeOpenSession(
-  readings: IReading[],
-  options: { openStateEnd?: OpenStateEndMode; mode?: string | null; nowMs?: number },
-): IReading[] {
-  if (options.openStateEnd !== 'axisEnd' || options.mode === ObservationModeEnum.Chronometer) return readings;
-  // Comme le graphe : un relevé écarté (après le dernier STOP, avant le START) ne rouvre rien.
-  if (!isReadingSessionOpen(getGraphDisplayScope(readings).scopedReadings)) return readings;
-  const bounds = getGraphDisplayTimeBounds(readings);
-  if (!bounds) return readings;
-  return [...readings, {
-    type: ReadingTypeEnum.STOP,
-    name: OPEN_SESSION_END_NAME,
-    dateTime: new Date(Math.max(bounds.endMs, options.nowMs ?? Date.now())),
-  }];
 }
 
 /** Compute bounds and content from one sorted snapshot for both statistics and rendering. */

@@ -12,7 +12,6 @@ import {
   splitCategoryObservables,
 } from './category-statistics';
 import { scopeReadingsForStatistics } from './reading-scope';
-import { OPEN_SESSION_END_NAME } from '../utils/reading-graph-scope';
 import { calculateCategoryGroupStatistics } from './group-statistics';
 
 export interface IGeneralStatisticsOptions {
@@ -85,8 +84,7 @@ export function calculateGeneralStatistics(
 
   return {
     totalDuration,
-    // Le STOP synthétique d'une chronique ouverte (`closeOpenSession`) n'est pas un relevé.
-    totalReadings: scopedReadings.filter((reading) => reading.name !== OPEN_SESSION_END_NAME).length,
+    totalReadings: scopedReadings.length,
     pauseCount,
     pauseDuration,
     observationDuration,

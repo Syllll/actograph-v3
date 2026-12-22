@@ -305,6 +305,7 @@
       v-if="hasReadingsAfterLastStop"
       class="graph-scope-warning q-mx-sm q-mb-xs"
     />
+    <missing-end-banner class="graph-scope-warning q-mx-sm q-mb-xs" />
 
     <q-banner
       v-if="hasCategoryDrawErrors"
@@ -404,6 +405,7 @@ import {
 import StudentWatermark from '@components/student-watermark/Index.vue';
 import TimeRangeSlider from './TimeRangeSlider.vue';
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
+import MissingEndBanner from 'src/pages/userspace/_components/MissingEndBanner.vue';
 import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/ReadingsAfterLastStopBanner.vue';
 import { graphExportFile, type GraphExportFormat } from 'src/utils/graph-export-file';
 import { buildLegendSvg, type GraphLegendRow } from 'src/utils/graph-legend-export';
@@ -435,6 +437,7 @@ export default defineComponent({
   components: {
     StudentWatermark,
     TimeRangeSlider,
+    MissingEndBanner,
     ReadingsAfterLastStopBanner,
     UnmatchedReadingsBanner,
   },
@@ -1151,7 +1154,7 @@ export default defineComponent({
         graph.setGraphOptions({
           ...axisOptions,
           categoryGroups: options.categoryGroups ?? [],
-          openStateEnd: options.openStateEnd,
+          drawOpenStates: options.drawOpenStates,
         });
       },
       { immediate: true },

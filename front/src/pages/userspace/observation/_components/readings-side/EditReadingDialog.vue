@@ -152,6 +152,7 @@
             </template>
           </q-input>
           <q-input
+            v-if="!hidesTime"
             :model-value="state.timePart"
             mask="##:##:##.###"
             fill-mask="_"
@@ -235,6 +236,7 @@ import {
   formatCalendarDateTime,
   getLocalTimeZone,
   getObservationTimeZone,
+  TimeDisplayFormatEnum,
 } from '@actograph/core';
 import { parseCalendarDateTimeEditInTimeZone } from 'src/utils/calendar-date-time';
 import { isValidSegmentedTime } from 'src/utils/segmented-time';
@@ -276,6 +278,10 @@ export default defineComponent({
     const timeZone = getObservationTimeZone(
       observation.sharedState.currentObservation?.meta,
     ) ?? getLocalTimeZone();
+
+    // Fin d'une chronique en dates seules : l'heure n'est affichée nulle part.
+    const hidesTime = computed(() => !!props.minDateTime
+      && observation.sharedState.currentObservation?.meta?.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly);
 
     const isComment =
       typeof props.reading.name === 'string' &&
@@ -410,6 +416,7 @@ export default defineComponent({
       state,
       isComment,
       isChronometerMode,
+      hidesTime,
       readingTypeOptions,
       observableGroups,
       observableSearch,

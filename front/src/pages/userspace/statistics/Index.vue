@@ -9,6 +9,15 @@
       </div>
     </div>
 
+    <!-- Sans relevé Fin, rien ne dit quand la chronique s'arrête : aucun chiffre. -->
+    <div v-else-if="endMissing" class="fit column items-center justify-center text-center q-pa-md" role="alert">
+      <q-icon name="mdi-flag-checkered" size="64px" color="grey-6" class="q-mb-md" />
+      <div class="text-h4 text-grey-7">{{ t('statisticsUi.endRequiredTitle') }}</div>
+      <div class="text-body1 text-grey-6 q-mt-sm q-mb-md">{{ t('statisticsUi.endRequiredHint') }}</div>
+      <q-btn v-if="canAddEnd" color="accent" text-color="white" unelevated rounded no-caps
+        :loading="savingEnd" :label="t('statisticsUi.addEnd')" data-test="add-end" @click="addEnd" />
+    </div>
+
     <div v-else class="statistics-workspace fit column no-wrap relative-position">
       <div class="row items-center justify-between statistics-toolbar">
         <q-tabs
@@ -86,9 +95,9 @@
         class="readings-scope-warning q-ma-sm"
       />
 
-      <q-banner v-if="missingStopKey" dense rounded class="readings-scope-warning q-ma-sm" role="alert">
+      <q-banner v-if="hasMissingStop" dense rounded class="readings-scope-warning q-ma-sm" role="alert">
         <template #avatar><q-icon name="warning" color="warning" /></template>
-        {{ t(missingStopKey) }}
+        {{ t('statisticsUi.missingStopWarning') }}
       </q-banner>
 
       <q-tab-panels v-model="state.activeTab" animated class="col">
@@ -127,9 +136,9 @@
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
 import { defineComponent, reactive, onMounted, watch, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { hasReadingsAfterLastStop as detectReadingsAfterLastStop, ReadingTypeEnum } from '@actograph/core';
+import { hasReadingsAfterLastStop as detectReadingsAfterLastStop, hasMissingStopReading, ReadingTypeEnum } from '@actograph/core';
 import { useStatistics } from 'src/composables/use-statistics';
-import { missingStopMessageKey } from 'src/composables/use-statistics/open-session.utils';
+import { useChronicleEnd } from 'src/composables/use-chronicle-end';
 import { useStatisticsExport } from 'src/composables/use-statistics/use-statistics-export';
 import { StatisticsExportTab } from 'src/composables/use-statistics/statistics-export.utils';
 import { useObservation } from 'src/composables/use-observation';
@@ -155,6 +164,7 @@ export default defineComponent({
     const statistics = useStatistics();
     const observation = useObservation();
     const { isStudentAccess } = useLicense();
+    const { endMissing, savingEnd, canAddEnd, addEnd } = useChronicleEnd();
 
     const state = reactive({
       activeTab: 'general' as StatisticsExportTab,
@@ -164,7 +174,7 @@ export default defineComponent({
     const { exportSelection, exportFormatOptions, runExport } = statisticsExport;
 
     const loadGeneralStatisticsIfPossible = async () => {
-      if (!statistics.computedState.canCalculateStatistics.value) return;
+      if (!statistics.computedState.canCalculateStatistics.value || endMissing.value) return;
       try {
         await statistics.methods.loadGeneralStatistics();
       } catch (error) {
@@ -175,7 +185,7 @@ export default defineComponent({
     onMounted(loadGeneralStatisticsIfPossible);
 
     watch(
-      () => observation.sharedState.currentObservation?.id,
+      () => [observation.sharedState.currentObservation?.id, endMissing.value],
       () => {
         void loadGeneralStatisticsIfPossible();
       },
@@ -193,8 +203,8 @@ export default defineComponent({
     const hasReadingsAfterLastStop = computed(() =>
       detectReadingsAfterLastStop(observation.readings.sharedState.currentReadings)
     );
-    const missingStopKey = computed(() =>
-      missingStopMessageKey(observation)
+    const hasMissingStop = computed(() =>
+      hasMissingStopReading(observation.readings.sharedState.currentReadings)
     );
 
     // La chronique n'a jamais été démarrée (pas de repère START) : les statistiques
@@ -216,7 +226,11 @@ export default defineComponent({
       isStudentAccess,
       hasReadingsAfterLastStop,
       hasStarted,
-      missingStopKey,
+      hasMissingStop,
+      endMissing,
+      savingEnd,
+      canAddEnd,
+      addEnd,
     };
   },
 });

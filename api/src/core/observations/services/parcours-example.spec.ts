@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import {
   DisplayModeEnum,
   getEffectiveDisplayMode,
-  normalizeOpenStateEnd,
+  hasMissingStopReading,
   ObservationType,
   readingsToRanges,
   ReadingTypeEnum,
@@ -86,7 +86,11 @@ describe("chronique d'exemple Parcours", () => {
       timeDisplayFormat: 'dateOnly',
       readingsView: 'ranges',
     });
-    expect(normalizeOpenStateEnd(saved.meta)).toBe('axisEnd');
+    // L'exemple a son relevé Fin : ses statistiques s'affichent d'emblée.
+    expect(saved.meta?.endRequired).toBe(true);
+    expect(
+      hasMissingStopReading((saved.readings ?? []) as unknown as IReading[]),
+    ).toBe(false);
 
     const items = JSON.parse(saved.protocol?.items ?? '[]') as IProtocolItem[];
     const continuous = items.filter((item) => item.action === 'continuous');

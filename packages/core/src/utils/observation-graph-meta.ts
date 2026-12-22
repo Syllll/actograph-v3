@@ -8,11 +8,6 @@
  */
 
 import { DisplayModeEnum } from '../enums';
-import {
-  DEFAULT_OPEN_STATE_END,
-  OPEN_STATE_END_MODES,
-  type OpenStateEndMode,
-} from './reading-graph-scope';
 import { utcMsFromCivil } from './observation-time-zone';
 
 // ---------------------------------------------------------------------------
@@ -27,24 +22,19 @@ export const OBSERVATION_META_KEYS = {
   graphFriezeLabels: 'graphFriezeLabels',
   categoryGroups: 'categoryGroups',
   readingsView: 'readingsView',
-  openStateEnd: 'openStateEnd',
+  endRequired: 'endRequired',
   newCategoryDefaults: 'newCategoryDefaults',
 } as const;
 
 /**
- * Fin d'un état resté ouvert (`meta.openStateEnd`, voir `OpenStateEndMode`).
- * Une valeur valide l'emporte ; une clé absente ou invalide vaut `lastReading`
- * (comportement historique), quelle que soit `entryMode`. `axisEnd` est
- * toujours écrit explicitement, à la création d'une chronique en saisie manuelle.
- * Une chronique manuelle créée avant cette option ne change donc pas d'elle-même.
+ * Relevé Fin obligatoire (`meta.endRequired`), écrit à la création de toute
+ * chronique en saisie manuelle : sans lui, on ne peut pas savoir quand elle
+ * s'arrête. Une clé absente vaut `false` : les chroniques plus anciennes
+ * gardent leurs statistiques jusqu'au dernier relevé. Une observation en
+ * direct n'est jamais concernée, même en pause : sa fin est l'heure courante.
  */
-export function normalizeOpenStateEnd(meta: unknown): OpenStateEndMode {
-  const source = isRecord(meta) ? meta : {};
-  const value = source[OBSERVATION_META_KEYS.openStateEnd];
-  if (typeof value === 'string' && (OPEN_STATE_END_MODES as readonly string[]).includes(value)) {
-    return value as OpenStateEndMode;
-  }
-  return DEFAULT_OPEN_STATE_END;
+export function isEndRequired(meta: unknown): boolean {
+  return isRecord(meta) && meta.entryMode === 'manual' && meta[OBSERVATION_META_KEYS.endRequired] === true;
 }
 
 /** Vue de la liste des relevés : relevés bruts (défaut) ou plages (début, fin, durée). */

@@ -190,35 +190,22 @@ describe('xAxis : fin de l’axe avec un état ouvert', () => {
   beforeEach(() => jest.useFakeTimers({ now: NOW }));
   afterEach(() => jest.useRealTimers());
 
-  it('état ouvert : va jusqu’à aujourd’hui, arrondi à la fin de l’unité choisie', () => {
-    // Unité auto : dix-sept ans donnent des graduations en années.
-    expect(endOf({ openStateEnd: 'axisEnd', timeZone: 'Europe/Paris' })).toBe('2026-12-31T23:00:00.000Z');
-    // Un format à heures garde les graduations historiques, sans arrondi.
-    expect(endOf({ openStateEnd: 'axisEnd', timeZone: 'Europe/Paris', timeDisplayFormat: TimeDisplayFormatEnum.Full }))
-      .toBe(NOW.toISOString());
-    expect(endOf({ openStateEnd: 'axisEnd', timeZone: 'Europe/Paris', graphAxisUnit: 'year' }))
-      .toBe('2026-12-31T23:00:00.000Z');
-    expect(endOf({ openStateEnd: 'axisEnd', timeZone: 'Europe/Paris', graphAxisUnit: 'month' }))
-      .toBe('2026-06-30T22:00:00.000Z');
+  it('état ouvert : s’arrête au dernier relevé, jamais à aujourd’hui', () => {
+    for (const drawOpenStates of [false, true]) {
+      expect(endOf({ drawOpenStates, timeZone: 'Europe/Paris' })).toBe('2020-03-01T11:00:00.000Z');
+      expect(endOf({ drawOpenStates, timeZone: 'Europe/Paris', graphAxisUnit: 'year' })).toBe('2020-03-01T11:00:00.000Z');
+    }
   });
 
   it('chronique close : s’arrête au STOP, sans arrondi', () => {
-    expect(endOf({ openStateEnd: 'axisEnd', timeZone: 'UTC' }, manual(true))).toBe('2021-06-30T10:00:00.000Z');
-    expect(endOf({ openStateEnd: 'axisEnd', timeZone: 'UTC', graphAxisUnit: 'year' }, manual(true)))
+    expect(endOf({ drawOpenStates: true, timeZone: 'UTC', graphAxisUnit: 'year' }, manual(true)))
       .toBe('2021-06-30T10:00:00.000Z');
   });
 
   it('part toujours du START, même si un relevé le précède', () => {
-    for (const openStateEnd of ['lastReading', 'axisEnd'] as const) {
-      const axis = makeAxis({ openStateEnd, timeZone: 'UTC' });
-      axis.setData(manual());
-      expect(axis.getDataTimeBounds()?.start.toISOString()).toBe('2009-01-05T11:00:00.000Z');
-    }
-  });
-
-  it('lastReading : fin historique inchangée', () => {
-    expect(endOf({ timeZone: 'Europe/Paris', graphAxisUnit: 'year' })).toBe('2020-03-01T11:00:00.000Z');
-    expect(endOf({ openStateEnd: 'lastReading', timeZone: 'Europe/Paris' })).toBe('2020-03-01T11:00:00.000Z');
+    const axis = makeAxis({ timeZone: 'UTC' });
+    axis.setData(manual());
+    expect(axis.getDataTimeBounds()?.start.toISOString()).toBe('2009-01-05T11:00:00.000Z');
   });
 });
 
@@ -436,22 +423,6 @@ describe('xAxis : graduations dessinées et plan recalculé', () => {
     axis.setVisibleTimeRange({ start: '2026-03-26T08:30:00Z', end: '2026-03-26T09:30:00Z' });
     snapshot(axis);
     expect(xTicks(axis).map((tick) => tick.text)).toEqual(['09:30', '09:40', '09:50', '10:00', '10:10', '10:20', '10:30']);
-  });
-
-  it('état ouvert : changer la police ne fait pas avancer la fin de l’axe', () => {
-    jest.useFakeTimers({ now: new Date('2026-03-26T10:00:00Z') });
-    try {
-      const open = { ...session(), readings: session().readings!.slice(0, 2) } as IObservation;
-      const axis = makeAxis({ timeZone: 'Europe/Paris', openStateEnd: 'axisEnd' });
-      axis.setData(open);
-      const end = axis.getDataTimeBounds()?.end.toISOString();
-      expect(end).toBe('2026-03-26T10:00:00.000Z');
-      jest.setSystemTime(new Date('2026-03-26T10:10:00Z'));
-      expect(axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', openStateEnd: 'axisEnd', xAxisFontSize: 14 })).toBe(false);
-      expect(axis.getDataTimeBounds()?.end.toISOString()).toBe(end);
-    } finally {
-      jest.useRealTimers();
-    }
   });
 
   it('chronique tout juste démarrée (durée nulle) : l’origine reste libellée', () => {

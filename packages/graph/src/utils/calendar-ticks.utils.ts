@@ -331,25 +331,6 @@ function chooseAutoCalendarUnit(spanMs: number): CalendarTickUnit {
 }
 
 /**
- * Unité calendaire qui arrondit la fin d'axe d'un état ouvert en unité
- * `auto` (voir `resolveOpenAxisEndMs`). Elle ne dépend que de la durée de la
- * chronique : la fin d'axe est une borne de données, indépendante de la
- * largeur de l'écran et du zoom. `null` sur une durée courte ou avec un format
- * fixe à heures : la fin n'est pas arrondie.
- */
-export function resolveOpenAxisEndUnit(
-  spanMs: number,
-  timeDisplayFormat?: TimeDisplayFormatEnum,
-): CalendarTickUnit | null {
-  if (!allowsAutoCalendarTicks(timeDisplayFormat)) return null;
-  const minSpan = timeDisplayFormat === TimeDisplayFormatEnum.DateOnly
-    ? AUTO_CALENDAR_DATE_ONLY_MIN_SPAN_MS
-    : AUTO_CALENDAR_MIN_SPAN_MS;
-  if (!Number.isFinite(spanMs) || spanMs < minSpan) return null;
-  return chooseAutoCalendarUnit(spanMs);
-}
-
-/**
  * Origine d'axe en millisecondes : date seule `YYYY-MM-DD` (minuit dans le
  * fuseau) ou instant ISO complet. `null` si absente ou illisible.
  */
@@ -362,32 +343,4 @@ export function resolveAxisOriginMs(origin: string | null | undefined, timeZone?
   }
   const ms = new Date(origin).getTime();
   return Number.isFinite(ms) ? ms : null;
-}
-
-/**
- * Fin de l'unité calendaire qui contient `ms` : début de l'unité suivante
- * (1er janvier suivant pour l'année…). Un instant déjà au début d'une unité
- * est renvoyé tel quel.
- */
-export function endOfCalendarUnitMs(ms: number, unit: CalendarTickUnit, timeZone?: string): number {
-  if (!Number.isFinite(ms)) return ms;
-  const index = unitIndexOfCivil(unit, civilOfInstant(ms, timeZone));
-  const start = unitStartMs(unit, index, timeZone);
-  return start === ms ? ms : unitStartMs(unit, index + 1, timeZone);
-}
-
-/**
- * Fin de l'axe quand un état ouvert s'y prolonge (`openStateEnd =
- * 'axisEnd'`) : la plus tardive entre le dernier relevé et maintenant quand
- * un état reste ouvert, pour qu'il soit visible, puis arrondie à la fin de
- * l'unité d'axe calendaire (fin d'année…). Sans unité, l'instant est gardé.
- * Une chronique close s'arrête à son STOP, sans arrondi.
- */
-export function resolveOpenAxisEndMs(
-  rawEndMs: number,
-  options: { open: boolean; nowMs: number; unit: CalendarTickUnit | null; timeZone?: string },
-): number {
-  if (!options.open) return rawEndMs;
-  const end = Number.isFinite(options.nowMs) ? Math.max(rawEndMs, options.nowMs) : rawEndMs;
-  return options.unit ? endOfCalendarUnitMs(end, options.unit, options.timeZone) : end;
 }

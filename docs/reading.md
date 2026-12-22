@@ -140,13 +140,15 @@ chronique existante n'est modifiée d'elle-même. Un import CSV ou Excel qui
 ajoute des relevés avant le START déclenche la même proposition, dans toute
 chronique en mode calendrier ; au chronomètre, seulement en saisie manuelle.
 
-**État resté ouvert (`openStateEnd`).** Une chronique créée en saisie manuelle
-reçoit `meta.openStateEnd = 'axisEnd'` : sans STOP, l'état encore ouvert se
-prolonge jusqu'à maintenant, sur le graphe comme dans les statistiques
-(`closeOpenSession` dans `core/utils/reading-graph-scope.ts`). Une clé absente
-vaut `lastReading` : graphe et statistiques s'arrêtent au dernier relevé. Les
-chroniques sans cette clé gardent donc leurs résultats. Bureau et mobile
-lisent la même valeur.
+**Relevé Fin obligatoire (`endRequired`).** Une chronique créée en saisie
+manuelle reçoit `meta.endRequired = true` : sans relevé Fin, rien ne dit quand
+elle s'arrête (`isRequiredEndMissing` dans `core`). La page Statistiques
+n'affiche alors aucun chiffre et n'exporte rien : elle demande la fin et permet
+de l'ajouter en choisissant sa date (`use-chronicle-end.ts`). Le graphe reste
+visible et s'arrête au dernier relevé, avec un avertissement et la même action.
+Une chronique manuelle plus ancienne n'a pas cette clé : elle garde ses
+statistiques jusqu'au dernier relevé, avec l'avertissement « provisoires ». Une
+observation en direct n'est jamais concernée, même en pause.
 
 **Vue Plages.** La liste des relevés d'une chronique en saisie manuelle
 propose une bascule « Relevés / Plages », mémorisée dans

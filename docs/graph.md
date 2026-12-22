@@ -109,7 +109,7 @@ Une catégorie continue avec `meta.explicitEnd = true` possède un observable r�
 
 ### Bornes de l'axe et état resté ouvert
 
-Le START fixe le début de l'axe X dans toute chronique. Le STOP en fixe la fin ; sans STOP, `openStateEnd` décide jusqu'où va un état resté ouvert. Avec `lastReading` (valeur d'une clé absente), l'axe s'arrête au dernier relevé, comme avant. Avec `axisEnd`, écrit à la création de toute chronique en saisie manuelle, l'axe va jusqu'à maintenant tant qu'aucun STOP ne suit le dernier relevé, puis jusqu'à la fin de l'unité calendaire : celle qui est choisie, ou en `auto` celle que donne la durée de toute la chronique (`resolveOpenAxisEndUnit` : jour, semaine, mois ou année, sans arrondi sous 6,5 jours). Cette fin est une borne de données : elle ne dépend ni de la largeur de l'écran ni du zoom (`resolveOpenAxisEndMs`). L'état ouvert, lui, est dessiné jusqu'à maintenant et pas au-delà : c'est la fin que retiennent aussi les statistiques (`closeOpenSession`). Une chronique terminée finit exactement à son STOP. Le mobile reçoit la même option.
+Le START fixe le début de l'axe X dans toute chronique. Le STOP en fixe la fin ; sans STOP, l'axe s'arrête au dernier relevé, jamais à l'heure courante. Dans une chronique manuelle qui attend son relevé Fin (`meta.endRequired`), l'option de rendu `drawOpenStates` trace les états en cours jusqu'à ce dernier relevé (`buildOpenStateEndReading`) ; ailleurs, un état sans fin n'est pas dessiné, comme avant. Le mobile reçoit la même option. La vue mini d'une observation en direct suit une autre règle : `buildMiniGraphObservation` lui ajoute un STOP temporaire à l'heure courante, elle avance donc sans avertissement. En saisie manuelle, elle s'arrête au dernier relevé.
 
 ### Édition depuis le graphique
 
@@ -251,8 +251,8 @@ Le graphe et les statistiques partagent le périmètre défini dans
 `packages/core/src/utils/reading-graph-scope.ts`. L'affichage commence au
 premier START, ou au premier relevé quand aucun START n'existe. Il se termine
 au dernier STOP, ou au dernier relevé si un START a rouvert la session ou si
-aucun STOP n'existe. Avec `openStateEnd = 'axisEnd'`, une chronique restée
-ouverte va jusqu'à maintenant dans les deux.
+aucun STOP n'existe. Une chronique manuelle sans relevé Fin n'a pas de
+statistiques (voir [relevés](reading.md#parcours-de-saisie-manuelle)).
 
 Après un STOP, les relevés intermédiaires sont ignorés jusqu'au prochain
 START. Le contrôle utilise l'ordre des relevés même quand START et STOP

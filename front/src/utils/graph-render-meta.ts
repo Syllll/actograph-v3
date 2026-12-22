@@ -1,6 +1,6 @@
 import {
   getObservationTimeZone,
-  normalizeOpenStateEnd,
+  isEndRequired,
   type TimeDisplayFormatEnum,
 } from '@actograph/core';
 import {
@@ -22,6 +22,6 @@ export function graphRenderOptionsFromMeta(meta: Record<string, unknown> | null 
     graphFriezeHeight: meta?.graphFriezeHeight as number,
     graphFriezeLabels: meta?.graphFriezeLabels as IGraphRenderOptions['graphFriezeLabels'],
     categoryGroups: meta?.categoryGroups as IGraphRenderOptions['categoryGroups'],
-    openStateEnd: normalizeOpenStateEnd(meta),
+    drawOpenStates: isEndRequired(meta),
   });
 }

@@ -17,7 +17,7 @@ Sur Windows x64, exécuter l’installateur signé par Symalgo Technologies. Sur
 | Mac Apple Silicon | `darwin-arm64` | `ActoGraph-Test-arm64.zip` |
 | [Linux x64](test-linux-updates.md) | `linux-x64` | `ActoGraph-Test-x86_64.AppImage` |
 
-Le [workflow de publication](../.github/workflows/publish.yml) traite la [cible `desktop-test`](deployment.md#choisir-une-cible-et-un-canal). L’environnement GitHub `desktop-test` autorise les tags de test. Vérifier ses règles avant le push. Le job `authorize-test` exige que le commit appartienne à `main`. Pour Windows et Mac, la signature Certum, Developer ID et la notarisation utilisent les identités existantes de `deploy`. Les étapes de configuration métier et de diffusion de la stable ne s’exécutent pas pour Test.
+Le [workflow de publication](../.github/workflows/publish.yml) traite la [cible `desktop-test`](deployment.md#choisir-une-cible-et-un-canal). L’environnement GitHub `desktop-test` autorise tous les tags `v*_desktop-test`. Le job `authorize-test` exige que le commit appartienne à `main`. Pour Windows et Mac, la signature Certum, Developer ID et la notarisation utilisent les identités existantes de `deploy`. Les étapes de configuration métier et de diffusion de la stable ne s’exécutent pas pour Test.
 
 Les installateurs et leurs métadonnées sont chiffrés sur chaque machine de compilation avec [la clé publique de transport](../scripts/desktop-test/transport.asc). GitHub conserve uniquement les fichiers chiffrés pendant un jour. La clé privée de déchiffrement reste sur le poste de publication, distincte de la clé de signature des mises à jour et des liens de téléchargement. Ne jamais déposer ces secrets dans Git ou dans une release publique.
 

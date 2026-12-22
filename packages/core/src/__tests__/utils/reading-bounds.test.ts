@@ -1,6 +1,6 @@
 import { ReadingTypeEnum } from '../../enums';
 import type { IReading } from '../../types';
-import { normalizeOpenStateEnd } from '../../utils/observation-graph-meta';
+import { isRequiredEndMissing } from '../../utils/reading-recording-state';
 import {
   filterReadingsForGraphDisplay,
   findReadingsBeforeStart,
@@ -20,14 +20,17 @@ describe('bornes et état ouvert', () => {
     reading(ReadingTypeEnum.DATA, '2015-01-01T12:00:00Z', 'B'),
   ];
 
-  it('normalise l’option : valeur valide, sinon lastReading quelle que soit la saisie', () => {
-    expect(normalizeOpenStateEnd(undefined)).toBe('lastReading');
-    expect(normalizeOpenStateEnd({})).toBe('lastReading');
-    // Chronique manuelle créée avant l'option : inchangée sans action.
-    expect(normalizeOpenStateEnd({ entryMode: 'manual' })).toBe('lastReading');
-    expect(normalizeOpenStateEnd({ entryMode: 'manual', openStateEnd: 'lastReading' })).toBe('lastReading');
-    expect(normalizeOpenStateEnd({ openStateEnd: 'axisEnd' })).toBe('axisEnd');
-    expect(normalizeOpenStateEnd({ openStateEnd: 'n’importe quoi' })).toBe('lastReading');
+  it('n’exige le relevé Fin que d’une chronique manuelle créée avec cette règle', () => {
+    const required = { entryMode: 'manual', endRequired: true };
+    expect(isRequiredEndMissing(required, manual)).toBe(true);
+    expect(isRequiredEndMissing(required, [...manual, reading(ReadingTypeEnum.STOP, '2027-01-01T00:00:00Z')])).toBe(false);
+    expect(isRequiredEndMissing(required, [])).toBe(false);
+    // Chronique manuelle plus ancienne, puis observation en direct ou en pause.
+    expect(isRequiredEndMissing({ entryMode: 'manual' }, manual)).toBe(false);
+    for (const meta of [undefined, null, {}, { endRequired: true }]) {
+      expect(isRequiredEndMissing(meta, manual)).toBe(false);
+      expect(isRequiredEndMissing(meta, [...manual, reading(ReadingTypeEnum.PAUSE_START, '2027-01-01T00:00:00Z')])).toBe(false);
+    }
   });
 
   it('part du START : ce qui le précède est hors du graphe et des statistiques', () => {
