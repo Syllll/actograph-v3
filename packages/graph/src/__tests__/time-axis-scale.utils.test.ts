@@ -356,6 +356,45 @@ describe('échelle adaptative : cas limites relevés en revue', () => {
   });
 });
 
+describe('échelle adaptative : maintien du pas pendant un geste', () => {
+  const start = ms('2024-01-01T00:00:00Z');
+  const YEAR = 365.2425 * DAY;
+  const stepOf = (years: number, previousStep?: TimeAxisStep | null) => {
+    const step = chooseTimeAxisStep({ mode: 'calendar', startMs: start, endMs: Math.round(start + years * YEAR),
+      axisLengthPx: 650, timeZone: 'UTC', labelAngleDeg: 45, fontSize: 12, measureText, previousStep })!;
+    return `${step.count} ${step.unit}`;
+  };
+  const one: TimeAxisStep = { unit: 'year', count: 1, approxMs: YEAR };
+  const two: TimeAxisStep = { unit: 'year', count: 2, approxMs: 2 * YEAR };
+
+  it('sans mémoire, le pas bascule au seuil (650 px / 56 px = 11,6 ans)', () => {
+    expect(stepOf(11.5)).toBe('1 year');
+    expect(stepOf(11.7)).toBe('2 year');
+  });
+
+  it('pendant un geste, une main qui tremble autour du seuil garde le pas affiché', () => {
+    for (const years of [11.3, 11.5, 11.7, 11.9, 12.5]) {
+      expect(stepOf(years, one)).toBe('1 year');
+      expect(stepOf(years, two)).toBe('2 year');
+    }
+  });
+
+  it('hors de la bande de 25 %, le pas suit de nouveau la durée', () => {
+    expect(stepOf(15, one)).toBe('2 year');
+    expect(stepOf(9, two)).toBe('1 year');
+    // Un pas précédent sans rapport (venu d'une tout autre échelle) est ignoré.
+    expect(stepOf(11.5, { unit: 'hour', count: 1, approxMs: HOUR })).toBe('1 year');
+    expect(stepOf(11.5, null)).toBe('1 year');
+  });
+
+  it('ne garde jamais un pas plus fin que la résolution d’un format fixe', () => {
+    const step = chooseTimeAxisStep({ mode: 'calendar', startMs: start, endMs: start + 3 * DAY, axisLengthPx: 650,
+      timeZone: 'UTC', labelAngleDeg: 45, fontSize: 12, measureText, minStepMs: DAY,
+      previousStep: { unit: 'hour', count: 12, approxMs: 12 * HOUR } })!;
+    expect(step.unit).toBe('day');
+  });
+});
+
 describe('échelle adaptative : formats fixes', () => {
   it('« Date seule » : jamais sous le jour ; sans minuit dans la plage, le début sert de repère', () => {
     const days = plan('2026-03-26T08:00:00Z', '2026-03-29T08:00:00Z', { minStepMs: DAY });

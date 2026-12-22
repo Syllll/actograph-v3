@@ -7,6 +7,7 @@ import {
   rangeBoundaryPlaceholderKey,
   rangeToSliderPositions,
   sliderPositionsToRange,
+  widenVisibleRange,
 } from './graph-time-range';
 import { CHRONOMETER_T0 } from './chronometer.constants';
 
@@ -98,6 +99,22 @@ describe('graph-time-range', () => {
     });
   });
 
+  describe('élargir d’un cran', () => {
+    it('triple la plage autour de son centre, sans sortir de la chronique', () => {
+      expect(widenVisibleRange({ startMs: DATA.startMs + 4 * DAY, endMs: DATA.startMs + 5 * DAY }, DATA))
+        .toEqual({ startMs: DATA.startMs + 3 * DAY, endMs: DATA.startMs + 6 * DAY });
+      // Contre le début : la plage élargie part du début.
+      expect(widenVisibleRange({ startMs: DATA.startMs, endMs: DATA.startMs + DAY }, DATA))
+        .toEqual({ startMs: DATA.startMs, endMs: DATA.startMs + 3 * DAY });
+    });
+
+    it('revient à toute la chronique quand la plage élargie la couvre, ou sans plage', () => {
+      expect(widenVisibleRange({ startMs: DATA.startMs + 2 * DAY, endMs: DATA.startMs + 7 * DAY }, DATA)).toBeNull();
+      expect(widenVisibleRange(null, DATA)).toBeNull();
+      expect(widenVisibleRange({ startMs: 0, endMs: 1 }, null)).toBeNull();
+    });
+  });
+
   describe('champs Du / Au', () => {
     const calendar = { mode: 'calendar' as const, timeZone: 'Europe/Paris' };
 
@@ -111,6 +128,19 @@ describe('graph-time-range', () => {
     it('lit une date seule comme début ou fin de journée', () => {
       expect(parseRangeBoundary('05/03/2024', 'start', calendar)).toBe(Date.parse('2024-03-04T23:00:00.000Z'));
       expect(parseRangeBoundary('05/03/2024', 'end', calendar)).toBe(Date.parse('2024-03-05T22:59:59.999Z'));
+    });
+
+    it('accepte une année, un mois ou un jour abrégés', () => {
+      // Paris : UTC+1 en hiver, UTC+2 en été ; heure solaire (+00:09:21) avant 1911.
+      expect(parseRangeBoundary('2024', 'start', calendar)).toBe(Date.parse('2023-12-31T23:00:00.000Z'));
+      expect(parseRangeBoundary('2024', 'end', calendar)).toBe(Date.parse('2024-12-31T22:59:59.999Z'));
+      expect(parseRangeBoundary('02/2024', 'start', calendar)).toBe(Date.parse('2024-01-31T23:00:00.000Z'));
+      expect(parseRangeBoundary('02/2024', 'end', calendar)).toBe(Date.parse('2024-02-29T22:59:59.999Z'));
+      expect(parseRangeBoundary('2/2023', 'end', calendar)).toBe(Date.parse('2023-02-28T22:59:59.999Z'));
+      expect(parseRangeBoundary('5/3/2024', 'start', calendar)).toBe(Date.parse('2024-03-04T23:00:00.000Z'));
+      expect(parseRangeBoundary('5/3/2024 08:30:00', 'start', calendar)).toBe(Date.parse('2024-03-05T07:30:00.000Z'));
+      expect(parseRangeBoundary('13/2024', 'start', calendar)).toBeNull();
+      expect(parseRangeBoundary('1789', 'start', calendar)).toBe(Date.parse('1788-12-31T23:50:39.000Z'));
     });
 
     it('refuse une saisie invalide', () => {

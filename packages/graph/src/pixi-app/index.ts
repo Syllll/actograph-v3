@@ -1949,20 +1949,28 @@ export class PixiApp {
    * couvrant toutes les données revient à `null`. Les graduations sont
    * recalculées sur la plage et les couches du monde sont découpées au tracé.
    * Émet `timeRange` avec la plage effective quand elle change.
+   * `interactive` : la plage est en cours de réglage (poignée tenue) ; l'axe
+   * garde alors son pas tant qu'il reste acceptable, et le rejoue sans mémoire
+   * au premier appel non interactif.
    * @returns la plage effective, après le redessin
    */
   public setTimeRange(
     range: GraphTimeRangeInput | null,
-    options?: { redraw?: boolean },
+    options?: { redraw?: boolean; interactive?: boolean },
   ): Promise<{ start: Date; end: Date } | null> {
     this.pendingTimeRange = range ? { start: range.start, end: range.end } : null;
     if (!this.xAxis) {
       return Promise.resolve(null);
     }
     const previous = this.xAxis.getVisibleTimeRange();
-    const effective = this.xAxis.setVisibleTimeRange(this.pendingTimeRange);
+    const effective = this.xAxis.setVisibleTimeRange(this.pendingTimeRange, {
+      interactive: options?.interactive === true,
+    });
     const changed = this.emitTimeRangeIfChanged(previous);
-    if (!changed || options?.redraw === false || !this.isInitialized || !this.lastObservation) {
+    // Fin d'un geste sur la même plage : redessiner seulement si le pas gardé
+    // pendant le glissement n'est pas celui d'un plan sans mémoire.
+    const settled = options?.interactive !== true && this.xAxis.consumeTimeRangeSettle();
+    if ((!changed && !settled) || options?.redraw === false || !this.isInitialized || !this.lastObservation) {
       return Promise.resolve(effective);
     }
     return this.draw().then(() => this.getTimeRange());

@@ -578,6 +578,22 @@ export default defineComponent({
 
     const persistGraphMetaQueue = observationGraphMetaPersistQueue;
 
+    // La plage visible change à chaque geste, voire à chaque touche : son
+    // enregistrement attend une pause, pour ne pas inonder le serveur.
+    const TIME_RANGE_PERSIST_DELAY_MS = 500;
+    let pendingTimeRangePersist: {
+      id: string | number;
+      patch: Record<string, unknown>;
+      timer: ReturnType<typeof setTimeout>;
+    } | null = null;
+    const flushTimeRangePersist = (): void => {
+      const pending = pendingTimeRangePersist;
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      pendingTimeRangePersist = null;
+      persistGraphMetaQueue.schedule(pending.id, pending.patch, persistObservationGraphMeta);
+    };
+
     const persistObservationGraphMeta = async (
       observationId: string | number,
       patch: Record<string, unknown>,
@@ -586,7 +602,10 @@ export default defineComponent({
         const updated = await observationService.update(Number(observationId), {
           meta: patch,
         });
-        if (persistGraphMetaQueue.hasPending(observationId)) {
+        // Une plage plus récente attend encore d'être enregistrée : la réponse
+        // du serveur, plus ancienne, ne doit pas la remplacer à l'écran.
+        if (persistGraphMetaQueue.hasPending(observationId)
+          || (pendingTimeRangePersist !== null && String(pendingTimeRangePersist.id) === String(observationId))) {
           return;
         }
         const next = mergeMetaIfSameObservation(
@@ -1007,7 +1026,7 @@ export default defineComponent({
       },
       /** Aperçu pendant le glissement de la réglette : pas de persistance. */
       previewTimeRange: (range: TimeBoundsMs | null) => {
-        graph.setTimeRange(range);
+        graph.setTimeRange(range, { preview: true });
       },
       /** Plage validée : appliquée puis persistée dans observation.meta. */
       setTimeRange: (range: TimeBoundsMs | null) => {
@@ -1028,7 +1047,16 @@ export default defineComponent({
           ...current,
           meta: { ...(current.meta ?? {}), graphTimeRange },
         } as typeof observation.sharedState.currentObservation;
-        persistGraphMetaQueue.schedule(current.id, { graphTimeRange }, persistObservationGraphMeta);
+        // La plage d'une autre chronique part tout de suite ; celle-ci remplace la précédente.
+        if (pendingTimeRangePersist && String(pendingTimeRangePersist.id) !== String(current.id)) {
+          flushTimeRangePersist();
+        }
+        if (pendingTimeRangePersist) clearTimeout(pendingTimeRangePersist.timer);
+        pendingTimeRangePersist = {
+          id: current.id,
+          patch: { graphTimeRange },
+          timer: setTimeout(flushTimeRangePersist, TIME_RANGE_PERSIST_DELAY_MS),
+        };
       },
       retryDraw: () => {
         const pixiApp = graph.sharedState.pixiApp;
@@ -1071,6 +1099,7 @@ export default defineComponent({
 
     // Cleanup on unmount
     onUnmounted(() => {
+      flushTimeRangePersist();
       if (graph.sharedState.pixiApp) {
         graph.sharedState.pixiApp.events.off('zoom', onZoom);
         graph.sharedState.pixiApp.events.off('drawErrors', onDrawErrors);

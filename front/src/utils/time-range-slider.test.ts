@@ -16,18 +16,19 @@ const DATA = {
 };
 
 const stubs = {
-  QRange: {
-    name: 'QRange',
-    props: ['modelValue', 'disable', 'leftLabelValue', 'rightLabelValue', 'ariaLabel', 'label'],
+  TimeRangeTrack: {
+    name: 'TimeRangeTrack',
+    props: ['modelValue', 'disable', 'startLabel', 'endLabel', 'mergeLabels', 'mergedLabel'],
     emits: ['update:modelValue', 'change'],
-    template: '<div data-range :data-min="modelValue.min" :data-max="modelValue.max" :data-label="String(label)" />',
+    template: '<div data-range :data-min="modelValue.min" :data-max="modelValue.max" :data-merge="String(mergeLabels)" :data-merged="mergedLabel" />',
   },
   QInput: {
     name: 'QInput',
-    props: ['modelValue', 'error', 'errorMessage', 'disable', 'label', 'placeholder'],
+    props: ['modelValue', 'error', 'disable', 'label', 'placeholder'],
     emits: ['update:modelValue', 'blur', 'focus', 'keyup'],
-    template: '<input :value="modelValue" :data-error="error" :data-error-message="errorMessage" @input="$emit(\'update:modelValue\', $event.target.value)" @focus="$emit(\'focus\')" @blur="$emit(\'blur\')" />',
+    template: '<input :value="modelValue" :data-error="error" @input="$emit(\'update:modelValue\', $event.target.value)" @focus="$emit(\'focus\')" @blur="$emit(\'blur\')" @keyup="$emit(\'keyup\', $event)" />',
   },
+  QTooltip: { name: 'QTooltip', template: '<span />' },
   QBtn: {
     name: 'QBtn',
     props: ['disable', 'label'],
@@ -57,7 +58,7 @@ describe('TimeRangeSlider', () => {
 
   it('émet un aperçu pendant le glissement et valide à la fin', async () => {
     const wrapper = mountSlider();
-    const range = wrapper.findComponent({ name: 'QRange' });
+    const range = wrapper.findComponent({ name: 'TimeRangeTrack' });
     range.vm.$emit('update:modelValue', { min: 200, max: 500 });
     await nextTick();
     expect(wrapper.emitted('update:modelValue')?.[0]?.[0]).toEqual({
@@ -86,13 +87,65 @@ describe('TimeRangeSlider', () => {
     await end.trigger('blur');
     expect(wrapper.emitted('change')).toHaveLength(1);
     expect(end.attributes('data-error')).toBe('true');
-    expect(end.attributes('data-error-message')).toBe('graphUi.timeRange.errorFormat');
+    expect(wrapper.find('[data-test="time-range-end-error"]').text()).toBe('graphUi.timeRange.errorFormat');
 
     // Date lisible mais avant le début de la chronique.
     await end.setValue('01/06/2020');
     await end.trigger('blur');
     expect(wrapper.emitted('change')).toHaveLength(1);
-    expect(end.attributes('data-error-message')).toBe('graphUi.timeRange.errorOutside');
+    expect(wrapper.find('[data-test="time-range-end-error"]').text()).toBe('graphUi.timeRange.errorOutside');
+  });
+
+  it('accepte une année ou un mois seuls dans « Du » et « Au »', async () => {
+    const wrapper = mountSlider({ dataBounds: {
+      startMs: Date.parse('1650-01-01T00:00:00.000Z'), endMs: Date.parse('2024-06-01T00:00:00.000Z'),
+    } });
+    const start = wrapper.find('[data-test="time-range-start"]');
+    await start.trigger('focus');
+    await start.setValue('1789');
+    await start.trigger('blur');
+    const end = wrapper.find('[data-test="time-range-end"]');
+    await end.trigger('focus');
+    await end.setValue('07/1789');
+    await end.trigger('blur');
+    expect((wrapper.emitted('change')!.at(-1)![0] as { endMs: number }).endMs)
+      .toBe(Date.parse('1789-07-31T23:59:59.999Z'));
+    expect((wrapper.emitted('change')![0]![0] as { startMs: number }).startMs)
+      .toBe(Date.parse('1789-01-01T00:00:00.000Z'));
+  });
+
+  it('un champ quitté sur une saisie invalide reprend la valeur affichée dès que la plage change', async () => {
+    const wrapper = mountSlider({ 'onUpdate:modelValue': (modelValue: { startMs: number; endMs: number } | null) => wrapper.setProps({ modelValue }) });
+    const end = wrapper.find('[data-test="time-range-end"]');
+    await end.trigger('focus');
+    await end.setValue('pas une date');
+    await end.trigger('blur');
+    expect((end.element as HTMLInputElement).value).toBe('pas une date');
+    expect(wrapper.find('[data-test="time-range-end-error"]').exists()).toBe(true);
+    wrapper.findComponent({ name: 'TimeRangeTrack' }).vm.$emit('change', { min: 0, max: 500 });
+    await nextTick();
+    await nextTick();
+    expect((end.element as HTMLInputElement).value).toBe('06/01/2024 00:00:00');
+    expect(wrapper.find('[data-test="time-range-end-error"]').exists()).toBe(false);
+  });
+
+  it('« Élargir » triple la plage autour de son centre, puis revient à toute la chronique', async () => {
+    const wrapper = mountSlider({
+      modelValue: { startMs: DATA.startMs + 4 * DAY, endMs: DATA.startMs + 5 * DAY },
+      'onUpdate:modelValue': (modelValue: { startMs: number; endMs: number } | null) => wrapper.setProps({ modelValue }),
+    });
+    const widen = wrapper.find('[data-test="time-range-widen"]');
+    expect(widen.attributes('disabled')).toBeUndefined();
+    await widen.trigger('click');
+    expect(wrapper.emitted('change')!.at(-1)![0]).toEqual({ startMs: DATA.startMs + 3 * DAY, endMs: DATA.startMs + 6 * DAY });
+    await nextTick();
+    await widen.trigger('click');
+    expect(wrapper.emitted('change')!.at(-1)![0]).toEqual({ startMs: DATA.startMs, endMs: DATA.startMs + 9 * DAY });
+    await nextTick();
+    await widen.trigger('click');
+    expect(wrapper.emitted('change')!.at(-1)![0]).toBeNull();
+    await nextTick();
+    expect(wrapper.find('[data-test="time-range-widen"]').attributes('disabled')).toBeDefined();
   });
 
   it('ignore un champ quitté sans modification', async () => {
@@ -115,7 +168,7 @@ describe('TimeRangeSlider', () => {
 
   it('resserre la piste au relâchement, jamais pendant le glissement', async () => {
     const wrapper = mountSlider({ 'onUpdate:modelValue': (modelValue: { startMs: number; endMs: number } | null) => wrapper.setProps({ modelValue }) });
-    const range = wrapper.findComponent({ name: 'QRange' });
+    const range = wrapper.findComponent({ name: 'TimeRangeTrack' });
     range.vm.$emit('update:modelValue', { min: 500, max: 550 });
     await nextTick();
     expect(wrapper.find('[data-range]').attributes('data-min')).toBe('500');
@@ -155,10 +208,10 @@ describe('bulles de la réglette', () => {
     const wrapper = mountSlider({ modelValue: { startMs: DATA.startMs + 2 * DAY, endMs: DATA.startMs + 2 * DAY + DAY / 10 } });
     const track = wrapper.find('.time-range-track-wrapper').element as HTMLElement;
     Object.defineProperty(track, 'clientWidth', { value: 600, configurable: true });
-    wrapper.findComponent({ name: 'QRange' }).vm.$emit('update:modelValue', { min: 200, max: 210 });
+    wrapper.findComponent({ name: 'TimeRangeTrack' }).vm.$emit('update:modelValue', { min: 200, max: 210 });
     await nextTick();
     await nextTick();
-    expect(wrapper.find('[data-range]').attributes('data-label')).toBe('false');
-    expect(wrapper.find('[data-test="time-range-merged-bubble"]').text()).toContain(' – ');
+    expect(wrapper.find('[data-range]').attributes('data-merge')).toBe('true');
+    expect(wrapper.find('[data-range]').attributes('data-merged')).toContain(' – ');
   });
 });

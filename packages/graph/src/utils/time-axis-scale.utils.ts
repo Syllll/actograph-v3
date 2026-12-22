@@ -67,6 +67,13 @@ export interface TimeAxisPlanInput {
   minStepMs?: number;
   /** Libellé imposé par un format fixe ; les positions restent celles de l'échelle. */
   fixedLabel?: (timeMs: number) => string;
+  /**
+   * Pas affiché juste avant, pendant un geste continu (poignée de la réglette
+   * tenue). Il est gardé tant qu'il reste acceptable à 25 % près de longueur
+   * d'axe : une main qui tremble sur un seuil ne fait pas clignoter l'axe.
+   * Absent hors geste : le plan est alors sans mémoire.
+   */
+  previousStep?: TimeAxisStep | null;
 }
 
 const SECOND_MS = 1000;
@@ -532,24 +539,44 @@ function isValidInput(input: TimeAxisPlanInput): boolean {
   return isValidAxis(input) && input.endMs > input.startMs;
 }
 
+/** Bande de maintien du pas pendant un geste, en rapport de longueur d'axe. */
+const STEP_HYSTERESIS_RATIO = 1.25;
+
+/** Indice du pas le plus fin dont l'écart en pixels suffit à ses libellés, pour une longueur d'axe. */
+function gapStepIndex(input: TimeAxisPlanInput, ladder: readonly TimeAxisStep[], axisLengthPx: number): number {
+  const spanMs = input.endMs - input.startMs;
+  const minStepMs = input.minStepMs ?? 0;
+  for (let candidate = 0; candidate < ladder.length; candidate++) {
+    const step = ladder[candidate]!;
+    if (step.approxMs < minStepMs) continue;
+    const gapPx = axisLengthPx * step.approxMs / spanMs;
+    if (gapPx >= requiredTickGapPx(labelWidthForStep(step, input), input.fontSize, input.labelAngleDeg)) {
+      return candidate;
+    }
+  }
+  return ladder.length - 1;
+}
+
 /**
- * Indice dans l'échelle du pas le plus fin dont l'écart en pixels suffit à
- * ses libellés. Sur un axe étroit où ce pas ne tiendrait pas deux fois dans la
- * plage, un pas plus fin est pris (l'éclaircissage des libellés fait le
- * reste). Ne dépend que de la durée, de la longueur de l'axe et du style des
- * libellés, jamais du début de la plage.
+ * Indice dans l'échelle du pas retenu : le plus fin dont l'écart en pixels
+ * suffit à ses libellés. Sur un axe étroit où ce pas ne tiendrait pas deux
+ * fois dans la plage, un pas plus fin est pris (l'éclaircissage des libellés
+ * fait le reste). Ne dépend que de la durée, de la longueur de l'axe et du
+ * style des libellés, jamais du début de la plage. Pendant un geste
+ * (`previousStep`), le pas précédent est gardé tant qu'il reste dans la bande
+ * de maintien.
  */
 function chooseStepIndex(input: TimeAxisPlanInput, ladder: readonly TimeAxisStep[]): number {
   const spanMs = input.endMs - input.startMs;
   const minStepMs = input.minStepMs ?? 0;
-  let index = ladder.length - 1;
-  for (let candidate = 0; candidate < ladder.length; candidate++) {
-    const step = ladder[candidate]!;
-    if (step.approxMs < minStepMs) continue;
-    const gapPx = input.axisLengthPx * step.approxMs / spanMs;
-    if (gapPx >= requiredTickGapPx(labelWidthForStep(step, input), input.fontSize, input.labelAngleDeg)) {
-      index = candidate;
-      break;
+  let index = gapStepIndex(input, ladder, input.axisLengthPx);
+  const previous = input.previousStep;
+  if (previous) {
+    const previousIndex = ladder.findIndex((step) => step.unit === previous.unit && step.count === previous.count);
+    if (previousIndex >= 0 && previousIndex !== index && previous.approxMs >= minStepMs) {
+      const finest = gapStepIndex(input, ladder, input.axisLengthPx * STEP_HYSTERESIS_RATIO);
+      const coarsest = gapStepIndex(input, ladder, input.axisLengthPx / STEP_HYSTERESIS_RATIO);
+      if (previousIndex >= finest && previousIndex <= coarsest) index = previousIndex;
     }
   }
   for (let finer = 0; finer < 4 && index > 0 && spanMs / ladder[index]!.approxMs < 2 &&

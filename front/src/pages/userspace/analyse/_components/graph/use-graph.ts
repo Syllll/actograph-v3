@@ -287,18 +287,25 @@ export const useGraph = (options?: {
     }
   };
 
+  /** Le dernier réglage de plage était un aperçu (geste en cours). */
+  let lastTimeRangeWasPreview = false;
+
   /**
    * Plage de temps visible (null = toute la chronique). Le moteur la borne aux
-   * données et redessine. La persistance (observation.meta.graphTimeRange) est
+   * données et redessine. `preview` : aperçu pendant un geste de la réglette. La persistance (observation.meta.graphTimeRange) est
    * gérée par graph/Index.vue.
    */
-  const setTimeRange = (range: TimeBoundsMs | null): void => {
-    if (sameBounds(range, sharedState.timeRange)) return;
+  const setTimeRange = (range: TimeBoundsMs | null, options?: { preview?: boolean }): void => {
+    const preview = options?.preview === true;
+    // Même plage : rien à faire, sauf à la fin d'un geste (aperçu puis
+    // validation), où l'axe rejoue son pas sans mémoire.
+    if (sameBounds(range, sharedState.timeRange) && (preview || !lastTimeRangeWasPreview)) return;
+    lastTimeRangeWasPreview = preview;
     sharedState.timeRange = range ? { ...range } : null;
     if (observation.sharedState.loading) return;
     const pixiApp = sharedState.pixiApp;
     if (!sharedState.ready || !pixiApp) return;
-    const drawn = pixiApp.setTimeRange(toRangeInput(sharedState.timeRange));
+    const drawn = pixiApp.setTimeRange(toRangeInput(sharedState.timeRange), { interactive: preview });
     // Range and ticks are applied synchronously; the redraw follows.
     syncTimeRangeState(pixiApp);
     void drawn

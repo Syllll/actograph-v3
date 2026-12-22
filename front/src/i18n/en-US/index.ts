@@ -666,6 +666,7 @@ export default {
       toAria: 'End of the visible time range',
       trackAria: 'Visible time range: drag the handles or the window',
       showAll: 'Show all',
+      widen: 'Widen the range',
       errorFormat: 'Expected format: {format}',
       errorOutside: 'Outside the chronicle',
       errorStartAfterEnd: 'Must be before the end',
