@@ -11,12 +11,14 @@
       <div v-if="state.step === 'explain'" class="column q-gutter-sm" data-testid="apply-profile-explain">
         <div class="text-body2">{{ $t('profileUi.explainIntro') }}</div>
         <ul class="q-my-none q-pl-lg text-body2">
+          <li class="text-weight-medium" data-testid="apply-profile-manual-entry">{{ $t('profileUi.explainManualEntry') }}</li>
           <li>{{ $t('profileUi.explainDates') }}</li>
           <li>{{ $t('profileUi.explainFriezes') }}</li>
           <li>{{ $t('profileUi.explainRanges') }}</li>
           <li>{{ $t('profileUi.explainVocabulary') }}</li>
         </ul>
         <div class="text-body2 text-weight-medium">{{ $t('profileUi.explainNothingDeleted') }}</div>
+        <div class="text-caption text-grey-7">{{ $t('profileUi.explainRestore') }}</div>
       </div>
 
       <div v-else class="column q-gutter-md" data-testid="apply-profile-ends">

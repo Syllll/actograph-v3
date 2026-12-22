@@ -307,4 +307,102 @@ describe('profil Parcours (API)', () => {
       .send({ protocolId: chrono.protocol.id, profile: 'parcours' })
       .expect(400);
   });
+
+  it('garde les réglages écrasés et les rétablit au retrait, protocole compris inchangé', async () => {
+    const { observation, protocol } = await createChronicle();
+    await http
+      .post('/observations/protocols/apply-profile')
+      .set('x-test-account', 'owner')
+      .send({ protocolId: protocol.id, profile: 'parcours' })
+      .expect(201);
+    const applied = await db
+      .getRepository(Observation)
+      .findOneByOrFail({ id: observation.id });
+    expect(applied.meta).toMatchObject({
+      profile: 'parcours',
+      readingBounds: 'readings',
+      profilePrevious: {
+        profile: null,
+        entryMode: 'manual',
+        timeDisplayFormat: 'full',
+        graphFriezeHeight: 60,
+        graphAxisUnit: null,
+        readingBounds: null,
+      },
+    });
+    const itemsAfterApply = await storedItems(protocol.id);
+
+    const response = await http
+      .post('/observations/protocols/remove-profile')
+      .set('x-test-account', 'owner')
+      .send({ protocolId: protocol.id })
+      .expect(201);
+    expect(response.body.meta).toEqual({
+      entryMode: 'manual',
+      timeDisplayFormat: 'full',
+      graphFriezeHeight: 60,
+      profile: null,
+    });
+    const saved = await db
+      .getRepository(Observation)
+      .findOneByOrFail({ id: observation.id });
+    expect(saved.meta).toEqual(response.body.meta);
+    // Frises et observables de fin ne sont pas annulés par le retrait.
+    expect(await storedItems(protocol.id)).toEqual(itemsAfterApply);
+    await http
+      .post('/observations/protocols/remove-profile')
+      .set('x-test-account', 'stranger')
+      .send({ protocolId: protocol.id })
+      .expect(404);
+  });
+
+  it('ne remet que le profil à vide sans sauvegarde', async () => {
+    const { observation, protocol } = await createChronicle();
+    await db.getRepository(Observation).update(
+      { id: observation.id },
+      {
+        meta: {
+          profile: 'parcours',
+          entryMode: 'manual',
+          graphAxisUnit: 'year',
+        } as Observation['meta'],
+      },
+    );
+    const response = await http
+      .post('/observations/protocols/remove-profile')
+      .set('x-test-account', 'owner')
+      .send({ protocolId: protocol.id })
+      .expect(201);
+    expect(response.body.meta).toEqual({
+      profile: null,
+      entryMode: 'manual',
+      graphAxisUnit: 'year',
+    });
+  });
+
+  it('refuse le modèle pendant un enregistrement en cours, sans rien écrire', async () => {
+    const { observation, protocol } = await createChronicle();
+    await db
+      .getRepository(Observation)
+      .update({ id: observation.id }, { meta: null });
+    await db.getRepository(Reading).save(
+      db.getRepository(Reading).create({
+        name: 'Début',
+        type: ReadingTypeEnum.START,
+        dateTime: new Date('2013-01-01T11:00:00Z'),
+        observation: { id: observation.id },
+      }),
+    );
+    const before = await storedItems(protocol.id);
+    await http
+      .post('/observations/protocols/apply-profile')
+      .set('x-test-account', 'owner')
+      .send({ protocolId: protocol.id, profile: 'parcours' })
+      .expect(409);
+    const saved = await db
+      .getRepository(Observation)
+      .findOneByOrFail({ id: observation.id });
+    expect(saved.meta).toBeNull();
+    expect(await storedItems(protocol.id)).toEqual(before);
+  });
 });

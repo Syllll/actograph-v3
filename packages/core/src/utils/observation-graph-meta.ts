@@ -29,6 +29,7 @@ export const OBSERVATION_META_KEYS = {
   categoryGroups: 'categoryGroups',
   readingsView: 'readingsView',
   readingBounds: 'readingBounds',
+  profilePrevious: 'profilePrevious',
 } as const;
 
 /**

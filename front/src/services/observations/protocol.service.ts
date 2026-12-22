@@ -294,6 +294,21 @@ export const protocolService = {
   },
 
   /**
+   * Retire le profil de la chronique du protocole, en une transaction côté
+   * API : les réglages sauvegardés à l'application (`meta.profilePrevious`)
+   * sont rétablis. Le protocole n'est pas modifié.
+   */
+  removeProfile: async (data: {
+    protocolId: number;
+  }): Promise<{ meta: Record<string, unknown> }> => {
+    const response = await api().post(
+      `${apiUrl}/observations/protocols/remove-profile`,
+      data
+    );
+    return response.data;
+  },
+
+  /**
    * Helper function to parse protocol items
    */
   parseProtocolItems: (protocol: IProtocol): ProtocolItem[] => {

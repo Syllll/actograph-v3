@@ -9,6 +9,7 @@ import ApplyProfileDialog from 'src/pages/userspace/protocol/_components/ApplyPr
 import {
   buildApplyProfileRequest,
   buildStateEndChoiceRows,
+  removeProfileMessageKey,
   STATE_END_CHOICE_NEW,
   STATE_END_CHOICE_NONE,
 } from './apply-profile-plan';
@@ -79,6 +80,15 @@ describe('plan d’application du modèle', () => {
   });
 });
 
+describe('dialogue de retrait du modèle', () => {
+  it('annonce le rétablissement des réglages seulement quand ils ont été sauvegardés', () => {
+    expect(removeProfileMessageKey({ profile: 'parcours', profilePrevious: { entryMode: null } }))
+      .toBe('profileUi.removeMessage');
+    expect(removeProfileMessageKey({ profile: 'parcours' })).toBe('profileUi.removeMessageNoBackup');
+    expect(removeProfileMessageKey(null)).toBe('profileUi.removeMessageNoBackup');
+  });
+});
+
 describe('ApplyProfileDialog', () => {
   const mountDialog = () => mount(ApplyProfileDialog, {
     props: { rows: buildStateEndChoiceRows(items) },
@@ -94,6 +104,9 @@ describe('ApplyProfileDialog', () => {
   it('explique d’abord, puis demande les fins, puis renvoie la requête', async () => {
     const wrapper = mountDialog();
     expect(wrapper.find('[data-testid="apply-profile-explain"]').text()).toContain('profileUi.explainNothingDeleted');
+    // Le passage en saisie manuelle par dates est annoncé, et le retrait possible.
+    expect(wrapper.find('[data-testid="apply-profile-manual-entry"]').text()).toBe('profileUi.explainManualEntry');
+    expect(wrapper.find('[data-testid="apply-profile-explain"]').text()).toContain('profileUi.explainRestore');
     wrapper.findComponent({ name: 'DDialogCard' }).vm.$emit('submit');
     await flushPromises();
     expect(mockDialogOK).not.toHaveBeenCalled();

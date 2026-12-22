@@ -1,6 +1,9 @@
-import { DisplayModeEnum, ProtocolItemActionEnum } from '../../enums';
+import { DisplayModeEnum, ProtocolItemActionEnum, ReadingTypeEnum } from '../../enums';
 import {
+  buildApplyProfileMeta,
   buildApplyProfileMetaPatch,
+  buildRemoveProfileMeta,
+  isLiveRecordingInProgress,
   buildManualChronicleMeta,
   buildRemoveProfileMetaPatch,
   getNewCategoryDefaults,
@@ -96,6 +99,54 @@ describe('observation-profiles', () => {
     expect(buildApplyProfileMetaPatch('parcours')).toEqual(getProfileDefaults('parcours')?.observationMeta);
     expect(buildApplyProfileMetaPatch('inconnu')).toBeNull();
     expect(buildRemoveProfileMetaPatch()).toEqual({ profile: null });
+  });
+
+  describe('profilePrevious', () => {
+    const before = {
+      entryMode: 'chronometer',
+      timeDisplayFormat: 'full',
+      graphFriezeHeight: 60,
+      uiScale: 1.2,
+    };
+
+    it('sauvegarde la valeur précédente de chaque clé écrasée, null si absente', () => {
+      const applied = buildApplyProfileMeta(before, 'parcours');
+      expect(applied).toMatchObject({
+        profile: 'parcours',
+        entryMode: 'manual',
+        readingBounds: 'readings',
+        uiScale: 1.2,
+        profilePrevious: {
+          profile: null,
+          entryMode: 'chronometer',
+          timeDisplayFormat: 'full',
+          graphAxisUnit: null,
+          graphFriezeLabels: null,
+          graphFriezeHeight: 60,
+          readingsView: null,
+          readingBounds: null,
+        },
+      });
+      expect(buildApplyProfileMeta(before, 'inconnu')).toBeNull();
+    });
+
+    it('rétablit au retrait les valeurs sauvegardées et retire profilePrevious', () => {
+      const restored = buildRemoveProfileMeta(buildApplyProfileMeta(before, 'parcours'));
+      expect(restored).toEqual({ ...before, profile: null });
+    });
+
+    it('sans sauvegarde, ne remet que le profil à vide', () => {
+      expect(buildRemoveProfileMeta({ profile: 'parcours', entryMode: 'manual', graphAxisUnit: 'year' }))
+        .toEqual({ profile: null, entryMode: 'manual', graphAxisUnit: 'year' });
+    });
+  });
+
+  it('repère un enregistrement en direct en cours, jamais en saisie manuelle', () => {
+    const open = [{ type: ReadingTypeEnum.START, dateTime: new Date('2026-01-01T10:00:00Z'), name: 'Début' }];
+    const closed = [...open, { type: ReadingTypeEnum.STOP, dateTime: new Date('2026-01-01T11:00:00Z'), name: 'Fin' }];
+    expect(isLiveRecordingInProgress({}, open)).toBe(true);
+    expect(isLiveRecordingInProgress({}, closed)).toBe(false);
+    expect(isLiveRecordingInProgress({ entryMode: 'manual' }, open)).toBe(false);
   });
 
   describe('suggestStateEndObservable', () => {

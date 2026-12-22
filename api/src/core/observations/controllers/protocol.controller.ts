@@ -169,6 +169,12 @@ class ApplyProfileDto {
   newStateEndCategoryIds?: string[];
 }
 
+class RemoveProfileDto {
+  @IsNotEmpty()
+  @IsEntityId()
+  protocolId!: number;
+}
+
 @Controller('observations/protocols')
 export class ProtocolController extends BaseController {
   constructor(
@@ -402,8 +408,8 @@ export class ProtocolController extends BaseController {
 
   /**
    * Applique un profil à la chronique du protocole (meta, frises, observables
-   * de fin désignés ou créés) en une transaction. Retirer le profil passe par
-   * la mise à jour de `observation.meta` (`profile: null`).
+   * de fin désignés ou créés) en une transaction. Les réglages écrasés sont
+   * gardés dans `meta.profilePrevious` ; refusé pendant un enregistrement.
    */
   @Post('apply-profile')
   @UseGuards(JwtAuthGuard, UserRolesGuard)
@@ -430,6 +436,30 @@ export class ProtocolController extends BaseController {
       profile: body.profile,
       stateEnds: body.stateEnds,
       newStateEndCategoryIds: body.newStateEndCategoryIds,
+    });
+  }
+
+  /**
+   * Retire le profil de la chronique du protocole et rétablit les réglages
+   * sauvegardés à l'application, en une transaction. Le protocole est gardé.
+   */
+  @Post('remove-profile')
+  @UseGuards(JwtAuthGuard, UserRolesGuard)
+  @Roles(UserRoleEnum.User)
+  async removeProfile(@Body() body: RemoveProfileDto, @Req() req: any) {
+    const user = req.user;
+    const protocol = await this.protocolService.findOne(body.protocolId, {
+      relations: ['observation'],
+    });
+    if (!protocol?.observation) {
+      throw new NotFoundException('Protocol not found');
+    }
+    await this.observationService.check.canUserAccessObservation({
+      observationId: protocol.observation.id,
+      userId: user.id,
+    });
+    return await this.protocolService.items.removeProfile({
+      protocolId: body.protocolId,
     });
   }
 

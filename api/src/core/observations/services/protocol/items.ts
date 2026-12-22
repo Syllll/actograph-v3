@@ -28,7 +28,11 @@ import {
   isEligibleBackgroundSupportCategory,
   isGraphCategoryType,
   normalizeProtocolItemAction,
+  buildApplyProfileMeta,
   buildApplyProfileMetaPatch,
+  buildRemoveProfileMeta,
+  isLiveRecordingInProgress,
+  type IReading,
 } from '@actograph/core';
 import { randomUUID } from 'node:crypto';
 import { UpdateProtocolItemGraphPreferencesDto } from '../../dtos/protocol-item-graph-preferences.dto';
@@ -1118,8 +1122,9 @@ export class Items {
     stateEnds?: Array<{ categoryId: string; observableId: string }>;
     newStateEndCategoryIds?: string[];
   }): Promise<{ items: ProtocolItem[]; meta: Record<string, unknown> }> {
-    const patch = buildApplyProfileMetaPatch(options.profile);
-    if (!patch) throw new BadRequestException('Profil inconnu.');
+    if (!buildApplyProfileMetaPatch(options.profile)) {
+      throw new BadRequestException('Profil inconnu.');
+    }
     const protocol = await this.protocolService.findOne(options.protocolId, {
       relations: [],
     });
@@ -1234,7 +1239,8 @@ export class Items {
           where: { id: observationId },
         });
         if (!observation) throw new NotFoundException('Observation not found');
-        meta = { ...(observation.meta ?? {}), ...patch };
+        await this.assertNoLiveRecording(manager, observationId, observation);
+        meta = buildApplyProfileMeta(observation.meta, options.profile) ?? {};
         await manager.update(
           Observation,
           { id: observationId },
@@ -1243,6 +1249,63 @@ export class Items {
       },
     );
     return { items, meta };
+  }
+
+  /**
+   * Refuse l'application d'un modèle pendant un enregistrement en direct : la
+   * chronique passerait en saisie manuelle au milieu de la session. Lu dans
+   * la transaction, sous le verrou de la chronique.
+   */
+  private async assertNoLiveRecording(
+    manager: EntityManager,
+    observationId: number,
+    observation: Observation,
+  ): Promise<void> {
+    const readings = await manager.getRepository(Reading).find({
+      where: { observation: { id: observationId } },
+      select: ['id', 'type', 'dateTime', 'sortOrder'],
+    });
+    if (
+      isLiveRecordingInProgress(
+        observation.meta,
+        readings as unknown as IReading[],
+      )
+    ) {
+      throw new ConflictException(
+        "Une session d'enregistrement est en cours. Arrêtez-la avant d'appliquer le modèle.",
+      );
+    }
+  }
+
+  /**
+   * Retire le profil de la chronique du protocole, en une transaction : les
+   * réglages sauvegardés dans `meta.profilePrevious` à l'application sont
+   * rétablis, puis la sauvegarde disparaît. Sans sauvegarde, seul `profile`
+   * est remis à vide. Le protocole n'est pas modifié.
+   */
+  public async removeProfile(options: {
+    protocolId: number;
+  }): Promise<{ meta: Record<string, unknown> }> {
+    const observationId = await this.findObservationId(options.protocolId);
+    let meta: Record<string, unknown> = {};
+    await withObservationWriteTransaction(
+      this.protocolRepository.manager.connection,
+      [observationId],
+      async (manager) => {
+        await lockActiveObservationWrite(manager, observationId);
+        const observation = await manager.findOne(Observation, {
+          where: { id: observationId },
+        });
+        if (!observation) throw new NotFoundException('Observation not found');
+        meta = buildRemoveProfileMeta(observation.meta);
+        await manager.update(
+          Observation,
+          { id: observationId },
+          { meta: meta as Observation['meta'] },
+        );
+      },
+    );
+    return { meta };
   }
 
   /**

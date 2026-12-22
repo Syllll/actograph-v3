@@ -4,6 +4,7 @@
  * Logique pure, sans accès réseau ni état Vue.
  */
 import {
+  OBSERVATION_META_KEYS,
   getStateEndObservable,
   isGraphCategoryType,
   isStateEndObservable,
@@ -86,3 +87,17 @@ export function buildApplyProfileRequest(
 
 /** Requête renvoyée par le dialogue d'application du modèle. */
 export type ApplyProfileDialogResult = ReturnType<typeof buildApplyProfileRequest>;
+
+/**
+ * Message du dialogue de retrait : rétablissement des réglages sauvegardés à
+ * l'application, ou simple retour au vocabulaire pour une chronique créée
+ * directement avec le modèle (pas de `meta.profilePrevious`).
+ */
+export function removeProfileMessageKey(meta: unknown): 'profileUi.removeMessage' | 'profileUi.removeMessageNoBackup' {
+  const previous = meta && typeof meta === 'object' && !Array.isArray(meta)
+    ? (meta as Record<string, unknown>)[OBSERVATION_META_KEYS.profilePrevious]
+    : undefined;
+  return previous && typeof previous === 'object' && !Array.isArray(previous)
+    ? 'profileUi.removeMessage'
+    : 'profileUi.removeMessageNoBackup';
+}

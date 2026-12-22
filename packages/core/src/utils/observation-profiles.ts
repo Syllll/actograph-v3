@@ -24,6 +24,8 @@ import {
   type ReadingsView,
 } from './observation-graph-meta';
 import type { ReadingBoundsMode } from './reading-graph-scope';
+import type { IReading } from '../types/reading.types';
+import { isRecordingActiveFromReadings } from './reading-recording-state';
 
 /** Valeurs de `observation.meta` posées par un profil. */
 export interface ProfileObservationMeta {
@@ -156,6 +158,70 @@ export function buildApplyProfileMetaPatch(profile: unknown): Record<string, unk
 /** Patch qui retire le profil sans toucher aux autres réglages. */
 export function buildRemoveProfileMetaPatch(): Record<string, unknown> {
   return { [OBSERVATION_META_KEYS.profile]: null };
+}
+
+/**
+ * `meta` complète après application explicite d'un profil : les valeurs du
+ * préréglage remplacent les réglages courants, et la valeur précédente de
+ * chaque clé écrasée est gardée dans `meta.profilePrevious` (une clé absente y
+ * est notée `null`) pour que « Retirer le modèle » la rétablisse. Si un
+ * `profilePrevious` existe déjà, il est gardé tel quel. `null` pour un profil
+ * inconnu.
+ */
+export function buildApplyProfileMeta(
+  meta: unknown,
+  profile: unknown,
+): Record<string, unknown> | null {
+  const patch = buildApplyProfileMetaPatch(profile);
+  if (!patch) return null;
+  const source = isRecord(meta) ? meta : {};
+  const existing = source[OBSERVATION_META_KEYS.profilePrevious];
+  const previous: Record<string, unknown> = {};
+  for (const key of Object.keys(patch)) {
+    previous[key] = source[key] === undefined ? null : source[key];
+  }
+  return {
+    ...source,
+    ...patch,
+    [OBSERVATION_META_KEYS.profilePrevious]: isRecord(existing) ? existing : previous,
+  };
+}
+
+/**
+ * `meta` complète après retrait du profil. Avec `meta.profilePrevious`, chaque
+ * clé sauvegardée retrouve sa valeur (une valeur `null` retire la clé), puis
+ * `profilePrevious` disparaît. Sans sauvegarde (chronique créée directement
+ * avec le profil), seul `profile` est remis à vide. Le protocole n'est jamais
+ * concerné : frises et observables de fin restent.
+ */
+export function buildRemoveProfileMeta(meta: unknown): Record<string, unknown> {
+  const result: Record<string, unknown> = isRecord(meta) ? { ...meta } : {};
+  const previous = result[OBSERVATION_META_KEYS.profilePrevious];
+  delete result[OBSERVATION_META_KEYS.profilePrevious];
+  if (!isRecord(previous)) {
+    return { ...result, ...buildRemoveProfileMetaPatch() };
+  }
+  for (const [key, value] of Object.entries(previous)) {
+    if (value === null || value === undefined) delete result[key];
+    else result[key] = value;
+  }
+  if (result[OBSERVATION_META_KEYS.profile] === undefined) {
+    Object.assign(result, buildRemoveProfileMetaPatch());
+  }
+  return result;
+}
+
+/**
+ * Vrai si une session d'enregistrement en direct est en cours : chronique
+ * hors saisie manuelle dont la dernière session n'a pas de STOP. Appliquer un
+ * modèle la ferait passer en saisie manuelle au milieu de l'enregistrement.
+ */
+export function isLiveRecordingInProgress(
+  meta: unknown,
+  readings: readonly IReading[],
+): boolean {
+  if (isRecord(meta) && meta.entryMode === 'manual') return false;
+  return isRecordingActiveFromReadings([...readings]);
 }
 
 // ---------------------------------------------------------------------------

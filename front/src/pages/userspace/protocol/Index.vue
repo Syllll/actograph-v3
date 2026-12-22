@@ -16,10 +16,19 @@
               >
                 <q-menu>
                   <q-list dense>
-                    <q-item v-if="profileCanApply" clickable v-close-popup @click="methods.applyParcoursProfile">
+                    <q-item
+                      v-if="profileCanApply"
+                      clickable
+                      v-close-popup
+                      :disable="profileApplyBlocked"
+                      data-testid="apply-profile-action"
+                      @click="methods.applyParcoursProfile"
+                    >
                       <q-item-section>
                         <q-item-label>{{ $t('profileUi.applyAction') }}</q-item-label>
-                        <q-item-label caption>{{ $t('profileUi.applyCaption') }}</q-item-label>
+                        <q-item-label caption>
+                          {{ $t(profileApplyBlocked ? 'profileUi.applyBlockedByRecording' : 'profileUi.applyCaption') }}
+                        </q-item-label>
                       </q-item-section>
                     </q-item>
                     <q-item v-if="chronicleProfileName" clickable v-close-popup @click="removeChronicleProfile">
@@ -1720,6 +1729,7 @@ export default defineComponent({
       categoryGroupNames,
       defaultExplicitEnd,
       profileCanApply: chronicleProfile.canApply,
+      profileApplyBlocked: chronicleProfile.applyBlockedByRecording,
       chronicleProfileName: chronicleProfile.profile,
       removeChronicleProfile: chronicleProfile.removeProfile,
     };
