@@ -127,14 +127,20 @@ Les actions de timer sont inactives dans ce parcours, y compris lorsqu'un
 ancien callback les appelle. L'ajout par les observables copie le contexte
 temporel sélectionné sans nécessiter de START ni injecter l'heure courante.
 
-**Bornes (`readingBounds`).** Une chronique créée en saisie manuelle reçoit
-`meta.readingBounds = 'readings'` : le graphe et les statistiques partent du
-premier relevé, même s'il précède le START posé à la création, et l'état
-encore ouvert se prolonge jusqu'à la fin de l'axe. Une clé absente vaut
-`session` (START à STOP), quelle que soit `entryMode` : les chroniques
-manuelles créées avant cette option ne changent pas sans action. Le modèle
-Parcours et son application écrivent aussi `readings`. Bureau et mobile lisent
-la même valeur.
+**Début : le START.** Le START gouverne le début du graphe et des statistiques
+dans toute chronique, saisie manuelle comprise. Quand une date saisie précède
+le START, l'application propose de le reculer à cette date
+(`use-chronicle-start.ts`) : le relevé est enregistré dans tous
+les cas, mais il reste hors de l'analyse si le START n'est pas reculé. Aucune
+chronique existante n'est modifiée d'elle-même, et un import ne déclenche pas
+la proposition.
+
+**État resté ouvert (`openStateEnd`).** Une chronique créée en saisie manuelle
+reçoit `meta.openStateEnd = 'axisEnd'` : sans STOP, l'état encore ouvert se
+prolonge sur le graphe jusqu'à la date du jour. Une clé absente vaut
+`lastReading` : le graphe s'arrête au dernier relevé. L'option ne change pas
+les statistiques, qui s'arrêtent au dernier relevé tant que la chronique n'est
+pas terminée. Bureau et mobile lisent la même valeur.
 
 **Vue Plages.** La liste des relevés d'une chronique en saisie manuelle
 propose une bascule « Relevés / Plages », mémorisée dans

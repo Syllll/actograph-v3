@@ -81,7 +81,7 @@ Ces réglages sont conservés dans les métadonnées de la chronique, partagés 
 
 ## Options générales du graphe
 
-Chaque option ci-dessous est utilisable dans toute chronique, désactivée par défaut, et lue par un normaliseur de `packages/core` (`observation-graph-meta.ts`) qui renvoie la valeur historique quand la clé est absente ou invalide. Une chronique qui n'en active aucune garde exactement le rendu de `main` ; le test `axes-default-render.test.ts` fixe les positions et longueurs des graduations des deux axes, avec et sans étirement. Le moteur ne lit jamais le profil de la chronique : il ne connaît que ces options. Le profil Parcours se contente de les poser (voir [Profil Parcours](features/parcours.md)).
+Chaque option ci-dessous est utilisable dans toute chronique, désactivée par défaut, et lue par un normaliseur de `packages/core` (`observation-graph-meta.ts`) qui renvoie la valeur historique quand la clé est absente ou invalide. Une chronique qui n'en active aucune garde exactement le rendu de `main` ; le test `axes-default-render.test.ts` fixe les positions et longueurs des graduations des deux axes, avec et sans étirement. Le [modèle Parcours](features/parcours.md) se contente d'en écrire quelques-unes à la création.
 
 ### Plage de temps visible
 
@@ -107,9 +107,9 @@ Une catégorie porte un groupe dans `meta.group`. `observation.meta.categoryGrou
 
 Une catégorie continue avec `meta.explicitEnd = true` possède un observable réservé « Fin · <catégorie> » (`meta.role = 'stateEnd'`). Un relevé de cet observable termine l'état en cours sans en commencer un autre : rien n'est dessiné jusqu'au relevé suivant de la catégorie, en mode normal, frise ou arrière-plan. L'observable de fin n'a pas de ligne sur l'axe Y et n'apparaît ni dans la légende ni dans les statistiques. Au même instant, le relevé de fin passe avant l'état (`compareStateEndFirst` dans `core`) ; la règle est commune au graphe, aux statistiques et aux plages, et ne s'applique pas à une catégorie sans observable de fin.
 
-### Bornes de l'axe en saisie manuelle
+### Bornes de l'axe et état resté ouvert
 
-`readingBounds` vaut `session` quand la clé est absente : l'axe X court du START au STOP, comme avant. Avec `readings`, écrit à la création de toute chronique en saisie manuelle, l'axe part du premier relevé, même s'il précède le START posé à la création, et un état encore ouvert se prolonge jusqu'à la fin de l'axe. Cette fin est la plus tardive entre le dernier relevé et la date du jour quand un état reste ouvert, puis elle est arrondie à la fin de l'unité d'axe calendaire choisie (fin d'année avec l'unité « Année ») : l'état en cours reste visible (`resolveReadingsAxisEndMs`). Le mobile reçoit la même option.
+Le START fixe le début de l'axe X dans toute chronique. Le STOP en fixe la fin ; sans STOP, `openStateEnd` décide jusqu'où va un état resté ouvert. Avec `lastReading` (valeur d'une clé absente), l'axe s'arrête au dernier relevé, comme avant. Avec `axisEnd`, écrit à la création de toute chronique en saisie manuelle, l'axe va jusqu'à la date du jour tant qu'un état reste ouvert, puis jusqu'à la fin de l'unité calendaire affichée (`resolveOpenAxisEndMs`). Une chronique terminée finit exactement à son STOP. Le mobile reçoit la même option.
 
 ### Édition depuis le graphique
 

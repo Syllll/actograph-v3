@@ -22,7 +22,7 @@ interface ProtocolItem {
 
 `Continuous` désigne un observable continu ; `Discrete` un événement ponctuel. Les préférences graphiques comprennent couleur, épaisseur, motif, visibilité et modes `normal`, `background` ou `frieze`, avec héritage depuis la catégorie. Elles font partie du protocole et sont transportées lors des copies et exports.
 
-## Groupes, fin explicite et profil
+## Groupes, fin explicite et nouveaux éléments
 
 Ces options sont générales : une chronique qui ne les utilise pas garde son protocole et son rendu habituels.
 
@@ -34,7 +34,9 @@ Ces options sont générales : une chronique qui ne les utilise pas garde son pr
 
 **Cohérence à la création.** `POST /item` applique à une nouvelle catégorie les règles de la mise à jour des préférences : modes d'affichage permis selon l'action (trait vertical pour une catégorie ponctuelle seulement ; arrière-plan et frise pour une continue), cible d'arrière-plan ou de trait vertical existante et éligible, sinon retirée.
 
-**Profil.** Un profil (`observation.meta.profile`) ne change pas le protocole par lui-même ; il pose des valeurs par défaut sur les nouvelles catégories continues (frise et fin explicite pour Parcours) et change quelques libellés (grande catégorie, sous-catégorie, plage). Appliquer le modèle Parcours à une chronique existante passe en frise les catégories continues tracées en mode normal et peut désigner, pour chaque catégorie continue, un observable existant comme fin. Retirer le modèle ne revient pas sur ces changements de protocole. Voir [Profil Parcours](features/parcours.md).
+**Réglages des nouvelles catégories.** `observation.meta.newCategoryDefaults` (`{ explicitEnd, displayMode }`, `displayMode` valant `normal` ou `frieze`) donne ses valeurs de départ à une nouvelle catégorie continue. Une clé absente ou invalide ne change rien, et un choix fait à la création l'emporte toujours. Le [modèle Parcours](features/parcours.md) écrit cette option.
+
+**Couleurs des nouveaux éléments.** Dans toute chronique, une nouvelle catégorie ou un nouvel observable sans couleur reçoit une couleur de la palette par défaut encore absente du protocole (`getNewItemColor` dans `core`), sur ordinateur comme sur mobile. Les couleurs existantes ne changent jamais et l'observable de fin n'en reçoit pas.
 
 ## Création et copie
 
@@ -152,8 +154,6 @@ Les routes sont sous `/observations/protocols`, protégées par JWT et les contr
 | GET / PATCH | `/item/:protocolId/:itemId/graph-preferences` | Lecture / mise à jour des préférences |
 | GET | `/observable/:protocolId/:observableId/graph-preferences-with-inheritance` | Préférences héritées |
 | POST | `/category-groups/rename` | `{ protocolId, from, to }`, renommage ou fusion d'un groupe |
-| POST | `/apply-profile` | `{ protocolId, profile, stateEnds?, newStateEndCategoryIds? }`, application du modèle en une transaction |
-| POST | `/remove-profile` | `{ protocolId }`, retrait du modèle et rétablissement des réglages sauvegardés |
 
 Le contrat exact des DTO et des validations est dans `api/src/core/observations/controllers/protocol.controller.ts`, les traitements dans `services/protocol/` et le client dans `front/src/services/observations/protocol.service.ts`.
 
