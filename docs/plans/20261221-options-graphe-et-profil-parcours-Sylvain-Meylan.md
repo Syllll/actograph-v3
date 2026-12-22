@@ -7,7 +7,7 @@
 | Origine | Demandes d'utilisateurs du 18/12/2026 : fonction Parcours et zoom temporel par double curseur |
 | Remplace | Le plan technique du 18/12/2026, dont il reprend les vérifications de code |
 
-> **Révision du 22 décembre 2026.** Parcours n'est plus un profil enregistré : c'est un modèle de départ à la création. `meta.profile`, `meta.profilePrevious`, le vocabulaire à part et les actions « Appliquer » et « Retirer » sont supprimés. `meta.readingBounds` devient `meta.openStateEnd`, car le START gouverne le début partout. Les couleurs automatiques valent pour toutes les chroniques. Les passages contraires ci-dessous décrivent la première version ; l'état actuel est dans [Modèle Parcours](../features/parcours.md), [Graphiques](../graph.md) et [Relevés](../reading.md).
+> **Révision du 22 décembre 2026.** Parcours n'est plus un profil enregistré : c'est un modèle de départ à la création. `meta.profile`, `meta.profilePrevious`, le vocabulaire à part et les actions « Appliquer » et « Retirer » sont supprimés. `meta.readingBounds` devient `meta.openStateEnd`, car le START gouverne le début partout. Les couleurs automatiques valent pour toutes les chroniques. L'axe du temps automatique s'adapte à la durée visible, de la milliseconde aux siècles, dans toutes les chroniques. Les passages contraires ci-dessous décrivent la première version ; l'état actuel est dans [Modèle Parcours](../features/parcours.md), [Graphiques](../graph.md) et [Relevés](../reading.md).
 
 Ce document est la spécification commune des lots. Lire d'abord `AGENTS.md`, `docs/graph.md`, `docs/graph-engine-v2.md`, `docs/protocol.md` et `docs/reading.md`.
 
