@@ -44,6 +44,18 @@ import {
   withObservationWriteTransaction,
 } from '../observation-write-lock';
 
+/** Observable de fin retiré provisoirement, remis s'il a des relevés. */
+interface TentativeStateEndRemoval {
+  categoryId: string;
+  /** Position d'origine parmi les observables de la catégorie. */
+  index: number;
+  /** Nom porté par ses relevés au moment du retrait. */
+  name: string;
+  /** Observable à remettre (renommé avec la catégorie si besoin). */
+  observable: ProtocolItem;
+  rename: { from: string; to: string } | null;
+}
+
 export class Items {
   constructor(
     private readonly protocolService: ProtocolService,
@@ -122,20 +134,6 @@ export class Items {
     if (observationId == null)
       throw new NotFoundException('Observation not found');
     return observationId;
-  }
-
-  /** Nombre de relevés DATA portant ce nom dans la chronique. */
-  private async countDataReadings(
-    observationId: number,
-    name: string,
-  ): Promise<number> {
-    return this.protocolRepository.manager.getRepository(Reading).count({
-      where: {
-        observation: { id: observationId },
-        name,
-        type: ReadingTypeEnum.DATA,
-      },
-    });
   }
 
   /** Renomme les relevés DATA d'un observable, dans la transaction donnée. */
@@ -431,8 +429,7 @@ export class Items {
       ...filteredUpdates,
     };
 
-    const readingRename = await this.applyStateEndChanges(
-      protocolId,
+    const { readingRename, tentativeEndRemoval } = this.applyStateEndChanges(
       categories,
       categories[categoryIndex],
       updatedCategory,
@@ -488,19 +485,32 @@ export class Items {
     // Update the protocol with the new items
     protocol.items = JSON.stringify(categories);
 
-    // Save the protocol (and rename the end readings in the same transaction)
+    // Save the protocol; in the same transaction, rename the end readings or
+    // keep an end observable that still has readings.
     await this.saveActiveItems(
       protocol,
       originalItems,
       undefined,
-      readingRename
-        ? (manager, observationId) =>
-            this.renameDataReadings(
-              manager,
-              observationId,
-              readingRename.from,
-              readingRename.to,
-            )
+      readingRename || tentativeEndRemoval
+        ? async (manager, observationId) => {
+            if (readingRename) {
+              await this.renameDataReadings(
+                manager,
+                observationId,
+                readingRename.from,
+                readingRename.to,
+              );
+            }
+            if (tentativeEndRemoval) {
+              await this.restoreStateEndIfUsed(
+                manager,
+                observationId,
+                protocol,
+                categories,
+                tentativeEndRemoval,
+              );
+            }
+          }
         : undefined,
     );
 
@@ -517,25 +527,42 @@ export class Items {
    * - activée sur une catégorie continue : l'observable « Fin · <catégorie> »
    *   (`meta.role = 'stateEnd'`, nom unique dans le protocole) est créé s'il
    *   n'existe pas ;
-   * - désactivée : l'observable est retiré s'il n'a aucun relevé, sinon il est
-   *   conservé avec ses relevés (qui continuent de terminer les états) ;
+   * - désactivée (ou de nouveau désactivée alors qu'un observable de fin
+   *   subsiste) : l'observable est retiré provisoirement. Ses relevés sont
+   *   comptés dans la transaction, sous le verrou de la chronique
+   *   (`restoreStateEndIfUsed`) : s'il en a, il est remis avec eux et continue
+   *   de terminer les états ;
    * - catégorie renommée : l'observable de fin suit, et ses relevés sont
    *   renommés dans la même transaction (renvoyé à l'appelant).
    *
    * Modifie `updatedCategory.children` en place (nouveau tableau).
    */
-  private async applyStateEndChanges(
-    protocolId: number,
+  private applyStateEndChanges(
     categories: ProtocolItem[],
     previousCategory: ProtocolItem,
     updatedCategory: ProtocolItem,
     options: { name?: string; meta?: Record<string, any> },
-  ): Promise<{ from: string; to: string } | null> {
+  ): {
+    readingRename: { from: string; to: string } | null;
+    tentativeEndRemoval: TentativeStateEndRemoval | null;
+  } {
     const explicitEndRequested =
       options.meta !== undefined && 'explicitEnd' in options.meta
         ? options.meta.explicitEnd === true
         : undefined;
     let endObservable = getStateEndObservable(updatedCategory);
+    const renaming =
+      options.name !== undefined && options.name !== previousCategory.name;
+    const renamedEnd = (observable: ProtocolItem): ProtocolItem => {
+      if (!renaming || options.name === undefined) return observable;
+      const nextName = buildStateEndObservableName(
+        options.name,
+        this.observableNames(categories, observable),
+      );
+      return nextName === observable.name
+        ? observable
+        : { ...observable, name: nextName };
+    };
 
     if (explicitEndRequested === true) {
       if (
@@ -562,39 +589,84 @@ export class Items {
         ];
       }
     } else if (explicitEndRequested === false && endObservable) {
-      const observationId = await this.findObservationId(protocolId);
-      const count = await this.countDataReadings(
-        observationId,
-        endObservable.name,
-      );
-      if (count === 0) {
-        const removed = endObservable;
-        updatedCategory.children = (updatedCategory.children ?? []).filter(
-          (child) => child !== removed,
-        );
-        endObservable = null;
-      }
+      const removed = endObservable;
+      const children = updatedCategory.children ?? [];
+      const kept = renamedEnd(removed);
+      updatedCategory.children = children.filter((child) => child !== removed);
+      return {
+        readingRename: null,
+        tentativeEndRemoval: {
+          categoryId: updatedCategory.id,
+          index: children.indexOf(removed),
+          name: removed.name,
+          observable: kept,
+          rename:
+            kept.name !== removed.name
+              ? { from: removed.name, to: kept.name }
+              : null,
+        },
+      };
     }
 
-    if (
-      endObservable &&
-      options.name !== undefined &&
-      options.name !== previousCategory.name
-    ) {
-      const nextName = buildStateEndObservableName(
-        options.name,
-        this.observableNames(categories, endObservable),
-      );
-      if (nextName !== endObservable.name) {
-        const renamed = { ...endObservable, name: nextName };
-        const previous = endObservable;
+    if (endObservable && renaming) {
+      const previous = endObservable;
+      const renamed = renamedEnd(previous);
+      if (renamed !== previous) {
         updatedCategory.children = (updatedCategory.children ?? []).map(
           (child) => (child === previous ? renamed : child),
         );
-        return { from: previous.name, to: nextName };
+        return {
+          readingRename: { from: previous.name, to: renamed.name },
+          tentativeEndRemoval: null,
+        };
       }
     }
-    return null;
+    return { readingRename: null, tentativeEndRemoval: null };
+  }
+
+  /**
+   * Dans la transaction de sauvegarde, sous le verrou : un observable de fin
+   * retiré provisoirement qui a des relevés est remis à sa place (renommé
+   * avec la catégorie si besoin, relevés compris), et le protocole est réécrit.
+   */
+  private async restoreStateEndIfUsed(
+    manager: EntityManager,
+    observationId: number,
+    protocol: Partial<Protocol>,
+    categories: ProtocolItem[],
+    removal: TentativeStateEndRemoval,
+  ): Promise<void> {
+    const count = await manager.getRepository(Reading).count({
+      where: {
+        observation: { id: observationId },
+        name: removal.name,
+        type: ReadingTypeEnum.DATA,
+      },
+    });
+    if (count === 0) return;
+    const category = categories.find((item) => item.id === removal.categoryId);
+    if (!category) return;
+    const children = [...(category.children ?? [])];
+    children.splice(
+      removal.index < 0 ? children.length : removal.index,
+      0,
+      removal.observable,
+    );
+    category.children = children;
+    protocol.items = JSON.stringify(categories);
+    await manager.update(
+      Protocol,
+      { id: protocol.id },
+      { items: protocol.items },
+    );
+    if (removal.rename) {
+      await this.renameDataReadings(
+        manager,
+        observationId,
+        removal.rename.from,
+        removal.rename.to,
+      );
+    }
   }
 
   public async addObservable(

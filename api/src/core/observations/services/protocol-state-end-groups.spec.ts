@@ -205,6 +205,83 @@ describe('fin explicite et groupes de catégories (API)', () => {
     ]);
   });
 
+  it('compte les relevés de fin dans la transaction : un relevé arrivé entre-temps garde la fin', async () => {
+    const { protocol, observation } = await createChronicle();
+    const [poste] = await items(protocol.id);
+    await protocols.items.editCategory({
+      protocolId: protocol.id,
+      categoryId: poste.id,
+      meta: { explicitEnd: true },
+    });
+    // Un relevé de fin est écrit après la lecture du protocole, juste avant
+    // la transaction de sauvegarde : il doit être vu sous le verrou.
+    const service = protocols.items as unknown as {
+      saveActiveItems: (...args: unknown[]) => Promise<void>;
+    };
+    const original = service.saveActiveItems.bind(service);
+    const spy = jest
+      .spyOn(service, 'saveActiveItems')
+      .mockImplementationOnce(async (...args: unknown[]) => {
+        await addEndReading(observation.id, 'Fin · Poste');
+        return original(...args);
+      });
+    const returned = await protocols.items.editCategory({
+      protocolId: protocol.id,
+      categoryId: poste.id,
+      name: 'Emploi',
+      meta: { explicitEnd: false },
+    });
+    spy.mockRestore();
+    const [kept] = await items(protocol.id);
+    expect(kept.meta?.explicitEnd).toBe(false);
+    expect(kept.children?.map((c) => c.name)).toEqual([
+      'Cheffe',
+      'Adjointe',
+      'Fin · Emploi',
+    ]);
+    expect(returned.children?.map((c) => c.name)).toEqual(
+      kept.children?.map((c) => c.name),
+    );
+    const names = (
+      await dataSource.getRepository(Reading).find({
+        where: { observation: { id: observation.id } },
+      })
+    )
+      .map((reading) => reading.name)
+      .sort();
+    expect(names).toEqual(['Cheffe', 'Fin · Emploi']);
+  });
+
+  it("retire l'observable de fin resté sans fin explicite une fois ses relevés supprimés", async () => {
+    const { protocol, observation } = await createChronicle();
+    const [poste] = await items(protocol.id);
+    await protocols.items.editCategory({
+      protocolId: protocol.id,
+      categoryId: poste.id,
+      meta: { explicitEnd: true },
+    });
+    await addEndReading(observation.id, 'Fin · Poste');
+    await protocols.items.editCategory({
+      protocolId: protocol.id,
+      categoryId: poste.id,
+      meta: { explicitEnd: false },
+    });
+    expect((await items(protocol.id))[0].children).toHaveLength(3);
+    await dataSource
+      .getRepository(Reading)
+      .delete({ observation: { id: observation.id }, name: 'Fin · Poste' });
+    // Le front renvoie explicitEnd: false tant qu'un observable de fin subsiste.
+    await protocols.items.editCategory({
+      protocolId: protocol.id,
+      categoryId: poste.id,
+      meta: { explicitEnd: false },
+    });
+    expect((await items(protocol.id))[0].children?.map((c) => c.name)).toEqual([
+      'Cheffe',
+      'Adjointe',
+    ]);
+  });
+
   it("renomme l'observable de fin et ses relevés avec la catégorie", async () => {
     const { protocol, observation } = await createChronicle();
     const [poste] = await items(protocol.id);
