@@ -164,6 +164,23 @@ describe('YAxis : groupes de catégories', () => {
     expect(descriptor).toMatchObject({ text: 'Emploi', fontWeight: 'bold', anchorX: 1 });
   });
 
+  it('laisse une marge sous la flèche au titre du groupe du haut, en gras droit atténué', () => {
+    const withTitles = layout(protocolItems({ a: 'Emploi', b: 'Lieu', c: 'Lieu' }), {
+      categoryGroups: [{ name: 'Emploi', showTitle: true }, { name: 'Lieu', showTitle: true }],
+    });
+    const top = withTitles.titles.find((title) => title.name === 'Emploi')!;
+    // Bandeau de titre (12 + 10) centré sur le titre, plus 12 px sous la pointe.
+    expect(top.pos - withTitles.end!.y).toBe(11 + 12);
+    const descriptor = withTitles.axis.getLabelDescriptors().find((d) => d.text === 'Emploi')!;
+    expect(descriptor).toMatchObject({ fontWeight: 'bold', anchorX: 1, fill: '#4b5563' });
+    expect(descriptor.fontStyle).toBeUndefined();
+    // Titre du haut masqué : pas de marge ajoutée.
+    const hidden = layout(protocolItems({ a: 'Emploi', b: 'Lieu', c: 'Lieu' }), {
+      categoryGroups: [{ name: 'Emploi', showTitle: false }, { name: 'Lieu', showTitle: true }],
+    });
+    expect(withTitles.start!.y - hidden.start!.y).toBe(22 + 12);
+  });
+
   it('sans titre : seul l\'écart de groupe s\'ajoute', () => {
     const { rows, titles } = layout(protocolItems({ a: 'Emploi', c: 'Emploi' }), {
       categoryGroups: [{ name: 'Emploi', showTitle: false }],

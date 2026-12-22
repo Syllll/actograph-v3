@@ -64,6 +64,13 @@ const GROUP_CONFIG = {
   EXTRA_SPACING: 15,
   /** Marge verticale du bandeau de titre autour du texte (px écran). */
   TITLE_PADDING: 10,
+  /**
+   * Marge sous la pointe de la flèche quand le groupe du haut a un titre :
+   * le titre ne touche pas la flèche (px écran).
+   */
+  TOP_TITLE_CLEARANCE: 12,
+  /** Couleur des titres, légèrement atténuée par rapport aux libellés. */
+  TITLE_COLOR: '#4b5563',
 } as const;
 
 // ============================================================================
@@ -556,9 +563,8 @@ export class YAxis extends BaseGroup {
         anchorY: 0.5,
         fontSize: this.fontSize,
         fontFamily: LABEL_CONFIG.FONT_FAMILY,
-        fill: LABEL_CONFIG.COLOR,
+        fill: GROUP_CONFIG.TITLE_COLOR,
         fontWeight: 'bold',
-        fontStyle: 'italic',
         kind: 'y-group-title',
         labelWidth: measureAxisTextWidth(title.name, this.fontSize, LABEL_CONFIG.FONT_FAMILY, 'bold'),
       });
@@ -588,6 +594,7 @@ export class YAxis extends BaseGroup {
     // is a single block in protocol order: historical layout, pixel for pixel.
     const blocks = buildCategoryBlocks(this.categories, this.categoryGroups);
     let lowerBlockHasRows = false;
+    let topBlockHasTitle = false;
 
     for (const block of [...blocks].reverse()) {
       const blockStart = axisLength;
@@ -603,11 +610,16 @@ export class YAxis extends BaseGroup {
         continue;
       }
       lowerBlockHasRows = true;
+      topBlockHasTitle = !!block.group?.showTitle;
       if (block.group?.showTitle) {
         const titleHeight = (this.fontSize + GROUP_CONFIG.TITLE_PADDING) / this.axisStretch.y;
         groupTitles.push({ name: block.group.name, pos: axisLength + titleHeight / 2 });
         axisLength += titleHeight;
       }
+    }
+    if (topBlockHasTitle) {
+      // Le premier titre (en haut) reste sous la pointe de la flèche.
+      axisLength += GROUP_CONFIG.TOP_TITLE_CLEARANCE / this.axisStretch.y;
     }
 
     return { axisLength, ticks, groupTitles };
