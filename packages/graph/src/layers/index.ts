@@ -7,5 +7,6 @@ export type { AxisLabelDescriptor, AxisLabelKind } from './AxisLabelOverlay';
 export { AxisLayer } from './AxisLayer';
 export { BackgroundLayer } from './BackgroundLayer';
 export { FriezeLayer } from './FriezeLayer';
+export { VerticalLineLayer } from './VerticalLineLayer';
 export { SeriesLayer } from './SeriesLayer';
 export { PauseOverlayLayer } from './PauseOverlayLayer';

@@ -735,7 +735,10 @@ export default {
     patternGrid: 'Grid',
     displayNormal: 'Normal',
     displayFrieze: 'Frieze',
-    discreteCategoryNormalOnly: 'Discrete categories can only be in Normal mode',
+    displayVerticalLine: 'Vertical line',
+    verticalLineOfAll: 'Vertical line across the graph',
+    verticalLineOfTarget: 'Vertical line on {name}',
+    verticalLineLabelTooltip: 'Show the name of this observable at the top of its lines',
     readingsAfterLastStopWarning:
       'Some readings are ignored by the chart (orphans between sessions or after the last stop).',
     categoryDrawErrorsWarning:

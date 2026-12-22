@@ -363,6 +363,8 @@ import {
   isCategoryVisible,
   DEFAULT_GRAPH_FRIEZE_HEIGHT,
   isStateEndObservable,
+  DisplayModeEnum,
+  getEffectiveDisplayMode,
   normalizeGraphAxisOrigin,
   normalizeGraphAxisUnit,
   normalizeGraphFriezeHeight,
@@ -739,6 +741,9 @@ export default defineComponent({
           if (String(category?.type ?? '').toLowerCase() !== 'category') continue;
           if (!isCategoryVisible(category)) continue;
           const categoryColor = resolveGraphColor(category?.graphPreferences);
+          const swatch = getEffectiveDisplayMode(category) === DisplayModeEnum.VerticalLine
+            ? 'verticalLine' as const
+            : undefined;
           rows.push({
             // Le nom de la catégorie est une donnée utilisateur, pas un texte à
             // traduire : on l'affiche directement plutôt que de passer par la clé
@@ -758,6 +763,7 @@ export default defineComponent({
                 getObservableGraphPreferences(observable.id, protocol),
                 categoryColor,
               ),
+              ...(swatch ? { swatch } : {}),
             });
           }
         }

@@ -15,6 +15,7 @@
  */
 import {
   DisplayModeEnum,
+  displayModeHasAxisRow,
   ProtocolItemActionEnum,
   ProtocolItemTypeEnum,
   ReadingTypeEnum,
@@ -93,7 +94,8 @@ function findRow(ctx: PlotHitContext, y: number): RowHit | null {
     const category = entry.category;
     if (!isCategoryVisible(category)) continue;
     const mode = ctx.getEffectiveDisplayMode(category);
-    if (mode === DisplayModeEnum.Background) continue;
+    // Arrière-plan et trait vertical : pas de ligne sur l'axe Y.
+    if (!displayModeHasAxisRow(mode)) continue;
 
     if (mode === DisplayModeEnum.Frieze) {
       const frieze = ctx.getFriezeInfo(category.id);

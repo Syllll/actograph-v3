@@ -59,10 +59,10 @@
                 ]"
               />
 
-              <!-- Mode d'affichage (désactivé pour les catégories discrètes) -->
+              <!-- Mode d'affichage (ponctuelle : Normal ou Trait vertical) -->
               <div class="cell-select">
                 <DisplayModeSelect
-                  :disable="methods.isDiscreteCategory(category)"
+                  :discrete="methods.isDiscreteCategory(category)"
                   :display-mode="methods.getCategoryDisplayMode(category)"
                   :support-category-id="methods.getCategorySupportCategoryId(category)"
                   :support-options="methods.getSupportOptions(category.id)"
@@ -114,7 +114,7 @@
                   outlined
                   emit-value
                   map-options
-                  :disable="methods.getCategoryDisplayMode(category) === DisplayModeEnum.Normal"
+                  :disable="!displayModeUsesPattern(methods.getCategoryDisplayMode(category))"
                   @update:model-value="methods.onCategoryPatternChange(category.id, $event)"
                 />
               </div>
@@ -138,7 +138,7 @@
                   class="observable-label-cell"
                 />
 
-                <!-- Étiquette dans la frise (colonne du mode d'affichage) -->
+                <!-- Étiquette dans la frise ou en haut des traits (colonne du mode d'affichage) -->
                 <div
                   v-if="methods.showsFriezeLabelColumn(category)"
                   class="cell-select cell-label"
@@ -150,7 +150,13 @@
                     :label="$t('graphUi.friezeLabelColumn')"
                     @update:model-value="methods.onObservableShowLabelChange(observable.id, $event)"
                   >
-                    <q-tooltip>{{ $t('graphUi.friezeLabelTooltip') }}</q-tooltip>
+                    <q-tooltip>
+                      {{
+                        methods.getCategoryDisplayMode(category) === DisplayModeEnum.VerticalLine
+                          ? $t('graphUi.verticalLineLabelTooltip')
+                          : $t('graphUi.friezeLabelTooltip')
+                      }}
+                    </q-tooltip>
                   </q-checkbox>
                 </div>
                 <div v-else class="cell-select" aria-hidden="true" />
@@ -197,7 +203,7 @@
                     outlined
                     emit-value
                     map-options
-                    :disable="methods.getCategoryDisplayMode(category) === DisplayModeEnum.Normal"
+                    :disable="!displayModeUsesPattern(methods.getCategoryDisplayMode(category))"
                     @update:model-value="methods.onObservablePatternChange(observable.id, $event)"
                   />
                 </div>
@@ -259,15 +265,17 @@ import { isStateEndObservable, normalizeGraphFriezeLabels, syncCategoryGroups } 
 import DrawerLabelCell from './DrawerLabelCell.vue';
 import DisplayModeSelect from './DisplayModeSelect.vue';
 import {
+  buildDisplayModeChoicePatch,
   collectCategoryPreferenceRepairs,
+  displayModeUsesPattern,
   getObservablePropagationPatch,
   isDiscreteCategory,
   listBackgroundSupportCategories,
   resolveCategoryDisplayMode,
-  resolveSupportCategoryId,
+  resolveSupportCategoryIdForDisplay,
   resolveSupportGroupName,
   sanitizeGraphPreferencePatch,
-  shouldApplyDisplayModeUpdate,
+  showsObservableLabelColumn,
   type DisplayModeChoice,
 } from './graph-preferences.utils';
 
@@ -526,13 +534,8 @@ export default defineComponent({
         return resolveCategoryDisplayMode(category);
       },
 
-      getCategorySupportCategoryId: (category: ProtocolItem): string | null => {
-        if (resolveCategoryDisplayMode(category) !== DisplayModeEnum.Background) {
-          return null;
-        }
-
-        return category.graphPreferences?.supportCategoryId || null;
-      },
+      getCategorySupportCategoryId: (category: ProtocolItem): string | null =>
+        resolveSupportCategoryIdForDisplay(category),
 
       getCategorySupportGroupName: (category: ProtocolItem): string | null =>
         resolveSupportGroupName(category),
@@ -545,42 +548,10 @@ export default defineComponent({
           return;
         }
 
-        let nextSupport: string | null = null;
-        const nextGroup = choice.displayMode === DisplayModeEnum.Background && !choice.supportCategoryId
-          ? choice.supportGroupName ?? null
-          : null;
-        if (choice.displayMode === DisplayModeEnum.Background) {
-          if (choice.supportCategoryId) {
-            nextSupport = resolveSupportCategoryId(
-              categoryId,
-              choice.supportCategoryId,
-              items
-            );
-            if (!nextSupport) {
-              return;
-            }
-          }
-        }
-
-        if (
-          !shouldApplyDisplayModeUpdate(
-            category,
-            choice.displayMode,
-            nextSupport,
-            nextGroup
-          )
-        ) {
+        const patch = buildDisplayModeChoicePatch(category, choice, items);
+        if (!patch) {
           return;
         }
-
-        const patch =
-          choice.displayMode === DisplayModeEnum.Background
-            ? {
-                displayMode: choice.displayMode,
-                supportCategoryId: nextSupport,
-                supportGroupName: nextGroup,
-              }
-            : { displayMode: choice.displayMode };
 
         methods.updateCategoryPreference(categoryId, patch);
       },
@@ -602,13 +573,11 @@ export default defineComponent({
       },
 
       /**
-       * Colonne « Étiquette » : observables des catégories en frise, quand la
-       * chronique affiche les étiquettes des frises.
+       * Colonne « Étiquette » : observables des catégories en frise ou en
+       * trait vertical, quand la chronique affiche les étiquettes des frises.
        */
       showsFriezeLabelColumn: (category: ProtocolItem): boolean =>
-        friezeLabelsEnabled.value &&
-        !isDiscreteCategory(category) &&
-        resolveCategoryDisplayMode(category) === DisplayModeEnum.Frieze,
+        showsObservableLabelColumn(category, friezeLabelsEnabled.value),
 
       /** `showLabel` non défini = étiquette affichée ; seul `false` la masque. */
       onObservableShowLabelChange: (observableId: string, val: boolean) => {
@@ -921,6 +890,7 @@ export default defineComponent({
       patternOptions,
       groupOptions,
       DisplayModeEnum,
+      displayModeUsesPattern,
       DEFAULT_GRAPH_COLOR,
       isCompactMode,
       isMinimized,

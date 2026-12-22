@@ -40,6 +40,8 @@ export enum DisplayModeEnum {
   Background = 'background',
   /** Mode frise : bandeau horizontal découpé en zones colorées (catégorie visible sur l'axe Y) */
   Frieze = 'frieze',
+  /** Mode trait vertical (catégories ponctuelles) : un trait par relevé sur une cible (catégorie retirée de l'axe Y) */
+  VerticalLine = 'verticalLine',
 }
 
 export interface IGraphPreferences {

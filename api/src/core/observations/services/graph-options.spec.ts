@@ -1,7 +1,11 @@
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { DisplayModeEnum, ReadingTypeEnum } from '@actograph/core';
+import {
+  DisplayModeEnum,
+  ProtocolItemActionEnum,
+  ReadingTypeEnum,
+} from '@actograph/core';
 import { AllEntities } from '../../../database/all-entities';
 import { User } from '../../users/entities/user.entity';
 import { Observation } from '../entities/observation.entity';
@@ -47,6 +51,21 @@ describe('options générales du graphe (DTO et persistance)', () => {
     await expect(
       pipe.transform(
         { showLabel: 'oui' },
+        { type: 'body', metatype: UpdateProtocolItemGraphPreferencesDto },
+      ),
+    ).rejects.toBeDefined();
+  });
+
+  it('accepte le mode trait vertical et refuse un mode inconnu', async () => {
+    await expect(
+      pipe.transform(
+        { displayMode: 'verticalLine', supportGroupName: 'Vie' },
+        { type: 'body', metatype: UpdateProtocolItemGraphPreferencesDto },
+      ),
+    ).resolves.toMatchObject({ displayMode: DisplayModeEnum.VerticalLine });
+    await expect(
+      pipe.transform(
+        { displayMode: 'zigzag' },
         { type: 'body', metatype: UpdateProtocolItemGraphPreferencesDto },
       ),
     ).rejects.toBeDefined();
@@ -233,6 +252,146 @@ describe('options générales du graphe (DTO et persistance)', () => {
       expect(updatedObservable.graphPreferences?.supportGroupName).toBe(
         undefined,
       );
+    });
+
+    describe('mode trait vertical', () => {
+      async function withDiscrete(): Promise<{
+        protocol: Protocol;
+        continuous: ProtocolItem;
+        discrete: ProtocolItem;
+      }> {
+        const { protocol, category } = await createChronicle();
+        const discrete = JSON.parse(protocol.items)[1] as ProtocolItem;
+        await protocols.items.editCategory({
+          protocolId: protocol.id,
+          categoryId: discrete.id,
+          action: ProtocolItemActionEnum.Discrete,
+        });
+        return { protocol, continuous: category, discrete };
+      }
+
+      it('est conservé sur une catégorie ponctuelle, avec sa cible', async () => {
+        const { protocol, continuous, discrete } = await withDiscrete();
+        const onGroup = await protocols.items.updateItemGraphPreferences({
+          protocolId: protocol.id,
+          itemId: discrete.id,
+          preferences: {
+            displayMode: DisplayModeEnum.VerticalLine,
+            supportGroupName: 'Vie',
+          },
+        });
+        expect(onGroup.graphPreferences).toMatchObject({
+          displayMode: DisplayModeEnum.VerticalLine,
+          supportGroupName: 'Vie',
+        });
+
+        const colored = await protocols.items.updateItemGraphPreferences({
+          protocolId: protocol.id,
+          itemId: discrete.id,
+          preferences: { color: '#123456' },
+        });
+        expect(colored.graphPreferences).toMatchObject({
+          displayMode: DisplayModeEnum.VerticalLine,
+          supportGroupName: 'Vie',
+        });
+
+        const onCategory = await protocols.items.updateItemGraphPreferences({
+          protocolId: protocol.id,
+          itemId: discrete.id,
+          preferences: { supportCategoryId: continuous.id },
+        });
+        expect(onCategory.graphPreferences).toMatchObject({
+          displayMode: DisplayModeEnum.VerticalLine,
+          supportCategoryId: continuous.id,
+          supportGroupName: null,
+        });
+
+        // Renommer la catégorie ne la remet pas en Normal.
+        await protocols.items.editCategory({
+          protocolId: protocol.id,
+          categoryId: discrete.id,
+          name: 'Jalons',
+        });
+        const stored = await dataSource
+          .getRepository(Protocol)
+          .findOneByOrFail({ id: protocol.id });
+        const renamed = (JSON.parse(stored.items) as ProtocolItem[])[1];
+        expect(renamed.graphPreferences).toMatchObject({
+          displayMode: DisplayModeEnum.VerticalLine,
+          supportCategoryId: continuous.id,
+        });
+      });
+
+      it('retombe en Normal sur une catégorie continue', async () => {
+        const { protocol, category } = await createChronicle();
+        const updated = await protocols.items.updateItemGraphPreferences({
+          protocolId: protocol.id,
+          itemId: category.id,
+          preferences: {
+            displayMode: DisplayModeEnum.VerticalLine,
+            supportGroupName: 'Vie',
+          },
+        });
+        expect(updated.graphPreferences).toMatchObject({
+          displayMode: DisplayModeEnum.Normal,
+          supportGroupName: null,
+        });
+      });
+
+      it('retombe en Normal quand la catégorie devient continue', async () => {
+        const { protocol, discrete } = await withDiscrete();
+        await protocols.items.updateItemGraphPreferences({
+          protocolId: protocol.id,
+          itemId: discrete.id,
+          preferences: {
+            displayMode: DisplayModeEnum.VerticalLine,
+            supportGroupName: 'Vie',
+          },
+        });
+        await protocols.items.editCategory({
+          protocolId: protocol.id,
+          categoryId: discrete.id,
+          action: ProtocolItemActionEnum.Continuous,
+        });
+        const stored = await dataSource
+          .getRepository(Protocol)
+          .findOneByOrFail({ id: protocol.id });
+        const updated = (JSON.parse(stored.items) as ProtocolItem[])[1];
+        expect(updated.graphPreferences).toMatchObject({
+          displayMode: DisplayModeEnum.Normal,
+          supportCategoryId: null,
+          supportGroupName: null,
+        });
+      });
+
+      it('n’est plus une cible d’arrière-plan une fois en trait vertical', async () => {
+        const { protocol, continuous, discrete } = await withDiscrete();
+        await protocols.items.updateItemGraphPreferences({
+          protocolId: protocol.id,
+          itemId: continuous.id,
+          preferences: {
+            displayMode: DisplayModeEnum.Background,
+            supportCategoryId: discrete.id,
+          },
+        });
+        await protocols.items.updateItemGraphPreferences({
+          protocolId: protocol.id,
+          itemId: discrete.id,
+          preferences: { displayMode: DisplayModeEnum.VerticalLine },
+        });
+        const stored = await dataSource
+          .getRepository(Protocol)
+          .findOneByOrFail({ id: protocol.id });
+        const background = (JSON.parse(stored.items) as ProtocolItem[])[0];
+        expect(background.graphPreferences?.supportCategoryId).toBeNull();
+
+        const refused = await protocols.items.updateItemGraphPreferences({
+          protocolId: protocol.id,
+          itemId: continuous.id,
+          preferences: { supportCategoryId: discrete.id },
+        });
+        expect(refused.graphPreferences?.supportCategoryId).toBeNull();
+      });
     });
 
     it('fusionne les nouvelles clés de meta avec l’existant', async () => {

@@ -15,6 +15,7 @@ import type { ProtocolItem } from '../utils/protocol.utils';
 import { AxisLayer } from '../layers/AxisLayer';
 import { BackgroundLayer } from '../layers/BackgroundLayer';
 import { FriezeLayer } from '../layers/FriezeLayer';
+import { VerticalLineLayer } from '../layers/VerticalLineLayer';
 import { SeriesLayer } from '../layers/SeriesLayer';
 import { PauseOverlayLayer } from '../layers/PauseOverlayLayer';
 import type { DrawError } from './types';
@@ -64,6 +65,7 @@ export class GraphEngine {
 
   private readonly axisLayer: AxisLayer;
   private readonly backgroundLayer: BackgroundLayer;
+  private readonly verticalLineLayer: VerticalLineLayer;
   private readonly friezeLayer: FriezeLayer;
   private readonly seriesLayer: SeriesLayer;
   private readonly pauseLayer: PauseOverlayLayer;
@@ -85,11 +87,14 @@ export class GraphEngine {
 
     this.worldRoot = new Container();
     this.backgroundLayer = new BackgroundLayer(options.app, this.patternStore);
+    this.verticalLineLayer = new VerticalLineLayer(options.app, this.patternStore);
     this.friezeLayer = new FriezeLayer(options.app, this.patternStore);
     this.seriesLayer = new SeriesLayer(options.app, this.patternStore);
     this.pauseLayer = new PauseOverlayLayer(options.app);
 
     this.worldRoot.addChild(this.backgroundLayer.container);
+    // Traits verticaux : au-dessus des arrière-plans, sous les frises et séries.
+    this.worldRoot.addChild(this.verticalLineLayer.container);
     this.worldRoot.addChild(this.friezeLayer.container);
     this.worldRoot.addChild(this.seriesLayer.container);
     this.worldRoot.addChild(this.pauseLayer.container);
@@ -182,6 +187,7 @@ export class GraphEngine {
     this.dataArea.prepareHitArea(bounds.bottomLeft, bounds.topRight);
 
     this.backgroundLayer.prepare(ctx, prepareOptions);
+    this.verticalLineLayer.prepare(ctx, prepareOptions);
     this.friezeLayer.prepare(ctx, prepareOptions);
     this.seriesLayer.prepare(ctx, prepareOptions);
     this.pauseLayer.prepare(ctx);
@@ -196,6 +202,7 @@ export class GraphEngine {
 
     this.axisLayer.commit();
     this.backgroundLayer.commit();
+    this.verticalLineLayer.commit();
     this.friezeLayer.commit();
     this.seriesLayer.commit();
     this.pauseLayer.commit();
@@ -212,6 +219,7 @@ export class GraphEngine {
    */
   pruneStaleCategories(activeCategoryIds: Set<string>): void {
     this.backgroundLayer.pruneStaleCategories(activeCategoryIds);
+    this.verticalLineLayer.pruneStaleCategories(activeCategoryIds);
     this.friezeLayer.pruneStaleCategories(activeCategoryIds);
     this.seriesLayer.pruneStaleCategories(activeCategoryIds);
   }
@@ -222,6 +230,7 @@ export class GraphEngine {
    */
   clearCategoryAllLayers(categoryId: string): void {
     this.backgroundLayer.clearCategory(categoryId);
+    this.verticalLineLayer.clearCategory(categoryId);
     this.friezeLayer.clearCategory(categoryId);
     this.seriesLayer.clearCategory(categoryId);
   }
@@ -272,6 +281,7 @@ export class GraphEngine {
   clearAll(): void {
     this.applyWorldClip(null);
     this.backgroundLayer.clearAll();
+    this.verticalLineLayer.clearAll();
     this.friezeLayer.clearAll();
     this.seriesLayer.clearAll();
     this.pauseLayer.clear();
@@ -281,6 +291,9 @@ export class GraphEngine {
   private clearCategoryInOtherLayers(categoryId: string, mode: DisplayModeEnum): void {
     if (mode !== DisplayModeEnum.Background) {
       this.backgroundLayer.clearCategory(categoryId);
+    }
+    if (mode !== DisplayModeEnum.VerticalLine) {
+      this.verticalLineLayer.clearCategory(categoryId);
     }
     if (mode !== DisplayModeEnum.Frieze) {
       this.friezeLayer.clearCategory(categoryId);

@@ -3,9 +3,6 @@
     class="display-mode-select-host"
     :class="{ 'is-disabled': disable }"
   >
-    <q-tooltip v-if="disable">
-      {{ $t('graphUi.discreteCategoryNormalOnly') }}
-    </q-tooltip>
     <q-btn
       type="button"
       outline
@@ -37,6 +34,7 @@
             </q-item-section>
           </q-item>
           <q-item
+            v-if="!discrete"
             clickable
             v-close-popup
             :active="isFrieze"
@@ -47,12 +45,16 @@
               <q-icon name="check" size="xs" />
             </q-item-section>
           </q-item>
+          <!-- Arrière-plan (continue) ou trait vertical (ponctuelle) : même choix de cible -->
           <q-item
             clickable
             v-close-popup="false"
-            :active="isBackground"
+            :active="isTargeted"
+            data-test="targeted-display-mode"
           >
-            <q-item-section>{{ $t('graphUi.displayBackground') }}</q-item-section>
+            <q-item-section>
+              {{ discrete ? $t('graphUi.displayVerticalLine') : $t('graphUi.displayBackground') }}
+            </q-item-section>
             <q-item-section side>
               <q-icon name="keyboard_arrow_left" size="xs" />
             </q-item-section>
@@ -64,11 +66,13 @@
                 <q-item
                   clickable
                   v-close-popup="2"
-                  :active="isBackgroundOfAll"
-                  @click="selectBackground(null)"
+                  :active="isTargetOfAll"
+                  @click="selectTarget(null)"
                 >
-                  <q-item-section>{{ $t('graphUi.backgroundOfAll') }}</q-item-section>
-                  <q-item-section v-if="isBackgroundOfAll" side>
+                  <q-item-section>
+                    {{ discrete ? $t('graphUi.verticalLineOfAll') : $t('graphUi.backgroundOfAll') }}
+                  </q-item-section>
+                  <q-item-section v-if="isTargetOfAll" side>
                     <q-icon name="check" size="xs" />
                   </q-item-section>
                 </q-item>
@@ -78,15 +82,15 @@
                   :key="`group-${group}`"
                   clickable
                   v-close-popup="2"
-                  :active="isBackground && !supportCategoryId && supportGroupName === group"
+                  :active="isTargeted && !supportCategoryId && supportGroupName === group"
                   data-test="background-group-target"
-                  @click="selectBackgroundGroup(group)"
+                  @click="selectTargetGroup(group)"
                 >
                   <q-item-section class="ellipsis">
                     {{ vt('graphUi.backgroundGroupOption', { name: group }) }}
                   </q-item-section>
                   <q-item-section
-                    v-if="isBackground && !supportCategoryId && supportGroupName === group"
+                    v-if="isTargeted && !supportCategoryId && supportGroupName === group"
                     side
                   >
                     <q-icon name="check" size="xs" />
@@ -98,12 +102,12 @@
                   :key="option.id"
                   clickable
                   v-close-popup="2"
-                  :active="isBackground && supportCategoryId === option.id"
-                  @click="selectBackground(option.id)"
+                  :active="isTargeted && supportCategoryId === option.id"
+                  @click="selectTarget(option.id)"
                 >
                   <q-item-section class="ellipsis">{{ option.name }}</q-item-section>
                   <q-item-section
-                    v-if="isBackground && supportCategoryId === option.id"
+                    v-if="isTargeted && supportCategoryId === option.id"
                     side
                   >
                     <q-icon name="check" size="xs" />
@@ -137,6 +141,14 @@ export default defineComponent({
       type: Boolean,
       default: false,
     },
+    /**
+     * Catégorie ponctuelle : modes Normal et Trait vertical ; sinon Normal,
+     * Frise et Arrière-plan.
+     */
+    discrete: {
+      type: Boolean,
+      default: false,
+    },
     displayMode: {
       type: String as PropType<DisplayModeEnum>,
       required: true,
@@ -149,12 +161,12 @@ export default defineComponent({
       type: Array as PropType<BackgroundSupportOption[]>,
       default: () => [],
     },
-    /** Groupe ciblé par l'arrière-plan (exclusif avec supportCategoryId). */
+    /** Groupe ciblé par l'arrière-plan ou le trait vertical (exclusif avec supportCategoryId). */
     supportGroupName: {
       type: String as PropType<string | null>,
       default: null,
     },
-    /** Groupes de catégories proposés comme cible d'arrière-plan. */
+    /** Groupes de catégories proposés comme cible. */
     groupOptions: {
       type: Array as PropType<string[]>,
       default: () => [],
@@ -170,8 +182,13 @@ export default defineComponent({
     const isNormal = computed(() => props.displayMode === DisplayModeEnum.Normal);
     const isFrieze = computed(() => props.displayMode === DisplayModeEnum.Frieze);
     const isBackground = computed(() => props.displayMode === DisplayModeEnum.Background);
-    const isBackgroundOfAll = computed(() =>
-      isBackground.value && !props.supportCategoryId && !props.supportGroupName);
+    const isVerticalLine = computed(() => props.displayMode === DisplayModeEnum.VerticalLine);
+    /** Mode à cible proposé : trait vertical (ponctuelle) ou arrière-plan (continue). */
+    const targetedMode = computed(() =>
+      props.discrete ? DisplayModeEnum.VerticalLine : DisplayModeEnum.Background);
+    const isTargeted = computed(() => props.displayMode === targetedMode.value);
+    const isTargetOfAll = computed(() =>
+      isTargeted.value && !props.supportCategoryId && !props.supportGroupName);
 
     const currentLabel = computed(() => {
       if (props.disable || isNormal.value) {
@@ -179,6 +196,19 @@ export default defineComponent({
       }
       if (isFrieze.value) {
         return t('graphUi.displayFrieze');
+      }
+      if (isVerticalLine.value) {
+        if (!props.supportCategoryId) {
+          return props.supportGroupName
+            ? t('graphUi.verticalLineOfTarget', { name: props.supportGroupName })
+            : t('graphUi.verticalLineOfAll');
+        }
+        const supportName = props.supportOptions.find(
+          (option) => option.id === props.supportCategoryId,
+        )?.name;
+        return supportName
+          ? t('graphUi.verticalLineOfTarget', { name: supportName })
+          : t('graphUi.displayVerticalLine');
       }
       if (isBackground.value) {
         if (!props.supportCategoryId) {
@@ -212,17 +242,17 @@ export default defineComponent({
       });
     };
 
-    const selectBackground = (supportCategoryId: string | null) => {
+    const selectTarget = (supportCategoryId: string | null) => {
       emit('change', {
-        displayMode: DisplayModeEnum.Background,
+        displayMode: targetedMode.value,
         supportCategoryId,
         supportGroupName: null,
       });
     };
 
-    const selectBackgroundGroup = (supportGroupName: string) => {
+    const selectTargetGroup = (supportGroupName: string) => {
       emit('change', {
-        displayMode: DisplayModeEnum.Background,
+        displayMode: targetedMode.value,
         supportCategoryId: null,
         supportGroupName,
       });
@@ -233,12 +263,12 @@ export default defineComponent({
       currentLabel,
       isNormal,
       isFrieze,
-      isBackground,
-      isBackgroundOfAll,
+      isTargeted,
+      isTargetOfAll,
       selectNormal,
       selectFrieze,
-      selectBackground,
-      selectBackgroundGroup,
+      selectTarget,
+      selectTargetGroup,
     };
   },
 });

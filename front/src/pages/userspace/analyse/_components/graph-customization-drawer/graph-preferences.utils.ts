@@ -6,6 +6,8 @@ import {
   ProtocolItemActionEnum,
 } from '@services/observations/interface';
 import {
+  displayModeHasAxisRow,
+  displayModeUsesSupportTarget,
   getEffectiveDisplayMode,
   isGraphCategoryType,
   isValidDisplayMode,
@@ -58,14 +60,17 @@ export function sanitizeGraphPreferencePatch(
     patch.supportGroupName = preference.supportGroupName.trim() || null;
   }
 
-  // Cibles d'arrière-plan exclusives : catégorie ou groupe.
+  // Cibles d'arrière-plan / de trait vertical exclusives : catégorie ou groupe.
   if (patch.supportCategoryId) {
     patch.supportGroupName = null;
   } else if (patch.supportGroupName) {
     patch.supportCategoryId = null;
   }
 
-  if (patch.displayMode !== undefined && patch.displayMode !== DisplayModeEnum.Background) {
+  if (
+    patch.displayMode !== undefined &&
+    !displayModeUsesSupportTarget(patch.displayMode)
+  ) {
     patch.supportCategoryId = null;
     patch.supportGroupName = null;
   }
@@ -118,7 +123,7 @@ export function resolveSupportCategoryId(
     (category) =>
       category.id === supportCategoryId &&
       category.id !== categoryId &&
-      getDisplayMode(category) !== DisplayModeEnum.Background
+      displayModeHasAxisRow(getDisplayMode(category))
   );
 
   return isValid ? supportCategoryId : null;
@@ -138,9 +143,41 @@ export type DisplayModeChoice = {
   supportGroupName?: string | null;
 };
 
-/** Groupe ciblé par un arrière-plan, `null` hors arrière-plan ou sans groupe. */
+/**
+ * Mode qui se dessine sur une cible verticale (tout le graphe, un groupe ou
+ * une catégorie) : arrière-plan (continue) ou trait vertical (ponctuelle).
+ */
+export function usesSupportTarget(mode: DisplayModeEnum): boolean {
+  return displayModeUsesSupportTarget(mode);
+}
+
+/** Les motifs ne s'appliquent qu'aux arrière-plans et aux frises. */
+export function displayModeUsesPattern(mode: DisplayModeEnum): boolean {
+  return mode === DisplayModeEnum.Background || mode === DisplayModeEnum.Frieze;
+}
+
+/**
+ * Colonne « Étiquette » des observables : catégories en frise ou en trait
+ * vertical, quand la chronique affiche les étiquettes.
+ */
+export function showsObservableLabelColumn(
+  category: IProtocolItem,
+  labelsEnabled: boolean
+): boolean {
+  if (!labelsEnabled) return false;
+  const mode = resolveCategoryDisplayMode(category);
+  return mode === DisplayModeEnum.Frieze || mode === DisplayModeEnum.VerticalLine;
+}
+
+/** Catégorie ciblée par un arrière-plan ou un trait vertical, `null` sinon. */
+export function resolveSupportCategoryIdForDisplay(category: IProtocolItem): string | null {
+  if (!usesSupportTarget(resolveCategoryDisplayMode(category))) return null;
+  return category.graphPreferences?.supportCategoryId || null;
+}
+
+/** Groupe ciblé par un arrière-plan ou un trait vertical, `null` sinon ou sans groupe. */
 export function resolveSupportGroupName(category: IProtocolItem): string | null {
-  if (resolveCategoryDisplayMode(category) !== DisplayModeEnum.Background) return null;
+  if (!usesSupportTarget(resolveCategoryDisplayMode(category))) return null;
   if (category.graphPreferences?.supportCategoryId) return null;
   const name = category.graphPreferences?.supportGroupName;
   return typeof name === 'string' && name.trim() ? name.trim() : null;
@@ -158,38 +195,28 @@ export function getCategoryPreferenceRepairPatch(
 
   const patch: Partial<IGraphPreferences> = {};
 
-  if (isDiscreteCategory(category)) {
-    if (prefs.displayMode !== undefined && prefs.displayMode !== DisplayModeEnum.Normal) {
-      patch.displayMode = DisplayModeEnum.Normal;
+  // Mode stocké incohérent avec l'action (discrète en arrière-plan ou frise,
+  // continue en trait vertical) ou invalide : ramené au mode effectif.
+  const effectiveMode = resolveCategoryDisplayMode(category);
+  if (prefs.displayMode !== undefined && prefs.displayMode !== effectiveMode) {
+    patch.displayMode = effectiveMode;
+  }
+
+  if (usesSupportTarget(effectiveMode)) {
+    const resolvedSupport = resolveSupportCategoryId(
+      category.id,
+      prefs.supportCategoryId,
+      categories
+    );
+    if (prefs.supportCategoryId && resolvedSupport === null) {
+      patch.supportCategoryId = null;
     }
+  } else {
     if (prefs.supportCategoryId) {
       patch.supportCategoryId = null;
     }
     if (prefs.supportGroupName) {
       patch.supportGroupName = null;
-    }
-  } else {
-    if (prefs.displayMode !== undefined && !isValidDisplayMode(prefs.displayMode)) {
-      patch.displayMode = DisplayModeEnum.Normal;
-    }
-
-    const effectiveMode = resolveCategoryDisplayMode(category);
-    if (effectiveMode === DisplayModeEnum.Background) {
-      const resolvedSupport = resolveSupportCategoryId(
-        category.id,
-        prefs.supportCategoryId,
-        categories
-      );
-      if (prefs.supportCategoryId && resolvedSupport === null) {
-        patch.supportCategoryId = null;
-      }
-    } else {
-      if (prefs.supportCategoryId) {
-        patch.supportCategoryId = null;
-      }
-      if (prefs.supportGroupName) {
-        patch.supportGroupName = null;
-      }
     }
   }
 
@@ -226,7 +253,7 @@ export function shouldApplyDisplayModeUpdate(
     return true;
   }
 
-  if (nextMode === DisplayModeEnum.Background) {
+  if (usesSupportTarget(nextMode)) {
     const currentSupport = category.graphPreferences?.supportCategoryId ?? null;
     const nextSupport = nextSupportCategoryId ?? null;
     const currentGroup = currentSupport ? null : resolveSupportGroupName(category);
@@ -235,4 +262,34 @@ export function shouldApplyDisplayModeUpdate(
   }
 
   return false;
+}
+
+/**
+ * Patch à enregistrer pour un choix du sélecteur de mode, `null` si rien ne
+ * change ou si la catégorie support choisie n'est pas une cible valide.
+ */
+export function buildDisplayModeChoicePatch(
+  category: IProtocolItem,
+  choice: DisplayModeChoice,
+  categories: IProtocolItem[]
+): Partial<IGraphPreferences> | null {
+  const targeted = usesSupportTarget(choice.displayMode);
+  let nextSupport: string | null = null;
+  if (targeted && choice.supportCategoryId) {
+    nextSupport = resolveSupportCategoryId(category.id, choice.supportCategoryId, categories);
+    if (!nextSupport) return null;
+  }
+  const nextGroup = targeted && !nextSupport ? choice.supportGroupName ?? null : null;
+
+  if (!shouldApplyDisplayModeUpdate(category, choice.displayMode, nextSupport, nextGroup)) {
+    return null;
+  }
+
+  return targeted
+    ? {
+        displayMode: choice.displayMode,
+        supportCategoryId: nextSupport,
+        supportGroupName: nextGroup,
+      }
+    : { displayMode: choice.displayMode };
 }

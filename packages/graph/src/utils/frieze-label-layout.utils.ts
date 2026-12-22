@@ -8,6 +8,10 @@
  *    largeurs de texte, et renvoie les positions : centrée dans le bandeau si
  *    le nom y tient, sinon (mode `auto`) déportée au-dessus ou au-dessous avec
  *    un trait de rappel, sans chevauchement entre étiquettes ; sinon omise.
+ *
+ * Les traits verticaux (mode d'affichage « Trait vertical ») partagent ce
+ * placement : leur étiquette se pose en haut du trait, à côté de lui
+ * (`kind: 'verticalLine'`, voir `vertical-line.utils.ts`).
  */
 import {
   BackgroundPatternEnum,
@@ -36,7 +40,18 @@ export const FRIEZE_LABEL_GAP = 4;
 /** Couleur du texte et du trait de rappel des étiquettes déportées. */
 export const FRIEZE_LABEL_OUTSIDE_COLOR = '#333333';
 
-/** État d'une frise, en coordonnées monde (repère du plot). */
+/** Nature d'une étiquette : état de frise (défaut) ou trait vertical. */
+export type FriezeLabelKind = 'state' | 'verticalLine';
+
+/** Écart horizontal entre un trait vertical et son étiquette (px écran). */
+export const VERTICAL_LINE_LABEL_OFFSET = 3;
+/** Nombre de rangées essayées sous le haut d'un trait avant d'omettre l'étiquette. */
+export const VERTICAL_LINE_LABEL_ROWS = 4;
+
+/**
+ * État d'une frise (ou trait vertical, `x1 === x2`), en coordonnées monde
+ * (repère du plot).
+ */
 export interface FriezeLabelCandidate {
   id: string;
   categoryId: string;
@@ -48,6 +63,8 @@ export interface FriezeLabelCandidate {
   bottom: number;
   /** Couleur de fond derrière le texte centré (blanc pour un motif). */
   background: string;
+  /** Absent : état de frise. */
+  kind?: FriezeLabelKind;
 }
 
 type CandidateContext = Pick<
@@ -119,6 +136,8 @@ export interface FriezeLabelBox {
   top: number;
   bottom: number;
   background: string;
+  /** Absent : état de frise. */
+  kind?: FriezeLabelKind;
 }
 
 export interface FriezeLabelPlacement {
@@ -128,7 +147,8 @@ export interface FriezeLabelPlacement {
   x: number;
   y: number;
   fill: string;
-  placement: 'inside' | 'above' | 'below';
+  /** `line` : étiquette d'un trait vertical, en haut du trait. */
+  placement: 'inside' | 'above' | 'below' | 'line';
   /** Trait de rappel d'une étiquette déportée. */
   leader: { x1: number; y1: number; x2: number; y2: number } | null;
 }
@@ -252,8 +272,15 @@ export function layoutFriezeLabels(
   const textHeight = fontSize * 1.2;
 
   const visible: Array<FriezeLabelBox & { clipLeft: number; clipRight: number; mid: number }> = [];
+  const lines: FriezeLabelBox[] = [];
   for (const box of boxes) {
-    if (visible.length >= maxLabels) break;
+    if (visible.length + lines.length >= maxLabels) break;
+    if (box.kind === 'verticalLine') {
+      if (box.left < minX || box.left > maxX) continue;
+      if (box.bottom < minY || box.top > maxY) continue;
+      lines.push(box);
+      continue;
+    }
     const clipLeft = Math.max(box.left, minX);
     const clipRight = Math.min(box.right, maxX);
     if (clipRight - clipLeft <= 0) continue;
@@ -283,6 +310,32 @@ export function layoutFriezeLabels(
       });
     } else if (mode === 'auto') {
       outside.push(box);
+    }
+  }
+
+  // Traits verticaux : en haut du trait, à droite (à gauche contre le bord
+  // droit), en descendant d'une rangée en cas de chevauchement.
+  lines.sort((a, b) => a.left - b.left || a.top - b.top);
+  for (const box of lines) {
+    const halfWidth = box.textWidth / 2;
+    const right = box.left + VERTICAL_LINE_LABEL_OFFSET + box.textWidth;
+    const left = box.left - VERTICAL_LINE_LABEL_OFFSET - box.textWidth;
+    let x: number;
+    if (right <= maxX) x = box.left + VERTICAL_LINE_LABEL_OFFSET + halfWidth;
+    else if (left >= minX) x = box.left - VERTICAL_LINE_LABEL_OFFSET - halfWidth;
+    else continue;
+    const firstTop = Math.max(box.top, minY) + FRIEZE_LABEL_OFFSET;
+    for (let row = 0; row < VERTICAL_LINE_LABEL_ROWS; row += 1) {
+      const top = firstTop + row * (textHeight + FRIEZE_LABEL_GAP);
+      if (top + textHeight > box.bottom) break;
+      const rect = { left: x - halfWidth, right: x + halfWidth, top, bottom: top + textHeight };
+      if (index.collides(rect, FRIEZE_LABEL_GAP)) continue;
+      index.add(rect);
+      placements.push({
+        id: box.id, text: box.text, x, y: top + textHeight / 2,
+        fill: FRIEZE_LABEL_OUTSIDE_COLOR, placement: 'line', leader: null,
+      });
+      break;
     }
   }
 

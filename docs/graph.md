@@ -170,6 +170,8 @@ stage
 
 **Arrière-plan ciblant un groupe** : `graphPreferences.supportGroupName` (exclusif avec `supportCategoryId`, le dernier réglé gagne ; si les deux sont présents, la catégorie l'emporte). La zone couvre de la première à la dernière catégorie dessinée du groupe, titre exclu ; groupe disparu ou vide : tout le graphe. Plusieurs arrière-plans se dessinent du plus large au plus étroit (tout, groupe, catégorie), ordre du protocole à égalité.
 
+**Trait vertical pour une catégorie ponctuelle** : `graphPreferences.displayMode = 'verticalLine'`, valable seulement pour une catégorie discrète (`getEffectiveDisplayMode` le ramène à Normal pour une continue ; une discrète en arrière-plan ou frise reste en Normal). Chaque relevé DATA dessine un trait vertical à sa date, couleur et épaisseur de son observable (héritées), sur la même cible qu'un arrière-plan (tout le graphe, `supportGroupName`, `supportCategoryId`). La catégorie n'a pas de ligne sur l'axe Y et n'est pas une cible d'arrière-plan (`displayModeHasAxisRow`). `VerticalLineLayer` se place entre les arrière-plans et les frises ; calcul pur dans `utils/vertical-line.utils.ts`, traits hors plage visible omis. Avec `graphFriezeLabels` actif, le nom de l'observable s'affiche en haut du trait, à sa droite (à gauche contre le bord), dans `FriezeLabelOverlay` (`kind: 'verticalLine'`), sauf `showLabel = false`. Légende exportée : pastille en trait vertical. Le mobile ne dessine pas ce mode (`mapDisplayMode` l'ignore).
+
 **Contrat resume / export / mutex** :
 1. **Mutex draw** : les appels `draw()` externes attendent un export **hors** de `drawChain`, puis enfilent `executeDrawBody` ; l’export appelle `enqueueDrawBody()` directement (jamais `draw()`), ce qui évite un deadlock `drawChain ↔ exportQueue`.
 2. **`resizeFromCanvas({ skipRender?: boolean })`** : met à jour le renderer. **Pas de present** tant qu’aucun monde n’a été committed (`hasCommittedWorld`, remount : scène `init` vide). Une fois committed, en interactif : recrée les labels (`syncAxisLabelOverlay`) puis **present** (`paint('resize')`, même si `midDraw` est posé : la dernière scène committed est encore valide). Recreate GPU des Text aussi au `draw()` suivant (`needsLabelTextureRefresh`). Le desktop planifie un `draw()` **50 ms** après le dernier tick de splitter (pas de `setData`). Si un full draw mute déjà la scène, si la scène est `failed`, si un export est en cours, ou si le monde n’est pas encore committed (interactif), le resize est différé (`pendingCanvasResize`) et appliqué hors export : **avant** `mutating` (present seulement si `stable` et committed ; une scène `failed` resize sans present puis rebuild dans le même tour), en `finally` de `executeDrawBody` (sans resize si `failed`, juste un `scheduleDraw`), ou en fin d’export. `skipRender` ne saute le present que sur le chemin non-interactif (`requestRender`).
@@ -292,6 +294,7 @@ L'axe Y (`YAxis`) affiche les observables du protocole :
 - **Normal** : un tick par observable (comportement par défaut)
 - **Frieze** : un bandeau unique pour toute la catégorie
 - **Background** : catégorie non visible sur l'axe Y (rendu en arrière-plan)
+- **VerticalLine** (catégories ponctuelles seulement) : catégorie non visible sur l'axe Y, un trait vertical par relevé
 
 ### Architecture interne
 

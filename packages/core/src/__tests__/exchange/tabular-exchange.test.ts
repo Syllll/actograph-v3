@@ -139,6 +139,26 @@ describe('tabular exchange lossless documents', () => {
     expect(JSON.stringify(items)).toBe(before);
   });
 
+  it('preserves a vertical line display mode and its group target', () => {
+    const jalon = category('jalon', [observable('Déménagement')]);
+    jalon.action = ProtocolItemActionEnum.Discrete;
+    jalon.graphPreferences = {
+      displayMode: DisplayModeEnum.VerticalLine,
+      supportGroupName: 'Vie',
+    };
+    const document = createProtocolExchange([jalon]);
+    expect(validateExchangeDocument(document).valid).toBe(true);
+    const imported = parseExchangeTable(
+      parseDelimitedText(serializeDelimitedText(exchangeDocumentToTable(document))),
+      'protocol',
+    );
+    if (imported.kind !== 'protocol') throw new Error('wrong kind');
+    expect(imported.items[0].graphPreferences).toEqual({
+      displayMode: 'verticalLine',
+      supportGroupName: 'Vie',
+    });
+  });
+
   it('exports malformed support references as portable warnings without blocking raw data', () => {
     const items = [category('A')];
     items[0].graphPreferences = { supportCategoryId: 'old-database-id' };

@@ -23,6 +23,8 @@ import {
   mergeGraphPreferences,
   renameCategoryGroupInList,
   getEffectiveDisplayMode,
+  displayModeHasAxisRow,
+  displayModeUsesSupportTarget,
   isEligibleBackgroundSupportCategory,
   isGraphCategoryType,
   normalizeProtocolItemAction,
@@ -164,7 +166,11 @@ export class Items {
     );
   }
 
-  /** Une cible d'arrière-plan supprimée ou devenue fond ne doit plus être référencée. */
+  /**
+   * Une cible d'arrière-plan ou de trait vertical supprimée, ou devenue sans
+   * ligne sur l'axe Y (arrière-plan, trait vertical), ne doit plus être
+   * référencée.
+   */
   private clearBackgroundSupportReferences(
     items: ProtocolItem[],
     targetId: string,
@@ -429,15 +435,28 @@ export class Items {
       options,
     );
 
-    // Coherence rule: discrete categories cannot use Background/Frieze display modes.
+    // Coherence rule: discrete categories cannot use Background/Frieze display
+    // modes (Vertical line is kept); continuous ones cannot use Vertical line.
+    const updatedAction = normalizeProtocolItemAction(updatedCategory.action);
+    const updatedMode = updatedCategory.graphPreferences?.displayMode;
     if (
-      normalizeProtocolItemAction(updatedCategory.action) ===
-      ProtocolItemActionEnum.Discrete
+      updatedAction === ProtocolItemActionEnum.Discrete &&
+      updatedMode !== DisplayModeEnum.VerticalLine
     ) {
       updatedCategory.graphPreferences = {
         ...(updatedCategory.graphPreferences || {}),
         displayMode: DisplayModeEnum.Normal,
         supportCategoryId: null,
+      };
+    } else if (
+      updatedAction === ProtocolItemActionEnum.Continuous &&
+      updatedMode === DisplayModeEnum.VerticalLine
+    ) {
+      updatedCategory.graphPreferences = {
+        ...(updatedCategory.graphPreferences || {}),
+        displayMode: DisplayModeEnum.Normal,
+        supportCategoryId: null,
+        supportGroupName: null,
       };
     }
 
@@ -905,14 +924,23 @@ export class Items {
         normalizedPreferences.supportGroupName.trim() || null;
     }
 
-    // Coherence rule: supportCategoryId only applies to categories in Background mode.
+    // Coherence rule: supportCategoryId / supportGroupName only apply to
+    // categories in Background (continuous) or Vertical line (discrete) mode.
     if (isGraphCategoryType(targetItem.type)) {
-      if (
+      const isDiscrete =
         normalizeProtocolItemAction(targetItem.action) ===
-        ProtocolItemActionEnum.Discrete
-      ) {
+        ProtocolItemActionEnum.Discrete;
+      const requestedMode =
+        normalizedPreferences.displayMode ??
+        targetItem.graphPreferences?.displayMode;
+      if (isDiscrete && requestedMode !== DisplayModeEnum.VerticalLine) {
         normalizedPreferences.displayMode = DisplayModeEnum.Normal;
         normalizedPreferences.supportCategoryId = null;
+      } else if (
+        !isDiscrete &&
+        normalizedPreferences.displayMode === DisplayModeEnum.VerticalLine
+      ) {
+        normalizedPreferences.displayMode = DisplayModeEnum.Normal;
       }
       const nextDisplayMode = getEffectiveDisplayMode({
         action: targetItem.action,
@@ -923,7 +951,7 @@ export class Items {
             targetItem.graphPreferences?.displayMode,
         },
       });
-      if (nextDisplayMode !== DisplayModeEnum.Background) {
+      if (!displayModeUsesSupportTarget(nextDisplayMode)) {
         normalizedPreferences.supportCategoryId = null;
         if (normalizedPreferences.supportGroupName !== undefined) {
           normalizedPreferences.supportGroupName = null;
@@ -986,7 +1014,7 @@ export class Items {
         normalizedPreferences.supportGroupName;
     }
 
-    if (getEffectiveDisplayMode(targetItem) === DisplayModeEnum.Background) {
+    if (!displayModeHasAxisRow(getEffectiveDisplayMode(targetItem))) {
       this.clearBackgroundSupportReferences(items, targetItem.id);
     }
 

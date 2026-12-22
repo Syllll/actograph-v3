@@ -21,7 +21,7 @@ export interface FriezeLabelOverlayProjectors {
 }
 
 /**
- * Étiquettes des états dans les frises, en espace écran (dans `overlayRoot`,
+ * Étiquettes des états dans les frises et des traits verticaux, en espace écran (dans `overlayRoot`,
  * comme `AxisLabelOverlay`) : taille de police fixe quel que soit le zoom,
  * positions recalculées à chaque reprojection (pan, zoom, étirement), sans
  * boucle propre. Les `Text` sont réutilisés d'une passe à l'autre.
@@ -150,6 +150,7 @@ export class FriezeLabelOverlay {
         textWidth: this.measure(candidate.text),
         left, right, top, bottom,
         background: candidate.background,
+        ...(candidate.kind ? { kind: candidate.kind } : {}),
       });
     }
     return boxes;

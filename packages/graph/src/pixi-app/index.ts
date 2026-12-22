@@ -27,6 +27,7 @@ import { HoverLayer } from '../layers/HoverLayer';
 import { AxisLabelOverlay } from '../layers/AxisLabelOverlay';
 import { FriezeLabelOverlay } from '../layers/FriezeLabelOverlay';
 import { collectFriezeLabelCandidates } from '../utils/frieze-label-layout.utils';
+import { collectVerticalLineLabelCandidates } from '../utils/vertical-line.utils';
 import { clampAxisLabelViewport, fitAxisLabelViewport } from '../utils/axis-label-viewport.utils';
 import { computePlotBoundsInOverlay } from '../utils/hover-bounds.utils';
 import {
@@ -260,6 +261,7 @@ export class PixiApp {
     this.dirtyRegistry.register('series');
     this.dirtyRegistry.register('background');
     this.dirtyRegistry.register('frieze');
+    this.dirtyRegistry.register('verticalLine');
     this.dirtyRegistry.register('pause');
     this.dirtyRegistry.register('hover');
   }
@@ -1359,7 +1361,7 @@ export class PixiApp {
   }
 
   /**
-   * Étiquettes des frises : candidats relus à chaque scène construite,
+   * Étiquettes des frises et des traits verticaux : candidats relus à chaque scène construite,
    * placement recalculé à chaque reprojection. Sans l'option : rien.
    */
   private syncFriezeLabelOverlay(recreate = false): void {
@@ -1369,7 +1371,12 @@ export class PixiApp {
       this.friezeLabelOverlay.sync([], { mode: 'off', fontSize: 12, recreate });
       return;
     }
-    this.friezeLabelOverlay.sync(collectFriezeLabelCandidates(this.graphEngine.buildContext()), {
+    const ctx = this.graphEngine.buildContext();
+    const candidates = [
+      ...collectFriezeLabelCandidates(ctx),
+      ...collectVerticalLineLabelCandidates(ctx),
+    ];
+    this.friezeLabelOverlay.sync(candidates, {
       mode,
       fontSize: normalizeAxisFontSize(this.graphRenderOptions.yAxisFontSize),
       recreate,

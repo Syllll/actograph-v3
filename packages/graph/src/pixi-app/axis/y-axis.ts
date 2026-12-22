@@ -6,6 +6,7 @@ import type { IObservation, IProtocolItem } from '@actograph/core';
 import {
   DEFAULT_GRAPH_FRIEZE_HEIGHT,
   DisplayModeEnum,
+  displayModeHasAxisRow,
   getCategoryGroup,
   getEffectiveDisplayMode,
   isCategoryVisible,
@@ -624,7 +625,8 @@ export class YAxis extends BaseGroup {
 
       const displayMode = getEffectiveDisplayMode(category);
 
-      if (displayMode === DisplayModeEnum.Background) {
+      // Arrière-plan et trait vertical : dessinés sur une cible, sans ligne.
+      if (!displayModeHasAxisRow(displayMode)) {
         continue;
       }
 

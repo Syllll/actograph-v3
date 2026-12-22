@@ -1,6 +1,7 @@
 import {
   DisplayModeEnum,
   ProtocolItemTypeEnum,
+  displayModeHasAxisRow,
   getCategoryGroup,
   isCategoryVisible,
   isStateEndObservable,
@@ -8,6 +9,17 @@ import {
 import type { ProtocolItem } from './protocol.utils';
 import type { GraphContext } from '../engine/GraphContext';
 import { getYAxisObservableHeight } from '../lib/axis-layout.constants';
+
+/** Lectures du contexte nécessaires au calcul d'une cible verticale. */
+export type SupportZoneContext = Pick<
+  GraphContext,
+  | 'readingsPerCategory'
+  | 'graphRenderOptions'
+  | 'getYPos'
+  | 'getFriezeInfo'
+  | 'getCategoryById'
+  | 'getEffectiveDisplayMode'
+>;
 
 export interface BackgroundZone {
   topY: number;
@@ -60,12 +72,13 @@ function isObservableItem(item: ProtocolItem): boolean {
 
 /** Étendue verticale (haut, bas) d'une catégorie dessinée, `null` sans ligne. */
 function getCategoryVerticalExtent(
-  ctx: GraphContext,
+  ctx: SupportZoneContext,
   category: ProtocolItem,
 ): { top: number; bottom: number } | null {
   if (!isCategoryVisible(category)) return null;
   const mode = ctx.getEffectiveDisplayMode(category);
-  if (mode === DisplayModeEnum.Background) return null;
+  // Arrière-plan et trait vertical : pas de ligne sur l'axe Y.
+  if (!displayModeHasAxisRow(mode)) return null;
   if (mode === DisplayModeEnum.Frieze) {
     const friezeInfo = ctx.getFriezeInfo(category.id);
     if (!friezeInfo) return null;
@@ -92,7 +105,7 @@ function getCategoryVerticalExtent(
  * `null` si le groupe n'a plus aucune catégorie dessinée.
  */
 function getGroupZone(
-  ctx: GraphContext,
+  ctx: SupportZoneContext,
   groupName: string,
   excludedCategoryId: string,
   fullZoneTopY: number,
@@ -140,16 +153,17 @@ export function sortBackgroundsForDrawing<T extends { category: ProtocolItem }>(
 }
 
 /**
- * Bande verticale d'un arrière-plan.
+ * Bande verticale d'un arrière-plan ou d'un trait vertical (même cible).
  * - sans cible : tout le graphe (toutes les autres catégories)
  * - cible groupe (`supportGroupName`) : l'étendue des catégories du groupe ;
  *   groupe disparu ou sans catégorie dessinée : tout le graphe
  * - cible catégorie : uniquement la bande Y de cette catégorie
- * - catégorie cible introuvable / déjà en arrière-plan / sans ticks : hauteur 0
+ * - catégorie cible introuvable / sans ligne (arrière-plan, trait vertical) /
+ *   sans ticks : hauteur 0
  *   (jamais de repli silencieux sur tout le graphe)
  */
 export function getBackgroundZoneForCategory(
-  ctx: GraphContext,
+  ctx: SupportZoneContext,
   category: ProtocolItem,
   fullZoneTopY: number,
   fullZoneBottomY: number,
@@ -171,7 +185,7 @@ export function getBackgroundZoneForCategory(
   }
 
   const supportMode = ctx.getEffectiveDisplayMode(supportCategory);
-  if (supportMode === DisplayModeEnum.Background) {
+  if (!displayModeHasAxisRow(supportMode)) {
     return emptyZone(fullZoneTopY);
   }
 

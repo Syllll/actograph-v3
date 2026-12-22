@@ -742,7 +742,10 @@ export default {
     patternGrid: 'Grille',
     displayNormal: 'Normal',
     displayFrieze: 'Frise',
-    discreteCategoryNormalOnly: 'Les catégories discrètes ne peuvent être qu\'en mode Normal',
+    displayVerticalLine: 'Trait vertical',
+    verticalLineOfAll: 'Trait vertical sur tout le graphe',
+    verticalLineOfTarget: 'Trait vertical sur {name}',
+    verticalLineLabelTooltip: 'Afficher le nom de cet observable en haut de ses traits',
     readingsAfterLastStopWarning:
       'Certains relevés sont ignorés par le graphique (orphelins entre deux sessions ou après le dernier arrêt).',
     categoryDrawErrorsWarning:

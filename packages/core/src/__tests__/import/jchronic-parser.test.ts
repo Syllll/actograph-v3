@@ -174,6 +174,30 @@ describe('jchronic-parser - normalizeJchronicData', () => {
     });
   });
 
+  it('préserve le mode trait vertical et sa cible à l\'import', () => {
+    const data: IJchronicImport = {
+      observation: { name: 'Obs test' },
+      protocol: {
+        name: 'Proto',
+        items: [
+          {
+            type: ProtocolItemTypeEnum.Category,
+            name: 'Jalons',
+            action: 'discrete',
+            graphPreferences: { displayMode: 'verticalLine', supportGroupName: 'Vie' },
+            children: [{ type: ProtocolItemTypeEnum.Observable, name: 'Déménagement' }],
+          },
+        ],
+      },
+    } as IJchronicImport;
+
+    const category = normalizeJchronicData(data).protocol?.categories?.[0];
+    expect(category?.graphPreferences).toEqual({
+      displayMode: 'verticalLine',
+      supportGroupName: 'Vie',
+    });
+  });
+
   it('préserve graphPreferences et le champ color legacy à l\'import', () => {
     const data: IJchronicImport = {
       observation: { name: 'Obs test' },

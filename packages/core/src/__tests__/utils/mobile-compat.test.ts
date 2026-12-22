@@ -1,5 +1,5 @@
 import { ObservationModeEnum, ReadingTypeEnum } from '../../enums';
-import { convertMobileObservation, convertMobileProtocolItems } from '../../utils/mobile-compat';
+import { convertMobileObservation, convertMobileProtocolItems, mapDisplayMode } from '../../utils/mobile-compat';
 
 const protocolItems = [
   {
@@ -18,6 +18,12 @@ const protocolItems = [
 ];
 
 describe('mobile-compat', () => {
+  it('ne reconnaît pas le trait vertical, que le mobile ne dessine pas (repli Normal)', () => {
+    expect(mapDisplayMode('verticalLine')).toBeUndefined();
+    expect(mapDisplayMode('frieze')).toBe('frieze');
+  });
+
+
   it('treats mobile absolute readings as calendar even when legacy rows say chronometer', () => {
     const observation = convertMobileObservation(
       {

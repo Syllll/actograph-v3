@@ -9,6 +9,7 @@ export function getEffectiveDisplayMode(category: ProtocolItem): DisplayModeEnum
 export interface ClassifiedCategories {
   background: CategoryReadingsEntry[];
   frieze: CategoryReadingsEntry[];
+  verticalLine: CategoryReadingsEntry[];
   normal: CategoryReadingsEntry[];
   hiddenCategoryIds: string[];
 }
@@ -18,6 +19,7 @@ export function classifyCategoriesForDraw(
 ): ClassifiedCategories {
   const background: CategoryReadingsEntry[] = [];
   const frieze: CategoryReadingsEntry[] = [];
+  const verticalLine: CategoryReadingsEntry[] = [];
   const normal: CategoryReadingsEntry[] = [];
   const hiddenCategoryIds: string[] = [];
 
@@ -31,6 +33,8 @@ export function classifyCategoriesForDraw(
       background.push(categoryEntry);
     } else if (displayMode === DisplayModeEnum.Frieze) {
       frieze.push(categoryEntry);
+    } else if (displayMode === DisplayModeEnum.VerticalLine) {
+      verticalLine.push(categoryEntry);
     } else {
       normal.push(categoryEntry);
     }
@@ -42,5 +46,5 @@ export function classifyCategoriesForDraw(
     return aHasSupport - bHasSupport;
   });
 
-  return { background, frieze, normal, hiddenCategoryIds };
+  return { background, frieze, verticalLine, normal, hiddenCategoryIds };
 }

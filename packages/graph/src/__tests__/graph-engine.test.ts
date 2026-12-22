@@ -157,7 +157,7 @@ describe('GraphEngine', () => {
     expect(xAxis.draw).toHaveBeenCalled();
     expect(yAxis.commitPaint).toHaveBeenCalled();
     expect(xAxis.commitPaint).toHaveBeenCalled();
-    expect(engine.worldRoot.children.length).toBe(4);
+    expect(engine.worldRoot.children.length).toBe(5);
   });
 
   it('clips world layers to the plot only while a time range is active', () => {
@@ -182,13 +182,13 @@ describe('GraphEngine', () => {
     engine.prepareWorld();
     expect(engine.getWorldClipRect()).toEqual({ x: 0, y: -400, width: 780, height: 1200 });
     expect((engine.worldRoot as unknown as { mask: unknown }).mask).toBeTruthy();
-    expect(engine.worldRoot.children.length).toBe(5);
+    expect(engine.worldRoot.children.length).toBe(6);
 
     active = false;
     engine.prepareWorld();
     expect(engine.getWorldClipRect()).toBeNull();
     expect((engine.worldRoot as unknown as { mask: unknown }).mask).toBeNull();
-    expect(engine.worldRoot.children.length).toBe(4);
+    expect(engine.worldRoot.children.length).toBe(5);
   });
 
   it('prepareWorld does not commit axes when bounds are missing', () => {
