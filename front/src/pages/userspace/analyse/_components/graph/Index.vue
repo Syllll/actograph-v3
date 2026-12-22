@@ -593,6 +593,8 @@ export default defineComponent({
       pendingTimeRangePersist = null;
       persistGraphMetaQueue.schedule(pending.id, pending.patch, persistObservationGraphMeta);
     };
+    // Page fermée ou rechargée pendant l'attente : la plage part tout de suite.
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', flushTimeRangePersist);
 
     const persistObservationGraphMeta = async (
       observationId: string | number,
@@ -1100,6 +1102,7 @@ export default defineComponent({
     // Cleanup on unmount
     onUnmounted(() => {
       flushTimeRangePersist();
+      if (typeof window !== 'undefined') window.removeEventListener('pagehide', flushTimeRangePersist);
       if (graph.sharedState.pixiApp) {
         graph.sharedState.pixiApp.events.off('zoom', onZoom);
         graph.sharedState.pixiApp.events.off('drawErrors', onDrawErrors);

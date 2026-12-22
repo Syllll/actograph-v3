@@ -190,6 +190,35 @@ describe('TimeRangeTrack : gestes au pointeur', () => {
     expect(updates()).toEqual([]);
   });
 
+  it('geste repris par le navigateur (défilement vertical au doigt) : rien n’est validé', () => {
+    const { pointer, updates, changes } = mountTrack();
+    pointer('pointerdown', 700, { pointerType: 'touch' });
+    pointer('pointermove', 690, { pointerType: 'touch' });
+    pointer('pointercancel', 690, { pointerType: 'touch' });
+    expect(updates().at(-1)).toEqual({ min: 300, max: 700 });
+    expect(changes()).toEqual([{ min: 300, max: 700 }]);
+  });
+
+  it('pendant un changement d’échelle, une poignée est saisie là où elle est affichée', () => {
+    // Le modèle place déjà la fin à 700, mais elle est encore dessinée à 900.
+    const { root, pointer, changes } = mountTrack();
+    const end = root.querySelector('[data-grab="end"]') as HTMLElement;
+    end.getBoundingClientRect = () => ({ left: 890, top: 0, width: 20, height: 20, right: 910, bottom: 20,
+      x: 890, y: 0, toJSON: () => ({}) });
+    pointer('pointerdown', 902);
+    pointer('pointermove', 802);
+    pointer('pointerup', 802);
+    // Saisie à 2 px du centre affiché : la poignée repart de là, pas la fenêtre.
+    expect(changes()).toEqual([{ min: 300, max: 800 }]);
+  });
+
+  it('un clic sur une poignée lui donne le focus : le clavier prend la suite', () => {
+    const { root, pointer } = mountTrack();
+    pointer('pointerdown', 700);
+    pointer('pointerup', 700);
+    expect(document.activeElement).toBe(root.querySelector('[data-grab="end"]'));
+  });
+
   it('au doigt, la zone de saisie d’une poignée est plus large', () => {
     const { pointer, changes } = mountTrack();
     pointer('pointerdown', 720, { pointerType: 'touch' });
@@ -223,9 +252,13 @@ describe('TimeRangeTrack : clavier et accessibilité', () => {
     expect(wrapper.emitted('change')).toBeUndefined();
     await end.trigger('keyup', { key: 'ArrowLeft' });
     expect(wrapper.emitted('change')!.map((args) => args[0])).toEqual([{ min: 300, max: 690 }]);
+    // Début sur la poignée de fin écraserait la plage contre l'autre poignée : sans effet.
     await end.trigger('keydown', { key: 'Home' });
     await end.trigger('keyup', { key: 'Home' });
-    expect(wrapper.emitted('change')!.at(-1)![0]).toEqual({ min: 300, max: 301 });
+    expect(wrapper.emitted('change')).toHaveLength(1);
+    await end.trigger('keydown', { key: 'End' });
+    await end.trigger('keyup', { key: 'End' });
+    expect(wrapper.emitted('change')!.at(-1)![0]).toEqual({ min: 300, max: 1000 });
   });
 
   it('la fenêtre se déplace au clavier ; une touche étrangère est laissée au navigateur', async () => {

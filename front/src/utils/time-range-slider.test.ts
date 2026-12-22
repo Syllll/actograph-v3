@@ -114,6 +114,29 @@ describe('TimeRangeSlider', () => {
       .toBe(Date.parse('1789-01-01T00:00:00.000Z'));
   });
 
+  it('une date validée par Entrée reste posée quand on quitte le champ', async () => {
+    const wrapper = mountSlider({ 'onUpdate:modelValue': (modelValue: { startMs: number; endMs: number } | null) => wrapper.setProps({ modelValue }) });
+    const start = wrapper.find('[data-test="time-range-start"]');
+    await start.trigger('focus');
+    await start.setValue('03/01/2024');
+    await start.trigger('keyup', { key: 'Enter' });
+    await nextTick();
+    expect(wrapper.emitted('change')).toHaveLength(1);
+    // Le champ reprend le libellé de la plage appliquée, pas l'ancien.
+    expect((start.element as HTMLInputElement).value).toBe('03/01/2024 00:00:00');
+    await start.trigger('blur');
+    const end = wrapper.find('[data-test="time-range-end"]');
+    await end.trigger('focus');
+    await end.setValue('05/01/2024');
+    await end.trigger('keyup', { key: 'Enter' });
+    await nextTick();
+    await end.trigger('blur');
+    expect(wrapper.emitted('change')).toHaveLength(2);
+    expect(wrapper.emitted('change')!.at(-1)![0]).toEqual({
+      startMs: Date.parse('2024-01-03T00:00:00.000Z'), endMs: Date.parse('2024-01-05T23:59:59.999Z'),
+    });
+  });
+
   it('un champ quitté sur une saisie invalide reprend la valeur affichée dès que la plage change', async () => {
     const wrapper = mountSlider({ 'onUpdate:modelValue': (modelValue: { startMs: number; endMs: number } | null) => wrapper.setProps({ modelValue }) });
     const end = wrapper.find('[data-test="time-range-end"]');

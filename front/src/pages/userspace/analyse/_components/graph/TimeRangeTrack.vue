@@ -7,7 +7,7 @@
     @pointerdown="methods.onPointerDown"
     @pointermove="methods.onPointerMove"
     @pointerup="methods.onPointerEnd"
-    @pointercancel="methods.onPointerEnd"
+    @pointercancel="methods.onPointerCancel"
     @lostpointercapture="methods.onPointerEnd"
     @mouseenter="hovering = true"
     @mouseleave="hovering = false"
@@ -18,51 +18,55 @@
       plus pendant le geste. La poignée suit le pointeur sans attendre le graphe.
     -->
     <div class="time-range-track__rail" />
-    <div
-      class="time-range-track__window"
-      data-test="time-range-window"
-      role="slider"
-      aria-orientation="horizontal"
-      :tabindex="disable ? -1 : 0"
-      :aria-label="windowAria"
-      :aria-valuemin="0"
-      :aria-valuemax="100"
-      :aria-valuenow="Math.round(percent.min)"
-      :aria-valuetext="mergedText"
-      :aria-disabled="disable"
-      :style="{ left: `${percent.min}%`, width: `${percent.max - percent.min}%` }"
-      @keydown="methods.onKeydown('window', $event)"
-      @keyup="methods.onKeyup"
-      @focus="methods.onFocus"
-      @blur="methods.onBlur"
-    />
-    <div
-      v-for="thumb in thumbs"
-      :key="thumb.grab"
-      class="time-range-track__thumb"
-      :class="{ 'time-range-track__thumb--held': held === thumb.grab }"
-      :data-test="`time-range-thumb-${thumb.grab}`"
-      role="slider"
-      aria-orientation="horizontal"
-      :tabindex="disable ? -1 : 0"
-      :aria-label="thumb.aria"
-      :aria-valuemin="0"
-      :aria-valuemax="100"
-      :aria-valuenow="Math.round(thumb.percent)"
-      :aria-valuetext="thumb.label"
-      :aria-disabled="disable"
-      :style="{ left: `${thumb.percent}%` }"
-      @keydown="methods.onKeydown(thumb.grab, $event)"
-      @keyup="methods.onKeyup"
-      @focus="methods.onFocus"
-      @blur="methods.onBlur"
-    />
+    <template v-for="thumb in thumbs" :key="thumb.grab">
+      <div
+        class="time-range-track__thumb"
+        :class="{ 'time-range-track__thumb--held': held === thumb.grab }"
+        :data-test="`time-range-thumb-${thumb.grab}`"
+        :data-grab="thumb.grab"
+        role="slider"
+        aria-orientation="horizontal"
+        :tabindex="disable ? -1 : 0"
+        :aria-label="thumb.aria"
+        :aria-valuemin="0"
+        :aria-valuemax="100"
+        :aria-valuenow="Math.round(thumb.percent)"
+        :aria-valuetext="thumb.label"
+        :aria-disabled="disable"
+        :style="{ left: `${thumb.percent}%` }"
+        @keydown="methods.onKeydown(thumb.grab, $event)"
+        @keyup="methods.onKeyup"
+        @focus="methods.onFocus"
+        @blur="methods.onBlur"
+      />
+      <!-- Entre les deux poignées, dans l'ordre de tabulation comme à l'écran. -->
+      <div
+        v-if="thumb.grab === 'start'"
+        class="time-range-track__window"
+        data-test="time-range-window"
+        data-grab="window"
+        role="slider"
+        aria-orientation="horizontal"
+        :tabindex="disable ? -1 : 0"
+        :aria-label="windowAria"
+        :aria-valuemin="0"
+        :aria-valuemax="100"
+        :aria-valuenow="Math.round(percent.min)"
+        :aria-valuetext="mergedText"
+        :aria-disabled="disable"
+        :style="{ left: `${percent.min}%`, width: `${percent.max - percent.min}%` }"
+        @keydown="methods.onKeydown('window', $event)"
+        @keyup="methods.onKeyup"
+        @focus="methods.onFocus"
+        @blur="methods.onBlur"
+      />
+    </template>
     <template v-if="showLabels">
       <div
         v-if="mergeLabels"
         class="time-range-track__bubble"
         data-test="time-range-merged-bubble"
-        :style="{ left: `${(percent.min + percent.max) / 2}%` }"
+        :style="methods.bubbleStyle((percent.min + percent.max) / 2)"
       >
         {{ mergedText }}
       </div>
@@ -72,7 +76,7 @@
           :key="`bubble-${thumb.grab}`"
           class="time-range-track__bubble"
           :data-test="`time-range-bubble-${thumb.grab}`"
-          :style="{ left: `${thumb.percent}%` }"
+          :style="methods.bubbleStyle(thumb.percent)"
         >
           {{ thumb.label }}
         </div>
@@ -213,26 +217,47 @@ export default defineComponent({
     const onWindowBlur = () => methods.endDrag(false);
 
     const methods = {
+      /**
+       * Bulle centrée sur sa poignée au milieu de la piste, calée à gauche au
+       * début et à droite à la fin : elle ne sort jamais de la piste.
+       */
+      bubbleStyle: (positionPercent: number) => ({
+        left: `${positionPercent}%`,
+        transform: `translateX(-${positionPercent}%)`,
+      }),
       onPointerDown: (event: PointerEvent) => {
         if (props.disable || drag || (event.pointerType === 'mouse' && event.button !== 0)) return;
         const pointer = pointerPx(event);
-        if (!pointer) return;
+        const root = rootRef.value;
+        if (!pointer || !root) return;
         const initial = { ...props.modelValue };
         const toPx = (value: number) => (value / props.max) * pointer.width;
         const radius = event.pointerType === 'mouse' ? GRAB_RADIUS_MOUSE_PX : GRAB_RADIUS_TOUCH_PX;
-        const grab = resolveTrackGrab(pointer.x, toPx(initial.min), toPx(initial.max), radius);
+        // Positions affichées, pas celles du modèle : pendant le glissement
+        // d'un changement d'échelle, une poignée est saisie là où on la voit,
+        // et repart de là.
+        const rootLeft = root.getBoundingClientRect().left;
+        const shownPx = (which: Grab, fallback: number) => {
+          const rect = root.querySelector(`[data-grab="${which}"]`)?.getBoundingClientRect();
+          return rect && rect.width > 0 ? rect.left + rect.width / 2 - rootLeft : fallback;
+        };
+        const grab = resolveTrackGrab(pointer.x, shownPx('start', toPx(initial.min)),
+          shownPx('end', toPx(initial.max)), radius);
         drag = { pointerId: event.pointerId, grab: grab.grab, offsetPx: grab.offsetPx, downPx: pointer.x,
           initial, moved: false };
         held.value = grab.grab;
         // Le geste appartient à la piste jusqu'au relâchement, même hors de la fenêtre.
         try {
-          rootRef.value?.setPointerCapture(event.pointerId);
+          root.setPointerCapture(event.pointerId);
         } catch {
           // Pointeur déjà relâché : le geste se terminera au prochain événement.
         }
         window.addEventListener('keydown', onEscape, true);
         window.addEventListener('blur', onWindowBlur);
         event.preventDefault();
+        // Le clavier prend la suite du pointeur sur ce qui vient d'être saisi.
+        const focusTarget = grab.grab === 'undecided' ? 'start' : grab.grab;
+        root.querySelector<HTMLElement>(`[data-grab="${focusTarget}"]`)?.focus({ preventScroll: true });
         if (grab.jump && grab.grab !== 'undecided') {
           drag.moved = true;
           preview(moveTrackPositions(grab.grab, pointer.x, initial, pointer.width, props.max, props.minGap));
@@ -260,6 +285,11 @@ export default defineComponent({
         if (!drag || event.pointerId !== drag.pointerId) return;
         methods.endDrag(false);
       },
+      /** Le navigateur reprend le geste (défilement vertical au doigt) : rien n'est validé. */
+      onPointerCancel: (event: PointerEvent) => {
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        methods.endDrag(true);
+      },
       /** Fin du geste. `cancel` (Échap) revient aux positions de départ. */
       endDrag: (cancel: boolean) => {
         if (!drag) return;
@@ -285,6 +315,9 @@ export default defineComponent({
         const delta = trackKeyDelta(event.key, props.max);
         if (delta === null) return;
         event.preventDefault();
+        // Début et Fin vont au bout de la piste vers l'extérieur ; vers
+        // l'intérieur, elles écraseraient la plage contre l'autre poignée.
+        if ((grab === 'start' && event.key === 'End') || (grab === 'end' && event.key === 'Home')) return;
         const next = stepTrackPositions(grab, delta, shown.value, props.max, props.minGap);
         if (same(next, shown.value)) return;
         keyActive = true;
@@ -380,6 +413,7 @@ export default defineComponent({
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   cursor: ew-resize;
   outline: none;
+  z-index: 1;
 
   &:focus-visible,
   &.time-range-track__thumb--held {
@@ -406,7 +440,6 @@ export default defineComponent({
 .time-range-track__bubble {
   position: absolute;
   bottom: 100%;
-  transform: translateX(-50%);
   padding: 2px 8px;
   border-radius: 4px;
   background-color: var(--q-primary);
@@ -414,7 +447,7 @@ export default defineComponent({
   font-size: 12px;
   white-space: nowrap;
   pointer-events: none;
-  z-index: 1;
+  z-index: 2;
 }
 
 @media (prefers-reduced-motion: reduce) {
