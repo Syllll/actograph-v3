@@ -187,6 +187,9 @@ export default defineComponent({
     watch(
       () => [observation.sharedState.currentObservation?.id, endMissing.value],
       () => {
+        // La fin a changé : les calculs gardés portent sur l'ancienne durée.
+        statistics.sharedState.categoryStatistics = null;
+        statistics.sharedState.conditionalStatistics = null;
         void loadGeneralStatisticsIfPossible();
       },
     );

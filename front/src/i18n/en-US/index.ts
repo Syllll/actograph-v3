@@ -569,6 +569,7 @@ export default {
     endRequiredTitle: 'End reading missing',
     endRequiredHint: 'Without it, there is no way to know when the chronicle stops.',
     addEnd: 'Add the end',
+    addEndFailed: 'The end could not be saved. Try again.',
     graphStopsAtLastReading: 'No End reading: the graph stops at the last reading.',
     missingStopWarning: 'Unfinished sequence: statistics are provisional. Add an End reading to finalize them.',
     colStatus: 'Statistics status',

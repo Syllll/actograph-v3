@@ -256,3 +256,26 @@ it('initializes continuous readings at the fresh runtime START after opening an 
   expect(mockObservation.readings.methods.addReading).toHaveBeenCalledWith(expect.objectContaining({ observableName: 'Lecture', dateTime: freshStart }));
   expect(mockObservation.readings.methods.addReading).not.toHaveBeenCalledWith(expect.objectContaining({ dateTime: historicalStart }));
 });
+
+it('does not add the current state at START when the saved session resumes after a pause', async () => {
+  mockObservation = makeObservation(false);
+  const start = new Date('2026-10-21T12:00:00.000Z');
+  mockObservation.readings.sharedState.currentReadings = [];
+  mountComponent(ButtonsSide);
+  await flushPromises();
+  mockObservation.readings.sharedState.currentReadings.push({ tempId: 'start', type: ReadingTypeEnum.START, dateTime: start });
+  Object.assign(mockObservation.sharedState, { startTime: start.getTime(), isPlaying: true });
+  await flushPromises();
+  expect(mockObservation.readings.methods.addReading).toHaveBeenCalledTimes(1);
+
+  // Une fois enregistré, le START change d'identité ; l'état a pu changer aussi.
+  mockObservation.readings.sharedState.currentReadings = [
+    { id: 41, type: ReadingTypeEnum.START, dateTime: start },
+    { id: 42, type: ReadingTypeEnum.DATA, name: 'Lecture', dateTime: new Date(start.getTime() + 2000) },
+  ];
+  mockObservation.sharedState.isPlaying = false;
+  await flushPromises();
+  mockObservation.sharedState.isPlaying = true;
+  await flushPromises();
+  expect(mockObservation.readings.methods.addReading).toHaveBeenCalledTimes(1);
+});

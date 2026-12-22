@@ -8,6 +8,8 @@ import { ReadingTypeEnum, type IReading } from '@actograph/core';
 import { askDialog } from 'src/utils/dialog-promise';
 import StatisticsPage from '../pages/userspace/statistics/Index.vue';
 
+const mockNotify = jest.fn();
+jest.mock('quasar', () => ({ ...jest.requireActual('quasar'), useQuasar: () => ({ notify: mockNotify }) }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('src/utils/dialog-promise', () => ({ askDialog: jest.fn() }));
 jest.mock('src/composables/use-window-sync', () => ({ useWindowSync: () => ({ canEdit: () => true }) }));
@@ -15,7 +17,7 @@ jest.mock('src/composables/use-observation/use-readings', () => ({ waitForPendin
 jest.mock('src/pages/userspace/observation/_components/readings-side/EditReadingDialog.vue', () => ({ name: 'EditReadingDialog' }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('src/composables/use-statistics', () => ({ useStatistics: () => ({
-  computedState: { canCalculateStatistics: ref(true) }, sharedState: { loading: false },
+  computedState: { canCalculateStatistics: ref(true) }, sharedState: mockStatistics,
   methods: { loadGeneralStatistics: mockLoad },
 }) }));
 jest.mock('src/composables/use-statistics/use-statistics-export', () => ({ useStatisticsExport: () => ({}) }));
@@ -28,6 +30,7 @@ jest.mock('../pages/userspace/statistics/_components/ConditionalStatisticsView.v
 jest.mock('../pages/userspace/_components/ReadingsAfterLastStopBanner.vue', () => ({ render: () => null }));
 jest.mock('../pages/userspace/_components/UnmatchedReadingsBanner.vue', () => ({ render: () => null }));
 
+const mockStatistics = reactive({ loading: false, conditionalStatistics: null as unknown });
 const mockLoad = jest.fn().mockResolvedValue(undefined);
 const mockSync = jest.fn().mockResolvedValue(undefined);
 const mockReadings = reactive({ currentReadings: [] as IReading[] });
@@ -88,6 +91,44 @@ describe('chronique manuelle qui exige un relevé Fin', () => {
     expect(mockReadings.currentReadings.at(-1)).toMatchObject({ type: ReadingTypeEnum.STOP, dateTime: new Date(9000) });
     expect(wrapper.find('.statistics-workspace').exists()).toBe(true);
     expect(mockLoad).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('après un échec, garde les chiffres masqués et réessaie sans redemander ni doubler la fin', async () => {
+    const wrapper = mountPage();
+    mockStatistics.conditionalStatistics = { ancien: true };
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    ask.mockClear();
+    ask.mockResolvedValueOnce({ type: ReadingTypeEnum.STOP, name: 'Fin', dateTime: new Date(9000) });
+    mockSync.mockRejectedValueOnce(new Error('réseau'));
+    await wrapper.get('[data-test="add-end"]').trigger('click');
+    await new Promise(process.nextTick);
+    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }));
+    expect(wrapper.find('.statistics-workspace').exists()).toBe(false);
+    await wrapper.get('[data-test="add-end"]').trigger('click');
+    await new Promise(process.nextTick);
+    await nextTick();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(mockReadings.currentReadings.filter((r) => r.type === ReadingTypeEnum.STOP)).toHaveLength(1);
+    expect(wrapper.find('.statistics-workspace').exists()).toBe(true);
+    // Un calcul avancé fait avec une autre fin n'est pas conservé.
+    expect(mockStatistics.conditionalStatistics).toBeNull();
+    log.mockRestore();
+    wrapper.unmount();
+  });
+
+  it('ne masque pas une autre chronique ouverte pendant l’enregistrement', async () => {
+    const wrapper = mountPage();
+    let saved: () => void = () => undefined;
+    mockSync.mockReturnValueOnce(new Promise<void>((resolve) => { saved = resolve; }));
+    ask.mockResolvedValueOnce({ type: ReadingTypeEnum.STOP, name: 'Fin', dateTime: new Date(9000) });
+    await wrapper.get('[data-test="add-end"]').trigger('click');
+    await new Promise(process.nextTick);
+    mockObservation.sharedState.currentObservation = { id: 2, meta: {} };
+    await nextTick();
+    expect(wrapper.find('.statistics-workspace').exists()).toBe(true);
+    saved();
+    await new Promise(process.nextTick);
     wrapper.unmount();
   });
 
