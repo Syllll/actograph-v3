@@ -21,6 +21,7 @@ function getFormatter(timeZone: string): Intl.DateTimeFormat | null {
   try {
     const formatter = new Intl.DateTimeFormat('en-CA-u-ca-gregory-nu-latn', {
       timeZone,
+      era: 'short',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -38,13 +39,17 @@ function getFormatter(timeZone: string): Intl.DateTimeFormat | null {
 
 function parseParts(formatter: Intl.DateTimeFormat, date: Date): CalendarDateParts {
   const values: Record<string, number> = {};
+  let beforeChrist = false;
   for (const part of formatter.formatToParts(date)) {
-    if (part.type !== 'literal') {
+    if (part.type === 'era') {
+      beforeChrist = part.value.startsWith('B');
+    } else if (part.type !== 'literal') {
       values[part.type] = Number(part.value);
     }
   }
   return {
-    year: values.year,
+    // Année astronomique, comme `Date` : l'an 1 avant notre ère vaut 0.
+    year: beforeChrist ? 1 - values.year : values.year,
     month: values.month,
     day: values.day,
     hour: values.hour,

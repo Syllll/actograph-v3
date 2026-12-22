@@ -18,6 +18,8 @@ import {
   ReadingTypeEnum,
   type IGraphPreferences,
   resolvePortableGraphPreferencesOnImport,
+  normalizeProtocolItemAction,
+  STATE_END_OBSERVABLE_ROLE,
 } from '@actograph/core';
 import { ObservationRepository } from '../../repositories/obsavation.repository';
 import { Find } from './find';
@@ -428,13 +430,27 @@ export class ObservationService extends BaseService<
               (value) => value !== undefined && value !== null,
             );
 
+          // Une catégorie devenue ponctuelle peut garder une fin explicite
+          // sans effet : elle ne doit pas faire échouer l'import.
+          const { explicitEnd, ...otherMeta } = category.meta ?? {};
+          const isDiscrete =
+            normalizeProtocolItemAction(category.action) ===
+            ProtocolItemActionEnum.Discrete;
+          const meta =
+            isDiscrete && explicitEnd === true ? otherMeta : category.meta;
+
           const savedCategory = await this.protocolService.items.addCategory(
             {
               protocolId: protocol.id,
               name: category.name,
               description: category.description,
               action: category.action as ProtocolItemActionEnum | undefined,
-              meta: category.meta,
+              meta,
+              // Le fichier contient déjà l'observable de fin.
+              createStateEnd: !category.observables?.some(
+                (observable) =>
+                  observable.meta?.role === STATE_END_OBSERVABLE_ROLE,
+              ),
               graphPreferences: hasGraphPreferencesForCreate
                 ? graphPreferencesForCreate
                 : undefined,

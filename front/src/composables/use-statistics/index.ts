@@ -22,6 +22,7 @@ import {
   ReadingTypeEnum,
   type IReading as ICoreReading,
   type IProtocolItem,
+  TimeDisplayFormatEnum,
 } from '@actograph/core';
 import {
   mapConditionalStatisticsResult,
@@ -118,10 +119,11 @@ export const useStatistics = () => {
 
   const durationFormatter = computed(() => createStatisticsDurationFormatter(observedDurationMs.value, {
     year: t('statisticsUi.durationUnitYear'),
+    years: t('statisticsUi.durationUnitYears'),
     month: t('statisticsUi.durationUnitMonth'),
     day: t('statisticsUi.durationUnitDay'),
     lessThanOneDay: t('statisticsUi.durationLessThanOneDay'),
-  }));
+  }, observation.sharedState.currentObservation?.meta?.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly));
 
   /** Formateur unique : tableaux, infobulles des diagrammes et exports. */
   const formatDuration = (ms: number): string => durationFormatter.value(ms);

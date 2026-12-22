@@ -274,7 +274,6 @@ export function layoutFriezeLabels(
   const visible: Array<FriezeLabelBox & { clipLeft: number; clipRight: number; mid: number }> = [];
   const lines: FriezeLabelBox[] = [];
   for (const box of boxes) {
-    if (visible.length + lines.length >= maxLabels) break;
     if (box.kind === 'verticalLine') {
       if (box.left < minX || box.left > maxX) continue;
       if (box.bottom < minY || box.top > maxY) continue;
@@ -286,6 +285,14 @@ export function layoutFriezeLabels(
     if (clipRight - clipLeft <= 0) continue;
     if (box.bottom < minY || box.top > maxY) continue;
     visible.push({ ...box, clipLeft, clipRight, mid: (clipLeft + clipRight) / 2 });
+  }
+  // Au-delà du plafond, les bandeaux les plus larges gardent leur nom, quelle
+  // que soit leur catégorie.
+  if (lines.length > maxLabels) lines.length = maxLabels;
+  const room = maxLabels - lines.length;
+  if (visible.length > room) {
+    visible.sort((a, b) => (b.clipRight - b.clipLeft) - (a.clipRight - a.clipLeft));
+    visible.length = room;
   }
   visible.sort((a, b) => a.mid - b.mid || a.top - b.top);
 

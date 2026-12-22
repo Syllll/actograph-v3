@@ -88,7 +88,7 @@ Règles :
 6. **Liste des relevés**. En saisie manuelle : bascule « Relevés / Plages ». La vue Plages affiche catégorie, observable, début, fin, durée, et permet d'ajouter ou de modifier une plage. En `dateOnly`, la saisie et l'affichage se font en dates seules.
 7. **Édition depuis le graphique**. En saisie manuelle, un clic sur un état ou sur une zone vide d'une ligne ouvre l'éditeur de plage (catégorie, observable existant ou nouveau, début, fin facultative). Un conflit ouvre le dialogue d'ajustement : aperçu avant et après, « Appliquer l'ajustement » ou « Annuler ». Rien n'est écrit avant l'accord.
 8. **Tiroir de personnalisation**. Colonne « Étiquette » pour les observables des catégories en frise ; cible « groupe » pour un arrière-plan ; palettes.
-9. **Statistiques**. Bascule « par catégorie / par groupe » quand des groupes existent ; durées exprimées en années, mois et jours quand la chronique dépasse 60 jours.
+9. **Statistiques**. Bascule « par catégorie / par groupe » quand des groupes existent ; durées de plus de 60 jours exprimées en années, mois et jours ; en dates seules, toutes les durées d'une chronique de plus de 60 jours.
 10. **Vocabulaire du profil**. Avec `profile = 'parcours'` : groupe → « grande catégorie », catégorie → « sous-catégorie », état → « plage ». Un seul helper i18n (`useChronicleVocabulary`) choisit la clé.
 
 ## 4. Lots, dans l'ordre

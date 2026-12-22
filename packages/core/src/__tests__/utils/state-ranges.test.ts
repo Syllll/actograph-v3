@@ -308,3 +308,39 @@ describe('normalizeReadingsView', () => {
     expect(normalizeReadingsView('ranges')).toBe('ranges');
   });
 });
+
+describe('plage précédente terminée par la plage éditée', () => {
+  const edit = (readings: IReading[], start: number, end: number) => {
+    const ranges = readingsToRanges(readings, protocol(true));
+    const edited = ranges.categories[0].ranges.find((range) => range.observableName === 'B') as StateRange;
+    return planRangeEdit(ranges, { rangeId: edited.id, categoryId: 'poste', observableName: 'B', start: at(start), end: at(end) });
+  };
+  const contiguous = () => [data(0, 'A'), data(10, 'B'), data(20, END)];
+
+  it('allonger la plage éditée ne crée ni conflit ni reprise', () => {
+    const readings = contiguous();
+    const plan = edit(readings, 10, 25);
+    expect(plan.ok).toBe(true);
+    expect(applyAndRead(readings, plan, true)).toEqual([['A', 0, 10], ['B', 10, 25]]);
+  });
+
+  it('retarder son début ne découpe pas la précédente', () => {
+    const readings = contiguous();
+    const plan = edit(readings, 12, 20);
+    expect(applyAndRead(readings, plan, true)).toEqual([['A', 0, 12], ['B', 12, 20]]);
+  });
+
+  it('la déplacer à l’intérieur de la précédente laisse celle-ci finir à sa date', () => {
+    const readings = contiguous();
+    const plan = edit(readings, 2, 5);
+    expect(plan).toMatchObject({ ok: false, kind: 'conflict', adjustment: { kind: 'split' } });
+    expect(applyAndRead(readings, plan, true)).toEqual([['A', 0, 2], ['B', 2, 5], ['A', 5, 10]]);
+  });
+
+  it('garde une fin déjà notée à la jonction', () => {
+    const readings = [data(0, 'A'), data(10, END), data(10, 'B'), data(20, END)];
+    const plan = edit(readings, 10, 25);
+    expect(plan.ok).toBe(true);
+    expect(operationsOf(plan).map((operation) => operation.type)).toEqual(['update']);
+  });
+});

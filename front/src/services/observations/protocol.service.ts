@@ -43,7 +43,7 @@ export interface AddCategoryDto {
   order?: number;
   /** `{ explicitEnd: true }` crée l'observable de fin avec la catégorie (continue seulement). */
   meta?: Record<string, any>;
-  /** Préférences graphiques initiales (ex. `displayMode` du préréglage d'un profil). */
+  /** Préférences graphiques initiales (ex. `displayMode`). */
   graphPreferences?: IGraphPreferences;
 }
 

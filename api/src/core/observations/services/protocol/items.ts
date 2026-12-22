@@ -191,6 +191,8 @@ export class Items {
       action?: ProtocolItemActionEnum;
       meta?: Record<string, any>;
       graphPreferences?: IGraphPreferences;
+      /** `false` : l'appelant ajoute lui-même l'observable de fin (import). */
+      createStateEnd?: boolean;
     },
     manager?: EntityManager,
   ) {
@@ -259,7 +261,8 @@ export class Items {
     }
     // Fin explicite demandée à la création : l'observable réservé est créé
     // avec la catégorie.
-    const withStateEnd = options.meta?.explicitEnd === true;
+    const withStateEnd =
+      options.meta?.explicitEnd === true && options.createStateEnd !== false;
 
     // Insert the new category at the given order.
     categories.splice(order, 0, {

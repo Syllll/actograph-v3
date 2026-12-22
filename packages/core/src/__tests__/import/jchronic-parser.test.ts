@@ -45,6 +45,17 @@ describe('jchronic-parser - normalizeJchronicData', () => {
     expect(categories[1].action).toBe('continuous');
   });
 
+  it('refuse une date hors des années 1 à 9999, que la base fausserait', () => {
+    const file = (dateTime: string) => ({
+      observation: { name: 'Obs test' },
+      readings: [{ name: 'A', type: 'data', dateTime }],
+    }) as unknown as IJchronicImport;
+    expect(() => normalizeJchronicData(file('-000199-01-01T12:00:00.000Z'))).toThrow('1 à 9999');
+    expect(() => normalizeJchronicData(file('+010000-01-01T12:00:00.000Z'))).toThrow('1 à 9999');
+    expect(normalizeJchronicData(file('0050-01-01T12:00:00.000Z')).readings?.[0].dateTime.toISOString())
+      .toBe('0050-01-01T12:00:00.000Z');
+  });
+
   it('préserve les meta des catégories (ex: position)', () => {
     const data: IJchronicImport = {
       observation: { name: 'Obs test' },

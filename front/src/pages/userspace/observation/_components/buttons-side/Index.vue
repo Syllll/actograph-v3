@@ -105,7 +105,7 @@
           v-for="category in computedState.categories.value"
           :key="category.id"
             :category="category"
-            :active-observable-id-by-category-id="state.activeObservableIdByCategoryId"
+            :active-observable-id-by-category-id="isManualEntry ? {} : state.activeObservableIdByCategoryId"
             :position="state.categoryPositions[category.id] || { x: 0, y: 0 }"
             :width="methods.getCategoryWidth(category.id)"
             :is-continuous-disabled="computedState.isContinuousDisabled.value"
@@ -459,6 +459,8 @@ export default defineComponent({
         const maxColumns = 2;
         const columnWidth = 220;
         const rowHeight = 250;
+        // Cartes laissées à leur place par défaut : ligne et colonne de la grille.
+        const defaultCells: { id: string; row: number }[] = [];
         items.forEach((category: ProtocolItem) => {
           if (forceReset || !state.categoryPositions[category.id]) {
             // Check if position is stored in meta
@@ -469,6 +471,7 @@ export default defineComponent({
                 x: column * columnWidth,
                 y: row * rowHeight,
               };
+              defaultCells.push({ id: category.id as string, row });
             }
           }
           // Charge la largeur personnalisée depuis meta.size (si présente et valide).
@@ -485,8 +488,25 @@ export default defineComponent({
         });
         methods.updateWrapperHeight();
         void nextTick(() => {
+          methods.spaceDefaultRows(defaultCells, rowHeight);
           methods.clampCategoriesInPlateau();
           methods.updateWrapperHeight();
+        });
+      },
+
+      /** Une carte plus haute que sa ligne pousse les lignes suivantes au lieu d'être recouverte. */
+      spaceDefaultRows: (cells: { id: string; row: number }[], rowHeight: number) => {
+        const wrapper = categoriesWrapper.value;
+        if (!wrapper || cells.length === 0) return;
+        const heights: number[] = [];
+        wrapper.querySelectorAll<HTMLElement>('.category-container').forEach((card) => {
+          const cell = cells.find(({ id }) => String(id) === card.dataset.categoryId);
+          if (cell) heights[cell.row] = Math.max(heights[cell.row] ?? rowHeight, card.offsetHeight + 16);
+        });
+        cells.forEach(({ id, row }) => {
+          let y = 0;
+          for (let index = 0; index < row; index++) y += heights[index] ?? rowHeight;
+          state.categoryPositions[id] = { ...state.categoryPositions[id], y };
         });
       },
 
@@ -1022,7 +1042,8 @@ export default defineComponent({
           const activeObservableId = state.activeObservableIdByCategoryId[category.id]
             || methods.getDefaultContinuousObservableId(category);
           const activeObservable = observables.find((observable) => observable.id === activeObservableId);
-          if (!activeObservable) {
+          // Après une fin explicite, aucun état n'est en cours à la reprise.
+          if (!activeObservable || isStateEndObservable(activeObservable)) {
             return;
           }
 
@@ -1197,6 +1218,7 @@ export default defineComponent({
     });
 
     return {
+      isManualEntry,
       compactWorkspace,
       sharedState,
       observation,

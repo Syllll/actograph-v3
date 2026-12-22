@@ -137,6 +137,46 @@ describe('fin explicite et groupes de catégories (API)', () => {
     expect(ends.map((c) => c.name)).toEqual(['Fin · Poste']);
   });
 
+  it('importe une chronique dont le fichier contient déjà la fin explicite', async () => {
+    const observation = await observations.create({
+      userId,
+      name: 'Parcours importé',
+      protocol: {
+        name: 'Protocole',
+        categories: [
+          {
+            name: 'Poste',
+            meta: { explicitEnd: true },
+            observables: [
+              { name: 'Cheffe' },
+              {
+                name: 'Fin · Poste',
+                meta: { role: STATE_END_OBSERVABLE_ROLE },
+              },
+            ],
+          },
+          {
+            name: 'Prix',
+            action: ProtocolItemActionEnum.Discrete,
+            meta: { explicitEnd: true, group: 'Vie' },
+            observables: [{ name: 'Concours' }],
+          },
+        ],
+      },
+    });
+    const protocol = await dataSource
+      .getRepository(Protocol)
+      .findOneByOrFail({ observation: { id: observation.id } });
+    const [poste, prix] = await items(protocol.id);
+    expect(poste.meta).toEqual({ explicitEnd: true });
+    expect(poste.children?.map((child) => child.name)).toEqual([
+      'Cheffe',
+      'Fin · Poste',
+    ]);
+    expect(poste.children?.[1].meta?.role).toBe(STATE_END_OBSERVABLE_ROLE);
+    expect(prix.meta).toEqual({ group: 'Vie' });
+  });
+
   it('suffixe le nom en cas de collision et refuse une catégorie ponctuelle', async () => {
     const { protocol } = await createChronicle();
     const [poste, lieu] = await items(protocol.id);

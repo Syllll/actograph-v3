@@ -82,4 +82,10 @@ describe('dates anciennes', () => {
     expect(parseCalendarDateAtNoonInTimeZone('29/02/0050', 'UTC')).toBeNull();
     expect(parseCalendarDateAtNoonInTimeZone('29/02/0004', 'UTC')).not.toBeNull();
   });
+
+  it('numérote les années avant notre ère comme Date, sans les confondre', () => {
+    expect(getCalendarDateParts(new Date('-000199-01-01T12:00:00.000Z'), 'UTC').year).toBe(-199);
+    expect(getCalendarDateParts(new Date('0000-06-01T12:00:00.000Z'), 'UTC').year).toBe(0);
+    expect(getCalendarDateParts(new Date('0001-06-01T12:00:00.000Z'), 'Europe/Paris').year).toBe(1);
+  });
 });

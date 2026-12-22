@@ -11,6 +11,7 @@ import { useI18n } from 'vue-i18n';
 import {
   getLocalTimeZone,
   getObservationTimeZone,
+  getReadingRef,
   planRangeDelete,
   planRangeEdit,
   readingsToRanges,
@@ -173,11 +174,24 @@ export const useRangeEditing = () => {
       Notify.create({ type: 'warning', message: t('rangesUi.noContinuousCategory') });
       return false;
     }
+    const currentReadings = () =>
+      observation.readings.sharedState.currentReadings as unknown as ICoreReading[];
+    const source = initial?.rangeId
+      ? currentReadings().find((reading, index) => getReadingRef(reading, index) === initial.rangeId)
+      : undefined;
     const result = await askDialog<RangeEditDialogResult>({
       component: RangeEditDialog,
       componentProps: { categories: categoryOptions.value, initial, ...timeProps() },
     });
     if (!result) return false;
+    // L'enregistrement automatique a pu donner son identifiant au relevé entre-temps.
+    const index = source ? currentReadings().findIndex((reading) => reading === source ||
+      (!!source.tempId && reading.tempId === source.tempId)) : -1;
+    if (index >= 0) {
+      const ref = getReadingRef(currentReadings()[index], index);
+      if (result.action === 'delete') result.rangeId = ref;
+      else result.edit.rangeId = ref;
+    }
     return result.action === 'delete' ? submitDelete(result.rangeId) : submitEdit(result.edit);
   };
 

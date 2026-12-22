@@ -371,7 +371,9 @@ function synthesize(
     wants.push({ role: 'state', name: piece.name, time: piece.start, ref: piece.startRef });
     if (piece.end === null) continue;
     const next = sorted[index + 1];
-    if (next && next.start === piece.end) continue;
+    // Une fin déjà notée à cet instant reste en place, même devenue inutile.
+    const keepsEnd = !!piece.endRef && existing.get(piece.endRef)?.time === piece.end;
+    if (next && next.start === piece.end && !keepsEnd) continue;
     if (firstStopAfter(stops, piece.start) === piece.end) continue;
     if (!category.stateEndObservableName) {
       return { error: { code: 'explicit-end-required', categoryId: category.categoryId } };
@@ -538,7 +540,13 @@ function buildEditPieces(
       continue;
     }
     const hasLeft = rangeStart < start;
-    const hasRight = newEnd !== INF && rangeEnd > newEnd && (!hasLeft || splitEnclosing);
+    // Reste-t-il quelque chose après la plage voulue ? Seule la fin réelle le
+    // dit : une plage terminée par la plage éditée n'a pas à reprendre ensuite.
+    const currentEnd = range.end?.getTime() ?? INF;
+    const hasRight = newEnd !== INF && currentEnd > newEnd && (!hasLeft || splitEnclosing);
+    const closedByEdited = !!edited && range.endReadingId === edited.startReadingId;
+    const rightEnd = fixedEnd ??
+      (closedByEdited && category.stateEndObservableName && currentEnd !== INF ? currentEnd : null);
     if (hasLeft) {
       pieces.push({ name: range.observableName, start: rangeStart, end: null, startRef: range.startReadingId, endRef: null });
     }
@@ -546,7 +554,7 @@ function buildEditPieces(
       pieces.push({
         name: range.observableName,
         start: newEnd,
-        end: fixedEnd,
+        end: rightEnd,
         startRef: hasLeft ? null : range.startReadingId,
         endRef: explicit ? range.endReadingId : null,
       });

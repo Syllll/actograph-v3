@@ -103,6 +103,19 @@ describe('RangeEditDialog', () => {
     expect(mockOK).toHaveBeenCalledWith({ action: 'delete', rangeId: 'id:1' });
   });
 
+  it('accepte une plage d\'un seul jour en dates seules', async () => {
+    const wrapper = mountWith(RangeEditDialog, { categories, timeKind: 'date', timeZone: zone, initial: null });
+    const vm = wrapper.vm as unknown as { state: Record<string, unknown>; isValid: boolean; onOkClick: () => void };
+    vm.state.startText = '15/07/2021';
+    vm.state.endText = '15/07/2021';
+    await wrapper.vm.$nextTick();
+    expect(vm.isValid).toBe(true);
+    vm.onOkClick();
+    const { edit } = mockOK.mock.calls[0][0] as { edit: { start: Date; end: Date } };
+    expect(edit.start.toISOString()).toBe('2021-07-15T10:00:00.000Z');
+    expect(edit.end.toISOString()).toBe('2021-07-15T21:59:00.000Z');
+  });
+
   it('change d\'observable quand la catégorie change', async () => {
     const wrapper = mountWith(RangeEditDialog, { categories, timeZone: zone });
     const vm = wrapper.vm as unknown as { state: Record<string, unknown>; onCategoryChange: () => void };
