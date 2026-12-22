@@ -1,5 +1,5 @@
 import { computed } from 'vue';
-import { Dialog, Notify } from 'quasar';
+import { Notify } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { buildRemoveProfileMetaPatch, getObservationProfile } from '@actograph/core';
 import { observationService } from '@services/observations/index.service';
@@ -14,23 +14,8 @@ import {
   buildStateEndChoiceRows,
   type ApplyProfileDialogResult,
 } from 'src/utils/apply-profile-plan';
+import { askDialog, confirmDialog } from 'src/utils/dialog-promise';
 import ApplyProfileDialog from '../_components/ApplyProfileDialog.vue';
-
-/** Ouvre un dialogue et attend `ok` (valeur) ou une fermeture (`null`). */
-function ask<T>(options: Parameters<typeof Dialog.create>[0]): Promise<T | null> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const settle = (value: T | null) => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-    };
-    Dialog.create(options)
-      .onOk((value: T) => settle(value))
-      .onCancel(() => settle(null))
-      .onDismiss(() => settle(null));
-  });
-}
 
 /**
  * Modèle (profil) de la chronique courante : application explicite du
@@ -53,7 +38,7 @@ export const useChronicleProfile = () => {
     const protocol = observation.protocol.sharedState.currentProtocol;
     if (!current?.id || !protocol?.id || !canApply.value) return false;
     const rows = buildStateEndChoiceRows((protocol._items ?? []) as ProtocolItem[]);
-    const request = await ask<ApplyProfileDialogResult>({
+    const request = await askDialog<ApplyProfileDialogResult>({
       component: ApplyProfileDialog,
       componentProps: { rows },
     });
@@ -88,7 +73,8 @@ export const useChronicleProfile = () => {
   const removeProfile = async (): Promise<boolean> => {
     const current = observation.sharedState.currentObservation;
     if (!current?.id || profile.value === null) return false;
-    const confirmed = await ask<true>({
+    // Dialogue simple : son « ok » n'a pas de valeur, d'où confirmDialog.
+    const confirmed = await confirmDialog({
       title: t('profileUi.removeTitle'),
       message: t('profileUi.removeMessage'),
       cancel: { label: t('dialogs.cancel'), flat: true, noCaps: true },
