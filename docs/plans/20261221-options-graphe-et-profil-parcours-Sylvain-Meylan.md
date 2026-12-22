@@ -120,3 +120,33 @@ Hors de cette branche : le journal complet des téléchargements étudiants (dé
 ## 6. Questions encore ouvertes pour Valérie
 
 Elles ne bloquent pas l'implémentation, chaque choix par défaut est réversible : précision au jour (retenue) ou dates incomplètes ; plage sans fin prolongée jusqu'à la fin de l'axe (retenu) ; ajustement qui raccourcit ou découpe la voisine (les deux proposés) ; statistiques de groupe par durée couverte (retenu) ou par somme ; noms définitifs.
+
+## 7. État au 22 décembre 2026
+
+### Livré
+
+Tous les lots de la section 4 sont livrés sur `feat/parcours-zoom-temporel`, avec leurs tests de non-régression :
+
+- **G0** : normaliseurs de `meta` dans `packages/core` (`observation-graph-meta.ts`), DTO de l'API, transmission de `meta` au mobile.
+- **G1** : plage de temps visible (`PixiApp.setTimeRange`, découpe des couches, réglette `TimeRangeSlider.vue`, persistance dans `graphTimeRange`, export « plage visible » ou « chronique entière »). La réglette fusionne ses deux bulles quand les poignées sont proches et explique une saisie invalide.
+- **G2** : graduations calendaires (année, mois, semaine ISO, jour) dans le fuseau de la chronique, origine d'axe saisie dans le champ masqué `JJ/MM/AAAA`.
+- **G3** : fin explicite et observable de fin, groupes de catégories (axe Y, page Protocole, renommage transactionnel), hauteur des frises.
+- **G4** : statistiques sans les fins, vue par groupe (durée couverte), durées en années, mois et jours.
+- **G5** : plages (`readingsToRanges`, conflits et ajustement), vue Plages, dates seules à midi, route d'écriture groupée `POST /observations/readings/batch`.
+- **G6** : édition d'une plage d'un clic sur le graphe d'analyse.
+- **G7** : étiquettes des frises en espace écran (anti-collision, export SVG), arrière-plan ciblant un groupe.
+- **P1** : profil Parcours à la création, préréglage, vocabulaire, application et retrait du modèle sur une chronique existante.
+- **G8** : trait vertical pour une catégorie ponctuelle, palettes, chronique d'exemple Parcours copiée à la demande depuis l'accueil.
+- **V** : revue de code, recette à l'écran sur la version web, puis corrections décrites ci-dessous ; documentation dans `docs/graph.md`, `docs/graph-engine-v2.md`, `docs/protocol.md`, `docs/reading.md` et `docs/features/parcours.md`.
+
+Corrections issues de la revue et de la recette : l'exemple Parcours garde ses dates (2009 à 2024) et son fuseau à la copie ; à instant égal, un relevé de fin passe avant l'état, par une règle unique (`compareStateEndFirst`) appliquée au graphe, aux statistiques et aux plages ; les relevés de fin sont comptés sous le verrou avant de retirer un observable de fin, qui peut être retiré une fois ses relevés supprimés ; `POST /item` applique les règles de cohérence de la mise à jour ; le lot de relevés exige des identifiants enregistrés et uniques ; le renommage d'une catégorie à fin explicite attend la synchronisation des relevés locaux ; le titre de groupe ne touche plus la flèche de l'axe Y ; les étiquettes déportées ont leur place entre les frises et un fond blanc ; le tiroir de personnalisation suit l'ordre du graphe.
+
+### Écarts à la spécification
+
+- **`readingBounds`** (absent de la spécification). La saisie manuelle a besoin d'un axe qui part du premier relevé, même s'il précède le START posé à la création, et d'un état ouvert prolongé jusqu'à la fin de l'axe. L'option `meta.readingBounds` (`session` ou `readings`) le porte. Une clé absente vaut `session`, quelle que soit `entryMode` : `readings` est écrit explicitement à la création de toute chronique en saisie manuelle, par le préréglage du profil et à l'application du modèle, si bien que les chroniques manuelles existantes ne changent pas sans action. Avec `readings`, la fin de l'axe va jusqu'à la date du jour tant qu'un état reste ouvert, puis jusqu'à la fin de l'unité d'axe choisie. Le mobile reçoit l'option.
+- **`profilePrevious`**. La spécification prévoyait qu'un retrait du profil ne remette que `profile` à vide. Comme l'application du modèle fait passer la chronique en saisie manuelle par dates, les valeurs écrasées sont désormais gardées dans `meta.profilePrevious` et rétablies au retrait (route transactionnelle `POST /observations/protocols/remove-profile`). Sans sauvegarde (chronique créée en Parcours), seul `profile` est remis à vide. Les changements de protocole ne sont jamais annulés, et les deux dialogues le disent. L'application est refusée pendant un enregistrement en direct.
+- **`readingsView`** (nouvelle clé). La bascule « Relevés / Plages » est mémorisée par chronique dans `meta.readingsView` ; le profil Parcours la règle sur `ranges`.
+- **Mode `verticalLine`**. Le trait vertical est un mode d'affichage (`displayMode = 'verticalLine'`) réservé aux catégories ponctuelles : une catégorie continue qui le porte retombe en mode normal, côté API comme côté moteur. La catégorie n'a pas de ligne sur l'axe Y et vise la même cible qu'un arrière-plan. Le mobile ne le dessine pas.
+- **Palettes**. Quatre palettes (Okabe-Ito, Tol « bright », vive, douce), au contraste minimal 2:1 avec le blanc. Une catégorie reçoit des couleurs distinctes, un groupe ou le graphe une teinte par catégorie en nuances, sauf les catégories en traits verticaux dont les événements reçoivent des teintes nettement distinctes. Dans une chronique au profil Parcours, une nouvelle catégorie ou un nouvel observable sans couleur reçoit une couleur libre de la palette par défaut ; aucune couleur existante n'est modifiée.
+- **Unité d'axe**. Au lieu d'un multiple arbitraire de jours ou de semaines quand il y aurait trop de graduations, l'axe monte à l'unité supérieure alignée (semaine, mois, année).
+- **Mesure de performance** sur une chronique de plus de 5 000 relevés (section 5) : non refaite après les dernières corrections.
