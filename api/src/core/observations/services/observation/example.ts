@@ -9,6 +9,8 @@ import {
   ObservationModeEnum,
   ReadingTypeEnum,
   ProtocolItemActionEnum,
+  DisplayModeEnum,
+  withProfileDefaults,
 } from '@actograph/core';
 import { EntityManager, IsNull } from 'typeorm';
 import { NotFoundException } from '@nestjs/common';
@@ -22,6 +24,8 @@ interface ExampleDefinition {
 export class Example {
   // Default example key, used when no exampleKey is provided to cloneExampleObservation.
   public static readonly DEFAULT_EXAMPLE_KEY = 'default';
+  // Chronique d'exemple au profil Parcours, copiée seulement à la demande.
+  public static readonly PARCOURS_EXAMPLE_KEY = 'parcours';
 
   // List of all integrated examples to seed and keep up to date.
   // Each example is identified by a unique key and has a version
@@ -36,6 +40,11 @@ export class Example {
       key: 'faire-le-cafe',
       version: 'v0.0.2',
       create: (manager) => this.createFaireLeCafeExampleObservation(manager),
+    },
+    {
+      key: Example.PARCOURS_EXAMPLE_KEY,
+      version: 'v0.0.1',
+      create: (manager) => this.createParcoursExampleObservation(manager),
     },
   ];
 
@@ -522,6 +531,196 @@ export class Example {
       {
         observationId: observation.id,
       },
+      manager,
+    );
+  }
+
+  /**
+   * Chronique d'exemple au profil Parcours : parcours professionnel
+   * entièrement fictif sur une quinzaine d'années (2009-2024), trois grandes
+   * catégories, six sous-catégories à fin explicite affichées en frises, et
+   * des événements ponctuels dessinés en traits verticaux sur tout le graphe.
+   * Les relevés sont datés à midi, heure de Paris.
+   */
+  public async createParcoursExampleObservation(manager?: EntityManager) {
+    const repository =
+      manager?.getRepository(Observation) ?? this.observationRepository;
+    const groups = ['Emploi', 'Formation', 'Lieu de vie'];
+    const observation = await repository.save(
+      repository.create({
+        name: 'Exemple Parcours',
+        description:
+          'Exemple de parcours professionnel fictif sur quinze ans. v0.0.1',
+        type: ObservationType.Example,
+        exampleKey: Example.PARCOURS_EXAMPLE_KEY,
+        mode: ObservationModeEnum.Calendar,
+        meta: withProfileDefaults(
+          {
+            entryMode: 'manual',
+            timeZone: 'Europe/Paris',
+            categoryGroups: groups.map((name) => ({ name, showTitle: true })),
+          },
+          'parcours',
+        ),
+      }),
+    );
+
+    const protocol = await this.protocolService.create(
+      {
+        name: 'Exemple Parcours',
+        description: 'Protocole de parcours fictif',
+        observationId: observation.id,
+      },
+      manager,
+    );
+
+    // [catégorie, groupe, observables et couleurs]
+    const categories: Array<[string, string | null, Array<[string, string]>]> =
+      [
+        [
+          'Poste',
+          'Emploi',
+          [
+            ['Assistante de recherche', '#93c5fd'],
+            ['Chargée d’études', '#3b82f6'],
+            ['Responsable de projet', '#1e40af'],
+          ],
+        ],
+        [
+          'Employeur',
+          'Emploi',
+          [
+            ['Bureau d’études Alpha', '#fcd34d'],
+            ['Coopérative Beta', '#f59e0b'],
+            ['Agence Gamma', '#b45309'],
+          ],
+        ],
+        [
+          'Formation',
+          'Formation',
+          [
+            ['Master', '#6ee7b7'],
+            ['Certificat de gestion de projet', '#10b981'],
+            ['Bilan de compétences', '#047857'],
+          ],
+        ],
+        [
+          'Langues',
+          'Formation',
+          [
+            ['Anglais professionnel', '#c4b5fd'],
+            ['Langue des signes', '#7c3aed'],
+          ],
+        ],
+        [
+          'Ville',
+          'Lieu de vie',
+          [
+            ['Grenoble', '#fda4af'],
+            ['Nantes', '#f43f5e'],
+            ['Lyon', '#9f1239'],
+          ],
+        ],
+      ];
+    let order = 0;
+    for (const [name, group, observables] of categories) {
+      const category = await this.protocolService.items.addCategory(
+        {
+          protocolId: protocol.id,
+          order: order++,
+          name,
+          action: ProtocolItemActionEnum.Continuous,
+          meta: { group, explicitEnd: true },
+          graphPreferences: { displayMode: DisplayModeEnum.Frieze },
+        },
+        manager,
+      );
+      for (const [index, [observableName, color]] of observables.entries()) {
+        await this.protocolService.items.addObservable(
+          {
+            protocolId: protocol.id,
+            categoryId: category.id,
+            name: observableName,
+            order: index,
+            graphPreferences: { color, showLabel: true },
+          },
+          manager,
+        );
+      }
+    }
+    const events = await this.protocolService.items.addCategory(
+      {
+        protocolId: protocol.id,
+        order: order++,
+        name: 'Événements',
+        action: ProtocolItemActionEnum.Discrete,
+        graphPreferences: {
+          displayMode: DisplayModeEnum.VerticalLine,
+          supportCategoryId: null,
+        },
+      },
+      manager,
+    );
+    for (const [index, [observableName, color]] of [
+      ['Naissance d’un enfant', '#db2777'],
+      ['Prix de l’innovation', '#ca8a04'],
+      ['Création d’une association', '#0f766e'],
+    ].entries()) {
+      await this.protocolService.items.addObservable(
+        {
+          protocolId: protocol.id,
+          categoryId: events.id,
+          name: observableName,
+          order: index,
+          graphPreferences: { color, showLabel: true },
+        },
+        manager,
+      );
+    }
+
+    // [date (midi à Paris), relevé] ; « Fin · <catégorie> » termine une plage.
+    const rows: Array<[string, string, ReadingTypeEnum?]> = [
+      ['2009-01-01T11:00:00.000Z', 'Début', ReadingTypeEnum.START],
+      ['2009-01-01T11:00:00.000Z', 'Grenoble'],
+      ['2009-01-05T11:00:00.000Z', 'Master'],
+      ['2009-06-30T10:00:00.000Z', 'Fin · Formation'],
+      ['2009-09-01T10:00:00.000Z', 'Assistante de recherche'],
+      ['2009-09-01T10:00:00.000Z', 'Bureau d’études Alpha'],
+      ['2012-01-31T11:00:00.000Z', 'Fin · Poste'],
+      ['2012-01-31T11:00:00.000Z', 'Fin · Employeur'],
+      ['2012-03-15T11:00:00.000Z', 'Nantes'],
+      ['2012-04-02T10:00:00.000Z', 'Chargée d’études'],
+      ['2012-04-02T10:00:00.000Z', 'Coopérative Beta'],
+      ['2013-01-07T11:00:00.000Z', 'Anglais professionnel'],
+      ['2013-06-28T10:00:00.000Z', 'Fin · Langues'],
+      ['2014-05-20T10:00:00.000Z', 'Naissance d’un enfant'],
+      ['2015-09-01T10:00:00.000Z', 'Certificat de gestion de projet'],
+      ['2016-06-30T10:00:00.000Z', 'Fin · Formation'],
+      ['2017-03-01T11:00:00.000Z', 'Responsable de projet'],
+      ['2018-11-15T11:00:00.000Z', 'Prix de l’innovation'],
+      ['2019-08-26T10:00:00.000Z', 'Lyon'],
+      ['2019-09-02T10:00:00.000Z', 'Agence Gamma'],
+      ['2020-09-07T10:00:00.000Z', 'Langue des signes'],
+      ['2021-03-10T11:00:00.000Z', 'Création d’une association'],
+      ['2021-06-25T10:00:00.000Z', 'Fin · Langues'],
+      ['2023-06-30T10:00:00.000Z', 'Fin · Poste'],
+      ['2023-06-30T10:00:00.000Z', 'Fin · Employeur'],
+      ['2023-09-04T10:00:00.000Z', 'Bilan de compétences'],
+      ['2024-01-31T11:00:00.000Z', 'Fin · Formation'],
+      ['2024-12-31T11:00:00.000Z', 'Fin', ReadingTypeEnum.STOP],
+    ];
+    await this.readingService.createMany(
+      rows.map(([dateTime, name, type]) => ({
+        name,
+        type: type ?? ReadingTypeEnum.DATA,
+        observationId: observation.id,
+        dateTime: new Date(dateTime),
+      })),
+      manager,
+    );
+
+    await this.activityGraphService.create(
+      { observationId: observation.id },
       manager,
     );
   }

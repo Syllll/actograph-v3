@@ -866,6 +866,8 @@ export default {
     faq: 'FAQ',
     examplesSection: 'Built-in examples',
     exampleFaireLeCafe: 'Faire le café example',
+    exampleParcours: 'Pathway example',
+    exampleParcoursCaption: 'A fictional fifteen-year career, as timelines',
     learnMore: 'Learn more',
     actographSite: 'ActoGraph.io website',
     infoSection: 'Information',

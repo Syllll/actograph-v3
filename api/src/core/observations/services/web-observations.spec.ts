@@ -214,7 +214,7 @@ describe(`web observations with two accounts (${
         await db.manager.countBy(Observation, {
           type: ObservationType.Example,
         }),
-      ).toBe(2);
+      ).toBe(3);
       const copies = await Promise.all(
         [alice, bob].map((owner) =>
           observations.example.cloneExampleObservation(

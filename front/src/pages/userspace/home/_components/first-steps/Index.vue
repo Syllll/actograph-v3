@@ -21,6 +21,21 @@
                 <q-item-label>{{ $t('helpLinks.exampleFaireLeCafe') }}</q-item-label>
               </q-item-section>
             </q-item>
+            <q-item
+              clickable
+              v-ripple
+              data-testid="example-parcours"
+              @click="$emit('load-named-example', 'parcours')"
+              class="help-link"
+            >
+              <q-item-section avatar>
+                <q-icon name="mdi-timeline-text-outline" color="primary" />
+              </q-item-section>
+              <q-item-section>
+                <q-item-label>{{ $t('helpLinks.exampleParcours') }}</q-item-label>
+                <q-item-label caption>{{ $t('helpLinks.exampleParcoursCaption') }}</q-item-label>
+              </q-item-section>
+            </q-item>
           </div>
         </div>
 
