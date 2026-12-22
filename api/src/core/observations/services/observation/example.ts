@@ -19,6 +19,12 @@ interface ExampleDefinition {
   key: string;
   version: string;
   create: (manager?: EntityManager) => Promise<void>;
+  /**
+   * Vrai si la copie recale les relevés pour que le dernier tombe à l'instant
+   * de la copie. Utile pour une démonstration horodatée en temps réel, à
+   * proscrire pour un exemple daté (le Parcours couvre 2009 à 2024).
+   */
+  rebaseReadingsOnCopy: boolean;
 }
 
 export class Example {
@@ -35,16 +41,19 @@ export class Example {
       key: 'default',
       version: 'v0.0.1',
       create: (manager) => this.createExampleObservation(manager),
+      rebaseReadingsOnCopy: true,
     },
     {
       key: 'faire-le-cafe',
       version: 'v0.0.2',
       create: (manager) => this.createFaireLeCafeExampleObservation(manager),
+      rebaseReadingsOnCopy: true,
     },
     {
       key: Example.PARCOURS_EXAMPLE_KEY,
       version: 'v0.0.1',
       create: (manager) => this.createParcoursExampleObservation(manager),
+      rebaseReadingsOnCopy: false,
     },
   ];
 
@@ -55,6 +64,15 @@ export class Example {
     private readonly readingService: ReadingService,
     private readonly activityGraphService: ActivityGraphService,
   ) {}
+
+  /**
+   * Indique si la copie de l'exemple `key` recale ses relevés sur maintenant.
+   * Une clé inconnue garde le comportement historique (recalage).
+   */
+  public rebasesReadingsOnCopy(key: string | null | undefined): boolean {
+    const example = this.examples.find((candidate) => candidate.key === key);
+    return example ? example.rebaseReadingsOnCopy : true;
+  }
 
   public async checkExampleAndRecreateItIfNeeded() {
     const connection = this.observationRepository.manager.connection;

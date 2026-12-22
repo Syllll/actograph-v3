@@ -334,10 +334,13 @@ export class ObservationService extends BaseService<
       {
         observationIdToCopyFrom: observation.id,
         observationIdToCopyTo: clonedObservation.id,
-        // Pour les chroniques exemples, recale les relevés démo sur "maintenant"
-        // afin que les relevés ajoutés ensuite par l'utilisateur (horodatés en
-        // temps réel) tombent juste après, plutôt qu'à des mois/années d'écart.
-        rebaseLastReadingToNow: observation.type === ObservationType.Example,
+        // Pour les chroniques exemples de démonstration, recale les relevés sur
+        // "maintenant" afin que les relevés ajoutés ensuite par l'utilisateur
+        // (horodatés en temps réel) tombent juste après. Un exemple daté
+        // (Parcours) le désactive dans sa définition et garde ses dates.
+        rebaseLastReadingToNow:
+          observation.type === ObservationType.Example &&
+          this.example.rebasesReadingsOnCopy(observation.exampleKey),
       },
       manager,
     );

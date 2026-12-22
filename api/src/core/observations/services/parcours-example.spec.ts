@@ -133,4 +133,34 @@ describe("chronique d'exemple Parcours", () => {
       ['Responsable de projet', 'explicit'],
     ]);
   });
+
+  it('garde à la copie les dates de l’exemple, sans les recaler sur maintenant', async () => {
+    await observations.example.checkExampleAndRecreateItIfNeeded();
+    const copy = await observations.example.cloneExampleObservation(
+      owner.id,
+      Example.PARCOURS_EXAMPLE_KEY,
+    );
+    const readings = await db.manager.find(Reading, {
+      where: { observation: { id: copy.id } },
+    });
+    const at = (name: string) =>
+      readings
+        .filter((reading) => reading.name === name)
+        .map((reading) => new Date(reading.dateTime).toISOString());
+    expect(at('Master')).toEqual(['2009-01-05T11:00:00.000Z']);
+    expect(at('Prix de l’innovation')).toEqual(['2018-11-15T11:00:00.000Z']);
+    expect(at('Fin')).toEqual(['2024-12-31T11:00:00.000Z']);
+  });
+
+  it('recale encore les exemples de démonstration', () => {
+    expect(
+      observations.example.rebasesReadingsOnCopy(Example.PARCOURS_EXAMPLE_KEY),
+    ).toBe(false);
+    expect(
+      observations.example.rebasesReadingsOnCopy(Example.DEFAULT_EXAMPLE_KEY),
+    ).toBe(true);
+    expect(observations.example.rebasesReadingsOnCopy('faire-le-cafe')).toBe(
+      true,
+    );
+  });
 });
