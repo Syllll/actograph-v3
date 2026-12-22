@@ -425,6 +425,36 @@ describe('xAxis : graduations dessinées et plan recalculé', () => {
     expect(xTicks(axis).map((tick) => tick.text)).toEqual(['09:30', '09:40', '09:50', '10:00', '10:10', '10:20', '10:30']);
   });
 
+  it('poignée tenue : le pas est gardé autour d’un seuil, puis rejoué sans mémoire au relâchement', () => {
+    const axis = makeAxis({ timeZone: 'UTC' });
+    axis.setData(session('2046-03-26T08:00:00Z'));
+    const start = '2026-03-26T08:00:00Z';
+    const yearsLater = (years: number) => new Date(Date.parse(start) + years * 365.2425 * 24 * 3600 * 1000);
+    const stepAt = (years: number, interactive: boolean) => {
+      axis.setVisibleTimeRange({ start, end: yearsLater(years) }, { interactive });
+      snapshot(axis);
+      const step = axis.getTimeAxisStep()!;
+      return `${step.count} ${step.unit}`;
+    };
+    expect(stepAt(11.7, false)).toBe('2 year');
+    expect(stepAt(11.5, false)).toBe('1 year');
+    // Geste : parti de 11,5 ans, la poignée tremble de part et d'autre du seuil.
+    expect(stepAt(11.5, true)).toBe('1 year');
+    expect(stepAt(11.7, true)).toBe('1 year');
+    expect(stepAt(11.5, true)).toBe('1 year');
+    expect(stepAt(11.7, true)).toBe('1 year');
+    // Relâchement sur la même plage : le plan sans mémoire diffère, il faut redessiner.
+    axis.setVisibleTimeRange({ start, end: yearsLater(11.7) });
+    expect(axis.consumeTimeRangeSettle()).toBe(true);
+    snapshot(axis);
+    expect(axis.getTimeAxisStep()).toMatchObject({ unit: 'year', count: 2 });
+    expect(axis.consumeTimeRangeSettle()).toBe(false);
+    // Relâchement loin de tout seuil : rien à redessiner.
+    stepAt(5, true);
+    axis.setVisibleTimeRange({ start, end: yearsLater(5) });
+    expect(axis.consumeTimeRangeSettle()).toBe(false);
+  });
+
   it('chronique tout juste démarrée (durée nulle) : l’origine reste libellée', () => {
     const axis = makeAxis({ timeZone: 'Europe/Paris' });
     axis.setData({ ...session(), readings: session().readings!.slice(0, 1) } as IObservation);

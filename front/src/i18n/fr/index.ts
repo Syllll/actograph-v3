@@ -673,6 +673,7 @@ export default {
       toAria: 'Fin de la plage de temps visible',
       trackAria: 'Plage de temps visible : glisser les poignées ou la fenêtre',
       showAll: 'Tout afficher',
+      widen: 'Élargir la plage',
       errorFormat: 'Format attendu : {format}',
       errorOutside: 'Hors de la chronique',
       errorStartAfterEnd: 'Doit précéder la fin',

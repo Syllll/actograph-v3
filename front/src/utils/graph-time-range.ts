@@ -136,6 +136,25 @@ export function nextTrackWindow(
   return clampVisibleRange({ startMs, endMs: Math.round(startMs + nextSpan) }, data);
 }
 
+/** Facteur d'un cran en arrière (bouton « Élargir ») : le même que celui de la piste. */
+const WIDEN_FACTOR = TRACK_SPAN_FACTOR;
+
+/**
+ * Plage élargie d'un cran autour de son centre, bornée à la chronique.
+ * `null` (toute la chronique) quand elle la couvre, ou sans plage active.
+ */
+export function widenVisibleRange(
+  range: TimeBoundsMs | null | undefined,
+  data: TimeBoundsMs | null | undefined,
+): TimeBoundsMs | null {
+  const shown = clampVisibleRange(range, data);
+  if (!shown || !hasWidth(data)) return null;
+  const span = Math.min(data.endMs - data.startMs, (shown.endMs - shown.startMs) * WIDEN_FACTOR);
+  const centeredStart = (shown.startMs + shown.endMs - span) / 2;
+  const startMs = Math.round(Math.max(data.startMs, Math.min(data.endMs - span, centeredStart)));
+  return clampVisibleRange({ startMs, endMs: Math.round(startMs + span) }, data);
+}
+
 const CALENDAR_DATE_ONLY_FORMAT = 'DD/MM/YYYY';
 const CALENDAR_FORMAT = 'DD/MM/YYYY HH:mm:ss';
 
@@ -161,8 +180,33 @@ export function rangeBoundaryPlaceholderKey(
 }
 
 /**
+ * Saisies abrégées d'une date : `1789` (l'année), `07/1789` (le mois) et
+ * `14/7/1789` (jour ou mois sur un chiffre) deviennent `JJ/MM/AAAA`. Pour
+ * « Du », le premier jour de l'année ou du mois ; pour « Au », le dernier.
+ */
+function normalizeCalendarEntry(text: string, edge: 'start' | 'end'): string {
+  const pad = (value: string | number) => String(value).padStart(2, '0');
+  const year = /^(\d{4})$/.exec(text);
+  if (year) return edge === 'start' ? `01/01/${year[1]}` : `31/12/${year[1]}`;
+  const month = /^(\d{1,2})\/(\d{4})$/.exec(text);
+  if (month) {
+    const monthNumber = Number(month[1]);
+    const yearNumber = Number(month[2]);
+    if (monthNumber < 1 || monthNumber > 12) return text;
+    // Jour 0 du mois suivant : dernier jour du mois (setUTCFullYear accepte les années sous 100).
+    const lastDay = new Date(Date.UTC(2000, monthNumber, 0));
+    lastDay.setUTCFullYear(yearNumber, monthNumber, 0);
+    return `${edge === 'start' ? '01' : pad(lastDay.getUTCDate())}/${pad(monthNumber)}/${month[2]}`;
+  }
+  const date = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(.*)$/.exec(text);
+  if (date) return `${pad(date[1]!)}/${pad(date[2]!)}/${date[3]}${date[4]}`;
+  return text;
+}
+
+/**
  * Lit un champ « Du » / « Au ». En calendrier, une date sans heure vaut le
- * début du jour pour « Du » et la fin du jour pour « Au ».
+ * début du jour pour « Du » et la fin du jour pour « Au » ; une année ou un
+ * mois seuls valent leur premier ou leur dernier jour.
  * @returns l'instant en ms, ou null si la saisie est invalide
  */
 export function parseRangeBoundary(
@@ -177,8 +221,9 @@ export function parseRangeBoundary(
     return duration === null ? null : CHRONOMETER_T0.getTime() + duration;
   }
   const timeZone = options.timeZone || getLocalTimeZone();
-  const dateOnly = /^\d{2}\/\d{2}\/\d{4}$/.test(trimmed);
-  const wallText = dateOnly && edge === 'end' ? `${trimmed} 23:59:59.999` : trimmed;
+  const normalized = normalizeCalendarEntry(trimmed, edge);
+  const dateOnly = /^\d{2}\/\d{2}\/\d{4}$/.test(normalized);
+  const wallText = dateOnly && edge === 'end' ? `${normalized} 23:59:59.999` : normalized;
   const parsed = parseCalendarDateTimeInTimeZone(wallText, timeZone, 'earlier');
   return parsed ? parsed.getTime() : null;
 }

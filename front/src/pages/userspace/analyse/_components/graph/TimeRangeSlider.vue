@@ -1,6 +1,8 @@
 <template>
   <div
-    class="time-range-slider row items-center no-wrap q-gutter-x-sm q-px-md q-py-xs"
+    ref="rootRef"
+    class="time-range-slider q-px-md q-py-xs"
+    :class="{ 'time-range-slider--narrow': narrow }"
     role="group"
     :aria-label="$t('graphUi.timeRange.groupLabel')"
   >
@@ -8,100 +10,94 @@
       Réglette de plage de temps visible (zoom temporel par double curseur).
       Ne change pas les données : seule la plage affichée sur l'axe X change.
     -->
-    <q-input
-      v-model="fields.start"
-      dense
-      outlined
-      hide-bottom-space
-      class="time-range-field"
-      data-test="time-range-start"
-      :label="$t('graphUi.timeRange.from')"
-      :aria-label="$t('graphUi.timeRange.fromAria')"
-      :placeholder="placeholder"
-      :disable="isDisabled"
-      :error="!!errors.start"
-      :error-message="errorMessage('start')"
-      @focus="editing.start = true"
-      @blur="methods.commitField('start')"
-      @keyup.enter="methods.commitField('start')"
-      @keyup.esc="methods.cancelField('start')"
-    />
-    <div
-      ref="trackRef"
-      class="col time-range-track-wrapper"
-      @mouseenter="hovering = true"
-      @mouseleave="hovering = false"
-    >
-      <!-- Poignées proches : une seule bulle « début – fin » au lieu de deux
-           bulles qui se chevauchent. -->
-      <div
-        v-if="mergedBubble && (hovering || dragging)"
-        class="time-range-merged-bubble"
-        data-test="time-range-merged-bubble"
-        :style="{ left: `${mergedBubble.leftPercent}%` }"
-      >
-        {{ mergedBubble.text }}
+    <template v-for="edge in edges" :key="edge">
+      <div class="time-range-field-wrapper" :class="`time-range-field-wrapper--${edge}`">
+        <!-- Au-dessus du champ : un message ne change pas la hauteur du graphe. -->
+        <div
+          v-if="errors[edge]"
+          class="time-range-field-error"
+          role="alert"
+          :data-test="`time-range-${edge}-error`"
+        >
+          {{ errorMessage(edge) }}
+        </div>
+        <q-input
+          :model-value="fields[edge]"
+          dense
+          outlined
+          hide-bottom-space
+          no-error-icon
+          class="time-range-field"
+          :data-test="`time-range-${edge}`"
+          :label="$t(edge === 'start' ? 'graphUi.timeRange.from' : 'graphUi.timeRange.to')"
+          :aria-label="$t(edge === 'start' ? 'graphUi.timeRange.fromAria' : 'graphUi.timeRange.toAria')"
+          :placeholder="placeholder"
+          :disable="isDisabled"
+          :error="!!errors[edge]"
+          @update:model-value="methods.typeField(edge, $event)"
+          @blur="methods.commitField(edge)"
+          @keyup.enter="methods.commitField(edge)"
+          @keyup.esc="methods.cancelField(edge)"
+        />
       </div>
-      <q-range
-        class="time-range-track"
-        data-test="time-range-track"
-        :model-value="positions"
-        :min="0"
-        :max="resolution"
-        :step="1"
-        drag-range
-        :label="!mergedBubble"
-        :left-label-value="labels.start"
-        :right-label-value="labels.end"
-        :disable="isDisabled"
-        :aria-label="$t('graphUi.timeRange.trackAria')"
-        @update:model-value="methods.onSlide"
-        @change="methods.onSlideEnd"
+      <!-- Entre « Du » et « Au », dans l'ordre de tabulation comme à l'écran. -->
+      <div v-if="edge === 'start'" ref="trackRef" class="time-range-track-wrapper">
+        <time-range-track
+          :model-value="positions"
+          :max="resolution"
+          :disable="isDisabled"
+          :start-label="labels.start"
+          :end-label="labels.end"
+          :merge-labels="!!mergedBubble"
+          :merged-label="mergedBubble?.text ?? ''"
+          :start-aria="$t('graphUi.timeRange.fromAria')"
+          :end-aria="$t('graphUi.timeRange.toAria')"
+          :window-aria="$t('graphUi.timeRange.trackAria')"
+          @update:model-value="methods.onSlide"
+          @change="methods.onSlideEnd"
+        />
+        <!-- Piste resserrée : place de la portion affichée dans toute la chronique. -->
+        <div
+          v-if="overview"
+          class="time-range-overview"
+          data-test="time-range-overview"
+          aria-hidden="true"
+        >
+          <div class="time-range-overview__window" :style="overview" />
+        </div>
+      </div>
+    </template>
+    <div class="time-range-actions">
+      <q-btn
+        flat
+        dense
+        round
+        color="primary"
+        icon="mdi-magnify-minus-outline"
+        data-test="time-range-widen"
+        :aria-label="$t('graphUi.timeRange.widen')"
+        :disable="isDisabled || !isActive"
+        @click="methods.widen"
+      >
+        <q-tooltip>{{ $t('graphUi.timeRange.widen') }}</q-tooltip>
+      </q-btn>
+      <q-btn
+        flat
+        dense
+        no-caps
+        color="primary"
+        icon="mdi-arrow-expand-horizontal"
+        data-test="time-range-show-all"
+        :label="$t('graphUi.timeRange.showAll')"
+        :disable="isDisabled || !isActive"
+        @click="methods.showAll"
       />
-      <!-- Piste resserrée : place de la portion affichée dans toute la chronique. -->
-      <div
-        v-if="overview"
-        class="time-range-overview"
-        data-test="time-range-overview"
-        aria-hidden="true"
-      >
-        <div class="time-range-overview__window" :style="overview" />
-      </div>
     </div>
-    <q-input
-      v-model="fields.end"
-      dense
-      outlined
-      hide-bottom-space
-      class="time-range-field"
-      data-test="time-range-end"
-      :label="$t('graphUi.timeRange.to')"
-      :aria-label="$t('graphUi.timeRange.toAria')"
-      :placeholder="placeholder"
-      :disable="isDisabled"
-      :error="!!errors.end"
-      :error-message="errorMessage('end')"
-      @focus="editing.end = true"
-      @blur="methods.commitField('end')"
-      @keyup.enter="methods.commitField('end')"
-      @keyup.esc="methods.cancelField('end')"
-    />
-    <q-btn
-      flat
-      dense
-      no-caps
-      color="primary"
-      icon="mdi-arrow-expand-horizontal"
-      data-test="time-range-show-all"
-      :label="$t('graphUi.timeRange.showAll')"
-      :disable="isDisabled || !isActive"
-      @click="methods.showAll"
-    />
   </div>
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, reactive, ref, watch, type PropType } from 'vue';
+import { computed, defineComponent, onBeforeUnmount, onMounted, reactive, ref, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   TIME_RANGE_SLIDER_RESOLUTION,
@@ -110,6 +106,7 @@ import {
   rangeBoundaryPlaceholderKey,
   mergedRangeBubbleLabel,
   nextTrackWindow,
+  widenVisibleRange,
   rangeToSliderPositions,
   shouldMergeRangeBubbles,
   sliderPositionsToRange,
@@ -119,15 +116,19 @@ import {
   type TimeBoundsMs,
   type TimeRangeFieldMode,
 } from 'src/utils/graph-time-range';
+import TimeRangeTrack from './TimeRangeTrack.vue';
 
 type Edge = 'start' | 'end';
 
 /** Piste la plus courte : au-dessous, un cran vaudrait moins que la précision affichée. */
 const MIN_TRACK_MS = 1000;
 const MIN_TRACK_DATE_ONLY_MS = 10 * 24 * 60 * 60 * 1000;
+/** Sous cette largeur de réglette, la piste prend une ligne entière. */
+const NARROW_SLIDER_PX = 1100;
 
 export default defineComponent({
   name: 'TimeRangeSlider',
+  components: { TimeRangeTrack },
   props: {
     /** Bornes de données de la chronique ; null tant que le graphe n'est pas prêt. */
     dataBounds: {
@@ -171,8 +172,12 @@ export default defineComponent({
     const track = ref<TimeBoundsMs | null>(null);
     const editing = reactive({ start: false, end: false });
     const errors = reactive<Record<Edge, RangeBoundaryError | null>>({ start: null, end: null });
-    const trackRef = ref<HTMLElement | null>(null);
-    const hovering = ref(false);
+    // Référence posée dans une boucle : Vue la donne en tableau.
+    const trackRef = ref<HTMLElement | HTMLElement[] | null>(null);
+    const rootRef = ref<HTMLElement | null>(null);
+    /** Réglette étroite : la piste passe sur sa propre ligne. */
+    const narrow = ref(false);
+    const edges: readonly Edge[] = ['start', 'end'];
     /** Largeur de la piste, relue à chaque déplacement des poignées. */
     const trackWidth = ref(0);
     const fields = reactive({ start: '', end: '' });
@@ -235,7 +240,8 @@ export default defineComponent({
       t(`graphUi.timeRange.placeholder.${rangeBoundaryPlaceholderKey(fieldOptions.value)}`));
 
     watch(positions, () => {
-      trackWidth.value = trackRef.value?.clientWidth ?? 0;
+      const element = Array.isArray(trackRef.value) ? trackRef.value[0] : trackRef.value;
+      trackWidth.value = element?.clientWidth ?? 0;
     }, { immediate: true, flush: 'post' });
 
     const mergedBubble = computed(() => {
@@ -260,8 +266,11 @@ export default defineComponent({
       return t(edge === 'start' ? 'graphUi.timeRange.errorStartAfterEnd' : 'graphUi.timeRange.errorEndBeforeStart');
     };
 
+    // Un champ en cours de saisie garde son texte. Un champ quitté sur une
+    // saisie invalide garde son message jusqu'à ce que la plage change par
+    // ailleurs : il reprend alors la valeur affichée.
     const syncFields = () => {
-      for (const edge of ['start', 'end'] as const) {
+      for (const edge of edges) {
         if (!editing[edge]) {
           fields[edge] = labels.value[edge];
           errors[edge] = null;
@@ -286,8 +295,21 @@ export default defineComponent({
         emit('update:modelValue', range);
         emit('change', range);
       },
+      /** Frappe dans un champ : il est en saisie, son texte n'est plus remplacé. */
+      typeField: (edge: Edge, value: string | number | null) => {
+        fields[edge] = value === null ? '' : String(value);
+        editing[edge] = true;
+      },
+      /**
+       * Valide un champ, à la sortie ou sur Entrée. Le champ n'est alors plus
+       * en saisie : il reprend le libellé de la plage dès qu'elle est
+       * appliquée, et le restera jusqu'à la prochaine frappe.
+       */
       commitField: (edge: Edge) => {
+        const wasEditing = editing[edge];
         editing[edge] = false;
+        // Champ quitté ou validé sans frappe depuis la dernière validation.
+        if (!wasEditing && !errors[edge]) return;
         if (fields[edge] === labels.value[edge]) {
           syncFields();
           return;
@@ -301,7 +323,6 @@ export default defineComponent({
         const result = validateRangeBoundary(fields[edge], edge, shown, bounds, fieldOptions.value);
         if ('error' in result) {
           errors[edge] = result.error;
-          editing[edge] = true;
           return;
         }
         errors[edge] = null;
@@ -309,14 +330,24 @@ export default defineComponent({
         const previous = currentRange.value;
         const same = previous === range || (previous !== null && range !== null
           && previous.startMs === range.startMs && previous.endMs === range.endMs);
-        syncFields();
-        if (same) return;
+        if (same) {
+          // Même plage (saisie équivalente ou ramenée dans la chronique) : le texte est remis en forme.
+          syncFields();
+          return;
+        }
         emit('update:modelValue', range);
         emit('change', range);
       },
       cancelField: (edge: Edge) => {
         editing[edge] = false;
         syncFields();
+      },
+      /** Un cran en arrière : la plage triple autour de son centre, la piste suit. */
+      widen: () => {
+        dragPositions.value = null;
+        const range = widenVisibleRange(currentRange.value, props.dataBounds);
+        emit('update:modelValue', range);
+        emit('change', range);
       },
       showAll: () => {
         dragPositions.value = null;
@@ -327,14 +358,29 @@ export default defineComponent({
       },
     };
 
+    // La disposition suit la largeur de la réglette elle-même (tiroirs ouverts
+    // ou non), pas celle de l'écran.
+    let resizeObserver: ResizeObserver | null = null;
+    onMounted(() => {
+      const root = rootRef.value;
+      if (!root || typeof ResizeObserver === 'undefined') return;
+      resizeObserver = new ResizeObserver((entries) => {
+        const width = entries[0]?.contentRect.width ?? 0;
+        if (width > 0) narrow.value = width < NARROW_SLIDER_PX;
+      });
+      resizeObserver.observe(root);
+    });
+    onBeforeUnmount(() => resizeObserver?.disconnect());
+
     return {
       resolution,
       fields,
       errors,
       errorMessage,
       trackRef,
-      hovering,
-      dragging: computed(() => dragPositions.value !== null),
+      rootRef,
+      narrow,
+      edges,
       mergedBubble,
       editing,
       positions,
@@ -351,28 +397,84 @@ export default defineComponent({
 
 <style scoped lang="scss">
 .time-range-slider {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
   flex-shrink: 0;
   border-top: 1px solid rgba(0, 0, 0, 0.1);
   background-color: rgba(255, 255, 255, 0.95);
 }
 
+.time-range-field-wrapper {
+  position: relative;
+  flex: 0 0 auto;
+}
+
 .time-range-field {
-  width: 190px;
-  flex-shrink: 0;
+  width: 176px;
+}
+
+.time-range-field-error {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 2px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background-color: var(--q-negative);
+  color: white;
+  font-size: 12px;
+  white-space: nowrap;
+  z-index: 3;
+}
+
+.time-range-field-wrapper--end .time-range-field-error {
+  left: auto;
+  right: 0;
 }
 
 .time-range-track-wrapper {
   position: relative;
-  min-width: 120px;
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.time-range-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+// Réglette étroite : la piste prend toute la largeur sur sa propre ligne, pour
+// rester précise ; les champs et les boutons passent dessous.
+.time-range-slider--narrow {
+  .time-range-track-wrapper {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .time-range-field-wrapper {
+    flex: 0 1 176px;
+    min-width: 0;
+  }
+
+  .time-range-field {
+    width: 100%;
+  }
+
+  .time-range-actions {
+    margin-left: auto;
+  }
 }
 
 .time-range-overview {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 10px;
+  right: 10px;
   bottom: 0;
-  height: 3px;
-  border-radius: 2px;
+  height: 5px;
+  border-radius: 3px;
   background-color: rgba(0, 0, 0, 0.12);
   pointer-events: none;
 }
@@ -380,23 +482,9 @@ export default defineComponent({
 .time-range-overview__window {
   position: absolute;
   height: 100%;
-  min-width: 4px;
-  border-radius: 2px;
+  min-width: 6px;
+  border-radius: 3px;
   background-color: var(--q-primary);
-}
-
-.time-range-merged-bubble {
-  position: absolute;
-  bottom: 100%;
-  transform: translateX(-50%);
-  margin-bottom: 2px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background-color: var(--q-primary);
-  color: white;
-  font-size: 12px;
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 1;
+  transition: left 0.2s ease, width 0.2s ease;
 }
 </style>

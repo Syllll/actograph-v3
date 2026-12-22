@@ -108,6 +108,13 @@ export class xAxis extends BaseGroup {
   /** True quand les graduations courantes suivent l'unité calendaire choisie. */
   private calendarTicksActive = false;
   /**
+   * Plage en cours de réglage (poignée de la réglette tenue) : le pas affiché
+   * est gardé tant qu'il reste acceptable, pour ne pas clignoter sur un seuil.
+   */
+  private rangeInteractive = false;
+  /** Un geste vient de finir : le plan sans mémoire reste à comparer au dessin. */
+  private settlePending = false;
+  /**
    * Graduations de la dernière scène dessinée, avec leur position. Les
    * libellés affichés viennent d'elles, pas du plan : un plan recalculé entre
    * deux dessins (réglette, accesseur) ne vide jamais l'axe à l'écran.
@@ -240,6 +247,8 @@ export class xAxis extends BaseGroup {
     this.contextLabel = null;
     this.drawnTicks = [];
     this.drawnMention = null;
+    this.rangeInteractive = false;
+    this.settlePending = false;
     this.axisStart = null;
     this.axisEnd = null;
     this.strokeCommit.clear();
@@ -338,7 +347,14 @@ export class xAxis extends BaseGroup {
    * Ne dessine pas : l'appelant planifie un draw.
    * @returns la plage effective après bornage
    */
-  public setVisibleTimeRange(range: GraphTimeRangeInput | null): { start: Date; end: Date } | null {
+  public setVisibleTimeRange(
+    range: GraphTimeRangeInput | null,
+    options?: { interactive?: boolean },
+  ): { start: Date; end: Date } | null {
+    const interactive = options?.interactive === true;
+    // Fin d'un geste : le pas gardé pendant le glissement reste à rejouer sans mémoire.
+    if (this.rangeInteractive && !interactive) this.settlePending = true;
+    this.rangeInteractive = interactive;
     this.requestedTimeRange = toTimeRangeMs(range);
     if (this.hasDataBounds) {
       this.visibleTimeRange = clampTimeRangeToData(this.requestedTimeRange, {
@@ -348,6 +364,21 @@ export class xAxis extends BaseGroup {
       this.ticksDirty = true;
     }
     return this.getVisibleTimeRange();
+  }
+
+  /**
+   * À appeler après la fin d'un geste (plage non interactive) : dit si le
+   * plan sans mémoire diffère de celui qui est dessiné, donc s'il faut
+   * redessiner même quand la plage n'a pas bougé.
+   */
+  public consumeTimeRangeSettle(): boolean {
+    if (!this.settlePending) return false;
+    this.settlePending = false;
+    if (!this.hasDataBounds) return false;
+    this.ticksDirty = true;
+    this.ensureTicks();
+    return this.ticks.length !== this.drawnTicks.length ||
+      this.ticks.some((tick, index) => tick.dateTime.getTime() !== this.drawnTicks[index]!.timeMs);
   }
 
   /** Plage visible effective, ou `null` quand toute la chronique est affichée. */
@@ -599,6 +630,8 @@ export class xAxis extends BaseGroup {
    */
   private buildTicks(axisLengthPx: number): void {
     const { startMs, endMs } = this.getAxisTimeBounds();
+    // Pendant un geste seulement : hors geste, le plan est sans mémoire.
+    const previousStep = this.rangeInteractive ? this.timeAxisStep : null;
     this.ticksDirty = false;
     this.plannedAxisLengthPx = axisLengthPx;
     this.calendarTicksActive = false;
@@ -640,6 +673,7 @@ export class xAxis extends BaseGroup {
       fontSize: this.styleOptions.label.fontSize,
       measureText: (text) => this.measureLabelWidth(text),
       minStepMs: format === TimeDisplayFormatEnum.Auto ? undefined : getFixedFormatResolutionMs(fixedFormat),
+      previousStep,
       fixedLabel: usesScaleLabels
         ? undefined
         : (timeMs) => (isChronometer
