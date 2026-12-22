@@ -29,7 +29,6 @@ import {
   splitCategoryObservables,
 } from './category-statistics';
 import { scopeReadingsForStatistics } from './reading-scope';
-import type { ReadingScopeOptions } from '../utils/reading-graph-scope';
 
 export interface IConditionalStatisticsOptions {
   includePauses?: boolean;
@@ -375,10 +374,9 @@ export function calculateConditionalStatistics(
   protocolItems: IProtocolItem[],
   request: IConditionalStatisticsRequest,
   includePauses = false,
-  options: ReadingScopeOptions = {},
 ): { categoryStatistics: ICategoryStatistics; filteredPeriods: IPeriod[] } {
   const { scopedReadings, observationStart, observationEnd } =
-    scopeReadingsForStatistics(readings, options);
+    scopeReadingsForStatistics(readings);
 
   let filteredPeriods: IPeriod[] = [];
   if (request.conditionGroups.length === 0) {

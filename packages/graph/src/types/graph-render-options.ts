@@ -9,7 +9,7 @@ import {
   type CategoryGroupMeta,
   type GraphAxisUnit,
   type GraphFriezeLabelMode,
-  type ReadingBoundsMode,
+  type OpenStateEndMode,
 } from '@actograph/core';
 
 export type XAxisLabelOrientation = 'auto' | 0 | 45 | -45;
@@ -24,7 +24,8 @@ export interface IGraphRenderOptions {
   xAxisLabelOrientation?: XAxisLabelOrientation;
   /**
    * Unité des graduations calendaires (mode calendrier seulement).
-   * `auto` (défaut) garde le calcul historique des graduations.
+   * `auto` (défaut) suit la durée affichée : des dates sans heures sur une
+   * longue durée, des heures en zoomant (voir `resolveAutoCalendarTicks`).
    */
   graphAxisUnit?: GraphAxisUnit;
   /**
@@ -47,17 +48,16 @@ export interface IGraphRenderOptions {
    */
   categoryGroups?: CategoryGroupMeta[];
   /**
-   * Bornes de la chronique : `session` (défaut, historique : du START au
-   * dernier STOP) ou `readings` (dès le premier relevé, et le dernier état de
-   * chaque catégorie continue se prolonge jusqu'à la fin de l'axe quand aucun
-   * STOP ne le termine). Voir `normalizeReadingBounds` dans core.
+   * Fin d'un état resté ouvert : `lastReading` (défaut, historique) ou
+   * `axisEnd` (le dernier état de chaque catégorie continue se prolonge
+   * jusqu'à la fin de l'axe quand aucun STOP ne le termine). Voir `normalizeOpenStateEnd` dans core.
    */
-  readingBounds?: ReadingBoundsMode;
+  openStateEnd?: OpenStateEndMode;
 }
 
-/** `readings` seulement si demandé explicitement ; `session` sinon. */
-export function normalizeGraphReadingBounds(value: unknown): ReadingBoundsMode {
-  return value === 'readings' ? 'readings' : 'session';
+/** `axisEnd` seulement si demandé explicitement ; `lastReading` sinon. */
+export function normalizeGraphOpenStateEnd(value: unknown): OpenStateEndMode {
+  return value === 'axisEnd' ? 'axisEnd' : 'lastReading';
 }
 
 export const DEFAULT_GRAPH_RENDER_OPTIONS = {
@@ -93,7 +93,7 @@ export function normalizeGraphRenderOptions(options: IGraphRenderOptions = {}): 
     graphFriezeHeight: normalizeGraphFriezeHeight(options.graphFriezeHeight),
     graphFriezeLabels: normalizeGraphFriezeLabels(options.graphFriezeLabels),
     categoryGroups: normalizeCategoryGroups(options.categoryGroups),
-    readingBounds: normalizeGraphReadingBounds(options.readingBounds),
+    openStateEnd: normalizeGraphOpenStateEnd(options.openStateEnd),
   };
 }
 
@@ -112,7 +112,7 @@ function hasYLayoutOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions
 /** Options qui changent l'échelle ou les graduations de l'axe X. */
 function hasAxisScaleOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions): boolean {
   return a.graphAxisUnit !== b.graphAxisUnit || a.graphAxisOrigin !== b.graphAxisOrigin ||
-    a.readingBounds !== b.readingBounds;
+    a.openStateEnd !== b.openStateEnd;
 }
 
 export function hasGraphRenderOptionsChanged(previous: IGraphRenderOptions, next: IGraphRenderOptions): boolean {
@@ -129,7 +129,8 @@ export function isTimeFormatOnlyChange(previous: IGraphRenderOptions, next: IGra
   const a = normalizeGraphRenderOptions(previous);
   const b = normalizeGraphRenderOptions(next);
   // Graduations calendaires ou origine en date seule : le fuseau déplace les
-  // graduations ou la borne de début, pas seulement les libellés.
+  // graduations ou la borne de début, pas seulement les libellés. En unité
+  // `auto`, cela dépend de la durée : voir le retour de xAxis.setGraphRenderOptions.
   const calendarTicksMoved = a.timeZone !== b.timeZone &&
     (a.graphAxisUnit !== 'auto' || a.graphAxisOrigin !== null);
   return (a.timeDisplayFormat !== b.timeDisplayFormat || a.timeZone !== b.timeZone) &&

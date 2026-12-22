@@ -50,15 +50,15 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
   };
 
   /**
-   * Profil de la chronique (Parcours) : un nouvel élément sans couleur reçoit
-   * une couleur de la palette par défaut que le protocole n'utilise pas
-   * encore. Sans profil, l'élément est envoyé tel quel.
+   * Un nouvel élément sans couleur reçoit une couleur de la palette par
+   * défaut que le protocole n'utilise pas encore. Les couleurs existantes ne
+   * changent pas.
    */
-  const withAutoColor = <T extends { graphPreferences?: { color?: string | null } | null }>(
+  const withAutoColor = <T extends { meta?: Record<string, unknown> | null; graphPreferences?: { color?: string | null } | null }>(
     item: T,
     items: ProtocolItem[] = (sharedState.currentProtocol?._items ?? []) as ProtocolItem[],
   ): T => {
-    const color = getNewItemColor(sharedStateFromObservation.currentObservation?.meta, items, item.graphPreferences);
+    const color = getNewItemColor(items, item);
     return color ? ({ ...item, graphPreferences: { ...(item.graphPreferences ?? {}), color } } as T) : item;
   };
 
@@ -206,9 +206,8 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
     addCategory: async (category: AddCategoryDto) => {
       requireWritable();
       const { type: _categoryType, ...payload } = category;
-      // Profil de la chronique : une nouvelle catégorie continue reçoit les
-      // valeurs du préréglage (frise, fin explicite), sans remplacer celles
-      // déjà choisies. Sans profil, rien n'est ajouté.
+      // Réglages de la chronique pour une nouvelle catégorie continue (frise,
+      // fin explicite), sans remplacer ce qui est déjà choisi.
       const defaults = getNewCategoryDefaults(
         sharedStateFromObservation.currentObservation?.meta,
         payload

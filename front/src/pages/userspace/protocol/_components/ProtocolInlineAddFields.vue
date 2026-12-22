@@ -103,7 +103,6 @@ import {
   PropType,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { QInput, useQuasar } from 'quasar';
 import { ProtocolItemActionEnum } from '@services/observations/protocol.service';
 import CategoryOptionsFields from './CategoryOptionsFields.vue';
@@ -159,7 +158,6 @@ export default defineComponent({
 
   setup(props, { emit, expose }) {
     const { t } = useI18n();
-    const { vt } = useChronicleVocabulary();
     const $q = useQuasar();
     const nameInputRef = ref<InstanceType<typeof QInput> | null>(null);
 
@@ -208,7 +206,7 @@ export default defineComponent({
 
     const nameLabel = computed(() =>
       props.mode === 'category'
-        ? vt('protocolUi.fieldCategoryName')
+        ? t('protocolUi.fieldCategoryName')
         : t('protocolUi.fieldObservableName')
     );
 
@@ -242,7 +240,7 @@ export default defineComponent({
       if (!name) {
         state.error =
           props.mode === 'category'
-            ? vt('protocolUi.errCategoryNameRequired')
+            ? t('protocolUi.errCategoryNameRequired')
             : t('protocolUi.errObservableNameRequired');
         return;
       }

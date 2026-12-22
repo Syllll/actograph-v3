@@ -412,7 +412,7 @@
                 class="observable-item q-pl-xl"
               >
                 <q-item-section avatar>
-                  <q-icon name="mdi-circle" size="xs" :color="observable.color || 'green'" />
+                  <q-icon name="mdi-circle" size="xs" :style="{ color: observable.color || '#4caf50' }" />
                 </q-item-section>
                 <q-item-section>
                   <q-item-label>{{ observable.name }}</q-item-label>

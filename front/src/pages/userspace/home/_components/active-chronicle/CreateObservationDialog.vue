@@ -183,11 +183,9 @@ import { DDialogCard } from '@lib-improba/components';
 import { ObservationModeEnum } from '@services/observations/interface';
 import { observationService } from '@services/observations/index.service';
 import { protocolHasAtLeastOneCategory } from '@services/observations/protocol.service';
-import { buildManualChronicleMeta } from '@actograph/core';
+import { buildManualChronicleMeta, type ChronicleTemplate } from '@actograph/core';
 
 type CreationEntry = 'direct' | 'chronometer' | 'video' | 'manual';
-/** Modèle d'une chronique en saisie manuelle : classique ou profil Parcours. */
-type ManualTemplate = 'classic' | 'parcours';
 
 export default defineComponent({
   name: 'CreateObservationDialog',
@@ -206,7 +204,7 @@ export default defineComponent({
       description: '',
       creationEntry: 'direct' as CreationEntry,
       manualMode: ObservationModeEnum.Calendar,
-      manualTemplate: 'classic' as ManualTemplate,
+      manualTemplate: 'classic' as ChronicleTemplate,
       protocolChoice: 'new' as 'new' | 'copy',
       videoPath: null as string | null,
       sourceObservationId: null as number | null,
@@ -390,10 +388,8 @@ export default defineComponent({
         };
 
         if (state.creationEntry === 'manual') {
-          // Bornes aux relevés écrites explicitement ; Parcours ajoute les
-          // valeurs du préréglage (profil, dates seules, frises, vue Plages)
-          // et impose le calendrier.
-          dialogResult.meta = buildManualChronicleMeta(parcours ? 'parcours' : null);
+          // Le modèle écrit des options générales, toutes modifiables ensuite.
+          dialogResult.meta = buildManualChronicleMeta(state.manualTemplate);
         }
 
         if (state.sourceObservationId !== null

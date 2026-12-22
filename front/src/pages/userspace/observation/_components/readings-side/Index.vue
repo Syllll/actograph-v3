@@ -87,7 +87,7 @@ import AddCommentDialog from './AddCommentDialog.vue';
 import ReadingsConfirmDialog from './ReadingsConfirmDialog.vue';
 import StateRangesTable from './StateRangesTable.vue';
 import { useRangeEditing } from 'src/composables/use-range-editing';
-import { normalizeReadingBounds, normalizeReadingsView, scopeReadingsForStatistics, type ReadingsView, type IReading as ICoreReading } from '@actograph/core';
+import { normalizeReadingsView, scopeReadingsForStatistics, type ReadingsView, type IReading as ICoreReading } from '@actograph/core';
 import { observationService } from '@services/observations/index.service';
 import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
 import { createStatisticsDurationFormatter } from 'src/composables/use-statistics/statistics-duration.utils';
@@ -473,9 +473,7 @@ export default defineComponent({
     /** Durées des plages : années, mois, jours quand la chronique dépasse 60 jours. */
     const formatRangeDuration = computed(() => {
       const { observationStart, observationEnd } =
-        scopeReadingsForStatistics(sharedState.currentReadings as unknown as ICoreReading[], {
-          readingBounds: normalizeReadingBounds(observation.sharedState.currentObservation?.meta),
-        });
+        scopeReadingsForStatistics(sharedState.currentReadings as unknown as ICoreReading[]);
       const span = observationStart && observationEnd ? observationEnd.getTime() - observationStart.getTime() : 0;
       return createStatisticsDurationFormatter(span, {
         year: t('statisticsUi.durationUnitYear'),

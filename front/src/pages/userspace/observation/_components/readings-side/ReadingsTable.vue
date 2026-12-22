@@ -249,6 +249,7 @@ import { QTableColumn, QTable, Dialog } from 'quasar';
 import { readingKey, sameReading } from 'src/utils/reading-identity';
 import { date as qDate } from 'quasar';
 import { useObservation } from 'src/composables/use-observation';
+import { useChronicleStart } from 'src/composables/use-chronicle-start';
 import { formatSegmentedDuration, parseSegmentedDuration, isValidSegmentedTime } from 'src/utils/segmented-time';
 import {
   formatCalendarDateTime,
@@ -345,6 +346,7 @@ export default defineComponent({
     ]);
 
     const observation = useObservation();
+    const { proposeStartMove } = useChronicleStart();
     const tableRef = ref<QTable | null>(null);
     const selectedReading = computed(() => observation.readings.sharedState.selectedReading);
     const isSelectedReading = (row: IReading) => sameReading(row, selectedReading.value);
@@ -626,9 +628,11 @@ export default defineComponent({
     const applyDateTime = (row: IReading, dateValue: Date) => {
       const targetRow = findRowSafe(row);
       if (!targetRow) return;
+      const changed = toDate(targetRow.dateTime).getTime() !== dateValue.getTime();
       targetRow.dateTime = dateValue;
       targetRow.updatedAt = new Date();
       observation.readings.methods.sortReadingsChronologically();
+      if (changed && targetRow.type === ReadingTypeEnum.DATA) void proposeStartMove(dateValue);
     };
 
     const parseCalendarDateTime = (value: string, row: IReading): Date | null => {
@@ -793,6 +797,10 @@ export default defineComponent({
             dateTime: payload.dateTime,
           },
         );
+        if (payload.type === ReadingTypeEnum.DATA
+          && toDate(row.dateTime).getTime() !== payload.dateTime.getTime()) {
+          void proposeStartMove(payload.dateTime);
+        }
       });
     };
 

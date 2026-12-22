@@ -13,7 +13,7 @@
  *
  * Module pur : aucune dépendance à PixiJS.
  */
-import { getCalendarDateParts } from '@actograph/core';
+import { getCalendarDateParts, TimeDisplayFormatEnum } from '@actograph/core';
 
 export type CalendarTickUnit = 'year' | 'month' | 'isoWeek' | 'day';
 
@@ -292,6 +292,75 @@ function buildTicks(
 }
 
 /**
+ * Durée affichée à partir de laquelle l'unité `auto` passe aux dates sans
+ * heures. Sous les 7 jours ronds, pour qu'une semaine civile reste du même
+ * côté du seuil malgré un changement d'heure.
+ */
+export const AUTO_CALENDAR_MIN_SPAN_MS = 6.5 * DAY_MS;
+/** Seuil avec le format « Date seule » : en dessous, les dates se répéteraient. */
+export const AUTO_CALENDAR_DATE_ONLY_MIN_SPAN_MS = 1.5 * DAY_MS;
+/** Deux semaines en jours, trois mois en semaines, puis mois et années. */
+export const AUTO_CALENDAR_MAX_TICKS = 14;
+
+const AVERAGE_UNIT_MS: Readonly<Record<CalendarTickUnit, number>> = {
+  day: DAY_MS,
+  isoWeek: 7 * DAY_MS,
+  month: 30.436875 * DAY_MS,
+  year: 365.2425 * DAY_MS,
+};
+
+/** Un format fixe avec des heures est un choix explicite : il garde ses graduations. */
+export function allowsAutoCalendarTicks(format: TimeDisplayFormatEnum | undefined): boolean {
+  return format === undefined || format === TimeDisplayFormatEnum.Auto ||
+    format === TimeDisplayFormatEnum.DateOnly;
+}
+
+/** Unité et pas d'une durée : ils ne dépendent que d'elle, pour rester stables quand la plage glisse. */
+function chooseAutoCalendarScale(spanMs: number): { unit: CalendarTickUnit; step: number } {
+  for (const unit of ['day', 'isoWeek', 'month'] as const) {
+    const step = ALIGNED_STEPS[unit]!.find(
+      (candidate) => spanMs / (AVERAGE_UNIT_MS[unit] * candidate) <= AUTO_CALENDAR_MAX_TICKS);
+    if (step !== undefined) return { unit, step };
+  }
+  return {
+    unit: 'year',
+    step: chooseCalendarStep('year', spanMs / AVERAGE_UNIT_MS.year, AUTO_CALENDAR_MAX_TICKS),
+  };
+}
+
+/**
+ * Unité `auto` : graduations calendaires (jour, semaine, mois, année) quand la
+ * durée affichée est longue. `null` sur une durée courte ou avec un format à
+ * heures : calcul historique. Les semaines sont datées du lundi plutôt que
+ * numérotées.
+ */
+export function resolveAutoCalendarTicks(input: {
+  startMs: number;
+  endMs: number;
+  timeDisplayFormat?: TimeDisplayFormatEnum;
+  timeZone?: string;
+}): CalendarTickPlan | null {
+  const { startMs, endMs, timeDisplayFormat, timeZone } = input;
+  if (!allowsAutoCalendarTicks(timeDisplayFormat)) return null;
+  const minSpan = timeDisplayFormat === TimeDisplayFormatEnum.DateOnly
+    ? AUTO_CALENDAR_DATE_ONLY_MIN_SPAN_MS
+    : AUTO_CALENDAR_MIN_SPAN_MS;
+  const spanMs = endMs - startMs;
+  if (!Number.isFinite(spanMs) || spanMs < minSpan) return null;
+  const { unit, step } = chooseAutoCalendarScale(spanMs);
+  const firstIndex = unitIndexOfCivil(unit, civilOfInstant(startMs, timeZone));
+  const lastIndex = unitIndexOfCivil(unit, civilOfInstant(endMs, timeZone));
+  const ticks = buildTicks(unit, step, firstIndex, lastIndex, startMs, endMs, timeZone);
+  if (ticks.length === 0) return null;
+  if (unit !== 'isoWeek') return { unit, step, ticks };
+  return {
+    unit,
+    step,
+    ticks: ticks.map(({ timeMs }) => ({ timeMs, label: formatCalendarTickLabel(timeMs, 'day', timeZone) })),
+  };
+}
+
+/**
  * Origine d'axe en millisecondes : date seule `YYYY-MM-DD` (minuit dans le
  * fuseau) ou instant ISO complet. `null` si absente ou illisible.
  */
@@ -319,17 +388,17 @@ export function endOfCalendarUnitMs(ms: number, unit: CalendarTickUnit, timeZone
 }
 
 /**
- * Fin de l'axe d'une chronique bornée à ses relevés (`readingBounds =
- * 'readings'`) : la plus tardive entre le dernier relevé et maintenant quand
+ * Fin de l'axe quand un état ouvert s'y prolonge (`openStateEnd =
+ * 'axisEnd'`) : la plus tardive entre le dernier relevé et maintenant quand
  * un état reste ouvert, pour qu'il soit visible, puis arrondie à la fin de
- * l'unité d'axe calendaire choisie (fin d'année…). Sans unité, l'instant est
- * gardé.
+ * l'unité d'axe calendaire (fin d'année…). Sans unité, l'instant est gardé.
+ * Une chronique close s'arrête à son STOP, sans arrondi.
  */
-export function resolveReadingsAxisEndMs(
+export function resolveOpenAxisEndMs(
   rawEndMs: number,
   options: { open: boolean; nowMs: number; unit: CalendarTickUnit | null; timeZone?: string },
 ): number {
-  let end = options.open && Number.isFinite(options.nowMs) ? Math.max(rawEndMs, options.nowMs) : rawEndMs;
-  if (options.unit) end = endOfCalendarUnitMs(end, options.unit, options.timeZone);
-  return end;
+  if (!options.open) return rawEndMs;
+  const end = Number.isFinite(options.nowMs) ? Math.max(rawEndMs, options.nowMs) : rawEndMs;
+  return options.unit ? endOfCalendarUnitMs(end, options.unit, options.timeZone) : end;
 }

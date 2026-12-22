@@ -45,6 +45,7 @@ import {
   normalizeAxisFontSize,
   normalizeGraphRenderOptions,
   isTimeFormatOnlyChange,
+  normalizeGraphOpenStateEnd,
   type IGraphRenderOptions,
 } from '../types/graph-render-options';
 import {
@@ -151,8 +152,6 @@ export class PixiApp {
    */
   private drawChain: Promise<void> = Promise.resolve();
   private lastObservation: IObservation | null = null;
-  /** Chronique reçue avant découpe aux bornes (pour un changement de `readingBounds`). */
-  private lastSourceObservation: IObservation | null = null;
   private wasDegenerateCanvas = false;
   /** When true, executeDraw clears pattern textures after detaching sprites. */
   private needsPatternTextureRefresh = false;
@@ -819,11 +818,10 @@ export class PixiApp {
   }
 
   private reapplyLastObservation(): void {
-    const source = this.lastSourceObservation ?? this.lastObservation;
-    if (!source) {
+    if (!this.lastObservation) {
       return;
     }
-    this.setData(source);
+    this.setData(this.lastObservation);
   }
 
   private bindWebGLContextHandlers(): void {
@@ -886,12 +884,9 @@ export class PixiApp {
     this.protocol = observation.protocol;
     this.dataArea.setProtocol(observation.protocol);
 
-    this.lastSourceObservation = observation;
     const graphObservation: IObservation = {
       ...observation,
-      readings: filterReadingsForGraphDisplay(observation.readings, {
-        readingBounds: this.graphRenderOptions.readingBounds,
-      }),
+      readings: filterReadingsForGraphDisplay(observation.readings),
     };
 
     this.lastObservation = graphObservation;
@@ -982,20 +977,20 @@ export class PixiApp {
     // Unité ou origine d'axe : l'axe X recalcule ses bornes et peut changer la
     // plage visible effective (bornée aux données).
     const previousTimeRange = this.xAxis.getVisibleTimeRange();
-    this.xAxis.setGraphRenderOptions(this.graphRenderOptions);
+    const axisTicksRebuilt = this.xAxis.setGraphRenderOptions(this.graphRenderOptions);
     this.emitTimeRangeIfChanged(previousTimeRange);
     this.dataArea.setGraphRenderOptions(this.graphRenderOptions);
     this.hoverLayer.setGraphRenderOptions(this.graphRenderOptions);
-    // Bornes de la chronique : les relevés retenus changent, on redécoupe. En
-    // bornes `readings`, la fin de l'axe suit l'unité calendaire et le fuseau :
-    // l'état ouvert est prolongé jusqu'à la nouvelle fin.
-    const axisEndMoved = this.graphRenderOptions.readingBounds === 'readings' &&
+    // Avec `openStateEnd = 'axisEnd'`, la fin de l'axe suit l'unité calendaire
+    // et le fuseau : l'état ouvert est prolongé jusqu'à la nouvelle fin.
+    const axisEndMoved = this.graphRenderOptions.openStateEnd === 'axisEnd' &&
       (previous.graphAxisUnit !== this.graphRenderOptions.graphAxisUnit ||
+        previous.timeDisplayFormat !== this.graphRenderOptions.timeDisplayFormat ||
         previous.timeZone !== this.graphRenderOptions.timeZone);
-    if ((previous.readingBounds !== this.graphRenderOptions.readingBounds || axisEndMoved) &&
-        this.lastSourceObservation) {
-      this.setData(this.lastSourceObservation);
-    }
+    const openStateEndChanged =
+      normalizeGraphOpenStateEnd(previous.openStateEnd) !== this.graphRenderOptions.openStateEnd;
+    const dataReloaded = (openStateEndChanged || axisEndMoved) && this.lastObservation !== null;
+    if (dataReloaded) this.reapplyLastObservation();
     if (drawOptions?.redraw === false) {
       return;
     }
@@ -1008,6 +1003,8 @@ export class PixiApp {
       return;
     }
     if (
+      !axisTicksRebuilt &&
+      !dataReloaded &&
       isTimeFormatOnlyChange(previous, this.graphRenderOptions) &&
       this.canPresentTimeFormatWithoutWorldRebuild()
     ) {

@@ -16,4 +16,6 @@ export declare const FRIEZE_SEGMENT_STROKE: {
     readonly color: "#969696";
     readonly width: 1;
 };
+/** Keep the historical row rhythm when the user enlarges or reduces Y text. */
+export declare function getYAxisObservableHeight(fontSize: number | undefined): number;
 //# sourceMappingURL=axis-layout.constants.d.ts.map

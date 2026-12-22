@@ -1,4 +1,4 @@
-import type { IProtocolItem, IReading, ReadingBoundsMode } from '@actograph/core';
+import type { IProtocolItem, IReading, OpenStateEndMode } from '@actograph/core';
 import {
   getGraphDisplayTimeBounds,
   getStateEndObservable,
@@ -49,20 +49,20 @@ export function extractSessionBoundaryReadings(readings: IReading[]): IReading[]
 export const OPEN_STATE_AXIS_END_NAME = '__open-state-axis-end__';
 
 /**
- * Bornes `readings` : quand aucun STOP ne suit le dernier état de la
+ * Option `openStateEnd = 'axisEnd'` : quand aucun STOP ne suit le dernier état de la
  * chronique, renvoie un STOP synthétique (sans identifiant, jamais enregistré)
  * à la fin de l'axe, pour que le dernier état de chaque catégorie continue y
- * soit prolongé. `null` en bornes `session` (rendu historique) ou si la
+ * soit prolongé. `null` avec `lastReading` (rendu historique) ou si la
  * chronique est close.
  */
 export function buildOpenStateAxisEndReading(
   readings: IReading[],
-  readingBounds: ReadingBoundsMode | undefined,
+  openStateEnd: OpenStateEndMode | undefined,
   /** Fin de l'axe X (marge jusqu'à maintenant, fin d'unité), si plus tardive. */
   axisEndMs?: number | null,
 ): IReading | null {
-  if (readingBounds !== 'readings' || !isReadingSessionOpen(readings)) return null;
-  const bounds = getGraphDisplayTimeBounds(readings, { readingBounds });
+  if (openStateEnd !== 'axisEnd' || !isReadingSessionOpen(readings)) return null;
+  const bounds = getGraphDisplayTimeBounds(readings);
   if (!bounds) return null;
   const endMs = typeof axisEndMs === 'number' && Number.isFinite(axisEndMs)
     ? Math.max(bounds.endMs, axisEndMs)

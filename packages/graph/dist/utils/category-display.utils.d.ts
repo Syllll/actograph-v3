@@ -5,6 +5,7 @@ export declare function getEffectiveDisplayMode(category: ProtocolItem): Display
 export interface ClassifiedCategories {
     background: CategoryReadingsEntry[];
     frieze: CategoryReadingsEntry[];
+    verticalLine: CategoryReadingsEntry[];
     normal: CategoryReadingsEntry[];
     hiddenCategoryIds: string[];
 }

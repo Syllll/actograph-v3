@@ -5,6 +5,7 @@ export function getEffectiveDisplayMode(category) {
 export function classifyCategoriesForDraw(readingsPerCategory) {
     const background = [];
     const frieze = [];
+    const verticalLine = [];
     const normal = [];
     const hiddenCategoryIds = [];
     for (const categoryEntry of readingsPerCategory) {
@@ -19,6 +20,9 @@ export function classifyCategoriesForDraw(readingsPerCategory) {
         else if (displayMode === DisplayModeEnum.Frieze) {
             frieze.push(categoryEntry);
         }
+        else if (displayMode === DisplayModeEnum.VerticalLine) {
+            verticalLine.push(categoryEntry);
+        }
         else {
             normal.push(categoryEntry);
         }
@@ -28,6 +32,6 @@ export function classifyCategoriesForDraw(readingsPerCategory) {
         const bHasSupport = b.category.graphPreferences?.supportCategoryId ? 1 : 0;
         return aHasSupport - bHasSupport;
     });
-    return { background, frieze, normal, hiddenCategoryIds };
+    return { background, frieze, verticalLine, normal, hiddenCategoryIds };
 }
 //# sourceMappingURL=category-display.utils.js.map

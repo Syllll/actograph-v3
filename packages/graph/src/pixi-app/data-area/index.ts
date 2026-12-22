@@ -280,13 +280,13 @@ export class DataArea extends BaseGroup {
       }
 
       const sessionBoundaryReadings = extractSessionBoundaryReadings(sortedReadings);
-      // Bornes `readings` : l'état ouvert se prolonge jusqu'à la fin de l'axe.
-      const openStateEnd = buildOpenStateAxisEndReading(
+      // Option `openStateEnd = 'axisEnd'` : l'état ouvert se prolonge jusqu'à la fin de l'axe.
+      const openStateEndReading = buildOpenStateAxisEndReading(
         sortedReadings,
-        this.graphRenderOptions.readingBounds,
+        this.graphRenderOptions.openStateEnd,
         this.xAxis.getDataTimeBounds()?.end.getTime(),
       );
-      if (openStateEnd) sessionBoundaryReadings.push(openStateEnd);
+      if (openStateEndReading) sessionBoundaryReadings.push(openStateEndReading);
 
       for (const categoryEntry of this.readingsPerCategory) {
         const isContinuous = !categoryEntry.category.action ||

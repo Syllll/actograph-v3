@@ -29,7 +29,9 @@ export declare function formatFromDate(date: Date, t0: Date): string;
  * @param totalDurationMs - Durée totale de l'observation en millisecondes
  * @returns Le label formaté
  */
-export declare function formatAxisLabel(date: Date, totalDurationMs: number): string;
+export declare function formatAxisLabel(date: Date, totalDurationMs: number, timeZone?: string): string;
+/** Keep the historical locale-based hover label, with an optional origin zone. */
+export declare function formatCalendarAutoHover(date: Date, timeZone?: string): string;
 /**
  * Format adaptatif pour le mode chronomètre
  */
@@ -42,7 +44,7 @@ export type FixedTimeDisplayFormat = Exclude<TimeDisplayFormatEnum, TimeDisplayF
  * graphe). N'est appelée que lorsque le format n'est pas `Auto` : le
  * comportement adaptatif historique (formatAxisLabel) reste inchangé.
  */
-export declare function formatCalendarFixed(date: Date, format: FixedTimeDisplayFormat): string;
+export declare function formatCalendarFixed(date: Date, format: FixedTimeDisplayFormat, timeZone?: string): string;
 /**
  * Notation courte d'un format fixe, affichée en mention sous la flèche de
  * fin d'axe X (mode calendrier uniquement — voir x-axis.ts) pour lever

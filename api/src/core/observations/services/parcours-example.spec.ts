@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import {
   DisplayModeEnum,
   getEffectiveDisplayMode,
-  normalizeReadingBounds,
+  normalizeOpenStateEnd,
   ObservationType,
   readingsToRanges,
   ReadingTypeEnum,
@@ -81,14 +81,12 @@ describe("chronique d'exemple Parcours", () => {
       relations: ['readings', 'protocol'],
     });
     expect(saved.meta).toMatchObject({
-      profile: 'parcours',
       entryMode: 'manual',
       timeZone: 'Europe/Paris',
       timeDisplayFormat: 'dateOnly',
-      graphAxisUnit: 'year',
       readingsView: 'ranges',
     });
-    expect(normalizeReadingBounds(saved.meta)).toBe('readings');
+    expect(normalizeOpenStateEnd(saved.meta)).toBe('axisEnd');
 
     const items = JSON.parse(saved.protocol?.items ?? '[]') as IProtocolItem[];
     const continuous = items.filter((item) => item.action === 'continuous');

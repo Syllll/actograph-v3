@@ -9,7 +9,7 @@ export interface LayerPrepareOptions {
     onCategoryError?: (error: DrawError) => void;
 }
 export declare function toDrawErrorMessage(error: unknown): string;
-export type LayerId = 'background' | 'series' | 'frieze' | 'pause' | 'axis' | 'hover';
+export type LayerId = 'background' | 'series' | 'frieze' | 'verticalLine' | 'pause' | 'axis' | 'hover';
 export interface InvalidateScope {
     categoryId?: string;
 }

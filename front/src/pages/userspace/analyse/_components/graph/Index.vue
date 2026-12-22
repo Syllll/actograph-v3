@@ -100,7 +100,7 @@
                 @update:model-value="methods.onAxisStretchXChange"
               />
 
-              <div class="text-caption text-grey-7">{{ vt('graphUi.axisScaleYLabel') }}</div>
+              <div class="text-caption text-grey-7">{{ $t('graphUi.axisScaleYLabel') }}</div>
               <q-slider
                 :model-value="axisStretch.y"
                 :min="0.4"
@@ -375,7 +375,6 @@ import { useGraphCustomization } from '../graph-customization-drawer/use-graph-c
 import { useObservation } from 'src/composables/use-observation';
 import { observationService } from '@services/observations/index.service';
 import { useI18n } from 'vue-i18n';
-import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { DEFAULT_GRAPH_COLOR, TimeDisplayFormatEnum, type DrawError } from '@actograph/graph';
 import {
   getObservationTimeZone,
@@ -387,6 +386,7 @@ import {
   getEffectiveDisplayMode,
   normalizeGraphAxisOrigin,
   normalizeGraphAxisUnit,
+  DEFAULT_GRAPH_FRIEZE_LABELS,
   normalizeGraphFriezeHeight,
   normalizeGraphFriezeLabels,
   normalizeGraphTimeRange,
@@ -408,7 +408,7 @@ import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/Reading
 import { graphExportFile, type GraphExportFormat } from 'src/utils/graph-export-file';
 import { buildLegendSvg, type GraphLegendRow } from 'src/utils/graph-legend-export';
 import { combineSvgDocuments, type SvgDocument } from '@actograph/graph';
-import { friezeAxisDefaultsFromMeta, graphRenderOptionsFromMeta } from 'src/utils/graph-render-meta';
+import { graphRenderOptionsFromMeta } from 'src/utils/graph-render-meta';
 import {
   normalizeGraphRenderOptions,
   type IGraphRenderOptions,
@@ -451,7 +451,6 @@ export default defineComponent({
   setup(props) {
     const $q = useQuasar();
     const { t, locale } = useI18n();
-    const { vt } = useChronicleVocabulary();
 
     // Référence au canvas HTML qui sera utilisé par PixiJS pour le rendu WebGL
     const canvasRef = ref<HTMLCanvasElement | null>(null);
@@ -665,10 +664,8 @@ export default defineComponent({
         methods.setAxisStretch({ x: 1, y: 1 });
         methods.setAxisLabels({ xAxisFontSize: 12, yAxisFontSize: 12, xAxisLabelOrientation: 45 });
         if (axisOptions.graphAxisOrigin !== null) methods.setAxisOrigin(null);
-        // Un profil (Parcours) fixe ses propres valeurs de frise : on y revient.
-        const friezeDefaults = friezeAxisDefaultsFromMeta(observation.sharedState.currentObservation?.meta);
-        methods.setFriezeHeight(friezeDefaults.graphFriezeHeight);
-        methods.setFriezeLabels(friezeDefaults.graphFriezeLabels);
+        methods.setFriezeHeight(DEFAULT_GRAPH_FRIEZE_HEIGHT);
+        methods.setFriezeLabels(DEFAULT_GRAPH_FRIEZE_LABELS);
       },
       setFriezeHeight: (value: number | null) => {
         if (value === null) return;
@@ -1154,7 +1151,7 @@ export default defineComponent({
         graph.setGraphOptions({
           ...axisOptions,
           categoryGroups: options.categoryGroups ?? [],
-          readingBounds: options.readingBounds,
+          openStateEnd: options.openStateEnd,
         });
       },
       { immediate: true },
@@ -1192,7 +1189,6 @@ export default defineComponent({
       getObservationTimeZone(observation.sharedState.currentObservation?.meta));
 
     return {
-      vt,
       graph,
       canvasRef,
       state,

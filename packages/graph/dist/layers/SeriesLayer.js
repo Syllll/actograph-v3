@@ -3,8 +3,9 @@ import { toDrawErrorMessage } from '../engine/types';
 import { CategoryGraphicsStore } from '../engine/CategoryGraphicsStore';
 import { BaseLayer } from './Layer';
 import { LayerDoubleBuffer } from './LayerDoubleBuffer';
-import { getContinuousSegmentStartIndices, shouldSkipInContinuousDraw, } from '../utils/continuous-segments.utils';
+import { getContinuousSegmentStartIndices, getStateEndObservableName, isStateEndReading, shouldSkipInContinuousDraw, } from '../utils/continuous-segments.utils';
 import { isFinitePoint, safeEllipse, SafeStrokeBatch, } from '../utils/safe-graphics.utils';
+import { clipXSpan, isXVisible } from '../utils/visible-x-bounds.utils';
 export class SeriesLayer extends BaseLayer {
     constructor(app, patternStore) {
         super('series');
@@ -74,13 +75,14 @@ export class SeriesLayer extends BaseLayer {
         const graphic = this.graphicsStore.getOrCreateGraphic(category);
         this.graphicsStore.clearTilingSpritesForCategory(category);
         const isDiscrete = category.action === ProtocolItemActionEnum.Discrete;
+        const visibleX = ctx.getVisibleXBounds();
         if (isDiscrete) {
             graphic.clear();
             for (const reading of readings) {
                 if (reading.type === ReadingTypeEnum.DATA) {
                     const xPos = ctx.getDateTimePos(reading.dateTime);
                     const yPos = ctx.getYPos(category.id, reading.name || '');
-                    if (yPos < 0 || !isFinitePoint(xPos, yPos)) {
+                    if (yPos < 0 || !isFinitePoint(xPos, yPos) || !isXVisible(xPos, visibleX)) {
                         continue;
                     }
                     const prefs = ctx.getObservablePreferences(category, reading.name || '');
@@ -91,7 +93,12 @@ export class SeriesLayer extends BaseLayer {
             }
             return;
         }
-        const firstDataReading = readings.find((reading) => reading.type === ReadingTypeEnum.DATA);
+        // Fin explicite d'un état : sans observable de fin, `endObservableName`
+        // est null et le tracé est exactement l'historique.
+        const endObservableName = getStateEndObservableName(category);
+        const firstDataIndex = readings.findIndex((reading) => reading.type === ReadingTypeEnum.DATA &&
+            !isStateEndReading(reading, endObservableName));
+        const firstDataReading = firstDataIndex >= 0 ? readings[firstDataIndex] : undefined;
         if (!firstDataReading) {
             return;
         }
@@ -108,7 +115,10 @@ export class SeriesLayer extends BaseLayer {
         graphic.clear();
         const horizontals = [];
         const verticals = [];
-        for (let i = 1; i < readings.length; i++) {
+        // Après un relevé de fin : rien n'est tracé jusqu'au relevé suivant de la
+        // catégorie, qui reprend sans trait vertical.
+        let afterStateEnd = false;
+        for (let i = endObservableName ? firstDataIndex + 1 : 1; i < readings.length; i++) {
             const reading = readings[i];
             if (!reading) {
                 throw new Error('No reading found');
@@ -117,7 +127,33 @@ export class SeriesLayer extends BaseLayer {
             if (shouldSkipInContinuousDraw(reading, previousReading)) {
                 continue;
             }
-            if (reading.type === ReadingTypeEnum.DATA && newSegmentIndices.has(i)) {
+            const isStateEnd = isStateEndReading(reading, endObservableName);
+            if (isStateEnd && newSegmentIndices.has(i)) {
+                // Fin juste après un STOP : l'état est déjà terminé, rien à tracer.
+                afterStateEnd = true;
+                continue;
+            }
+            if (afterStateEnd) {
+                if (reading.type !== ReadingTypeEnum.DATA || isStateEnd) {
+                    continue;
+                }
+                const yPos = ctx.getYPos(category.id, reading.name || '');
+                let xPos = ctx.getDateTimePos(reading.dateTime);
+                if (yPos < 0 || !Number.isFinite(xPos)) {
+                    continue;
+                }
+                if (xPos < last.x) {
+                    xPos = last.x;
+                }
+                if (xPos > axisEndX) {
+                    xPos = axisEndX;
+                }
+                last.x = xPos;
+                last.y = yPos;
+                afterStateEnd = false;
+                continue;
+            }
+            if (reading.type === ReadingTypeEnum.DATA && newSegmentIndices.has(i) && !isStateEnd) {
                 const yPos = ctx.getYPos(category.id, reading.name || '');
                 if (yPos < 0) {
                     continue;
@@ -137,9 +173,13 @@ export class SeriesLayer extends BaseLayer {
                 last.y = yPos;
                 continue;
             }
-            const yPos = reading.type === ReadingTypeEnum.STOP
+            // Un relevé de fin termine le trait horizontal sans trait vertical.
+            const yPos = reading.type === ReadingTypeEnum.STOP || isStateEnd
                 ? -1
                 : ctx.getYPos(category.id, reading.name || '');
+            if (isStateEnd) {
+                afterStateEnd = true;
+            }
             let xPos = ctx.getDateTimePos(reading.dateTime);
             if (!Number.isFinite(xPos)) {
                 continue;
@@ -187,7 +227,13 @@ export class SeriesLayer extends BaseLayer {
         const verticalStyle = { color: 'grey', width: 1 / ctx.axisStretch.x };
         for (const segments of horizontalGroups.values()) {
             for (const segment of segments) {
-                strokeBatch.addLine(segment.x1, segment.y1, segment.x2, segment.y2, {
+                // Plage visible active : segments hors plage ignorés, les autres
+                // tronqués aux bornes (sans plage, segment inchangé).
+                const span = clipXSpan(segment.x1, segment.x2, visibleX);
+                if (!span) {
+                    continue;
+                }
+                strokeBatch.addLine(span.x1, segment.y1, span.x2, segment.y2, {
                     color: segment.color,
                     width: segment.width,
                 });
@@ -195,6 +241,9 @@ export class SeriesLayer extends BaseLayer {
             strokeBatch.flush();
         }
         for (const segment of verticals) {
+            if (!isXVisible(segment.x1, visibleX)) {
+                continue;
+            }
             strokeBatch.addLine(segment.x1, segment.y1, segment.x2, segment.y2, verticalStyle);
         }
         strokeBatch.flush();

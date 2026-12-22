@@ -29,41 +29,31 @@ export function hasSessionStartAfterLastStop(readings: IReading[]): boolean {
 }
 
 /**
- * Bornes d'une chronique :
- * - `session` (défaut, historique) : du premier START au dernier STOP ; les
- *   relevés placés avant le START sont hors de la chronique ;
- * - `readings` : la chronique commence au premier relevé, START compris (les
- *   relevés saisis avant le START restent dans la chronique). La fin est la
- *   même qu'en `session`.
+ * Fin d'un état resté ouvert (`observation.meta.openStateEnd`) :
+ * - `lastReading` (défaut, historique) : le tracé s'arrête au dernier relevé ;
+ * - `axisEnd` : l'état se prolonge jusqu'à la fin de l'axe, qui va jusqu'à
+ *   aujourd'hui (saisie manuelle).
+ * Le début ne dépend d'aucune option : le premier START fait foi partout.
  */
-export const READING_BOUNDS_MODES = ['session', 'readings'] as const;
-export type ReadingBoundsMode = (typeof READING_BOUNDS_MODES)[number];
-export const DEFAULT_READING_BOUNDS: ReadingBoundsMode = 'session';
+export const OPEN_STATE_END_MODES = ['lastReading', 'axisEnd'] as const;
+export type OpenStateEndMode = (typeof OPEN_STATE_END_MODES)[number];
+export const DEFAULT_OPEN_STATE_END: OpenStateEndMode = 'lastReading';
 
-export interface ReadingScopeOptions {
-  readingBounds?: ReadingBoundsMode;
-}
-
-function displayBounds(
-  sorted: IReading[],
-  options?: ReadingScopeOptions,
-): { startMs: number; endMs: number } | null {
+function displayBounds(sorted: IReading[]): { startMs: number; endMs: number } | null {
   if (!sorted.length) return null;
   const firstStart = sorted.find((reading) => reading.type === ReadingTypeEnum.START);
   const stop = lastStopIndex(sorted);
   const end = stop < 0 || hasRestart(sorted, stop) ? sorted.length - 1 : stop;
-  const start = options?.readingBounds === 'readings' ? sorted[0] : firstStart ?? sorted[0];
   return {
-    startMs: getReadingTimeMs(start),
+    startMs: getReadingTimeMs(firstStart ?? sorted[0]),
     endMs: getReadingTimeMs(sorted[end]),
   };
 }
 
 export function getGraphDisplayTimeBounds(
   readings: IReading[],
-  options?: ReadingScopeOptions,
 ): { startMs: number; endMs: number } | null {
-  return displayBounds(sortReadingsByTime(readings), options);
+  return displayBounds(sortReadingsByTime(readings));
 }
 
 /**
@@ -87,9 +77,9 @@ export function isReadingSessionOpen(readings: IReading[]): boolean {
 }
 
 /** Compute bounds and content from one sorted snapshot for both statistics and rendering. */
-export function getGraphDisplayScope(readings: IReading[], options?: ReadingScopeOptions) {
+export function getGraphDisplayScope(readings: IReading[]) {
   const sorted = sortReadingsByTime(readings);
-  const bounds = displayBounds(sorted, options);
+  const bounds = displayBounds(sorted);
   if (!bounds) return { scopedReadings: [], bounds };
 
   let inOrphanZone = false;
@@ -108,10 +98,9 @@ export function getGraphDisplayScope(readings: IReading[], options?: ReadingScop
 
 export function filterReadingsForGraphDisplay(
   readings: IReading[],
-  options?: ReadingScopeOptions,
 ): IReading[] {
   if (!readings?.length) return readings ?? [];
-  return getGraphDisplayScope(readings, options).scopedReadings;
+  return getGraphDisplayScope(readings).scopedReadings;
 }
 
 /** Flag orphan readings between sessions as well as after the final STOP. */
@@ -123,4 +112,19 @@ export function hasReadingsAfterLastStop(readings: IReading[]): boolean {
     else if (stopped) return true;
   }
   return false;
+}
+
+/**
+ * Relevés DATA placés avant le premier START, donc hors de la chronique :
+ * le START concerné et l'instant du plus ancien d'entre eux, pour proposer de
+ * reculer le début. `null` sans START ou si rien ne le précède.
+ */
+export function findReadingsBeforeStart<T extends IReading>(
+  readings: readonly T[],
+): { start: T; earliest: Date } | null {
+  const sorted = sortReadingsByTime(readings) as T[];
+  const start = sorted.find((reading) => reading.type === ReadingTypeEnum.START);
+  const first = sorted.find((reading) => reading.type === ReadingTypeEnum.DATA);
+  if (!start || !first || getReadingTimeMs(first) >= getReadingTimeMs(start)) return null;
+  return { start, earliest: new Date(getReadingTimeMs(first)) };
 }

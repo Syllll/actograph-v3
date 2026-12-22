@@ -1,14 +1,13 @@
 /**
- * Édition de plages d'états (vue Plages, et plus tard édition depuis le graphe).
+ * Édition de plages d'états (vue Plages et clic sur le graphe).
  *
  * Enchaîne : éditeur de plage → plan (`planRangeEdit`) → si besoin, activation
  * de la fin explicite → aperçu de l'ajustement → écriture groupée. Rien n'est
  * écrit avant l'accord de l'utilisatrice.
  */
 import { computed } from 'vue';
-import { Dialog, Notify } from 'quasar';
+import { Notify } from 'quasar';
 import { useI18n } from 'vue-i18n';
-import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import {
   getLocalTimeZone,
   getObservationTimeZone,
@@ -25,6 +24,8 @@ import {
   type StateRanges,
 } from '@actograph/core';
 import { useObservation } from 'src/composables/use-observation';
+import { useChronicleStart } from 'src/composables/use-chronicle-start';
+import { askDialog, confirmDialog } from 'src/utils/dialog-promise';
 import { ProtocolItemTypeEnum } from '@services/observations/protocol.service';
 import RangeEditDialog from 'src/pages/userspace/observation/_components/readings-side/RangeEditDialog.vue';
 import type {
@@ -36,42 +37,13 @@ import RangeConflictDialog from 'src/pages/userspace/observation/_components/rea
 import ReadingsConfirmDialog from 'src/pages/userspace/observation/_components/readings-side/ReadingsConfirmDialog.vue';
 import type { RangeTimeKind } from 'src/pages/userspace/observation/_components/readings-side/range-time-text';
 
-/** Ouvre un dialogue et attend `ok` (valeur) ou une fermeture (`null`). */
-function ask<T>(options: Parameters<typeof Dialog.create>[0]): Promise<T | null> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const settle = (value: T | null) => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-    };
-    Dialog.create(options)
-      .onOk((value: T) => settle(value))
-      .onCancel(() => settle(null))
-      .onDismiss(() => settle(null));
-  });
-}
-
-/** Dialogue de confirmation : vrai seulement sur « ok ». */
-function confirm(componentProps: Record<string, unknown>): Promise<boolean> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const settle = (value: boolean) => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-    };
-    Dialog.create({ component: ReadingsConfirmDialog, componentProps })
-      .onOk(() => settle(true))
-      .onCancel(() => settle(false))
-      .onDismiss(() => settle(false));
-  });
-}
+const confirm = (componentProps: Record<string, unknown>) =>
+  confirmDialog({ component: ReadingsConfirmDialog, componentProps });
 
 export const useRangeEditing = () => {
   const { t } = useI18n();
-  const { vt } = useChronicleVocabulary();
   const observation = useObservation();
+  const { proposeStartMove } = useChronicleStart();
 
   const protocolItems = computed(() =>
     (observation.protocol.sharedState.currentProtocol?._items ?? []) as IProtocolItem[]);
@@ -146,7 +118,7 @@ export const useRangeEditing = () => {
       Notify.create({ type: 'warning', message: t(`rangesUi.error_${plan.error.code}`) });
       return false;
     }
-    const chosen = await ask<RangeAdjustment>({
+    const chosen = await askDialog<RangeAdjustment>({
       component: RangeConflictDialog,
       componentProps: {
         adjustment: plan.adjustment,
@@ -167,7 +139,9 @@ export const useRangeEditing = () => {
         if (!(await enableExplicitEnd(edit.categoryId))) return false;
         plan = planRangeEdit(stateRanges.value, edit);
       }
-      return await applyPlan(plan);
+      if (!(await applyPlan(plan))) return false;
+      await proposeStartMove(edit.start);
+      return true;
     } catch (error) {
       notifyError(error);
       return false;
@@ -196,10 +170,10 @@ export const useRangeEditing = () => {
   /** Ouvre l'éditeur (ajout si `initial` n'a pas de `rangeId`), puis planifie. */
   const openEditor = async (initial: RangeEditInitial | null = null): Promise<boolean> => {
     if (categoryOptions.value.length === 0) {
-      Notify.create({ type: 'warning', message: vt('rangesUi.noContinuousCategory') });
+      Notify.create({ type: 'warning', message: t('rangesUi.noContinuousCategory') });
       return false;
     }
-    const result = await ask<RangeEditDialogResult>({
+    const result = await askDialog<RangeEditDialogResult>({
       component: RangeEditDialog,
       componentProps: { categories: categoryOptions.value, initial, ...timeProps() },
     });

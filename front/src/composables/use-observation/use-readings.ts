@@ -24,9 +24,11 @@ import { serviceT } from 'src/i18n/service-translate';
 import { useWindowSync } from '../use-window-sync';
 import {
   autoCorrectReadings as coreAutoCorrectReadings,
+  findReadingsBeforeStart,
   getObservationTimeZone,
   getReadingRef,
   type IAutoCorrectAction,
+  type IReading as ICoreReading,
   type RangeOperation,
 } from '@actograph/core';
 import {
@@ -664,6 +666,21 @@ export const useReadings = (options: {
         ...patch,
         updatedAt: new Date(),
       };
+      applyChronologicalOrder();
+    },
+
+    /**
+     * Recule le début de la chronique : le premier START prend la date donnée
+     * et passe avant les relevés du même instant.
+     */
+    moveStartTo: (dateTime: Date) => {
+      requireWritable();
+      const start = findReadingsBeforeStart(sharedState.currentReadings as ICoreReading[])?.start;
+      if (!start) return;
+      const isStart = (reading: IReading) => sameReading(reading, start as unknown as IReading);
+      const moved = sharedState.currentReadings.filter(isStart)
+        .map((reading) => ({ ...reading, dateTime: new Date(dateTime), updatedAt: new Date() }));
+      sharedState.currentReadings = [...moved, ...sharedState.currentReadings.filter((reading) => !isStart(reading))];
       applyChronologicalOrder();
     },
 

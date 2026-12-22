@@ -10,7 +10,7 @@ import {
   ReadingTypeEnum,
   ProtocolItemActionEnum,
   DisplayModeEnum,
-  withProfileDefaults,
+  buildManualChronicleMeta,
 } from '@actograph/core';
 import { EntityManager, IsNull } from 'typeorm';
 import { NotFoundException } from '@nestjs/common';
@@ -30,7 +30,7 @@ interface ExampleDefinition {
 export class Example {
   // Default example key, used when no exampleKey is provided to cloneExampleObservation.
   public static readonly DEFAULT_EXAMPLE_KEY = 'default';
-  // Chronique d'exemple au profil Parcours, copiée seulement à la demande.
+  // Chronique d'exemple du modèle Parcours, copiée seulement à la demande.
   public static readonly PARCOURS_EXAMPLE_KEY = 'parcours';
 
   // List of all integrated examples to seed and keep up to date.
@@ -554,7 +554,7 @@ export class Example {
   }
 
   /**
-   * Chronique d'exemple au profil Parcours : parcours professionnel
+   * Chronique d'exemple du modèle Parcours : parcours professionnel
    * entièrement fictif sur une quinzaine d'années (2009-2024), trois grandes
    * catégories, six sous-catégories à fin explicite affichées en frises, et
    * des événements ponctuels dessinés en traits verticaux sur tout le graphe.
@@ -572,14 +572,11 @@ export class Example {
         type: ObservationType.Example,
         exampleKey: Example.PARCOURS_EXAMPLE_KEY,
         mode: ObservationModeEnum.Calendar,
-        meta: withProfileDefaults(
-          {
-            entryMode: 'manual',
-            timeZone: 'Europe/Paris',
-            categoryGroups: groups.map((name) => ({ name, showTitle: true })),
-          },
-          'parcours',
-        ),
+        meta: {
+          ...buildManualChronicleMeta('parcours'),
+          timeZone: 'Europe/Paris',
+          categoryGroups: groups.map((name) => ({ name, showTitle: true })),
+        },
       }),
     );
 

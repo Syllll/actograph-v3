@@ -2,7 +2,7 @@
   <DDialog
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
-    :title="vt('protocolUi.removeCategoryTitle')"
+    :title="$t('protocolUi.removeCategoryTitle')"
   >
     <div>
       <div v-if="state.error" class="text-negative q-mb-md">
@@ -36,7 +36,6 @@ import { useQuasar } from 'quasar';
 import { ProtocolItem } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
 import { useI18n } from 'vue-i18n';
-import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 
 import {
   DDialog,
@@ -68,7 +67,6 @@ export default defineComponent({
   setup(props, { emit }) {
     const $q = useQuasar();
     const { t } = useI18n();
-    const { vt } = useChronicleVocabulary();
     const observation = useObservation();
     const protocol = observation.protocol;
 
@@ -101,7 +99,7 @@ export default defineComponent({
 
         $q.notify({
           type: 'positive',
-          message: vt('protocolUi.categoryRemoved'),
+          message: t('protocolUi.categoryRemoved'),
         });
 
         if (result && result.defaultTemplateCreated) {
@@ -123,7 +121,6 @@ export default defineComponent({
     };
 
     return {
-      vt,
       t,
       state,
       removeCategory,

@@ -73,7 +73,6 @@ describe('options générales du graphe (DTO et persistance)', () => {
 
   it('accepte les nouvelles clés de observation.meta', async () => {
     const meta = {
-      profile: 'parcours',
       graphTimeRange: {
         start: '2010-01-01T00:00:00.000Z',
         end: '2020-01-01T00:00:00.000Z',

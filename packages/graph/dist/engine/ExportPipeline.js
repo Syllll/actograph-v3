@@ -1,4 +1,5 @@
 import { computeFitViewport } from '../utils/viewport.utils';
+import { unpremultiplyRgba } from '../utils/image-alpha.utils';
 /**
  * Captures the rendered stage via renderer.extract (not app.canvas.toDataURL).
  */
@@ -6,7 +7,36 @@ export class ExportPipeline {
     constructor(deps) {
         this.deps = deps;
     }
-    async exportAsImage(format, quality = 0.92) {
+    async exportAsImage(format, quality = 0.92, options = {}, prepareScene) {
+        const transparent = format === 'png' && options.transparentBackground === true;
+        return this.capturePreparedScene(async (stage) => {
+            if (transparent) {
+                // Pixi 8 WebGL readback keeps premultiplied RGB. Canvas2D ImageData
+                // expects straight alpha; WebGPU/Canvas readbacks already provide it.
+                const { pixels, width, height } = this.deps.app.renderer.extract.pixels({
+                    target: stage, clearColor: [0, 0, 0, 0],
+                });
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const context = canvas.getContext('2d');
+                if (!context)
+                    throw new Error('PNG export: Canvas2D unavailable');
+                const image = context.createImageData(width, height);
+                image.data.set('gl' in this.deps.app.renderer ? unpremultiplyRgba(pixels) : pixels);
+                context.putImageData(image, 0, 0);
+                return canvas.toDataURL('image/png');
+            }
+            return this.deps.app.renderer.extract.base64({
+                target: stage,
+                format: format === 'jpeg' ? 'jpg' : 'png',
+                quality,
+                clearColor: '#ffffff',
+            });
+        }, prepareScene);
+    }
+    /** Shared export transaction: fit all categories, capture, restore even on error. */
+    async capturePreparedScene(capture, prepareScene) {
         const { app, isInteractive, setHoverSuppressed } = this.deps;
         const renderer = app.renderer;
         const stage = app.stage;
@@ -23,7 +53,9 @@ export class ExportPipeline {
         const savedViewport = this.deps.getViewportTransform();
         let resizedForExport = false;
         let image = null;
+        let restoreScene = null;
         try {
+            restoreScene = prepareScene?.() ?? null;
             if (isInteractive()) {
                 if (exportHeight !== originalHeight) {
                     this.deps.resizeRenderer(originalWidth, exportHeight);
@@ -45,15 +77,7 @@ export class ExportPipeline {
             await this.deps.enqueueDrawBody();
             if (!isAvailable())
                 return null;
-            const extractFormat = format === 'jpeg' ? 'jpg' : 'png';
-            image = await renderer.extract.base64({
-                target: stage,
-                format: extractFormat,
-                quality,
-                // extract() does not inherit Application background; without this the
-                // PNG is transparent and JPEG composites on black (unreadable axes).
-                clearColor: '#ffffff',
-            });
+            image = await capture(stage, app.screen.width, app.screen.height);
         }
         catch (error) {
             if (!isAvailable())
@@ -62,6 +86,14 @@ export class ExportPipeline {
         }
         finally {
             try {
+                const sceneChanged = restoreScene !== null;
+                if (restoreScene) {
+                    restoreScene();
+                    restoreScene = null;
+                }
+                if (isAvailable() && !isInteractive() && sceneChanged) {
+                    await this.deps.enqueueDrawBody();
+                }
                 if (isAvailable() && isInteractive()) {
                     if (resizedForExport) {
                         this.deps.resizeRenderer(originalWidth, originalHeight);

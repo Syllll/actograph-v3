@@ -13,7 +13,7 @@ describe('exampleCopyMeta', () => {
   });
 
   it('garde le fuseau déclaré par l’exemple, donc le bon jour des dates seules', () => {
-    const meta = { profile: 'parcours', timeZone: 'Europe/Paris' };
+    const meta = { readingsView: 'ranges', timeZone: 'Europe/Paris' };
     expect(exampleCopyMeta(meta, 'Pacific/Kiritimati')).toBeNull();
     // Midi à Paris reste le même jour affiché dans le fuseau conservé,
     // alors qu'il passerait au lendemain à Kiritimati (UTC+14).

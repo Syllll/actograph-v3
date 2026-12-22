@@ -68,7 +68,7 @@
                   dense
                   @update:model-value="methods.onCategoryVisibleChange(category.id, $event)"
                 >
-                  <q-tooltip>{{ vt('graphUi.toggleCategoryVisibility') }}</q-tooltip>
+                  <q-tooltip>{{ $t('graphUi.toggleCategoryVisibility') }}</q-tooltip>
                 </q-checkbox>
               </div>
 
@@ -280,7 +280,6 @@ import { getObservableGraphPreferences } from '@services/observations/protocol-g
 import { protocolService, ProtocolItem } from '@services/observations/protocol.service';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
-import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { useGraph } from '../graph/use-graph';
 import { DScrollArea, DDialogCard } from '@lib-improba/components';
 import { DEFAULT_GRAPH_COLOR } from '@actograph/graph';
@@ -368,7 +367,6 @@ export default defineComponent({
     const graph = useGraph(); // Récupère l'instance PixiApp partagée
     const $q = useQuasar();
     const { t, locale } = useI18n();
-    const { vt } = useChronicleVocabulary();
 
     const state = reactive({
       saveTimeout: null as ReturnType<typeof setTimeout> | null,
@@ -985,7 +983,6 @@ export default defineComponent({
 
     return {
       drawerSections,
-      vt,
       isStateEndObservable,
       customization,
       protocol,

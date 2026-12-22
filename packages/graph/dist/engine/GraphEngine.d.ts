@@ -13,6 +13,27 @@ export interface GraphEngineOptions {
     xAxis: xAxis;
     patternStore: PatternTextureStore;
 }
+export interface WorldClipRect {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+/**
+ * Rectangle de découpe des couches monde : de l'axe Y à la borne de fin de
+ * l'axe X, toute la hauteur du tracé (avec marge verticale : seul le
+ * débordement horizontal est visé).
+ */
+export declare function computeWorldClipRect(bounds: {
+    bottomLeft: {
+        x: number;
+        y: number;
+    };
+    topRight: {
+        x: number;
+        y: number;
+    };
+}, timeEndX: number, verticalMargin: number): WorldClipRect | null;
 export declare class GraphEngine {
     readonly worldRoot: Container;
     private readonly dataArea;
@@ -21,10 +42,18 @@ export declare class GraphEngine {
     private readonly patternStore;
     private readonly axisLayer;
     private readonly backgroundLayer;
+    private readonly verticalLineLayer;
     private readonly friezeLayer;
     private readonly seriesLayer;
     private readonly pauseLayer;
     private lastDrawErrors;
+    /**
+     * Masque rectangulaire des couches monde quand une plage de temps visible
+     * est active : rien ne déborde à gauche de l'axe Y ni après la borne de fin.
+     * Absent (null) sans plage : scène strictement identique à l'historique.
+     */
+    private worldClip;
+    private worldClipRect;
     constructor(options: GraphEngineOptions);
     buildContext(): GraphContext;
     getLastDrawErrors(): ReadonlyArray<DrawError>;
@@ -47,6 +76,9 @@ export declare class GraphEngine {
     redrawObservable(_observableId: string): boolean;
     hasPatternSprites(): boolean;
     clearPatternSprites(): void;
+    /** Rectangle de découpe courant (null sans plage visible). */
+    getWorldClipRect(): WorldClipRect | null;
+    private applyWorldClip;
     clearAll(): void;
     /** Legacy teardown — destroys display immediately; not used by full-paint path. */
     private clearCategoryInOtherLayers;

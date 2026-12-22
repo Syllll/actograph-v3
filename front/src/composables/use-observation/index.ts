@@ -1,7 +1,6 @@
 import { isWeb } from 'src/platform/runtime';
 import { requestObservationLock, type ObservationLock } from './owner-lock';
 import { reactive, computed, watch } from 'vue';
-import { syncChronicleProfile } from 'src/composables/chronicle-profile-state';
 import {
   IObservation,
   IReading,
@@ -489,13 +488,6 @@ export const useObservation = (options?: { init?: boolean }) => {
 
   if (!hasSetupObservationWindowSync) {
     hasSetupObservationWindowSync = true;
-
-    // Vocabulaire du profil de la chronique ouverte (libellés de l'interface).
-    watch(
-      () => sharedState.currentObservation?.meta?.profile,
-      () => syncChronicleProfile(sharedState.currentObservation?.meta),
-      { immediate: true },
-    );
 
     if (isWeb) {
       watch(() => {

@@ -5,14 +5,13 @@
  * Chaque lecture passe par un normaliseur qui renvoie la valeur historique
  * lorsque la clé est absente ou invalide : une chronique qui n'active aucune
  * option garde exactement le rendu et le comportement actuels.
- *
- * Aucune logique propre à un profil ici : `profile` n'est qu'une étiquette.
  */
 
+import { DisplayModeEnum } from '../enums';
 import {
-  DEFAULT_READING_BOUNDS,
-  READING_BOUNDS_MODES,
-  type ReadingBoundsMode,
+  DEFAULT_OPEN_STATE_END,
+  OPEN_STATE_END_MODES,
+  type OpenStateEndMode,
 } from './reading-graph-scope';
 
 // ---------------------------------------------------------------------------
@@ -20,7 +19,6 @@ import {
 // ---------------------------------------------------------------------------
 
 export const OBSERVATION_META_KEYS = {
-  profile: 'profile',
   graphTimeRange: 'graphTimeRange',
   graphAxisUnit: 'graphAxisUnit',
   graphAxisOrigin: 'graphAxisOrigin',
@@ -28,25 +26,24 @@ export const OBSERVATION_META_KEYS = {
   graphFriezeLabels: 'graphFriezeLabels',
   categoryGroups: 'categoryGroups',
   readingsView: 'readingsView',
-  readingBounds: 'readingBounds',
-  profilePrevious: 'profilePrevious',
+  openStateEnd: 'openStateEnd',
+  newCategoryDefaults: 'newCategoryDefaults',
 } as const;
 
 /**
- * Bornes de la chronique (`meta.readingBounds`, voir `ReadingBoundsMode`).
- * Une valeur valide l'emporte ; une clé absente ou invalide vaut `session`
- * (comportement historique), quelle que soit `entryMode`. `readings` est
- * toujours écrit explicitement : à la création d'une chronique en saisie
- * manuelle, par le préréglage d'un profil, ou à l'application d'un modèle.
+ * Fin d'un état resté ouvert (`meta.openStateEnd`, voir `OpenStateEndMode`).
+ * Une valeur valide l'emporte ; une clé absente ou invalide vaut `lastReading`
+ * (comportement historique), quelle que soit `entryMode`. `axisEnd` est
+ * toujours écrit explicitement, à la création d'une chronique en saisie manuelle.
  * Une chronique manuelle créée avant cette option ne change donc pas d'elle-même.
  */
-export function normalizeReadingBounds(meta: unknown): ReadingBoundsMode {
+export function normalizeOpenStateEnd(meta: unknown): OpenStateEndMode {
   const source = isRecord(meta) ? meta : {};
-  const value = source[OBSERVATION_META_KEYS.readingBounds];
-  if (typeof value === 'string' && (READING_BOUNDS_MODES as readonly string[]).includes(value)) {
-    return value as ReadingBoundsMode;
+  const value = source[OBSERVATION_META_KEYS.openStateEnd];
+  if (typeof value === 'string' && (OPEN_STATE_END_MODES as readonly string[]).includes(value)) {
+    return value as OpenStateEndMode;
   }
-  return DEFAULT_READING_BOUNDS;
+  return DEFAULT_OPEN_STATE_END;
 }
 
 /** Vue de la liste des relevés : relevés bruts (défaut) ou plages (début, fin, durée). */
@@ -61,9 +58,27 @@ export function normalizeReadingsView(value: unknown): ReadingsView {
     : DEFAULT_READINGS_VIEW;
 }
 
-/** Profils de chronique connus. Absent = chronique classique. */
-export const OBSERVATION_PROFILES = ['parcours'] as const;
-export type ObservationProfile = (typeof OBSERVATION_PROFILES)[number];
+/** Réglages de départ d'une nouvelle catégorie continue (`meta.newCategoryDefaults`). */
+export interface NewCategoryDefaults {
+  explicitEnd: boolean;
+  /** `null` : mode de tracé habituel. */
+  displayMode: DisplayModeEnum | null;
+}
+
+/** Modes de tracé d'une catégorie continue qui ne demandent aucune cible. */
+const NEW_CATEGORY_DISPLAY_MODES: readonly unknown[] = [DisplayModeEnum.Normal, DisplayModeEnum.Frieze];
+
+/** Lit `meta.newCategoryDefaults` ; sans la clé, une nouvelle catégorie est créée telle quelle. */
+export function normalizeNewCategoryDefaults(meta: unknown): NewCategoryDefaults {
+  const value = isRecord(meta) ? meta[OBSERVATION_META_KEYS.newCategoryDefaults] : null;
+  const source = isRecord(value) ? value : {};
+  return {
+    explicitEnd: source.explicitEnd === true,
+    displayMode: NEW_CATEGORY_DISPLAY_MODES.includes(source.displayMode)
+      ? (source.displayMode as DisplayModeEnum)
+      : null,
+  };
+}
 
 /** Plage de temps visible, normalisée en instants. */
 export interface GraphTimeRange {
@@ -97,7 +112,6 @@ export interface CategoryGroupMeta {
 
 /** Options du graphe lues depuis `observation.meta`, toutes normalisées. */
 export interface ObservationGraphOptions {
-  profile: ObservationProfile | null;
   graphTimeRange: GraphTimeRange | null;
   graphAxisUnit: GraphAxisUnit;
   graphAxisOrigin: string | null;
@@ -124,13 +138,6 @@ function toValidDate(value: unknown): Date | null {
     return new Date(value);
   }
   return null;
-}
-
-export function normalizeObservationProfile(value: unknown): ObservationProfile | null {
-  return typeof value === 'string' &&
-    (OBSERVATION_PROFILES as readonly string[]).includes(value)
-    ? (value as ObservationProfile)
-    : null;
 }
 
 /**
@@ -230,7 +237,6 @@ export function normalizeCategoryGroups(value: unknown): CategoryGroupMeta[] {
 export function normalizeObservationGraphOptions(meta: MetaLike): ObservationGraphOptions {
   const source = isRecord(meta) ? meta : {};
   return {
-    profile: normalizeObservationProfile(source[OBSERVATION_META_KEYS.profile]),
     graphTimeRange: normalizeGraphTimeRange(source[OBSERVATION_META_KEYS.graphTimeRange]),
     graphAxisUnit: normalizeGraphAxisUnit(source[OBSERVATION_META_KEYS.graphAxisUnit]),
     graphAxisOrigin: normalizeGraphAxisOrigin(source[OBSERVATION_META_KEYS.graphAxisOrigin]),

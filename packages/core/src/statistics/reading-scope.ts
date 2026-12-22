@@ -1,18 +1,15 @@
 import type { IReading } from '../types';
-import { getGraphDisplayScope, type ReadingScopeOptions } from '../utils/reading-graph-scope';
+import { getGraphDisplayScope } from '../utils/reading-graph-scope';
 
 /**
  * Align statistics with graph scope: same filtered readings and time bounds.
  */
-export function scopeReadingsForStatistics(
-  readings: IReading[],
-  options?: ReadingScopeOptions,
-): {
+export function scopeReadingsForStatistics(readings: IReading[]): {
   scopedReadings: IReading[];
   observationStart: Date | null;
   observationEnd: Date | null;
 } {
-  const { scopedReadings, bounds } = getGraphDisplayScope(readings, options);
+  const { scopedReadings, bounds } = getGraphDisplayScope(readings);
 
   if (!bounds || scopedReadings.length === 0) {
     return {

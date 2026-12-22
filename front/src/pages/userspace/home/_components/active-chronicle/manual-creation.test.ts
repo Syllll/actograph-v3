@@ -54,7 +54,7 @@ describe('dedicated manual chronicle creation', () => {
     expect(wrapper.find('[data-testid="manual-protocol-choice"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="protocol-source"]').exists()).toBe(false);
     vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith({ name: 'Notes de la journée', description: undefined, mode: 'calendar', meta: { entryMode: 'manual', readingBounds: 'readings' } });
+    expect(mockDialogOK).toHaveBeenCalledWith({ name: 'Notes de la journée', description: undefined, mode: 'calendar', meta: { entryMode: 'manual', openStateEnd: 'axisEnd' } });
   });
 
   it('creates a manual relative-time chronicle with an existing protocol', async () => {
@@ -63,7 +63,7 @@ describe('dedicated manual chronicle creation', () => {
     await flushPromises();
     expect(wrapper.findAllComponents({ name: 'QSelect' })[2].props('options')).toEqual([{ label: 'Ancien protocole', value: 7 }]);
     vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'chronometer', sourceObservationId: 7, meta: { entryMode: 'manual', readingBounds: 'readings' } }));
+    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'chronometer', sourceObservationId: 7, meta: { entryMode: 'manual', openStateEnd: 'axisEnd' } }));
   });
 
   it.each([null, 8, 999])('requires a valid available protocol before copying, source %p', async (sourceObservationId) => {
@@ -124,14 +124,13 @@ describe('dedicated manual chronicle creation', () => {
       description: undefined,
       mode: 'calendar',
       meta: {
-        profile: 'parcours',
         entryMode: 'manual',
         timeDisplayFormat: 'dateOnly',
-        graphAxisUnit: 'year',
         graphFriezeLabels: 'auto',
         graphFriezeHeight: 26,
         readingsView: 'ranges',
-        readingBounds: 'readings',
+        openStateEnd: 'axisEnd',
+        newCategoryDefaults: { explicitEnd: true, displayMode: 'frieze' },
       },
     });
   });
@@ -140,7 +139,7 @@ describe('dedicated manual chronicle creation', () => {
     await mountDialog();
     Object.assign(vm().state, { creationEntry: 'manual', manualTemplate: 'parcours', protocolChoice: 'copy', sourceObservationId: 7 });
     vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'calendar', sourceObservationId: 7, meta: expect.objectContaining({ profile: 'parcours' }) }));
+    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'calendar', sourceObservationId: 7, meta: expect.objectContaining({ readingsView: 'ranges' }) }));
   });
 
   it('ignores the Parcours template outside manual entry', async () => {

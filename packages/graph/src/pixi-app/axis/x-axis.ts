@@ -35,8 +35,10 @@ import { rotatedLabelBounds } from '../../utils/axis-label-layout.utils';
 import {
   computeCalendarTickPlan,
   formatCalendarTickLabel,
-  resolveReadingsAxisEndMs,
+  resolveAutoCalendarTicks,
+  resolveOpenAxisEndMs,
   resolveAxisOriginMs,
+  type CalendarTickPlan,
   type CalendarTickUnit,
 } from '../../utils/calendar-ticks.utils';
 import {
@@ -131,7 +133,7 @@ export class xAxis extends BaseGroup {
   private rawMaxTimeInMsec = 0;
   /** Un état reste ouvert après le dernier relevé (bornes `readings`). */
   private readingsSessionOpen = false;
-  /** Unité des graduations calendaires dessinées (peut être supérieure à l'unité choisie). */
+  /** Unité des libellés calendaires dessinés (peut être supérieure à l'unité choisie). */
   private effectiveCalendarUnit: CalendarTickUnit | null = null;
   private axisStart: { x: number; y: number } | null = null;
   private axisEnd: { x: number; y: number } | null = null;
@@ -259,8 +261,9 @@ export class xAxis extends BaseGroup {
    * pas de temps de l'axe (calculés dans setData) : recalcule uniquement le
    * texte des labels déjà présents, pour permettre un changement de format à
    * chaud sans recharger l'observation.
+   * @returns true si les graduations ont changé et qu'un dessin complet est nécessaire
    */
-  public setGraphRenderOptions(options: IGraphRenderOptions): void {
+  public setGraphRenderOptions(options: IGraphRenderOptions): boolean {
     const previous = this.graphRenderOptions;
     this.graphRenderOptions = normalizeGraphRenderOptions(options);
     this.styleOptions.label.fontSize = this.graphRenderOptions.xAxisFontSize!;
@@ -273,7 +276,7 @@ export class xAxis extends BaseGroup {
         endMs: this.maxTimeInMsec,
       });
       this.rebuildTicks();
-      return;
+      return true;
     }
     if (this.ticks.length > 0) {
       this.ticks = this.ticks.map((tick) => ({
@@ -281,23 +284,43 @@ export class xAxis extends BaseGroup {
         label: this.computeLabelForTick(tick.dateTime),
       }));
     }
+    return false;
   }
 
   private hasAxisScaleChanged(previous: IGraphRenderOptions, next: IGraphRenderOptions): boolean {
     if (previous.graphAxisUnit !== next.graphAxisUnit) return true;
     if (previous.graphAxisOrigin !== next.graphAxisOrigin) return true;
-    return previous.timeZone !== next.timeZone &&
+    const zoneChanged = previous.timeZone !== next.timeZone;
+    if ((next.graphAxisUnit ?? 'auto') === 'auto' &&
+        (zoneChanged || previous.timeDisplayFormat !== next.timeDisplayFormat)) {
+      // En `auto`, le format et le fuseau ne déplacent que les graduations calendaires.
+      const { startMs, endMs } = this.getAxisTimeBounds();
+      if (this.calendarTicksActive || this.resolveAutoTicks(startMs, endMs)) return true;
+    }
+    return zoneChanged &&
       ((next.graphAxisUnit ?? 'auto') !== 'auto' || (next.graphAxisOrigin ?? null) !== null);
   }
 
   /**
-   * Unité des graduations calendaires, ou `null` pour le calcul historique :
-   * seulement en mode calendrier et quand l'unité n'est pas `auto`.
+   * Unité calendaire choisie, ou `null` : seulement en mode calendrier et
+   * quand l'unité n'est pas `auto` (voir resolveAutoTicks).
    */
   private getCalendarTickUnit(): CalendarTickUnit | null {
     if (this.observation?.mode === ObservationModeEnum.Chronometer) return null;
     const unit = this.graphRenderOptions.graphAxisUnit ?? 'auto';
     return unit === 'auto' ? null : unit;
+  }
+
+  /** Graduations de l'unité `auto` sur une plage, `null` pour le calcul historique. */
+  private resolveAutoTicks(startMs: number, endMs: number): CalendarTickPlan | null {
+    if (this.observation?.mode === ObservationModeEnum.Chronometer) return null;
+    if ((this.graphRenderOptions.graphAxisUnit ?? 'auto') !== 'auto') return null;
+    return resolveAutoCalendarTicks({
+      startMs,
+      endMs,
+      timeDisplayFormat: this.graphRenderOptions.timeDisplayFormat,
+      timeZone: this.graphRenderOptions.timeZone,
+    });
   }
 
   /**
@@ -314,17 +337,21 @@ export class xAxis extends BaseGroup {
   }
 
   /**
-   * Fin de l'axe : historique en bornes `session` et en chronomètre ; en
-   * bornes `readings`, marge jusqu'à maintenant si un état reste ouvert, puis
-   * fin de l'unité d'axe calendaire choisie.
+   * Fin de l'axe : historique avec `openStateEnd = 'lastReading'` et en
+   * chronomètre ; avec `axisEnd`, jusqu'à maintenant si un état reste ouvert,
+   * puis fin de l'unité d'axe calendaire, choisie ou déduite de la durée de
+   * toute la chronique (stable quand on zoome).
    */
   private applyAxisEnd(rawMaxTimeInMsec: number): number {
-    if (this.graphRenderOptions.readingBounds !== 'readings') return rawMaxTimeInMsec;
+    if (this.graphRenderOptions.openStateEnd !== 'axisEnd') return rawMaxTimeInMsec;
     if (this.observation?.mode === ObservationModeEnum.Chronometer) return rawMaxTimeInMsec;
-    const end = resolveReadingsAxisEndMs(rawMaxTimeInMsec, {
+    const nowMs = Date.now();
+    const unit = this.getCalendarTickUnit() ??
+      this.resolveAutoTicks(this.minTimeInMsec, Math.max(rawMaxTimeInMsec, nowMs))?.unit ?? null;
+    const end = resolveOpenAxisEndMs(rawMaxTimeInMsec, {
       open: this.readingsSessionOpen,
-      nowMs: Date.now(),
-      unit: this.getCalendarTickUnit(),
+      nowMs,
+      unit,
       timeZone: this.graphRenderOptions.timeZone,
     });
     return Number.isFinite(end) && end > this.minTimeInMsec ? end : rawMaxTimeInMsec;
@@ -514,9 +541,7 @@ export class xAxis extends BaseGroup {
       return ta - tb;
     });
 
-    const displayBounds = getGraphDisplayTimeBounds(readings, {
-      readingBounds: this.graphRenderOptions.readingBounds,
-    });
+    const displayBounds = getGraphDisplayTimeBounds(readings);
 
     let minTimeInMsec: number;
     let maxTimeInMsec: number;
@@ -579,28 +604,29 @@ export class xAxis extends BaseGroup {
     const { startMs: minTimeInMsec, endMs: maxTimeInMsec } = this.getAxisTimeBounds();
     this.totalDurationMs = maxTimeInMsec - minTimeInMsec;
 
-    // Graduations calendaires réelles : seulement en mode calendrier avec une
-    // unité choisie. Sans graduation calendaire dans la plage (par exemple une
+    // Graduations calendaires réelles : en mode calendrier, avec une unité
+    // choisie ou, en `auto`, sur une longue durée. Sans graduation calendaire dans la plage (par exemple une
     // année sur quelques mois), le calcul historique reste utilisé.
     const calendarUnit = this.getCalendarTickUnit();
     this.calendarTicksActive = false;
     this.effectiveCalendarUnit = null;
-    if (calendarUnit) {
-      const plan = computeCalendarTickPlan({
-        startMs: minTimeInMsec,
-        endMs: maxTimeInMsec,
-        unit: calendarUnit,
-        timeZone: this.graphRenderOptions.timeZone,
-      });
-      if (plan) {
-        this.calendarTicksActive = true;
-        this.effectiveCalendarUnit = plan.unit;
-        this.ticks = plan.ticks.map((tick) => ({
-          dateTime: new Date(tick.timeMs),
-          label: tick.label,
-        }));
-        return;
-      }
+    const plan = calendarUnit
+      ? computeCalendarTickPlan({
+          startMs: minTimeInMsec,
+          endMs: maxTimeInMsec,
+          unit: calendarUnit,
+          timeZone: this.graphRenderOptions.timeZone,
+        })
+      : this.resolveAutoTicks(minTimeInMsec, maxTimeInMsec);
+    if (plan) {
+      this.calendarTicksActive = true;
+      // En `auto`, une semaine est datée du lundi.
+      this.effectiveCalendarUnit = !calendarUnit && plan.unit === 'isoWeek' ? 'day' : plan.unit;
+      this.ticks = plan.ticks.map((tick) => ({
+        dateTime: new Date(tick.timeMs),
+        label: tick.label,
+      }));
+      return;
     }
 
     const idealTimeStep = (maxTimeInMsec - minTimeInMsec) / 5;

@@ -6,4 +6,6 @@ const SEMITRANSPARENT_POINTER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" wid
 export const GRAPH_CANVAS_CURSOR_IDLE = `url("data:image/svg+xml,${encodeURIComponent(SEMITRANSPARENT_POINTER_SVG)}") 4 4, crosshair`;
 /** Cursor while panning the graph viewport. */
 export const GRAPH_CANVAS_CURSOR_PANNING = 'grabbing';
+/** Cursor over a clickable plot row when the host enabled plot interaction. */
+export const GRAPH_CANVAS_CURSOR_PLOT_ACTION = 'pointer';
 //# sourceMappingURL=graph-cursor.constants.js.map

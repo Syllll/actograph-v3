@@ -11,7 +11,6 @@ import {
   normalizeGraphFriezeLabels,
   normalizeGraphTimeRange,
   normalizeObservationGraphOptions,
-  normalizeObservationProfile,
   serializeGraphTimeRange,
 } from '../../utils/observation-graph-meta';
 
@@ -19,7 +18,6 @@ describe('observation-graph-meta', () => {
   describe('normalizeObservationGraphOptions', () => {
     it('renvoie les valeurs historiques pour une chronique sans option', () => {
       const expected = {
-        profile: null,
         graphTimeRange: null,
         graphAxisUnit: 'auto',
         graphAxisOrigin: null,
@@ -37,7 +35,6 @@ describe('observation-graph-meta', () => {
 
     it('lit des options valides', () => {
       const options = normalizeObservationGraphOptions({
-        profile: 'parcours',
         graphTimeRange: { start: '2010-01-01T00:00:00.000Z', end: '2020-01-01T00:00:00.000Z' },
         graphAxisUnit: 'year',
         graphAxisOrigin: '2006-01-01',
@@ -45,7 +42,6 @@ describe('observation-graph-meta', () => {
         graphFriezeLabels: 'auto',
         categoryGroups: [{ name: 'Groupe A', showTitle: false }],
       });
-      expect(options.profile).toBe('parcours');
       expect(options.graphTimeRange?.start.toISOString()).toBe('2010-01-01T00:00:00.000Z');
       expect(options.graphTimeRange?.end.toISOString()).toBe('2020-01-01T00:00:00.000Z');
       expect(options.graphAxisUnit).toBe('year');
@@ -54,11 +50,6 @@ describe('observation-graph-meta', () => {
       expect(options.graphFriezeLabels).toBe('auto');
       expect(options.categoryGroups).toEqual([{ name: 'Groupe A', showTitle: false }]);
     });
-  });
-
-  it('ignore un profil inconnu', () => {
-    expect(normalizeObservationProfile('autre')).toBeNull();
-    expect(normalizeObservationProfile(1)).toBeNull();
   });
 
   describe('graphTimeRange', () => {

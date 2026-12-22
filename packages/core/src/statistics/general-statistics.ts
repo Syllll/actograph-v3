@@ -12,14 +12,11 @@ import {
   splitCategoryObservables,
 } from './category-statistics';
 import { scopeReadingsForStatistics } from './reading-scope';
-import type { ReadingBoundsMode } from '../utils/reading-graph-scope';
 import { calculateCategoryGroupStatistics } from './group-statistics';
 
 export interface IGeneralStatisticsOptions {
   /** `observation.meta.categoryGroups` : ordre des groupes. */
   categoryGroups?: unknown;
-  /** Bornes de la chronique (`normalizeReadingBounds`) ; `session` par défaut. */
-  readingBounds?: ReadingBoundsMode;
 }
 
 /**
@@ -43,7 +40,7 @@ export function calculateGeneralStatistics(
   }
 
   const { scopedReadings, observationStart, observationEnd } =
-    scopeReadingsForStatistics(readings, { readingBounds: options.readingBounds });
+    scopeReadingsForStatistics(readings);
 
   if (!observationStart || !observationEnd || scopedReadings.length === 0) {
     return {

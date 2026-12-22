@@ -20,7 +20,7 @@
           align="left"
         >
           <q-tab name="general" :label="t('statisticsUi.tabGeneral')" />
-          <q-tab name="category" :label="vt('statisticsUi.tabByCategory')" />
+          <q-tab name="category" :label="$t('statisticsUi.tabByCategory')" />
           <q-tab name="advanced" :label="t('statisticsUi.tabAdvanced')" />
         </q-tabs>
 
@@ -127,7 +127,6 @@
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
 import { defineComponent, reactive, onMounted, watch, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { hasReadingsAfterLastStop as detectReadingsAfterLastStop, hasMissingStopReading, ReadingTypeEnum } from '@actograph/core';
 import { useStatistics } from 'src/composables/use-statistics';
 import { useStatisticsExport } from 'src/composables/use-statistics/use-statistics-export';
@@ -152,7 +151,6 @@ export default defineComponent({
   },
   setup() {
     const { t } = useI18n();
-    const { vt } = useChronicleVocabulary();
     const statistics = useStatistics();
     const observation = useObservation();
     const { isStudentAccess } = useLicense();
@@ -208,7 +206,6 @@ export default defineComponent({
     );
 
     return {
-      vt,
       t,
       statistics,
       exportSelection,

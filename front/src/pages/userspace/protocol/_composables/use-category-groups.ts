@@ -1,7 +1,6 @@
 import { normalizeCategoryGroups, syncCategoryGroups, type CategoryGroupMeta } from '@actograph/core';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
-import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { observationService } from '@services/observations/index.service';
 import type { ProtocolItem } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
@@ -20,7 +19,6 @@ export const useCategoryGroups = () => {
   const observation = useObservation();
   const $q = useQuasar();
   const { t } = useI18n();
-  const { vt } = useChronicleVocabulary();
   const queue = observationGraphMetaPersistQueue;
 
   const persist = async (
@@ -45,7 +43,7 @@ export const useCategoryGroups = () => {
       }
     } catch (error) {
       console.error('Failed to persist category groups:', error);
-      $q.notify({ type: 'negative', message: vt('protocolUi.groups.saveError') });
+      $q.notify({ type: 'negative', message: t('protocolUi.groups.saveError') });
     }
   };
 

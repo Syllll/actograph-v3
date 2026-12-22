@@ -53,7 +53,7 @@
 
         <div>
           <div class="text-subtitle2 q-mb-xs">{{ $t('graphUi.palettePreviewTitle') }}</div>
-          <div v-if="isShades" class="text-caption text-grey-7 q-mb-xs">{{ vt('graphUi.paletteShadesHint') }}</div>
+          <div v-if="isShades" class="text-caption text-grey-7 q-mb-xs">{{ $t('graphUi.paletteShadesHint') }}</div>
           <div v-if="preview.length === 0" class="text-caption text-grey-7" data-testid="palette-preview-empty">
             {{ $t('graphUi.palettePreviewEmpty') }}
           </div>
@@ -75,7 +75,7 @@
           </div>
         </div>
 
-        <div class="text-caption text-grey-7" data-testid="palette-no-undo">{{ vt('graphUi.paletteNoUndo') }}</div>
+        <div class="text-caption text-grey-7" data-testid="palette-no-undo">{{ $t('graphUi.paletteNoUndo') }}</div>
       </div>
     </DDialogCard>
   </q-dialog>
@@ -93,7 +93,6 @@ import {
   type GraphPaletteId,
 } from '@actograph/core';
 import type { ProtocolItem } from '@services/observations/protocol.service';
-import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import {
   buildPalettePreview,
   paletteTargetKey,
@@ -123,7 +122,6 @@ export default defineComponent({
   emits: [...useDialogPluginComponent.emits],
   setup(props) {
     const { t } = useI18n();
-    const { vt } = useChronicleVocabulary();
     const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();
 
     const state = reactive({
@@ -142,11 +140,11 @@ export default defineComponent({
     const targetOptions = computed(() => [
       { label: t('graphUi.paletteTargetGraph'), value: paletteTargetKey({ kind: 'graph' }) },
       ...props.groupNames.map((name) => ({
-        label: vt('graphUi.paletteTargetGroup', { name }),
+        label: t('graphUi.paletteTargetGroup', { name }),
         value: paletteTargetKey({ kind: 'group', groupName: name }),
       })),
       ...categories.value.map((category) => ({
-        label: vt('graphUi.paletteTargetCategory', { name: category.name }),
+        label: t('graphUi.paletteTargetCategory', { name: category.name }),
         value: paletteTargetKey({ kind: 'category', categoryId: category.id }),
       })),
     ]);
@@ -167,7 +165,6 @@ export default defineComponent({
       onDialogHide,
       onDialogCancel,
       onSubmit,
-      vt,
       state,
       palettes,
       targetOptions,

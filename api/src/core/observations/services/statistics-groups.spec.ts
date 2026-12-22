@@ -111,37 +111,26 @@ describe('StatisticsService : groupes et fin explicite', () => {
     ).toEqual([['Cheffe', 3 * MIN]]);
   });
 
-  it('compte en saisie manuelle les états saisis avant le START', async () => {
-    // START posé à la création (après les dates saisies), aucun STOP.
-    const manualReadings = [
-      { type: ReadingTypeEnum.DATA, dateTime: at(1), name: 'Cheffe' },
-      { type: ReadingTypeEnum.DATA, dateTime: at(4), name: 'Fin · Poste' },
-      { type: ReadingTypeEnum.START, dateTime: at(10) },
-    ];
-    const build = (meta: unknown) =>
+  it('part du START, en saisie manuelle comme ailleurs', async () => {
+    const statsFor = (startMinute: number) =>
       serviceFor({
         id: 1,
-        meta,
+        meta: { entryMode: 'manual', openStateEnd: 'axisEnd' },
         protocol: { items: JSON.stringify(items) },
-        readings: manualReadings,
-      });
-    const classic = await build(null).getGeneralStatistics(1);
-    expect(classic.observationDuration).toBe(0);
-    // Chronique manuelle antérieure à l'option : bornes historiques.
-    const legacyManual = await build({
-      entryMode: 'manual',
-    }).getGeneralStatistics(1);
-    expect(legacyManual.observationDuration).toBe(0);
-    const manual = await build({
-      entryMode: 'manual',
-      readingBounds: 'readings',
-    }).getGeneralStatistics(1);
-    expect(manual.observationDuration).toBe(9 * MIN);
-    expect(
-      manual.categories.map((c) => [c.categoryName, c.totalDuration]),
-    ).toEqual([
-      ['Poste', 3 * MIN],
-      ['Lieu', 0],
-    ]);
+        readings: [
+          { type: ReadingTypeEnum.START, dateTime: at(startMinute) },
+          { type: ReadingTypeEnum.DATA, dateTime: at(1), name: 'Cheffe' },
+          { type: ReadingTypeEnum.DATA, dateTime: at(4), name: 'Fin · Poste' },
+          { type: ReadingTypeEnum.STOP, dateTime: at(10) },
+        ],
+      }).getGeneralStatistics(1);
+    // START resté après les états saisis : ils sont hors de la chronique.
+    const late = await statsFor(9);
+    expect(late.observationDuration).toBe(1 * MIN);
+    expect(late.categories[0].totalDuration).toBe(0);
+    // START reculé au premier relevé : ils comptent.
+    const moved = await statsFor(1);
+    expect(moved.observationDuration).toBe(9 * MIN);
+    expect(moved.categories[0].totalDuration).toBe(3 * MIN);
   });
 });

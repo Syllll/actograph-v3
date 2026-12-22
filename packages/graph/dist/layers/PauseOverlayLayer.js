@@ -23,9 +23,11 @@ export class PauseOverlayLayer extends BaseLayer {
         }
         const { bottomLeft, topRight } = bounds;
         this.paintGraphic.clear();
+        // Plage visible active : pauses bornées à la plage (sinon à l'axe entier).
+        const visibleX = ctx.getVisibleXBounds();
         const rects = computePauseOverlayRects([...ctx.pausePeriods], {
-            leftX: bottomLeft.x,
-            rightX: topRight.x,
+            leftX: visibleX?.left ?? bottomLeft.x,
+            rightX: visibleX?.right ?? topRight.x,
             topY: topRight.y,
             bottomY: bottomLeft.y,
         }, (date) => ctx.getDateTimePos(date), ctx.graphRenderOptions);

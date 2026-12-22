@@ -1,5 +1,5 @@
 import { Container } from 'pixi.js';
-export type AxisLabelKind = 'x-tick' | 'y-tick' | 'format-mention';
+export type AxisLabelKind = 'x-tick' | 'y-tick' | 'y-group-title' | 'format-mention';
 export type AxisLabelDescriptor = {
     id: string;
     text: string;
@@ -17,6 +17,8 @@ export type AxisLabelDescriptor = {
     kind: AxisLabelKind;
     /** Largeur horizontale estimée pour l'anti-collision des ticks X. */
     labelWidth?: number;
+    /** Resolve from all projected tick candidates before hiding collisions. */
+    automaticOrientation?: boolean;
 };
 export interface AxisLabelOverlayProjectors {
     worldToOverlay: (p: {
@@ -47,6 +49,8 @@ export declare class AxisLabelOverlay {
     private applyDescriptors;
     private projectDescriptor;
     private computeVisibleXTickIds;
+    private horizontalCollisionBox;
+    private resolveOrientations;
     private createText;
     private updateTextContent;
 }

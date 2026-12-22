@@ -3,6 +3,7 @@ import { DisplayModeEnum } from '@actograph/core';
 import type { PatternTextureStore } from '../gpu/PatternTextureStore';
 import type { IGraphRenderOptions } from '../types/graph-render-options';
 import type { ProtocolItem } from '../utils/protocol.utils';
+import type { VisibleXBounds } from '../utils/visible-x-bounds.utils';
 export interface GraphAxisBounds {
     bottomLeft: {
         x: number;
@@ -40,6 +41,12 @@ export interface GraphContext {
     readonly getYPos: (categoryId: string, observableName: string) => number;
     readonly getDateTimePos: (date: Date | string) => number;
     readonly getAxisBounds: () => GraphAxisBounds | null;
+    /**
+     * Abscisses monde de la plage de temps visible quand elle est active
+     * (axe Y → borne de fin de l'axe X), `null` sans plage : les couches
+     * bornent alors leur géométrie, sinon elles dessinent comme avant.
+     */
+    readonly getVisibleXBounds: () => VisibleXBounds | null;
     readonly getFriezeInfo: (categoryId: string) => GraphFriezeInfo | null;
     readonly getObservablePreferences: (category: ProtocolItem, observableName: string) => IGraphPreferences | null;
     readonly getCategoryById: (categoryId: string) => ProtocolItem | null;

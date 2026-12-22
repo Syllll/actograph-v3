@@ -87,7 +87,7 @@
                   @click="selectTargetGroup(group)"
                 >
                   <q-item-section class="ellipsis">
-                    {{ vt('graphUi.backgroundGroupOption', { name: group }) }}
+                    {{ $t('graphUi.backgroundGroupOption', { name: group }) }}
                   </q-item-section>
                   <q-item-section
                     v-if="isTargeted && !supportCategoryId && supportGroupName === group"
@@ -125,7 +125,6 @@
 <script lang="ts">
 import { computed, defineComponent, PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { DisplayModeEnum } from '@services/observations/interface';
 import type { DisplayModeChoice } from './graph-preferences.utils';
 
@@ -177,7 +176,6 @@ export default defineComponent({
   },
   setup(props, { emit }) {
     const { t } = useI18n();
-    const { vt } = useChronicleVocabulary();
 
     const isNormal = computed(() => props.displayMode === DisplayModeEnum.Normal);
     const isFrieze = computed(() => props.displayMode === DisplayModeEnum.Frieze);
@@ -213,7 +211,7 @@ export default defineComponent({
       if (isBackground.value) {
         if (!props.supportCategoryId) {
           return props.supportGroupName
-            ? vt('graphUi.backgroundOfGroup', { name: props.supportGroupName })
+            ? t('graphUi.backgroundOfGroup', { name: props.supportGroupName })
             : t('graphUi.backgroundOfAll');
         }
         const supportName = props.supportOptions.find(
@@ -259,7 +257,6 @@ export default defineComponent({
     };
 
     return {
-      vt,
       currentLabel,
       isNormal,
       isFrieze,

@@ -2,6 +2,7 @@ import { Texture, TilingSprite } from 'pixi.js';
 import { BackgroundPatternEnum, normalizeGraphColor } from '@actograph/core';
 import { DEFAULT_GRAPH_COLOR } from '../lib/graph-defaults';
 import { createPatternCanvas } from './pattern-canvas';
+import { registerPatternDescriptor } from './pattern-descriptor';
 export function buildPatternCacheKey(pattern, color) {
     const hexColor = normalizeGraphColor(color, DEFAULT_GRAPH_COLOR);
     return `${pattern}-${hexColor}`;
@@ -55,7 +56,8 @@ export class PatternTextureStore {
         if (pattern === BackgroundPatternEnum.Solid) {
             return null;
         }
-        const texture = this.acquire(pattern, color);
+        const normalizedColor = normalizeGraphColor(color, DEFAULT_GRAPH_COLOR);
+        const texture = this.acquire(pattern, normalizedColor);
         if (!texture) {
             return null;
         }
@@ -66,6 +68,7 @@ export class PatternTextureStore {
         });
         tilingSprite.x = x;
         tilingSprite.y = y;
+        registerPatternDescriptor(tilingSprite, { pattern, color: normalizedColor });
         return tilingSprite;
     }
     evict() {

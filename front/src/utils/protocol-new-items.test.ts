@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { reactive } from 'vue';
+import { buildManualChronicleMeta } from '@actograph/core';
 import { useProtocol } from '../composables/use-observation/use-protocol';
 import { protocolService, ProtocolItemActionEnum, ProtocolItemTypeEnum } from '@services/observations/protocol.service';
 
@@ -12,6 +13,8 @@ jest.mock('@services/observations/protocol.service', () => ({
   },
 }));
 
+const PARCOURS = buildManualChronicleMeta('parcours');
+
 const setup = (meta: Record<string, unknown> | null) => {
   const shared = reactive({ currentObservation: { id: 9, name: 'Chronique inventée', meta } });
   const protocol = useProtocol({ sharedStateFromObservation: shared });
@@ -21,16 +24,18 @@ const setup = (meta: Record<string, unknown> | null) => {
 
 beforeEach(() => jest.clearAllMocks());
 
-describe('nouvelle catégorie et profil de la chronique', () => {
-  it('ne change rien dans une chronique classique', async () => {
+describe('nouvelle catégorie et réglages de la chronique', () => {
+  it('ne pose qu’une couleur dans une chronique classique', async () => {
     await setup({ entryMode: 'manual' }).methods.addCategory({
       protocolId: 3, name: 'Poste', action: ProtocolItemActionEnum.Continuous, type: ProtocolItemTypeEnum.Category,
     });
-    expect(protocolService.addCategory).toHaveBeenCalledWith({ protocolId: 3, name: 'Poste', action: 'continuous' });
+    expect(protocolService.addCategory).toHaveBeenCalledWith({
+      protocolId: 3, name: 'Poste', action: 'continuous', graphPreferences: { color: '#0072b2' },
+    });
   });
 
   it('pose frise et fin explicite sur une catégorie continue d’une chronique Parcours', async () => {
-    await setup({ profile: 'parcours' }).methods.addCategory({
+    await setup(PARCOURS).methods.addCategory({
       protocolId: 3, name: 'Poste', action: ProtocolItemActionEnum.Continuous, type: ProtocolItemTypeEnum.Category, meta: { group: 'Emploi' },
     });
     expect(protocolService.addCategory).toHaveBeenCalledWith({
@@ -41,7 +46,7 @@ describe('nouvelle catégorie et profil de la chronique', () => {
   });
 
   it('garde le choix fait à la création et ne touche pas une catégorie discrète', async () => {
-    const protocol = setup({ profile: 'parcours' });
+    const protocol = setup(PARCOURS);
     await protocol.methods.addCategory({
       protocolId: 3, name: 'Poste', type: ProtocolItemTypeEnum.Category, meta: { explicitEnd: false },
     });
@@ -56,8 +61,8 @@ describe('nouvelle catégorie et profil de la chronique', () => {
 });
 
 describe('couleurs des nouveaux éléments', () => {
-  it('donne une couleur libre de la palette dans une chronique Parcours, sans toucher aux existantes', async () => {
-    const protocol = setup({ profile: 'parcours' });
+  it.each([PARCOURS, { entryMode: 'manual' }, null])('donne une couleur libre de la palette sans toucher aux existantes (%p)', async (meta) => {
+    const protocol = setup(meta);
     const items = [
       { id: 'c1', name: 'Poste', type: 'category', graphPreferences: { color: '#0072b2' }, children: [
         { id: 'o1', name: 'Cheffe', type: 'observable', graphPreferences: { color: '#e69f00' } },
@@ -79,14 +84,5 @@ describe('couleurs des nouveaux éléments', () => {
     expect(protocolService.addObservable).toHaveBeenLastCalledWith(expect.objectContaining({
       graphPreferences: { color: '#123456' },
     }));
-  });
-
-  it('ne colore rien dans une chronique classique', async () => {
-    await setup({ entryMode: 'manual' }).methods.addObservable({
-      protocolId: 3, parentId: 'c1', name: 'Adjointe', type: ProtocolItemTypeEnum.Observable,
-    });
-    expect(protocolService.addObservable).toHaveBeenLastCalledWith({
-      protocolId: 3, parentId: 'c1', name: 'Adjointe', type: 'observable',
-    });
   });
 });
