@@ -1,5 +1,5 @@
 import { TimeDisplayFormatEnum } from '@actograph/core';
-import { graphRenderOptionsFromMeta } from './graph-render-meta';
+import { friezeAxisDefaultsFromMeta, graphRenderOptionsFromMeta } from './graph-render-meta';
 
 it('uses the same normalized axes for analysis and independent mini-graphs', () => {
   expect(graphRenderOptionsFromMeta(null)).toMatchObject({
@@ -36,4 +36,12 @@ it('reads the frieze label mode, off by default', () => {
   expect(graphRenderOptionsFromMeta({})).toMatchObject({ graphFriezeLabels: 'off' });
   expect(graphRenderOptionsFromMeta({ graphFriezeLabels: 'auto' })).toMatchObject({ graphFriezeLabels: 'auto' });
   expect(graphRenderOptionsFromMeta({ graphFriezeLabels: 'partout' })).toMatchObject({ graphFriezeLabels: 'off' });
+});
+
+it('resets the frieze axes to the profile values, general values otherwise', () => {
+  expect(friezeAxisDefaultsFromMeta(null)).toEqual({ graphFriezeHeight: 40, graphFriezeLabels: 'off' });
+  expect(friezeAxisDefaultsFromMeta({ graphFriezeHeight: 60, graphFriezeLabels: 'inside' }))
+    .toEqual({ graphFriezeHeight: 40, graphFriezeLabels: 'off' });
+  expect(friezeAxisDefaultsFromMeta({ profile: 'parcours', graphFriezeHeight: 60, graphFriezeLabels: 'inside' }))
+    .toEqual({ graphFriezeHeight: 26, graphFriezeLabels: 'auto' });
 });

@@ -1,4 +1,13 @@
-import { getObservationTimeZone, normalizeReadingBounds, type TimeDisplayFormatEnum } from '@actograph/core';
+import {
+  DEFAULT_GRAPH_FRIEZE_HEIGHT,
+  DEFAULT_GRAPH_FRIEZE_LABELS,
+  getObservationProfile,
+  getObservationTimeZone,
+  getProfileDefaults,
+  normalizeReadingBounds,
+  type GraphFriezeLabelMode,
+  type TimeDisplayFormatEnum,
+} from '@actograph/core';
 import {
   normalizeGraphRenderOptions,
   type IGraphRenderOptions,
@@ -20,4 +29,19 @@ export function graphRenderOptionsFromMeta(meta: Record<string, unknown> | null 
     categoryGroups: meta?.categoryGroups as IGraphRenderOptions['categoryGroups'],
     readingBounds: normalizeReadingBounds(meta),
   });
+}
+
+/**
+ * Valeurs des frises rétablies par « Réinitialiser les axes » : celles du
+ * profil de la chronique s'il en a un, sinon les valeurs générales.
+ */
+export function friezeAxisDefaultsFromMeta(meta: Record<string, unknown> | null | undefined): {
+  graphFriezeHeight: number;
+  graphFriezeLabels: GraphFriezeLabelMode;
+} {
+  const profile = getProfileDefaults(getObservationProfile(meta));
+  return {
+    graphFriezeHeight: profile?.observationMeta.graphFriezeHeight ?? DEFAULT_GRAPH_FRIEZE_HEIGHT,
+    graphFriezeLabels: profile?.observationMeta.graphFriezeLabels ?? DEFAULT_GRAPH_FRIEZE_LABELS,
+  };
 }

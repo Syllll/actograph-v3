@@ -388,7 +388,7 @@ import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/Reading
 import { graphExportFile, type GraphExportFormat } from 'src/utils/graph-export-file';
 import { buildLegendSvg, type GraphLegendRow } from 'src/utils/graph-legend-export';
 import { combineSvgDocuments, type SvgDocument } from '@actograph/graph';
-import { graphRenderOptionsFromMeta } from 'src/utils/graph-render-meta';
+import { friezeAxisDefaultsFromMeta, graphRenderOptionsFromMeta } from 'src/utils/graph-render-meta';
 import {
   normalizeGraphRenderOptions,
   type IGraphRenderOptions,
@@ -635,7 +635,10 @@ export default defineComponent({
         methods.setAxisStretch({ x: 1, y: 1 });
         methods.setAxisLabels({ xAxisFontSize: 12, yAxisFontSize: 12, xAxisLabelOrientation: 45 });
         if (axisOptions.graphAxisOrigin !== null) methods.setAxisOrigin(null);
-        methods.setFriezeHeight(DEFAULT_GRAPH_FRIEZE_HEIGHT);
+        // Un profil (Parcours) fixe ses propres valeurs de frise : on y revient.
+        const friezeDefaults = friezeAxisDefaultsFromMeta(observation.sharedState.currentObservation?.meta);
+        methods.setFriezeHeight(friezeDefaults.graphFriezeHeight);
+        methods.setFriezeLabels(friezeDefaults.graphFriezeLabels);
       },
       setFriezeHeight: (value: number | null) => {
         if (value === null) return;
