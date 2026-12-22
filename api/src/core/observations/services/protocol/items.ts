@@ -230,11 +230,41 @@ export class Items {
     }
 
     const action = options.action || ProtocolItemActionEnum.Continuous;
-    // Fin explicite demandée à la création : l'observable réservé est créé
-    // avec la catégorie (catégories continues seulement).
-    const withStateEnd =
-      options.meta?.explicitEnd === true &&
+    const isContinuous =
       normalizeProtocolItemAction(action) === ProtocolItemActionEnum.Continuous;
+    // Mêmes règles que la mise à jour : fin explicite réservée aux catégories
+    // continues, préférences graphiques cohérentes avec l'action.
+    if (options.meta?.explicitEnd === true && !isContinuous) {
+      throw new BadRequestException(
+        'La fin explicite est réservée aux catégories continues.',
+      );
+    }
+    let graphPreferences = options.graphPreferences;
+    if (graphPreferences) {
+      const normalized = {
+        ...graphPreferences,
+      } as UpdateProtocolItemGraphPreferencesDto;
+      this.normalizeCategoryGraphPreferences(
+        categories,
+        { id, name: options.name, action, type: ProtocolItemTypeEnum.Category },
+        normalized,
+      );
+      // Seules les clés envoyées, ou corrigées vers une valeur effective, sont
+      // gardées : une valeur neutre ajoutée par les règles n'est pas stockée.
+      const sent = graphPreferences as Record<string, unknown>;
+      graphPreferences = Object.fromEntries(
+        Object.entries(normalized).filter(
+          ([key, value]) =>
+            value !== undefined &&
+            (key in sent ||
+              (value !== null &&
+                !(key === 'displayMode' && value === DisplayModeEnum.Normal))),
+        ),
+      ) as IGraphPreferences;
+    }
+    // Fin explicite demandée à la création : l'observable réservé est créé
+    // avec la catégorie.
+    const withStateEnd = options.meta?.explicitEnd === true;
 
     // Insert the new category at the given order.
     categories.splice(order, 0, {
@@ -243,7 +273,7 @@ export class Items {
       action,
       description: options.description,
       meta: options.meta,
-      graphPreferences: options.graphPreferences,
+      graphPreferences,
       type: ProtocolItemTypeEnum.Category,
       ...(withStateEnd
         ? {
@@ -992,6 +1022,81 @@ export class Items {
     const normalizedPreferences: UpdateProtocolItemGraphPreferencesDto = {
       ...options.preferences,
     };
+    this.normalizeCategoryGraphPreferences(
+      items,
+      targetItem,
+      normalizedPreferences,
+    );
+
+    if (!targetItem.graphPreferences) {
+      targetItem.graphPreferences = {};
+    }
+    if (normalizedPreferences.color !== undefined) {
+      targetItem.graphPreferences.color = normalizedPreferences.color;
+    }
+    if (normalizedPreferences.strokeWidth !== undefined) {
+      targetItem.graphPreferences.strokeWidth =
+        normalizedPreferences.strokeWidth;
+    }
+    if (normalizedPreferences.backgroundPattern !== undefined) {
+      targetItem.graphPreferences.backgroundPattern =
+        normalizedPreferences.backgroundPattern;
+    }
+    if (normalizedPreferences.displayMode !== undefined) {
+      targetItem.graphPreferences.displayMode =
+        normalizedPreferences.displayMode;
+    }
+    if (normalizedPreferences.supportCategoryId !== undefined) {
+      targetItem.graphPreferences.supportCategoryId =
+        normalizedPreferences.supportCategoryId;
+    }
+    if (normalizedPreferences.visible !== undefined) {
+      targetItem.graphPreferences.visible = normalizedPreferences.visible;
+    }
+    if (normalizedPreferences.showLabel !== undefined) {
+      targetItem.graphPreferences.showLabel = normalizedPreferences.showLabel;
+    }
+    if (normalizedPreferences.supportGroupName !== undefined) {
+      targetItem.graphPreferences.supportGroupName =
+        normalizedPreferences.supportGroupName;
+    }
+
+    if (!displayModeHasAxisRow(getEffectiveDisplayMode(targetItem))) {
+      this.clearBackgroundSupportReferences(items, targetItem.id);
+    }
+
+    // Update the protocol with the new items
+    protocol.items = JSON.stringify(items);
+
+    // Save the protocol
+    await this.saveActiveItems(protocol, originalItems, manager);
+
+    return targetItem;
+  }
+
+  /**
+   * Règles de cohérence des préférences graphiques d'un item, partagées par
+   * la création d'une catégorie et la mise à jour des préférences : modes
+   * d'affichage permis selon l'action, cible d'arrière-plan ou de trait
+   * vertical existante et éligible, cibles exclusives. Modifie
+   * `normalizedPreferences` en place.
+   */
+  private normalizeCategoryGraphPreferences(
+    items: ProtocolItem[],
+    targetItem: ProtocolItem,
+    normalizedPreferences: UpdateProtocolItemGraphPreferencesDto,
+  ): void {
+    const findItem = (
+      list: ProtocolItem[],
+      itemId: string,
+    ): ProtocolItem | null => {
+      for (const item of list) {
+        if (item.id === itemId) return item;
+        const found = item.children ? findItem(item.children, itemId) : null;
+        if (found) return found;
+      }
+      return null;
+    };
     if (normalizedPreferences.supportCategoryId === '') {
       normalizedPreferences.supportCategoryId = null;
     }
@@ -1056,51 +1161,6 @@ export class Items {
       normalizedPreferences.supportCategoryId = undefined;
       normalizedPreferences.supportGroupName = undefined;
     }
-
-    if (!targetItem.graphPreferences) {
-      targetItem.graphPreferences = {};
-    }
-    if (normalizedPreferences.color !== undefined) {
-      targetItem.graphPreferences.color = normalizedPreferences.color;
-    }
-    if (normalizedPreferences.strokeWidth !== undefined) {
-      targetItem.graphPreferences.strokeWidth =
-        normalizedPreferences.strokeWidth;
-    }
-    if (normalizedPreferences.backgroundPattern !== undefined) {
-      targetItem.graphPreferences.backgroundPattern =
-        normalizedPreferences.backgroundPattern;
-    }
-    if (normalizedPreferences.displayMode !== undefined) {
-      targetItem.graphPreferences.displayMode =
-        normalizedPreferences.displayMode;
-    }
-    if (normalizedPreferences.supportCategoryId !== undefined) {
-      targetItem.graphPreferences.supportCategoryId =
-        normalizedPreferences.supportCategoryId;
-    }
-    if (normalizedPreferences.visible !== undefined) {
-      targetItem.graphPreferences.visible = normalizedPreferences.visible;
-    }
-    if (normalizedPreferences.showLabel !== undefined) {
-      targetItem.graphPreferences.showLabel = normalizedPreferences.showLabel;
-    }
-    if (normalizedPreferences.supportGroupName !== undefined) {
-      targetItem.graphPreferences.supportGroupName =
-        normalizedPreferences.supportGroupName;
-    }
-
-    if (!displayModeHasAxisRow(getEffectiveDisplayMode(targetItem))) {
-      this.clearBackgroundSupportReferences(items, targetItem.id);
-    }
-
-    // Update the protocol with the new items
-    protocol.items = JSON.stringify(items);
-
-    // Save the protocol
-    await this.saveActiveItems(protocol, originalItems, manager);
-
-    return targetItem;
   }
 
   /**

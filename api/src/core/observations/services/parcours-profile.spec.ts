@@ -196,6 +196,64 @@ describe('profil Parcours (API)', () => {
     });
   });
 
+  it('crée une catégorie avec les mêmes règles de cohérence que la mise à jour', async () => {
+    const { protocol } = await createChronicle();
+    const add = (body: Record<string, unknown>) =>
+      http
+        .post('/observations/protocols/item')
+        .set('x-test-account', 'owner')
+        .send({ protocolId: protocol.id, type: 'category', order: 9, ...body });
+    // Fin explicite sur une catégorie ponctuelle : refusée.
+    await add({
+      name: 'Faits marquants',
+      action: 'discrete',
+      meta: { explicitEnd: true },
+    }).expect(400);
+    // Cible inexistante : nettoyée.
+    const background = await add({
+      name: 'Contexte',
+      action: 'continuous',
+      graphPreferences: {
+        displayMode: 'background',
+        supportCategoryId: 'nulle-part',
+      },
+    }).expect(201);
+    expect(background.body.graphPreferences).toEqual({
+      displayMode: 'background',
+      supportCategoryId: null,
+    });
+    // Mode réservé à l'autre action : ramené au mode normal, cible retirée.
+    const discrete = await add({
+      name: 'Rencontres',
+      action: 'discrete',
+      graphPreferences: { displayMode: 'frieze', color: '#123456' },
+    }).expect(201);
+    expect(discrete.body.graphPreferences).toEqual({
+      displayMode: 'normal',
+      color: '#123456',
+    });
+    const continuous = await add({
+      name: 'Logement',
+      action: 'continuous',
+      graphPreferences: { displayMode: 'verticalLine' },
+    }).expect(201);
+    expect(continuous.body.graphPreferences).toEqual({ displayMode: 'normal' });
+    // Cible valide d'un trait vertical : gardée.
+    const items = await storedItems(protocol.id);
+    const vertical = await add({
+      name: 'Événements',
+      action: 'discrete',
+      graphPreferences: {
+        displayMode: 'verticalLine',
+        supportCategoryId: items[0].id,
+      },
+    }).expect(201);
+    expect(vertical.body.graphPreferences).toEqual({
+      displayMode: 'verticalLine',
+      supportCategoryId: items[0].id,
+    });
+  });
+
   it('applique le modèle : meta, frises, observable désigné comme fin avec ses relevés, fin créée', async () => {
     const { observation, protocol } = await createChronicle();
     const [poste, lieu] = await storedItems(protocol.id);
