@@ -48,6 +48,7 @@ import { BackgroundLayer } from '../layers/BackgroundLayer';
 import {
   getStateEndObservableName,
   iterContinuousDataPairs,
+  mergeContinuousCategoryReadings,
 } from '../utils/continuous-segments.utils';
 import { createMockGraphContext } from './test-helpers/mock-graph-context';
 import * as safeGraphicsUtils from '../utils/safe-graphics.utils';
@@ -180,5 +181,53 @@ describe('couches et fin explicite', () => {
       [100, 70, 200, 70],
       [100, 100, 100, 70],
     ]);
+  });
+});
+
+describe('fin et nouvel état le même jour, saisis dans les deux ordres', () => {
+  // Dates seules : Cheffe le 1, fin de Cheffe et Adjointe le 5, STOP le 20.
+  const sameDay = (endFirst: boolean): IReading[] => {
+    const end = { id: endFirst ? 2 : 3, type: ReadingTypeEnum.DATA, dateTime: at(5), name: END };
+    const next = { id: endFirst ? 3 : 2, type: ReadingTypeEnum.DATA, dateTime: at(5), name: 'Adjointe' };
+    return [
+      { id: 1, type: ReadingTypeEnum.DATA, dateTime: at(1), name: 'Cheffe' },
+      ...(endFirst ? [end, next] : [next, end]),
+    ] as IReading[];
+  };
+  const stop = [{ id: 9, type: ReadingTypeEnum.STOP, dateTime: at(20), name: 'stop' }] as IReading[];
+  const merged = (endFirst: boolean, endName: string | null) =>
+    mergeContinuousCategoryReadings(sameDay(endFirst), stop, endName);
+
+  it('donne les mêmes paires, la fin passant avant l’état', () => {
+    const pairs = (endFirst: boolean) =>
+      iterContinuousDataPairs(merged(endFirst, END), { endObservableName: END })
+        .map(({ from, to }) => [from.name, to.name]);
+    expect(pairs(false)).toEqual(pairs(true));
+    expect(pairs(true)).toEqual([['Cheffe', END], ['Adjointe', 'stop']]);
+    // Même résultat quand les relevés arrivent sans passer par la fusion.
+    expect(iterContinuousDataPairs([...sameDay(false), ...stop], { endObservableName: END })
+      .map(({ from, to }) => [from.name, to.name])).toEqual(pairs(true));
+  });
+
+  it('dessine la même frise et la même série', () => {
+    const category = categoryWith([...states, endObservable]);
+    for (const [Layer, mode] of [[FriezeLayer, DisplayModeEnum.Frieze], [SeriesLayer, DisplayModeEnum.Normal]] as const) {
+      const draw = (endFirst: boolean) => {
+        const rect = jest.spyOn(safeGraphicsUtils, 'safeRect');
+        const line = jest.spyOn(safeGraphicsUtils.SafeStrokeBatch.prototype, 'addLine');
+        new Layer({} as Application, patternStore).prepare(ctx(category, mode, merged(endFirst, END)));
+        const calls = [...rect.mock.calls.map((call) => call.slice(1, 5)), ...line.mock.calls.map((call) => call.slice(0, 4))];
+        jest.restoreAllMocks();
+        return calls;
+      };
+      const reference = draw(true);
+      expect(reference.length).toBeGreaterThan(0);
+      expect(draw(false)).toEqual(reference);
+    }
+  });
+
+  it('sans observable de fin, garde l’ordre historique (ordre reçu à instant égal)', () => {
+    expect(merged(false, null).map((reading) => reading.name)).toEqual(['Cheffe', 'Adjointe', END, 'stop']);
+    expect(merged(true, null).map((reading) => reading.name)).toEqual(['Cheffe', END, 'Adjointe', 'stop']);
   });
 });

@@ -43,10 +43,11 @@ export interface IConditionalStatisticsOptions {
  * Falls back to [observableName] when the name is absent from protocolItems
  * (degenerate singleton: the period ends at STOP or on a re-occurrence).
  */
-function resolveCategoryObservableNames(
+/** Observables de la catégorie d'un observable, et nom de sa fin explicite. */
+function resolveObservableCategory(
   protocolItems: IProtocolItem[],
   observableName: string,
-): string[] {
+): { names: string[]; stateEndName: string | null } {
   for (const item of protocolItems) {
     if (item.type !== ProtocolItemTypeEnum.Category || !item.children) {
       continue;
@@ -57,13 +58,16 @@ function resolveCategoryObservableNames(
         child.name === observableName,
     );
     if (belongsToCategory) {
-      return item.children
-        .filter((child) => child.type === ProtocolItemTypeEnum.Observable)
-        .map((child) => child.name || '')
-        .filter(Boolean);
+      return {
+        names: item.children
+          .filter((child) => child.type === ProtocolItemTypeEnum.Observable)
+          .map((child) => child.name || '')
+          .filter(Boolean),
+        stateEndName: splitCategoryObservables(item).stateEndName,
+      };
     }
   }
-  return [observableName];
+  return { names: [observableName], stateEndName: null };
 }
 
 function resolveObservationBounds(
@@ -100,7 +104,7 @@ function resolveOnPeriodsForCondition(
   pausePeriods: IPeriod[],
   includePauses: boolean,
 ): IPeriod[] {
-  const categoryObservableNames = resolveCategoryObservableNames(
+  const { names: categoryObservableNames, stateEndName } = resolveObservableCategory(
     protocolItems,
     observableName,
   );
@@ -108,6 +112,7 @@ function resolveOnPeriodsForCondition(
     readings,
     observableName,
     categoryObservableNames,
+    stateEndName,
   );
 
   if (includePauses || pausePeriods.length === 0) {
@@ -249,7 +254,7 @@ export function calculateCategoryStatisticsForPeriods(
     throw new Error('Category not found');
   }
 
-  const { stateObservables: observables, terminatorNames } = splitCategoryObservables(category);
+  const { stateObservables: observables, terminatorNames, stateEndName } = splitCategoryObservables(category);
   const pausePeriods = calculatePausePeriods(readings);
   const categoryObservableNames = terminatorNames.filter(Boolean);
   const isContinuous =
@@ -279,6 +284,7 @@ export function calculateCategoryStatisticsForPeriods(
         readings,
         observableName,
         categoryObservableNames,
+        stateEndName,
       );
       const filteredObservablePeriods = intersectPeriods([
         observablePeriods,

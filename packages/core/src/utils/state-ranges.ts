@@ -15,7 +15,7 @@ import { ProtocolItemActionEnum, ProtocolItemTypeEnum, ReadingTypeEnum } from '.
 import type { IProtocolItem } from '../types/protocol.types';
 import type { IReading } from '../types/reading.types';
 import { getCategoryGroup, getStateEndObservable, isStateEndObservable } from './observation-graph-meta';
-import { compareReadingsByTime, getReadingTimeMs } from './reading-order';
+import { compareReadingsByTime, compareStateEndFlags, getReadingTimeMs } from './reading-order';
 
 export type RangeEndKind = 'next' | 'explicit' | 'stop' | 'open';
 
@@ -149,8 +149,9 @@ function isContinuous(category: IProtocolItem): boolean {
 }
 
 function compareEntries(a: Entry, b: Entry): number {
-  // Au même instant, une fin termine l'état précédent avant qu'un état commence.
-  return a.time - b.time || (a.kind === b.kind ? 0 : a.kind === 'end' ? -1 : 1) || a.order - b.order;
+  // Au même instant, une fin termine l'état précédent avant qu'un état commence
+  // (règle partagée avec le graphe et les statistiques).
+  return a.time - b.time || compareStateEndFlags(a.kind === 'end', b.kind === 'end') || a.order - b.order;
 }
 
 function buildCategoryRanges(

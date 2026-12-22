@@ -9,6 +9,7 @@ import {
 import { getCategoryGroup, syncCategoryGroups } from '../utils/observation-graph-meta';
 import { splitCategoryObservables } from './category-statistics';
 import { subtractPausesFromPeriods, unionPeriods } from './period-calculator';
+import { sortCategoryReadingsByTime } from '../utils/reading-order';
 
 function isContinuousCategory(category: IProtocolItem): boolean {
   return !category.action || category.action === ProtocolItemActionEnum.Continuous;
@@ -29,15 +30,16 @@ export function collectCategoryStatePeriods(
   readings: IReading[],
   observationEnd: Date,
 ): { periods: IPeriod[]; onCount: number } {
-  const { stateObservables, terminatorNames } = splitCategoryObservables(category);
+  const { stateObservables, terminatorNames, stateEndName } = splitCategoryObservables(category);
   const stateNames = new Set(stateObservables.map((observable) => observable.name || ''));
   const terminators = new Set(terminatorNames);
-  const relevant = readings
-    .filter((reading) =>
+  const relevant = sortCategoryReadingsByTime(
+    readings.filter((reading) =>
       reading.type === ReadingTypeEnum.DATA &&
       !reading.name?.startsWith('#') &&
-      terminators.has(reading.name || ''))
-    .sort((a, b) => a.dateTime.getTime() - b.dateTime.getTime());
+      terminators.has(reading.name || '')),
+    stateEndName,
+  );
 
   const periods: IPeriod[] = [];
   let onCount = 0;

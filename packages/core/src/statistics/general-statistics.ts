@@ -115,7 +115,7 @@ export function calculateCategorySummaries(
   }
 
   return categories.map((category) => {
-    const { stateObservables: observables, terminatorNames } = splitCategoryObservables(category);
+    const { stateObservables: observables, terminatorNames, stateEndName } = splitCategoryObservables(category);
     let totalCategoryDuration = 0;
     let activeObservablesCount = 0;
 
@@ -132,6 +132,7 @@ export function calculateCategorySummaries(
           pausePeriods,
           observationEnd,
           includePauses,
+          stateEndName,
         );
 
         if (durations.onDuration > 0) {

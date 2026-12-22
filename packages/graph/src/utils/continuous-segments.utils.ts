@@ -4,6 +4,7 @@ import {
   getStateEndObservable,
   isReadingSessionOpen,
   ReadingTypeEnum,
+  sortCategoryReadingsByTime,
 } from '@actograph/core';
 
 /**
@@ -75,8 +76,13 @@ export function buildOpenStateAxisEndReading(
 export function mergeContinuousCategoryReadings(
   categoryDataReadings: IReading[],
   sessionBoundaryReadings: IReading[],
+  /** Fin explicite : à instant égal, elle passe avant l'état (`compareStateEndFirst`). */
+  endObservableName: string | null = null,
 ): IReading[] {
-  const merged = sortReadingsByTime([...categoryDataReadings, ...sessionBoundaryReadings]);
+  const merged = sortCategoryReadingsByTime(
+    sortReadingsByTime([...categoryDataReadings, ...sessionBoundaryReadings]),
+    endObservableName,
+  );
   const firstDataIndex = merged.findIndex(
     (reading) => reading.type === ReadingTypeEnum.DATA,
   );
@@ -169,12 +175,13 @@ export function iterContinuousDataPairs(
   readings: readonly IReading[],
   options?: { endObservableName?: string | null },
 ): Array<{ from: IReading; to: IReading }> {
-  const pairs = iterAllContinuousDataPairs(readings);
   const endObservableName = options?.endObservableName;
   // Fin explicite : un relevé de fin termine l'état précédent (il reste la
   // borne `to` de la paire) et rien n'est dessiné jusqu'au relevé suivant.
-  // Sans observable de fin, les paires sont exactement celles d'avant.
-  if (!endObservableName) return pairs;
+  // À instant égal, la fin passe avant l'état, quel que soit l'ordre de
+  // saisie. Sans observable de fin, les paires sont exactement celles d'avant.
+  if (!endObservableName) return iterAllContinuousDataPairs(readings);
+  const pairs = iterAllContinuousDataPairs(sortCategoryReadingsByTime(readings, endObservableName));
   return pairs.filter(({ from }) => !isStateEndReading(from, endObservableName));
 }
 

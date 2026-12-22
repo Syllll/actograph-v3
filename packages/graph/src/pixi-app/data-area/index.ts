@@ -21,6 +21,7 @@ import {
 import {
   buildOpenStateAxisEndReading,
   extractSessionBoundaryReadings,
+  getStateEndObservableName,
   mergeContinuousCategoryReadings,
 } from '../../utils/continuous-segments.utils';
 import type { IGraphRenderOptions } from '../../types/graph-render-options';
@@ -297,6 +298,7 @@ export class DataArea extends BaseGroup {
         categoryEntry.readings = mergeContinuousCategoryReadings(
           categoryEntry.readings,
           sessionBoundaryReadings,
+          getStateEndObservableName(categoryEntry.category),
         );
       }
     }
