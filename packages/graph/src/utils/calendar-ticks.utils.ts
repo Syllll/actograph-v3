@@ -111,7 +111,8 @@ function civilOfInstant(ms: number, timeZone?: string): CivilDate {
   return { year: parts.year, month: parts.month, day: parts.day };
 }
 
-function wallOffsetMs(ms: number, timeZone?: string): number {
+/** Décalage du fuseau à un instant : heure murale moins instant, en ms. */
+export function wallOffsetMs(ms: number, timeZone?: string): number {
   const p = getCalendarDateParts(new Date(ms), timeZone);
   const wallAsUtc = daysFromCivil(p.year, p.month, p.day) * DAY_MS +
     ((p.hour * 60 + p.minute) * 60 + p.second) * 1000 + p.millisecond;
@@ -292,14 +293,14 @@ function buildTicks(
 }
 
 /**
- * Durée affichée à partir de laquelle l'unité `auto` passe aux dates sans
- * heures. Sous les 7 jours ronds, pour qu'une semaine civile reste du même
- * côté du seuil malgré un changement d'heure.
+ * Durée de chronique à partir de laquelle la fin d'axe d'un état ouvert est
+ * arrondie à une unité calendaire. Sous les 7 jours ronds, pour qu'une semaine
+ * civile reste du même côté du seuil malgré un changement d'heure.
  */
 export const AUTO_CALENDAR_MIN_SPAN_MS = 6.5 * DAY_MS;
-/** Seuil avec le format « Date seule » : en dessous, les dates se répéteraient. */
+/** Même seuil avec le format « Date seule ». */
 export const AUTO_CALENDAR_DATE_ONLY_MIN_SPAN_MS = 1.5 * DAY_MS;
-/** Deux semaines en jours, trois mois en semaines, puis mois et années. */
+/** Deux semaines en jours, trois mois en semaines, puis mois et années (fin d'axe seulement). */
 export const AUTO_CALENDAR_MAX_TICKS = 14;
 
 const AVERAGE_UNIT_MS: Readonly<Record<CalendarTickUnit, number>> = {
@@ -329,35 +330,22 @@ function chooseAutoCalendarScale(spanMs: number): { unit: CalendarTickUnit; step
 }
 
 /**
- * Unité `auto` : graduations calendaires (jour, semaine, mois, année) quand la
- * durée affichée est longue. `null` sur une durée courte ou avec un format à
- * heures : calcul historique. Les semaines sont datées du lundi plutôt que
- * numérotées.
+ * Unité calendaire qui arrondit la fin d'axe d'un état ouvert en unité
+ * `auto` (voir `resolveOpenAxisEndMs`). Elle ne dépend que de la durée de la
+ * chronique : la fin d'axe est une borne de données, indépendante de la
+ * largeur de l'écran et du zoom. `null` sur une durée courte ou avec un format
+ * fixe à heures : la fin n'est pas arrondie.
  */
-export function resolveAutoCalendarTicks(input: {
-  startMs: number;
-  endMs: number;
-  timeDisplayFormat?: TimeDisplayFormatEnum;
-  timeZone?: string;
-}): CalendarTickPlan | null {
-  const { startMs, endMs, timeDisplayFormat, timeZone } = input;
+export function resolveOpenAxisEndUnit(
+  spanMs: number,
+  timeDisplayFormat?: TimeDisplayFormatEnum,
+): CalendarTickUnit | null {
   if (!allowsAutoCalendarTicks(timeDisplayFormat)) return null;
   const minSpan = timeDisplayFormat === TimeDisplayFormatEnum.DateOnly
     ? AUTO_CALENDAR_DATE_ONLY_MIN_SPAN_MS
     : AUTO_CALENDAR_MIN_SPAN_MS;
-  const spanMs = endMs - startMs;
   if (!Number.isFinite(spanMs) || spanMs < minSpan) return null;
-  const { unit, step } = chooseAutoCalendarScale(spanMs);
-  const firstIndex = unitIndexOfCivil(unit, civilOfInstant(startMs, timeZone));
-  const lastIndex = unitIndexOfCivil(unit, civilOfInstant(endMs, timeZone));
-  const ticks = buildTicks(unit, step, firstIndex, lastIndex, startMs, endMs, timeZone);
-  if (ticks.length === 0) return null;
-  if (unit !== 'isoWeek') return { unit, step, ticks };
-  return {
-    unit,
-    step,
-    ticks: ticks.map(({ timeMs }) => ({ timeMs, label: formatCalendarTickLabel(timeMs, 'day', timeZone) })),
-  };
+  return chooseAutoCalendarScale(spanMs).unit;
 }
 
 /**

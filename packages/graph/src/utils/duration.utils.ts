@@ -220,6 +220,26 @@ export function getCalendarFixedFormatNotation(format: FixedTimeDisplayFormat): 
 }
 
 /**
+ * Résolution d'un format fixe : le pas de graduation ne descend pas dessous,
+ * sinon des graduations voisines porteraient le même libellé.
+ */
+export function getFixedFormatResolutionMs(format: FixedTimeDisplayFormat): number {
+  switch (format) {
+    case TimeDisplayFormatEnum.DateOnly:
+      return 24 * 60 * 60 * 1000;
+    case TimeDisplayFormatEnum.HourMinute:
+      return 60 * 1000;
+    case TimeDisplayFormatEnum.HourMinuteSecond:
+    case TimeDisplayFormatEnum.MinuteSecond:
+    case TimeDisplayFormatEnum.Second:
+      return 1000;
+    case TimeDisplayFormatEnum.Full:
+    case TimeDisplayFormatEnum.MinuteSecondMs:
+      return 1;
+  }
+}
+
+/**
  * Formate une durée écoulée depuis t0 (mode chronomètre) selon une
  * granularité fixe choisie par l'utilisateur. N'est appelée que lorsque le
  * format n'est pas `Auto` : le comportement adaptatif historique

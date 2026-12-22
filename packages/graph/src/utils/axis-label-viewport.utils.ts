@@ -20,7 +20,8 @@ export function axisLabelViewportBounds(world: WorldBounds, labels: AxisLabelDes
       top: label.worldY * scaleY + bounds.top, bottom: label.worldY * scaleY + bounds.bottom };
   });
   const visible = selectNonOverlappingLabels(projected.filter(item => item.label.kind === 'x-tick')
-    .map(item => ({ id: item.label.id, x: item.left, width: item.right - item.left })));
+    .map(item => ({ id: item.label.id, x: item.left, width: item.right - item.left,
+      priority: item.label.priority })));
   let left = 0, top = 0, right = world.width * scaleX, bottom = world.height * scaleY;
   for (const item of projected) {
     if (item.label.kind === 'x-tick' && !visible.has(item.label.id)) continue;

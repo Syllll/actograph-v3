@@ -22,6 +22,8 @@ export type AxisLabelDescriptor = {
   labelWidth?: number;
   /** Resolve from all projected tick candidates before hiding collisions. */
   automaticOrientation?: boolean;
+  /** Rang d'éclaircissage des ticks X (voir selectNonOverlappingLabels). */
+  priority?: number;
 };
 
 export interface AxisLabelOverlayProjectors {
@@ -165,6 +167,7 @@ export class AxisLabelOverlay {
         const overlay = this.worldToOverlay!({ x: d.worldX, y: d.worldY });
         return {
           id: d.id,
+          priority: d.priority,
           ...this.horizontalCollisionBox(d, overlay.x),
         };
       });
