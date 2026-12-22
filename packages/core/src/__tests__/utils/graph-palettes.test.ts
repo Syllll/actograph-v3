@@ -144,3 +144,46 @@ describe('graph-palettes : protocole', () => {
     expect(assignPaletteColors(getGraphPalette('vivid'), [{ id: 'vide', children: [] }, poste])).toHaveLength(2);
   });
 });
+
+describe('graph-palettes : catégories en traits verticaux', () => {
+  const hue = (hex: string): number => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    if (max === min) return 0;
+    const d = max - min;
+    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+  const hueGap = (a: string, b: string) => {
+    const gap = Math.abs(hue(a) - hue(b));
+    return Math.min(gap, 360 - gap);
+  };
+  const obs = (id: string, meta?: Record<string, unknown>) => ({ id, type: 'observable', ...(meta ? { meta } : {}) });
+  // Protocole inventé : une catégorie continue, des événements en traits verticaux.
+  const poste = { id: 'poste', action: 'continuous', children: [obs('cheffe'), obs('adjointe')] };
+  const evenements = {
+    id: 'evenements', action: 'discrete', graphPreferences: { displayMode: 'verticalLine' },
+    children: [obs('naissance'), obs('prix'), obs('association'), obs('fin', { role: 'stateEnd' })],
+  };
+
+  it('donne aux événements des teintes nettement distinctes, jamais de couleur à la fin', () => {
+    const assignments = assignPaletteColors(getGraphPalette('okabeIto'), [poste, evenements]);
+    expect(assignments.map((a) => a.observableId)).not.toContain('fin');
+    const events = assignments.filter((a) => a.categoryId === 'evenements').map((a) => a.color);
+    expect(events).toHaveLength(3);
+    for (let i = 0; i < events.length; i += 1) {
+      for (let j = i + 1; j < events.length; j += 1) {
+        expect(hueGap(events[i]!, events[j]!)).toBeGreaterThan(30);
+      }
+    }
+    expectValidSet(assignments.map((a) => a.color));
+  });
+
+  it('sans trait vertical : nuances par catégorie inchangées', () => {
+    const lieu = { id: 'lieu', action: 'continuous', children: [obs('lyon'), obs('nantes')] };
+    const shades = shadedColorsForCategories(getGraphPalette('okabeIto'), [2, 2]);
+    expect(assignPaletteColors(getGraphPalette('okabeIto'), [poste, lieu]).map((a) => a.color))
+      .toEqual(shades.flat());
+  });
+});

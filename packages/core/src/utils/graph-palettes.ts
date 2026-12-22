@@ -8,6 +8,8 @@
  * n'est jamais coloré ni compté.
  */
 import { isStateEndObservable } from './observation-graph-meta';
+import { getEffectiveDisplayMode } from './graph-display-mode';
+import { DisplayModeEnum } from '../enums';
 
 export type GraphPaletteId = 'okabeIto' | 'tolBright' | 'vivid' | 'soft';
 
@@ -175,6 +177,37 @@ function makeDistinct(colors: string[], taken: Set<string> = new Set()): string[
   });
 }
 
+function hueGap(a: string, b: string): number {
+  const gap = Math.abs(hexToHsl(a).h - hexToHsl(b).h) % 360;
+  return Math.min(gap, 360 - gap);
+}
+
+/**
+ * `count` couleurs choisies parmi `candidates` pour écarter au plus leurs
+ * teintes, entre elles et avec `reserved` (choix glouton du candidat le plus
+ * éloigné). Au-delà des candidats, les couleurs restantes suivent l'ordre.
+ */
+function pickSpreadHues(candidates: string[], count: number, reserved: readonly string[]): string[] {
+  const chosen: string[] = [];
+  const pool = [...candidates];
+  while (chosen.length < count && pool.length > 0) {
+    const anchors = [...reserved, ...chosen];
+    let bestIndex = 0;
+    let bestGap = -1;
+    pool.forEach((candidate, index) => {
+      const gap = anchors.length === 0
+        ? 360
+        : Math.min(...anchors.map((anchor) => hueGap(candidate, anchor)));
+      if (gap > bestGap) {
+        bestGap = gap;
+        bestIndex = index;
+      }
+    });
+    chosen.push(pool.splice(bestIndex, 1)[0]!);
+  }
+  return chosen;
+}
+
 /** Variation de luminosité n° `round` (1, 2, …) d'une couleur de base. */
 function lightnessVariant(hex: string, round: number): string {
   if (round === 0) return hex;
@@ -247,7 +280,19 @@ interface PaletteObservableLike {
 
 interface PaletteCategoryLike<TObservable extends PaletteObservableLike> {
   id: string;
+  action?: string | null;
+  graphPreferences?: { displayMode?: string | null; color?: string | null } | null;
   children?: readonly TObservable[] | null;
+}
+
+/**
+ * Catégorie en traits verticaux : ses événements se croisent sur tout le
+ * graphe, ils reçoivent des teintes nettement distinctes plutôt que des
+ * nuances d'une même teinte.
+ */
+function wantsDistinctHues(category: PaletteCategoryLike<PaletteObservableLike>): boolean {
+  return getEffectiveDisplayMode(category as Parameters<typeof getEffectiveDisplayMode>[0]) ===
+    DisplayModeEnum.VerticalLine;
 }
 
 /** Observables coloriables d'une catégorie : l'observable de fin est exclu. */
@@ -286,7 +331,35 @@ export function assignPaletteColors<TObservable extends PaletteObservableLike>(
       color: colors[index],
     }));
   }
-  const shades = shadedColorsForCategories(palette, observablesByCategory.map((observables) => observables.length));
+  const distinct = categories.map((category) => wantsDistinctHues(category));
+  let shades: string[][];
+  if (!distinct.some(Boolean)) {
+    shades = shadedColorsForCategories(palette, observablesByCategory.map((observables) => observables.length));
+  } else {
+    // Une teinte par catégorie en nuances, puis une teinte propre à chaque
+    // événement des catégories en traits verticaux, toutes distinctes.
+    const shadedCount = distinct.filter((value) => !value).length;
+    const ownHues = observablesByCategory.reduce(
+      (sum, observables, index) => sum + (distinct[index] ? observables.length : 0), 0);
+    const shadedHues = colorsForObservables(palette, shadedCount);
+    const eventHues = pickSpreadHues(
+      colorsForObservables(palette, Math.max(palette.colors.length, shadedCount + ownHues) + shadedCount)
+        .slice(shadedCount),
+      ownHues,
+      shadedHues,
+    );
+    const taken = new Set<string>();
+    let nextShaded = 0;
+    let nextOwn = 0;
+    shades = observablesByCategory.map((observables, index) => {
+      if (distinct[index]) {
+        const own = eventHues.slice(nextOwn, nextOwn + observables.length);
+        nextOwn += observables.length;
+        return makeDistinct(own, taken);
+      }
+      return makeDistinct(shadesOfColor(shadedHues[nextShaded++], observables.length), taken);
+    });
+  }
   return observablesByCategory.flatMap((observables, index) =>
     observables.map((observable, rank) => ({
       observableId: observable.id,
