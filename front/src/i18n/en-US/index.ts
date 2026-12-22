@@ -397,8 +397,7 @@ export default {
   protocolUi: {
     stateEnd: {
       label: 'Explicit end',
-      hint: 'Adds an “End” button to data entry: a state can end without another one starting.',
-      onlyContinuous: 'Continuous categories only',
+      hint: 'A state can end without another one starting.',
       disableTitle: 'Turn off explicit end',
       disableConfirm: '{count} end reading(s) exist for this category. They are kept and still end their states; only the “End” button disappears from data entry.',
       keptHint: 'End readings kept',
@@ -408,8 +407,7 @@ export default {
       endTooltip: 'End the current state of {category}',
     },
     groups: {
-      label: 'Group',
-      hint: 'Categories of the same group are kept together on the chart.',
+      label: 'Group on the chart (optional)',
       none: 'No group',
       create: 'Create group “{name}”',
       sectionTitle: 'Category groups',

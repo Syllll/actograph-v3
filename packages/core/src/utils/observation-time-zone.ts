@@ -110,7 +110,7 @@ export function formatCalendarDateTime(
   const p = getCalendarDateParts(date, timeZone);
   const dd = pad(p.day);
   const MM = pad(p.month);
-  const yyyy = String(p.year);
+  const yyyy = pad(p.year, 4);
   const HH = pad(p.hour);
   const mm = pad(p.minute);
   const ss = pad(p.second);
@@ -134,6 +134,13 @@ export function formatCalendarDateTime(
   }
 }
 
+/** `Date.UTC` sans son raccourci qui lit les années 0 à 99 comme 1900 à 1999. */
+export function utcMsFromCivil(p: CalendarDateParts): number {
+  const date = new Date(Date.UTC(2000, 0, 1, p.hour, p.minute, p.second, p.millisecond));
+  date.setUTCFullYear(p.year, p.month - 1, p.day);
+  return date.getTime();
+}
+
 function sameParts(a: CalendarDateParts, b: CalendarDateParts): boolean {
   return a.year === b.year && a.month === b.month && a.day === b.day &&
     a.hour === b.hour && a.minute === b.minute && a.second === b.second &&
@@ -153,7 +160,7 @@ function parseWallText(wallText: string): CalendarDateParts | null {
     hour: Number(match[4] ?? 0), minute: Number(match[5] ?? 0), second: Number(match[6] ?? 0),
     millisecond: Number((match[7] ?? '').padEnd(3, '0') || 0),
   };
-  const check = new Date(Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second, parts.millisecond));
+  const check = new Date(utcMsFromCivil(parts));
   const normalized = {
     year: check.getUTCFullYear(), month: check.getUTCMonth() + 1, day: check.getUTCDate(),
     hour: check.getUTCHours(), minute: check.getUTCMinutes(), second: check.getUTCSeconds(),
@@ -177,12 +184,12 @@ export function parseCalendarDateTimeInTimeZone(
 
   const wanted = parseWallText(wallText);
   if (!wanted) return null;
-  const wallAsUtc = Date.UTC(wanted.year, wanted.month - 1, wanted.day, wanted.hour, wanted.minute, wanted.second, wanted.millisecond);
+  const wallAsUtc = utcMsFromCivil(wanted);
   const offsets = new Set<number>();
   for (let delta = -48 * 60; delta <= 48 * 60; delta += 180) {
     const probe = new Date(wallAsUtc + delta * 60_000);
     const local = parseParts(formatter, probe);
-    const localAsUtc = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, local.second, local.millisecond);
+    const localAsUtc = utcMsFromCivil(local);
     offsets.add(localAsUtc - probe.getTime());
   }
 

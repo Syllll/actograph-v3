@@ -403,8 +403,7 @@ export default {
   protocolUi: {
     stateEnd: {
       label: 'Fin explicite',
-      hint: 'Ajoute un bouton « Fin » à la saisie : un état peut se terminer sans qu\'un autre commence.',
-      onlyContinuous: 'Réservée aux catégories continues',
+      hint: 'Un état peut se terminer sans qu\'un autre commence.',
       disableTitle: 'Désactiver la fin explicite',
       disableConfirm: '{count} relevé(s) de fin existent pour cette catégorie. Ils sont conservés et continuent de terminer les états ; seul le bouton « Fin » disparaît de la saisie.',
       keptHint: 'Relevés de fin conservés',
@@ -414,8 +413,7 @@ export default {
       endTooltip: 'Terminer l\'état en cours de {category}',
     },
     groups: {
-      label: 'Groupe',
-      hint: 'Les catégories d\'un même groupe sont regroupées sur le graphe.',
+      label: 'Groupe sur le graphe (facultatif)',
       none: 'Sans groupe',
       create: 'Créer le groupe « {name} »',
       sectionTitle: 'Groupes de catégories',

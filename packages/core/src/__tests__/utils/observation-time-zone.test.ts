@@ -66,3 +66,20 @@ describe('parseCalendarDateAtNoonInTimeZone', () => {
     expect(parseCalendarDateAtNoonInTimeZone('15/03/2021 08:00', 'Europe/Paris')).toBeNull();
   });
 });
+
+describe('dates anciennes', () => {
+  it.each(['04/03/1850', '04/03/1066', '04/03/0987', '04/03/0050'])('relit et réaffiche %s à l’identique', (text) => {
+    for (const zone of ['Europe/Paris', 'UTC', 'America/New_York', 'Asia/Kolkata']) {
+      const noon = parseCalendarDateAtNoonInTimeZone(text, zone);
+      expect(noon).not.toBeNull();
+      expect(formatCalendarDateTime(noon as Date, zone, 'DD/MM/YYYY HH:mm:ss')).toBe(`${text} 12:00:00`);
+    }
+    expect(parseCalendarDateAtNoonInTimeZone(text, 'UTC')?.toISOString())
+      .toBe(`${text.slice(6)}-03-04T12:00:00.000Z`);
+  });
+
+  it('refuse un 29 février inexistant dans les premières années', () => {
+    expect(parseCalendarDateAtNoonInTimeZone('29/02/0050', 'UTC')).toBeNull();
+    expect(parseCalendarDateAtNoonInTimeZone('29/02/0004', 'UTC')).not.toBeNull();
+  });
+});

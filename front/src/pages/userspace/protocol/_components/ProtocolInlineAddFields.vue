@@ -147,7 +147,7 @@ export default defineComponent({
       type: String as PropType<string | null>,
       default: null,
     },
-    /** Fin explicite cochée par défaut (préréglage du profil). */
+    /** Fin explicite cochée par défaut (réglages de la chronique). */
     defaultExplicitEnd: {
       type: Boolean,
       default: false,
