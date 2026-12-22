@@ -110,7 +110,7 @@ const parserError: ErrorRequestHandler = (error, _req, res, next) => {
 @Catch(QueryFailedError)
 class WebQueryErrorFilter implements ExceptionFilter {
   catch(error: QueryFailedError, host: ArgumentsHost) {
-    const code = error.driverError?.code;
+    const code = (error.driverError as { code?: unknown } | undefined)?.code;
     Logger.error(
       typeof code === 'string' && /^[A-Z0-9]{5}$/.test(code)
         ? 'Database error (SQLSTATE ' + code + ')'
@@ -149,12 +149,21 @@ function webRequestPolicy(origin: string | undefined): RequestHandler {
   };
 }
 
+/**
+ * Express 5 n'interprète plus `filtre[a]=1` et ignorerait ce paramètre.
+ * Conserver l'analyse d'Express 4 pour que les pipes refusent ces requêtes.
+ */
+export function keepNestedQueryParsing(app: NestExpressApplication) {
+  app.set('query parser', 'extended');
+}
+
 export function configureWebHttp(
   app: NestExpressApplication,
   origin = process.env.FRONTEND_URL,
 ) {
   app.useGlobalFilters(new WebQueryErrorFilter());
   app.set('trust proxy', 1);
+  keepNestedQueryParsing(app);
   app.disable('x-powered-by');
   app.use(headers);
   // Une salle de cours peut partager une même IP. Les limites plus fines

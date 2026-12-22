@@ -1,4 +1,4 @@
-import { Controller, Logger, Post } from '@nestjs/common';
+import { Controller, Get, Logger, Post, Query } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request = require('supertest');
@@ -69,6 +69,11 @@ describe('Web HTTP configuration', () => {
           Object.assign(new Error('private_details'), { code: '23505' }),
         );
       }
+
+      @Get('query')
+      query(@Query() query: object) {
+        return query;
+      }
     }
 
     const module = await Test.createTestingModule({
@@ -90,6 +95,10 @@ describe('Web HTTP configuration', () => {
       await send().type('form').send({ x: '1' }).expect(415);
       await send().set('Content-Encoding', 'gzip').send({}).expect(415);
       await send().attach('file', Buffer.from('hi'), 'foo').expect(415);
+      // Les pipes doivent voir les valeurs imbriquées pour les refuser.
+      await request(app.getHttpServer())
+        .get('/query?a[b]=1&c[]=2')
+        .expect(200, { a: { b: '1' }, c: ['2'] });
       expect(log).not.toHaveBeenCalled();
       const result = await send()
         .set('Origin', valid.FRONTEND_URL)

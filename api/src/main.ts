@@ -3,7 +3,11 @@ import { LogLevel, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { urlencoded, json } from 'express';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { configureWebHttp, validateWebConfig } from './web-http';
+import {
+  configureWebHttp,
+  keepNestedQueryParsing,
+  validateWebConfig,
+} from './web-http';
 import { getMode } from 'config/mode';
 import { desktopTokenGuard, desktopDevCorsOrigin } from './desktop-http';
 
@@ -88,6 +92,7 @@ async function bootstrap() {
     app.use(desktopTokenGuard(token));
   }
   if (isDesktop) {
+    keepNestedQueryParsing(app);
     app.use(json({ limit: '300mb' }));
     app.use(urlencoded({ extended: true, limit: '150mb' }));
   } else {

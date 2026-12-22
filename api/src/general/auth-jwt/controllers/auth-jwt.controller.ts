@@ -16,7 +16,6 @@ import {
   Get,
   HttpException,
   Post,
-  Req,
   Res,
   HttpStatus,
   UnauthorizedException,
@@ -122,19 +121,15 @@ export class AuthJwtController extends BaseController {
   /**
    * Endpoint de déconnexion
    *
-   * Déconnecte l'utilisateur et redirige vers la page d'accueil.
-   * Note: Avec JWT, la déconnexion est principalement côté client
-   * (suppression du token). Cette route peut être utilisée pour
-   * des sessions Passport si nécessaire.
+   * Redirige vers la page d'accueil. Avec JWT, la déconnexion se fait côté
+   * client (suppression du token) : il n'y a pas de session Passport à fermer.
    *
-   * @param request - Requête HTTP
    * @param response - Réponse HTTP
    *
    * @route GET /auth-jwt/logout
    */
   @Get('logout')
-  logout(@Req() request: any, @Res() response: any) {
-    request.logout();
+  logout(@Res() response: any) {
     response.redirect(process.env.FRONTEND_URL);
   }
 

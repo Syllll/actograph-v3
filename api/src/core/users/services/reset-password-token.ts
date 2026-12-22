@@ -1,6 +1,6 @@
 import { UserJwtService } from '@auth-jwt/services/user-jwt.service';
 import { NotFoundException } from '@nestjs/common';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 import { UserRepository } from '@users/repositories/user.repository';
 import { UserService } from './user.service';
 
@@ -37,7 +37,7 @@ export class ResetPasswordToken {
       throw new NotFoundException('User does not exist');
     }
 
-    const token = uuidv4();
+    const token = randomUUID();
     await this.parentRepository.manager.update(
       'user-jwt',
       { id: user.id },
