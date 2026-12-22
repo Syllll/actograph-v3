@@ -183,6 +183,20 @@ export function buildNewCategoryMeta(
   return Object.keys(meta).length > 0 ? meta : null;
 }
 
+/**
+ * Vrai si modifier la catégorie renomme côté API des relevés : la catégorie a
+ * un observable de fin et son nom change (« Fin · <catégorie> » suit le nom,
+ * relevés compris). Les relevés locaux en attente doivent alors être
+ * synchronisés avant l'appel, sinon ils garderaient l'ancien nom.
+ */
+export function categoryEditRenamesReadings(
+  category: CategoryLike | null | undefined,
+  nextName: string,
+): boolean {
+  if (!category || category.name === nextName) return false;
+  return (category.children ?? []).some((child) => isStateEndObservable(child));
+}
+
 /** Nombre de relevés `DATA` portant le nom de l'observable de fin. */
 export function countStateEndReadings(
   readings: readonly ReadingLike[] | null | undefined,

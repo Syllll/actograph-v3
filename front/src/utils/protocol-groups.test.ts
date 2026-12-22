@@ -2,6 +2,7 @@ import {
   areCategoryGroupsEqual,
   buildCategoryGroupSections,
   buildNewCategoryMeta,
+  categoryEditRenamesReadings,
   countStateEndReadings,
   findSectionNeighborIndex,
   hasAnyCategoryGroup,
@@ -174,5 +175,15 @@ describe('buildNewCategoryMeta', () => {
 
   it('ignore la fin explicite d’une catégorie discrète', () => {
     expect(buildNewCategoryMeta({ action: 'discrete', group: 'Faits', explicitEnd: true }, true)).toEqual({ group: 'Faits' });
+  });
+});
+
+describe('categoryEditRenamesReadings', () => {
+  it('ne demande la synchronisation que pour un renommage avec observable de fin', () => {
+    const withEnd = cat('Poste', undefined, [obs('a'), endObs('end', 'Fin · Poste')]);
+    expect(categoryEditRenamesReadings(withEnd, 'Emploi')).toBe(true);
+    expect(categoryEditRenamesReadings(withEnd, 'Poste')).toBe(false);
+    expect(categoryEditRenamesReadings(cat('Poste', undefined, [obs('a')]), 'Emploi')).toBe(false);
+    expect(categoryEditRenamesReadings(null, 'Emploi')).toBe(false);
   });
 });

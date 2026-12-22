@@ -95,9 +95,11 @@ import {
   hasExplicitStateEnd,
 } from '@actograph/core';
 import {
+  categoryEditRenamesReadings,
   countStateEndReadings,
   listCategoryGroupNames,
 } from 'src/utils/protocol-groups';
+import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
 import CategoryOptionsFields from './CategoryOptionsFields.vue';
 import { useCategoryGroups } from '../_composables/use-category-groups';
 
@@ -296,6 +298,11 @@ export default defineComponent({
         }
         if (Object.keys(metaChanges).length > 0) {
           editPayload.meta = { ...(category?.meta || {}), ...metaChanges };
+        }
+        // Le renommage renomme aussi les relevés de fin côté API : les
+        // écritures locales en attente d'abord, comme pour le modèle.
+        if (categoryEditRenamesReadings(category, state.form.name)) {
+          await waitForPendingReadingSynchronization();
         }
         await protocol.methods.editProtocolItem(editPayload);
 
