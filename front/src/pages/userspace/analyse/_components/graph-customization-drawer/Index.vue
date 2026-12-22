@@ -43,8 +43,18 @@
         :class="{ 'compact-layout': isCompactMode }"
         :style="drawerContentStyle"
       >
-        <template v-for="(category, index) in protocol.sharedState.currentProtocol._items" :key="category.id">
-          <!-- Séparateur avant la catégorie (sauf pour la première) -->
+        <!-- Même ordre que le graphe : sans groupe, puis par groupe avec un intertitre -->
+        <template v-for="(section, sectionIndex) in drawerSections" :key="section.group?.name ?? '__ungrouped__'">
+        <div
+          v-if="section.group"
+          class="drawer-group-title text-subtitle2 text-weight-bold"
+          :class="{ 'q-mt-lg': sectionIndex > 0 }"
+          data-test="drawer-group-title"
+        >
+          {{ section.group.name }}
+        </div>
+        <template v-for="(category, index) in section.categories" :key="category.id">
+          <!-- Séparateur avant la catégorie (sauf pour la première de la section) -->
           <q-separator v-if="index > 0" class="q-my-md" />
           
           <!-- Conteneur de catégorie avec ses observables -->
@@ -226,6 +236,7 @@
             </div>
           </div>
         </template>
+        </template>
       </div>
 
       <div v-else class="q-pa-md text-center text-grey-7">
@@ -278,6 +289,7 @@ import DrawerLabelCell from './DrawerLabelCell.vue';
 import DisplayModeSelect from './DisplayModeSelect.vue';
 import ApplyPaletteDialog, { type ApplyPaletteDialogResult } from './ApplyPaletteDialog.vue';
 import { writePaletteColors } from 'src/utils/graph-palette-plan';
+import { drawerCategorySections } from 'src/utils/protocol-groups';
 import {
   buildDisplayModeChoicePatch,
   collectCategoryPreferenceRepairs,
@@ -367,6 +379,12 @@ export default defineComponent({
         id: '',
       },
     });
+
+    /** Catégories dans l'ordre du graphe, par groupe (voir `drawerCategorySections`). */
+    const drawerSections = computed(() => drawerCategorySections(
+      (protocol.sharedState.currentProtocol?._items ?? []) as ProtocolItem[],
+      observation.sharedState.currentObservation?.meta?.categoryGroups,
+    ));
 
     const friezeLabelsEnabled = computed(() => normalizeGraphFriezeLabels(
       observation.sharedState.currentObservation?.meta?.graphFriezeLabels) !== 'off');
@@ -966,6 +984,7 @@ export default defineComponent({
     };
 
     return {
+      drawerSections,
       vt,
       isStateEndObservable,
       customization,
@@ -1133,6 +1152,13 @@ export default defineComponent({
   &:hover {
     transform: scale(1.1);
   }
+}
+
+.drawer-group-title {
+  padding: 4px 0 6px;
+  margin-bottom: 8px;
+  border-bottom: 2px solid rgba(0, 0, 0, 0.12);
+  color: #4b5563;
 }
 
 .category-container {

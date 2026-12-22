@@ -71,6 +71,22 @@ export function buildCategoryGroupSections<TCategory extends ItemLike>(
   return sections;
 }
 
+/**
+ * Sections du tiroir de personnalisation, dans l'ordre du graphe : sans aucun
+ * groupe, une seule section sans titre dans l'ordre du protocole (rendu
+ * historique) ; sinon les catégories sans groupe, puis chaque groupe.
+ */
+export function drawerCategorySections<TCategory extends ItemLike>(
+  categories: readonly TCategory[] | null | undefined,
+  groups: unknown,
+): CategoryGroupSection<TCategory>[] {
+  const list = (categories ?? []).filter((item) => item.type === undefined || item.type === 'category');
+  if (!hasAnyCategoryGroup(list)) {
+    return list.length > 0 ? [{ group: null, categories: [...list] }] : [];
+  }
+  return buildCategoryGroupSections(list, groups);
+}
+
 /** Catégories dans l'ordre d'affichage (sections mises bout à bout). */
 export function orderCategoriesForDisplay<TCategory extends ItemLike>(
   categories: readonly TCategory[] | null | undefined,

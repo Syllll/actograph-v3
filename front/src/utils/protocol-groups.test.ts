@@ -4,6 +4,7 @@ import {
   buildNewCategoryMeta,
   categoryEditRenamesReadings,
   countStateEndReadings,
+  drawerCategorySections,
   explicitEndMetaChange,
   findSectionNeighborIndex,
   hasAnyCategoryGroup,
@@ -197,5 +198,24 @@ describe('explicitEndMetaChange', () => {
     expect(explicitEndMetaChange(false, false, false)).toBeUndefined();
     // Fin explicite déjà désactivée, observable de fin conservé : nouvel essai.
     expect(explicitEndMetaChange(false, false, true)).toBe(false);
+  });
+});
+
+describe('drawerCategorySections', () => {
+  it('suit l’ordre du graphe : sans groupe d’abord, puis les groupes dans l’ordre réglé', () => {
+    const items = [cat('a', 'Emploi'), cat('b'), cat('c', 'Lieu'), cat('d', 'Emploi')];
+    const sections = drawerCategorySections(items, [
+      { name: 'Lieu', showTitle: true },
+      { name: 'Emploi', showTitle: false },
+    ]);
+    expect(sections.map((s) => [s.group?.name ?? null, s.categories.map((c) => c.id)])).toEqual([
+      [null, ['b']], ['Lieu', ['c']], ['Emploi', ['a', 'd']],
+    ]);
+  });
+
+  it('sans groupe : une seule section dans l’ordre du protocole', () => {
+    const items = [cat('a'), cat('b')];
+    expect(drawerCategorySections(items, [])).toEqual([{ group: null, categories: items }]);
+    expect(drawerCategorySections([], [])).toEqual([]);
   });
 });
