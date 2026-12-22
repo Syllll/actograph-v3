@@ -87,7 +87,7 @@ Chaque option ci-dessous est utilisable dans toute chronique, désactivée par d
 
 `observation.meta.graphTimeRange` (`{ start, end }` en ISO 8601, absent ou `null` pour toute la chronique) restreint l'axe X à une partie de la chronique. Le moteur l'applique par `PixiApp.setTimeRange()` : l'axe X recalcule ses bornes, ses graduations et ses conversions sur la plage, et les couches ne construisent que la géométrie visible. Les graduations et leurs libellés s'adaptent à la durée de la plage, pendant le glissement comme au relâchement : des années sur toute une vie, des heures une fois zoomé sur une journée. Elles ne sont calculées qu'une fois par image dessinée, pas à chaque événement de la réglette. Une plage qui couvre toutes les données vaut l'absence de plage. Le zoom à la molette reste une loupe posée sur cette plage.
 
-Le front affiche sous le graphe d'analyse la réglette `TimeRangeSlider.vue` : deux poignées, déplacement de la fenêtre entière en glissant entre elles, champs « Du » et « Au », bouton « Tout afficher », pilotage au clavier. Les champs suivent le format de la chronique (date et heure, dates seules ou durée en chronomètre). Une saisie invalide affiche un message court sous le champ : format attendu, date hors de la chronique, ou bornes inversées. Quand les poignées sont proches, leurs deux bulles fusionnent en une seule bulle « début – fin ». La plage est enregistrée dans la `meta` de la chronique. Elle ne change pas les données : les statistiques et la liste des relevés restent complètes. L'export propose « plage visible » (choisi par défaut quand une plage est active) ou « chronique entière ». Le mini-graphe ignore la plage.
+Le front affiche sous le graphe d'analyse la réglette `TimeRangeSlider.vue` : deux poignées, déplacement de la fenêtre entière en glissant entre elles, champs « Du » et « Au », bouton « Tout afficher », pilotage au clavier. La piste couvre d'abord toute la chronique. Au relâchement, si la plage en occupe moins d'un dixième, la piste se resserre autour d'elle (la plage en occupe alors un tiers) : quelques gestes suffisent pour passer de plusieurs siècles à une journée. Pousser une poignée contre un bord qui n'est pas celui de la chronique élargit la piste. Un trait fin sous la piste situe la portion affichée dans toute la chronique (`nextTrackWindow` dans `graph-time-range.ts`). La piste ne bouge jamais pendant le glissement. Les champs suivent le format de la chronique (date et heure, dates seules ou durée en chronomètre). Une saisie invalide affiche un message court sous le champ : format attendu, date hors de la chronique, ou bornes inversées. Quand les poignées sont proches, leurs deux bulles fusionnent en une seule bulle « début – fin ». La plage est enregistrée dans la `meta` de la chronique. Elle ne change pas les données : les statistiques et la liste des relevés restent complètes. L'export propose « plage visible » (choisi par défaut quand une plage est active) ou « chronique entière ». Le mini-graphe ignore la plage.
 
 ### Graduations calendaires et origine d'axe
 
@@ -109,7 +109,7 @@ Une catégorie continue avec `meta.explicitEnd = true` possède un observable r�
 
 ### Bornes de l'axe et état resté ouvert
 
-Le START fixe le début de l'axe X dans toute chronique. Le STOP en fixe la fin ; sans STOP, `openStateEnd` décide jusqu'où va un état resté ouvert. Avec `lastReading` (valeur d'une clé absente), l'axe s'arrête au dernier relevé, comme avant. Avec `axisEnd`, écrit à la création de toute chronique en saisie manuelle, l'axe va jusqu'à la date du jour tant qu'un état reste ouvert, puis jusqu'à la fin de l'unité calendaire : celle qui est choisie, ou en `auto` celle que donne la durée de toute la chronique (`resolveOpenAxisEndUnit` : jour, semaine, mois ou année, sans arrondi sous 6,5 jours). Cette fin est une borne de données : elle ne dépend ni de la largeur de l'écran ni du zoom (`resolveOpenAxisEndMs`). Une chronique terminée finit exactement à son STOP. Le mobile reçoit la même option.
+Le START fixe le début de l'axe X dans toute chronique. Le STOP en fixe la fin ; sans STOP, `openStateEnd` décide jusqu'où va un état resté ouvert. Avec `lastReading` (valeur d'une clé absente), l'axe s'arrête au dernier relevé, comme avant. Avec `axisEnd`, écrit à la création de toute chronique en saisie manuelle, l'axe va jusqu'à maintenant tant qu'aucun STOP ne suit le dernier relevé, puis jusqu'à la fin de l'unité calendaire : celle qui est choisie, ou en `auto` celle que donne la durée de toute la chronique (`resolveOpenAxisEndUnit` : jour, semaine, mois ou année, sans arrondi sous 6,5 jours). Cette fin est une borne de données : elle ne dépend ni de la largeur de l'écran ni du zoom (`resolveOpenAxisEndMs`). L'état ouvert, lui, est dessiné jusqu'à maintenant et pas au-delà : c'est la fin que retiennent aussi les statistiques (`closeOpenSession`). Une chronique terminée finit exactement à son STOP. Le mobile reçoit la même option.
 
 ### Édition depuis le graphique
 
@@ -251,7 +251,8 @@ Le graphe et les statistiques partagent le périmètre défini dans
 `packages/core/src/utils/reading-graph-scope.ts`. L'affichage commence au
 premier START, ou au premier relevé quand aucun START n'existe. Il se termine
 au dernier STOP, ou au dernier relevé si un START a rouvert la session ou si
-aucun STOP n'existe.
+aucun STOP n'existe. Avec `openStateEnd = 'axisEnd'`, une chronique restée
+ouverte va jusqu'à maintenant dans les deux.
 
 Après un STOP, les relevés intermédiaires sont ignorés jusqu'au prochain
 START. Le contrôle utilise l'ordre des relevés même quand START et STOP
@@ -868,9 +869,6 @@ Disponible en mode interactif :
 - **Boutons UI** : zoom in / out / reset (fit)
 
 Ce n’est **pas** un zoom données (pas de recalcul de `pixelsPerMsec` ni des graduations) : celui-ci passe par la [plage de temps visible](#plage-de-temps-visible). Voir la section [Zoom, pan et contrat de rendu](#zoom-pan-et-contrat-de-rendu).
-
-Évolutions possibles :
-- Réglette de plage plus fine sur les très longues chroniques (1 000 crans aujourd'hui : sur trois siècles, un cran vaut près de quatre mois ; le zoom fin passe par les champs « Du » et « Au »)
 
 Déjà livré (contrat solidifié) :
 - Labels d’axes en screen-space (`AxisLabelOverlay`) — taille fixe, hors scale anisotrope du viewport

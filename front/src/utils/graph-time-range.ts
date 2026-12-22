@@ -10,6 +10,10 @@ import { formatSegmentedDuration, parseSegmentedDuration } from './segmented-tim
  * Logique pure de la réglette de plage de temps visible (TimeRangeSlider).
  * Les positions de la réglette sont normalisées sur [0, SLIDER_RESOLUTION]
  * pour un pas clavier utile quelle que soit la durée de la chronique.
+ *
+ * La piste couvre d'abord toute la chronique. Quand la plage choisie n'en
+ * occupe plus qu'une petite partie, la piste se resserre autour d'elle
+ * (`nextTrackWindow`) : un même geste descend alors des siècles aux jours.
  */
 
 export const TIME_RANGE_SLIDER_RESOLUTION = 1000;
@@ -59,13 +63,16 @@ export function clampVisibleRange(
 export function rangeToSliderPositions(
   range: TimeBoundsMs | null | undefined,
   data: TimeBoundsMs | null | undefined,
+  /** Portion de la chronique couverte par la piste ; absente = toute la chronique. */
+  track?: TimeBoundsMs | null,
 ): SliderPositions {
   const full = { min: 0, max: TIME_RANGE_SLIDER_RESOLUTION };
   const clamped = clampVisibleRange(range, data);
   if (!clamped || !hasWidth(data)) return full;
-  const span = data.endMs - data.startMs;
-  const toPosition = (ms: number) =>
-    ((ms - data.startMs) / span) * TIME_RANGE_SLIDER_RESOLUTION;
+  const shown = hasWidth(track) ? track : data;
+  const span = shown.endMs - shown.startMs;
+  const toPosition = (ms: number) => Math.max(0, Math.min(TIME_RANGE_SLIDER_RESOLUTION,
+    ((ms - shown.startMs) / span) * TIME_RANGE_SLIDER_RESOLUTION));
   return { min: toPosition(clamped.startMs), max: toPosition(clamped.endMs) };
 }
 
@@ -76,8 +83,10 @@ export function rangeToSliderPositions(
 export function sliderPositionsToRange(
   positions: SliderPositions,
   data: TimeBoundsMs | null | undefined,
+  track?: TimeBoundsMs | null,
 ): TimeBoundsMs | null {
   if (!hasWidth(data)) return null;
+  const shown = hasWidth(track) ? track : data;
   const clampPosition = (value: number) =>
     Math.max(0, Math.min(TIME_RANGE_SLIDER_RESOLUTION, Number.isFinite(value) ? value : 0));
   let min = clampPosition(Math.min(positions.min, positions.max));
@@ -86,11 +95,45 @@ export function sliderPositionsToRange(
     if (max + 1 <= TIME_RANGE_SLIDER_RESOLUTION) max = min + 1;
     else min = max - 1;
   }
-  if (min <= 0 && max >= TIME_RANGE_SLIDER_RESOLUTION) return null;
-  const span = data.endMs - data.startMs;
+  const span = shown.endMs - shown.startMs;
   const toMs = (position: number) =>
-    Math.round(data.startMs + (position / TIME_RANGE_SLIDER_RESOLUTION) * span);
+    Math.round(shown.startMs + (position / TIME_RANGE_SLIDER_RESOLUTION) * span);
   return clampVisibleRange({ startMs: toMs(min), endMs: toMs(max) }, data);
+}
+
+/** Sous cette part de la piste, la plage est trop étroite pour être réglée au pixel. */
+const TRACK_MIN_RANGE_RATIO = 0.1;
+/** Après resserrement ou élargissement, la plage occupe un tiers de la piste. */
+const TRACK_SPAN_FACTOR = 3;
+
+/**
+ * Portion de la chronique que la piste doit couvrir pour régler `range`, ou
+ * `null` pour toute la chronique. À appeler hors glissement : la piste ne
+ * bouge jamais sous la souris. Elle se resserre quand la plage en occupe moins
+ * d'un dixième, s'élargit quand une poignée est poussée contre un bord qui
+ * n'est pas celui de la chronique, et ne change pas sinon.
+ */
+export function nextTrackWindow(
+  current: TimeBoundsMs | null,
+  range: TimeBoundsMs | null | undefined,
+  data: TimeBoundsMs | null | undefined,
+  minSpanMs: number,
+): TimeBoundsMs | null {
+  const shown = clampVisibleRange(range, data);
+  if (!shown || !hasWidth(data)) return null;
+  const track = clampVisibleRange(current, data) ?? data;
+  const trackSpan = track.endMs - track.startMs;
+  const span = shown.endMs - shown.startMs;
+  const contained = shown.startMs >= track.startMs && shown.endMs <= track.endMs;
+  const againstEdge = (shown.startMs <= track.startMs && track.startMs > data.startMs)
+    || (shown.endMs >= track.endMs && track.endMs < data.endMs);
+  const tooNarrow = span < trackSpan * TRACK_MIN_RANGE_RATIO && trackSpan > minSpanMs;
+  if (contained && !againstEdge && !tooNarrow) return track === data ? null : track;
+
+  const nextSpan = Math.min(data.endMs - data.startMs, Math.max(span * TRACK_SPAN_FACTOR, minSpanMs));
+  const centeredStart = (shown.startMs + shown.endMs - nextSpan) / 2;
+  const startMs = Math.round(Math.max(data.startMs, Math.min(data.endMs - nextSpan, centeredStart)));
+  return clampVisibleRange({ startMs, endMs: Math.round(startMs + nextSpan) }, data);
 }
 
 const CALENDAR_DATE_ONLY_FORMAT = 'DD/MM/YYYY';

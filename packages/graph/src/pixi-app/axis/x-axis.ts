@@ -122,6 +122,8 @@ export class xAxis extends BaseGroup {
   private rawMaxTimeInMsec = 0;
   /** Un état reste ouvert après le dernier relevé (bornes `readings`). */
   private readingsSessionOpen = false;
+  /** Instant présent retenu au calcul de la fin de l'axe, repris pour prolonger les états ouverts. */
+  private openStateNowMs = Date.now();
   private axisStart: { x: number; y: number } | null = null;
   private axisEnd: { x: number; y: number } | null = null;
 
@@ -345,6 +347,7 @@ export class xAxis extends BaseGroup {
     if (this.graphRenderOptions.openStateEnd !== 'axisEnd') return rawMaxTimeInMsec;
     if (this.observation?.mode === ObservationModeEnum.Chronometer) return rawMaxTimeInMsec;
     const nowMs = Date.now();
+    this.openStateNowMs = nowMs;
     // En `auto`, l'unité d'arrondi ne dépend que de la durée de la chronique,
     // pas de la largeur de l'écran : la fin d'axe est une borne de données.
     const unit = this.getCalendarTickUnit() ?? resolveOpenAxisEndUnit(
@@ -411,6 +414,11 @@ export class xAxis extends BaseGroup {
     if (!this.hasDataBounds || this.visibleTimeRange === null) return false;
     this.ticksDirty = true;
     return true;
+  }
+
+  /** Instant présent retenu pour la fin de l'axe : les états ouverts s'y arrêtent. */
+  public getOpenStateNowMs(): number {
+    return this.openStateNowMs;
   }
 
   /** Bornes de données (START → dernier STOP), `null` sans relevés. */

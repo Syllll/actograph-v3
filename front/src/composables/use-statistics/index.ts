@@ -28,6 +28,7 @@ import {
   mapConditionalStatisticsResult,
   shouldUseLocalConditionalStatistics,
 } from './conditional-statistics.utils';
+import { getStatisticsReadings } from './open-session.utils';
 import { createStatisticsDurationFormatter } from './statistics-duration.utils';
 
 /** Ventilation du tableau « par catégorie » de la vue globale. */
@@ -86,7 +87,7 @@ function normalizeReadingsForStatistics(readings: ICoreReading[]): {
 }
 
 function getLocalStatisticsInputs(observation: ReturnType<typeof useObservation>) {
-  const readings = observation.readings.sharedState.currentReadings as ICoreReading[];
+  const readings = getStatisticsReadings(observation);
   const protocol = observation.protocol.sharedState.currentProtocol;
   if (!readings.length || !protocol) {
     return null;
@@ -110,8 +111,7 @@ export const useStatistics = () => {
 
   /** Durée observée de la chronique (bornes des statistiques), pour choisir le format des durées. */
   const observedDurationMs = computed(() => {
-    const readings = (observation.readings.sharedState.currentReadings || []) as ICoreReading[];
-    const { observationStart, observationEnd } = scopeReadingsForStatistics(readings);
+    const { observationStart, observationEnd } = scopeReadingsForStatistics(getStatisticsReadings(observation));
     return observationStart && observationEnd
       ? observationEnd.getTime() - observationStart.getTime()
       : 0;

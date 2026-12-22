@@ -281,6 +281,7 @@ export default {
   readingsUi: {
     moveStartTitle: 'Move the start back?',
     moveStartMessage: '{date} is before the start of the chronicle ({start}). Unless you move it back, this entry will not appear in the graph or the statistics.',
+    moveStartImported: 'Some imported readings are before the start of the chronicle ({start}); the earliest is dated {date}. Unless you move the start back, they will not appear in the graph or the statistics.',
     moveStartOk: 'Move the start back',
     moveStartKeep: 'Keep the current start',
     addReadingFromSource: 'Add a row from this reading',
@@ -565,6 +566,7 @@ export default {
   statisticsUi: {
     emptyTitle: 'No readings yet',
     emptyHint: 'Add readings on the Observation page to see statistics.',
+    openUntilNowNotice: 'No End reading: statistics run up to today, like the graph.',
     missingStopWarning: 'Unfinished sequence: statistics are provisional. Add an End reading to finalize them.',
     colStatus: 'Statistics status',
     missingStartWarning:

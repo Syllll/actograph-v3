@@ -2,6 +2,7 @@ import {
   TIME_RANGE_SLIDER_RESOLUTION,
   clampVisibleRange,
   formatRangeBoundary,
+  nextTrackWindow,
   parseRangeBoundary,
   rangeBoundaryPlaceholderKey,
   rangeToSliderPositions,
@@ -46,6 +47,55 @@ describe('graph-time-range', () => {
       endMs: DATA.endMs,
     });
     expect(sliderPositionsToRange({ min: 10, max: 20 }, null)).toBeNull();
+  });
+
+  describe('piste resserrée', () => {
+    const CENTURIES = { startMs: Date.parse('1650-01-01T00:00:00Z'), endMs: Date.parse('2050-01-01T00:00:00Z') };
+    const span = (range: { startMs: number; endMs: number } | null) => range!.endMs - range!.startMs;
+
+    it('descend de quatre siècles à moins d’une journée en quelques gestes', () => {
+      let track: ReturnType<typeof nextTrackWindow> = null;
+      let range: ReturnType<typeof sliderPositionsToRange> = null;
+      let gestures = 0;
+      do {
+        // Poignées à 2 % l'une de l'autre : une dizaine de pixels.
+        range = sliderPositionsToRange({ min: 490, max: 510 }, CENTURIES, track);
+        track = nextTrackWindow(track, range, CENTURIES, 1000);
+        gestures += 1;
+      } while (span(range) > DAY && gestures < 20);
+      expect(gestures).toBeLessThanOrEqual(5);
+      const shown = rangeToSliderPositions(range, CENTURIES, track);
+      expect(shown.max - shown.min).toBeCloseTo(1000 / 3, 0);
+    });
+
+    it('ne bouge pas tant que la plage reste réglable', () => {
+      const wide = { startMs: DATA.startMs + DAY, endMs: DATA.startMs + 4 * DAY };
+      expect(nextTrackWindow(null, wide, DATA, 1000)).toBeNull();
+      const range = { startMs: DATA.startMs + 5 * DAY, endMs: DATA.startMs + 5.5 * DAY };
+      const track = nextTrackWindow(null, range, DATA, 1000);
+      expect(span(track)).toBe(1.5 * DAY);
+      expect(nextTrackWindow(track, range, DATA, 1000)).toEqual(track);
+      expect(nextTrackWindow(track, null, DATA, 1000)).toBeNull();
+    });
+
+    it('s’élargit quand une poignée touche un bord, puis revient à toute la chronique', () => {
+      let track: ReturnType<typeof nextTrackWindow> = { startMs: DATA.startMs + 5 * DAY, endMs: DATA.startMs + 6 * DAY };
+      const range = sliderPositionsToRange({ min: 0, max: 1000 }, DATA, track);
+      expect(range).toEqual(track);
+      track = nextTrackWindow(track, range, DATA, 1000);
+      expect(track).toEqual({ startMs: DATA.startMs + 4 * DAY, endMs: DATA.startMs + 7 * DAY });
+      track = nextTrackWindow(track, track, DATA, 1000);
+      expect(span(track)).toBe(9 * DAY);
+      expect(nextTrackWindow(track, track, DATA, 1000)).toBeNull();
+    });
+
+    it('suit une plage saisie hors de la piste et respecte la largeur minimale', () => {
+      const track = { startMs: DATA.startMs, endMs: DATA.startMs + DAY };
+      const range = { startMs: DATA.endMs - DAY, endMs: DATA.endMs };
+      expect(nextTrackWindow(track, range, DATA, 1000)).toEqual({ startMs: DATA.endMs - 3 * DAY, endMs: DATA.endMs });
+      const tiny = { startMs: DATA.startMs + DAY, endMs: DATA.startMs + DAY + 10 };
+      expect(span(nextTrackWindow(null, tiny, DATA, 1000))).toBe(1000);
+    });
   });
 
   describe('champs Du / Au', () => {
