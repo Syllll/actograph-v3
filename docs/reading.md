@@ -22,6 +22,14 @@ Les objets locaux utilisent `Date` ; `readingService.createMany` et `updateMany`
 
 L'interface affiche des dates/heures en calendrier et des durées en chronomètre. Le changement de mode reste possible après création seulement si la chronique n'a pas démarré, ne contient pas de relevés et n'a pas de vidéo attachée. Voir [parcours bureau](desktop.md).
 
+### Dates seules
+
+Avec le format d'affichage « date » (`observation.meta.timeDisplayFormat = 'dateOnly'`), la saisie et l'affichage se font en dates seules `JJ/MM/AAAA`. L'instant enregistré est midi ce jour-là dans le fuseau de la chronique (`parseCalendarDateAtNoonInTimeZone` dans `core`) : midi reste dans le même jour civil malgré les changements d'heure. La chronique d'exemple Parcours, qui déclare le fuseau `Europe/Paris`, garde ce fuseau à la copie pour que chaque relevé reste sur son jour. Une plage dont le début et la fin tombent le même jour va de midi à 23:59.
+
+### Dates anciennes
+
+Les dates vont de l'an 1 à l'an 9999, dans le calendrier grégorien prolongé vers le passé : avant 1582, une source en calendrier julien peut différer de plusieurs jours. L'année s'écrit toujours sur quatre chiffres (`04/03/0987`). Les dates avant notre ère ne sont pas prises en charge : la saisie les refuse, et l'import d'un `.jchronic` qui en contient échoue avec un message.
+
 ## Session de collecte en direct, au chronomètre ou en vidéo
 
 La barre `ObservationSessionBar` utilise les actions communes dans `observation-session-actions.ts` :
@@ -123,6 +131,40 @@ Les actions de timer sont inactives dans ce parcours, y compris lorsqu'un
 ancien callback les appelle. L'ajout par les observables copie le contexte
 temporel sélectionné sans nécessiter de START ni injecter l'heure courante.
 
+**Début : le START.** Le START gouverne le début du graphe et des statistiques
+dans toute chronique, saisie manuelle comprise. Quand une date saisie précède
+le START, l'application propose de le reculer à cette date
+(`use-chronicle-start.ts`) : le relevé est enregistré dans tous
+les cas, mais il reste hors de l'analyse si le START n'est pas reculé. Aucune
+chronique existante n'est modifiée d'elle-même, et un import ne déclenche pas
+la proposition.
+
+**État resté ouvert (`openStateEnd`).** Une chronique créée en saisie manuelle
+reçoit `meta.openStateEnd = 'axisEnd'` : sans STOP, l'état encore ouvert se
+prolonge sur le graphe jusqu'à la date du jour. Une clé absente vaut
+`lastReading` : le graphe s'arrête au dernier relevé. L'option ne change pas
+les statistiques, qui s'arrêtent au dernier relevé tant que la chronique n'est
+pas terminée. Bureau et mobile lisent la même valeur.
+
+**Vue Plages.** La liste des relevés d'une chronique en saisie manuelle
+propose une bascule « Relevés / Plages », mémorisée dans
+`meta.readingsView`. La vue Plages (`StateRangesTable.vue`) affiche pour
+chaque catégorie continue l'observable, le début, la fin et la durée de
+chaque plage, calculés par `readingsToRanges` (`core/utils/state-ranges.ts`).
+Une plage se termine au relevé suivant de la catégorie, à son relevé de fin
+explicite, au STOP, ou reste ouverte. Au même instant, un relevé de fin passe
+avant l'état, quel que soit l'ordre de saisie. On peut y ajouter ou modifier
+une plage : un conflit avec une plage voisine ouvre un dialogue d'ajustement
+(raccourcir ou découper la voisine) qui montre l'avant et l'après, et rien
+n'est écrit avant l'accord.
+
+**Écriture groupée.** L'édition d'une plage produit un lot de suppressions,
+de mises à jour et de créations envoyé à `POST /observations/readings/batch`,
+écrit en une seule transaction : tout ou rien. Une mise à jour y désigne un
+relevé enregistré par son identifiant, jamais par `tempId` seul, et un même
+identifiant ne peut pas figurer deux fois dans le lot, mises à jour et
+suppressions confondues.
+
 ## Échange CSV et Excel
 
 Utiliser **Importer** ou **Exporter** dans l'en-tête du panneau Relevés de la
@@ -190,6 +232,7 @@ Les routes sous `/observations/readings` vérifient JWT, rôles et accès à l'o
 | POST | `/observations/readings` | `{ observationId, readings: [...] }` pour création |
 | PATCH | `/observations/readings` | `{ observationId, readings: [...] }` avec IDs pour mise à jour |
 | POST | `/observations/readings/delete` | `{ observationId, ids: [...] }` |
+| POST | `/observations/readings/batch` | `{ observationId, create?, update?, delete? }`, lot transactionnel (édition de plages) |
 | GET | `/observations/readings/paginate` | Pagination, `observationId`, `searchString` |
 
 Pour les paramètres de pagination complets et les validations, consulter `api/src/core/observations/controllers/reading.controller.ts` et le client `front/src/services/observations/reading.service.ts`.

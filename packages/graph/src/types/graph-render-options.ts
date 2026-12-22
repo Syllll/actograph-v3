@@ -1,5 +1,16 @@
 /** Graph-level render options, separate from category protocol preferences. */
-import { TimeDisplayFormatEnum } from '@actograph/core';
+import {
+  normalizeCategoryGroups,
+  normalizeGraphAxisOrigin,
+  normalizeGraphAxisUnit,
+  normalizeGraphFriezeHeight,
+  normalizeGraphFriezeLabels,
+  TimeDisplayFormatEnum,
+  type CategoryGroupMeta,
+  type GraphAxisUnit,
+  type GraphFriezeLabelMode,
+  type OpenStateEndMode,
+} from '@actograph/core';
 
 export type XAxisLabelOrientation = 'auto' | 0 | 45 | -45;
 
@@ -11,6 +22,42 @@ export interface IGraphRenderOptions {
   xAxisFontSize?: number;
   yAxisFontSize?: number;
   xAxisLabelOrientation?: XAxisLabelOrientation;
+  /**
+   * Unité des graduations calendaires (mode calendrier seulement).
+   * `auto` (défaut) suit la durée affichée : des dates sans heures sur une
+   * longue durée, des heures en zoomant (voir `time-axis-scale.utils`).
+   */
+  graphAxisUnit?: GraphAxisUnit;
+  /**
+   * Origine de l'axe X (mode calendrier) : date `YYYY-MM-DD` dans le fuseau
+   * de la chronique ou instant ISO. Remplace la borne de début quand elle
+   * précède le premier relevé ; `null` = borne de début historique.
+   */
+  graphAxisOrigin?: string | null;
+  /** Hauteur affichée des frises (px écran, 12 à 80) ; 40 par défaut. */
+  graphFriezeHeight?: number;
+  /**
+   * Étiquettes des états dans les frises : `off` (défaut, aucun texte),
+   * `auto` (dans le bandeau, sinon déportée), `inside` (dans le bandeau
+   * seulement).
+   */
+  graphFriezeLabels?: GraphFriezeLabelMode;
+  /**
+   * Ordre et titres des groupes de catégories (`category.meta.group`).
+   * Vide : axe Y historique, sans regroupement.
+   */
+  categoryGroups?: CategoryGroupMeta[];
+  /**
+   * Fin d'un état resté ouvert : `lastReading` (défaut, historique) ou
+   * `axisEnd` (le dernier état de chaque catégorie continue se prolonge
+   * jusqu'à la fin de l'axe quand aucun STOP ne le termine). Voir `normalizeOpenStateEnd` dans core.
+   */
+  openStateEnd?: OpenStateEndMode;
+}
+
+/** `axisEnd` seulement si demandé explicitement ; `lastReading` sinon. */
+export function normalizeGraphOpenStateEnd(value: unknown): OpenStateEndMode {
+  return value === 'axisEnd' ? 'axisEnd' : 'lastReading';
 }
 
 export const DEFAULT_GRAPH_RENDER_OPTIONS = {
@@ -41,7 +88,31 @@ export function normalizeGraphRenderOptions(options: IGraphRenderOptions = {}): 
     xAxisFontSize: normalizeAxisFontSize(options.xAxisFontSize),
     yAxisFontSize: normalizeAxisFontSize(options.yAxisFontSize),
     xAxisLabelOrientation: normalizeXAxisLabelOrientation(options.xAxisLabelOrientation),
+    graphAxisUnit: normalizeGraphAxisUnit(options.graphAxisUnit),
+    graphAxisOrigin: normalizeGraphAxisOrigin(options.graphAxisOrigin),
+    graphFriezeHeight: normalizeGraphFriezeHeight(options.graphFriezeHeight),
+    graphFriezeLabels: normalizeGraphFriezeLabels(options.graphFriezeLabels),
+    categoryGroups: normalizeCategoryGroups(options.categoryGroups),
+    openStateEnd: normalizeGraphOpenStateEnd(options.openStateEnd),
   };
+}
+
+function sameCategoryGroups(a: CategoryGroupMeta[] = [], b: CategoryGroupMeta[] = []): boolean {
+  return a.length === b.length &&
+    a.every((group, index) => group.name === b[index]?.name && group.showTitle === b[index]?.showTitle);
+}
+
+/** Options qui changent la disposition de l'axe Y (frises, groupes). */
+function hasYLayoutOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions): boolean {
+  return a.graphFriezeHeight !== b.graphFriezeHeight ||
+    a.graphFriezeLabels !== b.graphFriezeLabels ||
+    !sameCategoryGroups(a.categoryGroups, b.categoryGroups);
+}
+
+/** Options qui changent l'échelle ou les graduations de l'axe X. */
+function hasAxisScaleOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions): boolean {
+  return a.graphAxisUnit !== b.graphAxisUnit || a.graphAxisOrigin !== b.graphAxisOrigin ||
+    a.openStateEnd !== b.openStateEnd;
 }
 
 export function hasGraphRenderOptionsChanged(previous: IGraphRenderOptions, next: IGraphRenderOptions): boolean {
@@ -49,13 +120,22 @@ export function hasGraphRenderOptionsChanged(previous: IGraphRenderOptions, next
   const b = normalizeGraphRenderOptions(next);
   return a.timeDisplayFormat !== b.timeDisplayFormat || a.maskPauses !== b.maskPauses ||
     a.timeZone !== b.timeZone || a.xAxisFontSize !== b.xAxisFontSize ||
-    a.yAxisFontSize !== b.yAxisFontSize || a.xAxisLabelOrientation !== b.xAxisLabelOrientation;
+    a.yAxisFontSize !== b.yAxisFontSize || a.xAxisLabelOrientation !== b.xAxisLabelOrientation ||
+    hasAxisScaleOptionsChanged(a, b) || hasYLayoutOptionsChanged(a, b) ||
+    a.graphFriezeLabels !== b.graphFriezeLabels;
 }
 
 export function isTimeFormatOnlyChange(previous: IGraphRenderOptions, next: IGraphRenderOptions): boolean {
   const a = normalizeGraphRenderOptions(previous);
   const b = normalizeGraphRenderOptions(next);
+  // Graduations calendaires ou origine en date seule : le fuseau déplace les
+  // graduations ou la borne de début, pas seulement les libellés. En unité
+  // `auto`, cela dépend de la durée : voir le retour de xAxis.setGraphRenderOptions.
+  const calendarTicksMoved = a.timeZone !== b.timeZone &&
+    (a.graphAxisUnit !== 'auto' || a.graphAxisOrigin !== null);
   return (a.timeDisplayFormat !== b.timeDisplayFormat || a.timeZone !== b.timeZone) &&
     a.maskPauses === b.maskPauses && a.xAxisFontSize === b.xAxisFontSize &&
-    a.yAxisFontSize === b.yAxisFontSize && a.xAxisLabelOrientation === b.xAxisLabelOrientation;
+    a.yAxisFontSize === b.yAxisFontSize && a.xAxisLabelOrientation === b.xAxisLabelOrientation &&
+    !hasAxisScaleOptionsChanged(a, b) && !hasYLayoutOptionsChanged(a, b) && !calendarTicksMoved &&
+    a.graphFriezeLabels === b.graphFriezeLabels;
 }

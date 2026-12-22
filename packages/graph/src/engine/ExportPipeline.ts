@@ -3,10 +3,28 @@ import { computeFitViewport } from '../utils/viewport.utils';
 import { unpremultiplyRgba } from '../utils/image-alpha.utils';
 import type { WorldBounds } from '../utils/viewport.utils';
 
+/**
+ * Étendue temporelle exportée : `visible` (défaut) suit la plage de temps
+ * visible si elle est active ; `full` exporte toute la chronique.
+ */
+export type GraphExportTimeRangeMode = 'visible' | 'full';
+
 export interface GraphImageExportOptions {
   /** Only PNG can have a transparent global background. Data fills are preserved. */
   transparentBackground?: boolean;
+  timeRange?: GraphExportTimeRangeMode;
 }
+
+export interface GraphSvgExportOptions {
+  timeRange?: GraphExportTimeRangeMode;
+}
+
+/**
+ * Temporary scene change applied before the export draw (e.g. lift the
+ * visible time range). Returns the restore callback, or null when nothing
+ * changed.
+ */
+export type PrepareExportScene = () => (() => void) | null;
 
 export interface ExportPipelineDeps {
   app: Application;
@@ -33,7 +51,12 @@ export interface ExportPipelineDeps {
 export class ExportPipeline {
   constructor(private readonly deps: ExportPipelineDeps) {}
 
-  async exportAsImage(format: 'png' | 'jpeg', quality = 0.92, options: GraphImageExportOptions = {}): Promise<string | null> {
+  async exportAsImage(
+    format: 'png' | 'jpeg',
+    quality = 0.92,
+    options: GraphImageExportOptions = {},
+    prepareScene?: PrepareExportScene,
+  ): Promise<string | null> {
     const transparent = format === 'png' && options.transparentBackground === true;
     return this.capturePreparedScene(async (stage) => {
       if (transparent) {
@@ -58,12 +81,13 @@ export class ExportPipeline {
         quality,
         clearColor: '#ffffff',
       });
-    });
+    }, prepareScene);
   }
 
   /** Shared export transaction: fit all categories, capture, restore even on error. */
   async capturePreparedScene<T>(
     capture: (stage: Container, width: number, height: number) => T | Promise<T>,
+    prepareScene?: PrepareExportScene,
   ): Promise<T | null> {
     const { app, isInteractive, setHoverSuppressed } = this.deps;
 
@@ -80,14 +104,17 @@ export class ExportPipeline {
 
     const originalWidth = app.screen.width;
     const originalHeight = app.screen.height;
-    const requiredHeight = this.deps.getRequiredCanvasHeight();
-    const exportHeight = Math.max(originalHeight, requiredHeight);
 
     const savedViewport = this.deps.getViewportTransform();
 
     let resizedForExport = false;
     let image: T | null = null;
+    let restoreScene: (() => void) | null = null;
     try {
+      restoreScene = prepareScene?.() ?? null;
+      // Après la préparation de la scène : une plage levée change les
+      // libellés de l'axe X, donc la hauteur qu'il leur faut.
+      const exportHeight = Math.max(originalHeight, this.deps.getRequiredCanvasHeight());
       if (isInteractive()) {
         if (exportHeight !== originalHeight) {
           this.deps.resizeRenderer(originalWidth, exportHeight);
@@ -125,6 +152,14 @@ export class ExportPipeline {
       throw error;
     } finally {
       try {
+        const sceneChanged = restoreScene !== null;
+        if (restoreScene) {
+          restoreScene();
+          restoreScene = null;
+        }
+        if (isAvailable() && !isInteractive() && sceneChanged) {
+          await this.deps.enqueueDrawBody();
+        }
         if (isAvailable() && isInteractive()) {
           if (resizedForExport) {
             this.deps.resizeRenderer(originalWidth, originalHeight);

@@ -9,8 +9,10 @@ import {
   AddObservableDto,
   EditItemDto,
   protocolService,
+  type ProtocolItem,
 } from '@services/observations/protocol.service';
 import { reactive, watch } from 'vue';
+import { getNewCategoryDefaults, getNewItemColor } from '@actograph/core';
 import { isWeb } from 'src/platform/runtime';
 import { useWindowSync } from '../use-window-sync';
 import { isObservationMutationBlocked } from '@utils/observation-mutation-guard';
@@ -45,6 +47,19 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
     if (isWeb && !windowSync.canEdit(sharedStateFromObservation.currentObservation?.id)) {
       throw new Error('Read-only observation');
     }
+  };
+
+  /**
+   * Un nouvel élément sans couleur reçoit une couleur de la palette par
+   * défaut que le protocole n'utilise pas encore. Les couleurs existantes ne
+   * changent pas.
+   */
+  const withAutoColor = <T extends { meta?: Record<string, unknown> | null; graphPreferences?: { color?: string | null } | null }>(
+    item: T,
+    items: ProtocolItem[] = (sharedState.currentProtocol?._items ?? []) as ProtocolItem[],
+  ): T => {
+    const color = getNewItemColor(items, item);
+    return color ? ({ ...item, graphPreferences: { ...(item.graphPreferences ?? {}), color } } as T) : item;
   };
 
   const methods = {
@@ -122,11 +137,14 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
       }
 
       // Create default category
+      const meta = sharedStateFromObservation.currentObservation?.meta;
+      const categoryDefaults = getNewCategoryDefaults(meta, {});
       const category = await protocolService.addCategory({
         protocolId: sharedState.currentProtocol.id,
         name: 'Catégorie 1',
         description: '',
         order: 0,
+        ...withAutoColor(categoryDefaults, []),
       });
 
       // Create default observable in the category
@@ -136,6 +154,7 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
         name: 'Observable 1',
         description: '',
         order: 0,
+        ...withAutoColor({}, [category]),
       });
 
       // Reload the protocol to reflect changes
@@ -187,7 +206,13 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
     addCategory: async (category: AddCategoryDto) => {
       requireWritable();
       const { type: _categoryType, ...payload } = category;
-      await protocolService.addCategory(payload);
+      // Réglages de la chronique pour une nouvelle catégorie continue (frise,
+      // fin explicite), sans remplacer ce qui est déjà choisi.
+      const defaults = getNewCategoryDefaults(
+        sharedStateFromObservation.currentObservation?.meta,
+        payload
+      );
+      await protocolService.addCategory(withAutoColor({ ...payload, ...defaults }));
       // Reload the protocol to reflect changes
       await methods.loadProtocol(
         options.sharedStateFromObservation.currentObservation
@@ -201,7 +226,7 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
      */
     addObservable: async (observable: AddObservableDto) => {
       requireWritable();
-      await protocolService.addObservable(observable);
+      await protocolService.addObservable(withAutoColor(observable));
       // Reload the protocol to reflect changes
       await methods.loadProtocol(
         options.sharedStateFromObservation.currentObservation

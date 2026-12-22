@@ -37,3 +37,13 @@ describe('fixed position digit replacement', () => {
     expect(overwriteSegmentedDigits(source, '99', source.length).text).toBe(source);
   });
 });
+
+describe('date seule (timeDisplayFormat = dateOnly)', () => {
+  it('valide JJ/MM/AAAA sans heure et refuse les dates impossibles', () => {
+    expect(isValidSegmentedTime('29/02/2024', 'date')).toBe(true);
+    expect(isValidSegmentedTime('29/02/2023', 'date')).toBe(false);
+    expect(isValidSegmentedTime('29/02/2024 12:00:00.000', 'date')).toBe(false);
+    expect(hasSegmentedTimeShape('2_/0_/2024', 'date')).toBe(true);
+    expect(hasSegmentedTimeShape('29/02/2024 12:00:00.000', 'date')).toBe(false);
+  });
+});

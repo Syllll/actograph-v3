@@ -26,6 +26,26 @@ import {
   withObservationWriteTransaction,
 } from './observation-write-lock';
 
+type ReadingCreateInput = {
+  tempId?: string | null;
+  name: string;
+  description?: string | null;
+  observationId: number;
+  type: ReadingTypeEnum;
+  dateTime: Date;
+  sortOrder?: number | null;
+};
+
+type ReadingUpdateInput = {
+  id?: number;
+  tempId?: string | null;
+  name?: string;
+  description?: string | null;
+  type?: ReadingTypeEnum;
+  dateTime?: Date;
+  sortOrder?: number | null;
+};
+
 @Injectable()
 export class ReadingService extends BaseService<Reading, ReadingRepository> {
   constructor(
@@ -288,33 +308,33 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       [observationId],
       async (manager) => {
         await lockActiveObservationWrite(manager, observationId);
-        // Both the membership check and deletion happen under the same lock.
-        // Roll back every chunk for an unknown, repeated or unrelated ID.
-        for (let offset = 0; offset < readingIds.length; offset += 500) {
-          const ids = readingIds.slice(offset, offset + 500);
-          const result = await manager.softDelete(Reading, {
-            id: In(ids),
-            observation: { id: observationId },
-            deletedAt: IsNull(),
-          });
-          if (result.affected !== ids.length) {
-            throw new NotFoundException('Some readings were not found');
-          }
-        }
+        await this.removeWithinTransaction(manager, readingIds, observationId);
       },
     );
   }
 
+  private async removeWithinTransaction(
+    manager: EntityManager,
+    readingIds: number[],
+    observationId: number,
+  ): Promise<void> {
+    // Both the membership check and deletion happen under the same lock.
+    // Roll back every chunk for an unknown, repeated or unrelated ID.
+    for (let offset = 0; offset < readingIds.length; offset += 500) {
+      const ids = readingIds.slice(offset, offset + 500);
+      const result = await manager.softDelete(Reading, {
+        id: In(ids),
+        observation: { id: observationId },
+        deletedAt: IsNull(),
+      });
+      if (result.affected !== ids.length) {
+        throw new NotFoundException('Some readings were not found');
+      }
+    }
+  }
+
   public async updateMany(
-    readings: {
-      id?: number;
-      tempId?: string | null;
-      name?: string;
-      description?: string | null;
-      type?: ReadingTypeEnum;
-      dateTime?: Date;
-      sortOrder?: number | null;
-    }[],
+    readings: ReadingUpdateInput[],
     observationId: number,
   ) {
     return withObservationWriteLocks(
@@ -323,87 +343,158 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       () =>
         this.readingRepository.manager.transaction(async (manager) => {
           await lockActiveObservationWrite(manager, observationId);
-          const repository = manager.getRepository(Reading);
-          const updatedReadings: Reading[] = [];
+          return this.updateWithinTransaction(manager, readings, observationId);
+        }),
+    );
+  }
 
-          for (const reading of readings) {
-            const existingReading =
-              reading.id != null
-                ? await repository.findOne({
-                    where: {
-                      id: reading.id,
-                      observation: { id: observationId },
-                    },
-                  })
-                : reading.tempId
-                ? await repository.findOne({
-                    where: {
-                      tempId: reading.tempId,
-                      observation: { id: observationId },
-                    },
-                  })
-                : null;
-            if (!existingReading) {
-              if (reading.id == null && !reading.tempId) {
-                throw new BadRequestException(
-                  'Temp ID is required for readings without id',
-                );
-              }
-              throw new NotFoundException(
-                reading.id != null
-                  ? `Reading with id ${reading.id} not found`
-                  : `Reading not found with temp ID ${reading.tempId}`,
-              );
-            }
+  private async updateWithinTransaction(
+    manager: EntityManager,
+    readings: ReadingUpdateInput[],
+    observationId: number,
+  ): Promise<Reading[]> {
+    const repository = manager.getRepository(Reading);
+    const updatedReadings: Reading[] = [];
 
-            const patch: Partial<Reading> = {};
-            if (reading.name !== undefined) patch.name = reading.name;
-            if (reading.description !== undefined)
-              patch.description = reading.description;
-            if (reading.type !== undefined) patch.type = reading.type;
-            if (reading.dateTime !== undefined) {
-              patch.dateTime =
-                reading.dateTime instanceof Date
-                  ? reading.dateTime
-                  : new Date(reading.dateTime);
-            }
-            if (reading.tempId !== undefined) patch.tempId = reading.tempId;
-            if (reading.sortOrder !== undefined)
-              patch.sortOrder = reading.sortOrder;
-
-            if (Object.keys(patch).length > 0) {
-              const result = await manager.update(
-                Reading,
-                {
-                  id: existingReading.id,
-                  observation: { id: observationId },
-                  deletedAt: IsNull(),
-                },
-                patch,
-              );
-              if (!result.affected) {
-                throw new NotFoundException(
-                  `Reading with id ${existingReading.id} not found`,
-                );
-              }
-            }
-
-            const updatedReading = await repository.findOne({
+    for (const reading of readings) {
+      const existingReading =
+        reading.id != null
+          ? await repository.findOne({
               where: {
-                id: existingReading.id,
+                id: reading.id,
                 observation: { id: observationId },
               },
-            });
-            if (!updatedReading) {
-              throw new NotFoundException(
-                `Reading with id ${existingReading.id} not found`,
-              );
-            }
-            updatedReadings.push(updatedReading);
-          }
+            })
+          : reading.tempId
+          ? await repository.findOne({
+              where: {
+                tempId: reading.tempId,
+                observation: { id: observationId },
+              },
+            })
+          : null;
+      if (!existingReading) {
+        if (reading.id == null && !reading.tempId) {
+          throw new BadRequestException(
+            'Temp ID is required for readings without id',
+          );
+        }
+        throw new NotFoundException(
+          reading.id != null
+            ? `Reading with id ${reading.id} not found`
+            : `Reading not found with temp ID ${reading.tempId}`,
+        );
+      }
 
-          return updatedReadings;
-        }),
+      const patch: Partial<Reading> = {};
+      if (reading.name !== undefined) patch.name = reading.name;
+      if (reading.description !== undefined)
+        patch.description = reading.description;
+      if (reading.type !== undefined) patch.type = reading.type;
+      if (reading.dateTime !== undefined) {
+        patch.dateTime =
+          reading.dateTime instanceof Date
+            ? reading.dateTime
+            : new Date(reading.dateTime);
+      }
+      if (reading.tempId !== undefined) patch.tempId = reading.tempId;
+      if (reading.sortOrder !== undefined) patch.sortOrder = reading.sortOrder;
+
+      if (Object.keys(patch).length > 0) {
+        const result = await manager.update(
+          Reading,
+          {
+            id: existingReading.id,
+            observation: { id: observationId },
+            deletedAt: IsNull(),
+          },
+          patch,
+        );
+        if (!result.affected) {
+          throw new NotFoundException(
+            `Reading with id ${existingReading.id} not found`,
+          );
+        }
+      }
+
+      const updatedReading = await repository.findOne({
+        where: {
+          id: existingReading.id,
+          observation: { id: observationId },
+        },
+      });
+      if (!updatedReading) {
+        throw new NotFoundException(
+          `Reading with id ${existingReading.id} not found`,
+        );
+      }
+      updatedReadings.push(updatedReading);
+    }
+
+    return updatedReadings;
+  }
+
+  /**
+   * Écrit un lot de relevés d'une chronique en une seule transaction :
+   * suppressions, puis mises à jour, puis créations. Une erreur annule tout
+   * le lot (édition d'une plage : rien n'est écrit à moitié).
+   */
+  public async applyBatch(options: {
+    observationId: number;
+    create: Omit<ReadingCreateInput, 'observationId'>[];
+    update: ReadingUpdateInput[];
+    deleteIds: number[];
+  }): Promise<{
+    created: Reading[];
+    updated: Reading[];
+    deletedIds: number[];
+  }> {
+    const { observationId } = options;
+    return withObservationWriteTransaction(
+      this.readingRepository.manager.connection,
+      [observationId],
+      async (manager) => {
+        await lockActiveObservationWrite(manager, observationId);
+        // Même rigueur que PATCH : une mise à jour désigne un relevé enregistré
+        // par son identifiant (jamais par `tempId` seul), et aucun identifiant
+        // n'apparaît deux fois dans le lot (mises à jour et suppressions).
+        if (options.update.some((reading) => reading.id == null)) {
+          throw new NotFoundException('Some readings were not found');
+        }
+        const ids = [
+          ...options.deleteIds,
+          ...options.update.map((reading) => reading.id as number),
+        ];
+        if (new Set(ids).size !== ids.length) {
+          throw new NotFoundException('Some readings were not found');
+        }
+        if (options.deleteIds.length > 0) {
+          await this.removeWithinTransaction(
+            manager,
+            options.deleteIds,
+            observationId,
+          );
+        }
+        const updated =
+          options.update.length > 0
+            ? await this.updateWithinTransaction(
+                manager,
+                options.update,
+                observationId,
+              )
+            : [];
+        const created =
+          options.create.length > 0
+            ? await this.createMany(
+                options.create.map((reading) => ({
+                  ...reading,
+                  observationId,
+                })),
+                manager,
+              )
+            : [];
+        return { created, updated, deletedIds: [...options.deleteIds] };
+      },
     );
   }
 }

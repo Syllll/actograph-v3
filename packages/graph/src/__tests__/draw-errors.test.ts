@@ -144,6 +144,8 @@ function createMockXAxis() {
     commitPaint: jest.fn(),
     getAxisEnd: () => ({ x: 800, y: 400 }),
     getPosFromDateTime: () => 50,
+    isTimeRangeActive: () => false,
+    getTimeEndPos: () => null,
     getLabelDescriptors: () => [],
   };
 }

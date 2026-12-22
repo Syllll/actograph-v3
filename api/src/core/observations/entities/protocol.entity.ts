@@ -17,6 +17,8 @@ export interface IGraphPreferences {
   supportCategoryId?: string | null;
   supportCategoryName?: string | null;
   visible?: boolean;
+  showLabel?: boolean;
+  supportGroupName?: string | null;
 }
 
 export interface ProtocolItem {

@@ -15,6 +15,11 @@ import {
   sanitizeGraphPreferencePatch,
   shouldApplyDisplayModeUpdate,
   listBackgroundSupportCategories,
+  resolveSupportGroupName,
+  buildDisplayModeChoicePatch,
+  displayModeUsesPattern,
+  resolveSupportCategoryIdForDisplay,
+  showsObservableLabelColumn,
 } from './graph-preferences.utils';
 
 const makeCategory = (overrides: Partial<IProtocolItem> = {}): IProtocolItem => ({
@@ -163,6 +168,39 @@ describe('graph-preferences.utils', () => {
     expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, 'cat-3')).toBe(true);
   });
 
+  it('garde une seule cible d\'arrière-plan : catégorie ou groupe', () => {
+    expect(sanitizeGraphPreferencePatch({
+      displayMode: DisplayModeEnum.Background, supportGroupName: ' Emploi ',
+    })).toEqual({ displayMode: DisplayModeEnum.Background, supportGroupName: 'Emploi', supportCategoryId: null });
+    expect(sanitizeGraphPreferencePatch({
+      displayMode: DisplayModeEnum.Background, supportCategoryId: 'cat-2', supportGroupName: null,
+    })).toEqual({ displayMode: DisplayModeEnum.Background, supportCategoryId: 'cat-2', supportGroupName: null });
+    expect(sanitizeGraphPreferencePatch({ displayMode: DisplayModeEnum.Frieze, supportGroupName: 'Emploi' }))
+      .toMatchObject({ supportCategoryId: null, supportGroupName: null });
+    expect(sanitizeGraphPreferencePatch({ showLabel: false })).toEqual({ showLabel: false });
+  });
+
+  it('lit et compare la cible groupe', () => {
+    const category = makeCategory({
+      graphPreferences: { displayMode: DisplayModeEnum.Background, supportGroupName: 'Emploi' },
+    });
+    expect(resolveSupportGroupName(category)).toBe('Emploi');
+    expect(resolveSupportGroupName(makeCategory({
+      graphPreferences: { displayMode: DisplayModeEnum.Frieze, supportGroupName: 'Emploi' },
+    }))).toBeNull();
+    expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, null, 'Emploi')).toBe(false);
+    expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, null, 'Santé')).toBe(true);
+    expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, null, null)).toBe(true);
+    expect(shouldApplyDisplayModeUpdate(category, DisplayModeEnum.Background, 'cat-2', null)).toBe(true);
+  });
+
+  it('répare une cible groupe hors arrière-plan', () => {
+    const category = makeCategory({
+      graphPreferences: { displayMode: DisplayModeEnum.Normal, supportGroupName: 'Emploi' },
+    });
+    expect(getCategoryPreferenceRepairPatch(category, [category])).toMatchObject({ supportGroupName: null });
+  });
+
   it('autorise continu, événement et frise comme cibles d\'arrière-plan', () => {
     const categories = [
       makeCategory({ id: 'source' }),
@@ -186,5 +224,131 @@ describe('graph-preferences.utils', () => {
       'event',
       'frieze',
     ]);
+  });
+
+  describe('trait vertical (catégorie ponctuelle)', () => {
+    const jalons = (prefs: Record<string, unknown> = {}) =>
+      makeCategory({
+        id: 'jalons',
+        action: ProtocolItemActionEnum.Discrete,
+        graphPreferences: { displayMode: DisplayModeEnum.VerticalLine, ...prefs },
+      });
+    const poste = makeCategory({ id: 'poste' });
+
+    it('est le mode effectif d\'une discrète, Normal pour une continue', () => {
+      expect(resolveCategoryDisplayMode(jalons())).toBe(DisplayModeEnum.VerticalLine);
+      expect(
+        resolveCategoryDisplayMode(
+          makeCategory({ graphPreferences: { displayMode: DisplayModeEnum.VerticalLine } }),
+        ),
+      ).toBe(DisplayModeEnum.Normal);
+    });
+
+    it('garde sa cible dans un patch, l\'efface en revenant en Normal', () => {
+      expect(
+        sanitizeGraphPreferencePatch({
+          displayMode: DisplayModeEnum.VerticalLine,
+          supportGroupName: ' Vie ',
+        }),
+      ).toEqual({ displayMode: DisplayModeEnum.VerticalLine, supportGroupName: 'Vie', supportCategoryId: null });
+      expect(
+        sanitizeGraphPreferencePatch({ displayMode: DisplayModeEnum.Normal, supportCategoryId: 'poste' }),
+      ).toMatchObject({ supportCategoryId: null, supportGroupName: null });
+    });
+
+    it('lit sa cible catégorie ou groupe', () => {
+      expect(resolveSupportCategoryIdForDisplay(jalons({ supportCategoryId: 'poste' }))).toBe('poste');
+      expect(resolveSupportGroupName(jalons({ supportGroupName: 'Vie' }))).toBe('Vie');
+      expect(resolveSupportCategoryIdForDisplay(makeCategory({ graphPreferences: { supportCategoryId: 'x' } })))
+        .toBeNull();
+    });
+
+    it('construit le patch du sélecteur : tout le graphe, groupe, catégorie', () => {
+      const normal = makeCategory({ id: 'jalons', action: ProtocolItemActionEnum.Discrete });
+      const categories = [poste, normal];
+      expect(
+        buildDisplayModeChoicePatch(
+          normal,
+          { displayMode: DisplayModeEnum.VerticalLine, supportCategoryId: null, supportGroupName: null },
+          categories,
+        ),
+      ).toEqual({ displayMode: DisplayModeEnum.VerticalLine, supportCategoryId: null, supportGroupName: null });
+      expect(
+        buildDisplayModeChoicePatch(
+          normal,
+          { displayMode: DisplayModeEnum.VerticalLine, supportCategoryId: null, supportGroupName: 'Vie' },
+          categories,
+        ),
+      ).toEqual({ displayMode: DisplayModeEnum.VerticalLine, supportCategoryId: null, supportGroupName: 'Vie' });
+      expect(
+        buildDisplayModeChoicePatch(
+          normal,
+          { displayMode: DisplayModeEnum.VerticalLine, supportCategoryId: 'poste' },
+          categories,
+        ),
+      ).toEqual({ displayMode: DisplayModeEnum.VerticalLine, supportCategoryId: 'poste', supportGroupName: null });
+    });
+
+    it('ignore une resélection identique et une cible sans ligne', () => {
+      const current = jalons({ supportGroupName: 'Vie' });
+      const background = makeCategory({ id: 'fond', graphPreferences: { displayMode: DisplayModeEnum.Background } });
+      const categories = [poste, background, current];
+      expect(
+        buildDisplayModeChoicePatch(
+          current,
+          { displayMode: DisplayModeEnum.VerticalLine, supportCategoryId: null, supportGroupName: 'Vie' },
+          categories,
+        ),
+      ).toBeNull();
+      expect(
+        buildDisplayModeChoicePatch(
+          current,
+          { displayMode: DisplayModeEnum.VerticalLine, supportCategoryId: 'fond' },
+          categories,
+        ),
+      ).toBeNull();
+      expect(
+        buildDisplayModeChoicePatch(current, { displayMode: DisplayModeEnum.Normal, supportCategoryId: null }, categories),
+      ).toEqual({ displayMode: DisplayModeEnum.Normal });
+    });
+
+    it('n\'est pas proposée comme cible d\'arrière-plan', () => {
+      const categories = [makeCategory({ id: 'source' }), poste, jalons()];
+      expect(listBackgroundSupportCategories('source', categories).map((cat) => cat.id)).toEqual(['poste']);
+    });
+
+    it('ne demande pas de réparation, mais en demande une sur une continue', () => {
+      const valid = jalons({ supportCategoryId: 'poste' });
+      expect(getCategoryPreferenceRepairPatch(valid, [poste, valid])).toEqual({});
+      const continuous = makeCategory({
+        id: 'c',
+        graphPreferences: { displayMode: DisplayModeEnum.VerticalLine, supportGroupName: 'Vie' },
+      });
+      expect(getCategoryPreferenceRepairPatch(continuous, [continuous])).toEqual({
+        displayMode: DisplayModeEnum.Normal,
+        supportCategoryId: null,
+        supportGroupName: null,
+      });
+      // Discrète en arrière-plan : toujours ramenée en Normal (historique).
+      const legacy = makeCategory({
+        id: 'd',
+        action: ProtocolItemActionEnum.Discrete,
+        graphPreferences: { displayMode: DisplayModeEnum.Background, supportCategoryId: 'poste' },
+      });
+      expect(getCategoryPreferenceRepairPatch(legacy, [poste, legacy])).toMatchObject({
+        displayMode: DisplayModeEnum.Normal,
+        supportCategoryId: null,
+      });
+    });
+
+    it('a une colonne Étiquette quand les étiquettes sont actives, sans motif', () => {
+      expect(showsObservableLabelColumn(jalons(), true)).toBe(true);
+      expect(showsObservableLabelColumn(jalons(), false)).toBe(false);
+      expect(showsObservableLabelColumn(poste, true)).toBe(false);
+      expect(displayModeUsesPattern(DisplayModeEnum.VerticalLine)).toBe(false);
+      expect(displayModeUsesPattern(DisplayModeEnum.Normal)).toBe(false);
+      expect(displayModeUsesPattern(DisplayModeEnum.Frieze)).toBe(true);
+      expect(displayModeUsesPattern(DisplayModeEnum.Background)).toBe(true);
+    });
   });
 });

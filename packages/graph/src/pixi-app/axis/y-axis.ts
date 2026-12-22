@@ -3,10 +3,30 @@ import type { AxisLabelDescriptor } from '../../layers/AxisLabelOverlay';
 import { BaseGroup } from '../../lib/base-group';
 import { BaseGraphic } from '../../lib/base-graphic';
 import type { IObservation, IProtocolItem } from '@actograph/core';
-import { DisplayModeEnum, isCategoryVisible, getEffectiveDisplayMode } from '@actograph/core';
+import {
+  DEFAULT_GRAPH_FRIEZE_HEIGHT,
+  DisplayModeEnum,
+  displayModeHasAxisRow,
+  getCategoryGroup,
+  getEffectiveDisplayMode,
+  isCategoryVisible,
+  isStateEndObservable,
+  normalizeCategoryGroups,
+  normalizeGraphFriezeHeight,
+  normalizeGraphFriezeLabels,
+  type CategoryGroupMeta,
+  type GraphFriezeLabelMode,
+} from '@actograph/core';
+import { FRIEZE_LABEL_OFFSET } from '../../utils/frieze-label-layout.utils';
 import { parseProtocolItems, ProtocolItem } from '../../utils/protocol.utils';
 import { safeMoveTo, safeLineTo, safeStrokeLine } from '../../utils/safe-graphics.utils';
-import { worldTickLengthForStretch } from '../../utils/tick-stretch.utils';
+import {
+  AXIS_FRIEZE_TICK_LENGTH,
+  AXIS_LABEL_OFFSET,
+  AXIS_TICK_LENGTH,
+  worldLabelOffsetForStretch,
+  worldTickLengthForStretch,
+} from '../../utils/tick-stretch.utils';
 import { AxisStrokeCommitState } from '../../utils/axis-stroke-commit';
 import { normalizeAxisFontSize } from '../../types/graph-render-options';
 import { measureAxisTextWidth } from '../../utils/text-metrics.utils';
@@ -24,22 +44,36 @@ const AXIS_CONFIG = {
 } as const;
 
 const TICK_CONFIG = {
-  FRIEZE_HEIGHT: Y_AXIS_LAYOUT.FRIEZE_HEIGHT,
   CATEGORY_SPACING: Y_AXIS_LAYOUT.CATEGORY_SPACING,
-  TICK_LENGTH: 10,
-  FRIEZE_TICK_LENGTH: 5,
+  TICK_LENGTH: AXIS_TICK_LENGTH,
+  FRIEZE_TICK_LENGTH: AXIS_FRIEZE_TICK_LENGTH,
   TICK_WIDTH: 1,
   COLOR: 'black',
 } as const;
 
 const LABEL_CONFIG = {
-  OFFSET: 12,
+  OFFSET: AXIS_LABEL_OFFSET,
   FONT_FAMILY: 'Arial',
   COLOR: 'black',
 } as const;
 
 const ARROW_CONFIG = {
   SIZE: 10,
+} as const;
+
+/** Groupes de catégories : écart supplémentaire et bandeau de titre. */
+const GROUP_CONFIG = {
+  /** Écart ajouté entre deux groupes, en plus de l'écart entre catégories. */
+  EXTRA_SPACING: 15,
+  /** Marge verticale du bandeau de titre autour du texte (px écran). */
+  TITLE_PADDING: 10,
+  /**
+   * Marge sous la pointe de la flèche quand le groupe du haut a un titre :
+   * le titre ne touche pas la flèche (px écran).
+   */
+  TOP_TITLE_CLEARANCE: 12,
+  /** Couleur des titres, légèrement atténuée par rapport aux libellés. */
+  TITLE_COLOR: '#4b5563',
 } as const;
 
 // ============================================================================
@@ -60,6 +94,55 @@ interface ITick {
 interface IPosition {
   x: number;
   y: number;
+}
+
+interface IGroupTitle {
+  name: string;
+  pos: number;
+}
+
+/** Bloc de catégories contiguës sur l'axe : hors groupe, ou un groupe. */
+interface ICategoryBlock {
+  group: CategoryGroupMeta | null;
+  categories: ProtocolItem[];
+}
+
+/**
+ * Ordre des catégories sur l'axe Y, de haut en bas : catégories sans groupe
+ * d'abord (ordre du protocole), puis chaque groupe dans l'ordre de
+ * `categoryGroups`, puis les groupes absents de cette liste dans l'ordre
+ * d'apparition. Sans aucun groupe : un seul bloc, l'ordre du protocole.
+ */
+export function buildCategoryBlocks(
+  categories: readonly ProtocolItem[],
+  categoryGroups: readonly CategoryGroupMeta[],
+): ICategoryBlock[] {
+  const ungrouped: ProtocolItem[] = [];
+  const byGroup = new Map<string, ProtocolItem[]>();
+  for (const category of categories) {
+    const group = getCategoryGroup(category);
+    if (!group) {
+      ungrouped.push(category);
+      continue;
+    }
+    const list = byGroup.get(group);
+    if (list) list.push(category);
+    else byGroup.set(group, [category]);
+  }
+  if (byGroup.size === 0) {
+    return [{ group: null, categories: [...categories] }];
+  }
+  const blocks: ICategoryBlock[] = [{ group: null, categories: ungrouped }];
+  const known = new Set<string>();
+  for (const group of categoryGroups) {
+    const list = byGroup.get(group.name);
+    known.add(group.name);
+    if (list) blocks.push({ group, categories: list });
+  }
+  for (const [name, list] of byGroup) {
+    if (!known.has(name)) blocks.push({ group: { name, showTitle: true }, categories: list });
+  }
+  return blocks;
 }
 
 // ============================================================================
@@ -83,9 +166,41 @@ export class YAxis extends BaseGroup {
   private axisStretch = { x: 1, y: 1 };
   private readonly strokeCommit = new AxisStrokeCommitState();
   private fontSize = 12;
+  /** Hauteur affichée d'une frise (px écran), 40 par défaut. */
+  private friezeHeight = DEFAULT_GRAPH_FRIEZE_HEIGHT;
+  private categoryGroups: CategoryGroupMeta[] = [];
+  /** Étiquettes des frises : en `auto`, l'écart au-dessus d'une frise loge une étiquette déportée. */
+  private friezeLabels: GraphFriezeLabelMode = 'off';
+  private groupTitles: IGroupTitle[] = [];
 
   public setFontSize(value: number | undefined): void {
     this.fontSize = normalizeAxisFontSize(value);
+  }
+
+  /**
+   * Options générales de disposition : hauteur des frises et ordre des
+   * groupes de catégories. Valeurs par défaut : disposition historique.
+   */
+  public setLayoutOptions(options: {
+    friezeHeight?: number;
+    categoryGroups?: readonly CategoryGroupMeta[] | null;
+    friezeLabels?: GraphFriezeLabelMode;
+  }): void {
+    this.friezeHeight = normalizeGraphFriezeHeight(options.friezeHeight);
+    this.categoryGroups = normalizeCategoryGroups(options.categoryGroups);
+    this.friezeLabels = normalizeGraphFriezeLabels(options.friezeLabels);
+  }
+
+  /**
+   * Écart (monde) réservé de part et d'autre d'une frise quand ses étiquettes
+   * peuvent être déportées (`auto`) : une ligne de texte et deux marges, à
+   * l'écran quel que soit l'étirement vertical. `null` dans les autres modes :
+   * l'écart historique entre catégories est gardé.
+   */
+  private friezeLabelGap(): number | null {
+    if (this.friezeLabels !== 'auto') return null;
+    const screenGap = this.fontSize * 1.2 + 2 * FRIEZE_LABEL_OFFSET;
+    return Math.max(TICK_CONFIG.CATEGORY_SPACING, screenGap / this.axisStretch.y);
   }
 
   constructor(app: Application) {
@@ -108,6 +223,7 @@ export class YAxis extends BaseGroup {
     this.scale.set(1);
     this.rotation = 0;
     this.ticks = [];
+    this.groupTitles = [];
     this.strokeCommit.beginPaint();
   }
 
@@ -142,6 +258,14 @@ export class YAxis extends BaseGroup {
 
   public getAxisEnd(): IPosition | null {
     return this.axisEnd ? { ...this.axisEnd } : null;
+  }
+
+  /**
+   * Abscisse de l'axe dessiné, sans copie : lue pour chaque relevé par
+   * `xAxis.getPosFromDateTime`. `null` avant le premier dessin.
+   */
+  public getDrawnAxisStartX(): number | null {
+    return this.axisStart ? this.axisStart.x : null;
   }
 
   /**
@@ -295,9 +419,19 @@ export class YAxis extends BaseGroup {
     super.clear();
   }
 
+  /**
+   * Abscisse de l'axe (début de l'axe X), sans nécessiter un appel préalable
+   * à draw() : l'axe X en déduit sa longueur, donc la densité de ses
+   * graduations, dès le premier calcul.
+   */
+  public getAxisStartX(): number {
+    const { ticks, groupTitles } = this.computeAxisLengthAndTicks();
+    return this.computeAxisOffsetX(ticks, groupTitles);
+  }
+
   public draw(): void {
-    const { axisLength, ticks } = this.computeAxisLengthAndTicks();
-    const axisOffsetX = this.computeAxisOffsetX(ticks);
+    const { axisLength, ticks, groupTitles } = this.computeAxisLengthAndTicks();
+    const axisOffsetX = this.computeAxisOffsetX(ticks, groupTitles);
 
     const yAxisStart: IPosition = {
       x: axisOffsetX,
@@ -312,6 +446,7 @@ export class YAxis extends BaseGroup {
     this.axisEnd = yAxisEnd;
 
     this.ticks = this.convertTicksToAbsolutePositions(ticks, yAxisStart);
+    this.groupTitles = groupTitles.map((title) => ({ ...title, pos: yAxisStart.y - title.pos }));
 
     this.drawAxisLine(yAxisStart, yAxisEnd);
     this.drawArrow(yAxisEnd);
@@ -327,11 +462,14 @@ export class YAxis extends BaseGroup {
    * Estimate the needed label width and keep the offset adaptive, while preserving legacy spacing
    * on larger viewports.
    */
-  private computeAxisOffsetX(ticks: ITick[]): number {
+  private computeAxisOffsetX(ticks: ITick[], groupTitles: IGroupTitle[] = []): number {
     const screenWidth = this.app.screen.width;
-    const measuredLabelWidth = ticks.reduce((max, tick) => Math.max(max,
+    const measuredTickWidth = ticks.reduce((max, tick) => Math.max(max,
       measureAxisTextWidth(tick.label, this.fontSize, LABEL_CONFIG.FONT_FAMILY,
         tick.isFrieze ? 'bold' : undefined)), 0);
+    const measuredLabelWidth = groupTitles.reduce((max, title) => Math.max(max,
+      measureAxisTextWidth(title.name, this.fontSize, LABEL_CONFIG.FONT_FAMILY, 'bold')),
+    measuredTickWidth);
     const estimatedLabelWidth = Math.min(measuredLabelWidth, screenWidth * 0.35);
 
     const minOffset = 80;
@@ -423,6 +561,7 @@ export class YAxis extends BaseGroup {
     }
 
     const axisX = this.axisStart.x;
+    const labelOffset = worldLabelOffsetForStretch(this.axisStretch.x);
     const descriptors: AxisLabelDescriptor[] = [];
 
     for (const tick of this.ticks) {
@@ -433,7 +572,7 @@ export class YAxis extends BaseGroup {
       descriptors.push({
         id: `y-tick-${tick.category.id}-${tick.label}`,
         text: tick.label,
-        worldX: axisX - LABEL_CONFIG.OFFSET,
+        worldX: axisX - labelOffset,
         worldY: tick.pos,
         angleDeg: 0,
         anchorX: 1,
@@ -448,18 +587,88 @@ export class YAxis extends BaseGroup {
       });
     }
 
+    // Titres de groupe : dans leur bandeau réservé au-dessus du groupe, alignés
+    // comme les libellés de catégories (pas de chevauchement vertical).
+    for (const title of this.groupTitles) {
+      descriptors.push({
+        id: `y-group-${title.name}`,
+        text: title.name,
+        worldX: axisX - labelOffset,
+        worldY: title.pos,
+        angleDeg: 0,
+        anchorX: 1,
+        anchorY: 0.5,
+        fontSize: this.fontSize,
+        fontFamily: LABEL_CONFIG.FONT_FAMILY,
+        fill: GROUP_CONFIG.TITLE_COLOR,
+        fontWeight: 'bold',
+        kind: 'y-group-title',
+        labelWidth: measureAxisTextWidth(title.name, this.fontSize, LABEL_CONFIG.FONT_FAMILY, 'bold'),
+      });
+    }
+
     return descriptors;
   }
 
-  private computeAxisLengthAndTicks(): { axisLength: number; ticks: ITick[] } {
+  /** Titres de groupe dessinés (positions absolues), pour les tests et l'export. */
+  public getGroupTitles(): ReadonlyArray<{ name: string; pos: number }> {
+    return this.groupTitles.map((title) => ({ ...title }));
+  }
+
+  private computeAxisLengthAndTicks(): {
+    axisLength: number;
+    ticks: ITick[];
+    groupTitles: IGroupTitle[];
+  } {
     let axisLength = 0;
     const ticks: ITick[] = [];
+    const groupTitles: IGroupTitle[] = [];
 
-    // Reverse categories and children so protocol order (top-to-bottom) maps to
-    // graph Y axis (top-to-bottom). Without reversal the first category ends up
-    // at the bottom because Y positions grow downward on screen but the axis
-    // draws from bottom (large Y) to top (small Y).
-    const reversedCategories = [...this.categories].reverse();
+    // Reverse blocks, categories and children so protocol order (top-to-bottom)
+    // maps to graph Y axis (top-to-bottom). Without reversal the first category
+    // ends up at the bottom because Y positions grow downward on screen but the
+    // axis draws from bottom (large Y) to top (small Y). Without any group there
+    // is a single block in protocol order: historical layout, pixel for pixel.
+    const blocks = buildCategoryBlocks(this.categories, this.categoryGroups);
+    let lowerBlockHasRows = false;
+    let topBlockHasTitle = false;
+
+    for (const block of [...blocks].reverse()) {
+      const blockStart = axisLength;
+      const blockTicks = ticks.length;
+      if (lowerBlockHasRows) {
+        // Écart plus large entre deux groupes (réservé avant le bloc).
+        axisLength += GROUP_CONFIG.EXTRA_SPACING;
+      }
+      axisLength = this.layoutCategories(block.categories, axisLength, ticks);
+      if (ticks.length === blockTicks) {
+        // Bloc sans ligne visible : ni écart ni titre.
+        axisLength = blockStart;
+        continue;
+      }
+      lowerBlockHasRows = true;
+      topBlockHasTitle = !!block.group?.showTitle;
+      if (block.group?.showTitle) {
+        const titleHeight = (this.fontSize + GROUP_CONFIG.TITLE_PADDING) / this.axisStretch.y;
+        groupTitles.push({ name: block.group.name, pos: axisLength + titleHeight / 2 });
+        axisLength += titleHeight;
+      }
+    }
+    if (topBlockHasTitle) {
+      // Le premier titre (en haut) reste sous la pointe de la flèche.
+      axisLength += GROUP_CONFIG.TOP_TITLE_CLEARANCE / this.axisStretch.y;
+    }
+
+    return { axisLength, ticks, groupTitles };
+  }
+
+  /** Lignes d'un bloc de catégories, de bas en haut ; renvoie la longueur atteinte. */
+  private layoutCategories(categories: ProtocolItem[], startLength: number, ticks: ITick[]): number {
+    let axisLength = startLength;
+    const reversedCategories = [...categories].reverse();
+    const labelGap = this.friezeLabelGap();
+    // Écart ajouté après la catégorie précédente (en dessous), dans ce bloc.
+    let previousGap: number | null = null;
 
     for (const category of reversedCategories) {
       if (!isCategoryVisible(category)) {
@@ -468,7 +677,8 @@ export class YAxis extends BaseGroup {
 
       const displayMode = getEffectiveDisplayMode(category);
 
-      if (displayMode === DisplayModeEnum.Background) {
+      // Arrière-plan et trait vertical : dessinés sur une cible, sans ligne.
+      if (!displayModeHasAxisRow(displayMode)) {
         continue;
       }
 
@@ -476,12 +686,18 @@ export class YAxis extends BaseGroup {
         continue;
       }
 
-      if (displayMode === DisplayModeEnum.Frieze) {
+      const isFrieze = displayMode === DisplayModeEnum.Frieze;
+      if (isFrieze && labelGap !== null && previousGap !== null && previousGap < labelGap) {
+        // Sous la frise aussi, une étiquette déportée doit tenir.
+        axisLength += labelGap - previousGap;
+      }
+
+      if (isFrieze) {
         // Contre-scale la compaction verticale : une frise garde une hauteur
         // affichée fixe même quand l'utilisatrice compacte l'axe Y (voir
         // PixiApp.axisStretch), contrairement aux lignes d'observables
         // normales qui doivent se compacter.
-        const worldFriezeHeight = TICK_CONFIG.FRIEZE_HEIGHT / this.axisStretch.y;
+        const worldFriezeHeight = this.friezeHeight / this.axisStretch.y;
         const friezeStartY = axisLength;
         axisLength += worldFriezeHeight;
 
@@ -495,7 +711,10 @@ export class YAxis extends BaseGroup {
           friezeStartY,
         });
       } else {
-        const reversedChildren = [...category.children].reverse();
+        // L'observable réservé de fin d'état n'a pas de ligne.
+        const reversedChildren = category.children
+          .filter((child: IProtocolItem) => !isStateEndObservable(child))
+          .reverse();
         for (const observable of reversedChildren) {
           axisLength += getYAxisObservableHeight(this.fontSize);
           ticks.push({
@@ -507,10 +726,12 @@ export class YAxis extends BaseGroup {
         }
       }
 
-      axisLength += TICK_CONFIG.CATEGORY_SPACING;
+      const gap = isFrieze && labelGap !== null ? labelGap : TICK_CONFIG.CATEGORY_SPACING;
+      axisLength += gap;
+      previousGap = gap;
     }
 
-    return { axisLength, ticks };
+    return axisLength;
   }
 
   private convertTicksToAbsolutePositions(ticks: ITick[], axisStart: IPosition): ITick[] {

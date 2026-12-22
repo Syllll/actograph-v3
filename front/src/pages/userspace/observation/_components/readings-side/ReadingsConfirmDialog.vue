@@ -15,7 +15,7 @@
           unelevated
           no-caps
           rounded
-          :label="t('dialogs.cancel')"
+          :label="cancelLabel || t('dialogs.cancel')"
           @click="onCancelClick"
         />
         <q-btn
@@ -51,6 +51,10 @@ export default defineComponent({
     okLabel: {
       type: String,
       required: true,
+    },
+    cancelLabel: {
+      type: String,
+      default: '',
     },
     destructive: {
       type: Boolean,

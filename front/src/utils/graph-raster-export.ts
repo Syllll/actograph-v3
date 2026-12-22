@@ -1,4 +1,4 @@
-import { LEGEND_LAYOUT, type GraphLegendRow } from './graph-legend-export';
+import { LEGEND_LAYOUT, LEGEND_LINE_SWATCH_WIDTH, type GraphLegendRow } from './graph-legend-export';
 import { prepareGraphExportCanvas } from './graph-export-preferences';
 
 export function buildGraphLegendCanvas(rows: GraphLegendRow[], transparent = false): HTMLCanvasElement | null {
@@ -18,6 +18,11 @@ export function buildGraphLegendCanvas(rows: GraphLegendRow[], transparent = fal
       ctx.font = 'bold 14px Arial';
       ctx.fillText(row.label, padding, y + 18);
       ctx.font = '14px Arial';
+    } else if (row.swatch === 'verticalLine') {
+      ctx.fillStyle = row.color;
+      ctx.fillRect(padding + 8 + (swatch - LEGEND_LINE_SWATCH_WIDTH) / 2, y + 6, LEGEND_LINE_SWATCH_WIDTH, swatch);
+      ctx.fillStyle = '#111827';
+      ctx.fillText(row.label, padding + 8 + swatch + 12, y + 18);
     } else {
       ctx.fillStyle = row.color;
       ctx.fillRect(padding + 8, y + 6, swatch, swatch);

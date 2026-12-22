@@ -16,7 +16,11 @@
           :data-observable-option="name" :title="name"
           @click="$emit('select', name)"
         >
-          <span>{{ name }}</span>
+          <span v-if="name === group.endName" class="observable-picker__end">
+            <q-icon name="mdi-flag-checkered" size="xs" aria-hidden="true" />
+            {{ t('protocolUi.stateEnd.endLabel') }}
+          </span>
+          <span v-else>{{ name }}</span>
           <q-icon v-if="modelValue === name" name="check" size="xs" aria-hidden="true" />
         </button>
         <div v-if="!group.names.length" class="observable-picker__empty">{{ t('readingsUi.emptyCategory') }}</div>

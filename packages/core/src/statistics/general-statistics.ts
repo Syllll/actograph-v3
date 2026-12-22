@@ -9,8 +9,15 @@ import { calculatePausePeriods } from './period-calculator';
 import {
   calculateContinuousObservableDurations,
   calculateDiscreteObservableCount,
+  splitCategoryObservables,
 } from './category-statistics';
 import { scopeReadingsForStatistics } from './reading-scope';
+import { calculateCategoryGroupStatistics } from './group-statistics';
+
+export interface IGeneralStatisticsOptions {
+  /** `observation.meta.categoryGroups` : ordre des groupes. */
+  categoryGroups?: unknown;
+}
 
 /**
  * Calculate general statistics for an observation
@@ -19,6 +26,7 @@ export function calculateGeneralStatistics(
   readings: IReading[],
   protocolItems: IProtocolItem[],
   includePauses = false,
+  options: IGeneralStatisticsOptions = {},
 ): IGeneralStatistics {
   if (!readings || readings.length === 0) {
     return {
@@ -66,6 +74,14 @@ export function calculateGeneralStatistics(
     includePauses,
   );
 
+  const groups = calculateCategoryGroupStatistics(protocolItems, scopedReadings, {
+    pausePeriods,
+    observationEnd,
+    observationDuration,
+    includePauses,
+    categoryGroups: options.categoryGroups,
+  });
+
   return {
     totalDuration,
     totalReadings: scopedReadings.length,
@@ -73,6 +89,7 @@ export function calculateGeneralStatistics(
     pauseDuration,
     observationDuration,
     categories,
+    ...(groups.length > 0 ? { groups } : {}),
   };
 }
 
@@ -95,7 +112,7 @@ export function calculateCategorySummaries(
   }
 
   return categories.map((category) => {
-    const observables = category.children || [];
+    const { stateObservables: observables, terminatorNames, stateEndName } = splitCategoryObservables(category);
     let totalCategoryDuration = 0;
     let activeObservablesCount = 0;
 
@@ -107,11 +124,12 @@ export function calculateCategorySummaries(
         // For continuous categories: calculate duration
         const durations = calculateContinuousObservableDurations(
           observable.name || '',
-          observables.map((o) => o.name || ''),
+          terminatorNames,
           readings,
           pausePeriods,
           observationEnd,
           includePauses,
+          stateEndName,
         );
 
         if (durations.onDuration > 0) {

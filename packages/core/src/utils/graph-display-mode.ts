@@ -18,24 +18,46 @@ export function isValidDisplayMode(mode: unknown): mode is DisplayModeEnum {
   return (
     mode === DisplayModeEnum.Normal ||
     mode === DisplayModeEnum.Background ||
-    mode === DisplayModeEnum.Frieze
+    mode === DisplayModeEnum.Frieze ||
+    mode === DisplayModeEnum.VerticalLine
   );
 }
 
 /**
  * Mode d'affichage effectif d'une catégorie.
- * Les catégories discrètes (événement) restent en Normal : leur type de données
- * n'est pas un mode de dessin arrière-plan / frise.
+ * - catégorie discrète (événement) : Normal ou Trait vertical ; un mode
+ *   arrière-plan / frise stocké retombe en Normal ;
+ * - catégorie continue : Normal, Arrière-plan ou Frise ; Trait vertical
+ *   stocké retombe en Normal.
  */
 export function getEffectiveDisplayMode(
   category: Pick<GraphDisplayCategory, 'action' | 'graphPreferences'>,
 ): DisplayModeEnum {
+  const mode = category.graphPreferences?.displayMode;
   if (normalizeProtocolItemAction(category.action) === ProtocolItemActionEnum.Discrete) {
+    return mode === DisplayModeEnum.VerticalLine ? mode : DisplayModeEnum.Normal;
+  }
+  if (mode === DisplayModeEnum.VerticalLine) {
     return DisplayModeEnum.Normal;
   }
-
-  const mode = category.graphPreferences?.displayMode;
   return isValidDisplayMode(mode) ? mode : DisplayModeEnum.Normal;
+}
+
+/**
+ * Le mode dessine-t-il des lignes sur l'axe Y ? Non pour l'arrière-plan et le
+ * trait vertical, dessinés sur une cible verticale (tout le graphe, un groupe
+ * ou une catégorie) sans ligne propre.
+ */
+export function displayModeHasAxisRow(mode: DisplayModeEnum): boolean {
+  return mode !== DisplayModeEnum.Background && mode !== DisplayModeEnum.VerticalLine;
+}
+
+/**
+ * Le mode utilise-t-il une cible verticale (`supportCategoryId` ou
+ * `supportGroupName`) ? Oui pour l'arrière-plan et le trait vertical.
+ */
+export function displayModeUsesSupportTarget(mode: DisplayModeEnum): boolean {
+  return mode === DisplayModeEnum.Background || mode === DisplayModeEnum.VerticalLine;
 }
 
 export function isGraphCategoryType(type: string | null | undefined): boolean {
@@ -46,8 +68,9 @@ export function isGraphCategoryType(type: string | null | undefined): boolean {
 }
 
 /**
- * Cible possible d'un arrière-plan : continu, événement ou frise,
- * sauf la catégorie source et celles déjà en arrière-plan.
+ * Cible possible d'un arrière-plan ou d'un trait vertical : continu, événement
+ * ou frise, sauf la catégorie source et celles sans ligne sur l'axe Y
+ * (arrière-plan, trait vertical).
  */
 export function isEligibleBackgroundSupportCategory(
   sourceCategoryId: string,
@@ -59,7 +82,7 @@ export function isEligibleBackgroundSupportCategory(
   if (!isGraphCategoryType(candidate.type)) {
     return false;
   }
-  return getEffectiveDisplayMode(candidate) !== DisplayModeEnum.Background;
+  return displayModeHasAxisRow(getEffectiveDisplayMode(candidate));
 }
 
 export function listEligibleBackgroundSupportCategories<T extends GraphDisplayCategory>(

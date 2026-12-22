@@ -28,6 +28,7 @@ import {
   formatCalendarFixed,
   formatChronometerFixed,
   formatCalendarAutoHover,
+  type HoverTimePrecision,
 } from '../utils/duration.utils';
 import { CHRONOMETER_T0 } from '../utils/chronometer.constants';
 import { safeMoveTo, safeRect } from '../utils/safe-graphics.utils';
@@ -70,6 +71,8 @@ export class HoverLayer extends BaseLayer {
   private unsafeToPaintGate: (() => boolean) | null = null;
   private exportInProgressGate: (() => boolean) | null = null;
   private requestRenderCallback: (() => void) | null = null;
+  /** Précision du libellé de temps, fournie par l'échelle de l'axe X. */
+  private timePrecisionSource: (() => HoverTimePrecision) | null = null;
 
   constructor(app: Application, options?: { interactive?: boolean }) {
     super('hover');
@@ -102,6 +105,11 @@ export class HoverLayer extends BaseLayer {
 
   prepare(_ctx: GraphContext): void {
     // Hover is event-driven; full draws clear via PixiApp.executeDrawBody.
+  }
+
+  /** Le libellé de survol suit l'échelle de l'axe (jours sur des années, millisecondes sur des secondes). */
+  public setTimePrecisionSource(source: (() => HoverTimePrecision) | null): void {
+    this.timePrecisionSource = source;
   }
 
   public setBoundsDeps(deps: HoverLayerBoundsDeps): void {
@@ -305,7 +313,8 @@ export class HoverLayer extends BaseLayer {
     if (isChronometer) {
       return formatFromDate(dateTime, CHRONOMETER_T0);
     }
-    return formatCalendarAutoHover(dateTime, this.graphRenderOptions.timeZone);
+    return formatCalendarAutoHover(dateTime, this.graphRenderOptions.timeZone,
+      this.timePrecisionSource?.() ?? 'millisecond');
   }
 
   private isClientPointInsidePlot(clientX: number, clientY: number): boolean {

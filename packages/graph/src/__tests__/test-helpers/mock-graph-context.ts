@@ -23,6 +23,7 @@ export function createMockGraphContext(
       bottomLeft: { x: 0, y: 400 },
       topRight: { x: 800, y: 0 },
     }),
+    getVisibleXBounds: () => null,
     getFriezeInfo: () => ({
       startY: 0,
       endY: 40,

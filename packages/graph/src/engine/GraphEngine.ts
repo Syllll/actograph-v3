@@ -1,4 +1,4 @@
-import { Application, Container } from 'pixi.js';
+import { Application, Container, Graphics } from 'pixi.js';
 import {
   DisplayModeEnum,
   getEffectiveDisplayMode,
@@ -15,6 +15,7 @@ import type { ProtocolItem } from '../utils/protocol.utils';
 import { AxisLayer } from '../layers/AxisLayer';
 import { BackgroundLayer } from '../layers/BackgroundLayer';
 import { FriezeLayer } from '../layers/FriezeLayer';
+import { VerticalLineLayer } from '../layers/VerticalLineLayer';
 import { SeriesLayer } from '../layers/SeriesLayer';
 import { PauseOverlayLayer } from '../layers/PauseOverlayLayer';
 import type { DrawError } from './types';
@@ -28,6 +29,33 @@ export interface GraphEngineOptions {
   patternStore: PatternTextureStore;
 }
 
+export interface WorldClipRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Rectangle de découpe des couches monde : de l'axe Y à la borne de fin de
+ * l'axe X, toute la hauteur du tracé (avec marge verticale : seul le
+ * débordement horizontal est visé).
+ */
+export function computeWorldClipRect(
+  bounds: { bottomLeft: { x: number; y: number }; topRight: { x: number; y: number } },
+  timeEndX: number,
+  verticalMargin: number,
+): WorldClipRect | null {
+  const left = bounds.bottomLeft.x;
+  const right = timeEndX;
+  const top = Math.min(bounds.topRight.y, bounds.bottomLeft.y) - verticalMargin;
+  const bottom = Math.max(bounds.topRight.y, bounds.bottomLeft.y) + verticalMargin;
+  if (![left, right, top, bottom].every(Number.isFinite) || right <= left || bottom <= top) {
+    return null;
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
 export class GraphEngine {
   readonly worldRoot: Container;
   private readonly dataArea: DataArea;
@@ -37,11 +65,19 @@ export class GraphEngine {
 
   private readonly axisLayer: AxisLayer;
   private readonly backgroundLayer: BackgroundLayer;
+  private readonly verticalLineLayer: VerticalLineLayer;
   private readonly friezeLayer: FriezeLayer;
   private readonly seriesLayer: SeriesLayer;
   private readonly pauseLayer: PauseOverlayLayer;
 
   private lastDrawErrors: ReadonlyArray<DrawError> = [];
+  /**
+   * Masque rectangulaire des couches monde quand une plage de temps visible
+   * est active : rien ne déborde à gauche de l'axe Y ni après la borne de fin.
+   * Absent (null) sans plage : scène strictement identique à l'historique.
+   */
+  private worldClip: Graphics | null = null;
+  private worldClipRect: WorldClipRect | null = null;
 
   constructor(options: GraphEngineOptions) {
     this.dataArea = options.dataArea;
@@ -51,11 +87,14 @@ export class GraphEngine {
 
     this.worldRoot = new Container();
     this.backgroundLayer = new BackgroundLayer(options.app, this.patternStore);
+    this.verticalLineLayer = new VerticalLineLayer(options.app, this.patternStore);
     this.friezeLayer = new FriezeLayer(options.app, this.patternStore);
     this.seriesLayer = new SeriesLayer(options.app, this.patternStore);
     this.pauseLayer = new PauseOverlayLayer(options.app);
 
     this.worldRoot.addChild(this.backgroundLayer.container);
+    // Traits verticaux : au-dessus des arrière-plans, sous les frises et séries.
+    this.worldRoot.addChild(this.verticalLineLayer.container);
     this.worldRoot.addChild(this.friezeLayer.container);
     this.worldRoot.addChild(this.seriesLayer.container);
     this.worldRoot.addChild(this.pauseLayer.container);
@@ -70,6 +109,7 @@ export class GraphEngine {
     const dataArea = this.dataArea;
     const yAxis = this.yAxis;
     const xAxis = this.xAxis;
+    const preferencesByCategory = new Map<ProtocolItem, Map<string, IGraphPreferences | null>>();
 
     return {
       observation: dataArea.getObservation(),
@@ -102,9 +142,30 @@ export class GraphEngine {
           },
         };
       },
+      getVisibleXBounds: () => {
+        if (!xAxis.isTimeRangeActive()) return null;
+        const yAxisStart = yAxis.getAxisStart();
+        const right = xAxis.getTimeEndPos();
+        if (!yAxisStart || right === null || !Number.isFinite(yAxisStart.x)) return null;
+        return right > yAxisStart.x ? { left: yAxisStart.x, right } : null;
+      },
       getFriezeInfo: (categoryId: string) => yAxis.getFriezeInfo(categoryId),
-      getObservablePreferences: (category: ProtocolItem, observableName: string) =>
-        this.getObservablePreferencesForReading(category, observableName),
+      // Mémoïsé le temps d'un contexte (un dessin) : les couches le demandent
+      // pour chaque relevé, alors qu'il ne dépend que de la catégorie et du
+      // nom de l'observable. Les couches ne modifient pas le résultat.
+      getObservablePreferences: (category: ProtocolItem, observableName: string) => {
+        let byName = preferencesByCategory.get(category);
+        if (!byName) {
+          byName = new Map();
+          preferencesByCategory.set(category, byName);
+        }
+        let preferences = byName.get(observableName);
+        if (preferences === undefined) {
+          preferences = this.getObservablePreferencesForReading(category, observableName);
+          byName.set(observableName, preferences);
+        }
+        return preferences;
+      },
       getCategoryById: (categoryId: string) => dataArea.getCategoryById(categoryId),
       getEffectiveDisplayMode: (category: ProtocolItem) =>
         getEffectiveDisplayMode(category),
@@ -141,15 +202,27 @@ export class GraphEngine {
     this.dataArea.prepareHitArea(bounds.bottomLeft, bounds.topRight);
 
     this.backgroundLayer.prepare(ctx, prepareOptions);
+    this.verticalLineLayer.prepare(ctx, prepareOptions);
     this.friezeLayer.prepare(ctx, prepareOptions);
     this.seriesLayer.prepare(ctx, prepareOptions);
     this.pauseLayer.prepare(ctx);
 
+    const clipRect = this.xAxis.isTimeRangeActive()
+      ? computeWorldClipRect(
+        bounds,
+        this.xAxis.getTimeEndPos() ?? bounds.topRight.x,
+        Math.max(1, Math.abs(bounds.bottomLeft.y - bounds.topRight.y)),
+      )
+      : null;
+
     this.axisLayer.commit();
     this.backgroundLayer.commit();
+    this.verticalLineLayer.commit();
     this.friezeLayer.commit();
     this.seriesLayer.commit();
     this.pauseLayer.commit();
+    // Applied with the commit so the clip and the world stay coherent.
+    this.applyWorldClip(clipRect);
 
     this.lastDrawErrors = errors;
     return true;
@@ -161,6 +234,7 @@ export class GraphEngine {
    */
   pruneStaleCategories(activeCategoryIds: Set<string>): void {
     this.backgroundLayer.pruneStaleCategories(activeCategoryIds);
+    this.verticalLineLayer.pruneStaleCategories(activeCategoryIds);
     this.friezeLayer.pruneStaleCategories(activeCategoryIds);
     this.seriesLayer.pruneStaleCategories(activeCategoryIds);
   }
@@ -171,6 +245,7 @@ export class GraphEngine {
    */
   clearCategoryAllLayers(categoryId: string): void {
     this.backgroundLayer.clearCategory(categoryId);
+    this.verticalLineLayer.clearCategory(categoryId);
     this.friezeLayer.clearCategory(categoryId);
     this.seriesLayer.clearCategory(categoryId);
   }
@@ -192,8 +267,36 @@ export class GraphEngine {
     this.friezeLayer.clearPatternSprites();
   }
 
+  /** Rectangle de découpe courant (null sans plage visible). */
+  getWorldClipRect(): WorldClipRect | null {
+    return this.worldClipRect ? { ...this.worldClipRect } : null;
+  }
+
+  private applyWorldClip(rect: WorldClipRect | null): void {
+    this.worldClipRect = rect;
+    if (!rect) {
+      if (this.worldClip) {
+        this.worldRoot.mask = null;
+        this.worldRoot.removeChild(this.worldClip);
+        this.worldClip.destroy();
+        this.worldClip = null;
+      }
+      return;
+    }
+    if (!this.worldClip) {
+      this.worldClip = new Graphics();
+      this.worldClip.label = 'world-time-range-clip';
+      this.worldRoot.addChild(this.worldClip);
+      this.worldRoot.mask = this.worldClip;
+    }
+    this.worldClip.clear();
+    this.worldClip.rect(rect.x, rect.y, rect.width, rect.height).fill({ color: 0xffffff });
+  }
+
   clearAll(): void {
+    this.applyWorldClip(null);
     this.backgroundLayer.clearAll();
+    this.verticalLineLayer.clearAll();
     this.friezeLayer.clearAll();
     this.seriesLayer.clearAll();
     this.pauseLayer.clear();
@@ -203,6 +306,9 @@ export class GraphEngine {
   private clearCategoryInOtherLayers(categoryId: string, mode: DisplayModeEnum): void {
     if (mode !== DisplayModeEnum.Background) {
       this.backgroundLayer.clearCategory(categoryId);
+    }
+    if (mode !== DisplayModeEnum.VerticalLine) {
+      this.verticalLineLayer.clearCategory(categoryId);
     }
     if (mode !== DisplayModeEnum.Frieze) {
       this.friezeLayer.clearCategory(categoryId);

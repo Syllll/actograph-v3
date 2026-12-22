@@ -58,6 +58,20 @@
             <q-icon name="mdi-clock-outline" size="xs" />
           </template>
         </q-select>
+        <q-select
+          v-if="isCalendarMode"
+          dense
+          outlined
+          emit-value
+          map-options
+          options-dense
+          data-test="graph-axis-unit"
+          :model-value="axisOptions.graphAxisUnit"
+          :options="axisUnitOptions"
+          :label="$t('graphUi.axisUnitLabel')"
+          style="min-width: 140px"
+          @update:model-value="methods.setAxisUnit"
+        />
         <q-separator v-if="showSeparatorBeforeReset" vertical />
         <q-btn
           flat
@@ -125,6 +139,70 @@
                 :label="$t('graphUi.xAxisOrientation')"
                 @update:model-value="methods.setAxisLabels({ xAxisLabelOrientation: $event })"
               />
+              <div class="row justify-between text-caption text-grey-7">
+                <span>{{ $t('graphUi.friezeHeight') }}</span><span>{{ axisOptions.graphFriezeHeight }} px</span>
+              </div>
+              <q-slider
+                :model-value="axisOptions.graphFriezeHeight" :min="12" :max="80" :step="2"
+                dense label :label-value="`${axisOptions.graphFriezeHeight} px`"
+                data-test="graph-frieze-height"
+                :aria-label="$t('graphUi.friezeHeight')"
+                @update:model-value="methods.setFriezeHeight"
+              />
+              <q-select
+                class="q-my-md" dense outlined emit-value map-options options-dense
+                data-test="graph-frieze-labels"
+                :model-value="axisOptions.graphFriezeLabels"
+                :options="friezeLabelOptions"
+                :label="$t('graphUi.friezeLabels')"
+                @update:model-value="methods.setFriezeLabels"
+              />
+              <template v-if="isCalendarMode">
+                <q-separator class="q-mb-md" />
+                <div class="text-caption text-grey-7">{{ $t('graphUi.axisOriginLabel') }}</div>
+                <div class="row items-center no-wrap q-gutter-x-sm q-mb-md">
+                  <q-input
+                    class="col"
+                    dense
+                    outlined
+                    mask="##/##/####"
+                    fill-mask="_"
+                    data-test="graph-axis-origin"
+                    :model-value="axisOriginField.text"
+                    :placeholder="$t('graphUi.timeRange.placeholder.date')"
+                    :error="axisOriginField.invalid"
+                    :error-message="$t('graphUi.axisOriginInvalid')"
+                    :hint="axisOptions.graphAxisOrigin ? $t('graphUi.axisOriginHint') : $t('graphUi.axisOriginAutoHint')"
+                    :aria-label="$t('graphUi.axisOriginLabel')"
+                    @update:model-value="methods.onAxisOriginInput"
+                  >
+                    <template #prepend>
+                      <q-icon name="event" class="cursor-pointer">
+                        <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                          <q-date
+                            :model-value="axisOriginField.text"
+                            mask="DD/MM/YYYY"
+                            @update:model-value="methods.onAxisOriginInput"
+                          >
+                            <div class="row items-center justify-end">
+                              <q-btn v-close-popup :label="$t('common.ok')" color="primary" flat />
+                            </div>
+                          </q-date>
+                        </q-popup-proxy>
+                      </q-icon>
+                    </template>
+                  </q-input>
+                  <q-btn
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    :label="$t('graphUi.axisOriginAuto')"
+                    :disable="!axisOptions.graphAxisOrigin"
+                    @click="methods.setAxisOrigin(null)"
+                  />
+                </div>
+              </template>
               <q-btn
                 flat
                 dense
@@ -175,6 +253,21 @@
                   @click="exportSelection.format = opt.value"
                 />
               </div>
+              <template v-if="exportSelection.content !== 'legend' && isTimeRangeActive">
+                <div class="text-weight-medium q-mb-sm">{{ $t('graphUi.exportSectionRange') }}</div>
+                <q-option-group
+                  v-model="exportSelection.timeRange"
+                  type="radio"
+                  color="primary"
+                  dense
+                  data-test="export-time-range"
+                  :options="[
+                    { label: $t('graphUi.exportRangeVisible'), value: 'visible' },
+                    { label: $t('graphUi.exportRangeFull'), value: 'full' },
+                  ]"
+                  class="q-mb-md"
+                />
+              </template>
               <q-checkbox
                 v-if="exportSelection.format === 'png'"
                 v-model="exportSelection.transparentBackground"
@@ -196,6 +289,15 @@
           </q-menu>
         </q-btn>
       </div>
+    </div>
+
+    <div
+      v-if="plotEditingEnabled"
+      class="graph-plot-hint text-caption text-grey-7 q-px-sm q-pt-xs"
+      data-test="graph-plot-edit-hint"
+    >
+      <q-icon name="mdi-cursor-default-click-outline" size="xs" class="q-mr-xs" />
+      {{ $t('graphUi.plotEditHint') }}
     </div>
 
     <unmatched-readings-banner analysis class="q-mx-sm q-mb-xs" />
@@ -250,6 +352,17 @@
         </div>
       </div>
     </div>
+
+    <time-range-slider
+      :data-bounds="graph.sharedState.dataTimeBounds"
+      :model-value="graph.sharedState.effectiveTimeRange"
+      :mode="timeRangeFieldMode"
+      :time-zone="observationTimeZone"
+      :date-only="timeDisplayFormat === TimeDisplayFormatEnum.DateOnly"
+      :disable="graphControlsDisabled"
+      @update:model-value="methods.previewTimeRange"
+      @change="methods.setTimeRange"
+    />
   </div>
 </template>
 
@@ -257,30 +370,54 @@
 import { defineComponent, ref, reactive, watch, computed, onUnmounted } from 'vue';
 import { useQuasar } from 'quasar';
 import { useGraph } from './use-graph';
+import { useGraphPlotEditing } from './use-graph-plot-editing';
 import { useGraphCustomization } from '../graph-customization-drawer/use-graph-customization';
 import { useObservation } from 'src/composables/use-observation';
 import { observationService } from '@services/observations/index.service';
 import { useI18n } from 'vue-i18n';
 import { DEFAULT_GRAPH_COLOR, TimeDisplayFormatEnum, type DrawError } from '@actograph/graph';
 import {
+  getObservationTimeZone,
   hasReadingsAfterLastStop as detectReadingsAfterLastStop,
   isCategoryVisible,
+  DEFAULT_GRAPH_FRIEZE_HEIGHT,
+  isStateEndObservable,
+  DisplayModeEnum,
+  getEffectiveDisplayMode,
+  normalizeGraphAxisOrigin,
+  normalizeGraphAxisUnit,
+  DEFAULT_GRAPH_FRIEZE_LABELS,
+  normalizeGraphFriezeHeight,
+  normalizeGraphFriezeLabels,
+  normalizeGraphTimeRange,
+  ObservationModeEnum,
+  type GraphAxisUnit,
+  type GraphFriezeLabelMode,
+  serializeGraphTimeRange,
 } from '@actograph/core';
+import type { GraphExportTimeRangeMode } from '@actograph/graph';
+import type { TimeBoundsMs } from 'src/utils/graph-time-range';
 import {
   getObservableGraphPreferences,
   resolveGraphColor,
 } from '@services/observations/protocol-graph-preferences.utils';
 import StudentWatermark from '@components/student-watermark/Index.vue';
+import TimeRangeSlider from './TimeRangeSlider.vue';
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
 import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/ReadingsAfterLastStopBanner.vue';
 import { graphExportFile, type GraphExportFormat } from 'src/utils/graph-export-file';
 import { buildLegendSvg, type GraphLegendRow } from 'src/utils/graph-legend-export';
 import { combineSvgDocuments, type SvgDocument } from '@actograph/graph';
 import { graphRenderOptionsFromMeta } from 'src/utils/graph-render-meta';
-import { normalizeGraphRenderOptions, type XAxisLabelOrientation } from '@actograph/graph/types/graph-render-options';
+import {
+  normalizeGraphRenderOptions,
+  type IGraphRenderOptions,
+  type XAxisLabelOrientation,
+} from '@actograph/graph/types/graph-render-options';
 import { readPngTransparentBackground, persistPngTransparentBackground } from 'src/utils/graph-export-preferences';
 import { buildGraphLegendCanvas, combineGraphLegendCanvas } from 'src/utils/graph-raster-export';
 import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
+import { axisOriginFromDisplay, axisOriginToDisplay } from 'src/utils/axis-origin-field';
 
 /**
  * Composant principal du graphique d'activité.
@@ -297,6 +434,7 @@ import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'sr
 export default defineComponent({
   components: {
     StudentWatermark,
+    TimeRangeSlider,
     ReadingsAfterLastStopBanner,
     UnmatchedReadingsBanner,
   },
@@ -330,10 +468,13 @@ export default defineComponent({
       content: ExportContent;
       format: ExportFormat;
       transparentBackground: boolean;
+      /** Étendue exportée quand une plage de temps visible est active. */
+      timeRange: GraphExportTimeRangeMode;
     }>({
       content: 'graph',
       format: 'png',
       transparentBackground: readPngTransparentBackground(),
+      timeRange: 'visible',
     });
 
     watch(() => exportSelection.transparentBackground, persistPngTransparentBackground);
@@ -363,6 +504,36 @@ export default defineComponent({
       { label: t('graphUi.orientationHorizontal'), value: 0 },
       { label: t('graphUi.orientationRight'), value: 45 },
       { label: t('graphUi.orientationLeft'), value: -45 },
+    ]);
+
+    // Options générales de l'axe du temps (mode calendrier), persistées par
+    // chronique dans observation.meta.graphAxisUnit / graphAxisOrigin.
+    const axisOptions = reactive({
+      graphAxisUnit: 'auto' as GraphAxisUnit,
+      graphAxisOrigin: null as string | null,
+      graphFriezeHeight: DEFAULT_GRAPH_FRIEZE_HEIGHT,
+      graphFriezeLabels: 'off' as GraphFriezeLabelMode,
+    });
+    // Texte du champ masqué JJ/MM/AAAA de l'origine, resynchronisé quand
+    // l'origine change ailleurs (bouton « Automatique », autre chronique).
+    const axisOriginField = reactive({ text: '', invalid: false });
+    watch(() => axisOptions.graphAxisOrigin, (origin) => {
+      const parsed = axisOriginFromDisplay(axisOriginField.text);
+      if ('origin' in parsed && parsed.origin === origin) return;
+      axisOriginField.text = axisOriginToDisplay(origin);
+      axisOriginField.invalid = false;
+    }, { immediate: true });
+    const friezeLabelOptions = computed(() => [
+      { label: t('graphUi.friezeLabelsOff'), value: 'off' },
+      { label: t('graphUi.friezeLabelsAuto'), value: 'auto' },
+      { label: t('graphUi.friezeLabelsInside'), value: 'inside' },
+    ]);
+    const axisUnitOptions = computed(() => [
+      { label: t('graphUi.axisUnitAuto'), value: 'auto' },
+      { label: t('graphUi.axisUnitYear'), value: 'year' },
+      { label: t('graphUi.axisUnitMonth'), value: 'month' },
+      { label: t('graphUi.axisUnitIsoWeek'), value: 'isoWeek' },
+      { label: t('graphUi.axisUnitDay'), value: 'day' },
     ]);
 
     const timeFormatOptions = computed(() => {
@@ -398,6 +569,9 @@ export default defineComponent({
 
     // Initialisation du composable de personnalisation du graphe
     const customization = useGraphCustomization();
+
+    // Saisie manuelle : un clic sur le tracé modifie ou ajoute une plage.
+    const plotEditing = useGraphPlotEditing(() => graph.sharedState.pixiApp);
 
     const persistGraphMetaQueue = observationGraphMetaPersistQueue;
 
@@ -489,6 +663,55 @@ export default defineComponent({
       resetAxes: () => {
         methods.setAxisStretch({ x: 1, y: 1 });
         methods.setAxisLabels({ xAxisFontSize: 12, yAxisFontSize: 12, xAxisLabelOrientation: 45 });
+        if (axisOptions.graphAxisOrigin !== null) methods.setAxisOrigin(null);
+        methods.setFriezeHeight(DEFAULT_GRAPH_FRIEZE_HEIGHT);
+        methods.setFriezeLabels(DEFAULT_GRAPH_FRIEZE_LABELS);
+      },
+      setFriezeHeight: (value: number | null) => {
+        if (value === null) return;
+        const graphFriezeHeight = normalizeGraphFriezeHeight(value);
+        if (graphFriezeHeight === axisOptions.graphFriezeHeight) return;
+        axisOptions.graphFriezeHeight = graphFriezeHeight;
+        methods.applyGraphMetaOptions({ graphFriezeHeight }, { graphFriezeHeight });
+      },
+      /** Étiquettes des frises : aucune, automatique ou dans le bandeau seulement. */
+      setFriezeLabels: (value: unknown) => {
+        const graphFriezeLabels = normalizeGraphFriezeLabels(value);
+        if (graphFriezeLabels === axisOptions.graphFriezeLabels) return;
+        axisOptions.graphFriezeLabels = graphFriezeLabels;
+        methods.applyGraphMetaOptions({ graphFriezeLabels }, { graphFriezeLabels });
+      },
+      /** Applique et persiste des options générales du graphe (observation.meta). */
+      applyGraphMetaOptions: (
+        options: Partial<IGraphRenderOptions>,
+        patch: Record<string, unknown>,
+      ) => {
+        graph.setGraphOptions(options);
+        const current = observation.sharedState.currentObservation;
+        if (!current?.id) return;
+        observation.sharedState.currentObservation = {
+          ...current, meta: { ...(current.meta ?? {}), ...patch },
+        } as typeof observation.sharedState.currentObservation;
+        persistGraphMetaQueue.schedule(current.id, patch, persistObservationGraphMeta);
+      },
+      setAxisUnit: (value: unknown) => {
+        const graphAxisUnit = normalizeGraphAxisUnit(value);
+        if (graphAxisUnit === axisOptions.graphAxisUnit) return;
+        axisOptions.graphAxisUnit = graphAxisUnit;
+        methods.applyGraphMetaOptions({ graphAxisUnit }, { graphAxisUnit });
+      },
+      /** Champ date : seule une date complète et valide est appliquée. */
+      onAxisOriginInput: (value: string | number | null) => {
+        axisOriginField.text = value == null ? '' : String(value);
+        const parsed = axisOriginFromDisplay(value);
+        axisOriginField.invalid = 'status' in parsed && parsed.status === 'invalid';
+        if ('origin' in parsed) methods.setAxisOrigin(parsed.origin);
+      },
+      setAxisOrigin: (value: string | null) => {
+        const graphAxisOrigin = normalizeGraphAxisOrigin(value);
+        if (graphAxisOrigin === axisOptions.graphAxisOrigin) return;
+        axisOptions.graphAxisOrigin = graphAxisOrigin;
+        methods.applyGraphMetaOptions({ graphAxisOrigin }, { graphAxisOrigin });
       },
       setAxisLabels: (next: {
         xAxisFontSize?: number | null; yAxisFontSize?: number | null;
@@ -550,6 +773,9 @@ export default defineComponent({
           if (String(category?.type ?? '').toLowerCase() !== 'category') continue;
           if (!isCategoryVisible(category)) continue;
           const categoryColor = resolveGraphColor(category?.graphPreferences);
+          const swatch = getEffectiveDisplayMode(category) === DisplayModeEnum.VerticalLine
+            ? 'verticalLine' as const
+            : undefined;
           rows.push({
             // Le nom de la catégorie est une donnée utilisateur, pas un texte à
             // traduire : on l'affiche directement plutôt que de passer par la clé
@@ -561,12 +787,15 @@ export default defineComponent({
           });
           for (const observable of category.children || []) {
             if (String(observable?.type ?? '').toLowerCase() !== 'observable') continue;
+            // L'observable réservé de fin d'état n'est jamais dessiné.
+            if (isStateEndObservable(observable)) continue;
             rows.push({
               label: `  ${observable.name}`,
               color: resolveGraphColor(
                 getObservableGraphPreferences(observable.id, protocol),
                 categoryColor,
               ),
+              ...(swatch ? { swatch } : {}),
             });
           }
         }
@@ -596,7 +825,9 @@ export default defineComponent({
           $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
           return null;
         }
-        const graphDataUrl = await graph.sharedState.pixiApp.exportAsImage('png', 0.92, { transparentBackground: transparent });
+        const graphDataUrl = await graph.sharedState.pixiApp.exportAsImage('png', 0.92, {
+          transparentBackground: transparent, timeRange: exportSelection.timeRange,
+        });
         if (!graphDataUrl) {
           $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
           return null;
@@ -636,7 +867,9 @@ export default defineComponent({
         if (format === 'svg') {
           let document: SvgDocument | null = null;
           if (content !== 'legend') {
-            document = await graph.sharedState.pixiApp?.exportAsSvg() ?? null;
+            document = await graph.sharedState.pixiApp?.exportAsSvg({
+              timeRange: exportSelection.timeRange,
+            }) ?? null;
             if (!document) {
               $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
               return;
@@ -659,7 +892,9 @@ export default defineComponent({
             $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
             return;
           }
-          dataUrl = await graph.sharedState.pixiApp.exportAsImage(format, 0.92, { transparentBackground: transparent });
+          dataUrl = await graph.sharedState.pixiApp.exportAsImage(format, 0.92, {
+            transparentBackground: transparent, timeRange: exportSelection.timeRange,
+          });
           if (!dataUrl) {
             $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
             return;
@@ -767,6 +1002,31 @@ export default defineComponent({
           return 'cancelled';
         }
       },
+      /** Aperçu pendant le glissement de la réglette : pas de persistance. */
+      previewTimeRange: (range: TimeBoundsMs | null) => {
+        graph.setTimeRange(range);
+      },
+      /** Plage validée : appliquée puis persistée dans observation.meta. */
+      setTimeRange: (range: TimeBoundsMs | null) => {
+        graph.setTimeRange(range);
+        // Une nouvelle plage repropose l'export de la plage visible.
+        exportSelection.timeRange = 'visible';
+        methods.persistTimeRange(range);
+      },
+      // Même pattern que persistAxisStretch : écriture de meta fusionnée et
+      // ordonnée par la file partagée, l'affichage local a déjà changé.
+      persistTimeRange: (range: TimeBoundsMs | null) => {
+        const current = observation.sharedState.currentObservation;
+        if (!current?.id) return;
+        const graphTimeRange = serializeGraphTimeRange(
+          range ? { start: range.startMs, end: range.endMs } : null,
+        );
+        observation.sharedState.currentObservation = {
+          ...current,
+          meta: { ...(current.meta ?? {}), graphTimeRange },
+        } as typeof observation.sharedState.currentObservation;
+        persistGraphMetaQueue.schedule(current.id, { graphTimeRange }, persistObservationGraphMeta);
+      },
       retryDraw: () => {
         const pixiApp = graph.sharedState.pixiApp;
         if (!pixiApp) return;
@@ -856,6 +1116,24 @@ export default defineComponent({
       { immediate: true }
     );
 
+    // Restaure la plage de temps visible depuis observation.meta à chaque
+    // chronique (persistée par persistTimeRange). L'identifiant fait partie de
+    // la source : une chronique sans plage ne garde pas celle de la précédente.
+    watch(
+      () => [
+        observation.sharedState.currentObservation?.id,
+        observation.sharedState.currentObservation?.meta?.graphTimeRange,
+      ] as const,
+      ([id, rangeFromMeta]) => {
+        if (id === undefined || id === null) return;
+        const range = normalizeGraphTimeRange(rangeFromMeta);
+        graph.setTimeRange(range
+          ? { startMs: range.start.getTime(), endMs: range.end.getTime() }
+          : null);
+      },
+      { immediate: true }
+    );
+
     watch(
       () => observation.sharedState.currentObservation,
       (current) => {
@@ -864,6 +1142,17 @@ export default defineComponent({
         Object.assign(axisLabels, { xAxisFontSize: options.xAxisFontSize,
           yAxisFontSize: options.yAxisFontSize, xAxisLabelOrientation: options.xAxisLabelOrientation });
         graph.setAxisLabelOptions(axisLabels);
+        Object.assign(axisOptions, {
+          graphAxisUnit: options.graphAxisUnit ?? 'auto',
+          graphAxisOrigin: options.graphAxisOrigin ?? null,
+          graphFriezeHeight: options.graphFriezeHeight ?? DEFAULT_GRAPH_FRIEZE_HEIGHT,
+          graphFriezeLabels: options.graphFriezeLabels ?? 'off',
+        });
+        graph.setGraphOptions({
+          ...axisOptions,
+          categoryGroups: options.categoryGroups ?? [],
+          openStateEnd: options.openStateEnd,
+        });
       },
       { immediate: true },
     );
@@ -890,6 +1179,15 @@ export default defineComponent({
 
     const hasCategoryDrawErrors = computed(() => state.categoryDrawErrors.length > 0);
 
+    const isTimeRangeActive = computed(() => graph.sharedState.effectiveTimeRange !== null);
+    const timeRangeFieldMode = computed<'calendar' | 'chronometer'>(() =>
+      observation.sharedState.currentObservation?.mode === ObservationModeEnum.Chronometer
+        ? 'chronometer'
+        : 'calendar');
+    const isCalendarMode = computed(() => timeRangeFieldMode.value === 'calendar');
+    const observationTimeZone = computed(() =>
+      getObservationTimeZone(observation.sharedState.currentObservation?.meta));
+
     return {
       graph,
       canvasRef,
@@ -901,13 +1199,23 @@ export default defineComponent({
       axisStretch,
       axisLabels,
       axisOrientationOptions,
+      axisOriginField,
+      axisOptions,
+      axisUnitOptions,
+      friezeLabelOptions,
+      isCalendarMode,
       methods,
       customization,
+      plotEditingEnabled: plotEditing.enabled,
       props,
       graphControlsDisabled,
       showSeparatorBeforeReset,
       hasReadingsAfterLastStop,
       hasCategoryDrawErrors,
+      isTimeRangeActive,
+      timeRangeFieldMode,
+      observationTimeZone,
+      TimeDisplayFormatEnum,
     };
   },
 });
@@ -923,6 +1231,10 @@ export default defineComponent({
   flex-shrink: 0;
   background-color: rgba(255, 255, 255, 0.95);
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.graph-plot-hint {
+  flex-shrink: 0;
 }
 
 .graph-scope-warning {

@@ -20,7 +20,7 @@
           align="left"
         >
           <q-tab name="general" :label="t('statisticsUi.tabGeneral')" />
-          <q-tab name="category" :label="t('statisticsUi.tabByCategory')" />
+          <q-tab name="category" :label="$t('statisticsUi.tabByCategory')" />
           <q-tab name="advanced" :label="t('statisticsUi.tabAdvanced')" />
         </q-tabs>
 

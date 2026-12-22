@@ -13,6 +13,10 @@ jest.mock('pixi.js', () => {
     getChildIndex() {
       return 0;
     }
+    removeChild(child: unknown) {
+      this.children = this.children.filter((entry) => entry !== child);
+      return child;
+    }
     destroy() {}
     clear = jest.fn().mockReturnThis();
     rect = jest.fn().mockReturnThis();
@@ -70,6 +74,8 @@ function createMockXAxis() {
     commitPaint: jest.fn(),
     getAxisEnd: () => ({ x: 800, y: 400 }),
     getPosFromDateTime: () => 50,
+    isTimeRangeActive: () => false,
+    getTimeEndPos: () => null,
   };
 }
 
@@ -99,6 +105,8 @@ describe('GraphEngine', () => {
       commitPaint: jest.fn(),
       getAxisEnd: () => (axisStart ? { x: 800, y: 400 } : null),
       getPosFromDateTime: () => 50,
+      isTimeRangeActive: () => false,
+      getTimeEndPos: () => null,
     };
 
     const engine = new GraphEngine({
@@ -149,7 +157,38 @@ describe('GraphEngine', () => {
     expect(xAxis.draw).toHaveBeenCalled();
     expect(yAxis.commitPaint).toHaveBeenCalled();
     expect(xAxis.commitPaint).toHaveBeenCalled();
-    expect(engine.worldRoot.children.length).toBe(4);
+    expect(engine.worldRoot.children.length).toBe(5);
+  });
+
+  it('clips world layers to the plot only while a time range is active', () => {
+    const plot = new Container();
+    const dataArea = createMockDataArea();
+    plot.addChild(dataArea as unknown as Container);
+    let active = true;
+    const xAxis = {
+      ...createMockXAxis(),
+      isTimeRangeActive: () => active,
+      getTimeEndPos: () => 780,
+    };
+    const engine = new GraphEngine({
+      app: {} as Application,
+      plot,
+      dataArea,
+      yAxis: createMockAxis() as never,
+      xAxis: xAxis as never,
+      patternStore: { createTilingSprite: jest.fn(), release: jest.fn() } as never,
+    });
+
+    engine.prepareWorld();
+    expect(engine.getWorldClipRect()).toEqual({ x: 0, y: -400, width: 780, height: 1200 });
+    expect((engine.worldRoot as unknown as { mask: unknown }).mask).toBeTruthy();
+    expect(engine.worldRoot.children.length).toBe(6);
+
+    active = false;
+    engine.prepareWorld();
+    expect(engine.getWorldClipRect()).toBeNull();
+    expect((engine.worldRoot as unknown as { mask: unknown }).mask).toBeNull();
+    expect(engine.worldRoot.children.length).toBe(5);
   });
 
   it('prepareWorld does not commit axes when bounds are missing', () => {
@@ -174,6 +213,8 @@ describe('GraphEngine', () => {
       commitPaint: jest.fn(),
       getAxisEnd: () => null,
       getPosFromDateTime: () => 50,
+      isTimeRangeActive: () => false,
+      getTimeEndPos: () => null,
     };
 
     const engine = new GraphEngine({

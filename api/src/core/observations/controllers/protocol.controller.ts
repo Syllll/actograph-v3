@@ -116,6 +116,20 @@ class EditProtocolItemDto {
   meta?: Record<string, any>;
 }
 
+class RenameCategoryGroupDto {
+  @IsNotEmpty()
+  @IsEntityId()
+  protocolId!: number;
+
+  @IsNotEmpty()
+  @IsString()
+  from!: string;
+
+  @IsNotEmpty()
+  @IsString()
+  to!: string;
+}
+
 @Controller('observations/protocols')
 export class ProtocolController extends BaseController {
   constructor(
@@ -318,6 +332,35 @@ export class ProtocolController extends BaseController {
     return output;
   }
 
+  /**
+   * Renomme un groupe de catégories (meta.group, cibles d'arrière-plan et
+   * observation.meta.categoryGroups) en une transaction.
+   */
+  @Post('category-groups/rename')
+  @UseGuards(JwtAuthGuard, UserRolesGuard)
+  @Roles(UserRoleEnum.User)
+  async renameCategoryGroup(
+    @Body() body: RenameCategoryGroupDto,
+    @Req() req: any,
+  ) {
+    const user = req.user;
+    const protocol = await this.protocolService.findOne(body.protocolId, {
+      relations: ['observation'],
+    });
+    if (!protocol?.observation) {
+      throw new NotFoundException('Protocol not found');
+    }
+    await this.observationService.check.canUserAccessObservation({
+      observationId: protocol.observation.id,
+      userId: user.id,
+    });
+    return await this.protocolService.items.renameCategoryGroup({
+      protocolId: body.protocolId,
+      from: body.from,
+      to: body.to,
+    });
+  }
+
   @Get('item/:protocolId/:itemId/graph-preferences')
   @UseGuards(JwtAuthGuard)
   async getItemGraphPreferences(
@@ -401,6 +444,8 @@ export class ProtocolController extends BaseController {
         description: body.description,
         action: body.action,
         order: body.order ?? 0,
+        meta: body.meta,
+        graphPreferences: body.graphPreferences,
       });
     } else if (body.type === ProtocolItemTypeEnum.Observable) {
       if (!body.parentId) {

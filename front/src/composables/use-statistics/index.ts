@@ -4,6 +4,7 @@
  */
 
 import { reactive, computed, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
 import { statisticsService } from '@services/observations/statistics.service';
 import { protocolService } from '@services/observations/protocol.service';
@@ -21,11 +22,16 @@ import {
   ReadingTypeEnum,
   type IReading as ICoreReading,
   type IProtocolItem,
+  TimeDisplayFormatEnum,
 } from '@actograph/core';
 import {
   mapConditionalStatisticsResult,
   shouldUseLocalConditionalStatistics,
 } from './conditional-statistics.utils';
+import { createStatisticsDurationFormatter } from './statistics-duration.utils';
+
+/** Ventilation du tableau « par catégorie » de la vue globale. */
+export type GeneralStatisticsBreakdown = 'category' | 'group';
 
 const sharedState = reactive({
   generalStatistics: null as IGeneralStatistics | null,
@@ -36,6 +42,7 @@ const sharedState = reactive({
   treatPausesAsSeparateState: true,
   lastCategoryId: null as string | null,
   lastConditionalRequest: null as IConditionalStatisticsRequest | null,
+  generalBreakdown: 'category' as GeneralStatisticsBreakdown,
 });
 
 let statisticsObservationWatchRegistered = false;
@@ -47,6 +54,7 @@ const resetStatisticsCache = () => {
   sharedState.error = null;
   sharedState.lastCategoryId = null;
   sharedState.lastConditionalRequest = null;
+  sharedState.generalBreakdown = 'category';
 };
 
 function normalizeReadingsForStatistics(readings: ICoreReading[]): {
@@ -94,31 +102,31 @@ function getLocalStatisticsInputs(observation: ReturnType<typeof useObservation>
 }
 
 /**
- * Format duration in milliseconds to human-readable string
- */
-function formatDuration(ms: number): string {
-  const seconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const days = Math.floor(hours / 24);
-
-  if (days > 0) {
-    return `${days}j ${hours % 24}h ${minutes % 60}min`;
-  }
-  if (hours > 0) {
-    return `${hours}h ${minutes % 60}min ${seconds % 60}s`;
-  }
-  if (minutes > 0) {
-    return `${minutes}min ${seconds % 60}s`;
-  }
-  return `${seconds}s`;
-}
-
-/**
  * Statistics composable
  */
 export const useStatistics = () => {
   const observation = useObservation();
+  const { t } = useI18n();
+
+  /** Durée observée de la chronique (bornes des statistiques), pour choisir le format des durées. */
+  const observedDurationMs = computed(() => {
+    const readings = (observation.readings.sharedState.currentReadings || []) as ICoreReading[];
+    const { observationStart, observationEnd } = scopeReadingsForStatistics(readings);
+    return observationStart && observationEnd
+      ? observationEnd.getTime() - observationStart.getTime()
+      : 0;
+  });
+
+  const durationFormatter = computed(() => createStatisticsDurationFormatter(observedDurationMs.value, {
+    year: t('statisticsUi.durationUnitYear'),
+    years: t('statisticsUi.durationUnitYears'),
+    month: t('statisticsUi.durationUnitMonth'),
+    day: t('statisticsUi.durationUnitDay'),
+    lessThanOneDay: t('statisticsUi.durationLessThanOneDay'),
+  }, observation.sharedState.currentObservation?.meta?.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly));
+
+  /** Formateur unique : tableaux, infobulles des diagrammes et exports. */
+  const formatDuration = (ms: number): string => durationFormatter.value(ms);
 
   if (!statisticsObservationWatchRegistered) {
     statisticsObservationWatchRegistered = true;
@@ -164,6 +172,9 @@ export const useStatistics = () => {
             inputs.normalizedReadings,
             inputs.protocolItems,
             true,
+            {
+              categoryGroups: currentObservation.meta?.categoryGroups,
+            },
           );
         } else {
           sharedState.generalStatistics =
@@ -297,6 +308,10 @@ export const useStatistics = () => {
         observation.readings.sharedState.currentReadings || [];
       return readings.length > 0;
     }),
+    /** Vrai quand la vue globale peut basculer « par groupe ». */
+    hasCategoryGroups: computed(() =>
+      (sharedState.generalStatistics?.groups?.length ?? 0) > 0),
+    observedDurationMs,
   };
 
   return {

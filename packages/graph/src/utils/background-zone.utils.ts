@@ -1,7 +1,25 @@
-import { DisplayModeEnum, ProtocolItemTypeEnum } from '@actograph/core';
+import {
+  DisplayModeEnum,
+  ProtocolItemTypeEnum,
+  displayModeHasAxisRow,
+  getCategoryGroup,
+  isCategoryVisible,
+  isStateEndObservable,
+} from '@actograph/core';
 import type { ProtocolItem } from './protocol.utils';
 import type { GraphContext } from '../engine/GraphContext';
 import { getYAxisObservableHeight } from '../lib/axis-layout.constants';
+
+/** Lectures du contexte nécessaires au calcul d'une cible verticale. */
+export type SupportZoneContext = Pick<
+  GraphContext,
+  | 'readingsPerCategory'
+  | 'graphRenderOptions'
+  | 'getYPos'
+  | 'getFriezeInfo'
+  | 'getCategoryById'
+  | 'getEffectiveDisplayMode'
+>;
 
 export interface BackgroundZone {
   topY: number;
@@ -52,23 +70,114 @@ function isObservableItem(item: ProtocolItem): boolean {
   return item.type.toLowerCase() === ProtocolItemTypeEnum.Observable;
 }
 
+/** Étendue verticale (haut, bas) d'une catégorie dessinée, `null` sans ligne. */
+function getCategoryVerticalExtent(
+  ctx: SupportZoneContext,
+  category: ProtocolItem,
+): { top: number; bottom: number } | null {
+  if (!isCategoryVisible(category)) return null;
+  const mode = ctx.getEffectiveDisplayMode(category);
+  // Arrière-plan et trait vertical : pas de ligne sur l'axe Y.
+  if (!displayModeHasAxisRow(mode)) return null;
+  if (mode === DisplayModeEnum.Frieze) {
+    const friezeInfo = ctx.getFriezeInfo(category.id);
+    if (!friezeInfo) return null;
+    return {
+      top: Math.min(friezeInfo.startY, friezeInfo.endY),
+      bottom: Math.max(friezeInfo.startY, friezeInfo.endY),
+    };
+  }
+  const positions = (category.children || [])
+    .filter((child) => isObservableItem(child) && !isStateEndObservable(child))
+    .map((observable) => ctx.getYPos(category.id, observable.name))
+    .filter(isResolvedYPos);
+  if (positions.length === 0) return null;
+  const rowHalfHeight = getYAxisObservableHeight(ctx.graphRenderOptions.yAxisFontSize) / 2;
+  return {
+    top: Math.min(...positions) - rowHalfHeight,
+    bottom: Math.max(...positions) + rowHalfHeight,
+  };
+}
+
 /**
- * Bande verticale d'un arrière-plan.
- * - sans `supportCategoryId` : tout le graphe (toutes les autres catégories)
- * - avec une cible : uniquement la bande Y de cette catégorie
- * - cible introuvable / déjà en arrière-plan / sans ticks : hauteur 0
+ * Bande d'un groupe de catégories : de la première à la dernière catégorie
+ * dessinée du groupe, écarts internes compris, titre du groupe exclu.
+ * `null` si le groupe n'a plus aucune catégorie dessinée.
+ */
+function getGroupZone(
+  ctx: SupportZoneContext,
+  groupName: string,
+  excludedCategoryId: string,
+  fullZoneTopY: number,
+  fullZoneBottomY: number,
+): BackgroundZone | null {
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (const { category } of ctx.readingsPerCategory) {
+    if (category.id === excludedCategoryId || getCategoryGroup(category) !== groupName) continue;
+    const extent = getCategoryVerticalExtent(ctx, category);
+    if (!extent) continue;
+    top = Math.min(top, extent.top);
+    bottom = Math.max(bottom, extent.bottom);
+  }
+  if (!Number.isFinite(top) || !Number.isFinite(bottom)) return null;
+  return clampVerticalBand(top, bottom, fullZoneTopY, fullZoneBottomY);
+}
+
+/** Cible d'un arrière-plan : tout le graphe, un groupe ou une catégorie. */
+export type BackgroundTargetKind = 'all' | 'group' | 'category';
+
+/**
+ * `supportCategoryId` et `supportGroupName` sont exclusifs à l'écriture (le
+ * dernier réglé gagne). Si les deux sont présents (donnée ancienne ou
+ * importée), la catégorie, plus précise, l'emporte.
+ */
+export function getBackgroundTargetKind(category: ProtocolItem): BackgroundTargetKind {
+  const prefs = category.graphPreferences;
+  if (prefs?.supportCategoryId) return 'category';
+  if (typeof prefs?.supportGroupName === 'string' && prefs.supportGroupName.trim()) return 'group';
+  return 'all';
+}
+
+const TARGET_DRAW_RANK: Record<BackgroundTargetKind, number> = { all: 0, group: 1, category: 2 };
+
+/**
+ * Ordre de dessin des arrière-plans, du plus large au plus étroit : tout le
+ * graphe, puis les groupes, puis les catégories ; ordre du protocole à
+ * égalité (tri stable).
+ */
+export function sortBackgroundsForDrawing<T extends { category: ProtocolItem }>(entries: readonly T[]): T[] {
+  return [...entries].sort((a, b) =>
+    TARGET_DRAW_RANK[getBackgroundTargetKind(a.category)] -
+    TARGET_DRAW_RANK[getBackgroundTargetKind(b.category)]);
+}
+
+/**
+ * Bande verticale d'un arrière-plan ou d'un trait vertical (même cible).
+ * - sans cible : tout le graphe (toutes les autres catégories)
+ * - cible groupe (`supportGroupName`) : l'étendue des catégories du groupe ;
+ *   groupe disparu ou sans catégorie dessinée : tout le graphe
+ * - cible catégorie : uniquement la bande Y de cette catégorie
+ * - catégorie cible introuvable / sans ligne (arrière-plan, trait vertical) /
+ *   sans ticks : hauteur 0
  *   (jamais de repli silencieux sur tout le graphe)
  */
 export function getBackgroundZoneForCategory(
-  ctx: GraphContext,
+  ctx: SupportZoneContext,
   category: ProtocolItem,
   fullZoneTopY: number,
   fullZoneBottomY: number,
 ): BackgroundZone {
-  const supportCategoryId = category.graphPreferences?.supportCategoryId;
-  if (!supportCategoryId) {
+  const targetKind = getBackgroundTargetKind(category);
+  if (targetKind === 'all') {
     return fullChartZone(fullZoneTopY, fullZoneBottomY);
   }
+  if (targetKind === 'group') {
+    const groupName = String(category.graphPreferences?.supportGroupName).trim();
+    return getGroupZone(ctx, groupName, category.id, fullZoneTopY, fullZoneBottomY)
+      ?? fullChartZone(fullZoneTopY, fullZoneBottomY);
+  }
+  const supportCategoryId = category.graphPreferences?.supportCategoryId as string;
 
   const supportCategory = ctx.getCategoryById(supportCategoryId);
   if (!supportCategory) {
@@ -76,7 +185,7 @@ export function getBackgroundZoneForCategory(
   }
 
   const supportMode = ctx.getEffectiveDisplayMode(supportCategory);
-  if (supportMode === DisplayModeEnum.Background) {
+  if (!displayModeHasAxisRow(supportMode)) {
     return emptyZone(fullZoneTopY);
   }
 

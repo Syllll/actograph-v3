@@ -13,6 +13,7 @@ import { useProtocol } from './use-protocol';
 import { hasPendingReadingWrites, useReadings, waitForPendingReadingSynchronization } from './use-readings';
 import { useDuration } from '../use-duration';
 import { CHRONOMETER_T0 } from '@utils/chronometer.constants';
+import { exampleCopyMeta } from '@utils/example-copy-meta';
 import { useWindowSync } from '../use-window-sync';
 import { isObservationMutationBlocked, trackObservationTask } from '@utils/observation-mutation-guard';
 
@@ -302,20 +303,18 @@ export const useObservation = (options?: { init?: boolean }) => {
   const methods = {
     cloneExampleObservation: async () => {
       const cloned = await observationService.cloneExampleObservation();
-      if (cloned.id) {
-        return await observationService.update(cloned.id, {
-          meta: { ...(cloned.meta ?? {}), timeZone: getLocalTimeZone() },
-        });
+      const meta = exampleCopyMeta(cloned.meta, getLocalTimeZone());
+      if (cloned.id && meta) {
+        return await observationService.update(cloned.id, { meta });
       }
       return cloned;
     },
 
     cloneExampleObservationByKey: async (exampleKey: string) => {
       const cloned = await observationService.cloneExampleObservationByKey(exampleKey);
-      if (cloned.id) {
-        return await observationService.update(cloned.id, {
-          meta: { ...(cloned.meta ?? {}), timeZone: getLocalTimeZone() },
-        });
+      const meta = exampleCopyMeta(cloned.meta, getLocalTimeZone());
+      if (cloned.id && meta) {
+        return await observationService.update(cloned.id, { meta });
       }
       return cloned;
     },

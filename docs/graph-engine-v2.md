@@ -28,6 +28,7 @@ Livré dans le code :
 - [x] **Zoom anisotrope** : `anchorZoomTranslation` (molette / pinch / zoomIn / zoomOut)
 - [x] **`AxisLabelOverlay`** screen-space (comme Hover) : fin du contre-scale Text dans le viewport ; anti-collision labels X (`selectNonOverlappingLabels`) ; ticks restent en world space
 - [x] **Erreurs de draw** : `lastDrawErrors` + event `drawErrors` + `retryDraw()` ; bandeau UI graphe desktop et mobile ; clear overlay si draw échoue
+- [x] **Plage de temps visible** : `PixiApp.setTimeRange`, découpe des couches à la plage, réglette Vue (voir « Plage de temps visible (double curseur), livrée »)
 
 Dettes acceptées (non bloquantes) :
 
@@ -39,7 +40,7 @@ Dettes acceptées (non bloquantes) :
 
 `PixiApp` reste l’API publique (façade) pour front et mobile.
 
-Hors scope (point 5) : double slider, annotations libres, highlight segment/point.
+Hors scope (point 5) : annotations libres, highlight segment/point. Le double slider, d'abord hors scope, est livré.
 
 ---
 
@@ -55,7 +56,7 @@ Hors scope (point 5) : double slider, annotations libres, highlight segment/poin
 ## Non-objectifs (cette branche / phases 1–4)
 
 - Surbrillance au survol d’un segment / point.
-- Double slider / range zoom temporel (contexte futur uniquement).
+- Double slider / range zoom temporel : prévu hors des phases 1 à 4, il a été livré ensuite (voir « Plage de temps visible » plus bas).
 - Annotation libre (dessin / texte utilisateur).
 - Brush / curseurs sur le canvas.
 - Changement de librairie de rendu.
@@ -208,7 +209,7 @@ Les layers **ne se référencent pas** entre eux (fin du couplage `DataArea → 
 
 Ces idées guident juste l’extensibilité du design ; **aucune story / aucun module** pour elles dans les phases 1–4 :
 
-- Double slider temporel (UI Vue → `setTimeRange` un jour).
+- ~~Double slider temporel~~ : livré, voir « Plage de temps visible » ci-dessous.
 - AnnotationLayer (dessins / texte).
 - Surbrillance segment / point au hover.
 
@@ -268,10 +269,20 @@ Le renforcement se limite à : layers actuels, scheduler, ownership GPU, updates
 
 ### Phase 5 — reportée (hors renforcement)
 
-Annotation libre, double slider temporel, highlight hover : **pas dans cette branche**.  
+Annotation libre et highlight hover : **pas dans cette branche**. Le double slider temporel a été livré à part, sans toucher au cœur (voir ci-dessous).  
 À traiter seulement quand le moteur phases 1–4 est stable en prod.
 
 ---
+
+## Plage de temps visible (double curseur), livrée
+
+Le double curseur, longtemps gardé hors périmètre, a été ajouté par la branche `feat/parcours-zoom-temporel` sans modifier le scheduler ni l'ownership GPU :
+
+- `PixiApp.setTimeRange(range)` borne l'axe X (`xAxis.setVisibleTimeRange`) et déclenche un dessin complet ; une plage nulle ou couvrant toutes les données vaut l'absence de plage, et les graduations historiques restent identiques dans ce cas.
+- Les couches (`SeriesLayer`, `FriezeLayer`, `BackgroundLayer`, `VerticalLineLayer`) découpent leur géométrie à la plage visible (`visible-x-bounds.utils.ts`, `time-range.utils.ts`) ; le clip du monde (`computeWorldClipRect`) masque le reste.
+- Pendant un export « chronique entière », la plage est suspendue (`setTimeRangeSuspended`) puis rétablie, même en cas d'erreur.
+- La loupe (molette, pan) reste une caméra posée sur la plage : elle ne change pas les graduations.
+- Côté Vue, `TimeRangeSlider.vue` pilote la plage et l'enregistre dans `observation.meta.graphTimeRange`. Le mini-graphe ne l'applique pas.
 
 ## Stratégie de livraison
 

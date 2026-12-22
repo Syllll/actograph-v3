@@ -7,6 +7,9 @@ export * from './category-statistics';
 // General statistics
 export * from './general-statistics';
 
+// Group statistics
+export * from './group-statistics';
+
 // Conditional statistics
 export * from './conditional-statistics';
 

@@ -62,4 +62,22 @@ export type { AxisLabelDescriptor, AxisLabelKind } from './layers/AxisLabelOverl
 export { createSvgDocument, combineSvgDocuments, escapeXml } from './utils/svg-document';
 export type { SvgDocument } from './utils/svg-document';
 
-export type { GraphImageExportOptions } from './engine/ExportPipeline';
+export type {
+  GraphImageExportOptions,
+  GraphSvgExportOptions,
+  GraphExportTimeRangeMode,
+} from './engine/ExportPipeline';
+export type { GraphTimeRangeInput } from './utils/time-range.utils';
+export { clampTimeRangeToData } from './utils/time-range.utils';
+export {
+  computeCalendarTicks,
+  formatCalendarTickLabel,
+  resolveAxisOriginMs,
+  startOfCivilDayMs,
+} from './utils/calendar-ticks.utils';
+export type { CalendarTick, CalendarTickUnit } from './utils/calendar-ticks.utils';
+
+// Interaction avec le tracé (événement `plotClick` de PixiApp)
+export { hitTestPlot } from './utils/plot-hit-test.utils';
+export type { PlotHit, PlotHitRange, PlotHitContext } from './utils/plot-hit-test.utils';
+export { PlotClickTracker, PLOT_CLICK_MAX_MOVE_PX } from './utils/plot-click.utils';

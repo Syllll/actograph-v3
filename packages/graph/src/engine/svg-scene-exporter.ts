@@ -53,6 +53,21 @@ function exportPattern(sprite: TilingSprite, id: string): string {
     + `<rect x="${svgNumber(x)}" y="${svgNumber(y)}" width="${svgNumber(sprite.width)}" height="${svgNumber(sprite.height)}" fill="url(#${id})"/>`;
 }
 
+/** Axis-aligned bounds of a mask Graphics, in its parent's coordinates. */
+function exportClipRect(mask: Graphics): string {
+  mask.updateLocalTransform();
+  const { a, b, c, d, tx, ty } = mask.localTransform;
+  if (b !== 0 || c !== 0) throw new Error('SVG export: unsupported rotated mask');
+  const local = mask.context.bounds;
+  const x1 = a * local.minX + tx;
+  const x2 = a * local.maxX + tx;
+  const y1 = d * local.minY + ty;
+  const y2 = d * local.maxY + ty;
+  const x = Math.min(x1, x2);
+  const y = Math.min(y1, y2);
+  return `<rect x="${svgNumber(x)}" y="${svgNumber(y)}" width="${svgNumber(Math.abs(x2 - x1))}" height="${svgNumber(Math.abs(y2 - y1))}"/>`;
+}
+
 /** Serializes only the committed, visible scene. No bitmap fallback. */
 export function exportSvgScene(
   stage: Container,
@@ -64,7 +79,13 @@ export function exportSvgScene(
   let nextId = 0;
   const visit = (node: Container): string => {
     if (excluded.has(node) || !node.visible || !node.renderable || node.alpha <= 0) return '';
-    if (node.effects?.length) throw new Error('SVG export: unsupported scene effect');
+    // Only a rectangular Graphics mask owned by the node (time-range clip) is
+    // supported, exported as an SVG clipPath.
+    const mask = node.mask instanceof Graphics && node.mask.parent === node ? node.mask : null;
+    const unsupportedEffects = (node.effects ?? []).filter(
+      (effect) => !mask || (effect as { mask?: unknown }).mask !== mask,
+    );
+    if (unsupportedEffects.length) throw new Error('SVG export: unsupported scene effect');
     node.updateLocalTransform();
     const { a, b, c, d, tx, ty } = node.localTransform;
     const matrix = [a, b, c, d, tx, ty].map(svgNumber).join(' ');
@@ -81,7 +102,14 @@ export function exportSvgScene(
     } else if ('renderPipeId' in node && node.renderPipeId !== 'graphics') {
       throw new Error(`SVG export: unsupported object ${node.renderPipeId}`);
     }
-    body += node.children.map(visit).join('');
+    const children = node.children.filter((child) => child !== mask).map(visit).join('');
+    if (mask) {
+      const clip = exportClipRect(mask);
+      const id = `clip-${nextId++}`;
+      body = `<defs><clipPath id="${id}">${clip}</clipPath></defs><g clip-path="url(#${id})">${body}${children}</g>`;
+    } else {
+      body += children;
+    }
     return body ? `<g transform="matrix(${matrix})" opacity="${svgNumber(node.alpha)}">${body}</g>` : '';
   };
   const body = visit(stage);

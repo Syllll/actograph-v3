@@ -8,6 +8,7 @@ import { isElementVisible } from 'src/utils/dom.utils';
 import { graphRenderOptionsFromMeta } from 'src/utils/graph-render-meta';
 import { getObservationTimeZone } from '@actograph/core';
 import { shouldCommitGraphInit } from 'src/utils/graph-init-ownership';
+import type { TimeBoundsMs } from 'src/utils/graph-time-range';
 import { IObservation, IReading } from '@services/observations/interface';
 import type { IObservation as ICoreObservation, IReading as ICoreReading } from '@actograph/core';
 
@@ -42,7 +43,36 @@ const sharedState = shallowReactive({
   // de réglages d'échelle (graph/Index.vue). PixiApp reste la source de
   // vérité pour le rendu ; ceci n'est utile qu'à l'affichage des sliders.
   axisStretch: { x: 1, y: 1 },
+  /**
+   * Plage de temps visible demandée (null = toute la chronique). Persistée
+   * par chronique dans observation.meta.graphTimeRange par graph/Index.vue.
+   * Le mini-graphe ne passe pas par ce composable et ne l'applique donc pas.
+   */
+  timeRange: null as TimeBoundsMs | null,
+  /** Plage effective, bornée aux données par le moteur. */
+  effectiveTimeRange: null as TimeBoundsMs | null,
+  /** Bornes de données de la chronique affichée (pour la réglette). */
+  dataTimeBounds: null as TimeBoundsMs | null,
 });
+
+function toBoundsMs(range: { start: Date; end: Date } | null): TimeBoundsMs | null {
+  return range ? { startMs: range.start.getTime(), endMs: range.end.getTime() } : null;
+}
+
+function toRangeInput(range: TimeBoundsMs | null): { start: number; end: number } | null {
+  return range ? { start: range.startMs, end: range.endMs } : null;
+}
+
+function sameBounds(a: TimeBoundsMs | null, b: TimeBoundsMs | null): boolean {
+  return a === b || (!!a && !!b && a.startMs === b.startMs && a.endMs === b.endMs);
+}
+
+function syncTimeRangeState(pixiApp: PixiApp): void {
+  const dataBounds = toBoundsMs(pixiApp.getDataTimeBounds());
+  if (!sameBounds(dataBounds, sharedState.dataTimeBounds)) sharedState.dataTimeBounds = dataBounds;
+  const effective = toBoundsMs(pixiApp.getTimeRange());
+  if (!sameBounds(effective, sharedState.effectiveTimeRange)) sharedState.effectiveTimeRange = effective;
+}
 
 /** Debounce partagé : Index (watches) et drawer coalescent ensemble. */
 let scheduledRedrawId: ReturnType<typeof setTimeout> | null = null;
@@ -123,12 +153,16 @@ export const useGraph = (options?: {
       }, { redraw: false });
       if (generation !== redrawGeneration || sharedState.pixiApp !== pixiApp) return;
 
+      // Plage visible appliquée avant setData : le moteur la borne aux données.
+      void pixiApp.setTimeRange(toRangeInput(sharedState.timeRange), { redraw: false });
+
       pixiApp.setData({
         ...(obs as ICoreObservation),
         readings: normalizedReadings,
         protocol: protocol as unknown as ICoreObservation['protocol'],
       });
       if (generation !== redrawGeneration || sharedState.pixiApp !== pixiApp) return;
+      syncTimeRangeState(pixiApp);
 
       // Réapplique l'étirement persisté sans draw : redrawFromObservation
       // appelle toujours draw() après setData.
@@ -214,6 +248,21 @@ export const useGraph = (options?: {
   };
 
   /**
+   * Options générales de l'axe et des frises (unité calendaire, origine d'axe,
+   * hauteur des frises…). La persistance dans observation.meta est gérée par
+   * graph/Index.vue. L'origine peut changer les bornes de données : la
+   * réglette est resynchronisée aussitôt.
+   */
+  const setGraphOptions = (next: Partial<IGraphRenderOptions>): void => {
+    sharedState.graphRenderOptions = { ...sharedState.graphRenderOptions, ...next };
+    if (observation.sharedState.loading) return;
+    const pixiApp = sharedState.pixiApp;
+    if (!sharedState.ready || !pixiApp) return;
+    pixiApp.setGraphRenderOptions(sharedState.graphRenderOptions);
+    syncTimeRangeState(pixiApp);
+  };
+
+  /**
    * Étirement indépendant des axes (x = temps, y = catégories), par-dessus le
    * zoom uniforme existant. La persistance par chronique
    * (observation.meta.graphXStretch/graphYCompact) est gérée par graph/Index.vue.
@@ -236,6 +285,29 @@ export const useGraph = (options?: {
         redraw: options?.redraw !== false,
       });
     }
+  };
+
+  /**
+   * Plage de temps visible (null = toute la chronique). Le moteur la borne aux
+   * données et redessine. La persistance (observation.meta.graphTimeRange) est
+   * gérée par graph/Index.vue.
+   */
+  const setTimeRange = (range: TimeBoundsMs | null): void => {
+    if (sameBounds(range, sharedState.timeRange)) return;
+    sharedState.timeRange = range ? { ...range } : null;
+    if (observation.sharedState.loading) return;
+    const pixiApp = sharedState.pixiApp;
+    if (!sharedState.ready || !pixiApp) return;
+    const drawn = pixiApp.setTimeRange(toRangeInput(sharedState.timeRange));
+    // Range and ticks are applied synchronously; the redraw follows.
+    syncTimeRangeState(pixiApp);
+    void drawn
+      .then(() => {
+        if (sharedState.pixiApp === pixiApp) syncTimeRangeState(pixiApp);
+      })
+      .catch((error) => {
+        console.warn('[use-graph] time range draw failed:', error);
+      });
   };
 
   const refreshGraph = (attempt = 0): void => {
@@ -397,6 +469,8 @@ export const useGraph = (options?: {
       sharedState.pixiApp = null;
       sharedState.ready = false;
       sharedState.loading = false;
+      sharedState.dataTimeBounds = null;
+      sharedState.effectiveTimeRange = null;
     });
   }
 
@@ -405,7 +479,9 @@ export const useGraph = (options?: {
     onCanvasResize,
     setTimeDisplayFormat,
     setAxisLabelOptions,
+    setGraphOptions,
     setAxisStretch,
+    setTimeRange,
     /** Redessin complet immédiat (setData + draw). */
     requestRedraw,
     /** Redessin complet coalescé (50 ms). */

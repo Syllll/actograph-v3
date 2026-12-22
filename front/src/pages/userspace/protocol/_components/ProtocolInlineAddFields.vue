@@ -46,6 +46,16 @@
         :aria-label="t('protocolUi.fieldActionType')"
       />
     </div>
+    <!-- Groupe (facultatif) et fin explicite, dès la création de la catégorie -->
+    <div v-if="mode === 'category'" class="col-12 col-md-10" data-testid="inline-category-options">
+      <CategoryOptionsFields
+        v-model:group="state.group"
+        v-model:explicit-end="state.explicitEnd"
+        :action="state.action"
+        :group-names="groupNames"
+        :disable="state.submitting"
+      />
+    </div>
     <div class="col-auto protocol-inline-add__submit">
       <q-btn
         round
@@ -95,6 +105,7 @@ import {
 import { useI18n } from 'vue-i18n';
 import { QInput, useQuasar } from 'quasar';
 import { ProtocolItemActionEnum } from '@services/observations/protocol.service';
+import CategoryOptionsFields from './CategoryOptionsFields.vue';
 
 export type InlineAddMode = 'category' | 'observable';
 
@@ -104,8 +115,18 @@ export interface ProtocolInlineAddFieldsExpose {
   finishCommit: (success: boolean) => void;
 }
 
+/** Valeurs émises par `commit`. `group` et `explicitEnd` : catégorie seulement. */
+export interface ProtocolInlineAddPayload {
+  name: string;
+  description: string;
+  action: ProtocolItemActionEnum;
+  group: string | null;
+  explicitEnd: boolean;
+}
+
 export default defineComponent({
   name: 'ProtocolInlineAddFields',
+  components: { CategoryOptionsFields },
 
   props: {
     mode: {
@@ -113,6 +134,21 @@ export default defineComponent({
       required: true,
     },
     autofocus: {
+      type: Boolean,
+      default: false,
+    },
+    /** Groupes existants (catégorie seulement). */
+    groupNames: {
+      type: Array as PropType<string[]>,
+      default: () => [],
+    },
+    /** Groupe proposé (ajout depuis la section d'un groupe). */
+    initialGroup: {
+      type: String as PropType<string | null>,
+      default: null,
+    },
+    /** Fin explicite cochée par défaut (réglages de la chronique). */
+    defaultExplicitEnd: {
       type: Boolean,
       default: false,
     },
@@ -134,9 +170,28 @@ export default defineComponent({
       name: '',
       description: '',
       action: ProtocolItemActionEnum.Continuous,
+      group: props.initialGroup as string | null,
+      explicitEnd: props.defaultExplicitEnd,
       error: '',
       submitting: false,
     });
+
+    // Une catégorie discrète n'a pas de fin explicite ; revenir en continu
+    // reprend la valeur par défaut.
+    watch(
+      () => state.action,
+      (action) => {
+        state.explicitEnd = action === ProtocolItemActionEnum.Discrete
+          ? false
+          : props.defaultExplicitEnd;
+      }
+    );
+    watch(
+      () => props.initialGroup,
+      (group) => {
+        state.group = group;
+      }
+    );
 
     const actionOptions = computed(() => [
       {
@@ -159,6 +214,8 @@ export default defineComponent({
       state.name = '';
       state.description = '';
       state.action = ProtocolItemActionEnum.Continuous;
+      state.group = props.initialGroup;
+      state.explicitEnd = props.defaultExplicitEnd;
       state.error = '';
       state.submitting = false;
     };
@@ -189,11 +246,14 @@ export default defineComponent({
       }
       state.error = '';
       state.submitting = true;
-      emit('commit', {
+      const payload: ProtocolInlineAddPayload = {
         name,
         description: state.description.trim(),
         action: state.action,
-      });
+        group: state.group,
+        explicitEnd: state.action !== ProtocolItemActionEnum.Discrete && state.explicitEnd,
+      };
+      emit('commit', payload);
     };
 
     const onEscape = () => {

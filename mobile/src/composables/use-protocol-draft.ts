@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { newItemColor } from '@utils/new-item-color';
 import type { IProtocolItemWithChildren } from '@database/repositories/protocol.repository';
 
 /** A disposable protocol draft. No database writes occur before validation. */
@@ -24,6 +25,7 @@ export function useProtocolDraft() {
     const category: IProtocolItemWithChildren = {
       id: nextId--, protocol_id: categories.value[0]?.protocol_id ?? 0, parent_id: null,
       type: 'category', name: assertName(name, 'category'), action, sort_order: categories.value.length, children: [],
+      color: newItemColor(categories.value),
     };
     categories.value.push(category);
     return category;
@@ -33,7 +35,8 @@ export function useProtocolDraft() {
     if (!category) throw new Error('Catégorie introuvable');
     const children = category.children ?? (category.children = []);
     children.push({ id: nextId--, protocol_id: category.protocol_id, parent_id: categoryId,
-      type: 'observable', name: assertName(name, 'observable'), sort_order: children.length });
+      type: 'observable', name: assertName(name, 'observable'), sort_order: children.length,
+      color: newItemColor(categories.value) });
   };
   const rename = (id: number, name: string) => {
     const item = categories.value.flatMap((category) => [category, ...(category.children ?? [])]).find((item) => item.id === id);

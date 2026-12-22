@@ -1,6 +1,32 @@
 import { ReadingTypeEnum, ProtocolItemActionEnum } from '../enums';
 import { IReading, IProtocolItem, IPeriod, IObservableStatistics, ICategoryStatistics } from '../types';
 import { calculatePausePeriods, calculatePauseOverlap } from './period-calculator';
+import { isStateEndObservable } from '../utils/observation-graph-meta';
+import { sortCategoryReadingsByTime } from '../utils/reading-order';
+
+/**
+ * Observables d'une catégorie vus par les statistiques :
+ * - `stateObservables` : les états, une ligne de statistique chacun ;
+ * - `terminatorNames` : tous les noms qui terminent l'état en cours, y compris
+ *   l'observable de fin explicite (`meta.role = 'stateEnd'`). Un relevé de fin
+ *   clôt l'état précédent mais n'est jamais compté comme un état.
+ *
+ * Sans observable de fin, les deux listes portent les mêmes observables :
+ * comportement historique inchangé.
+ */
+export function splitCategoryObservables(category: IProtocolItem): {
+  stateObservables: IProtocolItem[];
+  terminatorNames: string[];
+  /** Nom de l'observable de fin, `null` sans fin explicite. */
+  stateEndName: string | null;
+} {
+  const children = category.children || [];
+  return {
+    stateObservables: children.filter((child) => !isStateEndObservable(child)),
+    terminatorNames: children.map((child) => child.name || ''),
+    stateEndName: children.find((child) => isStateEndObservable(child))?.name || null,
+  };
+}
 
 /**
  * Filter out comment readings (DATA readings with name starting with "#")
@@ -24,6 +50,8 @@ export function calculateContinuousObservableDurations(
   pausePeriods: IPeriod[],
   observationEnd: Date,
   includePauses = false,
+  /** Fin explicite : à instant égal, elle passe avant l'état (`compareStateEndFirst`). */
+  stateEndName: string | null = null,
 ): { onDuration: number; onCount: number } {
   let onDuration = 0;
   let onCount = 0;
@@ -32,13 +60,14 @@ export function calculateContinuousObservableDurations(
 
   // Filter readings to only include DATA readings for observables in this category
   // Exclude comments (readings with name starting with "#")
-  const relevantReadings = filterOutComments(readings)
-    .filter(
+  const relevantReadings = sortCategoryReadingsByTime(
+    filterOutComments(readings).filter(
       (r) =>
         r.type === ReadingTypeEnum.DATA &&
         categoryObservableNames.includes(r.name || ''),
-    )
-    .sort((a, b) => a.dateTime.getTime() - b.dateTime.getTime());
+    ),
+    stateEndName,
+  );
 
   // Process readings chronologically
   for (const reading of relevantReadings) {
@@ -141,18 +170,21 @@ export function findObservablePeriods(
   readings: IReading[],
   observableName: string,
   categoryObservableNames: string[] = [],
+  /** Fin explicite : à instant égal, elle passe avant l'état (`compareStateEndFirst`). */
+  stateEndName: string | null = null,
 ): IPeriod[] {
   const periods: IPeriod[] = [];
 
   // Filter readings to only include DATA readings for observables in this category
   // Exclude comments (readings with name starting with "#")
-  const relevantReadings = filterOutComments(readings)
-    .filter(
+  const relevantReadings = sortCategoryReadingsByTime(
+    filterOutComments(readings).filter(
       (r) =>
         r.type === ReadingTypeEnum.DATA &&
         (categoryObservableNames.length === 0 || categoryObservableNames.includes(r.name || '')),
-    )
-    .sort((a, b) => a.dateTime.getTime() - b.dateTime.getTime());
+    ),
+    stateEndName,
+  );
 
   let currentStart: Date | null = null;
   let currentObservable: string | null = null;
@@ -220,18 +252,19 @@ export function calculateCategoryStatistics(
     ? rawDuration
     : rawDuration - pauseDuration;
 
-  const observables = category.children || [];
+  const { stateObservables: observables, terminatorNames, stateEndName } = splitCategoryObservables(category);
   const isContinuous = !category.action || category.action === ProtocolItemActionEnum.Continuous;
 
   const observableStats: IObservableStatistics[] = observables.map((observable) => {
     if (isContinuous) {
       const durations = calculateContinuousObservableDurations(
         observable.name,
-        observables.map((o) => o.name),
+        terminatorNames,
         sortedReadings,
         pausePeriods,
         observationEnd,
         includePauses,
+        stateEndName,
       );
 
       return {

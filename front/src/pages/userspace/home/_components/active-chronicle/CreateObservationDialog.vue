@@ -42,6 +42,22 @@
         </div>
 
         <div v-if="state.creationEntry === 'manual'" class="column q-gutter-xs">
+          <div class="text-body2">{{ $t('dialogs.createObservation.manualTemplateLabel') }}</div>
+          <q-option-group
+            v-model="state.manualTemplate"
+            data-testid="manual-template"
+            :options="manualTemplateOptions"
+            :aria-label="$t('dialogs.createObservation.manualTemplateLabel')"
+            color="primary"
+          />
+          <div class="text-caption text-neutral-high" data-testid="manual-template-hint">
+            {{ $t(state.manualTemplate === 'parcours'
+              ? 'dialogs.createObservation.manualTemplateParcoursHint'
+              : 'dialogs.createObservation.manualTemplateClassicHint') }}
+          </div>
+        </div>
+
+        <div v-if="state.creationEntry === 'manual' && state.manualTemplate !== 'parcours'" class="column q-gutter-xs">
           <div class="text-body2">{{ $t('dialogs.createObservation.manualTimeBasisLabel') }}</div>
           <q-select
             v-model="state.manualMode"
@@ -167,6 +183,7 @@ import { DDialogCard } from '@lib-improba/components';
 import { ObservationModeEnum } from '@services/observations/interface';
 import { observationService } from '@services/observations/index.service';
 import { protocolHasAtLeastOneCategory } from '@services/observations/protocol.service';
+import { buildManualChronicleMeta, type ChronicleTemplate } from '@actograph/core';
 
 type CreationEntry = 'direct' | 'chronometer' | 'video' | 'manual';
 
@@ -187,6 +204,7 @@ export default defineComponent({
       description: '',
       creationEntry: 'direct' as CreationEntry,
       manualMode: ObservationModeEnum.Calendar,
+      manualTemplate: 'classic' as ChronicleTemplate,
       protocolChoice: 'new' as 'new' | 'copy',
       videoPath: null as string | null,
       sourceObservationId: null as number | null,
@@ -252,6 +270,11 @@ export default defineComponent({
     const manualTimeBasisOptions = computed(() => [
       { label: t('dialogs.createObservation.manualCalendar'), value: ObservationModeEnum.Calendar },
       { label: t('dialogs.createObservation.manualChronometer'), value: ObservationModeEnum.Chronometer },
+    ]);
+
+    const manualTemplateOptions = computed(() => [
+      { label: t('dialogs.createObservation.manualTemplateClassic'), value: 'classic' },
+      { label: t('dialogs.createObservation.manualTemplateParcours'), value: 'parcours' },
     ]);
 
     const protocolChoiceOptions = computed(() => [
@@ -341,8 +364,11 @@ export default defineComponent({
       onOKClick: () => {
         if (!methods.isValid || state.creating) return;
 
+        const parcours = state.creationEntry === 'manual' && state.manualTemplate === 'parcours';
         const finalMode =
-          state.creationEntry === 'manual'
+          parcours
+            ? ObservationModeEnum.Calendar
+            : state.creationEntry === 'manual'
             ? state.manualMode
             : state.creationEntry === 'direct'
             ? ObservationModeEnum.Calendar
@@ -354,7 +380,7 @@ export default defineComponent({
           mode: ObservationModeEnum;
           videoPath?: string;
           sourceObservationId?: number;
-          meta?: { entryMode: 'manual' };
+          meta?: Record<string, unknown>;
         } = {
           name: state.name.trim(),
           description: state.description.trim() || undefined,
@@ -362,7 +388,8 @@ export default defineComponent({
         };
 
         if (state.creationEntry === 'manual') {
-          dialogResult.meta = { entryMode: 'manual' };
+          // Le modèle écrit des options générales, toutes modifiables ensuite.
+          dialogResult.meta = buildManualChronicleMeta(state.manualTemplate);
         }
 
         if (state.sourceObservationId !== null
@@ -386,6 +413,7 @@ export default defineComponent({
       state,
       creationEntryOptions,
       manualTimeBasisOptions,
+      manualTemplateOptions,
       protocolChoiceOptions,
       protocolOptions,
       methods,

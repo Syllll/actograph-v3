@@ -19,6 +19,7 @@ export type LayerId =
   | 'background'
   | 'series'
   | 'frieze'
+  | 'verticalLine'
   | 'pause'
   | 'axis'
   | 'hover';

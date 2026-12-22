@@ -14,6 +14,18 @@
         <span v-else class="text-weight-bold">{{ $t('graphUi.drawerTitleShort') }}</span>
       </div>
       <q-space />
+      <q-btn
+        v-if="!isMinimized && protocol?.sharedState?.currentProtocol?._items"
+        flat
+        dense
+        round
+        icon="palette"
+        data-testid="apply-palette-button"
+        :aria-label="$t('graphUi.applyPalette')"
+        @click="methods.openPaletteDialog"
+      >
+        <q-tooltip>{{ $t('graphUi.applyPalette') }}</q-tooltip>
+      </q-btn>
     </div>
 
     <q-separator v-if="!isMinimized" class="q-mb-xs" />
@@ -31,8 +43,18 @@
         :class="{ 'compact-layout': isCompactMode }"
         :style="drawerContentStyle"
       >
-        <template v-for="(category, index) in protocol.sharedState.currentProtocol._items" :key="category.id">
-          <!-- Séparateur avant la catégorie (sauf pour la première) -->
+        <!-- Même ordre que le graphe : sans groupe, puis par groupe avec un intertitre -->
+        <template v-for="(section, sectionIndex) in drawerSections" :key="section.group?.name ?? '__ungrouped__'">
+        <div
+          v-if="section.group"
+          class="drawer-group-title text-subtitle2 text-weight-bold"
+          :class="{ 'q-mt-lg': sectionIndex > 0 }"
+          data-test="drawer-group-title"
+        >
+          {{ section.group.name }}
+        </div>
+        <template v-for="(category, index) in section.categories" :key="category.id">
+          <!-- Séparateur avant la catégorie (sauf pour la première de la section) -->
           <q-separator v-if="index > 0" class="q-my-md" />
           
           <!-- Conteneur de catégorie avec ses observables -->
@@ -59,13 +81,15 @@
                 ]"
               />
 
-              <!-- Mode d'affichage (désactivé pour les catégories discrètes) -->
+              <!-- Mode d'affichage (ponctuelle : Normal ou Trait vertical) -->
               <div class="cell-select">
                 <DisplayModeSelect
-                  :disable="methods.isDiscreteCategory(category)"
+                  :discrete="methods.isDiscreteCategory(category)"
                   :display-mode="methods.getCategoryDisplayMode(category)"
                   :support-category-id="methods.getCategorySupportCategoryId(category)"
                   :support-options="methods.getSupportOptions(category.id)"
+                  :support-group-name="methods.getCategorySupportGroupName(category)"
+                  :group-options="groupOptions"
                   @change="methods.onCategoryDisplayChoice(category.id, $event)"
                 />
               </div>
@@ -112,7 +136,7 @@
                   outlined
                   emit-value
                   map-options
-                  :disable="methods.getCategoryDisplayMode(category) === DisplayModeEnum.Normal"
+                  :disable="!displayModeUsesPattern(methods.getCategoryDisplayMode(category))"
                   @update:model-value="methods.onCategoryPatternChange(category.id, $event)"
                 />
               </div>
@@ -122,7 +146,7 @@
             <div class="observables-container">
               <!-- Lignes Observables -->
               <div
-                v-for="observable in category.children ?? []"
+                v-for="observable in (category.children ?? []).filter((child) => !isStateEndObservable(child))"
                 :key="observable.id"
                 class="observable-row customization-row"
               >
@@ -136,8 +160,28 @@
                   class="observable-label-cell"
                 />
 
-                <!-- Mode d'affichage (espace réservé) -->
-                <div class="cell-select" aria-hidden="true" />
+                <!-- Étiquette dans la frise ou en haut des traits (colonne du mode d'affichage) -->
+                <div
+                  v-if="methods.showsFriezeLabelColumn(category)"
+                  class="cell-select cell-label"
+                  data-test="frieze-label-cell"
+                >
+                  <q-checkbox
+                    :model-value="observable.graphPreferences?.showLabel !== false"
+                    dense
+                    :label="$t('graphUi.friezeLabelColumn')"
+                    @update:model-value="methods.onObservableShowLabelChange(observable.id, $event)"
+                  >
+                    <q-tooltip>
+                      {{
+                        methods.getCategoryDisplayMode(category) === DisplayModeEnum.VerticalLine
+                          ? $t('graphUi.verticalLineLabelTooltip')
+                          : $t('graphUi.friezeLabelTooltip')
+                      }}
+                    </q-tooltip>
+                  </q-checkbox>
+                </div>
+                <div v-else class="cell-select" aria-hidden="true" />
 
                 <!-- Couleur -->
                 <div class="cell-color">
@@ -181,7 +225,7 @@
                     outlined
                     emit-value
                     map-options
-                    :disable="methods.getCategoryDisplayMode(category) === DisplayModeEnum.Normal"
+                    :disable="!displayModeUsesPattern(methods.getCategoryDisplayMode(category))"
                     @update:model-value="methods.onObservablePatternChange(observable.id, $event)"
                   />
                 </div>
@@ -191,6 +235,7 @@
               </div>
             </div>
           </div>
+        </template>
         </template>
       </div>
 
@@ -238,17 +283,24 @@ import { useI18n } from 'vue-i18n';
 import { useGraph } from '../graph/use-graph';
 import { DScrollArea, DDialogCard } from '@lib-improba/components';
 import { DEFAULT_GRAPH_COLOR } from '@actograph/graph';
+import { isStateEndObservable, normalizeGraphFriezeLabels, syncCategoryGroups } from '@actograph/core';
 import DrawerLabelCell from './DrawerLabelCell.vue';
 import DisplayModeSelect from './DisplayModeSelect.vue';
+import ApplyPaletteDialog, { type ApplyPaletteDialogResult } from './ApplyPaletteDialog.vue';
+import { writePaletteColors } from 'src/utils/graph-palette-plan';
+import { drawerCategorySections } from 'src/utils/protocol-groups';
 import {
+  buildDisplayModeChoicePatch,
   collectCategoryPreferenceRepairs,
+  displayModeUsesPattern,
   getObservablePropagationPatch,
   isDiscreteCategory,
   listBackgroundSupportCategories,
   resolveCategoryDisplayMode,
-  resolveSupportCategoryId,
+  resolveSupportCategoryIdForDisplay,
+  resolveSupportGroupName,
   sanitizeGraphPreferencePatch,
-  shouldApplyDisplayModeUpdate,
+  showsObservableLabelColumn,
   type DisplayModeChoice,
 } from './graph-preferences.utils';
 
@@ -325,6 +377,21 @@ export default defineComponent({
         id: '',
       },
     });
+
+    /** Catégories dans l'ordre du graphe, par groupe (voir `drawerCategorySections`). */
+    const drawerSections = computed(() => drawerCategorySections(
+      (protocol.sharedState.currentProtocol?._items ?? []) as ProtocolItem[],
+      observation.sharedState.currentObservation?.meta?.categoryGroups,
+    ));
+
+    const friezeLabelsEnabled = computed(() => normalizeGraphFriezeLabels(
+      observation.sharedState.currentObservation?.meta?.graphFriezeLabels) !== 'off');
+
+    /** Groupes de catégories proposés comme cible d'arrière-plan, dans l'ordre de l'axe. */
+    const groupOptions = computed(() => syncCategoryGroups(
+      observation.sharedState.currentObservation?.meta?.categoryGroups,
+      (protocol.sharedState.currentProtocol?._items ?? []) as unknown as Array<{ meta?: Record<string, unknown> }>,
+    ).map((group) => group.name));
 
     const patternOptions = computed(() => {
       void locale.value;
@@ -497,13 +564,11 @@ export default defineComponent({
         return resolveCategoryDisplayMode(category);
       },
 
-      getCategorySupportCategoryId: (category: ProtocolItem): string | null => {
-        if (resolveCategoryDisplayMode(category) !== DisplayModeEnum.Background) {
-          return null;
-        }
+      getCategorySupportCategoryId: (category: ProtocolItem): string | null =>
+        resolveSupportCategoryIdForDisplay(category),
 
-        return category.graphPreferences?.supportCategoryId || null;
-      },
+      getCategorySupportGroupName: (category: ProtocolItem): string | null =>
+        resolveSupportGroupName(category),
 
       onCategoryDisplayChoice: (categoryId: string, choice: DisplayModeChoice) => {
         const currentProtocol = protocol.sharedState.currentProtocol;
@@ -513,37 +578,10 @@ export default defineComponent({
           return;
         }
 
-        let nextSupport: string | null = null;
-        if (choice.displayMode === DisplayModeEnum.Background) {
-          if (choice.supportCategoryId) {
-            nextSupport = resolveSupportCategoryId(
-              categoryId,
-              choice.supportCategoryId,
-              items
-            );
-            if (!nextSupport) {
-              return;
-            }
-          }
-        }
-
-        if (
-          !shouldApplyDisplayModeUpdate(
-            category,
-            choice.displayMode,
-            nextSupport
-          )
-        ) {
+        const patch = buildDisplayModeChoicePatch(category, choice, items);
+        if (!patch) {
           return;
         }
-
-        const patch =
-          choice.displayMode === DisplayModeEnum.Background
-            ? {
-                displayMode: choice.displayMode,
-                supportCategoryId: nextSupport,
-              }
-            : { displayMode: choice.displayMode };
 
         methods.updateCategoryPreference(categoryId, patch);
       },
@@ -562,6 +600,18 @@ export default defineComponent({
 
       onObservableStrokeWidthChange: (observableId: string, val: number | null) => {
         methods.updateObservablePreference(observableId, { strokeWidth: val ?? undefined });
+      },
+
+      /**
+       * Colonne « Étiquette » : observables des catégories en frise ou en
+       * trait vertical, quand la chronique affiche les étiquettes des frises.
+       */
+      showsFriezeLabelColumn: (category: ProtocolItem): boolean =>
+        showsObservableLabelColumn(category, friezeLabelsEnabled.value),
+
+      /** `showLabel` non défini = étiquette affichée ; seul `false` la masque. */
+      onObservableShowLabelChange: (observableId: string, val: boolean) => {
+        methods.updateObservablePreference(observableId, { showLabel: val });
       },
 
       onObservablePatternChange: (observableId: string, val: BackgroundPatternEnum) => {
@@ -639,6 +689,7 @@ export default defineComponent({
           const isStructuralCategoryChange =
             sanitizedPreference.displayMode !== undefined ||
             sanitizedPreference.supportCategoryId !== undefined ||
+            sanitizedPreference.supportGroupName !== undefined ||
             sanitizedPreference.visible !== undefined;
 
           if (isStructuralCategoryChange) {
@@ -843,6 +894,77 @@ export default defineComponent({
       },
 
       /**
+       * Ouvre le dialogue des palettes ; à l'accord, écrit les couleurs.
+       */
+      openPaletteDialog: async () => {
+        const currentProtocol = protocol.sharedState.currentProtocol;
+        if (!currentProtocol?.id) return;
+        const rows = await new Promise<ApplyPaletteDialogResult | null>((resolve) => {
+          let settled = false;
+          const settle = (value: ApplyPaletteDialogResult | null) => {
+            if (settled) return;
+            settled = true;
+            resolve(value);
+          };
+          $q.dialog({
+            component: ApplyPaletteDialog,
+            componentProps: {
+              items: (currentProtocol._items ?? []) as ProtocolItem[],
+              groupNames: groupOptions.value,
+            },
+          })
+            .onOk((value: ApplyPaletteDialogResult) => settle(value))
+            .onCancel(() => settle(null))
+            .onDismiss(() => settle(null));
+        });
+        if (!rows) return;
+        await methods.applyPaletteRows(currentProtocol.id, rows);
+      },
+
+      /**
+       * Écrit les couleurs de la palette observable par observable, en série
+       * (la route n'écrit qu'un item à la fois), puis recharge le protocole une
+       * seule fois : l'assignation déclenche un seul redessin du graphe.
+       */
+      applyPaletteRows: async (protocolId: number, rows: ApplyPaletteDialogResult) => {
+        const result = await writePaletteColors(rows, (observableId, color) =>
+          protocolService.updateItemGraphPreferences(protocolId, observableId, { color }));
+        const total = result.applied.length + (result.failed ? 1 : 0) + result.skipped.length;
+
+        if (result.applied.length > 0 && observation.sharedState.currentObservation) {
+          try {
+            const reloaded = await protocolService.findOneFromObservationId(
+              observation.sharedState.currentObservation.id
+            );
+            protocol.sharedState.currentProtocol = reloaded;
+          } catch (error) {
+            console.error('Failed to reload the protocol after applying a palette:', error);
+            syncGraphProtocol();
+          }
+        }
+
+        if (result.failed) {
+          console.error('Failed to apply a palette color:', result.failed.error);
+          const apiMessage = (result.failed.error as { response?: { data?: { message?: unknown } } })
+            ?.response?.data?.message;
+          $q.notify({
+            type: 'negative',
+            message: t('graphUi.paletteApplyFailed', {
+              name: result.failed.row.observableName,
+              applied: result.applied.length,
+              total,
+            }),
+            caption: typeof apiMessage === 'string' ? apiMessage : undefined,
+          });
+          return;
+        }
+        $q.notify({
+          type: 'positive',
+          message: t('graphUi.paletteApplied', { count: result.applied.length }),
+        });
+      },
+
+      /**
        * Cibles d'arrière-plan : continu, événement, frise — pas soi-même ni un autre fond.
        */
       getSupportOptions: (categoryId: string) => {
@@ -860,12 +982,16 @@ export default defineComponent({
     };
 
     return {
+      drawerSections,
+      isStateEndObservable,
       customization,
       protocol,
       graph,
       state,
       patternOptions,
+      groupOptions,
       DisplayModeEnum,
+      displayModeUsesPattern,
       DEFAULT_GRAPH_COLOR,
       isCompactMode,
       isMinimized,
@@ -991,6 +1117,13 @@ export default defineComponent({
   }
 }
 
+.cell-label {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 .cell-visible {
   display: flex;
   justify-content: center;
@@ -1016,6 +1149,13 @@ export default defineComponent({
   &:hover {
     transform: scale(1.1);
   }
+}
+
+.drawer-group-title {
+  padding: 4px 0 6px;
+  margin-bottom: 8px;
+  border-bottom: 2px solid rgba(0, 0, 0, 0.12);
+  color: #4b5563;
 }
 
 .category-container {

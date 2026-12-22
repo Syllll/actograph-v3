@@ -27,9 +27,47 @@
 
       <DCard v-if="statistics.sharedState.generalStatistics.categories.length > 0" bgColor="background">
         <DCardSection>
-          <div class="text-h6 q-mb-md">{{ t('statisticsUi.generalPerCategoryTitle') }}</div>
-          
+          <div class="row items-center justify-between q-mb-md">
+            <div class="text-h6">
+              {{ showGroups ? $t('statisticsUi.generalPerGroupTitle') : $t('statisticsUi.generalPerCategoryTitle') }}
+            </div>
+            <q-btn-toggle
+              v-if="statistics.computedState.hasCategoryGroups.value"
+              v-model="statistics.sharedState.generalBreakdown"
+              dense
+              no-caps
+              unelevated
+              toggle-color="primary"
+              :options="breakdownOptions"
+              data-test="statistics-breakdown-toggle"
+            />
+          </div>
+
+          <q-markup-table v-if="showGroups" flat bordered dense data-test="statistics-group-table">
+            <thead>
+              <tr>
+                <th class="text-left">{{ $t('statisticsUi.colGroup') }}</th>
+                <th class="text-right">{{ t('statisticsUi.colCoveredDuration') }}</th>
+                <th class="text-right">{{ t('statisticsUi.colCoveredPercentage') }}</th>
+                <th class="text-right">{{ t('statisticsUi.colOccurrences') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in groupRows"
+                :key="row.key"
+                :class="row.kind === 'group' ? 'statistics-group-row' : 'statistics-group-detail-row'"
+              >
+                <td class="text-left" :class="{ 'q-pl-lg': row.kind === 'category' }">{{ row.name }}</td>
+                <td class="text-right">{{ row.duration }}</td>
+                <td class="text-right">{{ row.percentage }}</td>
+                <td class="text-right">{{ row.onCount }}</td>
+              </tr>
+            </tbody>
+          </q-markup-table>
+
           <q-table
+            v-else
             :rows="categoryRows"
             :columns="categoryColumns"
             row-key="categoryId"
@@ -48,6 +86,7 @@
 import { defineComponent, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useStatistics } from 'src/composables/use-statistics';
+import { buildGroupStatisticsRows } from 'src/composables/use-statistics/group-statistics.utils';
 import { DCard, DCardSection } from '@lib-improba/components';
 
 export default defineComponent({
@@ -137,9 +176,29 @@ export default defineComponent({
       }));
     });
 
+    const showGroups = computed(() =>
+      statistics.sharedState.generalBreakdown === 'group' &&
+      statistics.computedState.hasCategoryGroups.value);
+
+    const breakdownOptions = computed(() => [
+      { label: t('statisticsUi.breakdownByCategory'), value: 'category' },
+      { label: t('statisticsUi.breakdownByGroup'), value: 'group' },
+    ]);
+
+    const groupRows = computed(() => buildGroupStatisticsRows(
+      statistics.sharedState.generalStatistics?.groups ?? [],
+      {
+        formatDuration: statistics.methods.formatDuration,
+        ungroupedLabel: t('statisticsUi.ungroupedLabel'),
+      },
+    ));
+
     return {
       t,
       statistics,
+      showGroups,
+      breakdownOptions,
+      groupRows,
       tableColumns,
       categoryColumns,
       tableRows,
@@ -148,3 +207,13 @@ export default defineComponent({
   },
 });
 </script>
+
+<style scoped lang="scss">
+.statistics-group-row td {
+  font-weight: 600;
+}
+
+.statistics-group-detail-row td {
+  color: var(--q-grey-8, #616161);
+}
+</style>

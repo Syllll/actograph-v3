@@ -1,5 +1,32 @@
-import type { IReading } from '@actograph/core';
-import { ReadingTypeEnum } from '@actograph/core';
+import type { IProtocolItem, IReading, OpenStateEndMode } from '@actograph/core';
+import {
+  getGraphDisplayTimeBounds,
+  getStateEndObservable,
+  isReadingSessionOpen,
+  ReadingTypeEnum,
+  sortCategoryReadingsByTime,
+} from '@actograph/core';
+
+/**
+ * Nom de l'observable réservé de fin d'état d'une catégorie
+ * (`meta.role = 'stateEnd'`), ou `null` si la catégorie n'en a pas.
+ */
+export function getStateEndObservableName(
+  category: Pick<IProtocolItem, 'children'> | null | undefined,
+): string | null {
+  const name = getStateEndObservable(category as { children?: IProtocolItem[] } | null)?.name;
+  return typeof name === 'string' && name ? name : null;
+}
+
+/** Vrai pour un relevé DATA qui marque la fin explicite d'un état. */
+export function isStateEndReading(
+  reading: IReading | undefined,
+  endObservableName: string | null | undefined,
+): boolean {
+  return !!endObservableName &&
+    reading?.type === ReadingTypeEnum.DATA &&
+    reading.name === endObservableName;
+}
 
 function getReadingTimeMs(reading: IReading): number {
   return new Date(reading.dateTime).getTime();
@@ -18,6 +45,35 @@ export function extractSessionBoundaryReadings(readings: IReading[]): IReading[]
   );
 }
 
+/** Nom du STOP synthétique qui prolonge les états ouverts jusqu'à la fin de l'axe. */
+export const OPEN_STATE_AXIS_END_NAME = '__open-state-axis-end__';
+
+/**
+ * Option `openStateEnd = 'axisEnd'` : quand aucun STOP ne suit le dernier état de la
+ * chronique, renvoie un STOP synthétique (sans identifiant, jamais enregistré)
+ * à la fin de l'axe, pour que le dernier état de chaque catégorie continue y
+ * soit prolongé. `null` avec `lastReading` (rendu historique) ou si la
+ * chronique est close.
+ */
+export function buildOpenStateAxisEndReading(
+  readings: IReading[],
+  openStateEnd: OpenStateEndMode | undefined,
+  /** Fin de l'axe X (marge jusqu'à maintenant, fin d'unité), si plus tardive. */
+  axisEndMs?: number | null,
+): IReading | null {
+  if (openStateEnd !== 'axisEnd' || !isReadingSessionOpen(readings)) return null;
+  const bounds = getGraphDisplayTimeBounds(readings);
+  if (!bounds) return null;
+  const endMs = typeof axisEndMs === 'number' && Number.isFinite(axisEndMs)
+    ? Math.max(bounds.endMs, axisEndMs)
+    : bounds.endMs;
+  return {
+    type: ReadingTypeEnum.STOP,
+    name: OPEN_STATE_AXIS_END_NAME,
+    dateTime: new Date(endMs),
+  };
+}
+
 /**
  * Merges category DATA readings with global STOP markers and trims
  * entries before the first DATA (e.g. leading STOP markers).
@@ -25,8 +81,13 @@ export function extractSessionBoundaryReadings(readings: IReading[]): IReading[]
 export function mergeContinuousCategoryReadings(
   categoryDataReadings: IReading[],
   sessionBoundaryReadings: IReading[],
+  /** Fin explicite : à instant égal, elle passe avant l'état (`compareStateEndFirst`). */
+  endObservableName: string | null = null,
 ): IReading[] {
-  const merged = sortReadingsByTime([...categoryDataReadings, ...sessionBoundaryReadings]);
+  const merged = sortCategoryReadingsByTime(
+    sortReadingsByTime([...categoryDataReadings, ...sessionBoundaryReadings]),
+    endObservableName,
+  );
   const firstDataIndex = merged.findIndex(
     (reading) => reading.type === ReadingTypeEnum.DATA,
   );
@@ -116,6 +177,20 @@ export function getContinuousSegmentStartIndices(readings: readonly IReading[]):
  * normal trace.
  */
 export function iterContinuousDataPairs(
+  readings: readonly IReading[],
+  options?: { endObservableName?: string | null },
+): Array<{ from: IReading; to: IReading }> {
+  const endObservableName = options?.endObservableName;
+  // Fin explicite : un relevé de fin termine l'état précédent (il reste la
+  // borne `to` de la paire) et rien n'est dessiné jusqu'au relevé suivant.
+  // À instant égal, la fin passe avant l'état, quel que soit l'ordre de
+  // saisie. Sans observable de fin, les paires sont exactement celles d'avant.
+  if (!endObservableName) return iterAllContinuousDataPairs(readings);
+  const pairs = iterAllContinuousDataPairs(sortCategoryReadingsByTime(readings, endObservableName));
+  return pairs.filter(({ from }) => !isStateEndReading(from, endObservableName));
+}
+
+function iterAllContinuousDataPairs(
   readings: readonly IReading[],
 ): Array<{ from: IReading; to: IReading }> {
   const starts = getContinuousSegmentStartIndices(readings);

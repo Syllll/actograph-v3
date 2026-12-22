@@ -26,7 +26,7 @@ jest.mock('@services/observations/protocol.service', () => ({ protocolHasAtLeast
 
 let wrapper: VueWrapper;
 const vm = () => wrapper.vm as unknown as {
-  state: { creationEntry: string; name: string; description: string; manualMode: ObservationModeEnum; protocolChoice: string; sourceObservationId: number | null; videoPath: string | null };
+  state: { creationEntry: string; name: string; description: string; manualMode: ObservationModeEnum; manualTemplate: string; protocolChoice: string; sourceObservationId: number | null; videoPath: string | null };
   methods: { isValid: boolean; onOKClick: () => void };
 };
 const mountDialog = async () => {
@@ -54,7 +54,7 @@ describe('dedicated manual chronicle creation', () => {
     expect(wrapper.find('[data-testid="manual-protocol-choice"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="protocol-source"]').exists()).toBe(false);
     vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith({ name: 'Notes de la journée', description: undefined, mode: 'calendar', meta: { entryMode: 'manual' } });
+    expect(mockDialogOK).toHaveBeenCalledWith({ name: 'Notes de la journée', description: undefined, mode: 'calendar', meta: { entryMode: 'manual', openStateEnd: 'axisEnd' } });
   });
 
   it('creates a manual relative-time chronicle with an existing protocol', async () => {
@@ -63,7 +63,7 @@ describe('dedicated manual chronicle creation', () => {
     await flushPromises();
     expect(wrapper.findAllComponents({ name: 'QSelect' })[2].props('options')).toEqual([{ label: 'Ancien protocole', value: 7 }]);
     vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'chronometer', sourceObservationId: 7, meta: { entryMode: 'manual' } }));
+    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'chronometer', sourceObservationId: 7, meta: { entryMode: 'manual', openStateEnd: 'axisEnd' } }));
   });
 
   it.each([null, 8, 999])('requires a valid available protocol before copying, source %p', async (sourceObservationId) => {
@@ -100,5 +100,52 @@ describe('dedicated manual chronicle creation', () => {
     vm().methods.onOKClick();
     expect(mockDialogOK).toHaveBeenCalledTimes(1);
     expect(mockDialogOK.mock.calls[0][0]).not.toHaveProperty('videoPath');
+  });
+
+  it('offers the Parcours template only for manual entry, with an explanation', async () => {
+    await mountDialog();
+    expect(wrapper.find('[data-testid="manual-template"]').exists()).toBe(false);
+    vm().state.creationEntry = 'manual';
+    await flushPromises();
+    expect(wrapper.find('[data-testid="manual-template"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="manual-template-hint"]').text()).toBe('dialogs.createObservation.manualTemplateClassicHint');
+    vm().state.manualTemplate = 'parcours';
+    await flushPromises();
+    expect(wrapper.find('[data-testid="manual-template-hint"]').text()).toBe('dialogs.createObservation.manualTemplateParcoursHint');
+    expect(wrapper.find('[data-testid="manual-time-basis"]').exists()).toBe(false);
+  });
+
+  it('creates a Parcours chronicle in calendar mode with the preset meta', async () => {
+    await mountDialog();
+    Object.assign(vm().state, { creationEntry: 'manual', manualTemplate: 'parcours', manualMode: ObservationModeEnum.Chronometer });
+    vm().methods.onOKClick();
+    expect(mockDialogOK).toHaveBeenCalledWith({
+      name: 'Notes de la journée',
+      description: undefined,
+      mode: 'calendar',
+      meta: {
+        entryMode: 'manual',
+        timeDisplayFormat: 'dateOnly',
+        graphFriezeLabels: 'auto',
+        graphFriezeHeight: 26,
+        readingsView: 'ranges',
+        openStateEnd: 'axisEnd',
+        newCategoryDefaults: { explicitEnd: true, displayMode: 'frieze' },
+      },
+    });
+  });
+
+  it('keeps a Parcours protocol copy', async () => {
+    await mountDialog();
+    Object.assign(vm().state, { creationEntry: 'manual', manualTemplate: 'parcours', protocolChoice: 'copy', sourceObservationId: 7 });
+    vm().methods.onOKClick();
+    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'calendar', sourceObservationId: 7, meta: expect.objectContaining({ readingsView: 'ranges' }) }));
+  });
+
+  it('ignores the Parcours template outside manual entry', async () => {
+    await mountDialog();
+    Object.assign(vm().state, { creationEntry: 'direct', manualTemplate: 'parcours' });
+    vm().methods.onOKClick();
+    expect(mockDialogOK).toHaveBeenCalledWith({ name: 'Notes de la journée', description: undefined, mode: 'calendar' });
   });
 });

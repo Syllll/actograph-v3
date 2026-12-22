@@ -25,6 +25,7 @@ export class UpdateProtocolItemGraphPreferencesDto {
   @IsOptional()
   backgroundPattern?: BackgroundPatternEnum;
 
+  /** `verticalLine` : catégories ponctuelles seulement (sinon ramené à Normal). */
   @IsEnum(DisplayModeEnum)
   @IsOptional()
   displayMode?: DisplayModeEnum;
@@ -37,4 +38,18 @@ export class UpdateProtocolItemGraphPreferencesDto {
   @IsBoolean()
   @IsOptional()
   visible?: boolean;
+
+  /** Étiquette de l'observable dans sa frise (non défini = réglage global). */
+  @IsBoolean()
+  @IsOptional()
+  showLabel?: boolean;
+
+  /**
+   * Arrière-plan ou trait vertical ciblant un groupe de catégories
+   * (référence par nom).
+   */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsString()
+  supportGroupName?: string | null;
 }

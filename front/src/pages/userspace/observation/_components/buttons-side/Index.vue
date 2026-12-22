@@ -105,11 +105,12 @@
           v-for="category in computedState.categories.value"
           :key="category.id"
             :category="category"
-            :active-observable-id-by-category-id="state.activeObservableIdByCategoryId"
+            :active-observable-id-by-category-id="isManualEntry ? {} : state.activeObservableIdByCategoryId"
             :position="state.categoryPositions[category.id] || { x: 0, y: 0 }"
             :width="methods.getCategoryWidth(category.id)"
             :is-continuous-disabled="computedState.isContinuousDisabled.value"
             :is-discrete-disabled="computedState.isDiscreteDisabled.value"
+            :group-name="methods.getCategoryGroupName(category)"
             :style="methods.getCategoryStyle(category.id)"
             @switch-click="methods.handleSwitchClick"
             @press-click="methods.handlePressClick"
@@ -156,6 +157,8 @@ import { observationService } from '@services/observations/index.service';
 import { ProtocolItem, ProtocolItemActionEnum, ProtocolItemTypeEnum } from '@services/observations/protocol.service';
 import { IReading, ReadingTypeEnum } from '@services/observations/interface';
 import Category from './Category.vue';
+import { getCategoryGroup, isStateEndObservable } from '@actograph/core';
+import { hasAnyCategoryGroup, orderCategoriesForDisplay } from 'src/utils/protocol-groups';
 import ObservationSessionBar from '../ObservationSessionBar.vue';
 import ImportProtocolDialog from '../ImportProtocolDialog.vue';
 import { useQuasar } from 'quasar';
@@ -299,6 +302,29 @@ export default defineComponent({
       () => !isManualEntry.value && isPaused.value && !observation.isChronometerMode.value
     );
 
+    // Catégories du protocole, dans l'ordre du protocole.
+    const rawCategories = computed(() => {
+      if (!sharedState.currentProtocol || !sharedState.currentProtocol._items) {
+        return [] as ProtocolItem[];
+      }
+      
+      // Ensure _items is an array
+      const items = Array.isArray(sharedState.currentProtocol._items) 
+        ? sharedState.currentProtocol._items 
+        : [];
+      
+      // Filter categories - use loose comparison to handle potential type mismatches
+      return items
+        .filter((item: any) => {
+          // Handle both string and enum comparisons
+          const itemType = item?.type;
+          return itemType === ProtocolItemTypeEnum.Category || 
+                 itemType === 'category' ||
+                 (typeof itemType === 'string' && itemType.toLowerCase() === 'category');
+        })
+        .map((item: any) => item as ProtocolItem);
+    });
+
     const computedState = {
       isRecordingStarted,
       isPaused,
@@ -306,27 +332,10 @@ export default defineComponent({
       isLockedByCalendarPause,
       isContinuousDisabled: computed(() => isLockedByCalendarPause.value),
       isDiscreteDisabled: computed(() => isLockedByCalendarPause.value),
-      categories: computed(() => {
-        if (!sharedState.currentProtocol || !sharedState.currentProtocol._items) {
-          return [] as ProtocolItem[];
-        }
-        
-        // Ensure _items is an array
-        const items = Array.isArray(sharedState.currentProtocol._items) 
-          ? sharedState.currentProtocol._items 
-          : [];
-        
-        // Filter categories - use loose comparison to handle potential type mismatches
-        return items
-          .filter((item: any) => {
-            // Handle both string and enum comparisons
-            const itemType = item?.type;
-            return itemType === ProtocolItemTypeEnum.Category || 
-                   itemType === 'category' ||
-                   (typeof itemType === 'string' && itemType.toLowerCase() === 'category');
-          })
-          .map((item: any) => item as ProtocolItem);
-      }),
+      // Catégories dans l'ordre d'affichage : sans groupe d'abord, puis par
+      // groupe (observation.meta.categoryGroups). Sans groupe : ordre du protocole.
+      categories: computed(() => orderCategoriesForDisplay(rawCategories.value,
+        observation.sharedState.currentObservation?.meta?.categoryGroups)),
     };
 
     // Debounce de la persistance du uiScale : on attend que l'utilisateur
@@ -443,14 +452,15 @@ export default defineComponent({
       // Calculate grid-based positions for categories
       calculateCategoryPositions: (forceReset = false) => {
         if (!sharedState.currentProtocol || !sharedState.currentProtocol._items) return;
-        const items = sharedState.currentProtocol._items
-          .filter((item: any) => item.type === ProtocolItemTypeEnum.Category)
-          .map((item: any) => item as ProtocolItem);
+        // Grille par défaut dans l'ordre d'affichage (groupes contigus).
+        const items = computedState.categories.value;
         let row = 0;
         let column = 0;
         const maxColumns = 2;
         const columnWidth = 220;
         const rowHeight = 250;
+        // Cartes laissées à leur place par défaut : ligne et colonne de la grille.
+        const defaultCells: { id: string; row: number }[] = [];
         items.forEach((category: ProtocolItem) => {
           if (forceReset || !state.categoryPositions[category.id]) {
             // Check if position is stored in meta
@@ -461,6 +471,7 @@ export default defineComponent({
                 x: column * columnWidth,
                 y: row * rowHeight,
               };
+              defaultCells.push({ id: category.id as string, row });
             }
           }
           // Charge la largeur personnalisée depuis meta.size (si présente et valide).
@@ -477,8 +488,25 @@ export default defineComponent({
         });
         methods.updateWrapperHeight();
         void nextTick(() => {
+          methods.spaceDefaultRows(defaultCells, rowHeight);
           methods.clampCategoriesInPlateau();
           methods.updateWrapperHeight();
+        });
+      },
+
+      /** Une carte plus haute que sa ligne pousse les lignes suivantes au lieu d'être recouverte. */
+      spaceDefaultRows: (cells: { id: string; row: number }[], rowHeight: number) => {
+        const wrapper = categoriesWrapper.value;
+        if (!wrapper || cells.length === 0) return;
+        const heights: number[] = [];
+        wrapper.querySelectorAll<HTMLElement>('.category-container').forEach((card) => {
+          const cell = cells.find(({ id }) => String(id) === card.dataset.categoryId);
+          if (cell) heights[cell.row] = Math.max(heights[cell.row] ?? rowHeight, card.offsetHeight + 16);
+        });
+        cells.forEach(({ id, row }) => {
+          let y = 0;
+          for (let index = 0; index < row; index++) y += heights[index] ?? rowHeight;
+          state.categoryPositions[id] = { ...state.categoryPositions[id], y };
         });
       },
 
@@ -487,7 +515,9 @@ export default defineComponent({
         if (category.action !== ProtocolItemActionEnum.Continuous || observables.length === 0) {
           return null;
         }
-        const lastObservable = observables[observables.length - 1] as ProtocolItem;
+        // L'observable réservé de fin n'est jamais l'état par défaut.
+        const stateObservables = observables.filter((observable) => !isStateEndObservable(observable));
+        const lastObservable = stateObservables[stateObservables.length - 1] as ProtocolItem | undefined;
         return (lastObservable?.id as string) || null;
       },
 
@@ -813,6 +843,10 @@ export default defineComponent({
         }
       },
 
+      // Groupe affiché sur la carte, seulement quand des groupes existent.
+      getCategoryGroupName: (category: ProtocolItem): string | null =>
+        hasAnyCategoryGroup(rawCategories.value) ? getCategoryGroup(category) : null,
+
       // Get styles for a category
       getCategoryStyle: (categoryId: string) => {
         if (compactWorkspace.value) return undefined;
@@ -1008,7 +1042,8 @@ export default defineComponent({
           const activeObservableId = state.activeObservableIdByCategoryId[category.id]
             || methods.getDefaultContinuousObservableId(category);
           const activeObservable = observables.find((observable) => observable.id === activeObservableId);
-          if (!activeObservable) {
+          // Après une fin explicite, aucun état n'est en cours à la reprise.
+          if (!activeObservable || isStateEndObservable(activeObservable)) {
             return;
           }
 
@@ -1183,6 +1218,7 @@ export default defineComponent({
     });
 
     return {
+      isManualEntry,
       compactWorkspace,
       sharedState,
       observation,

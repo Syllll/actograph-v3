@@ -3,33 +3,73 @@ export interface AxisLabelLayoutItem {
   x: number;
   width: number;
   anchorX?: number;
+  /**
+   * Rang d'éclaircissage. Quand au moins un libellé en porte un, c'est le
+   * libellé de rang inférieur qui cède à chaque chevauchement : ceux qui
+   * restent sont ancrés au calendrier (minuit, janvier, années rondes) au lieu
+   * de dépendre du premier libellé visible.
+   */
+  priority?: number;
 }
 
 /**
- * Sélectionne les labels dont la boîte horizontale ne chevauche pas le label
- * précédent retenu (parcours gauche → droite). Les ticks d'axe restent inchangés.
+ * Sélectionne les labels dont les boîtes horizontales ne se chevauchent pas.
+ * Les ticks d'axe restent inchangés.
+ *
+ * Sans rang : parcours gauche → droite.
+ *
+ * Avec rangs : tant que deux voisins se chevauchent, celui de rang inférieur
+ * est retiré ; à rang égal les deux le sont (ce rang ne tient pas ici), sauf
+ * au rang le plus élevé, où celui de gauche reste. Sur des graduations
+ * régulières, cela garde un libellé sur deux, puis sur quatre… aux mêmes
+ * instants quelle que soit la plage, sans combler les trous par un libellé de
+ * bord.
  */
 export function selectNonOverlappingLabels(
   items: AxisLabelLayoutItem[],
   padding = 4,
 ): Set<string> {
-  const kept = new Set<string>();
-  let previousRightEdge = -Infinity;
+  const boxes = items.map((item) => {
+    const left = item.x - item.width * (item.anchorX ?? 0);
+    return { id: item.id, left, right: left + item.width, priority: item.priority };
+  }).sort((a, b) => a.left - b.left);
 
-  const sorted = [...items].sort((a, b) => a.x - b.x);
-
-  for (const item of sorted) {
-    const anchorX = item.anchorX ?? 0;
-    const leftEdge = item.x - item.width * anchorX;
-    const rightEdge = leftEdge + item.width;
-
-    if (leftEdge >= previousRightEdge + padding) {
-      kept.add(item.id);
-      previousRightEdge = rightEdge;
+  if (!boxes.some((box) => box.priority !== undefined)) {
+    const kept = new Set<string>();
+    let previousRightEdge = -Infinity;
+    for (const box of boxes) {
+      if (box.left >= previousRightEdge + padding) {
+        kept.add(box.id);
+        previousRightEdge = box.right;
+      }
     }
+    return kept;
   }
 
-  return kept;
+  let active = boxes.map((box) => ({ ...box, rank: box.priority ?? 0 }));
+  // Chaque passe retire au moins un libellé : au plus `boxes.length` passes.
+  for (let pass = 0; pass <= boxes.length; pass++) {
+    const topRank = active.reduce((max, box) => Math.max(max, box.rank), -Infinity);
+    const dropped = new Set<string>();
+    let previous: (typeof active)[number] | null = null;
+    for (const current of active) {
+      if (!previous || current.left >= previous.right + padding) {
+        previous = current;
+      } else if (previous.rank < current.rank) {
+        dropped.add(previous.id);
+        previous = current;
+      } else if (current.rank < previous.rank || current.rank === topRank) {
+        dropped.add(current.id);
+      } else {
+        dropped.add(previous.id);
+        dropped.add(current.id);
+        previous = null;
+      }
+    }
+    if (dropped.size === 0) break;
+    active = active.filter((box) => !dropped.has(box.id));
+  }
+  return new Set(active.map((box) => box.id));
 }
 
 /** Bounds relative to a label's anchor, after rotation in screen pixels. */

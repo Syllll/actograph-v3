@@ -4,7 +4,8 @@
       <div class="col-12">
         <div v-if="state.currentProtocol">
           <q-card-section>
-            <div class="protocol-heading row items-center no-wrap q-mb-md"><div class="text-h6 col">{{ computedState.pageHeading.value }}</div><tabular-exchange-actions kind="protocol" @applied="methods.loadProtocol" /></div>
+            <div class="protocol-heading row items-center no-wrap q-mb-md"><div class="text-h6 col">{{ computedState.pageHeading.value }}</div>
+              <tabular-exchange-actions kind="protocol" @applied="methods.loadProtocol" /></div>
             <unmatched-readings-banner class="q-mb-sm" />
             <p v-if="state.currentProtocol.description">
               {{ state.currentProtocol.description }}
@@ -19,7 +20,7 @@
                 color="accent"
                 no-caps
                 :disable="!state.currentProtocol?.id"
-                @click="methods.startInlineCategoryAdd"
+                @click="methods.startInlineCategoryAdd(null)"
               />
               <q-btn
                 icon="mdi-binoculars"
@@ -40,6 +41,8 @@
               <ProtocolInlineAddFields
                 ref="emptyCategoryInlineRef"
                 mode="category"
+                :group-names="categoryGroupNames"
+                :default-explicit-end="defaultExplicitEnd"
                 :autofocus="true"
                 @commit="methods.commitInlineCategory"
                 @cancel="methods.cancelInlineCategory"
@@ -66,6 +69,89 @@
                         @commit="(payload) => methods.commitInlineObservable(prop.node.categoryId, payload)"
                         @cancel="methods.cancelInlineObservable(prop.node.categoryId)"
                       />
+                    </div>
+                  </div>
+                  <div
+                    v-else-if="prop.node.type === CATEGORY_GROUP_HEADER_TYPE"
+                    class="protocol-tree-header protocol-group-header row items-center no-wrap"
+                  >
+                    <q-icon
+                      name="mdi-folder-outline"
+                      size="xs"
+                      class="protocol-group-header__icon col-auto"
+                    />
+                    <div
+                      class="col text-subtitle2 text-weight-bold ellipsis protocol-tree-header__name"
+                      :title="prop.node.name"
+                    >
+                      {{ prop.node.name }}
+                    </div>
+                    <div class="protocol-group-header__actions col-auto row items-center no-wrap">
+                      <q-toggle
+                        :model-value="prop.node.showTitle"
+                        dense
+                        size="sm"
+                        color="accent"
+                        :label="$t('protocolUi.groups.showTitle')"
+                        :disable="state.savingGroups"
+                        class="q-mr-sm text-caption"
+                        @click.stop
+                        @update:model-value="(value: boolean) => methods.setGroupShowTitle(prop.node.name, value)"
+                      />
+                      <q-btn
+                        flat
+                        round
+                        dense
+                        size="xs"
+                        color="accent"
+                        icon="arrow_upward"
+                        :disable="prop.node.groupIndex <= 0 || state.savingGroups"
+                        :aria-label="$t('protocolUi.groups.moveUp')"
+                        @click.stop="methods.moveGroup(prop.node.name, -1)"
+                      >
+                        <q-tooltip>{{ $t('protocolUi.groups.moveUp') }}</q-tooltip>
+                      </q-btn>
+                      <q-btn
+                        flat
+                        round
+                        dense
+                        size="xs"
+                        color="accent"
+                        icon="arrow_downward"
+                        :disable="prop.node.groupIndex >= prop.node.groupTotal - 1 || state.savingGroups"
+                        :aria-label="$t('protocolUi.groups.moveDown')"
+                        @click.stop="methods.moveGroup(prop.node.name, 1)"
+                      >
+                        <q-tooltip>{{ $t('protocolUi.groups.moveDown') }}</q-tooltip>
+                      </q-btn>
+                      <q-btn
+                        flat
+                        round
+                        dense
+                        size="xs"
+                        color="accent"
+                        icon="mdi-plus"
+                        data-testid="group-add-category"
+                        :disable="state.savingGroups || !state.currentProtocol?.id"
+                        :aria-label="$t('protocolUi.groups.addCategory', { name: prop.node.name })"
+                        @click.stop="methods.startInlineCategoryAdd(prop.node.name)"
+                      >
+                        <q-tooltip>{{ $t('protocolUi.groups.addCategory', { name: prop.node.name }) }}</q-tooltip>
+                      </q-btn>
+                      <q-btn
+                        flat
+                        round
+                        dense
+                        size="xs"
+                        color="primary"
+                        icon="edit"
+                        :disable="state.savingGroups"
+                        :loading="state.savingGroups"
+                        :aria-label="$t('protocolUi.groups.rename')"
+                        @click.stop="methods.renameGroup(prop.node.name)"
+                      >
+                        <q-tooltip>{{ $t('protocolUi.groups.rename') }}</q-tooltip>
+                      </q-btn>
                     </div>
                   </div>
                   <div
@@ -120,6 +206,16 @@
                       >
                         {{ methods.categoryActionLabel(prop.node.action) }}
                       </q-badge>
+                      <q-icon
+                        v-if="prop.node.type === 'category' && prop.node.keptStateEnd"
+                        name="mdi-flag-checkered"
+                        size="xs"
+                        color="grey-6"
+                        class="q-ml-sm"
+                        :aria-label="$t('protocolUi.stateEnd.keptHint')"
+                      >
+                        <q-tooltip>{{ $t('protocolUi.stateEnd.keptHint') }}</q-tooltip>
+                      </q-icon>
                     </div>
 
                     <div
@@ -149,7 +245,7 @@
                           size="xs"
                           color="accent"
                           icon="arrow_upward"
-                          :disable="methods.getCategoryIndex(prop.node) <= 0 || state.movingCategory"
+                          :disable="methods.categoryNeighborIndex(prop.node, -1) === -1 || state.movingCategory"
                           :loading="state.movingCategory"
                           :aria-label="$t('protocolUi.tooltipMoveUp')"
                           @click.stop="methods.moveCategoryUp(prop.node)"
@@ -166,7 +262,7 @@
                           color="accent"
                           icon="arrow_downward"
                           :disable="
-                            methods.getCategoryIndex(prop.node) >= state.treeData.length - 1 ||
+                            methods.categoryNeighborIndex(prop.node, 1) === -1 ||
                             state.movingCategory
                           "
                           :loading="state.movingCategory"
@@ -311,6 +407,9 @@
                 <ProtocolInlineAddFields
                   ref="extraCategoryInlineRef"
                   mode="category"
+                  :group-names="categoryGroupNames"
+                  :initial-group="state.inlineCategoryGroup"
+                  :default-explicit-end="defaultExplicitEnd"
                   :autofocus="true"
                   @commit="methods.commitInlineCategory"
                   @cancel="methods.cancelInlineCategoryAdd"
@@ -333,7 +432,7 @@
     <RemoveCategoryModal
       v-model="state.removeCategoryModal"
       :category="state.selectedCategory"
-      @category-removed="methods.loadProtocol"
+      @category-removed="methods.onCategoryRemoved"
     />
 
     <EditObservableModal
@@ -406,11 +505,39 @@ import EditCategoryModal from './_components/EditCategoryModal.vue';
 import RemoveCategoryModal from './_components/RemoveCategoryModal.vue';
 import EditObservableModal from './_components/EditObservableModal.vue';
 import ProtocolInlineAddFields from './_components/ProtocolInlineAddFields.vue';
-import type { ProtocolInlineAddFieldsExpose } from './_components/ProtocolInlineAddFields.vue';
+import type {
+  ProtocolInlineAddFieldsExpose,
+  ProtocolInlineAddPayload,
+} from './_components/ProtocolInlineAddFields.vue';
 import RemoveObservableModal from './_components/RemoveObservableModal.vue';
 import MoveObservableModal from './_components/MoveObservableModal.vue';
+import { useCategoryGroups } from './_composables/use-category-groups';
+import {
+  getCategoryGroup,
+  getStateEndObservable,
+  hasExplicitStateEnd,
+  isStateEndObservable,
+  normalizeCategoryGroups,
+  syncCategoryGroups,
+  getNewCategoryDefaults,
+} from '@actograph/core';
+import {
+  buildCategoryGroupSections,
+  findSectionNeighborIndex,
+  hasAnyCategoryGroup,
+  isSameCategorySection,
+  locateObservable,
+  moveCategoryGroup,
+  nextObservableInsertOrder,
+  setCategoryGroupShowTitle,
+  visibleObservables,
+  listCategoryGroupNames,
+  buildNewCategoryMeta,
+} from 'src/utils/protocol-groups';
 
 const INLINE_OBSERVABLE_DRAFT_TYPE = 'inline-observable-draft';
+// Ligne d'en-tête de groupe (non déplaçable), affichée seulement s'il existe des groupes
+const CATEGORY_GROUP_HEADER_TYPE = 'category-group-header';
 
 const resolveInlineAddExpose = (
   el: Element | ComponentPublicInstance | null
@@ -452,32 +579,86 @@ export default defineComponent({
     const extraCategoryInlineRef = ref<ProtocolInlineAddFieldsExpose | null>(null);
     const observableInlineRefs = new Map<string, ProtocolInlineAddFieldsExpose | null>();
 
-    const displayTreeData = computed(() => {
-      return state.treeData.map((category) => {
-        if (category.type !== ProtocolItemTypeEnum.Category) {
-          return category;
-        }
-        const realChildren = (category.children || []).filter(
+    const categoryGroups = useCategoryGroups();
+
+    // Groupes dans l'ordre d'affichage, alignés sur les catégories présentes
+    const effectiveCategoryGroups = computed(() =>
+      syncCategoryGroups(
+        observation.sharedState.currentObservation?.meta?.categoryGroups,
+        state.treeData
+      )
+    );
+
+    const categoryGroupNames = computed(() =>
+      listCategoryGroupNames(
+        observation.sharedState.currentObservation?.meta?.categoryGroups,
+        state.treeData
+      )
+    );
+
+    // Fin explicite cochée par défaut si les réglages de la chronique la prévoient
+    const defaultExplicitEnd = computed(
+      () =>
+        getNewCategoryDefaults(observation.sharedState.currentObservation?.meta, {
+          action: ProtocolItemActionEnum.Continuous,
+        }).meta?.explicitEnd === true
+    );
+
+    const buildCategoryNode = (category: any) => {
+      if (category.type !== ProtocolItemTypeEnum.Category) {
+        return category;
+      }
+      // L'observable de fin n'est pas un observable de la liste : il est masqué
+      const realChildren = visibleObservables(
+        (category.children || []).filter(
           (child: { type?: string }) => child.type !== INLINE_OBSERVABLE_DRAFT_TYPE
-        );
-        // Draft row only on demand: an always-open input per category hides the tree
-        // users need to scan and pollutes screenshots used in reports.
-        if (category.id !== state.openObservableDraftCategoryId) {
-          return { ...category, children: realChildren };
+        )
+      );
+      // Relevés de fin conservés alors que la fin explicite est désactivée
+      const keptStateEnd =
+        !hasExplicitStateEnd(category) && !!getStateEndObservable(category);
+      // Draft row only on demand: an always-open input per category hides the tree
+      // users need to scan and pollutes screenshots used in reports.
+      if (category.id !== state.openObservableDraftCategoryId) {
+        return { ...category, keptStateEnd, children: realChildren };
+      }
+      return {
+        ...category,
+        keptStateEnd,
+        children: [
+          ...realChildren,
+          {
+            id: `inline-obs-draft-${category.id}`,
+            type: INLINE_OBSERVABLE_DRAFT_TYPE,
+            categoryId: category.id,
+            name: '',
+          },
+        ],
+      };
+    };
+
+    const displayTreeData = computed(() => {
+      // Sans groupe : rendu historique, ordre du protocole, aucune ligne en plus
+      if (!hasAnyCategoryGroup(state.treeData)) {
+        return state.treeData.map(buildCategoryNode);
+      }
+      const groups = effectiveCategoryGroups.value;
+      const nodes: any[] = [];
+      for (const section of buildCategoryGroupSections(state.treeData, groups)) {
+        if (section.group) {
+          const groupIndex = groups.findIndex((g) => g.name === section.group?.name);
+          nodes.push({
+            id: `${CATEGORY_GROUP_HEADER_TYPE}-${section.group.name}`,
+            type: CATEGORY_GROUP_HEADER_TYPE,
+            name: section.group.name,
+            showTitle: section.group.showTitle,
+            groupIndex,
+            groupTotal: groups.length,
+          });
         }
-        return {
-          ...category,
-          children: [
-            ...realChildren,
-            {
-              id: `inline-obs-draft-${category.id}`,
-              type: INLINE_OBSERVABLE_DRAFT_TYPE,
-              categoryId: category.id,
-              name: '',
-            },
-          ],
-        };
-      });
+        nodes.push(...section.categories.map(buildCategoryNode));
+      }
+      return nodes;
     });
 
     const computedState = {
@@ -501,6 +682,8 @@ export default defineComponent({
       expandedNodes: [] as string[],
 
       addingCategoryInline: false,
+      // Groupe proposé à la catégorie en cours d'ajout (ajout depuis une section)
+      inlineCategoryGroup: null as string | null,
       // Single open draft at a time; '' = none.
       openObservableDraftCategoryId: '' as string,
       dropTargetKey: '' as string,
@@ -527,6 +710,7 @@ export default defineComponent({
       movingCategory: false,
       movingObservable: false,
       duplicatingCategory: false,
+      savingGroups: false,
     });
 
     // Initial expansion of all category nodes (only called once at load time)
@@ -590,42 +774,41 @@ export default defineComponent({
         return null;
       },
 
-      getObservableLocation: (
-        observableId: string
-      ): { categoryId: string; index: number; total: number } | null => {
-        for (const category of state.treeData) {
-          if (category.type === ProtocolItemTypeEnum.Category && category.children) {
-            const index = category.children.findIndex((o: any) => o.id === observableId);
-            if (index !== -1) {
-              return {
-                categoryId: category.id,
-                index,
-                total: category.children.length,
-              };
-            }
-          }
-        }
-        return null;
-      },
+      // Index bruts (attendus par l'API) ; voisins calculés sans l'observable de fin
+      getObservableLocation: (observableId: string) =>
+        locateObservable(state.treeData, observableId),
 
       getCategoryIndex: (category: ProtocolItem): number => {
         return state.treeData.findIndex((c) => c.id === category.id);
       },
 
+      /** Catégorie telle que chargée (avec l'observable de fin, masqué à l'affichage). */
+      originalCategory: (category: ProtocolItem): ProtocolItem => {
+        return state.treeData.find((c) => c.id === category.id) ?? category;
+      },
+
+      /**
+       * Index (ordre du protocole) de la catégorie voisine dans la même section
+       * (même groupe ou sans groupe), ou -1. Sans groupe : la voisine adjacente.
+       */
+      categoryNeighborIndex: (category: ProtocolItem, direction: -1 | 1): number => {
+        return findSectionNeighborIndex(state.treeData, category.id, direction);
+      },
+
       canMoveObservableUp: (observable: ProtocolItem): boolean => {
         const location = methods.getObservableLocation(observable.id);
-        return !!location && location.index > 0;
+        return !!location && location.previousIndex !== -1;
       },
 
       canMoveObservableDown: (observable: ProtocolItem): boolean => {
         const location = methods.getObservableLocation(observable.id);
-        return !!location && location.index < location.total - 1;
+        return !!location && location.nextIndex !== -1;
       },
 
       moveObservableUp: async (observable: ProtocolItem) => {
         if (state.movingObservable) return;
         const location = methods.getObservableLocation(observable.id);
-        if (!location || location.index <= 0) return;
+        if (!location || location.previousIndex === -1) return;
         if (!protocol?.methods || !state.currentProtocol?.id) return;
         state.movingObservable = true;
         try {
@@ -633,7 +816,7 @@ export default defineComponent({
             id: observable.id,
             protocolId: state.currentProtocol.id,
             type: ProtocolItemTypeEnum.Observable,
-            order: location.index - 1,
+            order: location.previousIndex,
           });
           await methods.loadProtocol();
           ensureCategoryExpanded(location.categoryId);
@@ -648,7 +831,7 @@ export default defineComponent({
       moveObservableDown: async (observable: ProtocolItem) => {
         if (state.movingObservable) return;
         const location = methods.getObservableLocation(observable.id);
-        if (!location || location.index >= location.total - 1) return;
+        if (!location || location.nextIndex === -1) return;
         if (!protocol?.methods || !state.currentProtocol?.id) return;
         state.movingObservable = true;
         try {
@@ -656,7 +839,7 @@ export default defineComponent({
             id: observable.id,
             protocolId: state.currentProtocol.id,
             type: ProtocolItemTypeEnum.Observable,
-            order: location.index + 1,
+            order: location.nextIndex,
           });
           await methods.loadProtocol();
           ensureCategoryExpanded(location.categoryId);
@@ -670,8 +853,9 @@ export default defineComponent({
 
       moveCategoryUp: async (category: ProtocolItem) => {
         if (state.movingCategory) return;
-        const currentIndex = methods.getCategoryIndex(category);
-        if (currentIndex <= 0) return;
+        // Échange avec la voisine de la même section (adjacente sans groupe)
+        const targetIndex = methods.categoryNeighborIndex(category, -1);
+        if (targetIndex === -1) return;
         if (!protocol?.methods || !state.currentProtocol?.id) return;
         state.movingCategory = true;
         try {
@@ -679,7 +863,7 @@ export default defineComponent({
             id: category.id,
             protocolId: state.currentProtocol.id,
             type: ProtocolItemTypeEnum.Category,
-            order: currentIndex - 1,
+            order: targetIndex,
           });
           await methods.loadProtocol();
         } catch (error) {
@@ -692,9 +876,8 @@ export default defineComponent({
 
       moveCategoryDown: async (category: ProtocolItem) => {
         if (state.movingCategory) return;
-        const currentIndex = methods.getCategoryIndex(category);
-        const totalCategories = state.treeData.length;
-        if (currentIndex >= totalCategories - 1) return;
+        const targetIndex = methods.categoryNeighborIndex(category, 1);
+        if (targetIndex === -1) return;
         if (!protocol?.methods || !state.currentProtocol?.id) return;
         state.movingCategory = true;
         try {
@@ -702,7 +885,7 @@ export default defineComponent({
             id: category.id,
             protocolId: state.currentProtocol.id,
             type: ProtocolItemTypeEnum.Category,
-            order: currentIndex + 1,
+            order: targetIndex,
           });
           await methods.loadProtocol();
         } catch (error) {
@@ -714,7 +897,12 @@ export default defineComponent({
       },
 
       dropTargetKey: (node: { type?: string; id?: string }): string => {
-        if (!node?.type || node.type === INLINE_OBSERVABLE_DRAFT_TYPE || !node.id) {
+        if (
+          !node?.type ||
+          node.type === INLINE_OBSERVABLE_DRAFT_TYPE ||
+          node.type === CATEGORY_GROUP_HEADER_TYPE ||
+          !node.id
+        ) {
           return '';
         }
         return `${node.type}-${node.id}`;
@@ -732,7 +920,8 @@ export default defineComponent({
         }
       },
 
-      startInlineCategoryAdd: async () => {
+      startInlineCategoryAdd: async (group: string | null = null) => {
+        state.inlineCategoryGroup = typeof group === 'string' ? group : null;
         if (state.treeData.length === 0) {
           await nextTick();
           emptyCategoryInlineRef.value?.focusName();
@@ -752,11 +941,7 @@ export default defineComponent({
         extraCategoryInlineRef.value?.reset();
       },
 
-      commitInlineCategory: async (payload: {
-        name: string;
-        description: string;
-        action: ProtocolItemActionEnum;
-      }) => {
+      commitInlineCategory: async (payload: ProtocolInlineAddPayload) => {
         const inlineRef =
           state.treeData.length === 0
             ? emptyCategoryInlineRef.value
@@ -768,6 +953,7 @@ export default defineComponent({
         }
 
         try {
+          const meta = buildNewCategoryMeta(payload, defaultExplicitEnd.value);
           await protocol.methods.addCategory({
             protocolId: state.currentProtocol.id,
             name: payload.name,
@@ -775,7 +961,10 @@ export default defineComponent({
             order: state.treeData.length,
             action: payload.action,
             type: ProtocolItemTypeEnum.Category,
+            ...(meta ? { meta } : {}),
           });
+          // Un nouveau groupe est ajouté à la fin de la liste des groupes
+          if (meta?.group) void categoryGroups.syncCategoryGroupsWithProtocol();
 
           $q.notify({
             type: 'positive',
@@ -841,9 +1030,12 @@ export default defineComponent({
         }
 
         const category = state.treeData.find((c) => c.id === categoryId);
-        const childCount = (category?.children || []).filter(
-          (child: { type?: string }) => child.type !== INLINE_OBSERVABLE_DRAFT_TYPE
-        ).length;
+        // Dernier des observables visibles, avant l'observable de fin éventuel
+        const childCount = nextObservableInsertOrder(
+          (category?.children || []).filter(
+            (child: { type?: string }) => child.type !== INLINE_OBSERVABLE_DRAFT_TYPE
+          )
+        );
 
         try {
           await protocol.methods.addObservable({
@@ -874,7 +1066,10 @@ export default defineComponent({
       },
 
       onDragStart: (node: ProtocolItem, event: DragEvent) => {
-        if ((node as { type?: string }).type === INLINE_OBSERVABLE_DRAFT_TYPE) {
+        if (
+          (node as { type?: string }).type === INLINE_OBSERVABLE_DRAFT_TYPE ||
+          isStateEndObservable(node)
+        ) {
           event.preventDefault();
           return;
         }
@@ -901,6 +1096,15 @@ export default defineComponent({
         }
       },
 
+      /**
+       * Avec des groupes, une catégorie ne se dépose que sur une catégorie de
+       * sa section : le groupe ne change que depuis la fenêtre d'édition.
+       */
+      isCategoryDropAllowed: (draggedId: string, target: ProtocolItem): boolean => {
+        const dragged = state.treeData.find((c) => c.id === draggedId);
+        return isSameCategorySection(dragged, target);
+      },
+
       onDragEnd: () => {
         state.dragPayload = null;
         state.dropTargetKey = '';
@@ -911,7 +1115,11 @@ export default defineComponent({
         if (!payload || (node as { type?: string }).type === INLINE_OBSERVABLE_DRAFT_TYPE) {
           return;
         }
-        if (payload.kind === 'category' && node.type === ProtocolItemTypeEnum.Category) {
+        if (
+          payload.kind === 'category' &&
+          node.type === ProtocolItemTypeEnum.Category &&
+          methods.isCategoryDropAllowed(payload.id, node)
+        ) {
           state.dropTargetKey = methods.dropTargetKey(node);
           if (event.dataTransfer) {
             event.dataTransfer.dropEffect = 'move';
@@ -955,7 +1163,8 @@ export default defineComponent({
         if (
           payload.kind === 'category' &&
           node.type === ProtocolItemTypeEnum.Category &&
-          payload.id !== node.id
+          payload.id !== node.id &&
+          methods.isCategoryDropAllowed(payload.id, node)
         ) {
           const fromIndex = methods.getCategoryIndex({ id: payload.id } as ProtocolItem);
           const toIndex = methods.getCategoryIndex(node);
@@ -1073,8 +1282,9 @@ export default defineComponent({
         methods.onDragEnd();
       },
 
-      duplicateCategory: async (category: ProtocolItem) => {
+      duplicateCategory: async (displayedCategory: ProtocolItem) => {
         if (state.duplicatingCategory) return;
+        const category = methods.originalCategory(displayedCategory);
         if (!state.currentProtocol?.id || !protocol?.methods) return;
         const currentObservation = observation.sharedState.currentObservation;
         if (!currentObservation) return;
@@ -1084,15 +1294,31 @@ export default defineComponent({
           const currentIndex = methods.getCategoryIndex(category);
           const newOrder = currentIndex + 1;
 
+          // La copie garde le groupe et la fin explicite. L'observable de fin
+          // n'est pas recopié : l'API en crée un neuf, au nom unique, avec la
+          // catégorie (une copie porterait un nom sans lien avec la catégorie).
+          const meta: Record<string, unknown> = {};
+          const group = getCategoryGroup(category);
+          if (group) {
+            meta.group = group;
+          }
+          if (
+            hasExplicitStateEnd(category) &&
+            category.action !== ProtocolItemActionEnum.Discrete
+          ) {
+            meta.explicitEnd = true;
+          }
+
           const newCategory = await protocolService.addCategory({
             protocolId,
             name: `${category.name} (${t('dialogs.saveAs.copySuffix')})`,
             description: category.description,
             action: category.action,
             order: newOrder,
+            ...(Object.keys(meta).length > 0 ? { meta } : {}),
           });
 
-          const children = category.children || [];
+          const children = visibleObservables(category.children);
           const copySuffix = t('dialogs.saveAs.copySuffix');
           for (let i = 0; i < children.length; i++) {
             const child = children[i];
@@ -1117,6 +1343,7 @@ export default defineComponent({
           await protocol.methods.loadProtocol(currentObservation);
           await methods.loadProtocol();
           ensureCategoryExpanded(newCategory.id);
+          void categoryGroups.syncCategoryGroupsWithProtocol();
 
           $q.notify({
             type: 'positive',
@@ -1131,6 +1358,69 @@ export default defineComponent({
         } finally {
           state.duplicatingCategory = false;
         }
+      },
+
+      onCategoryRemoved: async () => {
+        await methods.loadProtocol();
+        // Un groupe qui n'a plus de catégorie disparaît de la liste
+        void categoryGroups.syncCategoryGroupsWithProtocol();
+      },
+
+      moveGroup: (name: string, direction: -1 | 1) => {
+        void categoryGroups.saveCategoryGroups(
+          moveCategoryGroup(effectiveCategoryGroups.value, name, direction)
+        );
+      },
+
+      setGroupShowTitle: (name: string, showTitle: boolean) => {
+        void categoryGroups.saveCategoryGroups(
+          setCategoryGroupShowTitle(effectiveCategoryGroups.value, name, showTitle)
+        );
+      },
+
+      renameGroup: (name: string) => {
+        if (!state.currentProtocol?.id || state.savingGroups) return;
+        $q.dialog({
+          title: t('protocolUi.groups.rename'),
+          prompt: {
+            model: name,
+            type: 'text',
+            label: t('protocolUi.groups.renameLabel'),
+            outlined: true,
+            dense: true,
+            isValid: (value: string) => value.trim().length > 0,
+          },
+          cancel: true,
+        }).onOk(async (value: string) => {
+          const to = value.trim();
+          const currentObservation = observation.sharedState.currentObservation;
+          if (!to || to === name || !state.currentProtocol?.id || !currentObservation) {
+            return;
+          }
+          state.savingGroups = true;
+          try {
+            // Une écriture en attente ne doit pas réécrire l'ancien nom après coup
+            await categoryGroups.whenIdle();
+            const result = await protocolService.renameCategoryGroup({
+              protocolId: state.currentProtocol.id,
+              from: name,
+              to,
+            });
+            // Une autre chronique a pu être ouverte pendant l'appel.
+            if (observation.sharedState.currentObservation?.id !== currentObservation.id) return;
+            // L'API a déjà enregistré la liste : mise à jour locale seulement
+            categoryGroups.setLocalCategoryGroups(
+              normalizeCategoryGroups(result?.categoryGroups)
+            );
+            await protocol.methods.loadProtocol(currentObservation);
+            await methods.loadProtocol();
+          } catch (error) {
+            console.error('Failed to rename category group:', error);
+            $q.notify({ type: 'negative', message: t('protocolUi.groups.renameError') });
+          } finally {
+            state.savingGroups = false;
+          }
+        });
       },
 
       loadProtocol: async () => {
@@ -1194,7 +1484,7 @@ export default defineComponent({
           (c) => c.id === category.id
         );
 
-        state.selectedCategory = category;
+        state.selectedCategory = methods.originalCategory(category);
         state.selectedCategoryIndex = categoryIndex;
         state.editCategoryModal = true;
       },
@@ -1220,11 +1510,15 @@ export default defineComponent({
           return;
         }
 
-        state.selectedCategory = category;
+        state.selectedCategory = methods.originalCategory(category);
         state.removeCategoryModal = true;
       },
 
       openEditObservableModal: (observable: ProtocolItem) => {
+        // L'observable de fin ne se modifie, ne se supprime ni ne se déplace seul
+        if (isStateEndObservable(observable)) {
+          return;
+        }
         if (!state.currentProtocol?.id) {
           $q.notify({
             type: 'negative',
@@ -1266,6 +1560,10 @@ export default defineComponent({
       },
 
       openRemoveObservableModal: (observable: ProtocolItem) => {
+        // L'observable de fin ne se modifie, ne se supprime ni ne se déplace seul
+        if (isStateEndObservable(observable)) {
+          return;
+        }
         // Make sure we have a valid observable with an ID
         if (!observable || !observable.id) {
           $q.notify({
@@ -1310,6 +1608,10 @@ export default defineComponent({
       },
 
       openMoveObservableModal: (observable: ProtocolItem) => {
+        // L'observable de fin ne se modifie, ne se supprime ni ne se déplace seul
+        if (isStateEndObservable(observable)) {
+          return;
+        }
         if (!observable || !observable.id) {
           $q.notify({
             type: 'negative',
@@ -1378,6 +1680,9 @@ export default defineComponent({
       emptyCategoryInlineRef,
       extraCategoryInlineRef,
       INLINE_OBSERVABLE_DRAFT_TYPE,
+      CATEGORY_GROUP_HEADER_TYPE,
+      categoryGroupNames,
+      defaultExplicitEnd,
     };
   },
 });
@@ -1429,6 +1734,15 @@ export default defineComponent({
   outline: 1px dashed var(--accent);
   outline-offset: 2px;
   border-radius: 0.25rem;
+}
+
+.protocol-group-header {
+  padding-top: 0.25rem;
+}
+
+.protocol-group-header__icon {
+  margin: 0 0.5rem 0 0.25rem;
+  opacity: 0.7;
 }
 
 .protocol-drag-handle {

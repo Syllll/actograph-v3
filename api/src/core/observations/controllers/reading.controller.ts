@@ -134,6 +134,33 @@ export class UpdateReadingsDto {
   observationId!: number;
 }
 
+/**
+ * Lot de relevés écrit en une transaction (édition d'une plage) :
+ * suppressions, puis mises à jour, puis créations.
+ */
+export class BatchReadingsDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CreateReadingDto)
+  @IsOptional()
+  create?: CreateReadingDto[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => UpdateReadingDto)
+  @IsOptional()
+  update?: UpdateReadingDto[];
+
+  @IsArray()
+  @IsEntityId(true)
+  @IsOptional()
+  delete?: number[];
+
+  @IsEntityId()
+  @IsNotEmpty()
+  observationId!: number;
+}
+
 class DeleteReadingsDto {
   @IsArray()
   @IsEntityId(true)
@@ -271,6 +298,43 @@ export class ReadingController extends BaseController {
       })),
       body.observationId,
     );
+  }
+
+  /**
+   * Écrit un lot de relevés en une seule transaction : tout ou rien.
+   */
+  @Post('batch')
+  @UseGuards(JwtAuthGuard, UserRolesGuard)
+  @Roles(UserRoleEnum.User)
+  async applyBatch(
+    @Body(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    body: BatchReadingsDto,
+    @Req() req: any,
+  ) {
+    const user = req.user;
+
+    await this.observationService.check.canUserAccessObservation({
+      observationId: body.observationId,
+      userId: user.id,
+    });
+
+    // Identifiants requis et uniques : vérifiés par le service, dans la transaction.
+    const update = body.update ?? [];
+    return this.readingService.applyBatch({
+      observationId: body.observationId,
+      create: body.create ?? [],
+      update: update.map((reading) => ({
+        ...reading,
+        dateTime: new Date(reading.dateTime),
+      })),
+      deleteIds: body.delete ?? [],
+    });
   }
 
   /**

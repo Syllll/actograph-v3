@@ -2,7 +2,7 @@
   <div class="column q-gutter-md">
     <DCard bgColor="background">
       <DCardSection>
-        <div class="text-h6 q-mb-md">{{ t('statisticsUi.categoryPickerTitle') }}</div>
+        <div class="text-h6 q-mb-md">{{ $t('statisticsUi.categoryPickerTitle') }}</div>
         <q-select
           v-model="state.selectedCategoryId"
           :options="categoryOptions"
@@ -12,7 +12,7 @@
           map-options
           outlined
           dense
-          :placeholder="t('statisticsUi.selectCategoryPlaceholder')"
+          :placeholder="$t('statisticsUi.selectCategoryPlaceholder')"
           @update:model-value="methods.loadCategoryStatistics"
         />
       </DCardSection>
@@ -33,7 +33,7 @@
 
           <div v-if="isContinuousCategory" class="q-mb-lg">
             <div class="text-subtitle2 q-mb-sm">
-              {{ t('statisticsUi.categoryOnTimePieTitle') }}
+              {{ $t('statisticsUi.categoryOnTimePieTitle') }}
             </div>
             <AmChartsPieChart
               :data="pieChartData"

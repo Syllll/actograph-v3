@@ -110,4 +110,45 @@ export const readingService = {
 
     return response.data;
   },
+
+  /**
+   * Lot transactionnel (édition d'une plage) : suppressions, mises à jour et
+   * créations écrites ensemble, ou rien en cas d'erreur.
+   */
+  async applyBatch(
+    options: {
+      observationId: number;
+      create: {
+        name: string;
+        description?: string | null;
+        type: ReadingTypeEnum;
+        dateTime: Date;
+        tempId: string;
+      }[];
+      update: {
+        id: number;
+        name: string;
+        description?: string | null;
+        type: ReadingTypeEnum;
+        dateTime: Date;
+      }[];
+      delete: number[];
+    }
+  ): Promise<{ created: IReading[]; updated: IReading[]; deletedIds: number[] }> {
+    const response = await api().post(`${apiUrl}/observations/readings/batch`, {
+      observationId: options.observationId,
+      create: options.create.map((reading) => ({
+        ...reading,
+        description: reading.description ?? undefined,
+        dateTime: reading.dateTime.toISOString(),
+      })),
+      update: options.update.map((reading) => ({
+        ...reading,
+        description: reading.description ?? undefined,
+        dateTime: reading.dateTime.toISOString(),
+      })),
+      delete: options.delete,
+    });
+    return response.data;
+  },
 };

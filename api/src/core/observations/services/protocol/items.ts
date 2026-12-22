@@ -1,6 +1,7 @@
 import { ProtocolRepository } from '@core/observations/repositories/protocol.repository';
 import { ProtocolService } from './index.service';
 import {
+  BadRequestException,
   ConflictException,
   InternalServerErrorException,
   NotFoundException,
@@ -14,8 +15,16 @@ import {
   DisplayModeEnum,
   ProtocolItemActionEnum,
   ProtocolItemTypeEnum,
+  ReadingTypeEnum,
+  STATE_END_OBSERVABLE_ROLE,
+  buildStateEndObservableName,
+  getStateEndObservable,
+  isStateEndObservable,
   mergeGraphPreferences,
+  renameCategoryGroupInList,
   getEffectiveDisplayMode,
+  displayModeHasAxisRow,
+  displayModeUsesSupportTarget,
   isEligibleBackgroundSupportCategory,
   isGraphCategoryType,
   normalizeProtocolItemAction,
@@ -23,10 +32,24 @@ import {
 import { randomUUID } from 'node:crypto';
 import { UpdateProtocolItemGraphPreferencesDto } from '../../dtos/protocol-item-graph-preferences.dto';
 import { EntityManager, IsNull } from 'typeorm';
+import { Reading } from '@core/observations/entities/reading.entity';
+import { Observation } from '@core/observations/entities/observation.entity';
 import {
   lockActiveObservationWrite,
   withObservationWriteTransaction,
 } from '../observation-write-lock';
+
+/** Observable de fin retiré provisoirement, remis s'il a des relevés. */
+interface TentativeStateEndRemoval {
+  categoryId: string;
+  /** Position d'origine parmi les observables de la catégorie. */
+  index: number;
+  /** Nom porté par ses relevés au moment du retrait. */
+  name: string;
+  /** Observable à remettre (renommé avec la catégorie si besoin). */
+  observable: ProtocolItem;
+  rename: { from: string; to: string } | null;
+}
 
 export class Items {
   constructor(
@@ -48,6 +71,11 @@ export class Items {
     protocol: Partial<Protocol>,
     originalItems: string | undefined,
     manager?: EntityManager,
+    /** Écritures liées (relevés, meta de la chronique), dans la même transaction. */
+    afterSave?: (
+      manager: EntityManager,
+      observationId: number,
+    ) => Promise<void>,
   ): Promise<void> {
     if (
       protocol.id == null ||
@@ -78,6 +106,7 @@ export class Items {
           'Le protocole a changé. Actualisez-le avant de recommencer.',
         );
       }
+      if (afterSave) await afterSave(manager, observationId);
     };
     if (manager) {
       await save(manager);
@@ -90,7 +119,55 @@ export class Items {
     }
   }
 
-  /** Une cible d'arrière-plan supprimée ou devenue fond ne doit plus être référencée. */
+  /** Chronique d'un protocole (pour les relevés et la meta). */
+  private async findObservationId(protocolId: number): Promise<number> {
+    const source = await this.protocolRepository.findOne({
+      where: { id: protocolId },
+      relations: ['observation'],
+    });
+    const observationId = source?.observation?.id;
+    if (observationId == null)
+      throw new NotFoundException('Observation not found');
+    return observationId;
+  }
+
+  /** Renomme les relevés DATA d'un observable, dans la transaction donnée. */
+  private async renameDataReadings(
+    manager: EntityManager,
+    observationId: number,
+    from: string,
+    to: string,
+  ): Promise<void> {
+    const repository = manager.getRepository(Reading);
+    const readings = await repository.find({
+      where: {
+        observation: { id: observationId },
+        name: from,
+        type: ReadingTypeEnum.DATA,
+      },
+    });
+    if (readings.length === 0) return;
+    for (const reading of readings) reading.name = to;
+    await repository.save(readings);
+  }
+
+  /** Noms de tous les observables du protocole, sauf `except`. */
+  private observableNames(
+    categories: ProtocolItem[],
+    except?: ProtocolItem | null,
+  ): string[] {
+    return categories.flatMap((category) =>
+      (category.children ?? [])
+        .filter((child) => child !== except)
+        .map((child) => child.name),
+    );
+  }
+
+  /**
+   * Une cible d'arrière-plan ou de trait vertical supprimée, ou devenue sans
+   * ligne sur l'axe Y (arrière-plan, trait vertical), ne doit plus être
+   * référencée.
+   */
   private clearBackgroundSupportReferences(
     items: ProtocolItem[],
     targetId: string,
@@ -114,6 +191,8 @@ export class Items {
       action?: ProtocolItemActionEnum;
       meta?: Record<string, any>;
       graphPreferences?: IGraphPreferences;
+      /** `false` : l'appelant ajoute lui-même l'observable de fin (import). */
+      createStateEnd?: boolean;
     },
     manager?: EntityManager,
   ) {
@@ -147,15 +226,68 @@ export class Items {
       order = categories.length;
     }
 
+    const action = options.action || ProtocolItemActionEnum.Continuous;
+    const isContinuous =
+      normalizeProtocolItemAction(action) === ProtocolItemActionEnum.Continuous;
+    // Mêmes règles que la mise à jour : fin explicite réservée aux catégories
+    // continues, préférences graphiques cohérentes avec l'action.
+    if (options.meta?.explicitEnd === true && !isContinuous) {
+      throw new BadRequestException(
+        'La fin explicite est réservée aux catégories continues.',
+      );
+    }
+    let graphPreferences = options.graphPreferences;
+    if (graphPreferences) {
+      const normalized = {
+        ...graphPreferences,
+      } as UpdateProtocolItemGraphPreferencesDto;
+      this.normalizeCategoryGraphPreferences(
+        categories,
+        { id, name: options.name, action, type: ProtocolItemTypeEnum.Category },
+        normalized,
+      );
+      // Seules les clés envoyées, ou corrigées vers une valeur effective, sont
+      // gardées : une valeur neutre ajoutée par les règles n'est pas stockée.
+      const sent = graphPreferences as Record<string, unknown>;
+      graphPreferences = Object.fromEntries(
+        Object.entries(normalized).filter(
+          ([key, value]) =>
+            value !== undefined &&
+            (key in sent ||
+              (value !== null &&
+                !(key === 'displayMode' && value === DisplayModeEnum.Normal))),
+        ),
+      ) as IGraphPreferences;
+    }
+    // Fin explicite demandée à la création : l'observable réservé est créé
+    // avec la catégorie.
+    const withStateEnd =
+      options.meta?.explicitEnd === true && options.createStateEnd !== false;
+
     // Insert the new category at the given order.
     categories.splice(order, 0, {
       id,
       name: options.name,
-      action: options.action || ProtocolItemActionEnum.Continuous,
+      action,
       description: options.description,
       meta: options.meta,
-      graphPreferences: options.graphPreferences,
+      graphPreferences,
       type: ProtocolItemTypeEnum.Category,
+      ...(withStateEnd
+        ? {
+            children: [
+              {
+                id: randomUUID(),
+                name: buildStateEndObservableName(
+                  options.name,
+                  this.observableNames(categories),
+                ),
+                type: ProtocolItemTypeEnum.Observable,
+                meta: { role: STATE_END_OBSERVABLE_ROLE },
+              },
+            ],
+          }
+        : {}),
     });
 
     // Update the protocol with the new items
@@ -194,6 +326,11 @@ export class Items {
         if (item.children) {
           for (const child of item.children) {
             if (child.id === id) {
+              if (isStateEndObservable(child)) {
+                throw new BadRequestException(
+                  "L'observable de fin d'une catégorie ne peut pas être supprimé seul.",
+                );
+              }
               item.children.splice(item.children.indexOf(child), 1);
               return;
             }
@@ -320,15 +457,35 @@ export class Items {
       ...filteredUpdates,
     };
 
-    // Coherence rule: discrete categories cannot use Background/Frieze display modes.
+    const { readingRename, tentativeEndRemoval } = this.applyStateEndChanges(
+      categories,
+      categories[categoryIndex],
+      updatedCategory,
+      options,
+    );
+
+    // Coherence rule: discrete categories cannot use Background/Frieze display
+    // modes (Vertical line is kept); continuous ones cannot use Vertical line.
+    const updatedAction = normalizeProtocolItemAction(updatedCategory.action);
+    const updatedMode = updatedCategory.graphPreferences?.displayMode;
     if (
-      normalizeProtocolItemAction(updatedCategory.action) ===
-      ProtocolItemActionEnum.Discrete
+      updatedAction === ProtocolItemActionEnum.Discrete &&
+      updatedMode !== DisplayModeEnum.VerticalLine
     ) {
       updatedCategory.graphPreferences = {
         ...(updatedCategory.graphPreferences || {}),
         displayMode: DisplayModeEnum.Normal,
         supportCategoryId: null,
+      };
+    } else if (
+      updatedAction === ProtocolItemActionEnum.Continuous &&
+      updatedMode === DisplayModeEnum.VerticalLine
+    ) {
+      updatedCategory.graphPreferences = {
+        ...(updatedCategory.graphPreferences || {}),
+        displayMode: DisplayModeEnum.Normal,
+        supportCategoryId: null,
+        supportGroupName: null,
       };
     }
 
@@ -356,14 +513,188 @@ export class Items {
     // Update the protocol with the new items
     protocol.items = JSON.stringify(categories);
 
-    // Save the protocol
-    await this.saveActiveItems(protocol, originalItems);
+    // Save the protocol; in the same transaction, rename the end readings or
+    // keep an end observable that still has readings.
+    await this.saveActiveItems(
+      protocol,
+      originalItems,
+      undefined,
+      readingRename || tentativeEndRemoval
+        ? async (manager, observationId) => {
+            if (readingRename) {
+              await this.renameDataReadings(
+                manager,
+                observationId,
+                readingRename.from,
+                readingRename.to,
+              );
+            }
+            if (tentativeEndRemoval) {
+              await this.restoreStateEndIfUsed(
+                manager,
+                observationId,
+                protocol,
+                categories,
+                tentativeEndRemoval,
+              );
+            }
+          }
+        : undefined,
+    );
 
     // Find the new index of the category (in case order changed)
     const newCategoryIndex = categories.findIndex((c) => c.id === categoryId);
 
     // Return the updated category
     return categories[newCategoryIndex];
+  }
+
+  /**
+   * Fin explicite d'un état (`meta.explicitEnd`) et observable réservé de fin.
+   *
+   * - activée sur une catégorie continue : l'observable « Fin · <catégorie> »
+   *   (`meta.role = 'stateEnd'`, nom unique dans le protocole) est créé s'il
+   *   n'existe pas ;
+   * - désactivée (ou de nouveau désactivée alors qu'un observable de fin
+   *   subsiste) : l'observable est retiré provisoirement. Ses relevés sont
+   *   comptés dans la transaction, sous le verrou de la chronique
+   *   (`restoreStateEndIfUsed`) : s'il en a, il est remis avec eux et continue
+   *   de terminer les états ;
+   * - catégorie renommée : l'observable de fin suit, et ses relevés sont
+   *   renommés dans la même transaction (renvoyé à l'appelant).
+   *
+   * Modifie `updatedCategory.children` en place (nouveau tableau).
+   */
+  private applyStateEndChanges(
+    categories: ProtocolItem[],
+    previousCategory: ProtocolItem,
+    updatedCategory: ProtocolItem,
+    options: { name?: string; meta?: Record<string, any> },
+  ): {
+    readingRename: { from: string; to: string } | null;
+    tentativeEndRemoval: TentativeStateEndRemoval | null;
+  } {
+    const explicitEndRequested =
+      options.meta !== undefined && 'explicitEnd' in options.meta
+        ? options.meta.explicitEnd === true
+        : undefined;
+    let endObservable = getStateEndObservable(updatedCategory);
+    const renaming =
+      options.name !== undefined && options.name !== previousCategory.name;
+    const renamedEnd = (observable: ProtocolItem): ProtocolItem => {
+      if (!renaming || options.name === undefined) return observable;
+      const nextName = buildStateEndObservableName(
+        options.name,
+        this.observableNames(categories, observable),
+      );
+      return nextName === observable.name
+        ? observable
+        : { ...observable, name: nextName };
+    };
+
+    if (explicitEndRequested === true) {
+      if (
+        normalizeProtocolItemAction(updatedCategory.action) !==
+        ProtocolItemActionEnum.Continuous
+      ) {
+        throw new BadRequestException(
+          'La fin explicite est réservée aux catégories continues.',
+        );
+      }
+      if (!endObservable) {
+        endObservable = {
+          id: randomUUID(),
+          name: buildStateEndObservableName(
+            updatedCategory.name,
+            this.observableNames(categories),
+          ),
+          type: ProtocolItemTypeEnum.Observable,
+          meta: { role: STATE_END_OBSERVABLE_ROLE },
+        };
+        updatedCategory.children = [
+          ...(updatedCategory.children ?? []),
+          endObservable,
+        ];
+      }
+    } else if (explicitEndRequested === false && endObservable) {
+      const removed = endObservable;
+      const children = updatedCategory.children ?? [];
+      const kept = renamedEnd(removed);
+      updatedCategory.children = children.filter((child) => child !== removed);
+      return {
+        readingRename: null,
+        tentativeEndRemoval: {
+          categoryId: updatedCategory.id,
+          index: children.indexOf(removed),
+          name: removed.name,
+          observable: kept,
+          rename:
+            kept.name !== removed.name
+              ? { from: removed.name, to: kept.name }
+              : null,
+        },
+      };
+    }
+
+    if (endObservable && renaming) {
+      const previous = endObservable;
+      const renamed = renamedEnd(previous);
+      if (renamed !== previous) {
+        updatedCategory.children = (updatedCategory.children ?? []).map(
+          (child) => (child === previous ? renamed : child),
+        );
+        return {
+          readingRename: { from: previous.name, to: renamed.name },
+          tentativeEndRemoval: null,
+        };
+      }
+    }
+    return { readingRename: null, tentativeEndRemoval: null };
+  }
+
+  /**
+   * Dans la transaction de sauvegarde, sous le verrou : un observable de fin
+   * retiré provisoirement qui a des relevés est remis à sa place (renommé
+   * avec la catégorie si besoin, relevés compris), et le protocole est réécrit.
+   */
+  private async restoreStateEndIfUsed(
+    manager: EntityManager,
+    observationId: number,
+    protocol: Partial<Protocol>,
+    categories: ProtocolItem[],
+    removal: TentativeStateEndRemoval,
+  ): Promise<void> {
+    const count = await manager.getRepository(Reading).count({
+      where: {
+        observation: { id: observationId },
+        name: removal.name,
+        type: ReadingTypeEnum.DATA,
+      },
+    });
+    if (count === 0) return;
+    const category = categories.find((item) => item.id === removal.categoryId);
+    if (!category) return;
+    const children = [...(category.children ?? [])];
+    children.splice(
+      removal.index < 0 ? children.length : removal.index,
+      0,
+      removal.observable,
+    );
+    category.children = children;
+    protocol.items = JSON.stringify(categories);
+    await manager.update(
+      Protocol,
+      { id: protocol.id },
+      { items: protocol.items },
+    );
+    if (removal.rename) {
+      await this.renameDataReadings(
+        manager,
+        observationId,
+        removal.rename.from,
+        removal.rename.to,
+      );
+    }
   }
 
   public async addObservable(
@@ -495,6 +826,11 @@ export class Items {
     if (observableIndex === -1) {
       throw new NotFoundException('Observable was not found');
     }
+    if (isStateEndObservable(category.children[observableIndex])) {
+      throw new BadRequestException(
+        "L'observable de fin d'une catégorie ne peut pas être supprimé seul.",
+      );
+    }
 
     // Remove the observable
     category.children.splice(observableIndex, 1);
@@ -553,6 +889,15 @@ export class Items {
 
     if (observableIndex === -1) {
       throw new NotFoundException('Observable was not found');
+    }
+    // L'observable de fin suit le nom de sa catégorie et reste en dernier.
+    if (
+      isStateEndObservable(category.children[observableIndex]) &&
+      (options.name !== undefined || options.order !== undefined)
+    ) {
+      throw new BadRequestException(
+        "L'observable de fin d'une catégorie ne se renomme et ne se déplace qu'avec elle.",
+      );
     }
 
     // Check for duplicate observable names across all categories when renaming
@@ -675,46 +1020,11 @@ export class Items {
     const normalizedPreferences: UpdateProtocolItemGraphPreferencesDto = {
       ...options.preferences,
     };
-    if (normalizedPreferences.supportCategoryId === '') {
-      normalizedPreferences.supportCategoryId = null;
-    }
-
-    // Coherence rule: supportCategoryId only applies to categories in Background mode.
-    if (isGraphCategoryType(targetItem.type)) {
-      if (
-        normalizeProtocolItemAction(targetItem.action) ===
-        ProtocolItemActionEnum.Discrete
-      ) {
-        normalizedPreferences.displayMode = DisplayModeEnum.Normal;
-        normalizedPreferences.supportCategoryId = null;
-      }
-      const nextDisplayMode = getEffectiveDisplayMode({
-        action: targetItem.action,
-        graphPreferences: {
-          ...targetItem.graphPreferences,
-          displayMode:
-            normalizedPreferences.displayMode ??
-            targetItem.graphPreferences?.displayMode,
-        },
-      });
-      if (nextDisplayMode !== DisplayModeEnum.Background) {
-        normalizedPreferences.supportCategoryId = null;
-      }
-      if (normalizedPreferences.supportCategoryId) {
-        const supportItem = findItem(
-          items,
-          normalizedPreferences.supportCategoryId,
-        );
-        if (
-          !supportItem ||
-          !isEligibleBackgroundSupportCategory(targetItem.id, supportItem)
-        ) {
-          normalizedPreferences.supportCategoryId = null;
-        }
-      }
-    } else {
-      normalizedPreferences.supportCategoryId = undefined;
-    }
+    this.normalizeCategoryGraphPreferences(
+      items,
+      targetItem,
+      normalizedPreferences,
+    );
 
     if (!targetItem.graphPreferences) {
       targetItem.graphPreferences = {};
@@ -741,8 +1051,15 @@ export class Items {
     if (normalizedPreferences.visible !== undefined) {
       targetItem.graphPreferences.visible = normalizedPreferences.visible;
     }
+    if (normalizedPreferences.showLabel !== undefined) {
+      targetItem.graphPreferences.showLabel = normalizedPreferences.showLabel;
+    }
+    if (normalizedPreferences.supportGroupName !== undefined) {
+      targetItem.graphPreferences.supportGroupName =
+        normalizedPreferences.supportGroupName;
+    }
 
-    if (getEffectiveDisplayMode(targetItem) === DisplayModeEnum.Background) {
+    if (!displayModeHasAxisRow(getEffectiveDisplayMode(targetItem))) {
       this.clearBackgroundSupportReferences(items, targetItem.id);
     }
 
@@ -753,6 +1070,163 @@ export class Items {
     await this.saveActiveItems(protocol, originalItems, manager);
 
     return targetItem;
+  }
+
+  /**
+   * Règles de cohérence des préférences graphiques d'un item, partagées par
+   * la création d'une catégorie et la mise à jour des préférences : modes
+   * d'affichage permis selon l'action, cible d'arrière-plan ou de trait
+   * vertical existante et éligible, cibles exclusives. Modifie
+   * `normalizedPreferences` en place.
+   */
+  private normalizeCategoryGraphPreferences(
+    items: ProtocolItem[],
+    targetItem: ProtocolItem,
+    normalizedPreferences: UpdateProtocolItemGraphPreferencesDto,
+  ): void {
+    const findItem = (
+      list: ProtocolItem[],
+      itemId: string,
+    ): ProtocolItem | null => {
+      for (const item of list) {
+        if (item.id === itemId) return item;
+        const found = item.children ? findItem(item.children, itemId) : null;
+        if (found) return found;
+      }
+      return null;
+    };
+    if (normalizedPreferences.supportCategoryId === '') {
+      normalizedPreferences.supportCategoryId = null;
+    }
+    if (typeof normalizedPreferences.supportGroupName === 'string') {
+      normalizedPreferences.supportGroupName =
+        normalizedPreferences.supportGroupName.trim() || null;
+    }
+
+    // Coherence rule: supportCategoryId / supportGroupName only apply to
+    // categories in Background (continuous) or Vertical line (discrete) mode.
+    if (isGraphCategoryType(targetItem.type)) {
+      const isDiscrete =
+        normalizeProtocolItemAction(targetItem.action) ===
+        ProtocolItemActionEnum.Discrete;
+      const requestedMode =
+        normalizedPreferences.displayMode ??
+        targetItem.graphPreferences?.displayMode;
+      if (isDiscrete && requestedMode !== DisplayModeEnum.VerticalLine) {
+        normalizedPreferences.displayMode = DisplayModeEnum.Normal;
+        normalizedPreferences.supportCategoryId = null;
+      } else if (
+        !isDiscrete &&
+        normalizedPreferences.displayMode === DisplayModeEnum.VerticalLine
+      ) {
+        normalizedPreferences.displayMode = DisplayModeEnum.Normal;
+      }
+      const nextDisplayMode = getEffectiveDisplayMode({
+        action: targetItem.action,
+        graphPreferences: {
+          ...targetItem.graphPreferences,
+          displayMode:
+            normalizedPreferences.displayMode ??
+            targetItem.graphPreferences?.displayMode,
+        },
+      });
+      if (!displayModeUsesSupportTarget(nextDisplayMode)) {
+        normalizedPreferences.supportCategoryId = null;
+        if (normalizedPreferences.supportGroupName !== undefined) {
+          normalizedPreferences.supportGroupName = null;
+        }
+      }
+      if (normalizedPreferences.supportCategoryId) {
+        const supportItem = findItem(
+          items,
+          normalizedPreferences.supportCategoryId,
+        );
+        if (
+          !supportItem ||
+          !isEligibleBackgroundSupportCategory(targetItem.id, supportItem)
+        ) {
+          normalizedPreferences.supportCategoryId = null;
+        }
+      }
+      // Cibles exclusives : la dernière réglée gagne (la catégorie, plus
+      // précise, l'emporte si les deux arrivent ensemble).
+      if (normalizedPreferences.supportCategoryId) {
+        normalizedPreferences.supportGroupName = null;
+      } else if (normalizedPreferences.supportGroupName) {
+        normalizedPreferences.supportCategoryId = null;
+      }
+    } else {
+      normalizedPreferences.supportCategoryId = undefined;
+      normalizedPreferences.supportGroupName = undefined;
+    }
+  }
+
+  /**
+   * Renomme un groupe de catégories : `meta.group` des catégories, cibles
+   * d'arrière-plan (`graphPreferences.supportGroupName`) et liste
+   * `categoryGroups` de la chronique, dans une seule transaction. Si le
+   * nouveau nom existe déjà, les deux groupes fusionnent.
+   */
+  public async renameCategoryGroup(options: {
+    protocolId: number;
+    from: string;
+    to: string;
+  }): Promise<{ items: ProtocolItem[]; categoryGroups: unknown }> {
+    const from = options.from.trim();
+    const to = options.to.trim();
+    if (!from || !to) {
+      throw new BadRequestException('Le nom du groupe est obligatoire.');
+    }
+    const protocol = await this.protocolService.findOne(options.protocolId, {
+      relations: [],
+    });
+    if (!protocol) {
+      throw new NotFoundException('Protocol was not found');
+    }
+    const originalItems = protocol.items;
+    const items = this.getItemsAsJson(protocol.items);
+    for (const item of items) {
+      if (!isGraphCategoryType(item.type)) continue;
+      if (
+        typeof item.meta?.group === 'string' &&
+        item.meta.group.trim() === from
+      ) {
+        item.meta = { ...item.meta, group: to };
+      }
+      if (item.graphPreferences?.supportGroupName === from) {
+        item.graphPreferences = {
+          ...item.graphPreferences,
+          supportGroupName: to,
+        };
+      }
+    }
+    protocol.items = JSON.stringify(items);
+
+    let categoryGroups: unknown = [];
+    await this.saveActiveItems(
+      protocol,
+      originalItems,
+      undefined,
+      async (manager, observationId) => {
+        const observation = await manager.findOne(Observation, {
+          where: { id: observationId },
+        });
+        if (!observation) throw new NotFoundException('Observation not found');
+        const meta = { ...(observation.meta ?? {}) } as Record<string, unknown>;
+        categoryGroups = renameCategoryGroupInList(
+          meta.categoryGroups,
+          from,
+          to,
+        );
+        meta.categoryGroups = categoryGroups;
+        await manager.update(
+          Observation,
+          { id: observationId },
+          { meta: meta as Observation['meta'] },
+        );
+      },
+    );
+    return { items, categoryGroups };
   }
 
   /**

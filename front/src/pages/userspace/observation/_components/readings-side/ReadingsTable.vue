@@ -122,7 +122,7 @@
           <ReadingTimeInput
             v-else
             class="readings-inline-control"
-            kind="calendar"
+            :kind="calendarInputKind"
             :model-value="getCalendarDateTimeValue(props.row)"
             :saved-value="formatDateTime(props.row.dateTime)"
             :ariaLabel="t('readingsUi.colDateTime')"
@@ -249,11 +249,14 @@ import { QTableColumn, QTable, Dialog } from 'quasar';
 import { readingKey, sameReading } from 'src/utils/reading-identity';
 import { date as qDate } from 'quasar';
 import { useObservation } from 'src/composables/use-observation';
+import { useChronicleStart } from 'src/composables/use-chronicle-start';
 import { formatSegmentedDuration, parseSegmentedDuration, isValidSegmentedTime } from 'src/utils/segmented-time';
 import {
   formatCalendarDateTime,
   getObservationTimeZone,
   getLocalTimeZone,
+  parseCalendarDateAtNoonInTimeZone,
+  TimeDisplayFormatEnum,
 } from '@actograph/core';
 import { parseCalendarDateTimeEditInTimeZone } from 'src/utils/calendar-date-time';
 import EditReadingDialog from './EditReadingDialog.vue';
@@ -343,6 +346,7 @@ export default defineComponent({
     ]);
 
     const observation = useObservation();
+    const { proposeStartMove } = useChronicleStart();
     const tableRef = ref<QTable | null>(null);
     const selectedReading = computed(() => observation.readings.sharedState.selectedReading);
     const isSelectedReading = (row: IReading) => sameReading(row, selectedReading.value);
@@ -486,6 +490,10 @@ export default defineComponent({
       workspaceObserver?.disconnect();
     });
     const isChronometerMode = computed(() => observation.isChronometerMode.value);
+    /** Chronique calendaire en dates seules : saisie et affichage sans heure (midi enregistré). */
+    const isDateOnly = computed(() => !observation.isChronometerMode.value &&
+      observation.sharedState.currentObservation?.meta?.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly);
+    const calendarInputKind = computed(() => (isDateOnly.value ? 'date' : 'calendar'));
 
     const getRowKey = readingKey;
 
@@ -562,7 +570,7 @@ export default defineComponent({
       const timeZone = getObservationTimeZone(
         observation.sharedState.currentObservation?.meta,
       );
-      return formatCalendarDateTime(date, timeZone, 'DD/MM/YYYY HH:mm:ss.SSS');
+      return formatCalendarDateTime(date, timeZone, isDateOnly.value ? 'DD/MM/YYYY' : 'DD/MM/YYYY HH:mm:ss.SSS');
     };
 
     const formatDurationCompactFromRow = (row: IReading) => {
@@ -575,7 +583,7 @@ export default defineComponent({
       calendarDrafts.value[getRowKey(row)] ?? formatDateTime(row.dateTime);
 
     const setCalendarDraft = (row: IReading, val: string | number | null) => {
-      calendarErrors.value[getRowKey(row)] = !isValidSegmentedTime(String(val ?? ''), 'calendar');
+      calendarErrors.value[getRowKey(row)] = !isValidSegmentedTime(String(val ?? ''), calendarInputKind.value);
       calendarDrafts.value = {
         ...calendarDrafts.value,
         [getRowKey(row)]: val == null ? '' : String(val),
@@ -620,17 +628,23 @@ export default defineComponent({
     const applyDateTime = (row: IReading, dateValue: Date) => {
       const targetRow = findRowSafe(row);
       if (!targetRow) return;
+      const changed = toDate(targetRow.dateTime).getTime() !== dateValue.getTime();
       targetRow.dateTime = dateValue;
       targetRow.updatedAt = new Date();
       observation.readings.methods.sortReadingsChronologically();
+      if (changed && targetRow.type === ReadingTypeEnum.DATA) void proposeStartMove(dateValue);
     };
 
     const parseCalendarDateTime = (value: string, row: IReading): Date | null => {
-      if (!isValidSegmentedTime(value, 'calendar')) {
+      if (!isValidSegmentedTime(value, calendarInputKind.value)) {
         return null;
       }
       const sourceDate = toDate(row.dateTime);
       if (formatDateTime(sourceDate) === value) return sourceDate;
+      if (isDateOnly.value) {
+        const zone = getObservationTimeZone(observation.sharedState.currentObservation?.meta) ?? getLocalTimeZone();
+        return parseCalendarDateAtNoonInTimeZone(value, zone);
+      }
       if (observation.isChronometerMode.value) {
         const parsed = qDate.extractDate(value, 'DD/MM/YYYY HH:mm:ss.SSS');
         return parsed && !isNaN(parsed.getTime()) && parsed.getFullYear() >= 1970
@@ -783,6 +797,10 @@ export default defineComponent({
             dateTime: payload.dateTime,
           },
         );
+        if (payload.type === ReadingTypeEnum.DATA
+          && toDate(row.dateTime).getTime() !== payload.dateTime.getTime()) {
+          void proposeStartMove(payload.dateTime);
+        }
       });
     };
 
@@ -817,6 +835,7 @@ export default defineComponent({
       onRowKeydown,
       pagination,
       isChronometerMode,
+      calendarInputKind,
       columns,
       getRowKey,
       observableOptions,

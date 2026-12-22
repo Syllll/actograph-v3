@@ -344,7 +344,8 @@ export default defineComponent({
     });
 
     const onDatePartChange = (val: string | number | null) => {
-      state.datePart = val == null ? '' : String(val);
+      // Le calendrier rend `04/03/987` : l'année garde quatre chiffres.
+      state.datePart = val == null ? '' : String(val).replace(/\/(\d{1,3})$/, (_, year: string) => `/${year.padStart(4, '0')}`);
     };
 
     const onTimePartChange = (val: string | number | null) => {

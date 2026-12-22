@@ -1,0 +1,192 @@
+import {
+  formatCalendarDateTime,
+  getLocalTimeZone,
+  parseCalendarDateTimeInTimeZone,
+} from '@actograph/core';
+import { CHRONOMETER_T0 } from './chronometer.constants';
+import { formatSegmentedDuration, parseSegmentedDuration } from './segmented-time';
+
+/**
+ * Logique pure de la réglette de plage de temps visible (TimeRangeSlider).
+ * Les positions de la réglette sont normalisées sur [0, SLIDER_RESOLUTION]
+ * pour un pas clavier utile quelle que soit la durée de la chronique.
+ */
+
+export const TIME_RANGE_SLIDER_RESOLUTION = 1000;
+
+export interface TimeBoundsMs {
+  startMs: number;
+  endMs: number;
+}
+
+export interface SliderPositions {
+  min: number;
+  max: number;
+}
+
+export type TimeRangeFieldMode = 'calendar' | 'chronometer';
+
+export interface TimeRangeFieldOptions {
+  mode: TimeRangeFieldMode;
+  timeZone?: string;
+  /** Saisie et affichage en dates seules (format d'affichage « date »). */
+  dateOnly?: boolean;
+}
+
+function hasWidth(bounds: TimeBoundsMs | null | undefined): bounds is TimeBoundsMs {
+  return !!bounds && Number.isFinite(bounds.startMs) && Number.isFinite(bounds.endMs)
+    && bounds.endMs > bounds.startMs;
+}
+
+/**
+ * Borne une plage dans les données. `null` (toute la chronique) si la plage
+ * est absente, vide, inversée, hors données ou couvre déjà toutes les données.
+ */
+export function clampVisibleRange(
+  range: TimeBoundsMs | null | undefined,
+  data: TimeBoundsMs | null | undefined,
+): TimeBoundsMs | null {
+  if (!range || !hasWidth(data)) return null;
+  if (!Number.isFinite(range.startMs) || !Number.isFinite(range.endMs)) return null;
+  if (!(range.endMs > range.startMs)) return null;
+  const startMs = Math.max(data.startMs, range.startMs);
+  const endMs = Math.min(data.endMs, range.endMs);
+  if (!(endMs > startMs)) return null;
+  if (startMs === data.startMs && endMs === data.endMs) return null;
+  return { startMs, endMs };
+}
+
+export function rangeToSliderPositions(
+  range: TimeBoundsMs | null | undefined,
+  data: TimeBoundsMs | null | undefined,
+): SliderPositions {
+  const full = { min: 0, max: TIME_RANGE_SLIDER_RESOLUTION };
+  const clamped = clampVisibleRange(range, data);
+  if (!clamped || !hasWidth(data)) return full;
+  const span = data.endMs - data.startMs;
+  const toPosition = (ms: number) =>
+    ((ms - data.startMs) / span) * TIME_RANGE_SLIDER_RESOLUTION;
+  return { min: toPosition(clamped.startMs), max: toPosition(clamped.endMs) };
+}
+
+/**
+ * Convertit des positions de réglette en plage. Les poignées confondues sont
+ * écartées d'un pas (une plage de largeur nulle est refusée).
+ */
+export function sliderPositionsToRange(
+  positions: SliderPositions,
+  data: TimeBoundsMs | null | undefined,
+): TimeBoundsMs | null {
+  if (!hasWidth(data)) return null;
+  const clampPosition = (value: number) =>
+    Math.max(0, Math.min(TIME_RANGE_SLIDER_RESOLUTION, Number.isFinite(value) ? value : 0));
+  let min = clampPosition(Math.min(positions.min, positions.max));
+  let max = clampPosition(Math.max(positions.min, positions.max));
+  if (max - min < 1) {
+    if (max + 1 <= TIME_RANGE_SLIDER_RESOLUTION) max = min + 1;
+    else min = max - 1;
+  }
+  if (min <= 0 && max >= TIME_RANGE_SLIDER_RESOLUTION) return null;
+  const span = data.endMs - data.startMs;
+  const toMs = (position: number) =>
+    Math.round(data.startMs + (position / TIME_RANGE_SLIDER_RESOLUTION) * span);
+  return clampVisibleRange({ startMs: toMs(min), endMs: toMs(max) }, data);
+}
+
+const CALENDAR_DATE_ONLY_FORMAT = 'DD/MM/YYYY';
+const CALENDAR_FORMAT = 'DD/MM/YYYY HH:mm:ss';
+
+/** Texte d'un champ « Du » / « Au ». */
+export function formatRangeBoundary(ms: number, options: TimeRangeFieldOptions): string {
+  if (!Number.isFinite(ms)) return '';
+  if (options.mode === 'chronometer') {
+    return formatSegmentedDuration(ms - CHRONOMETER_T0.getTime());
+  }
+  return formatCalendarDateTime(
+    new Date(ms),
+    options.timeZone,
+    options.dateOnly ? CALENDAR_DATE_ONLY_FORMAT : CALENDAR_FORMAT,
+  );
+}
+
+/** Format attendu (clé i18n `graphUi.timeRange.placeholder.*`). */
+export function rangeBoundaryPlaceholderKey(
+  options: TimeRangeFieldOptions,
+): 'duration' | 'date' | 'dateTime' {
+  if (options.mode === 'chronometer') return 'duration';
+  return options.dateOnly ? 'date' : 'dateTime';
+}
+
+/**
+ * Lit un champ « Du » / « Au ». En calendrier, une date sans heure vaut le
+ * début du jour pour « Du » et la fin du jour pour « Au ».
+ * @returns l'instant en ms, ou null si la saisie est invalide
+ */
+export function parseRangeBoundary(
+  text: string,
+  edge: 'start' | 'end',
+  options: TimeRangeFieldOptions,
+): number | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  if (options.mode === 'chronometer') {
+    const duration = parseSegmentedDuration(trimmed);
+    return duration === null ? null : CHRONOMETER_T0.getTime() + duration;
+  }
+  const timeZone = options.timeZone || getLocalTimeZone();
+  const dateOnly = /^\d{2}\/\d{2}\/\d{4}$/.test(trimmed);
+  const wallText = dateOnly && edge === 'end' ? `${trimmed} 23:59:59.999` : trimmed;
+  const parsed = parseCalendarDateTimeInTimeZone(wallText, timeZone, 'earlier');
+  return parsed ? parsed.getTime() : null;
+}
+
+/** Erreur d'un champ « Du » ou « Au » : format illisible, hors de la chronique, ou bornes inversées. */
+export type RangeBoundaryError = 'format' | 'outside' | 'order';
+
+/**
+ * Valide la saisie d'une borne de la réglette. Renvoie la plage demandée
+ * (avant bornage aux données) ou la nature de l'erreur.
+ */
+export function validateRangeBoundary(
+  text: string,
+  edge: 'start' | 'end',
+  shown: TimeBoundsMs,
+  data: TimeBoundsMs,
+  options: TimeRangeFieldOptions,
+): { range: TimeBoundsMs } | { error: RangeBoundaryError } {
+  const ms = parseRangeBoundary(text, edge, options);
+  if (ms === null) return { error: 'format' };
+  if (edge === 'start' ? ms >= data.endMs : ms <= data.startMs) return { error: 'outside' };
+  const range = edge === 'start'
+    ? { startMs: ms, endMs: shown.endMs }
+    : { startMs: shown.startMs, endMs: ms };
+  if (!(range.endMs > range.startMs)) return { error: 'order' };
+  return { range };
+}
+
+/** Largeur estimée d'une bulle de la réglette (px), sans mesurer le DOM. */
+function estimatedBubbleWidth(label: string): number {
+  return label.length * 7 + 16;
+}
+
+/**
+ * Vrai quand les deux bulles de la réglette se chevaucheraient : leurs
+ * centres sont plus proches que la moitié de leurs largeurs cumulées (plus
+ * une marge). Elles sont alors fusionnées en une seule bulle « début – fin ».
+ */
+export function shouldMergeRangeBubbles(options: {
+  positions: SliderPositions;
+  trackWidthPx: number;
+  startLabel: string;
+  endLabel: string;
+}): boolean {
+  const { positions, trackWidthPx, startLabel, endLabel } = options;
+  if (!(trackWidthPx > 0)) return false;
+  const distancePx = ((positions.max - positions.min) / TIME_RANGE_SLIDER_RESOLUTION) * trackWidthPx;
+  return distancePx < (estimatedBubbleWidth(startLabel) + estimatedBubbleWidth(endLabel)) / 2 + 8;
+}
+
+/** Texte de la bulle fusionnée. */
+export function mergedRangeBubbleLabel(startLabel: string, endLabel: string): string {
+  return startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`;
+}

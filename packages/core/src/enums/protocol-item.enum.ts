@@ -42,5 +42,11 @@ export enum DisplayModeEnum {
   Background = 'background',
   /** Mode frise : bandeau horizontal découpé en zones colorées (catégorie visible sur l'axe Y) */
   Frieze = 'frieze',
+  /**
+   * Mode trait vertical (catégories ponctuelles seulement) : chaque relevé
+   * dessine un trait vertical à sa date sur une cible (tout le graphe, un
+   * groupe ou une catégorie) ; catégorie retirée de l'axe Y.
+   */
+  VerticalLine = 'verticalLine',
 }
 

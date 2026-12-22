@@ -2,7 +2,7 @@
   <DDialog
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
-    :title="t('protocolUi.modalEditCategoryTitle')"
+    :title="$t('protocolUi.modalEditCategoryTitle')"
   >
     <div>
       <div v-if="state.error" class="text-negative q-mb-md">
@@ -12,7 +12,7 @@
       <q-form @submit.prevent="editCategory" class="q-gutter-md">
         <q-input
           v-model="state.form.name"
-          :label="t('protocolUi.fieldCategoryName')"
+          :label="$t('protocolUi.fieldCategoryName')"
           :rules="[(val: string) => !!val || t('protocolUi.formNameRequired')]"
           outlined
           dense
@@ -48,6 +48,25 @@
           emit-value
           map-options
         />
+
+        <!-- Enveloppe flex (sans fusion des marges) : la gouttière du formulaire
+             ne doit pas décaler ni coller celle des options -->
+        <div class="column">
+          <CategoryOptionsFields
+            v-model:group="state.form.group"
+            v-model:explicit-end="state.form.explicitEnd"
+            :action="state.form.action"
+            :group-names="groupNames"
+            :disable="state.loading"
+          />
+          <div
+            v-if="lingeringEnd"
+            class="text-caption text-grey-7 q-mt-xs"
+            data-testid="lingering-state-end-hint"
+          >
+            {{ t('protocolUi.stateEnd.lingeringHint', lingeringEnd) }}
+          </div>
+        </div>
       </q-form>
     </div>
     <template #actions>
@@ -76,6 +95,20 @@ import {
 } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
 import { useI18n } from 'vue-i18n';
+import {
+  getCategoryGroup,
+  getStateEndObservable,
+  hasExplicitStateEnd,
+} from '@actograph/core';
+import {
+  categoryEditRenamesReadings,
+  countStateEndReadings,
+  explicitEndMetaChange,
+  listCategoryGroupNames,
+} from 'src/utils/protocol-groups';
+import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
+import CategoryOptionsFields from './CategoryOptionsFields.vue';
+import { useCategoryGroups } from '../_composables/use-category-groups';
 
 import {
   DDialog,
@@ -89,6 +122,7 @@ export default defineComponent({
     DDialog,
     DCancelBtn,
     DSubmitBtn,
+    CategoryOptionsFields,
   },
 
   props: {
@@ -113,6 +147,7 @@ export default defineComponent({
     const { t } = useI18n();
     const observation = useObservation();
     const protocol = observation.protocol;
+    const categoryGroups = useCategoryGroups();
 
     const actionOptions = computed(() => [
       { label: t('protocolUi.actionTypeContinuous'), value: ProtocolItemActionEnum.Continuous },
@@ -129,8 +164,41 @@ export default defineComponent({
         description: '',
         order: 0,
         action: ProtocolItemActionEnum.Continuous,
+        group: null as string | null,
+        explicitEnd: false,
       },
     });
+
+    const groupNames = computed(() =>
+      listCategoryGroupNames(
+        observation.sharedState.currentObservation?.meta?.categoryGroups,
+        observation.protocol.sharedState.currentProtocol?._items
+      )
+    );
+
+    // Passer la catégorie en discrète décoche la fin explicite
+    watch(
+      () => state.form.action,
+      (action) => {
+        if (action === ProtocolItemActionEnum.Discrete) {
+          state.form.explicitEnd = false;
+        }
+      }
+    );
+
+    /** Demande confirmation avant de retirer le bouton « Fin » (relevés conservés). */
+    const confirmDisableStateEnd = (count: number): Promise<boolean> =>
+      new Promise((resolve) => {
+        $q.dialog({
+          title: t('protocolUi.stateEnd.disableTitle'),
+          message: t('protocolUi.stateEnd.disableConfirm', { count }),
+          cancel: true,
+          persistent: true,
+        })
+          .onOk(() => resolve(true))
+          .onCancel(() => resolve(false))
+          .onDismiss(() => resolve(false));
+      });
 
     watch(
       () => props.category,
@@ -143,6 +211,8 @@ export default defineComponent({
             description: category.description || '',
             order: props.categoryIndex,
             action: category.action || ProtocolItemActionEnum.Continuous,
+            group: getCategoryGroup(category),
+            explicitEnd: hasExplicitStateEnd(category),
           };
         }
       },
@@ -184,6 +254,39 @@ export default defineComponent({
         return;
       }
 
+      const category = props.category;
+      const endObservable = getStateEndObservable(category);
+      const isContinuous = state.form.action !== ProtocolItemActionEnum.Discrete;
+      const wasExplicitEnd = hasExplicitStateEnd(category);
+      const nextExplicitEnd = isContinuous && state.form.explicitEnd;
+
+      // Désactivation alors que des relevés de fin existent : ils sont toujours
+      // conservés, mais l'utilisateur doit le confirmer. Annuler ne change rien.
+      if (wasExplicitEnd && !nextExplicitEnd && endObservable) {
+        const count = countStateEndReadings(
+          observation.readings.sharedState.currentReadings,
+          endObservable.name
+        );
+        if (count > 0 && !(await confirmDisableStateEnd(count))) {
+          state.form.explicitEnd = true;
+          if (!isContinuous) {
+            state.form.action = category?.action || ProtocolItemActionEnum.Continuous;
+          }
+          return;
+        }
+      }
+
+      // `meta` n'est envoyé que s'il change, fusionné avec l'existant
+      // (position, taille…) ; les options restées désactivées n'y sont pas ajoutées.
+      const metaChanges: Record<string, unknown> = {};
+      if (state.form.group !== getCategoryGroup(category)) {
+        metaChanges.group = state.form.group;
+      }
+      const explicitEndChange = explicitEndMetaChange(wasExplicitEnd, nextExplicitEnd, !!endObservable);
+      if (explicitEndChange !== undefined) {
+        metaChanges.explicitEnd = explicitEndChange;
+      }
+
       try {
         state.loading = true;
         state.error = '';
@@ -200,7 +303,32 @@ export default defineComponent({
         if (state.form.order !== state.initialOrder) {
           editPayload.order = state.form.order;
         }
+        if (Object.keys(metaChanges).length > 0) {
+          editPayload.meta = { ...(category?.meta || {}), ...metaChanges };
+        }
+        // Le renommage renomme aussi les relevés de fin côté API : les
+        // écritures locales en attente d'abord, comme pour le modèle.
+        if (categoryEditRenamesReadings(category, state.form.name)) {
+          await waitForPendingReadingSynchronization();
+        }
         await protocol.methods.editProtocolItem(editPayload);
+
+        // L'API a renommé l'observable de fin et ses relevés avec la catégorie :
+        // on reflète le renommage dans les relevés chargés.
+        if (endObservable && category && state.form.name !== category.name) {
+          const items = (protocol.sharedState.currentProtocol?._items ??
+            []) as ProtocolItem[];
+          const reloaded = items.find((item) => item.id === category.id);
+          const renamedEnd = getStateEndObservable(reloaded);
+          if (renamedEnd && renamedEnd.name !== endObservable.name) {
+            observation.readings.methods.applyServerReadingsRename(
+              endObservable.name,
+              renamedEnd.name
+            );
+          }
+        }
+
+        void categoryGroups.syncCategoryGroupsWithProtocol();
 
         $q.notify({
           type: 'positive',
@@ -222,11 +350,23 @@ export default defineComponent({
       }
     };
 
+    /** Observable de fin conservé sans fin explicite (il a encore des relevés). */
+    const lingeringEnd = computed(() => {
+      const endObservable = getStateEndObservable(props.category);
+      if (!endObservable || state.form.explicitEnd) return null;
+      return {
+        name: endObservable.name,
+        count: countStateEndReadings(observation.readings.sharedState.currentReadings, endObservable.name),
+      };
+    });
+
     return {
+      lingeringEnd,
       t,
       state,
       editCategory,
       actionOptions,
+      groupNames,
     };
   },
 });

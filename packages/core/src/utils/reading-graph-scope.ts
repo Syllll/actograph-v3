@@ -28,6 +28,17 @@ export function hasSessionStartAfterLastStop(readings: IReading[]): boolean {
   return hasRestart(sorted, lastStopIndex(sorted));
 }
 
+/**
+ * Fin d'un état resté ouvert (`observation.meta.openStateEnd`) :
+ * - `lastReading` (défaut, historique) : le tracé s'arrête au dernier relevé ;
+ * - `axisEnd` : l'état se prolonge jusqu'à la fin de l'axe, qui va jusqu'à
+ *   aujourd'hui (saisie manuelle).
+ * Le début ne dépend d'aucune option : le premier START fait foi partout.
+ */
+export const OPEN_STATE_END_MODES = ['lastReading', 'axisEnd'] as const;
+export type OpenStateEndMode = (typeof OPEN_STATE_END_MODES)[number];
+export const DEFAULT_OPEN_STATE_END: OpenStateEndMode = 'lastReading';
+
 function displayBounds(sorted: IReading[]): { startMs: number; endMs: number } | null {
   if (!sorted.length) return null;
   const firstStart = sorted.find((reading) => reading.type === ReadingTypeEnum.START);
@@ -40,9 +51,29 @@ function displayBounds(sorted: IReading[]): { startMs: number; endMs: number } |
 }
 
 export function getGraphDisplayTimeBounds(
-  readings: IReading[]
+  readings: IReading[],
 ): { startMs: number; endMs: number } | null {
   return displayBounds(sortReadingsByTime(readings));
+}
+
+/**
+ * Vrai si la chronique reste ouverte après son dernier état : aucun STOP ne
+ * suit le dernier relevé DATA (pas de STOP, ou une reprise après le dernier).
+ */
+export function isReadingSessionOpen(readings: IReading[]): boolean {
+  const sorted = sortReadingsByTime(readings);
+  let lastData = -1;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (sorted[i].type === ReadingTypeEnum.DATA) {
+      lastData = i;
+      break;
+    }
+  }
+  if (lastData < 0) return false;
+  for (let i = lastData + 1; i < sorted.length; i++) {
+    if (sorted[i].type === ReadingTypeEnum.STOP) return false;
+  }
+  return true;
 }
 
 /** Compute bounds and content from one sorted snapshot for both statistics and rendering. */
@@ -65,7 +96,9 @@ export function getGraphDisplayScope(readings: IReading[]) {
   return { scopedReadings, bounds };
 }
 
-export function filterReadingsForGraphDisplay(readings: IReading[]): IReading[] {
+export function filterReadingsForGraphDisplay(
+  readings: IReading[],
+): IReading[] {
   if (!readings?.length) return readings ?? [];
   return getGraphDisplayScope(readings).scopedReadings;
 }
@@ -79,4 +112,19 @@ export function hasReadingsAfterLastStop(readings: IReading[]): boolean {
     else if (stopped) return true;
   }
   return false;
+}
+
+/**
+ * Relevés DATA placés avant le premier START, donc hors de la chronique :
+ * le START concerné et l'instant du plus ancien d'entre eux, pour proposer de
+ * reculer le début. `null` sans START ou si rien ne le précède.
+ */
+export function findReadingsBeforeStart<T extends IReading>(
+  readings: readonly T[],
+): { start: T; earliest: Date } | null {
+  const sorted = sortReadingsByTime(readings) as T[];
+  const start = sorted.find((reading) => reading.type === ReadingTypeEnum.START);
+  const first = sorted.find((reading) => reading.type === ReadingTypeEnum.DATA);
+  if (!start || !first || getReadingTimeMs(first) >= getReadingTimeMs(start)) return null;
+  return { start, earliest: new Date(getReadingTimeMs(first)) };
 }

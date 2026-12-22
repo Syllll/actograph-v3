@@ -161,6 +161,16 @@ function normalizeObservationMeta(
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
+/** Les bases ne gardent que les années 1 à 9999 : au-delà, la date serait faussée sans signal. */
+function parseReadingDate(value: string | Date): Date {
+  const date = new Date(value);
+  const year = date.getUTCFullYear();
+  if (year < 1 || year > 9999) {
+    throw new ValidationError(`Date hors des années 1 à 9999 : ${String(value)}`);
+  }
+  return date;
+}
+
 /**
  * Normalize jchronic data to common import format
  * 
@@ -246,7 +256,7 @@ export function normalizeJchronicData(data: IJchronicImport): INormalizedImport 
       name: reading.name,
       description: reading.description,
       type: normalizeReadingType(reading.type),
-      dateTime: new Date(reading.dateTime),
+      dateTime: parseReadingDate(reading.dateTime),
       ...(reading.sortOrder != null &&
       Number.isSafeInteger(reading.sortOrder) &&
       reading.sortOrder >= 0

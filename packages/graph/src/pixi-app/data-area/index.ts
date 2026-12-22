@@ -19,7 +19,9 @@ import {
   hydrateProtocolItemsFromStringIfNeeded,
 } from '../../utils/protocol.utils';
 import {
+  buildOpenStateAxisEndReading,
   extractSessionBoundaryReadings,
+  getStateEndObservableName,
   mergeContinuousCategoryReadings,
 } from '../../utils/continuous-segments.utils';
 import type { IGraphRenderOptions } from '../../types/graph-render-options';
@@ -27,6 +29,7 @@ import { DEFAULT_GRAPH_RENDER_OPTIONS } from '../../types/graph-render-options';
 import { type IPlotBounds } from '../../utils/crosshair.utils';
 import { isPointInsidePlotBounds } from '../../utils/hover-overlay.utils';
 import { safeRect } from '../../utils/safe-graphics.utils';
+import { isPastVisibleTimeEnd } from '../../utils/visible-x-bounds.utils';
 
 export interface IDataAreaHoverController {
   scheduleUpdateFromWorldPointer(input: {
@@ -189,6 +192,13 @@ export class DataArea extends BaseGroup {
     }
 
     const plotPos = evt.getLocalPosition(plotParent);
+    // Plage visible active : au-delà de sa borne de fin (avant la flèche), le
+    // temps affiché serait postérieur à la plage.
+    const visibleTimeEndX = this.xAxis.isTimeRangeActive() ? this.xAxis.getTimeEndPos() : null;
+    if (isPastVisibleTimeEnd(plotPos.x, visibleTimeEndX)) {
+      controller.dismiss();
+      return;
+    }
     const dateTime = this.xAxis.getDateTimeFromPos(plotPos.x);
 
     controller.scheduleUpdateFromWorldPointer({
@@ -270,6 +280,13 @@ export class DataArea extends BaseGroup {
       }
 
       const sessionBoundaryReadings = extractSessionBoundaryReadings(sortedReadings);
+      // Option `openStateEnd = 'axisEnd'` : l'état ouvert se prolonge jusqu'à la fin de l'axe.
+      const openStateEndReading = buildOpenStateAxisEndReading(
+        sortedReadings,
+        this.graphRenderOptions.openStateEnd,
+        this.xAxis.getDataTimeBounds()?.end.getTime(),
+      );
+      if (openStateEndReading) sessionBoundaryReadings.push(openStateEndReading);
 
       for (const categoryEntry of this.readingsPerCategory) {
         const isContinuous = !categoryEntry.category.action ||
@@ -282,6 +299,7 @@ export class DataArea extends BaseGroup {
         categoryEntry.readings = mergeContinuousCategoryReadings(
           categoryEntry.readings,
           sessionBoundaryReadings,
+          getStateEndObservableName(categoryEntry.category),
         );
       }
     }

@@ -79,6 +79,42 @@ Le menu **Axes** conserve les commandes d'étirement et ajoute des tailles de te
 
 Ces réglages sont conservés dans les métadonnées de la chronique, partagés avec le mini-graphe et appliqués aux exports. Les chroniques sans ces valeurs gardent les réglages historiques, 12 px et +45°. La normalisation est commune au moteur et à l'interface ; les écritures des métadonnées restent fusionnées et ordonnées par chronique.
 
+## Options générales du graphe
+
+Chaque option ci-dessous est utilisable dans toute chronique, désactivée par défaut, et lue par un normaliseur de `packages/core` (`observation-graph-meta.ts`) qui renvoie la valeur historique quand la clé est absente ou invalide. Une chronique qui n'en active aucune garde le rendu de `main`, à l'exception de l'axe du temps, dont les graduations et les libellés suivent désormais la durée visible dans toute chronique (voir [Calcul des graduations adaptatives](#calcul-des-graduations-adaptatives)) ; le test `axes-default-render.test.ts` fixe les positions et longueurs des graduations des deux axes, avec et sans étirement. Le [modèle Parcours](features/parcours.md) se contente d'en écrire quelques-unes à la création.
+
+### Plage de temps visible
+
+`observation.meta.graphTimeRange` (`{ start, end }` en ISO 8601, absent ou `null` pour toute la chronique) restreint l'axe X à une partie de la chronique. Le moteur l'applique par `PixiApp.setTimeRange()` : l'axe X recalcule ses bornes, ses graduations et ses conversions sur la plage, et les couches ne construisent que la géométrie visible. Les graduations et leurs libellés s'adaptent à la durée de la plage, pendant le glissement comme au relâchement : des années sur toute une vie, des heures une fois zoomé sur une journée. Elles ne sont calculées qu'une fois par image dessinée, pas à chaque événement de la réglette. Une plage qui couvre toutes les données vaut l'absence de plage. Le zoom à la molette reste une loupe posée sur cette plage.
+
+Le front affiche sous le graphe d'analyse la réglette `TimeRangeSlider.vue` : deux poignées, déplacement de la fenêtre entière en glissant entre elles, champs « Du » et « Au », bouton « Tout afficher », pilotage au clavier. Les champs suivent le format de la chronique (date et heure, dates seules ou durée en chronomètre). Une saisie invalide affiche un message court sous le champ : format attendu, date hors de la chronique, ou bornes inversées. Quand les poignées sont proches, leurs deux bulles fusionnent en une seule bulle « début – fin ». La plage est enregistrée dans la `meta` de la chronique. Elle ne change pas les données : les statistiques et la liste des relevés restent complètes. L'export propose « plage visible » (choisi par défaut quand une plage est active) ou « chronique entière ». Le mini-graphe ignore la plage.
+
+### Graduations calendaires et origine d'axe
+
+En mode calendrier, `graphAxisUnit` (`auto` par défaut, `year`, `month`, `isoWeek`, `day`) remplace l'échelle adaptative par les graduations d'une unité choisie, calculées dans le fuseau de la chronique par `utils/calendar-ticks.utils.ts` : 1er janvier, 1er du mois, lundi des semaines ISO 8601 ou minuit. Les libellés sont `2014`, `01/2014`, `S12 2014` ou `03/01/2014`. Quand l'unité choisie donnerait plus de dix graduations, l'axe monte à l'unité supérieure alignée (jour, semaine, mois, année) plutôt qu'à un multiple arbitraire de jours ou de semaines : « Jour » sur quinze ans donne des graduations au 1er janvier. Seuls les mois (tous les 2, 3 ou 6 mois, alignés sur janvier) et les années (tous les 2, 5 ou 10 ans) prennent un pas multiple. Sur une plage plus courte, choisie avec la réglette, l'unité choisie redevient effective. Sans graduation de l'unité dans la plage, l'échelle adaptative reprend. Le réglage est dans le menu « Format d'affichage du temps ».
+
+`graphAxisOrigin` (date `YYYY-MM-DD`, minuit dans le fuseau, ou instant ISO) place l'origine de l'axe X avant le premier relevé. Absente, l'origine reste la borne de début historique. Le menu « Axes » la propose dans le champ de date masqué `JJ/MM/AAAA` de l'application, avec un calendrier et un bouton « Automatique ».
+
+### Hauteur et étiquettes des frises
+
+`graphFriezeHeight` règle la hauteur en pixels de toutes les frises, de 12 à 80 (40 par défaut, la hauteur historique) ; il est dans le menu « Axes ». Les étiquettes des frises (`graphFriezeLabels`) sont décrites plus haut, dans le contrat de rendu. En mode `auto`, l'axe Y réserve au-dessus et au-dessous de chaque frise un écart d'une ligne d'étiquette (hauteur de police fois 1,2, plus 4 px de chaque côté, constant à l'écran sous étirement) : une étiquette déportée se loge dans cet intervalle sans toucher le bandeau voisin. Les étiquettes déportées et celles des traits verticaux ont un fond blanc semi-opaque, pour qu'un trait ne les barre pas. En mode `off`, les positions sont strictement celles d'avant.
+
+### Groupes de catégories
+
+Une catégorie porte un groupe dans `meta.group`. `observation.meta.categoryGroups` donne l'ordre des groupes et, pour chacun, l'affichage de son titre (`showTitle`). Sur l'axe Y, les catégories sans groupe viennent d'abord, puis chaque groupe dans l'ordre demandé ; un groupe absent de la liste suit les groupes connus. Un groupe ajoute un écart de 15 px avant lui et, si son titre est affiché, un bandeau de titre (taille de police plus 10 px) dans lequel le titre s'aligne à droite comme les libellés de catégories, en gras droit et dans un gris légèrement atténué. Quand le groupe du haut a un titre, 12 px de plus le séparent de la pointe de la flèche. Sans aucun groupe, l'axe Y garde ses positions au pixel près. Le tiroir de personnalisation présente les catégories dans le même ordre, avec un intertitre par groupe.
+
+### Fin explicite d'un état
+
+Une catégorie continue avec `meta.explicitEnd = true` possède un observable réservé « Fin · <catégorie> » (`meta.role = 'stateEnd'`). Un relevé de cet observable termine l'état en cours sans en commencer un autre : rien n'est dessiné jusqu'au relevé suivant de la catégorie, en mode normal, frise ou arrière-plan. L'observable de fin n'a pas de ligne sur l'axe Y et n'apparaît ni dans la légende ni dans les statistiques. Au même instant, le relevé de fin passe avant l'état (`compareStateEndFirst` dans `core`) ; la règle est commune au graphe, aux statistiques et aux plages, et ne s'applique pas à une catégorie sans observable de fin.
+
+### Bornes de l'axe et état resté ouvert
+
+Le START fixe le début de l'axe X dans toute chronique. Le STOP en fixe la fin ; sans STOP, `openStateEnd` décide jusqu'où va un état resté ouvert. Avec `lastReading` (valeur d'une clé absente), l'axe s'arrête au dernier relevé, comme avant. Avec `axisEnd`, écrit à la création de toute chronique en saisie manuelle, l'axe va jusqu'à la date du jour tant qu'un état reste ouvert, puis jusqu'à la fin de l'unité calendaire : celle qui est choisie, ou en `auto` celle que donne la durée de toute la chronique (`resolveOpenAxisEndUnit` : jour, semaine, mois ou année, sans arrondi sous 6,5 jours). Cette fin est une borne de données : elle ne dépend ni de la largeur de l'écran ni du zoom (`resolveOpenAxisEndMs`). Une chronique terminée finit exactement à son STOP. Le mobile reçoit la même option.
+
+### Édition depuis le graphique
+
+En saisie manuelle, un clic sur un état, ou sur une zone vide d'une ligne, ouvre l'éditeur de plage (catégorie, observable existant ou nouveau, début, fin facultative). Un conflit avec une plage voisine ouvre un dialogue d'ajustement qui montre l'avant et l'après ; rien n'est écrit avant l'accord, et l'écriture passe par la route groupée des relevés. Le contrat du moteur (`plotClick`, `hitTestPlot`) est décrit plus haut.
+
 ## Classe PixiApp
 
 ### Initialisation
@@ -107,7 +143,22 @@ En chronomètre, l'axe X et le survol affichent des durées calculées à
 partir du zéro du chronomètre. En calendrier, ils affichent des dates et des
 heures dans le fuseau de la chronique, ou dans celui de la machine en
 l'absence de fuseau enregistré. Le menu **Format d'affichage du temps**
-propose le format automatique ou des formats fixes.
+propose le format automatique ou des formats fixes. En automatique, les
+libellés de l'axe suivent la durée visible (voir
+[Calcul des graduations adaptatives](#calcul-des-graduations-adaptatives)) et
+le survol suit l'échelle de l'axe : le jour sur des mois ou des années, la
+minute sur des jours, la seconde sur des heures, la milliseconde en dessous.
+Un format fixe garde ses libellés, sur l'axe comme au survol.
+
+**Plage de dates.** Le moteur compte en calendrier grégorien proleptique, de
+l'an 1 à l'an 9999 : une date reprise d'une source en calendrier julien
+(avant 1582, plus tard selon les pays) est décalée de 10 à 13 jours. Avant
+1970, les fuseaux suivent la base IANA, heure solaire locale comprise (Paris
+vaut UTC+00:09:21 avant 1911) : les graduations tombent sur l'heure locale de
+l'époque. Les années à moins de quatre chiffres sont complétées dans une date
+(`15/06/0050`) et affichées nues sur un axe d'années (`200`). Les dates avant
+notre ère ne sont pas prises en charge à la saisie ; l'axe les afficherait en
+années astronomiques (`-500`, `0`).
 
 ### Structure du graphique
 
@@ -132,7 +183,7 @@ stage
 - Molette, pinch et boutons appliquent `viewport.scale` (limites 0.1×–5×) et `viewport.x/y`.
 - Les ticks, traits et données sont **dans** le viewport : ils grossissent avec le zoom.
 - Les **labels d'axes** sont en screen-space (`AxisLabelOverlay`, dans `overlayRoot`) : ils ne grossissent pas avec le zoom caméra.
-- `updateTimeScale()` est un stub : les graduations X ne se recalculent **pas** encore selon le zoom (`pixelsPerMsec` reste basé sur la plage complète). Un vrai zoom données reste une évolution future.
+- `updateTimeScale()` est un stub : les graduations X ne se recalculent **pas** selon le zoom caméra (`pixelsPerMsec` reste basé sur la plage de l'axe), pour que l'export, qui recadre la caméra, montre le même axe que l'écran. Quand la vue rétrécit, les libellés sont éclaircis par rang (`priority`) : à chaque chevauchement, c'est le libellé de rang inférieur qui cède. Les rangs suivent des repères emboîtés (minutes, dizaines de minutes, demi-heures, heures, 6 h, midi, minuit ; un jour sur deux, le 1er du mois ; un mois sur deux, janvier et juillet, janvier ; années paires, décennies, siècles), si bien que les libellés gardés sont réguliers, ancrés au calendrier, et les mêmes quand la plage glisse. Le zoom sur les données est la [plage de temps visible](#plage-de-temps-visible) : c'est elle qui recalcule l'échelle et les graduations.
 
 **Contrat build / affichage** (deux files, jamais mélangées) :
 1. **Build** : `scheduleDraw` / `draw()` / `executeDrawBody()` / `prepareWorld`. Données (relevés, protocole, fonds, étirement Y, `maskPauses`, retry). Construit dans les buffers paint, `commitPaint`, puis **un** `paint('draw-complete')`.
@@ -156,7 +207,23 @@ stage
 19. **Fit initial** : `layoutFitPending` jusqu’à `settleInitialLayoutFit()` après stabilisation layout (splitter) : évite le canvas blanc au premier chargement (Reset n’est plus nécessaire).
 20. **Axes anti-flicker** : double-buffer display/paint (`beginPaint` / `commitPaint`) ; labels `AxisLabelOverlay` en pool (pas de destroy systématique). Series/Background déjà double-bufferés.
 21. **Contrat paint** : `redrawFromObservation` fait `setData` → `setAxisStretch(..., { redraw: false })` → **`draw()` toujours** (plus de paint déclenché uniquement via stretch).
-22. **Format de temps** : un changement *uniquement* de `timeDisplayFormat` (scène `stable`, monde committed, **traits d’axes** + ticks déjà là) relabel les ticks X en mémoire, clear hover, sync `AxisLabelOverlay`, puis `paint('draw-complete')`. **Pas** de `prepareWorld` (sinon `beginPaint` vide les ticks Y et `SeriesLayer.commit` swap : axes manquants / relevés dédoublés). Options inchangées → no-op. `maskPauses`, scène `failed`, ticks vides, ou traits absents → full `scheduleDraw('renderOptions')`.
+22. **Format de temps** : un changement *uniquement* de `timeDisplayFormat` (scène `stable`, monde committed, **traits d’axes** + ticks déjà là) qui ne déplace aucune graduation (`xAxis.setGraphRenderOptions` renvoie `false` : mêmes instants) relabel les graduations X dessinées, à leur position, clear hover, sync `AxisLabelOverlay`, puis `paint('draw-complete')`. Si le nouveau format déplace des graduations (libellés plus larges, résolution du format), c'est un dessin complet. **Pas** de `prepareWorld` (sinon `beginPaint` vide les ticks Y et `SeriesLayer.commit` swap : axes manquants / relevés dédoublés). Options inchangées → no-op. `maskPauses`, scène `failed`, ticks vides, ou traits absents → full `scheduleDraw('renderOptions')`.
+
+**Interaction avec le tracé** (option générale, inactive par défaut) :
+1. Sur un clic simple dans le tracé (pas à la fin d'un glissement de pan, au-delà de 4 px, ni pendant un pinch), `PixiApp.events` émet `plotClick` avec un `PlotHit` : `{ categoryId, continuous, observableName, timeMs, range }`. L'émission est toujours active ; sans écouteur elle est sans effet.
+2. Le test de position est la fonction pure `hitTestPlot` (`utils/plot-hit-test.utils.ts`), qui lit le `GraphContext` : frise = dans le bandeau ; mode normal = sur la ligne d'un observable à une demi-hauteur de ligne près, état de cet observable seulement ; arrière-plan jamais cliquable ; rien hors de la plage visible ; la fin explicite termine l'état (l'intervalle suivant est vide). `range` donne le relevé de début (`id` ou `tempId`), les bornes et ce qui termine le segment (`next`, `explicit`, `stop`).
+3. `setPlotInteraction(true)` ne fait que changer le curseur (pointeur au-dessus d'une ligne continue). Le front l'active pour les chroniques en saisie manuelle modifiables (`use-graph-plot-editing.ts`), et ouvre l'éditeur de plage via `use-range-editing`.
+
+**Étiquettes des frises** (option `graphFriezeLabels`, `off` par défaut) :
+1. `observation.meta.graphFriezeLabels` : `off` (aucun texte, rendu historique), `auto` (nom centré dans le bandeau s'il y tient, sinon déporté au-dessus ou au-dessous avec un trait de rappel), `inside` (dans le bandeau seulement, sinon omis). `graphPreferences.showLabel = false` masque l'étiquette d'un observable (héritable de la catégorie).
+2. `FriezeLabelOverlay` est en espace écran dans `overlayRoot`, comme `AxisLabelOverlay` : police `yAxisFontSize`, texte noir ou blanc selon la luminance du fond, jamais à gauche de l'axe Y ni après la fin de la plage visible. Les candidats (`collectFriezeLabelCandidates`) sont relus à chaque scène ; le placement (`layoutFriezeLabels`, pur, glouton, sans chevauchement, 2 000 étiquettes au plus, les bandeaux les plus larges d'abord) est recalculé à chaque reprojection (pan, zoom), sans boucle propre.
+3. Inclus dans les exports PNG, JPEG et SVG ; le mini-graphe force `off`.
+
+**Arrière-plan ciblant un groupe** : `graphPreferences.supportGroupName` (exclusif avec `supportCategoryId`, le dernier réglé gagne ; si les deux sont présents, la catégorie l'emporte). La zone couvre de la première à la dernière catégorie dessinée du groupe, titre exclu ; groupe disparu ou vide : tout le graphe. Plusieurs arrière-plans se dessinent du plus large au plus étroit (tout, groupe, catégorie), ordre du protocole à égalité.
+
+**Palettes** : le tiroir de personnalisation applique une palette (`core/utils/graph-palettes.ts`) à une catégorie (couleurs distinctes), à un groupe ou à tout le graphe (une teinte par catégorie, en nuances). Les événements d'une catégorie en traits verticaux, qui se croisent sur tout le graphe, reçoivent des teintes nettement distinctes plutôt que des nuances. L'observable de fin n'est jamais coloré.
+
+**Trait vertical pour une catégorie ponctuelle** : `graphPreferences.displayMode = 'verticalLine'`, valable seulement pour une catégorie discrète (`getEffectiveDisplayMode` le ramène à Normal pour une continue ; une discrète en arrière-plan ou frise reste en Normal). Chaque relevé DATA dessine un trait vertical à sa date, couleur et épaisseur de son observable (héritées), sur la même cible qu'un arrière-plan (tout le graphe, `supportGroupName`, `supportCategoryId`). La catégorie n'a pas de ligne sur l'axe Y et n'est pas une cible d'arrière-plan (`displayModeHasAxisRow`). `VerticalLineLayer` se place entre les arrière-plans et les frises ; calcul pur dans `utils/vertical-line.utils.ts`, traits hors plage visible omis. Avec `graphFriezeLabels` actif, le nom de l'observable s'affiche en haut du trait, à sa droite (à gauche contre le bord), dans `FriezeLabelOverlay` (`kind: 'verticalLine'`), sauf `showLabel = false`. Légende exportée : pastille en trait vertical. Le mobile ne dessine pas ce mode (`mapDisplayMode` l'ignore).
 
 **Contrat resume / export / mutex** :
 1. **Mutex draw** : les appels `draw()` externes attendent un export **hors** de `drawChain`, puis enfilent `executeDrawBody` ; l’export appelle `enqueueDrawBody()` directement (jamais `draw()`), ce qui évite un deadlock `drawChain ↔ exportQueue`.
@@ -280,6 +347,7 @@ L'axe Y (`YAxis`) affiche les observables du protocole :
 - **Normal** : un tick par observable (comportement par défaut)
 - **Frieze** : un bandeau unique pour toute la catégorie
 - **Background** : catégorie non visible sur l'axe Y (rendu en arrière-plan)
+- **VerticalLine** (catégories ponctuelles seulement) : catégorie non visible sur l'axe Y, un trait vertical par relevé
 
 ### Architecture interne
 
@@ -408,7 +476,7 @@ La méthode privée `computeAxisLengthAndTicks()` parcourt toutes les catégorie
 
 L'axe X affiche la timeline :
 - Plage de temps basée sur les readings
-- Graduations temporelles adaptatives
+- Graduations temporelles adaptatives, de la milliseconde aux millénaires
 - Labels de dates/heures ou durées (selon le mode de l'observation) inclinés à 45°
 - L'axe est positionné horizontalement en bas du graphique, aligné avec le début de l'axe Y
 
@@ -421,21 +489,48 @@ L'axe X est positionné :
 
 ### Calcul de la plage
 
-Le moteur part des [bornes de session](#sessions-prises-en-compte). Une
-graduation marque l'origine de l'axe et les suivantes sont alignées sur le pas
-choisi à l'intérieur de cette plage.
+Le moteur part des [bornes de session](#sessions-prises-en-compte), ou de la
+[plage de temps visible](#plage-de-temps-visible) quand elle est active. Les
+graduations sont toutes alignées sur des instants ronds ; il n'y a plus de
+graduation forcée à l'origine de l'axe.
+
+D'anciennes corrections mobiles ont enregistré le START à l'époque Unix
+(1er janvier 1970). Seule cette sentinelle est réalignée sur le premier relevé
+réel (`isLegacyEpochStart` : START dans la première seconde de 1970, premier
+relevé plus d'un an après). Une chronique ancienne légitime garde son START,
+même antérieur à 1970.
 
 ### Calcul des graduations adaptatives
 
-Le système choisit automatiquement le pas de temps optimal parmi une liste de pas prédéfinis :
+Sans unité d'axe calendaire (`graphAxisUnit = 'auto'`, voir [Options générales du graphe](#graduations-calendaires-et-origine-daxe)), l'axe suit une seule échelle de pas ronds, de la milliseconde aux millénaires (`utils/time-axis-scale.utils.ts`, module pur).
 
-**Pas disponibles** : 10ms, 100ms, 1s, 10s, 1m, 10m, 30m, 1h, 2h, 4h, 6h, 8h, 12h, 1d, 2d, 3d, 4d, 5d, 6d, 7d, 8d, 1w, 2w, 3w, 4w, 1M, 2M, 3M, 6M, 1y, 2y, 3y, 4y, 5y, 6y, 10y, 20y
+**Pas disponibles**
 
-**Algorithme de sélection** :
-1. Calcule le pas idéal pour avoir environ 5 ticks principaux : `(maxTime - minTime) / 5`
-2. Trouve le pas prédéfini le plus proche de l'idéal
-3. Crée un premier tick à l'origine de l'axe
-4. Ajoute les ticks alignés sur le pas choisi après l'origine, jusqu'à la borne de fin
+| Famille | Pas | Alignement (calendrier) | Libellé |
+|---|---|---|---|
+| millisecondes | 1, 2, 5, 10, 20, 50, 100, 200, 500 | heure locale | `14:05:30.250` |
+| secondes | 1, 2, 5, 10, 15, 30 | heure locale | `14:05:30` |
+| minutes | 1, 2, 5, 10, 15, 30 | heure locale | `14:05` |
+| heures | 1, 2, 3, 6, 12 | depuis minuit local | `14:00` |
+| jours | tous, 1-3-5…, 1-6-11…, 1-11-21, 1-16 | calés sur le 1er du mois ; un jour à moins de 0,6 pas du 1er suivant est omis (le 31 d'un pas de 2 jours) | `12/03/2024` |
+| mois | 1, 2, 3, 6 | calés sur janvier | `03/2024` |
+| années | 1, 2, 5 × 10ⁿ, sans borne haute | 1er janvier, années multiples du pas | `2024`, `1850`, `200` |
+
+En chronomètre, les mêmes familles jusqu'aux heures, puis des jours écoulés (1, 2, 5 × 10ⁿ) : pas de semaines, de mois ni d'années. Les graduations sont des multiples du pas depuis le zéro du chronomètre, libellées de la plus grande unité non nulle jusqu'à celle du pas : `0`, `45m`, `1h 30m`, `1j 6h`, `12s 500ms`.
+
+**Choix du pas.** Le pas retenu est le plus fin dont l'écart à l'écran suffit à ses libellés : au moins 56 px, et au moins l'empreinte du libellé incliné (la même boîte que l'anti-collision de `AxisLabelOverlay`) plus 15 %. Il ne dépend que de la durée visible, de la longueur de l'axe à l'écran (largeur, étirement) et du style des libellés, jamais du début de la plage ni de ce qui était affiché avant. En chronomètre, la largeur des libellés est celle de la fin de plage : le pas peut s'élargir d'un cran quand les durées passent l'heure ou le jour. Conséquences :
+
+- une fenêtre de même durée garde son pas et sa forme de libellé quand elle glisse : pas de clignotement ;
+- l'export et un aller-retour de zoom retrouvent exactement le même axe ;
+- un axe plus large, ou étiré, reçoit des graduations plus fines ; elles sont recalculées au dessin (`xAxis.draw()`), donc aussi au redimensionnement.
+
+Le zoom caméra ne change pas le pas (voir [Zoom, pan et contrat de rendu](#zoom-pan-et-contrat-de-rendu)). Sur un axe très étroit, où le pas retenu ne tiendrait pas deux fois dans la plage, le moteur prend un pas plus fin ; sans aucun instant rond dans la plage, le début sert de repère. Une chronique tout juste démarrée (durée nulle) reçoit une seule graduation, à la seconde.
+
+**Heure locale.** En calendrier, tout est aligné sur l'horloge du fuseau de la chronique (celle de l'appareil sans fuseau), y compris dans un fuseau à la demi-heure ou à l'heure solaire. Sous le jour, le décalage du fuseau est vérifié à chaque graduation : à un changement d'heure, l'heure sautée n'a pas de graduation et l'heure répétée en a deux. Les débuts de jour sont mémoïsés par fuseau nommé : le calcul d'un plan coûte un appel `Intl` par graduation au plus, moins d'une milliseconde.
+
+**Date des libellés d'heure.** Sous le jour, les libellés ne portent que l'heure. La graduation de minuit porte le jour (`13/03`) et la date de la plage est donnée une fois, en italique gris, sur une ligne sous les libellés, à droite : `12/03/2024` dans un même jour, sinon l'intervalle sans répéter ce qui est commun (`12 – 14/03/2024`, `28/02 – 02/03/2024`). À partir du jour, les libellés portent la date et il n'y a pas de mention.
+
+**Formats fixes et unité choisie.** Un format fixe (`timeDisplayFormat` autre que `Auto`) garde ses libellés et sa notation (par exemple `(hh:mn)`, au même emplacement que la mention de date) ; les graduations viennent de la même échelle, et le pas ne descend pas sous la résolution du format (une minute pour `hh:mn`). « Date seule » utilise les libellés de l'échelle, jamais sous le jour. Une unité choisie (`graphAxisUnit`) garde ses propres graduations.
 
 ### Conversion temps ↔ pixels
 
@@ -454,11 +549,9 @@ const xPos = axisStart.x + (dateTimeInMsec - axisStartTimeInMsec) * pixelsPerMse
 - **Ligne principale** : Ligne horizontale de 2px de largeur en noir
 - **Flèche** : Triangle rempli à droite de l'axe pointant vers la droite
 - **Ticks** : Lignes verticales de 1px de largeur, s'étendant de 10px au-dessus à 10px en-dessous de l'axe
-- **Labels** : Dates/heures ou durées affichées sous l'axe, inclinées à 45° pour éviter le chevauchement
-  - **Mode calendrier** : Format `dd-MM-yyyy HH:mm:ss.xxx` (format français, ex: "15-01-2024 10:30:45.123")
-  - **Mode chronomètre** : Format compact de durée (ex: "2j 3h 15m 30s 500ms")
-    - La durée est calculée depuis CHRONOMETER_T0 (définie dans @utils/chronometer.constants.ts)
-    - Format identique à celui utilisé dans le tableau des relevés en mode chronomètre
+- **Labels** : Dates/heures ou durées affichées sous l'axe, inclinées à 45° par défaut
+  - **Mode calendrier** : forme minimale selon le pas (`14:05`, `12/03/2024`, `03/2024`, `2024`), voir [Calcul des graduations adaptatives](#calcul-des-graduations-adaptatives)
+  - **Mode chronomètre** : durée depuis CHRONOMETER_T0 (définie dans @utils/chronometer.constants.ts), jusqu'à l'unité du pas (ex: "1h 30m")
   - Police : Arial, 12px
   - Position : 12px sous l'axe, légèrement décalés à gauche
 
@@ -466,6 +559,8 @@ const xPos = axisStart.x + (dateTimeInMsec - axisStartTimeInMsec) * pixelsPerMse
 
 - `getPosFromDateTime(dateTime: Date | string)`: Convertit une date/heure en position X sur le canvas
 - `getDateTimeFromPos(xPos: number)`: Convertit une position X sur le canvas en date/heure (méthode inverse de `getPosFromDateTime`)
+- `getTimeAxisStep()`: Pas de l'échelle adaptative en cours (`{ unit, count, approxMs }`), `null` avec une unité calendaire choisie
+- `getHoverPrecision()`: Précision du libellé de survol pour l'échelle affichée
 - `getAxisStart()`: Retourne la position de départ de l'axe (à gauche)
 - `getAxisEnd()`: Retourne la position de fin de l'axe (à droite)
 
@@ -720,6 +815,19 @@ Classe étendant `Graphics` de PixiJS pour ajouter des fonctionnalités personna
 - **Graphiques séparés** : Chaque catégorie a son propre graphique pour faciliter le nettoyage
 - **Calculs optimisés** : Les positions sont calculées une seule fois et mises en cache
 
+### Mesures de référence
+
+Mesuré le 22 décembre 2026 dans Chromium, sur le moteur réel et des chroniques synthétiques en mode calendrier (6 catégories : trait, deux frises, arrière-plan, points, traits verticaux), canevas de 1500 × 750, processeur Intel Core Ultra 7 155H et GPU intégré. Machine chargée par d'autres tâches : trois passes alternées, meilleure médiane retenue. « Avant » est le commit 4f7fe56, « après » l'axe adaptatif et les mémoïsations du dessin.
+
+| Relevés | Premier dessin (ms) | Glissement de la réglette, fenêtre de 10 % : travail par image, avant → après (ms) | Poignée tirée sur toute la chronique : avant → après (ms) |
+|---|---|---|---|
+| 1 000 | 3 à 4 | 1,7 → 1,5 | 2,0 → 1,9 |
+| 5 000 | 18 à 19 | 2,7 → 2,3 | 7,4 → 6,0 |
+| 20 000 | 81 | 9,7 → 6,3 | 37 → 31 |
+| 50 000 | 210 | 25 → 18 | 107 → 89 |
+
+Une image tient en 16,7 ms jusqu'à 20 000 relevés quand la fenêtre glisse, et jusqu'à 5 000 quand elle s'élargit à toute la chronique. Au-delà, le glissement reste juste mais saccade (un dessin complet par image, le dernier demandé gagne). Le calcul des graduations pèse moins de 0,3 ms par image. Le temps part dans le parcours de tous les relevés par chaque couche, même hors de la plage visible, et dans la tessellation PixiJS : une découpe par recherche dans les relevés triés et un niveau de détail sous le pixel sont les deux gains restants.
+
 ### Gestion de la mémoire
 
 ```typescript
@@ -759,10 +867,10 @@ Disponible en mode interactif :
 - **Pinch** : zoom tactile
 - **Boutons UI** : zoom in / out / reset (fit)
 
-Ce n’est **pas** encore un zoom données (pas de recalcul de `pixelsPerMsec` ni de fenêtre temporelle). Voir la section [Zoom, pan et contrat de rendu](#zoom-pan-et-contrat-de-rendu).
+Ce n’est **pas** un zoom données (pas de recalcul de `pixelsPerMsec` ni des graduations) : celui-ci passe par la [plage de temps visible](#plage-de-temps-visible). Voir la section [Zoom, pan et contrat de rendu](#zoom-pan-et-contrat-de-rendu).
 
 Évolutions possibles :
-- Zoom données sur la timeline (`pixelsPerMsec` + ticks adaptatifs au zoom caméra)
+- Réglette de plage plus fine sur les très longues chroniques (1 000 crans aujourd'hui : sur trois siècles, un cran vaut près de quatre mois ; le zoom fin passe par les champs « Du » et « Au »)
 
 Déjà livré (contrat solidifié) :
 - Labels d’axes en screen-space (`AxisLabelOverlay`) — taille fixe, hors scale anisotrope du viewport

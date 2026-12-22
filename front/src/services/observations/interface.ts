@@ -40,6 +40,8 @@ export enum DisplayModeEnum {
   Background = 'background',
   /** Mode frise : bandeau horizontal découpé en zones colorées (catégorie visible sur l'axe Y) */
   Frieze = 'frieze',
+  /** Mode trait vertical (catégories ponctuelles) : un trait par relevé sur une cible (catégorie retirée de l'axe Y) */
+  VerticalLine = 'verticalLine',
 }
 
 export interface IGraphPreferences {
@@ -48,7 +50,11 @@ export interface IGraphPreferences {
   backgroundPattern?: BackgroundPatternEnum;
   displayMode?: DisplayModeEnum;
   supportCategoryId?: string | null;
+  /** Arrière-plan ciblant un groupe de catégories (exclusif avec supportCategoryId). */
+  supportGroupName?: string | null;
   visible?: boolean;
+  /** Étiquette de l'observable dans sa frise (non défini = réglage de la chronique). */
+  showLabel?: boolean;
 }
 
 export interface IProtocolItem {

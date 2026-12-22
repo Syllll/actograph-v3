@@ -55,9 +55,11 @@ function patchFormatReady(
     setGraphRenderOptions: jest.fn(),
     hasTicks: jest.fn(() => true),
     hasDrawnContent: jest.fn(() => true),
+    getVisibleTimeRange: jest.fn(() => null),
   };
   const yAxis = {
     setFontSize: jest.fn(),
+    setLayoutOptions: jest.fn(),
     hasTicks: jest.fn(() => true),
     hasDrawnContent: jest.fn(() => true),
   };

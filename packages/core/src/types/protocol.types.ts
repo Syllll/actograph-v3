@@ -18,6 +18,16 @@ export interface IGraphPreferences {
   supportCategoryName?: string | null;
   /** Visibilité de la catégorie sur le graphe. Non défini = visible (opt-out). Catégorie uniquement, non héritée par les observables. */
   visible?: boolean;
+  /**
+   * Étiquette de l'observable affichée dans sa frise. Non défini = réglage
+   * global de la chronique (`graphFriezeLabels`). Héritable catégorie → observable.
+   */
+  showLabel?: boolean;
+  /**
+   * Arrière-plan ciblant un groupe de catégories (nom du groupe, référence
+   * portable). Catégorie uniquement, non héritée.
+   */
+  supportGroupName?: string | null;
 }
 
 /**

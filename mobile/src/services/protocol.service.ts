@@ -1,3 +1,4 @@
+import { newItemColor } from '@utils/new-item-color';
 import {
   protocolRepository,
   type IProtocolItemEntity,
@@ -47,7 +48,8 @@ class ProtocolService {
       ? Math.max(...items.map((item) => item.sort_order))
       : -1;
 
-    const result = await protocolRepository.addCategory(protocol.id, name, maxSortOrder + 1, action);
+    const result = await protocolRepository.addCategory(
+      protocol.id, name, maxSortOrder + 1, action, null, newItemColor(items));
     if (!result) {
       throw new Error('Impossible de créer la catégorie');
     }
@@ -68,7 +70,8 @@ class ProtocolService {
       return null;
     }
 
-    return protocolRepository.addObservable(protocol.id, categoryId, name, color);
+    const itemColor = color ?? newItemColor(await protocolRepository.getProtocolItems(protocol.id));
+    return protocolRepository.addObservable(protocol.id, categoryId, name, itemColor);
   }
 
   /**

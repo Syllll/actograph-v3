@@ -1,11 +1,14 @@
 import { type IProtocolItem, ProtocolItemTypeEnum } from '@services/observations/interface';
 import { resolveGraphColor } from '@services/observations/protocol-graph-preferences.utils';
+import { isStateEndObservable } from '@actograph/core';
 
 export interface ObservableCategory {
   id: string;
   name: string;
   color: string;
   names: string[];
+  /** Nom de l'observable réservé de fin d'état (présenté comme « Fin »), s'il existe. */
+  endName?: string;
 }
 
 // Category identity survives renaming and reordering. No preferences are written.
@@ -68,13 +71,22 @@ export const buildObservableCategories = (items: IProtocolItem[] = []): Observab
     usedColors.add(colorKey(color));
   }
 
-  return categories.map((category) => ({
-    id: category.id,
-    name: category.name,
-    color: colors.get(category) ?? '#7a7a7a',
-    names: (category.children ?? []).filter((child) => child.type === ProtocolItemTypeEnum.Observable)
-      .map((child) => child.name).filter(Boolean),
-  }));
+  return categories.map((category) => {
+    const observables = (category.children ?? [])
+      .filter((child) => child.type === ProtocolItemTypeEnum.Observable && child.name);
+    // L'observable de fin d'état est proposé en dernier, présenté comme « Fin ».
+    const endName = observables.find((child) => isStateEndObservable(child))?.name;
+    return {
+      id: category.id,
+      name: category.name,
+      color: colors.get(category) ?? '#7a7a7a',
+      names: [
+        ...observables.filter((child) => child.name !== endName).map((child) => child.name),
+        ...(endName ? [endName] : []),
+      ],
+      ...(endName ? { endName } : {}),
+    };
+  });
 };
 
 /** A legacy homonym carries no reliable category association. */

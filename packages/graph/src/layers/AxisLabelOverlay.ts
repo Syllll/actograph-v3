@@ -1,7 +1,12 @@
 import { Container, Text, type TextStyleFontStyle, type TextStyleFontWeight } from 'pixi.js';
 import { selectNonOverlappingLabels, rotatedLabelBounds, resolveAutomaticLabelAngle } from '../utils/axis-label-layout.utils';
 
-export type AxisLabelKind = 'x-tick' | 'y-tick' | 'format-mention';
+/**
+ * `format-mention` : mention de l'axe X (notation d'un format fixe, ou date
+ * de la plage quand les libellés ne portent que l'heure), sur une ligne sous
+ * les libellés de graduation, calée à droite sur la fin d'axe.
+ */
+export type AxisLabelKind = 'x-tick' | 'y-tick' | 'y-group-title' | 'format-mention';
 
 export type AxisLabelDescriptor = {
   id: string;
@@ -22,6 +27,12 @@ export type AxisLabelDescriptor = {
   labelWidth?: number;
   /** Resolve from all projected tick candidates before hiding collisions. */
   automaticOrientation?: boolean;
+  /** Rang d'éclaircissage des ticks X (voir selectNonOverlappingLabels). */
+  priority?: number;
+  /** Décalage vertical en px écran, ajouté après projection (indépendant du zoom). */
+  offsetYPx?: number;
+  /** Décalage à la place de `offsetYPx` quand l'orientation `auto` des ticks X se résout à plat. */
+  offsetYPxWhenFlat?: number;
 };
 
 export interface AxisLabelOverlayProjectors {
@@ -143,14 +154,15 @@ export class AxisLabelOverlay {
       x: descriptor.worldX,
       y: descriptor.worldY,
     });
+    const y = overlayPos.y + (descriptor.offsetYPx ?? 0);
     if (descriptor.kind !== 'format-mention' || this.viewportWidth <= 0) {
-      return overlayPos;
+      return { x: overlayPos.x, y };
     }
-    const halfWidth =
-      (descriptor.labelWidth ?? descriptor.text.length * descriptor.fontSize * 0.6) / 2;
+    const width = descriptor.labelWidth ?? descriptor.text.length * descriptor.fontSize * 0.6;
+    const before = width * descriptor.anchorX;
     return {
-      x: Math.min(this.viewportWidth - halfWidth, Math.max(halfWidth, overlayPos.x)),
-      y: overlayPos.y,
+      x: Math.min(this.viewportWidth - (width - before), Math.max(before, overlayPos.x)),
+      y,
     };
   }
 
@@ -165,6 +177,7 @@ export class AxisLabelOverlay {
         const overlay = this.worldToOverlay!({ x: d.worldX, y: d.worldY });
         return {
           id: d.id,
+          priority: d.priority,
           ...this.horizontalCollisionBox(d, overlay.x),
         };
       });
@@ -190,22 +203,24 @@ export class AxisLabelOverlay {
         width: d.labelWidth ?? d.text.length * d.fontSize * 0.6, anchorX: 0.5,
       };
     }));
-    return descriptors.map(d => d.automaticOrientation
-      ? { ...d, angleDeg: angle, anchorX: angle === 0 ? 0.5 : 0 }
-      : d);
+    return descriptors.map(d => {
+      if (d.automaticOrientation) return { ...d, angleDeg: angle, anchorX: angle === 0 ? 0.5 : 0 };
+      if (angle === 0 && d.offsetYPxWhenFlat !== undefined) return { ...d, offsetYPx: d.offsetYPxWhenFlat };
+      return d;
+    });
   }
 
   private createText(descriptor: AxisLabelDescriptor): Text {
-    const text = new Text(
-      descriptor.text,
-      {
+    const text = new Text({
+      text: descriptor.text,
+      style: {
         fontSize: descriptor.fontSize,
         fill: descriptor.fill,
         fontFamily: descriptor.fontFamily,
         fontWeight: (descriptor.fontWeight ?? 'normal') as TextStyleFontWeight,
         fontStyle: (descriptor.fontStyle ?? 'normal') as TextStyleFontStyle,
       },
-    );
+    });
     text.eventMode = 'none';
     return text;
   }

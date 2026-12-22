@@ -21,7 +21,8 @@ function setup() {
   Object.assign(engine, {
     hasCommittedWorld: true, lastObservation: {}, app: { screen: { width: 500, height: 300 } },
     overlayRoot: { toLocal: (point: unknown) => point, addChild: jest.fn() },
-    xAxis: { getPosFromDateTime: (date: Date) => +date, toGlobal: (point: unknown) => point },
+    xAxis: { getPosFromDateTime: (date: Date) => +date, toGlobal: (point: unknown) => point,
+      isTimeRangeActive: () => false, getVisibleTimeRange: () => null },
     getPlotBoundsInOverlay: () => ({ leftX: 50, rightX: 450, topY: 20, bottomY: 270 }),
   });
   return { engine, requestRender, internal: engine as unknown as Internals };
@@ -38,6 +39,17 @@ it('clears the marker with no selection, invalid time or a time outside the plot
   const marker = internal.selectedReadingMarker; marker.moveTo.mockClear();
   for (const time of [null, NaN, 500]) { engine.setSelectedReadingTime(time); internal.syncSelectedReadingMarker(); }
   expect(marker.moveTo).not.toHaveBeenCalled(); expect(marker.clear).toHaveBeenCalledTimes(4);
+});
+
+it('hides the marker for a reading outside the visible time range', () => {
+  const { engine, internal } = setup();
+  Object.assign(engine, { xAxis: { getPosFromDateTime: (date: Date) => +date, toGlobal: (point: unknown) => point,
+    isTimeRangeActive: () => true,
+    getVisibleTimeRange: () => ({ start: new Date(100), end: new Date(200) }) } });
+  engine.setSelectedReadingTime(250); internal.syncSelectedReadingMarker();
+  expect(internal.selectedReadingMarker.moveTo).not.toHaveBeenCalled();
+  engine.setSelectedReadingTime(150); internal.syncSelectedReadingMarker();
+  expect(internal.selectedReadingMarker.moveTo).toHaveBeenCalledWith(150, 20);
 });
 
 it('shows the marker on the first authoritative paint before the world is flagged committed', () => {

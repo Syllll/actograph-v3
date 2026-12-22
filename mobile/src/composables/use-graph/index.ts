@@ -35,6 +35,7 @@ import {
   type IMobileProtocolItem,
   type IMobileReading,
   getObservationTimeZone,
+  normalizeOpenStateEnd,
 } from '@actograph/core';
 import { convertMobileObservation } from '@actograph/core/utils/mobile-compat';
 import { useChronicle } from '../use-chronicle';
@@ -124,8 +125,10 @@ export function useGraph(options: UseGraphOptions) {
 
       console.log('[useGraph] Drawing', observation.readings?.length, 'readings');
 
+      // Même fin d'état ouvert que le bureau (`lastReading` si la clé est absente).
       pixiAppInstance.setGraphRenderOptions({
         timeZone: getObservationTimeZone(chronicle.sharedState.currentChronicle.meta),
+        openStateEnd: normalizeOpenStateEnd(chronicle.sharedState.currentChronicle.meta),
       }, { redraw: false });
       pixiAppInstance.setData(observation);
       await pixiAppInstance.draw();
@@ -371,9 +374,12 @@ export function useGraph(options: UseGraphOptions) {
     { deep: true }
   );
 
-  // Refresh calendar labels when the observation timezone changes.
+  // Refresh the graph when the timezone or the open state end changes.
   watch(
-    () => chronicle.sharedState.currentChronicle?.meta?.timeZone,
+    () => [
+      chronicle.sharedState.currentChronicle?.meta?.timeZone,
+      chronicle.sharedState.currentChronicle?.meta?.openStateEnd,
+    ],
     () => {
       if (sharedState.ready && pixiAppInstance) {
         void drawGraph();

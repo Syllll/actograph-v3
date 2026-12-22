@@ -1,5 +1,5 @@
 import { ObservationModeEnum, ReadingTypeEnum } from '../../enums';
-import { convertMobileObservation, convertMobileProtocolItems } from '../../utils/mobile-compat';
+import { convertMobileObservation, convertMobileProtocolItems, mapDisplayMode } from '../../utils/mobile-compat';
 
 const protocolItems = [
   {
@@ -18,6 +18,12 @@ const protocolItems = [
 ];
 
 describe('mobile-compat', () => {
+  it('ne reconnaît pas le trait vertical, que le mobile ne dessine pas (repli Normal)', () => {
+    expect(mapDisplayMode('verticalLine')).toBeUndefined();
+    expect(mapDisplayMode('frieze')).toBe('frieze');
+  });
+
+
   it('treats mobile absolute readings as calendar even when legacy rows say chronometer', () => {
     const observation = convertMobileObservation(
       {
@@ -122,5 +128,24 @@ describe('mobile-compat', () => {
     ]);
 
     expect(converted[0].graphPreferences?.supportCategoryId).toBe('42');
+  });
+
+  it('transmet meta des items (groupe, fin explicite, rôle de fin)', () => {
+    const converted = convertMobileProtocolItems([
+      {
+        id: 1,
+        name: 'Catégorie',
+        type: 'category',
+        meta: { group: 'Groupe A', explicitEnd: true },
+        children: [
+          { id: 2, name: 'Fin · Catégorie', type: 'observable', meta: { role: 'stateEnd' } },
+          { id: 3, name: 'Observable', type: 'observable' },
+        ],
+      },
+    ]);
+
+    expect(converted[0].meta).toEqual({ group: 'Groupe A', explicitEnd: true });
+    expect(converted[0].children?.[0].meta).toEqual({ role: 'stateEnd' });
+    expect(converted[0].children?.[1].meta).toBeUndefined();
   });
 });

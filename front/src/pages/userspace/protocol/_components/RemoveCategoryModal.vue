@@ -2,7 +2,7 @@
   <DDialog
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
-    :title="t('protocolUi.removeCategoryTitle')"
+    :title="$t('protocolUi.removeCategoryTitle')"
   >
     <div>
       <div v-if="state.error" class="text-negative q-mb-md">

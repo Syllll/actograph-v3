@@ -15,8 +15,13 @@ import { CategoryGraphicsStore } from '../engine/CategoryGraphicsStore';
 import type { PatternTextureStore } from '../gpu/PatternTextureStore';
 import { BaseLayer } from './Layer';
 import { LayerDoubleBuffer } from './LayerDoubleBuffer';
-import { iterContinuousDataPairs } from '../utils/continuous-segments.utils';
+import {
+  getStateEndObservableName,
+  isStateEndReading,
+  iterContinuousDataPairs,
+} from '../utils/continuous-segments.utils';
 import { isFinitePoint, safeEllipse, safeRect } from '../utils/safe-graphics.utils';
+import { clipXSpan, isXVisible } from '../utils/visible-x-bounds.utils';
 import { FRIEZE_SEGMENT_STROKE } from '../lib/axis-layout.constants';
 
 export class FriezeLayer extends BaseLayer {
@@ -130,12 +135,14 @@ export class FriezeLayer extends BaseLayer {
       }
 
       graphic.clear();
+      const visibleX = ctx.getVisibleXBounds();
+      const discreteEndName = getStateEndObservableName(category);
 
       for (const reading of readings) {
-        if (reading.type === ReadingTypeEnum.DATA) {
+        if (reading.type === ReadingTypeEnum.DATA && !isStateEndReading(reading, discreteEndName)) {
           const xPos = ctx.getDateTimePos(reading.dateTime);
           const yPos = friezeInfo.centerY;
-          if (!isFinitePoint(xPos, yPos)) {
+          if (!isFinitePoint(xPos, yPos) || !isXVisible(xPos, visibleX)) {
             continue;
           }
 
@@ -175,10 +182,21 @@ export class FriezeLayer extends BaseLayer {
 
     const friezeTopY = friezeInfo.endY;
     const friezeHeight = friezeInfo.height;
+    const visibleX = ctx.getVisibleXBounds();
 
-    for (const { from, to } of iterContinuousDataPairs(readings)) {
-      const segmentStartX = ctx.getDateTimePos(from.dateTime);
-      const segmentEndX = ctx.getDateTimePos(to.dateTime);
+    const endObservableName = getStateEndObservableName(category);
+    for (const { from, to } of iterContinuousDataPairs(readings, { endObservableName })) {
+      const rawStartX = ctx.getDateTimePos(from.dateTime);
+      const rawEndX = ctx.getDateTimePos(to.dateTime);
+      if (rawEndX - rawStartX <= 0) {
+        continue;
+      }
+      const span = clipXSpan(rawStartX, rawEndX, visibleX);
+      if (!span) {
+        continue;
+      }
+      const segmentStartX = span.x1;
+      const segmentEndX = span.x2;
       const segmentWidth = segmentEndX - segmentStartX;
 
       if (segmentWidth <= 0) {

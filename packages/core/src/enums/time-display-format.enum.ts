@@ -1,9 +1,9 @@
 /**
  * Formats d'affichage du temps sur le graphe (axe X et label de survol).
  *
- * `Auto` reproduit le comportement historique : la granularité affichée
- * s'adapte automatiquement à la durée totale de l'observation
- * (voir formatAxisLabel / formatChronoAxisLabel dans @actograph/graph).
+ * `Auto` : la granularité affichée s'adapte à la durée visible, de la
+ * milliseconde aux millénaires (voir time-axis-scale.utils dans
+ * @actograph/graph).
  * Les autres valeurs forcent une granularité fixe, choisie par l'utilisateur.
  */
 export enum TimeDisplayFormatEnum {

@@ -27,12 +27,13 @@ jest.mock('pixi.js', () => {
     }
   }
 
+  // Signature objet de Pixi v8 : `new Text({ text, style })`.
   class MockText extends MockDisplayObject {
-    constructor(content?: string, style: Record<string, unknown> = {}) {
+    constructor(options: { text?: string; style?: Record<string, unknown> } = {}) {
       super();
-      this.style = style;
-      if (content !== undefined) {
-        this.text = content;
+      this.style = options.style ?? {};
+      if (options.text !== undefined) {
+        this.text = options.text;
       }
     }
   }
@@ -65,6 +66,8 @@ function makeDescriptor(
     labelWidth: partial.labelWidth,
     fontWeight: partial.fontWeight,
     fontStyle: partial.fontStyle,
+    priority: partial.priority,
+    offsetYPx: partial.offsetYPx,
   };
 }
 
@@ -259,6 +262,35 @@ describe('AxisLabelOverlay', () => {
     const text = overlay.container.children[0] as Text;
     // world 80 → overlay 160 with the *2 projector; clamp to viewport 100 - 20.
     expect(text.x).toBe(80);
+  });
+
+  it('clamps a right-anchored mention and applies its screen offset below the labels', () => {
+    overlay.setViewportSize(100);
+    overlay.sync([
+      makeDescriptor({
+        id: 'format-mention',
+        kind: 'format-mention',
+        worldX: 80,
+        worldY: 10,
+        labelWidth: 40,
+        anchorX: 1,
+        offsetYPx: 30,
+      }),
+    ]);
+
+    const text = overlay.container.children[0] as Text;
+    // world 80 → overlay 160 ; ancre à droite : ramené au bord droit de la vue.
+    expect(text.x).toBe(100);
+    // world 10 → overlay 20, plus 30 px écran indépendants du zoom.
+    expect(text.y).toBe(50);
+  });
+
+  it('thins x-tick labels by priority instead of left to right', () => {
+    const tick = (id: string, worldX: number, priority: number) =>
+      makeDescriptor({ id, kind: 'x-tick', worldX, worldY: 0, labelWidth: 30, angleDeg: 0, anchorX: 0.5, priority });
+    overlay.sync([tick('a', 0, 0), tick('b', 10, 1000), tick('c', 20, 0)]);
+    const visible = overlay.container.children.filter((child) => child.visible).map((child) => (child as Text).text);
+    expect(visible).toEqual(['b']);
   });
 });
 

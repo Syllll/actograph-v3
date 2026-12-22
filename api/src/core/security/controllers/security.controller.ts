@@ -95,7 +95,7 @@ export class SecurityController extends BaseController {
   @UseGuards(JwtAuthGuard, UserRolesGuard)
   @Roles(UserRoleEnum.User)
   async electronActivateLicense(@Body() body: { key: string }) {
-    return this.securityService.electron.activateLicense(body.key);
+    return this.securityService.electron.activateLicense(body?.key);
   }
 
   @Post('electron/activate-student')
