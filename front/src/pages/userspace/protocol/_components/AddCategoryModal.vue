@@ -49,12 +49,16 @@
           map-options
         />
 
-        <CategoryOptionsFields
-          v-model:group="state.form.group"
-          v-model:explicit-end="state.form.explicitEnd"
-          :action="state.form.action"
-          :group-names="groupNames"
-        />
+        <!-- Enveloppe flex (sans fusion des marges) : la gouttière du formulaire
+             ne doit pas décaler ni coller celle des options -->
+        <div class="column">
+          <CategoryOptionsFields
+            v-model:group="state.form.group"
+            v-model:explicit-end="state.form.explicitEnd"
+            :action="state.form.action"
+            :group-names="groupNames"
+          />
+        </div>
       </q-form>
     </div>
     <template #actions>
