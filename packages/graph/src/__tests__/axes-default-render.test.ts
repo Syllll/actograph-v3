@@ -90,6 +90,8 @@ function render(stretch: { x: number; y: number }) {
 }
 
 const X_TICKS = [80, 183.333, 286.667, 390, 493.333, 596.667, 700];
+/** Toutes les 10 min sur 3 h : 19 graduations de 80 à 700. */
+const X_TICKS_STRETCHED = Array.from({ length: 19 }, (_, index) => Math.round((80 + index * 620 / 18) * 1000) / 1000);
 
 describe('axes d’une chronique sans option', () => {
   it('sans étirement : graduations de 5 px de part et d’axe, frise 3 px, libellés à 8 px', () => {
@@ -103,17 +105,20 @@ describe('axes d’une chronique sans option', () => {
     });
   });
 
-  it('avec étirement : longueurs et écarts compensés, positions du temps inchangées', () => {
+  it('avec étirement : longueurs et écarts compensés, graduations plus fines sur le temps étiré', () => {
     // Étirement x 2 (temps), y 4 (catégories) : en coordonnées monde, une
     // graduation Y mesure 5 / 2 et une graduation X 5 / 4 ; les libellés
-    // restent à 8 px de l'axe à l'écran.
-    expect(render({ x: 2, y: 4 })).toEqual({
+    // restent à 8 px de l'axe à l'écran. L'axe du temps, deux fois plus long
+    // à l'écran, passe de 30 à 10 min : les graduations de 30 min ne bougent pas.
+    const stretched = render({ x: 2, y: 4 });
+    for (const x of X_TICKS) expect(stretched.xLabels).toContainEqual([x, 167]);
+    expect(stretched).toEqual({
       yStart: { x: 80, y: 165 },
       yEnd: { x: 80, y: 20 },
       yTicks: [[77.5, 135, 82.5, 135], [78.5, 115, 81.5, 115], [77.5, 65, 82.5, 65], [77.5, 35, 82.5, 35]],
       yLabels: [['Salut', 76, 135], ['Lieu', 76, 115], ['Repos', 76, 65], ['Marche', 76, 35]],
-      xTicks: X_TICKS.map((x) => [x, 163.75, x, 166.25]),
-      xLabels: X_TICKS.map((x) => [x, 167]),
+      xTicks: X_TICKS_STRETCHED.map((x) => [x, 163.75, x, 166.25]),
+      xLabels: X_TICKS_STRETCHED.map((x) => [x, 167]),
     });
   });
 });

@@ -10,14 +10,15 @@ export function axisLabelViewportBounds(world: WorldBounds, labels: AxisLabelDes
     id: label.id, x: label.worldX * scaleX,
     width: label.labelWidth ?? label.text.length * label.fontSize * 0.6, anchorX: 0.5,
   })));
-  const projected = labels.filter(label => label.kind !== 'format-mention').map(label => {
+  const projected = labels.map(label => {
     const angle = label.automaticOrientation ? automaticAngle : label.angleDeg;
     const anchor = label.automaticOrientation ? (angle === 0 ? 0.5 : 0) : label.anchorX;
     const bounds = rotatedLabelBounds(label.labelWidth ?? label.text.length * label.fontSize * 0.6,
       label.fontSize * 1.2, angle, anchor, label.anchorY);
     return { label, left: label.worldX * scaleX + bounds.left,
       right: label.worldX * scaleX + bounds.right,
-      top: label.worldY * scaleY + bounds.top, bottom: label.worldY * scaleY + bounds.bottom };
+      top: label.worldY * scaleY + (label.offsetYPx ?? 0) + bounds.top,
+      bottom: label.worldY * scaleY + (label.offsetYPx ?? 0) + bounds.bottom };
   });
   const visible = selectNonOverlappingLabels(projected.filter(item => item.label.kind === 'x-tick')
     .map(item => ({ id: item.label.id, x: item.left, width: item.right - item.left,
@@ -26,10 +27,12 @@ export function axisLabelViewportBounds(world: WorldBounds, labels: AxisLabelDes
   for (const item of projected) {
     if (item.label.kind === 'x-tick' && !visible.has(item.label.id)) continue;
     // One pixel covers antialiasing and the rounding of actual Text metrics.
-    left = Math.min(left, item.left - 1);
-    right = Math.max(right, item.right + 1);
     top = Math.min(top, item.top - 1);
     bottom = Math.max(bottom, item.bottom + 1);
+    // La mention est ramenée dans la largeur de la vue : seule sa hauteur compte.
+    if (item.label.kind === 'format-mention') continue;
+    left = Math.min(left, item.left - 1);
+    right = Math.max(right, item.right + 1);
   }
   return { left, top, width: right - left, height: bottom - top };
 }

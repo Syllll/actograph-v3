@@ -329,6 +329,7 @@ export class PixiApp {
 
     this.hoverLayer = new HoverLayer(this.app, { interactive: this.isInteractive });
     this.hoverLayer.setGraphRenderOptions(this.graphRenderOptions);
+    this.hoverLayer.setTimePrecisionSource(() => this.xAxis?.getHoverPrecision() ?? 'millisecond');
     this.hoverLayer.setDrawStateCallbacks({
       isDrawInProgress: () => this.isDrawInProgress(),
       isUnsafeToPaint: () => this.dirtyRegistry.isAnyUnsafeToPaint(),

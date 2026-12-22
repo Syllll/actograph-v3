@@ -1,10 +1,10 @@
 import { TimeDisplayFormatEnum } from '@actograph/core';
 import {
-  formatAxisLabel,
   formatCalendarAutoHover,
   formatCalendarFixed,
   formatChronometerFixed,
   getCalendarFixedFormatNotation,
+  getFixedFormatResolutionMs,
 } from '../utils/duration.utils';
 
 describe('formatCalendarFixed', () => {
@@ -45,8 +45,6 @@ describe('formatCalendarFixed', () => {
     const instant = new Date('2026-10-25T01:10:00.123Z');
     expect(formatCalendarFixed(instant, TimeDisplayFormatEnum.Full, 'Europe/Paris'))
       .toBe('25.10.2026 02:10:00:123');
-    expect(formatAxisLabel(instant, 60 * 60 * 1000, 'Europe/Paris'))
-      .toBe('25/10 02:10:00');
   });
 
   it('preserves the historical auto hover label, with optional origin-zone formatting', () => {
@@ -62,6 +60,15 @@ describe('formatCalendarFixed', () => {
     expect(formatCalendarAutoHover(instant)).toBe(oldLocalLabel);
     expect(formatCalendarAutoHover(instant, 'Europe/Paris')).toBe(oldParisLabel);
     expect(formatCalendarAutoHover(instant, 'Invalid/Timezone')).toBe(oldLocalLabel);
+  });
+
+  it('suit la précision de l’échelle de l’axe et complète les années anciennes', () => {
+    const instant = new Date('2026-10-25T01:10:07.123Z');
+    expect(formatCalendarAutoHover(instant, 'Europe/Paris', 'day')).toBe('25-10-2026');
+    expect(formatCalendarAutoHover(instant, 'Europe/Paris', 'minute')).toBe('25-10-2026 02:10');
+    expect(formatCalendarAutoHover(instant, 'Europe/Paris', 'second')).toBe('25-10-2026 02:10:07');
+    expect(formatCalendarAutoHover(new Date('0500-07-14T12:00:00Z'), 'UTC', 'day')).toBe('14-07-0500');
+    expect(formatCalendarAutoHover(new Date(NaN), 'UTC')).toBe('');
   });
 });
 
@@ -135,5 +142,17 @@ describe('formatChronometerFixed', () => {
   it('gère une date antérieure à t0 sans lever (durée négative)', () => {
     const date = new Date(t0.getTime() - 5000);
     expect(() => formatChronometerFixed(date, t0, TimeDisplayFormatEnum.Full)).not.toThrow();
+  });
+});
+
+describe('getFixedFormatResolutionMs', () => {
+  it('donne la plus petite durée que le format distingue', () => {
+    expect(getFixedFormatResolutionMs(TimeDisplayFormatEnum.DateOnly)).toBe(86_400_000);
+    expect(getFixedFormatResolutionMs(TimeDisplayFormatEnum.HourMinute)).toBe(60_000);
+    expect(getFixedFormatResolutionMs(TimeDisplayFormatEnum.HourMinuteSecond)).toBe(1000);
+    expect(getFixedFormatResolutionMs(TimeDisplayFormatEnum.MinuteSecond)).toBe(1000);
+    expect(getFixedFormatResolutionMs(TimeDisplayFormatEnum.Second)).toBe(1000);
+    expect(getFixedFormatResolutionMs(TimeDisplayFormatEnum.MinuteSecondMs)).toBe(1);
+    expect(getFixedFormatResolutionMs(TimeDisplayFormatEnum.Full)).toBe(1);
   });
 });

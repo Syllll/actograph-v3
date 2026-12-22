@@ -16,6 +16,7 @@ import {
   formatChronometerFixed,
   getCalendarFixedFormatNotation,
   getFixedFormatResolutionMs,
+  type HoverTimePrecision,
 } from '../../utils/duration.utils';
 import { CHRONOMETER_T0 } from '../../utils/chronometer.constants';
 import { safeMoveTo, safeLineTo, safeStrokeLine } from '../../utils/safe-graphics.utils';
@@ -46,6 +47,9 @@ import {
   type GraphTimeRangeInput,
   type TimeRangeMs,
 } from '../../utils/time-range.utils';
+
+/** Écart entre le bas des libellés de graduation et la mention de l'axe, en px écran. */
+const MENTION_GAP_PX = 3;
 
 export class xAxis extends BaseGroup {
   private displayGraphic: BaseGraphic;
@@ -417,35 +421,27 @@ export class xAxis extends BaseGroup {
     this.ensureTicks();
     if (this.ticks.length === 0) return 0;
 
-    let maxLabelWidth = 0;
-    for (const tick of this.ticks) {
-      if (!tick.label) continue;
-      const width = tick.labelWidth ?? this.measureLabelWidth(tick.label);
-      if (width > maxLabelWidth) maxLabelWidth = width;
+    let extent = this.getTickLabelsExtentPx();
+    if (extent === 0) return 0;
+    if (this.getFormatMentionText()) {
+      extent += MENTION_GAP_PX + this.styleOptions.formatMention.fontSize * 1.2;
     }
-    if (maxLabelWidth === 0) return 0;
-
-    const orientation = this.graphRenderOptions.xAxisLabelOrientation ?? 45;
-    const angle = orientation === 'auto' ? 45 : orientation;
-    const fontSize = this.styleOptions.label.fontSize;
-    const bounds = rotatedLabelBounds(maxLabelWidth, fontSize * 1.2, angle,
-      angle < 0 ? 1 : angle === 0 ? 0.5 : 0);
-    const rotatedExtent = bounds.bottom;
     // Même écart que les libellés (getLabelDescriptors), en px écran.
     const labelOffsetFromAxis = AXIS_LABEL_OFFSET;
     const safetyPadding = 8;
 
-    return Math.ceil(labelOffsetFromAxis + rotatedExtent + safetyPadding);
+    return Math.ceil(labelOffsetFromAxis + extent + safetyPadding);
   }
 
   /**
-   * Mention sous la flèche de fin d'axe, en mode calendrier :
+   * Mention de l'axe, sur une ligne sous les libellés, à droite (mode
+   * calendrier seulement : en chronomètre chaque valeur porte son unité) :
    * - format fixe à heures : sa notation (ex. "(hh:mn:sec)"), pour lever
    *   l'ambiguïté entre formats de même forme ;
    * - échelle adaptative sous le jour : la date de la plage, puisque les
    *   libellés ne portent que l'heure.
-   * Aucune en chronomètre (chaque valeur porte son unité) ni avec une unité
-   * calendaire choisie (libellés autonomes).
+   * Aucune avec une unité calendaire choisie ni quand les libellés portent
+   * déjà la date.
    */
   private getFormatMentionText(): string | null {
     if (this.observation?.mode === ObservationModeEnum.Chronometer) return null;
@@ -455,6 +451,26 @@ export class xAxis extends BaseGroup {
       return `(${getCalendarFixedFormatNotation(format)})`;
     }
     return this.contextLabel;
+  }
+
+  /** Angle et ancre des libellés de graduation ; `auto` se résout à l'écran. */
+  private getLabelAngle(): { angleDeg: number; anchorX: number } {
+    const orientation = this.graphRenderOptions.xAxisLabelOrientation ?? 45;
+    const angleDeg = orientation === 'auto' ? 45 : orientation;
+    return { angleDeg, anchorX: angleDeg < 0 ? 1 : angleDeg === 0 ? 0.5 : 0 };
+  }
+
+  /** Hauteur occupée sous leur ancre par les libellés de graduation, en px écran. */
+  private getTickLabelsExtentPx(): number {
+    let maxLabelWidth = 0;
+    for (const tick of this.ticks) {
+      if (!tick.label) continue;
+      const width = tick.labelWidth ?? this.measureLabelWidth(tick.label);
+      if (width > maxLabelWidth) maxLabelWidth = width;
+    }
+    if (maxLabelWidth === 0) return 0;
+    const { angleDeg, anchorX } = this.getLabelAngle();
+    return rotatedLabelBounds(maxLabelWidth, this.styleOptions.label.fontSize * 1.2, angleDeg, anchorX).bottom;
   }
 
   public setData(observation: IObservation) {
@@ -643,6 +659,22 @@ export class xAxis extends BaseGroup {
     }));
   }
 
+  /**
+   * Précision utile au survol pour l'échelle affichée : le jour sur des mois
+   * ou des années, la minute sur des jours, la seconde sur des heures. Avec
+   * une unité calendaire choisie, précision complète (comportement historique).
+   */
+  public getHoverPrecision(): HoverTimePrecision {
+    switch (this.timeAxisStep?.unit) {
+      case 'year':
+      case 'month': return 'day';
+      case 'day': return 'minute';
+      case 'hour':
+      case 'minute': return 'second';
+      default: return 'millisecond';
+    }
+  }
+
   /** Pas de l'échelle adaptative en cours, `null` avec une unité calendaire choisie. */
   public getTimeAxisStep(): TimeAxisStep | null {
     this.ensureTicks();
@@ -801,28 +833,30 @@ export class xAxis extends BaseGroup {
       });
     }
 
-    const formatMentionText = this.getFormatMentionText();
-    if (formatMentionText && xAxisEnd) {
-      const formatWidth = this.measureTextWidth(
-        formatMentionText,
-        this.styleOptions.formatMention.fontSize,
-        this.styleOptions.formatMention.fontFamily,
-        this.styleOptions.formatMention.fontStyle,
-      );
+    const mentionText = this.getFormatMentionText();
+    if (mentionText && xAxisEnd) {
+      // Sous les libellés, calée à droite sur la fin d'axe : jamais en
+      // collision avec eux, quelle que soit leur inclinaison.
       descriptors.push({
         id: 'format-mention',
-        text: formatMentionText,
-        worldX: xAxisEnd.x - 5,
+        text: mentionText,
+        worldX: xAxisEnd.x,
         worldY: xAxisStart.y + labelOffsetFromAxis,
+        offsetYPx: this.getTickLabelsExtentPx() + MENTION_GAP_PX,
         angleDeg: 0,
-        anchorX: 0.5,
+        anchorX: 1,
         anchorY: 0,
         fontSize: this.styleOptions.formatMention.fontSize,
         fontFamily: this.styleOptions.formatMention.fontFamily,
         fill: this.styleOptions.formatMention.color,
         fontStyle: this.styleOptions.formatMention.fontStyle,
         kind: 'format-mention',
-        labelWidth: formatWidth,
+        labelWidth: this.measureTextWidth(
+          mentionText,
+          this.styleOptions.formatMention.fontSize,
+          this.styleOptions.formatMention.fontFamily,
+          this.styleOptions.formatMention.fontStyle,
+        ),
       });
     }
 

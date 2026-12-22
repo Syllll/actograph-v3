@@ -71,98 +71,41 @@ export function formatFromDate(date: Date, t0: Date): string {
   return formatCompact(milliseconds);
 }
 
-/**
- * Choisit le format d'affichage approprié pour un label d'axe X
- * basé sur la durée totale de l'observation.
- *
- * @param date - La date à formater
- * @param totalDurationMs - Durée totale de l'observation en millisecondes
- * @returns Le label formaté
- */
-export function formatAxisLabel(date: Date, totalDurationMs: number, timeZone?: string): string {
-  const parts = getCalendarDateParts(date, timeZone);
-  const dd = pad2(parts.day);
-  const MM = pad2(parts.month);
-  const yyyy = String(parts.year);
-  const HH = pad2(parts.hour);
-  const mm = pad2(parts.minute);
-  const ss = pad2(parts.second);
-  const SSS = String(parts.millisecond).padStart(3, '0');
-
-  if (totalDurationMs >= 7 * 24 * 60 * 60 * 1000) {
-    // >= 7 jours : date+heure complète (lisible grâce aux labels diagonaux).
-    return `${dd}/${MM}/${yyyy} ${HH}:${mm}`;
-  } else if (totalDurationMs >= 24 * 60 * 60 * 1000) {
-    // >= 24h : JJ/MM HH:mm:ss
-    return `${dd}/${MM} ${HH}:${mm}:${ss}`;
-  } else if (totalDurationMs >= 60 * 60 * 1000) {
-    // >= 1h : JJ/MM HH:mm:ss (évite l'ambiguïté entre jours)
-    return `${dd}/${MM} ${HH}:${mm}:${ss}`;
-  } else if (totalDurationMs >= 60 * 1000) {
-    // >= 1min : HH:mm:ss.SSS
-    return `${HH}:${mm}:${ss}.${SSS}`;
-  } else {
-    // < 1min : HH:mm:ss.SSS
-    return `${HH}:${mm}:${ss}.${SSS}`;
-  }
-}
-
-/** Keep the historical locale-based hover label, with an optional origin zone. */
-export function formatCalendarAutoHover(date: Date, timeZone?: string): string {
-  const validTimeZone = timeZone && isValidTimeZone(timeZone) ? timeZone : undefined;
-  return date
-    .toLocaleDateString('fr-FR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      fractionalSecondDigits: 3,
-      ...(validTimeZone ? { timeZone: validTimeZone } : {}),
-    })
-    .replace(/\//g, '-');
-}
+/** Précision de l'heure affichée au survol, selon l'échelle de l'axe. */
+export type HoverTimePrecision = 'day' | 'minute' | 'second' | 'millisecond';
 
 /**
- * Format adaptatif pour le mode chronomètre
+ * Libellé de survol en mode calendrier, format automatique :
+ * `JJ-MM-AAAA HH:mm:ss,SSS`, dans le fuseau de la chronique. La précision suit
+ * l'échelle de l'axe : sur des années, l'heure sous le curseur n'a pas de sens
+ * (un pixel vaut des jours). L'année est toujours sur quatre chiffres.
  */
-export function formatChronoAxisLabel(
+export function formatCalendarAutoHover(
   date: Date,
-  t0: Date,
-  totalDurationMs: number
+  timeZone?: string,
+  precision: HoverTimePrecision = 'millisecond',
 ): string {
-  const ms = date.getTime() - t0.getTime();
-  const parts = millisecondsToParts(ms);
-
-  if (totalDurationMs >= 24 * 60 * 60 * 1000) {
-    // >= 24h : Xj Yh Zm
-    const components: string[] = [];
-    if (parts.days > 0) components.push(`${parts.days}j`);
-    components.push(`${parts.hours}h`);
-    components.push(`${String(parts.minutes).padStart(2, '0')}m`);
-    return components.join(' ');
-  } else if (totalDurationMs >= 60 * 60 * 1000) {
-    // >= 1h : Yh Zm Ws
-    return `${parts.hours}h ${String(parts.minutes).padStart(2, '0')}m ${String(parts.seconds).padStart(2, '0')}s`;
-  } else if (totalDurationMs >= 60 * 1000) {
-    // >= 1min : Zm Ws
-    const totalMinutes = parts.days * 24 * 60 + parts.hours * 60 + parts.minutes;
-    return `${totalMinutes}m ${String(parts.seconds).padStart(2, '0')}s`;
-  } else {
-    // < 1min : Ws Vms
-    return `${parts.seconds}s ${String(parts.milliseconds).padStart(3, '0')}ms`;
-  }
+  const validTimeZone = timeZone && isValidTimeZone(timeZone) ? timeZone : undefined;
+  const parts = getCalendarDateParts(date, validTimeZone);
+  if (!Number.isFinite(parts.year)) return '';
+  const year = parts.year < 0 ? `-${String(-parts.year).padStart(4, '0')}` : String(parts.year).padStart(4, '0');
+  const day = `${pad2(parts.day)}-${pad2(parts.month)}-${year}`;
+  if (precision === 'day') return day;
+  const minute = `${day} ${pad2(parts.hour)}:${pad2(parts.minute)}`;
+  if (precision === 'minute') return minute;
+  const second = `${minute}:${pad2(parts.second)}`;
+  if (precision === 'second') return second;
+  return `${second},${String(parts.millisecond).padStart(3, '0')}`;
 }
 
-/** Toutes les valeurs de TimeDisplayFormatEnum sauf Auto (qui garde le comportement adaptatif ci-dessus). */
+/** Toutes les valeurs de TimeDisplayFormatEnum sauf Auto (échelle adaptative : time-axis-scale.utils). */
 export type FixedTimeDisplayFormat = Exclude<TimeDisplayFormatEnum, TimeDisplayFormatEnum.Auto>;
 
 /**
  * Formate une date absolue (mode calendrier) selon une granularité fixe
  * choisie par l'utilisateur (réglage "Format d'affichage du temps" du
- * graphe). N'est appelée que lorsque le format n'est pas `Auto` : le
- * comportement adaptatif historique (formatAxisLabel) reste inchangé.
+ * graphe). N'est appelée que lorsque le format n'est pas `Auto` (échelle
+ * adaptative : voir time-axis-scale.utils).
  */
 export function formatCalendarFixed(date: Date, format: FixedTimeDisplayFormat, timeZone?: string): string {
   const parts = getCalendarDateParts(date, timeZone);
@@ -242,8 +185,7 @@ export function getFixedFormatResolutionMs(format: FixedTimeDisplayFormat): numb
 /**
  * Formate une durée écoulée depuis t0 (mode chronomètre) selon une
  * granularité fixe choisie par l'utilisateur. N'est appelée que lorsque le
- * format n'est pas `Auto` : le comportement adaptatif historique
- * (formatChronoAxisLabel) reste inchangé.
+ * format n'est pas `Auto` (échelle adaptative : voir time-axis-scale.utils).
  *
  * Note : les formats "date" (Full, DateOnly) n'ont pas d'équivalent naturel
  * en mode chronomètre puisqu'il n'y a pas de date de calendrier, seulement

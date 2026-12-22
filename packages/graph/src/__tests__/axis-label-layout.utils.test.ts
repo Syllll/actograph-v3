@@ -42,6 +42,41 @@ describe('selectNonOverlappingLabels', () => {
     expect(kept.has('b')).toBe(false);
   });
 
+  describe('avec rangs d’éclaircissage', () => {
+    /** Graduations tous les 10 px, libellés de 14 px : un sur deux tient. */
+    const ticks = (firstOrdinal: number, count: number) => Array.from({ length: count }, (_, index) => {
+      const ordinal = firstOrdinal + index;
+      let zeros = 0;
+      for (let n = ordinal; n > 0 && n % 2 === 0; n /= 2) zeros += 1;
+      return { id: String(ordinal), x: ordinal * 10, width: 14, priority: ordinal === 0 ? 20 : zeros };
+    });
+
+    it('garde les rangs élevés d’abord : les libellés restent ancrés quand la plage glisse', () => {
+      // Fenêtre 10…17 puis 11…18 : sans rang, la parité des libellés gardés s'inverserait.
+      expect([...selectNonOverlappingLabels(ticks(10, 8), 4)].sort()).toEqual(['10', '12', '14', '16']);
+      expect([...selectNonOverlappingLabels(ticks(11, 8), 4)].sort()).toEqual(['12', '14', '16', '18']);
+    });
+
+    it('éclaircit par puissances de deux quand la vue rétrécit encore', () => {
+      const wide = ticks(8, 9).map((item) => ({ ...item, width: 30 }));
+      expect([...selectNonOverlappingLabels(wide, 4)].sort()).toEqual(['12', '16', '8']);
+    });
+
+    it('place un repère prioritaire (minuit, janvier) même en fin de liste', () => {
+      const items = [
+        { id: 'a', x: 0, width: 30, priority: 0 },
+        { id: 'b', x: 20, width: 30, priority: 1000 },
+        { id: 'c', x: 40, width: 30, priority: 0 },
+      ];
+      expect([...selectNonOverlappingLabels(items, 4)]).toEqual(['b']);
+    });
+
+    it('sans chevauchement : tous gardés, quel que soit le rang', () => {
+      const items = [0, 1, 2].map((index) => ({ id: String(index), x: index * 100, width: 20, priority: index }));
+      expect(selectNonOverlappingLabels(items).size).toBe(3);
+    });
+  });
+
   it('returns empty set for empty input', () => {
     expect(selectNonOverlappingLabels([])).toEqual(new Set());
   });

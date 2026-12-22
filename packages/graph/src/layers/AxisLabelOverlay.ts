@@ -1,6 +1,11 @@
 import { Container, Text, type TextStyleFontStyle, type TextStyleFontWeight } from 'pixi.js';
 import { selectNonOverlappingLabels, rotatedLabelBounds, resolveAutomaticLabelAngle } from '../utils/axis-label-layout.utils';
 
+/**
+ * `format-mention` : mention de l'axe X (notation d'un format fixe, ou date
+ * de la plage quand les libellés ne portent que l'heure), sur une ligne sous
+ * les libellés de graduation, calée à droite sur la fin d'axe.
+ */
 export type AxisLabelKind = 'x-tick' | 'y-tick' | 'y-group-title' | 'format-mention';
 
 export type AxisLabelDescriptor = {
@@ -24,6 +29,8 @@ export type AxisLabelDescriptor = {
   automaticOrientation?: boolean;
   /** Rang d'éclaircissage des ticks X (voir selectNonOverlappingLabels). */
   priority?: number;
+  /** Décalage vertical en px écran, ajouté après projection (indépendant du zoom). */
+  offsetYPx?: number;
 };
 
 export interface AxisLabelOverlayProjectors {
@@ -145,14 +152,15 @@ export class AxisLabelOverlay {
       x: descriptor.worldX,
       y: descriptor.worldY,
     });
+    const y = overlayPos.y + (descriptor.offsetYPx ?? 0);
     if (descriptor.kind !== 'format-mention' || this.viewportWidth <= 0) {
-      return overlayPos;
+      return { x: overlayPos.x, y };
     }
-    const halfWidth =
-      (descriptor.labelWidth ?? descriptor.text.length * descriptor.fontSize * 0.6) / 2;
+    const width = descriptor.labelWidth ?? descriptor.text.length * descriptor.fontSize * 0.6;
+    const before = width * descriptor.anchorX;
     return {
-      x: Math.min(this.viewportWidth - halfWidth, Math.max(halfWidth, overlayPos.x)),
-      y: overlayPos.y,
+      x: Math.min(this.viewportWidth - (width - before), Math.max(before, overlayPos.x)),
+      y,
     };
   }
 

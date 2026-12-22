@@ -77,7 +77,7 @@ const MONTH_MS = 30.436875 * DAY_MS;
 const YEAR_MS = 365.2425 * DAY_MS;
 
 /** Écart minimal entre deux graduations libellées, en px. */
-export const TIME_AXIS_MIN_TICK_GAP_PX = 48;
+export const TIME_AXIS_MIN_TICK_GAP_PX = 56;
 /** Même marge que l'anti-collision des libellés (`selectNonOverlappingLabels`). */
 const LABEL_PADDING_PX = 4;
 /** Aération au-delà de la stricte non-collision. */
