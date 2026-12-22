@@ -119,7 +119,7 @@ Hors de cette branche : le journal complet des téléchargements étudiants (dé
 - Mini-graphe et mobile : mêmes options ignorées par défaut ; le mini-graphe n'applique pas `graphTimeRange`.
 - Mesure de performance sur une chronique de plus de 5 000 relevés avant et après G1 et G7.
 
-## 6. Questions encore ouvertes pour Valérie
+## 6. Questions encore ouvertes pour la référente métier
 
 Elles ne bloquent pas l'implémentation, chaque choix par défaut est réversible : précision au jour (retenue) ou dates incomplètes ; plage sans fin prolongée jusqu'à la fin de l'axe (retenu) ; ajustement qui raccourcit ou découpe la voisine (les deux proposés) ; statistiques de groupe par durée couverte (retenu) ou par somme ; noms définitifs.
 
