@@ -47,7 +47,7 @@
       />
     </div>
     <!-- Groupe (facultatif) et fin explicite, dès la création de la catégorie -->
-    <div v-if="mode === 'category'" class="col-12 col-md-11" data-testid="inline-category-options">
+    <div v-if="mode === 'category'" class="col-12 col-md-10" data-testid="inline-category-options">
       <CategoryOptionsFields
         v-model:group="state.group"
         v-model:explicit-end="state.explicitEnd"
