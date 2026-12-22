@@ -196,16 +196,16 @@ export class AxisLabelOverlay {
   }
 
   private createText(descriptor: AxisLabelDescriptor): Text {
-    const text = new Text(
-      descriptor.text,
-      {
+    const text = new Text({
+      text: descriptor.text,
+      style: {
         fontSize: descriptor.fontSize,
         fill: descriptor.fill,
         fontFamily: descriptor.fontFamily,
         fontWeight: (descriptor.fontWeight ?? 'normal') as TextStyleFontWeight,
         fontStyle: (descriptor.fontStyle ?? 'normal') as TextStyleFontStyle,
       },
-    );
+    });
     text.eventMode = 'none';
     return text;
   }

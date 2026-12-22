@@ -27,12 +27,13 @@ jest.mock('pixi.js', () => {
     }
   }
 
+  // Signature objet de Pixi v8 : `new Text({ text, style })`.
   class MockText extends MockDisplayObject {
-    constructor(content?: string, style: Record<string, unknown> = {}) {
+    constructor(options: { text?: string; style?: Record<string, unknown> } = {}) {
       super();
-      this.style = style;
-      if (content !== undefined) {
-        this.text = content;
+      this.style = options.style ?? {};
+      if (options.text !== undefined) {
+        this.text = options.text;
       }
     }
   }
