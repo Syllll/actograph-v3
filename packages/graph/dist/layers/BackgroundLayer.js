@@ -3,10 +3,9 @@ import { toDrawErrorMessage } from '../engine/types';
 import { CategoryGraphicsStore } from '../engine/CategoryGraphicsStore';
 import { BaseLayer } from './Layer';
 import { LayerDoubleBuffer } from './LayerDoubleBuffer';
-import { getBackgroundZoneForCategory, sortBackgroundsForDrawing, } from '../utils/background-zone.utils';
-import { getStateEndObservableName, iterContinuousDataPairs, } from '../utils/continuous-segments.utils';
+import { getBackgroundZoneForCategory } from '../utils/background-zone.utils';
+import { iterContinuousDataPairs } from '../utils/continuous-segments.utils';
 import { safeRect } from '../utils/safe-graphics.utils';
-import { clipXSpan } from '../utils/visible-x-bounds.utils';
 export class BackgroundLayer extends BaseLayer {
     constructor(app, patternStore) {
         super('background');
@@ -78,8 +77,12 @@ export class BackgroundLayer extends BaseLayer {
     getBackgroundCategories(ctx) {
         const entries = ctx.readingsPerCategory.filter((entry) => isCategoryVisible(entry.category) &&
             ctx.getEffectiveDisplayMode(entry.category) === DisplayModeEnum.Background);
-        // Du plus large au plus étroit : tout le graphe, groupes, catégories.
-        return sortBackgroundsForDrawing(entries);
+        entries.sort((a, b) => {
+            const aHasSupport = a.category.graphPreferences?.supportCategoryId ? 1 : 0;
+            const bHasSupport = b.category.graphPreferences?.supportCategoryId ? 1 : 0;
+            return aHasSupport - bHasSupport;
+        });
+        return entries;
     }
     drawCategoryBackground(categoryEntry, ctx, fullZoneTopY, fullZoneBottomY, options) {
         const category = categoryEntry.category;
@@ -110,20 +113,9 @@ export class BackgroundLayer extends BaseLayer {
         }
         graphic.clear();
         this.graphicsStore.clearTilingSpritesForCategory(category);
-        const visibleX = ctx.getVisibleXBounds();
-        const endObservableName = getStateEndObservableName(category);
-        for (const { from, to } of iterContinuousDataPairs(readings, { endObservableName })) {
-            const rawStartX = ctx.getDateTimePos(from.dateTime);
-            const rawEndX = ctx.getDateTimePos(to.dateTime);
-            if (rawEndX - rawStartX <= 0) {
-                continue;
-            }
-            const span = clipXSpan(rawStartX, rawEndX, visibleX);
-            if (!span) {
-                continue;
-            }
-            const startX = span.x1;
-            const endX = span.x2;
+        for (const { from, to } of iterContinuousDataPairs(readings)) {
+            const startX = ctx.getDateTimePos(from.dateTime);
+            const endX = ctx.getDateTimePos(to.dateTime);
             const zoneWidth = endX - startX;
             if (zoneWidth <= 0) {
                 continue;

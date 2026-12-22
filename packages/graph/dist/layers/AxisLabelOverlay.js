@@ -1,5 +1,5 @@
 import { Container, Text } from 'pixi.js';
-import { selectNonOverlappingLabels, rotatedLabelBounds, resolveAutomaticLabelAngle } from '../utils/axis-label-layout.utils';
+import { selectNonOverlappingLabels } from '../utils/axis-label-layout.utils';
 export class AxisLabelOverlay {
     constructor() {
         this.worldToOverlay = null;
@@ -46,7 +46,6 @@ export class AxisLabelOverlay {
         if (!this.worldToOverlay) {
             return;
         }
-        descriptors = this.resolveOrientations(descriptors);
         const descriptorIds = new Set(descriptors.map((d) => d.id));
         for (const id of this.labelById.keys()) {
             if (!descriptorIds.has(id)) {
@@ -110,40 +109,20 @@ export class AxisLabelOverlay {
             const overlay = this.worldToOverlay({ x: d.worldX, y: d.worldY });
             return {
                 id: d.id,
-                ...this.horizontalCollisionBox(d, overlay.x),
+                x: overlay.x,
+                width: d.labelWidth ?? d.text.length * d.fontSize * 0.6,
+                anchorX: d.anchorX,
             };
         });
         return selectNonOverlappingLabels(xTickItems);
     }
-    horizontalCollisionBox(descriptor, x) {
-        const bounds = rotatedLabelBounds(descriptor.labelWidth ?? descriptor.text.length * descriptor.fontSize * 0.6, descriptor.fontSize * 1.2, descriptor.angleDeg, descriptor.anchorX, descriptor.anchorY);
-        return { x: x + bounds.left, width: bounds.right - bounds.left, anchorX: 0 };
-    }
-    resolveOrientations(descriptors) {
-        const candidates = descriptors.filter(d => d.kind === 'x-tick');
-        if (!candidates.some(d => d.automaticOrientation))
-            return descriptors;
-        const angle = resolveAutomaticLabelAngle(candidates.map(d => {
-            const projected = this.worldToOverlay({ x: d.worldX, y: d.worldY });
-            return {
-                id: d.id, x: projected.x,
-                width: d.labelWidth ?? d.text.length * d.fontSize * 0.6, anchorX: 0.5,
-            };
-        }));
-        return descriptors.map(d => d.automaticOrientation
-            ? { ...d, angleDeg: angle, anchorX: angle === 0 ? 0.5 : 0 }
-            : d);
-    }
     createText(descriptor) {
-        const text = new Text({
-            text: descriptor.text,
-            style: {
-                fontSize: descriptor.fontSize,
-                fill: descriptor.fill,
-                fontFamily: descriptor.fontFamily,
-                fontWeight: (descriptor.fontWeight ?? 'normal'),
-                fontStyle: (descriptor.fontStyle ?? 'normal'),
-            },
+        const text = new Text(descriptor.text, {
+            fontSize: descriptor.fontSize,
+            fill: descriptor.fill,
+            fontFamily: descriptor.fontFamily,
+            fontWeight: descriptor.fontWeight,
+            fontStyle: descriptor.fontStyle,
         });
         text.eventMode = 'none';
         return text;

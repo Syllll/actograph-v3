@@ -17,24 +17,4 @@ export function selectNonOverlappingLabels(items, padding = 4) {
     }
     return kept;
 }
-/** Bounds relative to a label's anchor, after rotation in screen pixels. */
-export function rotatedLabelBounds(width, height, angleDeg, anchorX, anchorY = 0) {
-    const radians = angleDeg * Math.PI / 180;
-    const cos = Math.cos(radians);
-    const sin = Math.sin(radians);
-    const corners = [
-        [-width * anchorX, -height * anchorY],
-        [width * (1 - anchorX), -height * anchorY],
-        [-width * anchorX, height * (1 - anchorY)],
-        [width * (1 - anchorX), height * (1 - anchorY)],
-    ].map(([x, y]) => ({ x: x * cos - y * sin, y: x * sin + y * cos }));
-    return {
-        left: Math.min(...corners.map(p => p.x)), right: Math.max(...corners.map(p => p.x)),
-        top: Math.min(...corners.map(p => p.y)), bottom: Math.max(...corners.map(p => p.y)),
-    };
-}
-/** Evaluate all candidates before collision filtering so Auto cannot oscillate. */
-export function resolveAutomaticLabelAngle(items, padding = 4) {
-    return selectNonOverlappingLabels(items, padding).size === items.length ? 0 : 45;
-}
 //# sourceMappingURL=axis-label-layout.utils.js.map

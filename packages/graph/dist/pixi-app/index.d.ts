@@ -1,16 +1,11 @@
 import { EventEmitter } from 'pixi.js';
 import type { IObservation, IProtocol, IGraphPreferences, IPeriod } from '@actograph/core';
 import type { DrawError } from '../engine/types';
-import { type GraphImageExportOptions, type GraphSvgExportOptions } from '../engine/ExportPipeline';
-import type { GraphTimeRangeInput } from '../utils/time-range.utils';
-import type { SvgDocument } from '../utils/svg-document';
 import { type IGraphRenderOptions } from '../types/graph-render-options';
-import { type PlotHit } from '../utils/plot-hit-test.utils';
 import { type PaintReason } from '../utils/scene-paint.utils';
 interface IPixiAppInitOptions {
     view: HTMLCanvasElement;
     interactive?: boolean;
-    reserveAxisLabelSpace?: boolean;
 }
 /**
  * Classe principale gérant l'application PixiJS pour le graphique d'activité.
@@ -43,9 +38,6 @@ export declare class PixiApp {
     private app;
     private viewport;
     private overlayRoot;
-    private reserveAxisLabelSpace;
-    private selectedReadingTime;
-    private selectedReadingMarker;
     private plot;
     private xAxis;
     private yAxis;
@@ -54,8 +46,6 @@ export declare class PixiApp {
     private exportPipeline;
     private hoverLayer;
     private axisLabelOverlay;
-    /** Étiquettes des frises (option `graphFriezeLabels`, désactivée par défaut). */
-    private friezeLabelOverlay;
     private protocol;
     private isInteractive;
     private baseCanvasHeight;
@@ -134,25 +124,8 @@ export declare class PixiApp {
     /** At most one auto-retry per failed draw until the next success. */
     private drawFailureAutoRetryArmed;
     private drawFailureAutoRetryRafId;
-    /**
-     * Plage de temps visible demandée avant init() (xAxis pas encore créé).
-     * Appliquée dès la création de l'axe.
-     */
-    private pendingTimeRange;
-    /**
-     * Émetteur d'événements : `zoom`, `timeRange`, `drawErrors`, `drawError`,
-     * et `plotClick` (charge utile `PlotHit`) sur un clic simple dans le tracé
-     * (ni fin de glissement, ni pinch). `plotClick` est toujours émis ; sans
-     * écouteur il n'a aucun effet.
-     */
+    /** Émetteur d'événements pour notifier les changements d'état (ex: zoom) */
     events: EventEmitter<string | symbol, any>;
-    /** Sépare les clics simples des gestes de pan et de pinch. */
-    private readonly plotClickTracker;
-    /**
-     * L'hôte écoute `plotClick` pour agir sur le tracé : le curseur devient
-     * alors un pointeur au-dessus d'une ligne cliquable. Désactivé par défaut.
-     */
-    private plotInteractionEnabled;
     /** Erreurs de la dernière tentative de draw (catégories ou draw complet). */
     private _lastDrawErrors;
     get lastDrawErrors(): ReadonlyArray<DrawError>;
@@ -298,83 +271,24 @@ export declare class PixiApp {
     private collectAxisLabelDescriptors;
     private syncAxisLabelOverlay;
     private refreshAxisLabelOverlay;
-    /**
-     * Étiquettes des frises et des traits verticaux : candidats relus à chaque scène construite,
-     * placement recalculé à chaque reprojection. Sans l'option : rien.
-     */
-    private syncFriezeLabelOverlay;
-    /** Zone utile des étiquettes de frise, en px overlay. */
-    private getFriezeLabelBounds;
     private scheduleViewportPaint;
     private cancelViewportPaintRaf;
     private updateWorldTransforms;
     clear(): Promise<void>;
-    private usesAxisLabelBounds;
-    private getAxisLabelDescriptors;
     private getCanvasSize;
     /**
      * Hauteur totale requise pour un rendu hors-écran complet (export, mobile),
      * en tenant compte de la marge réelle nécessaire sous l'axe X pour les
-     * labels selon leur taille et leur orientation (peut dépasser les 20px de
+     * labels inclinés à 45° (peut dépasser largement les 20px fixes de
      * `YAxis.getRequiredHeight()` selon le format de temps choisi, ex. "Full").
      */
     private getRequiredCanvasHeight;
     private updateWorldBounds;
     private recalculateFitViewport;
-    /** Selection is a persistent screen-space overlay, independent of hover and world builds. */
-    setSelectedReadingTime(time: number | null): void;
-    private syncSelectedReadingMarker;
     private getPlotBoundsInOverlay;
     private setViewportTransform;
     private setupZoomAndPan;
-    /**
-     * Active le retour visuel de l'interaction avec le tracé (curseur pointeur
-     * au-dessus d'une ligne cliquable). `plotClick` est émis dans tous les cas.
-     */
-    setPlotInteraction(enabled: boolean): void;
-    isPlotInteractionEnabled(): boolean;
-    /**
-     * Test de position sur le tracé pour un point du repère du plot (monde).
-     * `null` tant qu'aucune scène cohérente n'est affichée.
-     */
-    hitTestPlotPoint(point: {
-        x: number;
-        y: number;
-    }): PlotHit | null;
-    /** Test de position pour un point écran (coordonnées client du navigateur). */
-    hitTestAtClient(clientX: number, clientY: number): PlotHit | null;
-    private emitPlotClickAt;
-    /** Curseur au repos : pointeur au-dessus d'une ligne cliquable si l'hôte l'a demandé. */
-    private resolveIdleCursor;
     private updateTimeScale;
-    /**
-     * Plage de temps visible sur l'axe X (zoom temporel, distinct du zoom
-     * caméra). `null` = toute la chronique. La plage est ramenée dans les bornes
-     * de données ; une plage invalide, de largeur nulle, hors données ou
-     * couvrant toutes les données revient à `null`. Les graduations sont
-     * recalculées sur la plage et les couches du monde sont découpées au tracé.
-     * Émet `timeRange` avec la plage effective quand elle change.
-     * @returns la plage effective, après le redessin
-     */
-    setTimeRange(range: GraphTimeRangeInput | null, options?: {
-        redraw?: boolean;
-    }): Promise<{
-        start: Date;
-        end: Date;
-    } | null>;
-    /** Plage de temps visible effective, ou `null` quand tout est affiché. */
-    getTimeRange(): {
-        start: Date;
-        end: Date;
-    } | null;
-    /** Bornes de données de la chronique (START → dernier STOP), `null` sans relevés. */
-    getDataTimeBounds(): {
-        start: Date;
-        end: Date;
-    } | null;
-    private emitTimeRangeIfChanged;
-    /** Lifts the visible time range for a « whole chronicle » export. */
-    private prepareExportTimeRange;
     isEngineReady(): boolean;
     /**
      * Canvas only after init() has created the renderer. PixiJS v8 `app.canvas`
@@ -419,10 +333,8 @@ export declare class PixiApp {
      * neutralise le `style.height` inline écrit par autoDensity), donc pas de
      * boucle ResizeObserver.
      */
-    exportAsImage(format?: 'png' | 'jpeg', quality?: number, options?: GraphImageExportOptions): Promise<string | null>;
-    exportAsSvg(options?: GraphSvgExportOptions): Promise<SvgDocument | null>;
-    private queueExport;
-    private runExport;
+    exportAsImage(format?: 'png' | 'jpeg', quality?: number): Promise<string | null>;
+    private runExportAsImage;
     destroy(): void;
     /**
      * Idempotent teardown. Safe during in-flight init(): if the renderer is not

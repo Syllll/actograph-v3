@@ -5,7 +5,7 @@ import { BaseLayer } from './Layer';
 import { DEFAULT_GRAPH_RENDER_OPTIONS } from '../types/graph-render-options';
 import { computeCrosshairSegments, computeHoverTimeLabelPosition, } from '../utils/crosshair.utils';
 import { isPointInsidePlotBounds, shouldRenderHoverOverlay, } from '../utils/hover-overlay.utils';
-import { formatFromDate, formatCalendarFixed, formatChronometerFixed, formatCalendarAutoHover, } from '../utils/duration.utils';
+import { formatFromDate, formatCalendarFixed, formatChronometerFixed, } from '../utils/duration.utils';
 import { CHRONOMETER_T0 } from '../utils/chronometer.constants';
 import { safeMoveTo, safeRect } from '../utils/safe-graphics.utils';
 import { PIXI_DESTROY_OWNED } from '../utils/display-object.utils';
@@ -195,12 +195,22 @@ export class HoverLayer extends BaseLayer {
         if (timeDisplayFormat !== TimeDisplayFormatEnum.Auto) {
             return isChronometer
                 ? formatChronometerFixed(dateTime, CHRONOMETER_T0, timeDisplayFormat)
-                : formatCalendarFixed(dateTime, timeDisplayFormat, this.graphRenderOptions.timeZone);
+                : formatCalendarFixed(dateTime, timeDisplayFormat);
         }
         if (isChronometer) {
             return formatFromDate(dateTime, CHRONOMETER_T0);
         }
-        return formatCalendarAutoHover(dateTime, this.graphRenderOptions.timeZone);
+        return dateTime
+            .toLocaleDateString('fr-FR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            fractionalSecondDigits: 3,
+        })
+            .replace(/\//g, '-');
     }
     isClientPointInsidePlot(clientX, clientY) {
         const deps = this.boundsDeps;

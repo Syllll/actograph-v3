@@ -1,7 +1,7 @@
 /**
  * Duration management utilities
  */
-import { getCalendarDateParts, isValidTimeZone, TimeDisplayFormatEnum } from '@actograph/core';
+import { TimeDisplayFormatEnum } from '@actograph/core';
 function pad2(value) {
     return String(value).padStart(2, '0');
 }
@@ -61,15 +61,14 @@ export function formatFromDate(date, t0) {
  * @param totalDurationMs - Durée totale de l'observation en millisecondes
  * @returns Le label formaté
  */
-export function formatAxisLabel(date, totalDurationMs, timeZone) {
-    const parts = getCalendarDateParts(date, timeZone);
-    const dd = pad2(parts.day);
-    const MM = pad2(parts.month);
-    const yyyy = String(parts.year);
-    const HH = pad2(parts.hour);
-    const mm = pad2(parts.minute);
-    const ss = pad2(parts.second);
-    const SSS = String(parts.millisecond).padStart(3, '0');
+export function formatAxisLabel(date, totalDurationMs) {
+    const dd = pad2(date.getDate());
+    const MM = pad2(date.getMonth() + 1);
+    const yyyy = String(date.getFullYear());
+    const HH = pad2(date.getHours());
+    const mm = pad2(date.getMinutes());
+    const ss = pad2(date.getSeconds());
+    const SSS = String(date.getMilliseconds()).padStart(3, '0');
     if (totalDurationMs >= 7 * 24 * 60 * 60 * 1000) {
         // >= 7 jours : date+heure complète (lisible grâce aux labels diagonaux).
         return `${dd}/${MM}/${yyyy} ${HH}:${mm}`;
@@ -90,22 +89,6 @@ export function formatAxisLabel(date, totalDurationMs, timeZone) {
         // < 1min : HH:mm:ss.SSS
         return `${HH}:${mm}:${ss}.${SSS}`;
     }
-}
-/** Keep the historical locale-based hover label, with an optional origin zone. */
-export function formatCalendarAutoHover(date, timeZone) {
-    const validTimeZone = timeZone && isValidTimeZone(timeZone) ? timeZone : undefined;
-    return date
-        .toLocaleDateString('fr-FR', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        fractionalSecondDigits: 3,
-        ...(validTimeZone ? { timeZone: validTimeZone } : {}),
-    })
-        .replace(/\//g, '-');
 }
 /**
  * Format adaptatif pour le mode chronomètre
@@ -142,15 +125,14 @@ export function formatChronoAxisLabel(date, t0, totalDurationMs) {
  * graphe). N'est appelée que lorsque le format n'est pas `Auto` : le
  * comportement adaptatif historique (formatAxisLabel) reste inchangé.
  */
-export function formatCalendarFixed(date, format, timeZone) {
-    const parts = getCalendarDateParts(date, timeZone);
-    const dd = pad2(parts.day);
-    const MM = pad2(parts.month);
-    const yyyy = String(parts.year);
-    const HH = pad2(parts.hour);
-    const mm = pad2(parts.minute);
-    const ss = pad2(parts.second);
-    const SSS = String(parts.millisecond).padStart(3, '0');
+export function formatCalendarFixed(date, format) {
+    const dd = pad2(date.getDate());
+    const MM = pad2(date.getMonth() + 1);
+    const yyyy = String(date.getFullYear());
+    const HH = pad2(date.getHours());
+    const mm = pad2(date.getMinutes());
+    const ss = pad2(date.getSeconds());
+    const SSS = String(date.getMilliseconds()).padStart(3, '0');
     switch (format) {
         case TimeDisplayFormatEnum.Full:
             return `${dd}.${MM}.${yyyy} ${HH}:${mm}:${ss}:${SSS}`;

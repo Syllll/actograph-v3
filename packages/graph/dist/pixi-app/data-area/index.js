@@ -2,11 +2,10 @@ import { BaseGroup } from '../../lib/base-group';
 import { BaseGraphic } from '../../lib/base-graphic';
 import { ReadingTypeEnum, ProtocolItemActionEnum, } from '@actograph/core';
 import { parseProtocolItems, hydrateProtocolItemsFromStringIfNeeded, } from '../../utils/protocol.utils';
-import { buildOpenStateAxisEndReading, extractSessionBoundaryReadings, getStateEndObservableName, mergeContinuousCategoryReadings, } from '../../utils/continuous-segments.utils';
+import { extractSessionBoundaryReadings, mergeContinuousCategoryReadings, } from '../../utils/continuous-segments.utils';
 import { DEFAULT_GRAPH_RENDER_OPTIONS } from '../../types/graph-render-options';
 import { isPointInsidePlotBounds } from '../../utils/hover-overlay.utils';
 import { safeRect } from '../../utils/safe-graphics.utils';
-import { isPastVisibleTimeEnd } from '../../utils/visible-x-bounds.utils';
 export class DataArea extends BaseGroup {
     setAxisStretch(stretch) {
         this.axisStretch = stretch;
@@ -109,13 +108,6 @@ export class DataArea extends BaseGroup {
             return;
         }
         const plotPos = evt.getLocalPosition(plotParent);
-        // Plage visible active : au-delà de sa borne de fin (avant la flèche), le
-        // temps affiché serait postérieur à la plage.
-        const visibleTimeEndX = this.xAxis.isTimeRangeActive() ? this.xAxis.getTimeEndPos() : null;
-        if (isPastVisibleTimeEnd(plotPos.x, visibleTimeEndX)) {
-            controller.dismiss();
-            return;
-        }
         const dateTime = this.xAxis.getDateTimeFromPos(plotPos.x);
         controller.scheduleUpdateFromWorldPointer({
             worldX: p.x,
@@ -177,17 +169,13 @@ export class DataArea extends BaseGroup {
                 }
             }
             const sessionBoundaryReadings = extractSessionBoundaryReadings(sortedReadings);
-            // Option `openStateEnd = 'axisEnd'` : l'état ouvert se prolonge jusqu'à la fin de l'axe.
-            const openStateEndReading = buildOpenStateAxisEndReading(sortedReadings, this.graphRenderOptions.openStateEnd, this.xAxis.getDataTimeBounds()?.end.getTime());
-            if (openStateEndReading)
-                sessionBoundaryReadings.push(openStateEndReading);
             for (const categoryEntry of this.readingsPerCategory) {
                 const isContinuous = !categoryEntry.category.action ||
                     categoryEntry.category.action === ProtocolItemActionEnum.Continuous;
                 if (!isContinuous) {
                     continue;
                 }
-                categoryEntry.readings = mergeContinuousCategoryReadings(categoryEntry.readings, sessionBoundaryReadings, getStateEndObservableName(categoryEntry.category));
+                categoryEntry.readings = mergeContinuousCategoryReadings(categoryEntry.readings, sessionBoundaryReadings);
             }
         }
         // Orphan graphics stay on the display until the next full paint:
