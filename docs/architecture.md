@@ -23,7 +23,7 @@ Le processus principal maintient une seule instance de l'application. Le supervi
 
 En développement Electron, l'API est lancée séparément avec `yarn start:dev-electron`, son port vient de `api/.env` et `API_URL` configure le frontend. Le mode `DEV_ELECTRON` active le comportement bureau de l'API. Voir [README](../README.md) pour les commandes.
 
-La variante de recette [ActoGraph Test](plans/20261217-recette-bureau.md) conserve Electron et l’API embarquée. Elle utilise un [profil isolé](../api/config/desktop-test.ts), sans connexion cloud ni activation professionnelle. Les paragraphes sur la licence et la distribution concernent le bureau standard.
+La variante de recette [ActoGraph Test](plans/20261217-recette-bureau.md) conserve Electron et l’API embarquée. Elle utilise un [profil isolé](../api/config/desktop-test.ts), sans activation professionnelle ; le cloud et le dossier `Documents/Actograph` sont communs avec le bureau standard. Les paragraphes sur la licence et la distribution concernent le bureau standard.
 
 ## Stockage et accès
 

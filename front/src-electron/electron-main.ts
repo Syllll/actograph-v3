@@ -29,7 +29,7 @@ import {
 } from './trusted-url';
 import { getPort } from 'get-port-please';
 import { autoUpdater } from 'electron-updater';
-import { ensureTestDirectory, getTestChronicleDirectory } from './test-desktop-paths';
+import { ensureTestDirectory } from './test-desktop-paths';
 
 const isDesktopTest = process.env.ACTOGRAPH_DESKTOP_CHANNEL === 'test';
 const testProductName = process.env.ACTOGRAPH_DESKTOP_PRODUCT_NAME ?? '';
@@ -463,22 +463,8 @@ function setupPowerMonitor() {
   });
 }
 
-let testChronicleDirectory: string | undefined;
-function getTestChronicleFolder(): string {
-  testChronicleDirectory ??= getTestChronicleDirectory(
-    () => app.getPath('documents'),
-    app.getPath('userData'),
-    testProductName
-  );
-  return testChronicleDirectory;
-}
-
 function ensureActographFolder() {
   try {
-    if (isDesktopTest) {
-      getTestChronicleFolder();
-      return;
-    }
     const documentsPath = app.getPath('documents');
     const actographFolder = path.join(documentsPath, 'Actograph');
 
@@ -666,7 +652,6 @@ handleIpc(
       body?: ArrayBuffer;
     }
   ) => {
-    if (isDesktopTest) throw new Error('Cloud is disabled in ActoGraph Test');
     if (
       !request ||
       !isTrustedCloudUrl(request.url) ||
@@ -817,7 +802,6 @@ handleIpc('show-item-in-folder', async (event, filePath: string) => {
 });
 
 handleIpc('get-actograph-folder', async (event) => {
-  if (isDesktopTest) return getTestChronicleFolder();
   // Get the Documents directory path
   const documentsPath = app.getPath('documents');
   const actographFolder = path.join(documentsPath, 'Actograph');
@@ -1000,24 +984,20 @@ handleIpc(
 
     // Get the Actograph folder path (will be created if it doesn't exist)
     let defaultFolder: string;
-    if (isDesktopTest) {
-      defaultFolder = getTestChronicleFolder();
-    } else {
-      try {
-        const documentsPath = app.getPath('documents');
-        defaultFolder = path.join(documentsPath, 'Actograph');
+    try {
+      const documentsPath = app.getPath('documents');
+      defaultFolder = path.join(documentsPath, 'Actograph');
 
-        if (!fs.existsSync(defaultFolder)) {
-          fs.mkdirSync(defaultFolder, { recursive: true });
-          log.info('Created Actograph folder:', defaultFolder);
-        }
-      } catch (error) {
-        log.warn(
-          'Failed to get/create Actograph folder, using Documents:',
-          error
-        );
-        defaultFolder = app.getPath('documents');
+      if (!fs.existsSync(defaultFolder)) {
+        fs.mkdirSync(defaultFolder, { recursive: true });
+        log.info('Created Actograph folder:', defaultFolder);
       }
+    } catch (error) {
+      log.warn(
+        'Failed to get/create Actograph folder, using Documents:',
+        error
+      );
+      defaultFolder = app.getPath('documents');
     }
 
     const defaultPath = exportDirectoryPreferences.resolveDefaultPath(
@@ -1031,6 +1011,8 @@ handleIpc(
         { name: 'Fichiers Chronique', extensions: ['jchronic'] },
         { name: 'Tous les fichiers', extensions: ['*'] },
       ],
+      // Windows et macOS confirment toujours ; sous Linux, il faut le demander.
+      properties: ['showOverwriteConfirmation'],
     });
 
     exportDirectoryPreferences.rememberSelection(options.exportContext, result);
@@ -1078,9 +1060,7 @@ handleIpc(
     }
 
     // Utiliser le dossier fourni, sinon Documents/Actograph (dossier chroniques)
-    const actographFolder = isDesktopTest
-      ? getTestChronicleFolder()
-      : path.join(app.getPath('documents'), 'Actograph');
+    const actographFolder = path.join(app.getPath('documents'), 'Actograph');
     const defaultPath = options.defaultPath || actographFolder;
 
     const result = await dialog.showOpenDialog(mainWindow, {

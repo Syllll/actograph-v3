@@ -91,7 +91,8 @@ export function closeOpenSession(
   options: { openStateEnd?: OpenStateEndMode; mode?: string | null; nowMs?: number },
 ): IReading[] {
   if (options.openStateEnd !== 'axisEnd' || options.mode === ObservationModeEnum.Chronometer) return readings;
-  if (!isReadingSessionOpen(readings)) return readings;
+  // Comme le graphe : un relevé écarté (après le dernier STOP, avant le START) ne rouvre rien.
+  if (!isReadingSessionOpen(getGraphDisplayScope(readings).scopedReadings)) return readings;
   const bounds = getGraphDisplayTimeBounds(readings);
   if (!bounds) return readings;
   return [...readings, {

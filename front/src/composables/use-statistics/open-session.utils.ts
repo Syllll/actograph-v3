@@ -27,8 +27,8 @@ export function getStatisticsReadings(observation: ObservationState): ICoreReadi
 /** Clé du message affiché tant que la chronique n'a pas de relevé Fin ; `null` sinon. */
 export function missingStopMessageKey(observation: ObservationState): string | null {
   if (!hasMissingStopReading(observation.readings.sharedState.currentReadings as ICoreReading[])) return null;
-  const current = observation.sharedState.currentObservation;
-  return normalizeOpenStateEnd(current?.meta) === 'axisEnd' && current?.mode !== ObservationModeEnum.Chronometer
+  // Le message suit le calcul : « jusqu'à aujourd'hui » seulement si la fin a été prolongée.
+  return getStatisticsReadings(observation).length > observation.readings.sharedState.currentReadings.length
     ? 'statisticsUi.openUntilNowNotice'
     : 'statisticsUi.missingStopWarning';
 }

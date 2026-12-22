@@ -281,7 +281,7 @@ export default {
   readingsUi: {
     moveStartTitle: 'Move the start back?',
     moveStartMessage: '{date} is before the start of the chronicle ({start}). Unless you move it back, this entry will not appear in the graph or the statistics.',
-    moveStartImported: 'Some imported readings are before the start of the chronicle ({start}); the earliest is dated {date}. Unless you move the start back, they will not appear in the graph or the statistics.',
+    moveStartImported: 'Some imported readings are before the start of the chronicle ({start}). The earliest reading is dated {date}. Unless you move the start back, they will not appear in the graph or the statistics.',
     moveStartOk: 'Move the start back',
     moveStartKeep: 'Keep the current start',
     addReadingFromSource: 'Add a row from this reading',

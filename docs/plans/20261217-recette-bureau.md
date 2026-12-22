@@ -7,7 +7,7 @@
 | Lot | Réalisation locale | Vérifications avant diffusion |
 |---|---|---|
 | R0. Référence | Compilation du bureau stable, tests du cycle de vie de l’API native et de son bundle | Rejouer le parcours sur les OS et architectures distribués |
-| R1. Isolation | Nom, identifiant, stockage, API, accès étudiant, désactivation du réseau distant et des mises à jour automatiques, paquet Linux | Tester la coexistence et les installations successives avec la stable sur chaque système |
+| R1. Isolation | Nom, identifiant, stockage, API, accès étudiant, désactivation du réseau distant (hors Cloud) et des mises à jour automatiques, paquet Linux | Tester la coexistence et les installations successives avec la stable sur chaque système |
 | R2. Distribution | Tag dédié, construction, contrôles et remise privée préparés dans le [workflow](../../.github/workflows/publish.yml) | Fournir signature et stockage privé, tester une vraie livraison limitée à des testeurs habilités |
 | R3. Mise à jour privée | Linux x64, transition 3.1.4 vers 3.1.5 vérifiée avec une chronique fictive | [Windows x64, Mac Intel et Apple Silicon](../test-native-updates.md) implémentés, qualification native en attente |
 
@@ -25,9 +25,9 @@ Le [script Test](../../scripts/build-desktop-test.sh) sélectionne `ACTOGRAPH_DE
 | Point de contrôle | ActoGraph Test |
 |---|---|
 | Produit | `com.symalgo.actograph-v3.test`, paquet `actograph-test`, titre Test, version et révision visibles. [Configuration](../../front/quasar.config.js) |
-| Données | Profil Chromium, session, préférences, journaux, accès, autosaves et base SQLite dédiés. Dossier `Documents/ActoGraph Test` avec repli sous le profil. [Chemins](../../front/src-electron/test-desktop-paths.ts) et [processus principal](../../front/src-electron/electron-main.ts) |
+| Données | Profil Chromium, session, préférences, journaux, accès, autosaves et base SQLite dédiés. Les fichiers de chroniques s’enregistrent dans `Documents/Actograph`, comme avec la stable. [Chemins](../../front/src-electron/test-desktop-paths.ts) et [processus principal](../../front/src-electron/electron-main.ts) |
 | API | Port dynamique sur la boucle locale, jeton éphémère, validation des chemins, aucun import de l’ancien accès. Le fichier embarqué contient le canal et les deux paramètres SQLite. [Contrôles](../../api/config/desktop-test.ts) |
-| Services | Accès étudiant local. Commandes Cloud, activation professionnelle et recherche, téléchargement et installation de mises à jour désactivés. Le paquet ne contient aucun fournisseur de mise à jour. Utiliser uniquement des fichiers de test dans les dialogues natifs. |
+| Services | Accès étudiant local. Cloud actif, avec le même service que la stable : les chroniques envoyées, téléchargées ou supprimées sont celles du compte réel. Activation professionnelle et recherche, téléchargement et installation de mises à jour désactivés. Le paquet ne contient aucun fournisseur de mise à jour. Remplacer un fichier existant demande une confirmation sur les trois systèmes. |
 
 Le [test Linux hors ligne](../../e2e/web/desktop-test.cjs) utilise Playwright, Xvfb et un espace réseau limité à la boucle locale. Il prépare un profil temporaire et des fichiers témoins stables. Après installation des dépendances de `e2e/web`, l’exécuter depuis la racine sur le paquet décompressé.
 
@@ -87,7 +87,7 @@ yarn build:packages
 | Données et migrations | Créer un profil neuf et préparer séparément un profil recette de la version précédente. Démarrer le candidat sur une copie de la base arrêtée, contrôler l’historique des migrations, ouvrir et modifier les chroniques, puis exporter. Simuler un échec et appliquer la restauration. |
 | Distribution et mises à jour | Vérifier le premier lancement natif de chaque paquet distribué, son SHA-256 et la signature applicable. En installation manuelle, observer l’absence d’appel à un fournisseur au démarrage et à la fermeture. Avec le flux, jouer la transition A vers B et contrôler la séparation des flux dans les deux sens. |
 
-Consigner l’OS, l’architecture, les versions, le SHA, les fichiers de test et le résultat. Garder des preuves dépourvues de données client ou d’identifiants. Bloquer la diffusion en cas de contact de la recette avec les services de production, de lecture ou d’écriture de données stables par la recette, d’échec d’installation, de perte de données ou de régression du parcours bureau concerné. Conserver le dernier paquet recette validé pour chacune des cibles.
+Consigner l’OS, l’architecture, les versions, le SHA, les fichiers de test et le résultat. Garder des preuves dépourvues de données client ou d’identifiants. Bloquer la diffusion en cas de lecture ou d’écriture du profil ou de la base stables par la recette, de fichier de chronique que la stable ne sait plus ouvrir, d’échec d’installation, de perte de données ou de régression du parcours bureau concerné. Conserver le dernier paquet recette validé pour chacune des cibles.
 
 ## Retrait et restauration
 

@@ -41,6 +41,13 @@ describe('chronique restée ouverte', () => {
     expect(calculateGeneralStatistics(readings, items).totalDuration).toBe(6 * DAY);
   });
 
+  it('ne rouvre pas une chronique pour un relevé hors de son périmètre', () => {
+    const afterStop = [...readings, mk(ReadingTypeEnum.STOP, 8), mk(ReadingTypeEnum.DATA, 9, 'A', 9)];
+    expect(open(20, afterStop)).toBe(afterStop);
+    const beforeStart = [mk(ReadingTypeEnum.DATA, -5, 'A', 1), mk(ReadingTypeEnum.START, 0, 'Début', 2)];
+    expect(open(20, beforeStart)).toBe(beforeStart);
+  });
+
   it('s’arrête au dernier relevé quand il est dans l’avenir', () => {
     const stats = calculateGeneralStatistics(open(5), items);
     expect(stats.totalDuration).toBe(6 * DAY);

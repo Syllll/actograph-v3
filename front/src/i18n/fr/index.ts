@@ -283,7 +283,7 @@ export default {
   readingsUi: {
     moveStartTitle: 'Reculer le début ?',
     moveStartMessage: 'Le {date} précède le début de la chronique ({start}). Sans le reculer, cette saisie n\'apparaîtra ni dans le graphe ni dans les statistiques.',
-    moveStartImported: 'Des relevés importés précèdent le début de la chronique ({start}), le plus ancien date du {date}. Sans reculer le début, ils n\'apparaîtront ni dans le graphe ni dans les statistiques.',
+    moveStartImported: 'Des relevés importés précèdent le début de la chronique ({start}). Le plus ancien relevé date du {date}. Sans reculer le début, ils n\'apparaîtront ni dans le graphe ni dans les statistiques.',
     moveStartOk: 'Reculer le début',
     moveStartKeep: 'Garder le début actuel',
     addReadingFromSource: 'Ajouter une ligne à partir de ce relevé',

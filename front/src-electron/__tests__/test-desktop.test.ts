@@ -1,32 +1,12 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { getTestChronicleDirectory } from '../test-desktop-paths';
 
-test('Test defaults to its Documents folder and falls back inside its profile', () => {
-  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'desktop-test-'));
-  try {
-    const profile = path.join(root, 'ActoGraph Test');
-    const documents = path.join(root, 'Documents');
-    fs.mkdirSync(profile);
-    fs.mkdirSync(documents);
-    expect(getTestChronicleDirectory(() => documents, profile, 'ActoGraph Test')).toBe(
-      path.join(documents, 'ActoGraph Test')
-    );
-    expect(getTestChronicleDirectory(() => path.join(root, 'missing'), profile, 'ActoGraph Test')).toBe(
-      path.join(profile, 'Chronicles')
-    );
-    expect(fs.readdirSync(documents)).toEqual(['ActoGraph Test']);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('Test takes its own lock and rejects update and Cloud IPC with an updater override present', async () => {
+test('Test takes its own lock and rejects updates with an updater override present, but reaches the Cloud and the shared chronicle folder', async () => {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'desktop-test-'));
   const originalEnv = process.env;
   const entry = 'file:///Applications/Actograph/index.html';
-  const paths = new Map([['appData', root]]);
+  const paths = new Map([['appData', root], ['documents', path.join(root, 'Documents')]]);
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const notifications = new Map<string, () => void>();
   const profile = path.join(root, 'ActoGraph Test');
@@ -45,7 +25,8 @@ test('Test takes its own lock and rejects update and Cloud IPC with an updater o
     downloadUpdate: jest.fn(),
     quitAndInstall: jest.fn(),
   };
-  const outbound = jest.spyOn(global, 'fetch');
+  const outbound = jest.spyOn(global, 'fetch').mockResolvedValue(
+    { status: 200, headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(0) } as Response);
   const lifecycleEvents = ['exit', 'uncaughtException'] as const;
   const previousListeners = lifecycleEvents.map((event) => process.listeners(event));
   try {
@@ -80,7 +61,7 @@ test('Test takes its own lock and rejects update and Cloud IPC with an updater o
       },
     }));
     jest.doMock('electron-updater', () => ({ autoUpdater }));
-    jest.doMock('electron-log', () => ({ transports: { file: {} } }));
+    jest.doMock('electron-log', () => ({ transports: { file: {} }, info: jest.fn() }));
     jest.isolateModules(() => require('../electron-main'));
 
     expect(lock).toHaveBeenCalledTimes(1);
@@ -92,8 +73,16 @@ test('Test takes its own lock and rejects update and Cloud IPC with an updater o
     }
     expect(() => handlers.get('get-update-state')?.(sender)).toThrow('Updates are disabled');
     await expect(handlers.get('cloud-request')?.(sender, {
+      url: 'https://cloud.invalid/api/auth-tokens', method: 'GET',
+    })).rejects.toThrow('Invalid cloud request');
+    expect(outbound).not.toHaveBeenCalled();
+    await expect(handlers.get('cloud-request')?.(sender, {
       url: 'https://actograph.io/api/auth-tokens', method: 'GET',
-    })).rejects.toThrow('Cloud is disabled');
+    })).resolves.toMatchObject({ status: 200 });
+    expect(outbound).toHaveBeenCalledTimes(1);
+    await expect(handlers.get('get-actograph-folder')?.(sender)).resolves.toBe(
+      path.join(root, 'Documents', 'Actograph')
+    );
     notifications.get('will-quit')?.();
 
     expect(autoUpdater.autoDownload).toBe(false);
@@ -101,7 +90,6 @@ test('Test takes its own lock and rejects update and Cloud IPC with an updater o
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();
     expect(autoUpdater.downloadUpdate).not.toHaveBeenCalled();
     expect(autoUpdater.quitAndInstall).not.toHaveBeenCalled();
-    expect(outbound).not.toHaveBeenCalled();
   } finally {
     lifecycleEvents.forEach((event, index) => {
       for (const listener of process.listeners(event)) {

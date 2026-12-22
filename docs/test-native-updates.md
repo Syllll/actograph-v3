@@ -2,7 +2,7 @@
 
 ## Premier lancement
 
-Sur Windows x64, exécuter l’installateur signé par Symalgo Technologies. Sur Mac, décompresser l’archive de son architecture et déplacer **ActoGraph Test.app** dans Applications avant de la lancer. Les paquets Test utilisent un profil distinct de la version stable.
+Sur Windows x64, exécuter l’installateur signé par Symalgo Technologies. Sur Mac, décompresser l’archive de son architecture et déplacer **ActoGraph Test.app** dans Applications avant de la lancer. Les paquets Test utilisent un profil et une base distincts de la version stable. Les fichiers de chroniques vont dans le même dossier `Documents/Actograph` et le cloud est le même. Jusqu’à la 3.1.7, ils allaient dans `Documents/ActoGraph Test`, qui reste en place.
 
 À partir de la 3.1.7, ouvrir le lien privé correspondant au poste, installer et lancer **ActoGraph Test**. Le bandeau orange « VERSION DE TEST » apparaît en haut de la fenêtre. La recherche de mises à jour est active dès cette première ouverture, sans fichier à importer ni identifiant à saisir. Conserver les liens dans l’équipe. Toute personne détenant l’un de ces liens peut télécharger le paquet correspondant.
 

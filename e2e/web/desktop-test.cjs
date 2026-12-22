@@ -180,7 +180,7 @@ async function main() {
     });
 
     const folder = await page.evaluate(() => window.api.getActographFolder());
-    assert.equal(folder, path.join(documents, 'ActoGraph Test'));
+    assert.equal(folder, path.join(documents, 'Actograph'));
     const connection = await page.evaluate(() => window.api.getBackendConnection());
     assert(Number.isInteger(connection.port) && connection.port > 0 && connection.port <= 65535);
     assert.match(connection.token, /^[0-9a-f]{64}$/);
@@ -210,7 +210,7 @@ async function main() {
         }
       }));
     });
-    assert.match(forbidden[0], /Cloud is disabled/);
+    assert.match(forbidden[0], /Invalid cloud request/);
     for (const error of forbidden.slice(1)) assert.match(error, /Updates are disabled/);
 
     await student.click();
