@@ -112,6 +112,37 @@ describe('YAxis : hauteur des frises', () => {
   });
 });
 
+describe('YAxis : place des étiquettes déportées des frises', () => {
+  /** Deux frises voisines entre deux catégories normales. */
+  const friezes = (): IProtocolItem[] => [
+    category('a', [observable('A1')]),
+    category('b', [observable('B1')], { frieze: true }),
+    category('d', [observable('D1')], { frieze: true }),
+    category('c', [observable('C1')]),
+  ];
+
+  it('mode off : positions strictement inchangées', () => {
+    expect(layout(friezes(), { friezeLabels: 'off' }).rows).toEqual(layout(friezes()).rows);
+    expect(layout(protocolItems(), { friezeLabels: 'off' }).rows).toEqual(layout(protocolItems()).rows);
+  });
+
+  it('mode auto : une ligne d’étiquette et ses marges tiennent entre deux bandeaux', () => {
+    const { axis, rows } = layout(friezes(), { friezeLabels: 'auto' });
+    const b = axis.getFriezeInfo('b')!;
+    const d = axis.getFriezeInfo('d')!;
+    const top = (info: { startY: number; endY: number }) => Math.min(info.startY, info.endY);
+    const bottom = (info: { startY: number; endY: number }) => Math.max(info.startY, info.endY);
+    // Police 12 : 14,4 px de texte et 4 px de marge de chaque côté.
+    const needed = 12 * 1.2 + 2 * 4;
+    expect(top(d) - bottom(b)).toBeCloseTo(needed);
+    // Au-dessus de la première frise et sous la dernière, même réserve.
+    const a1 = rows.find((row) => row.label === 'A1')!.pos;
+    const c1 = rows.find((row) => row.label === 'C1')!.pos;
+    expect(top(b) - a1).toBeGreaterThanOrEqual(needed);
+    expect(c1 - bottom(d)).toBeGreaterThanOrEqual(needed);
+  });
+});
+
 describe('YAxis : observable de fin d\'état', () => {
   it('n\'a pas de ligne en mode normal', () => {
     const reference = layout(protocolItems());

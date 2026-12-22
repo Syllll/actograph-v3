@@ -902,6 +902,7 @@ export class PixiApp {
     this.yAxis.setLayoutOptions({
       friezeHeight: this.graphRenderOptions.graphFriezeHeight,
       categoryGroups: this.graphRenderOptions.categoryGroups,
+      friezeLabels: this.graphRenderOptions.graphFriezeLabels,
     });
     this.yAxis.setData(graphObservation);
     this.xAxis.setGraphRenderOptions(this.graphRenderOptions);
@@ -976,6 +977,7 @@ export class PixiApp {
     this.yAxis.setLayoutOptions({
       friezeHeight: this.graphRenderOptions.graphFriezeHeight,
       categoryGroups: this.graphRenderOptions.categoryGroups,
+      friezeLabels: this.graphRenderOptions.graphFriezeLabels,
     });
     // Unité ou origine d'axe : l'axe X recalcule ses bornes et peut changer la
     // plage visible effective (bornée aux données).

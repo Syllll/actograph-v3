@@ -105,6 +105,7 @@ function sameCategoryGroups(a: CategoryGroupMeta[] = [], b: CategoryGroupMeta[] 
 /** Options qui changent la disposition de l'axe Y (frises, groupes). */
 function hasYLayoutOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions): boolean {
   return a.graphFriezeHeight !== b.graphFriezeHeight ||
+    a.graphFriezeLabels !== b.graphFriezeLabels ||
     !sameCategoryGroups(a.categoryGroups, b.categoryGroups);
 }
 

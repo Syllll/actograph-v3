@@ -10,6 +10,8 @@ import {
 } from '../utils/frieze-label-layout.utils';
 
 const FONT_FAMILY = 'Arial';
+/** Fond blanc semi-opaque derrière une étiquette déportée ou de trait vertical. */
+export const FRIEZE_LABEL_BACKDROP = { color: '#ffffff', alpha: 0.85, padding: 2 } as const;
 
 export interface FriezeLabelOverlayProjectors {
   worldToOverlay: (p: { x: number; y: number }) => { x: number; y: number };
@@ -28,6 +30,7 @@ export interface FriezeLabelOverlayProjectors {
  */
 export class FriezeLabelOverlay {
   readonly container: Container;
+  private readonly backdrops: Graphics;
   private readonly leaders: Graphics;
   private readonly texts: Text[] = [];
   private projectors: FriezeLabelOverlayProjectors | null = null;
@@ -40,6 +43,10 @@ export class FriezeLabelOverlay {
   constructor() {
     this.container = new Container();
     this.container.eventMode = 'none';
+    // Fonds d'abord : un trait vertical ou de rappel ne barre pas le texte.
+    this.backdrops = new Graphics();
+    this.backdrops.eventMode = 'none';
+    this.container.addChild(this.backdrops);
     this.leaders = new Graphics();
     this.leaders.eventMode = 'none';
     this.container.addChild(this.leaders);
@@ -158,6 +165,18 @@ export class FriezeLabelOverlay {
 
   private apply(placements: FriezeLabelPlacement[]): void {
     this.lastPlacements = placements;
+    this.backdrops.clear();
+    let hasBackdrop = false;
+    const textHeight = this.fontSize * 1.2;
+    for (const placement of placements) {
+      if (placement.placement === 'inside') continue;
+      const width = this.measure(placement.text) + 2 * FRIEZE_LABEL_BACKDROP.padding;
+      this.backdrops.rect(placement.x - width / 2, placement.y - textHeight / 2, width, textHeight);
+      hasBackdrop = true;
+    }
+    if (hasBackdrop) {
+      this.backdrops.fill({ color: FRIEZE_LABEL_BACKDROP.color, alpha: FRIEZE_LABEL_BACKDROP.alpha });
+    }
     this.leaders.clear();
     let hasLeader = false;
     for (const placement of placements) {

@@ -13,8 +13,11 @@ import {
   isStateEndObservable,
   normalizeCategoryGroups,
   normalizeGraphFriezeHeight,
+  normalizeGraphFriezeLabels,
   type CategoryGroupMeta,
+  type GraphFriezeLabelMode,
 } from '@actograph/core';
+import { FRIEZE_LABEL_OFFSET } from '../../utils/frieze-label-layout.utils';
 import { parseProtocolItems, ProtocolItem } from '../../utils/protocol.utils';
 import { safeMoveTo, safeLineTo, safeStrokeLine } from '../../utils/safe-graphics.utils';
 import {
@@ -166,6 +169,8 @@ export class YAxis extends BaseGroup {
   /** Hauteur affichée d'une frise (px écran), 40 par défaut. */
   private friezeHeight = DEFAULT_GRAPH_FRIEZE_HEIGHT;
   private categoryGroups: CategoryGroupMeta[] = [];
+  /** Étiquettes des frises : en `auto`, l'écart au-dessus d'une frise loge une étiquette déportée. */
+  private friezeLabels: GraphFriezeLabelMode = 'off';
   private groupTitles: IGroupTitle[] = [];
 
   public setFontSize(value: number | undefined): void {
@@ -179,9 +184,23 @@ export class YAxis extends BaseGroup {
   public setLayoutOptions(options: {
     friezeHeight?: number;
     categoryGroups?: readonly CategoryGroupMeta[] | null;
+    friezeLabels?: GraphFriezeLabelMode;
   }): void {
     this.friezeHeight = normalizeGraphFriezeHeight(options.friezeHeight);
     this.categoryGroups = normalizeCategoryGroups(options.categoryGroups);
+    this.friezeLabels = normalizeGraphFriezeLabels(options.friezeLabels);
+  }
+
+  /**
+   * Écart (monde) réservé de part et d'autre d'une frise quand ses étiquettes
+   * peuvent être déportées (`auto`) : une ligne de texte et deux marges, à
+   * l'écran quel que soit l'étirement vertical. `null` dans les autres modes :
+   * l'écart historique entre catégories est gardé.
+   */
+  private friezeLabelGap(): number | null {
+    if (this.friezeLabels !== 'auto') return null;
+    const screenGap = this.fontSize * 1.2 + 2 * FRIEZE_LABEL_OFFSET;
+    return Math.max(TICK_CONFIG.CATEGORY_SPACING, screenGap / this.axisStretch.y);
   }
 
   constructor(app: Application) {
@@ -629,6 +648,9 @@ export class YAxis extends BaseGroup {
   private layoutCategories(categories: ProtocolItem[], startLength: number, ticks: ITick[]): number {
     let axisLength = startLength;
     const reversedCategories = [...categories].reverse();
+    const labelGap = this.friezeLabelGap();
+    // Écart ajouté après la catégorie précédente (en dessous), dans ce bloc.
+    let previousGap: number | null = null;
 
     for (const category of reversedCategories) {
       if (!isCategoryVisible(category)) {
@@ -646,7 +668,13 @@ export class YAxis extends BaseGroup {
         continue;
       }
 
-      if (displayMode === DisplayModeEnum.Frieze) {
+      const isFrieze = displayMode === DisplayModeEnum.Frieze;
+      if (isFrieze && labelGap !== null && previousGap !== null && previousGap < labelGap) {
+        // Sous la frise aussi, une étiquette déportée doit tenir.
+        axisLength += labelGap - previousGap;
+      }
+
+      if (isFrieze) {
         // Contre-scale la compaction verticale : une frise garde une hauteur
         // affichée fixe même quand l'utilisatrice compacte l'axe Y (voir
         // PixiApp.axisStretch), contrairement aux lignes d'observables
@@ -680,7 +708,9 @@ export class YAxis extends BaseGroup {
         }
       }
 
-      axisLength += TICK_CONFIG.CATEGORY_SPACING;
+      const gap = isFrieze && labelGap !== null ? labelGap : TICK_CONFIG.CATEGORY_SPACING;
+      axisLength += gap;
+      previousGap = gap;
     }
 
     return axisLength;
