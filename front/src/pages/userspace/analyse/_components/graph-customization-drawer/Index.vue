@@ -14,6 +14,18 @@
         <span v-else class="text-weight-bold">{{ $t('graphUi.drawerTitleShort') }}</span>
       </div>
       <q-space />
+      <q-btn
+        v-if="!isMinimized && protocol?.sharedState?.currentProtocol?._items"
+        flat
+        dense
+        round
+        icon="palette"
+        data-testid="apply-palette-button"
+        :aria-label="$t('graphUi.applyPalette')"
+        @click="methods.openPaletteDialog"
+      >
+        <q-tooltip>{{ $t('graphUi.applyPalette') }}</q-tooltip>
+      </q-btn>
     </div>
 
     <q-separator v-if="!isMinimized" class="q-mb-xs" />
@@ -264,6 +276,8 @@ import { DEFAULT_GRAPH_COLOR } from '@actograph/graph';
 import { isStateEndObservable, normalizeGraphFriezeLabels, syncCategoryGroups } from '@actograph/core';
 import DrawerLabelCell from './DrawerLabelCell.vue';
 import DisplayModeSelect from './DisplayModeSelect.vue';
+import ApplyPaletteDialog, { type ApplyPaletteDialogResult } from './ApplyPaletteDialog.vue';
+import { writePaletteColors } from 'src/utils/graph-palette-plan';
 import {
   buildDisplayModeChoicePatch,
   collectCategoryPreferenceRepairs,
@@ -861,6 +875,77 @@ export default defineComponent({
           // La sauvegarde est déjà faite lors de l'appel API
           // Cette fonction peut être utilisée pour des notifications ou autres actions
         }, 500);
+      },
+
+      /**
+       * Ouvre le dialogue des palettes ; à l'accord, écrit les couleurs.
+       */
+      openPaletteDialog: async () => {
+        const currentProtocol = protocol.sharedState.currentProtocol;
+        if (!currentProtocol?.id) return;
+        const rows = await new Promise<ApplyPaletteDialogResult | null>((resolve) => {
+          let settled = false;
+          const settle = (value: ApplyPaletteDialogResult | null) => {
+            if (settled) return;
+            settled = true;
+            resolve(value);
+          };
+          $q.dialog({
+            component: ApplyPaletteDialog,
+            componentProps: {
+              items: (currentProtocol._items ?? []) as ProtocolItem[],
+              groupNames: groupOptions.value,
+            },
+          })
+            .onOk((value: ApplyPaletteDialogResult) => settle(value))
+            .onCancel(() => settle(null))
+            .onDismiss(() => settle(null));
+        });
+        if (!rows) return;
+        await methods.applyPaletteRows(currentProtocol.id, rows);
+      },
+
+      /**
+       * Écrit les couleurs de la palette observable par observable, en série
+       * (la route n'écrit qu'un item à la fois), puis recharge le protocole une
+       * seule fois : l'assignation déclenche un seul redessin du graphe.
+       */
+      applyPaletteRows: async (protocolId: number, rows: ApplyPaletteDialogResult) => {
+        const result = await writePaletteColors(rows, (observableId, color) =>
+          protocolService.updateItemGraphPreferences(protocolId, observableId, { color }));
+        const total = result.applied.length + (result.failed ? 1 : 0) + result.skipped.length;
+
+        if (result.applied.length > 0 && observation.sharedState.currentObservation) {
+          try {
+            const reloaded = await protocolService.findOneFromObservationId(
+              observation.sharedState.currentObservation.id
+            );
+            protocol.sharedState.currentProtocol = reloaded;
+          } catch (error) {
+            console.error('Failed to reload the protocol after applying a palette:', error);
+            syncGraphProtocol();
+          }
+        }
+
+        if (result.failed) {
+          console.error('Failed to apply a palette color:', result.failed.error);
+          const apiMessage = (result.failed.error as { response?: { data?: { message?: unknown } } })
+            ?.response?.data?.message;
+          $q.notify({
+            type: 'negative',
+            message: t('graphUi.paletteApplyFailed', {
+              name: result.failed.row.observableName,
+              applied: result.applied.length,
+              total,
+            }),
+            caption: typeof apiMessage === 'string' ? apiMessage : undefined,
+          });
+          return;
+        }
+        $q.notify({
+          type: 'positive',
+          message: t('graphUi.paletteApplied', { count: result.applied.length }),
+        });
       },
 
       /**
