@@ -815,6 +815,19 @@ Classe étendant `Graphics` de PixiJS pour ajouter des fonctionnalités personna
 - **Graphiques séparés** : Chaque catégorie a son propre graphique pour faciliter le nettoyage
 - **Calculs optimisés** : Les positions sont calculées une seule fois et mises en cache
 
+### Mesures de référence
+
+Mesuré le 22 décembre 2026 dans Chromium, sur le moteur réel et des chroniques synthétiques en mode calendrier (6 catégories : trait, deux frises, arrière-plan, points, traits verticaux), canevas de 1500 × 750, processeur Intel Core Ultra 7 155H et GPU intégré. Machine chargée par d'autres tâches : trois passes alternées, meilleure médiane retenue. « Avant » est le commit 4f7fe56, « après » l'axe adaptatif et les mémoïsations du dessin.
+
+| Relevés | Premier dessin (ms) | Glissement de la réglette, fenêtre de 10 % : travail par image, avant → après (ms) | Poignée tirée sur toute la chronique : avant → après (ms) |
+|---|---|---|---|
+| 1 000 | 3 à 4 | 1,7 → 1,5 | 2,0 → 1,9 |
+| 5 000 | 18 à 19 | 2,7 → 2,3 | 7,4 → 6,0 |
+| 20 000 | 81 | 9,7 → 6,3 | 37 → 31 |
+| 50 000 | 210 | 25 → 18 | 107 → 89 |
+
+Une image tient en 16,7 ms jusqu'à 20 000 relevés quand la fenêtre glisse, et jusqu'à 5 000 quand elle s'élargit à toute la chronique. Au-delà, le glissement reste juste mais saccade (un dessin complet par image, le dernier demandé gagne). Le calcul des graduations pèse moins de 0,3 ms par image. Le temps part dans le parcours de tous les relevés par chaque couche, même hors de la plage visible, et dans la tessellation PixiJS : une découpe par recherche dans les relevés triés et un niveau de détail sous le pixel sont les deux gains restants.
+
 ### Gestion de la mémoire
 
 ```typescript
