@@ -54,7 +54,7 @@ describe('dedicated manual chronicle creation', () => {
     expect(wrapper.find('[data-testid="manual-protocol-choice"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="protocol-source"]').exists()).toBe(false);
     vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith({ name: 'Notes de la journée', description: undefined, mode: 'calendar', meta: { entryMode: 'manual' } });
+    expect(mockDialogOK).toHaveBeenCalledWith({ name: 'Notes de la journée', description: undefined, mode: 'calendar', meta: { entryMode: 'manual', readingBounds: 'readings' } });
   });
 
   it('creates a manual relative-time chronicle with an existing protocol', async () => {
@@ -63,7 +63,7 @@ describe('dedicated manual chronicle creation', () => {
     await flushPromises();
     expect(wrapper.findAllComponents({ name: 'QSelect' })[2].props('options')).toEqual([{ label: 'Ancien protocole', value: 7 }]);
     vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'chronometer', sourceObservationId: 7, meta: { entryMode: 'manual' } }));
+    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'chronometer', sourceObservationId: 7, meta: { entryMode: 'manual', readingBounds: 'readings' } }));
   });
 
   it.each([null, 8, 999])('requires a valid available protocol before copying, source %p', async (sourceObservationId) => {
@@ -131,6 +131,7 @@ describe('dedicated manual chronicle creation', () => {
         graphFriezeLabels: 'auto',
         graphFriezeHeight: 26,
         readingsView: 'ranges',
+        readingBounds: 'readings',
       },
     });
   });

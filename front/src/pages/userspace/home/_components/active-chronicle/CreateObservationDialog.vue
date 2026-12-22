@@ -183,7 +183,7 @@ import { DDialogCard } from '@lib-improba/components';
 import { ObservationModeEnum } from '@services/observations/interface';
 import { observationService } from '@services/observations/index.service';
 import { protocolHasAtLeastOneCategory } from '@services/observations/protocol.service';
-import { withProfileDefaults } from '@actograph/core';
+import { buildManualChronicleMeta } from '@actograph/core';
 
 type CreationEntry = 'direct' | 'chronometer' | 'video' | 'manual';
 /** Modèle d'une chronique en saisie manuelle : classique ou profil Parcours. */
@@ -390,11 +390,10 @@ export default defineComponent({
         };
 
         if (state.creationEntry === 'manual') {
-          // Parcours : valeurs du préréglage posées à la création (profil,
-          // dates seules, frises, vue Plages) ; calendrier imposé.
-          dialogResult.meta = parcours
-            ? withProfileDefaults({ entryMode: 'manual' }, 'parcours')
-            : { entryMode: 'manual' };
+          // Bornes aux relevés écrites explicitement ; Parcours ajoute les
+          // valeurs du préréglage (profil, dates seules, frises, vue Plages)
+          // et impose le calendrier.
+          dialogResult.meta = buildManualChronicleMeta(parcours ? 'parcours' : null);
         }
 
         if (state.sourceObservationId !== null

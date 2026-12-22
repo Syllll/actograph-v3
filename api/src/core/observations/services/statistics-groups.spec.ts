@@ -127,7 +127,15 @@ describe('StatisticsService : groupes et fin explicite', () => {
       });
     const classic = await build(null).getGeneralStatistics(1);
     expect(classic.observationDuration).toBe(0);
-    const manual = await build({ entryMode: 'manual' }).getGeneralStatistics(1);
+    // Chronique manuelle antérieure à l'option : bornes historiques.
+    const legacyManual = await build({
+      entryMode: 'manual',
+    }).getGeneralStatistics(1);
+    expect(legacyManual.observationDuration).toBe(0);
+    const manual = await build({
+      entryMode: 'manual',
+      readingBounds: 'readings',
+    }).getGeneralStatistics(1);
     expect(manual.observationDuration).toBe(9 * MIN);
     expect(
       manual.categories.map((c) => [c.categoryName, c.totalDuration]),

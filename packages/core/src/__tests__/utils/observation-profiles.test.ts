@@ -1,6 +1,7 @@
 import { DisplayModeEnum, ProtocolItemActionEnum } from '../../enums';
 import {
   buildApplyProfileMetaPatch,
+  buildManualChronicleMeta,
   buildRemoveProfileMetaPatch,
   getNewCategoryDefaults,
   getObservationProfile,
@@ -22,6 +23,7 @@ describe('observation-profiles', () => {
         graphFriezeLabels: 'auto',
         graphFriezeHeight: 26,
         readingsView: 'ranges',
+        readingBounds: 'readings',
       },
       continuousCategory: {
         meta: { explicitEnd: true },
@@ -53,8 +55,18 @@ describe('observation-profiles', () => {
       graphFriezeLabels: 'auto',
       graphFriezeHeight: 50,
       readingsView: 'ranges',
+      readingBounds: 'readings',
     });
     expect(withProfileDefaults({ entryMode: 'manual' }, null)).toEqual({ entryMode: 'manual' });
+  });
+
+  it('écrit readingBounds = readings à la création de toute chronique manuelle', () => {
+    expect(buildManualChronicleMeta()).toEqual({ entryMode: 'manual', readingBounds: 'readings' });
+    expect(buildManualChronicleMeta('parcours')).toMatchObject({
+      profile: 'parcours',
+      entryMode: 'manual',
+      readingBounds: 'readings',
+    });
   });
 
   describe('getNewCategoryDefaults', () => {

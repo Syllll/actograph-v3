@@ -23,6 +23,7 @@ import {
   type ObservationProfile,
   type ReadingsView,
 } from './observation-graph-meta';
+import type { ReadingBoundsMode } from './reading-graph-scope';
 
 /** Valeurs de `observation.meta` posées par un profil. */
 export interface ProfileObservationMeta {
@@ -33,6 +34,7 @@ export interface ProfileObservationMeta {
   graphFriezeLabels: GraphFriezeLabelMode;
   graphFriezeHeight: number;
   readingsView: ReadingsView;
+  readingBounds: ReadingBoundsMode;
 }
 
 /** Valeurs d'une nouvelle catégorie continue dans une chronique du profil. */
@@ -56,6 +58,7 @@ const PROFILE_DEFAULTS: Record<ObservationProfile, ObservationProfileDefaults> =
       graphFriezeLabels: 'auto',
       graphFriezeHeight: 26,
       readingsView: 'ranges',
+      readingBounds: 'readings',
     },
     continuousCategory: {
       meta: { explicitEnd: true },
@@ -102,6 +105,15 @@ export function withProfileDefaults(
   const defaults = getProfileDefaults(profile);
   if (!defaults) return source;
   return { ...defaults.observationMeta, ...source, profile: defaults.observationMeta.profile };
+}
+
+/**
+ * `meta` d'une nouvelle chronique en saisie manuelle, classique (`profile`
+ * absent) ou avec profil. `readingBounds = 'readings'` y est écrit
+ * explicitement : la clé absente vaut `session` (chroniques existantes).
+ */
+export function buildManualChronicleMeta(profile?: unknown): Record<string, unknown> {
+  return withProfileDefaults({ entryMode: 'manual', readingBounds: 'readings' }, profile);
 }
 
 /**

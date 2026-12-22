@@ -33,10 +33,11 @@ export const OBSERVATION_META_KEYS = {
 
 /**
  * Bornes de la chronique (`meta.readingBounds`, voir `ReadingBoundsMode`).
- * Une valeur valide l'emporte ; sinon `readings` en saisie manuelle (les dates
- * saisies peuvent précéder le START posé à la création, et le dernier état
- * se prolonge jusqu'à la fin de l'axe), `session` pour toute autre chronique
- * (comportement historique).
+ * Une valeur valide l'emporte ; une clé absente ou invalide vaut `session`
+ * (comportement historique), quelle que soit `entryMode`. `readings` est
+ * toujours écrit explicitement : à la création d'une chronique en saisie
+ * manuelle, par le préréglage d'un profil, ou à l'application d'un modèle.
+ * Une chronique manuelle créée avant cette option ne change donc pas d'elle-même.
  */
 export function normalizeReadingBounds(meta: unknown): ReadingBoundsMode {
   const source = isRecord(meta) ? meta : {};
@@ -44,7 +45,7 @@ export function normalizeReadingBounds(meta: unknown): ReadingBoundsMode {
   if (typeof value === 'string' && (READING_BOUNDS_MODES as readonly string[]).includes(value)) {
     return value as ReadingBoundsMode;
   }
-  return source.entryMode === 'manual' ? 'readings' : DEFAULT_READING_BOUNDS;
+  return DEFAULT_READING_BOUNDS;
 }
 
 /** Vue de la liste des relevés : relevés bruts (défaut) ou plages (début, fin, durée). */

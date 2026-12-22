@@ -20,10 +20,11 @@ describe('readingBounds', () => {
     reading(ReadingTypeEnum.DATA, '2015-01-01T12:00:00Z', 'B'),
   ];
 
-  it('normalise l’option : valeur valide, sinon readings en saisie manuelle, sinon session', () => {
+  it('normalise l’option : valeur valide, sinon session quelle que soit la saisie', () => {
     expect(normalizeReadingBounds(undefined)).toBe('session');
     expect(normalizeReadingBounds({})).toBe('session');
-    expect(normalizeReadingBounds({ entryMode: 'manual' })).toBe('readings');
+    // Chronique manuelle créée avant l'option : inchangée sans action.
+    expect(normalizeReadingBounds({ entryMode: 'manual' })).toBe('session');
     expect(normalizeReadingBounds({ entryMode: 'manual', readingBounds: 'session' })).toBe('session');
     expect(normalizeReadingBounds({ readingBounds: 'readings' })).toBe('readings');
     expect(normalizeReadingBounds({ readingBounds: 'n’importe quoi' })).toBe('session');
