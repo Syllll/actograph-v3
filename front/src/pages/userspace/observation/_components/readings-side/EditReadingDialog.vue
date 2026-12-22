@@ -3,7 +3,7 @@
     <q-card class="edit-reading-dialog">
       <q-card-section class="q-pb-none">
         <h5 class="edit-reading-dialog__title q-ma-none">
-          {{ t(minDateTime ? 'readingsUi.confirmEndTimeTitle' : 'readingsUi.editReadingTitle') }}
+          {{ t(hidesTime ? 'readings.defaultChronicleEnd' : minDateTime ? 'readingsUi.confirmEndTimeTitle' : 'readingsUi.editReadingTitle') }}
         </h5>
       </q-card-section>
 
