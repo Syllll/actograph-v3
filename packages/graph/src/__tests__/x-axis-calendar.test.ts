@@ -164,3 +164,46 @@ describe('options de rendu : unité et origine', () => {
     expect(isTimeFormatOnlyChange({ timeZone: 'Europe/Paris' }, { timeZone: 'America/Toronto' })).toBe(true);
   });
 });
+
+describe('xAxis : fin de l’axe en bornes readings', () => {
+  const NOW = new Date('2026-06-15T09:00:00Z');
+  /** Saisie manuelle inventée : START à la création (2020), états depuis 2009, sans STOP. */
+  const manual = (withStop = false): IObservation => ({
+    id: 8,
+    name: 'Parcours ouvert',
+    mode: ObservationModeEnum.Calendar,
+    readings: [
+      { type: ReadingTypeEnum.DATA, dateTime: new Date('2009-01-05T11:00:00Z'), name: 'Master' },
+      { type: ReadingTypeEnum.DATA, dateTime: new Date('2015-09-01T10:00:00Z'), name: 'Poste' },
+      { type: ReadingTypeEnum.START, dateTime: new Date('2020-03-01T11:00:00Z'), name: 'start' },
+      ...(withStop ? [{ type: ReadingTypeEnum.STOP, dateTime: new Date('2021-06-30T10:00:00Z'), name: 'stop' }] : []),
+    ],
+  } as IObservation);
+  const endOf = (options: IGraphRenderOptions, observation = manual()) => {
+    const axis = makeAxis(options);
+    axis.setData(observation);
+    return axis.getDataTimeBounds()?.end.toISOString();
+  };
+
+  beforeEach(() => jest.useFakeTimers({ now: NOW }));
+  afterEach(() => jest.useRealTimers());
+
+  it('état ouvert : va jusqu’à aujourd’hui, arrondi à la fin de l’unité choisie', () => {
+    expect(endOf({ readingBounds: 'readings', timeZone: 'Europe/Paris' })).toBe(NOW.toISOString());
+    expect(endOf({ readingBounds: 'readings', timeZone: 'Europe/Paris', graphAxisUnit: 'year' }))
+      .toBe('2026-12-31T23:00:00.000Z');
+    expect(endOf({ readingBounds: 'readings', timeZone: 'Europe/Paris', graphAxisUnit: 'month' }))
+      .toBe('2026-06-30T22:00:00.000Z');
+  });
+
+  it('chronique close : dernier relevé, arrondi seulement', () => {
+    expect(endOf({ readingBounds: 'readings', timeZone: 'UTC' }, manual(true))).toBe('2021-06-30T10:00:00.000Z');
+    expect(endOf({ readingBounds: 'readings', timeZone: 'UTC', graphAxisUnit: 'year' }, manual(true)))
+      .toBe('2022-01-01T00:00:00.000Z');
+  });
+
+  it('bornes session : fin historique inchangée', () => {
+    expect(endOf({ timeZone: 'Europe/Paris', graphAxisUnit: 'year' })).toBe('2020-03-01T11:00:00.000Z');
+    expect(endOf({ readingBounds: 'session', timeZone: 'Europe/Paris' })).toBe('2020-03-01T11:00:00.000Z');
+  });
+});

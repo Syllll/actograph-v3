@@ -5,6 +5,7 @@ import { BaseGraphic } from '../../lib/base-graphic';
 import type { IReading, IObservation } from '@actograph/core';
 import {
   getGraphDisplayTimeBounds,
+  isReadingSessionOpen,
   ObservationModeEnum,
   ReadingTypeEnum,
   TimeDisplayFormatEnum,
@@ -34,6 +35,7 @@ import { rotatedLabelBounds } from '../../utils/axis-label-layout.utils';
 import {
   computeCalendarTickPlan,
   formatCalendarTickLabel,
+  resolveReadingsAxisEndMs,
   resolveAxisOriginMs,
   type CalendarTickUnit,
 } from '../../utils/calendar-ticks.utils';
@@ -125,6 +127,10 @@ export class xAxis extends BaseGroup {
   private ticks: { dateTime: Date; label: string; pos?: number }[] = [];
   /** True quand les graduations courantes sont calendaires (unité d'axe). */
   private calendarTicksActive = false;
+  /** Fin de l'axe avant la marge des bornes `readings` (voir applyAxisEnd). */
+  private rawMaxTimeInMsec = 0;
+  /** Un état reste ouvert après le dernier relevé (bornes `readings`). */
+  private readingsSessionOpen = false;
   /** Unité des graduations calendaires dessinées (peut être supérieure à l'unité choisie). */
   private effectiveCalendarUnit: CalendarTickUnit | null = null;
   private axisStart: { x: number; y: number } | null = null;
@@ -261,6 +267,7 @@ export class xAxis extends BaseGroup {
     if (this.hasDataBounds && this.hasAxisScaleChanged(previous, this.graphRenderOptions)) {
       // Unité ou origine d'axe : bornes et graduations recalculées sans setData.
       this.minTimeInMsec = this.applyAxisOrigin(this.rawMinTimeInMsec);
+      this.maxTimeInMsec = this.applyAxisEnd(this.rawMaxTimeInMsec);
       this.visibleTimeRange = clampTimeRangeToData(this.requestedTimeRange, {
         startMs: this.minTimeInMsec,
         endMs: this.maxTimeInMsec,
@@ -304,6 +311,23 @@ export class xAxis extends BaseGroup {
       this.graphRenderOptions.timeZone,
     );
     return originMs !== null && originMs < rawMinTimeInMsec ? originMs : rawMinTimeInMsec;
+  }
+
+  /**
+   * Fin de l'axe : historique en bornes `session` et en chronomètre ; en
+   * bornes `readings`, marge jusqu'à maintenant si un état reste ouvert, puis
+   * fin de l'unité d'axe calendaire choisie.
+   */
+  private applyAxisEnd(rawMaxTimeInMsec: number): number {
+    if (this.graphRenderOptions.readingBounds !== 'readings') return rawMaxTimeInMsec;
+    if (this.observation?.mode === ObservationModeEnum.Chronometer) return rawMaxTimeInMsec;
+    const end = resolveReadingsAxisEndMs(rawMaxTimeInMsec, {
+      open: this.readingsSessionOpen,
+      nowMs: Date.now(),
+      unit: this.getCalendarTickUnit(),
+      timeZone: this.graphRenderOptions.timeZone,
+    });
+    return Number.isFinite(end) && end > this.minTimeInMsec ? end : rawMaxTimeInMsec;
   }
 
   /** True when setData has produced ticks that a format change can relabel. */
@@ -527,11 +551,13 @@ export class xAxis extends BaseGroup {
     }
     this.rawMinTimeInMsec = minTimeInMsec;
     this.minTimeInMsec = this.applyAxisOrigin(minTimeInMsec);
-    this.maxTimeInMsec = maxTimeInMsec;
+    this.rawMaxTimeInMsec = maxTimeInMsec;
+    this.readingsSessionOpen = isReadingSessionOpen(readings);
+    this.maxTimeInMsec = this.applyAxisEnd(maxTimeInMsec);
     this.hasDataBounds = true;
     this.visibleTimeRange = clampTimeRangeToData(this.requestedTimeRange, {
       startMs: this.minTimeInMsec,
-      endMs: maxTimeInMsec,
+      endMs: this.maxTimeInMsec,
     });
     this.rebuildTicks();
   }

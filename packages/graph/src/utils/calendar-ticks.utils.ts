@@ -305,3 +305,31 @@ export function resolveAxisOriginMs(origin: string | null | undefined, timeZone?
   const ms = new Date(origin).getTime();
   return Number.isFinite(ms) ? ms : null;
 }
+
+/**
+ * Fin de l'unité calendaire qui contient `ms` : début de l'unité suivante
+ * (1er janvier suivant pour l'année…). Un instant déjà au début d'une unité
+ * est renvoyé tel quel.
+ */
+export function endOfCalendarUnitMs(ms: number, unit: CalendarTickUnit, timeZone?: string): number {
+  if (!Number.isFinite(ms)) return ms;
+  const index = unitIndexOfCivil(unit, civilOfInstant(ms, timeZone));
+  const start = unitStartMs(unit, index, timeZone);
+  return start === ms ? ms : unitStartMs(unit, index + 1, timeZone);
+}
+
+/**
+ * Fin de l'axe d'une chronique bornée à ses relevés (`readingBounds =
+ * 'readings'`) : la plus tardive entre le dernier relevé et maintenant quand
+ * un état reste ouvert, pour qu'il soit visible, puis arrondie à la fin de
+ * l'unité d'axe calendaire choisie (fin d'année…). Sans unité, l'instant est
+ * gardé.
+ */
+export function resolveReadingsAxisEndMs(
+  rawEndMs: number,
+  options: { open: boolean; nowMs: number; unit: CalendarTickUnit | null; timeZone?: string },
+): number {
+  let end = options.open && Number.isFinite(options.nowMs) ? Math.max(rawEndMs, options.nowMs) : rawEndMs;
+  if (options.unit) end = endOfCalendarUnitMs(end, options.unit, options.timeZone);
+  return end;
+}

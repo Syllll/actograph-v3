@@ -986,8 +986,13 @@ export class PixiApp {
     this.emitTimeRangeIfChanged(previousTimeRange);
     this.dataArea.setGraphRenderOptions(this.graphRenderOptions);
     this.hoverLayer.setGraphRenderOptions(this.graphRenderOptions);
-    // Bornes de la chronique : les relevés retenus changent, on redécoupe.
-    if (previous.readingBounds !== this.graphRenderOptions.readingBounds &&
+    // Bornes de la chronique : les relevés retenus changent, on redécoupe. En
+    // bornes `readings`, la fin de l'axe suit l'unité calendaire et le fuseau :
+    // l'état ouvert est prolongé jusqu'à la nouvelle fin.
+    const axisEndMoved = this.graphRenderOptions.readingBounds === 'readings' &&
+      (previous.graphAxisUnit !== this.graphRenderOptions.graphAxisUnit ||
+        previous.timeZone !== this.graphRenderOptions.timeZone);
+    if ((previous.readingBounds !== this.graphRenderOptions.readingBounds || axisEndMoved) &&
         this.lastSourceObservation) {
       this.setData(this.lastSourceObservation);
     }

@@ -284,6 +284,7 @@ export class DataArea extends BaseGroup {
       const openStateEnd = buildOpenStateAxisEndReading(
         sortedReadings,
         this.graphRenderOptions.readingBounds,
+        this.xAxis.getDataTimeBounds()?.end.getTime(),
       );
       if (openStateEnd) sessionBoundaryReadings.push(openStateEnd);
 

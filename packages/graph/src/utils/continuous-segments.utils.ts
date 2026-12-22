@@ -58,14 +58,19 @@ export const OPEN_STATE_AXIS_END_NAME = '__open-state-axis-end__';
 export function buildOpenStateAxisEndReading(
   readings: IReading[],
   readingBounds: ReadingBoundsMode | undefined,
+  /** Fin de l'axe X (marge jusqu'à maintenant, fin d'unité), si plus tardive. */
+  axisEndMs?: number | null,
 ): IReading | null {
   if (readingBounds !== 'readings' || !isReadingSessionOpen(readings)) return null;
   const bounds = getGraphDisplayTimeBounds(readings, { readingBounds });
   if (!bounds) return null;
+  const endMs = typeof axisEndMs === 'number' && Number.isFinite(axisEndMs)
+    ? Math.max(bounds.endMs, axisEndMs)
+    : bounds.endMs;
   return {
     type: ReadingTypeEnum.STOP,
     name: OPEN_STATE_AXIS_END_NAME,
-    dateTime: new Date(bounds.endMs),
+    dateTime: new Date(endMs),
   };
 }
 

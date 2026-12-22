@@ -55,6 +55,14 @@ describe('état ouvert prolongé jusqu’à la fin de l’axe', () => {
     ]);
   });
 
+  it('suit la fin de l’axe quand elle est plus tardive (marge jusqu’à aujourd’hui, fin d’unité)', () => {
+    const later = Date.parse('2027-01-01T00:00:00.000Z');
+    expect(buildOpenStateAxisEndReading(readings, 'readings', later)?.dateTime).toEqual(new Date(later));
+    expect(buildOpenStateAxisEndReading(readings, 'readings', Date.parse('2000-01-01T00:00:00.000Z'))?.dateTime)
+      .toEqual(at('2026-12-22T12:00:00.000Z'));
+    expect(buildOpenStateAxisEndReading(readings, 'session', later)).toBeNull();
+  });
+
   it('ne change rien quand un STOP termine la chronique', () => {
     const closed = [...readings, mk(ReadingTypeEnum.STOP, '2027-01-01T00:00:00.000Z', 'Fin')];
     expect(buildOpenStateAxisEndReading(closed, 'readings')).toBeNull();
