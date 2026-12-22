@@ -87,7 +87,7 @@ import AddCommentDialog from './AddCommentDialog.vue';
 import ReadingsConfirmDialog from './ReadingsConfirmDialog.vue';
 import StateRangesTable from './StateRangesTable.vue';
 import { useRangeEditing } from 'src/composables/use-range-editing';
-import { normalizeReadingsView, scopeReadingsForStatistics, type ReadingsView, type IReading as ICoreReading } from '@actograph/core';
+import { normalizeReadingsView, TimeDisplayFormatEnum, scopeReadingsForStatistics, type ReadingsView, type IReading as ICoreReading } from '@actograph/core';
 import { observationService } from '@services/observations/index.service';
 import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
 import { createStatisticsDurationFormatter } from 'src/composables/use-statistics/statistics-duration.utils';
@@ -477,10 +477,11 @@ export default defineComponent({
       const span = observationStart && observationEnd ? observationEnd.getTime() - observationStart.getTime() : 0;
       return createStatisticsDurationFormatter(span, {
         year: t('statisticsUi.durationUnitYear'),
+        years: t('statisticsUi.durationUnitYears'),
         month: t('statisticsUi.durationUnitMonth'),
         day: t('statisticsUi.durationUnitDay'),
         lessThanOneDay: t('statisticsUi.durationLessThanOneDay'),
-      });
+      }, observation.sharedState.currentObservation?.meta?.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly);
     });
 
     let lastEmittedContentWidth = 0;

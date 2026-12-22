@@ -183,7 +183,7 @@ export function listCategoryGroupNames(
 /**
  * `meta` d'une nouvelle catégorie saisie dans la page Protocole : groupe
  * facultatif et fin explicite (catégorie continue). La fin explicite n'est
- * écrite que cochée, ou décochée alors que le profil la coche par défaut
+ * écrite que cochée, ou décochée alors que la chronique la coche par défaut
  * (le choix de l'utilisatrice l'emporte). `null` quand il n'y a rien à poser.
  */
 export function buildNewCategoryMeta(

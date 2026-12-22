@@ -6,7 +6,6 @@
       :model-value="group"
       :options="state.filteredOptions"
       :label="$t('protocolUi.groups.label')"
-      :hint="$t('protocolUi.groups.hint')"
       :placeholder="group ? undefined : $t('protocolUi.groups.none')"
       outlined
       dense
@@ -47,16 +46,16 @@
     </q-select>
 
     <!-- Fin explicite : catégories continues seulement -->
-    <div>
+    <div v-if="isContinuous">
       <q-checkbox
-        :model-value="isContinuous && explicitEnd"
+        :model-value="explicitEnd"
         :label="t('protocolUi.stateEnd.label')"
-        :disable="disable || !isContinuous"
+        :disable="disable"
         dense
         @update:model-value="(value: boolean) => $emit('update:explicitEnd', value)"
       />
       <div class="text-caption text-grey-7 q-mt-xs">
-        {{ isContinuous ? $t('protocolUi.stateEnd.hint') : $t('protocolUi.stateEnd.onlyContinuous') }}
+        {{ $t('protocolUi.stateEnd.hint') }}
       </div>
     </div>
   </div>

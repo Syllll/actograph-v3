@@ -4,7 +4,9 @@
  *
  * - Chronique de 60 jours ou moins : format historique (`2j 3h 4min`, `5min 6s`…),
  *   strictement inchangé.
- * - Chronique de plus de 60 jours : années, mois et jours (`3 a 4 mois 12 j`).
+ * - Chronique de plus de 60 jours : années, mois et jours (`3 ans 4 mois 12 j`)
+ *   pour les durées de plus de 60 jours ; les plus courtes gardent le format
+ *   historique, sauf dans une chronique en dates seules, où l'heure n'a pas de sens.
  *   Une durée statistique est une somme, sans date de départ : l'année vaut
  *   365,2425 jours et le mois un douzième d'année (moyennes grégoriennes).
  */
@@ -16,6 +18,8 @@ const DAYS_PER_MONTH = DAYS_PER_YEAR / 12;
 
 export interface LongDurationUnits {
   year: string;
+  /** À partir de deux ans. */
+  years: string;
   month: string;
   day: string;
   /** Durée non nulle de moins d'un demi-jour. */
@@ -46,11 +50,11 @@ export function splitLongDuration(ms: number): { years: number; months: number; 
   return { years, months, days };
 }
 
-/** `3 a 4 mois 12 j` ; les parties nulles sont omises ; `0 j` pour une durée nulle. */
+/** `3 ans 4 mois 12 j` ; les parties nulles sont omises ; `0 j` pour une durée nulle. */
 export function formatLongDuration(ms: number, units: LongDurationUnits): string {
   const { years, months, days } = splitLongDuration(ms);
   const parts: string[] = [];
-  if (years > 0) parts.push(`${years} ${units.year}`);
+  if (years > 0) parts.push(`${years} ${years > 1 ? units.years : units.year}`);
   if (months > 0) parts.push(`${months} ${units.month}`);
   if (days > 0) parts.push(`${days} ${units.day}`);
   if (parts.length > 0) return parts.join(' ');
@@ -77,15 +81,16 @@ export function formatShortDuration(ms: number): string {
 }
 
 /**
- * Formateur à utiliser partout sur la page : il choisit le format d'après la
- * durée observée de la chronique, pas d'après la durée formatée, pour qu'un
- * même tableau n'en mélange pas deux.
+ * Formateur à utiliser partout sur la page. Une durée courte d'une longue
+ * chronique garde ses heures et ses minutes : l'arrondir au jour la perdrait.
  */
 export function createStatisticsDurationFormatter(
   observedDurationMs: number | null | undefined,
   units: LongDurationUnits,
+  dateOnly = false,
 ): (ms: number) => string {
-  return shouldUseLongDurationFormat(observedDurationMs)
-    ? (ms: number) => formatLongDuration(ms, units)
-    : formatShortDuration;
+  if (!shouldUseLongDurationFormat(observedDurationMs)) return formatShortDuration;
+  return (ms: number) => dateOnly || shouldUseLongDurationFormat(ms)
+    ? formatLongDuration(ms, units)
+    : formatShortDuration(ms);
 }

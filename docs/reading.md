@@ -24,7 +24,11 @@ L'interface affiche des dates/heures en calendrier et des durées en chronomètr
 
 ### Dates seules
 
-Avec le format d'affichage « date » (`observation.meta.timeDisplayFormat = 'dateOnly'`), la saisie et l'affichage se font en dates seules `JJ/MM/AAAA`. L'instant enregistré est midi ce jour-là dans le fuseau de la chronique (`parseCalendarDateAtNoonInTimeZone` dans `core`) : midi reste dans le même jour civil malgré les changements d'heure. La chronique d'exemple Parcours, qui déclare le fuseau `Europe/Paris`, garde ce fuseau à la copie pour que chaque relevé reste sur son jour.
+Avec le format d'affichage « date » (`observation.meta.timeDisplayFormat = 'dateOnly'`), la saisie et l'affichage se font en dates seules `JJ/MM/AAAA`. L'instant enregistré est midi ce jour-là dans le fuseau de la chronique (`parseCalendarDateAtNoonInTimeZone` dans `core`) : midi reste dans le même jour civil malgré les changements d'heure. La chronique d'exemple Parcours, qui déclare le fuseau `Europe/Paris`, garde ce fuseau à la copie pour que chaque relevé reste sur son jour. Une plage dont le début et la fin tombent le même jour va de midi à 23:59.
+
+### Dates anciennes
+
+Les dates vont de l'an 1 à l'an 9999, dans le calendrier grégorien prolongé vers le passé : avant 1582, une source en calendrier julien peut différer de plusieurs jours. L'année s'écrit toujours sur quatre chiffres (`04/03/0987`). Les dates avant notre ère ne sont pas prises en charge : la saisie les refuse, et l'import d'un `.jchronic` qui en contient échoue avec un message.
 
 ## Session de collecte en direct, au chronomètre ou en vidéo
 

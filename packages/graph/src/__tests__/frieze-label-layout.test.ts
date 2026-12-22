@@ -82,6 +82,13 @@ describe('layoutFriezeLabels', () => {
       .find((p) => p.id === 'milieu')).toBeUndefined();
   });
 
+  it('keeps the widest bands above the cap, whatever their category order', () => {
+    const narrow = Array.from({ length: 20 }, (_, i) => box(`n${i}`, 100 + i * 30, 120 + i * 30, 'X'));
+    const wide = box('derniere', 100, 700, 'Y', { top: 200, bottom: 226 });
+    const ids = layoutFriezeLabels([...narrow, wide], { ...options, maxX: 10_000, maxLabels: 5 }).map((p) => p.id);
+    expect(ids).toContain('derniere');
+  });
+
   it('skips bands outside the screen and caps the number of labels', () => {
     expect(layoutFriezeLabels([box('a', 100, 300)], { ...options, minY: 200, maxY: 400 })).toEqual([]);
     const many = Array.from({ length: 50 }, (_, i) => box(`s${i}`, 100 + i * 100, 190 + i * 100, 'X'));

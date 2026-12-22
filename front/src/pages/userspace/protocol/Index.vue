@@ -1406,6 +1406,8 @@ export default defineComponent({
               from: name,
               to,
             });
+            // Une autre chronique a pu être ouverte pendant l'appel.
+            if (observation.sharedState.currentObservation?.id !== currentObservation.id) return;
             // L'API a déjà enregistré la liste : mise à jour locale seulement
             categoryGroups.setLocalCategoryGroups(
               normalizeCategoryGroups(result?.categoryGroups)

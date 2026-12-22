@@ -170,7 +170,7 @@ describe('buildNewCategoryMeta', () => {
       .toEqual({ group: 'Emploi', explicitEnd: true });
   });
 
-  it('écrit un refus explicite quand le profil coche la fin par défaut', () => {
+  it('écrit un refus explicite quand la chronique coche la fin par défaut', () => {
     expect(buildNewCategoryMeta({ action: 'continuous', explicitEnd: false }, true)).toEqual({ explicitEnd: false });
     expect(buildNewCategoryMeta({ action: 'continuous', explicitEnd: true }, true)).toEqual({ explicitEnd: true });
   });

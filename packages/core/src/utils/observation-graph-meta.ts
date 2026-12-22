@@ -13,6 +13,7 @@ import {
   OPEN_STATE_END_MODES,
   type OpenStateEndMode,
 } from './reading-graph-scope';
+import { utcMsFromCivil } from './observation-time-zone';
 
 // ---------------------------------------------------------------------------
 // Clés de `observation.meta`
@@ -188,7 +189,7 @@ export function normalizeGraphAxisOrigin(value: unknown): string | null {
     const year = Number(dateOnly[1]);
     const month = Number(dateOnly[2]);
     const day = Number(dateOnly[3]);
-    const probe = new Date(Date.UTC(year, month - 1, day));
+    const probe = new Date(utcMsFromCivil({ year, month, day, hour: 0, minute: 0, second: 0, millisecond: 0 }));
     return probe.getUTCFullYear() === year &&
       probe.getUTCMonth() === month - 1 &&
       probe.getUTCDate() === day

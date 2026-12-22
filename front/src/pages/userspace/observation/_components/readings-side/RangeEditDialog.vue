@@ -115,6 +115,7 @@
 import { computed, defineComponent, reactive, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useDialogPluginComponent } from 'quasar';
+import { parseCalendarDateTimeInTimeZone } from '@actograph/core';
 import {
   formatRangeTime,
   RANGE_TIME_MASKS,
@@ -188,9 +189,16 @@ export default defineComponent({
 
     const isBlank = (text: string) => !text || !/\d/.test(text);
     const start = computed(() => readRangeTimeField(state.startText, props.initial?.start ?? null, timeOptions.value));
-    const end = computed(() => isBlank(state.endText)
-      ? null
-      : readRangeTimeField(state.endText, props.initial?.end ?? null, timeOptions.value));
+    const end = computed(() => {
+      if (isBlank(state.endText)) return null;
+      const read = readRangeTimeField(state.endText, props.initial?.end ?? null, timeOptions.value);
+      // Dates seules : une plage d'un seul jour va jusqu'à la fin de ce jour.
+      if (read && start.value && props.timeKind === 'date' && state.endText === state.startText
+        && read.getTime() <= start.value.getTime()) {
+        return parseCalendarDateTimeInTimeZone(`${state.endText} 23:59:00`, props.timeZone);
+      }
+      return read;
+    });
     const endInvalid = computed(() => !isBlank(state.endText) && !end.value);
     const endBeforeStart = computed(() => !!start.value && !!end.value && end.value.getTime() <= start.value.getTime());
 

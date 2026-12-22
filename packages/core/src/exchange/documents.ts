@@ -1,4 +1,5 @@
 import { compareReadingsByTime } from '../utils/reading-order';
+import { utcMsFromCivil } from '../utils/observation-time-zone';
 import {
   BackgroundPatternEnum,
   DisplayModeEnum,
@@ -43,10 +44,11 @@ export function isExchangeCalendarTime(value: unknown): value is string {
     m = Number(month),
     d = Number(day);
   if (
+    y < 1 ||
     m < 1 ||
     m > 12 ||
     d < 1 ||
-    d > new Date(Date.UTC(y, m, 0)).getUTCDate() ||
+    d > new Date(utcMsFromCivil({ year: y, month: m + 1, day: 0, hour: 0, minute: 0, second: 0, millisecond: 0 })).getUTCDate() ||
     Number(hour) > 23 ||
     Number(minute) > 59 ||
     Number(second) > 59

@@ -13,7 +13,7 @@ import { ProtocolItemActionEnum } from '@services/observations/interface';
 import type { IGeneralStatistics } from '@services/observations/statistics.interface';
 
 const DAY = 24 * 60 * 60 * 1000;
-const fr = { year: 'a', month: 'mois', day: 'j', lessThanOneDay: 'moins d\'1 j' };
+const fr = { year: 'an', years: 'ans', month: 'mois', day: 'j', lessThanOneDay: 'moins d\'1 j' };
 
 describe('formateur des durées de statistiques', () => {
   it('garde le format historique jusqu\'à 60 jours inclus', () => {
@@ -29,16 +29,22 @@ describe('formateur des durées de statistiques', () => {
     expect(format(4_000)).toBe('4s');
   });
 
-  it('exprime en années, mois et jours au-delà de 60 jours', () => {
-    const format = createStatisticsDurationFormatter(61 * DAY, fr);
+  it('garde les heures d\'une durée courte dans une longue chronique', () => {
+    const format = createStatisticsDurationFormatter(400 * DAY, fr);
+    expect(format(2 * 3_600_000)).toBe('2h 0min 0s');
+    expect(format(366 * DAY)).toBe('1 an 1 j');
+  });
+
+  it('exprime en années, mois et jours une chronique en dates seules', () => {
+    const format = createStatisticsDurationFormatter(61 * DAY, fr, true);
     expect(format(0)).toBe('0 j');
     expect(format(3_600_000)).toBe('moins d\'1 j');
     expect(format(12 * DAY)).toBe('12 j');
     expect(format(45 * DAY)).toBe('1 mois 15 j');
-    expect(format(366 * DAY)).toBe('1 a 1 j');
+    expect(format(366 * DAY)).toBe('1 an 1 j');
     // 3 ans (1 096 j) + 4 mois (122 j) + 12 j, en moyennes grégoriennes arrondies.
-    expect(format(1230 * DAY)).toBe('3 a 4 mois 12 j');
-    expect(formatLongDuration(2 * 365.2425 * DAY, { ...fr, year: 'y' })).toBe('2 y');
+    expect(format(1230 * DAY)).toBe('3 ans 4 mois 12 j');
+    expect(formatLongDuration(2 * 365.2425 * DAY, { ...fr, years: 'y' })).toBe('2 y');
   });
 
   it('ne produit jamais de partie négative ni 12 mois', () => {
