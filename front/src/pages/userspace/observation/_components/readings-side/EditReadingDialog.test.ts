@@ -94,3 +94,15 @@ it('changes only the label through the common picker and still accepts a free la
   wrapper.vm.onOKClick();
   expect(mockOK).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'An unlisted free label', dateTime: origin }));
 });
+
+it('demande seulement la date de fin d’une chronique en dates seules', () => {
+  const meta = mockObservation.sharedState.currentObservation.meta as Record<string, unknown>;
+  meta.timeDisplayFormat = 'dateOnly';
+  try {
+    expect(open(new Date(+origin - 1)).text()).toContain('readings.defaultChronicleEnd');
+    expect(open().text()).toContain('readingsUi.editReadingTitle');
+  } finally {
+    delete meta.timeDisplayFormat;
+  }
+  expect(open(new Date(+origin - 1)).text()).toContain('readingsUi.confirmEndTimeTitle');
+});

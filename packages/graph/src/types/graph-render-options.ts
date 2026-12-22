@@ -9,7 +9,6 @@ import {
   type CategoryGroupMeta,
   type GraphAxisUnit,
   type GraphFriezeLabelMode,
-  type OpenStateEndMode,
 } from '@actograph/core';
 
 export type XAxisLabelOrientation = 'auto' | 0 | 45 | -45;
@@ -48,16 +47,11 @@ export interface IGraphRenderOptions {
    */
   categoryGroups?: CategoryGroupMeta[];
   /**
-   * Fin d'un état resté ouvert : `lastReading` (défaut, historique) ou
-   * `axisEnd` (le dernier état de chaque catégorie continue se prolonge
-   * jusqu'à la fin de l'axe quand aucun STOP ne le termine). Voir `normalizeOpenStateEnd` dans core.
+   * Trace jusqu'au dernier relevé les états que rien ne termine (chronique
+   * dont le relevé Fin manque encore, `meta.endRequired`). `false` par défaut :
+   * rendu historique, où un état sans fin n'est pas dessiné.
    */
-  openStateEnd?: OpenStateEndMode;
-}
-
-/** `axisEnd` seulement si demandé explicitement ; `lastReading` sinon. */
-export function normalizeGraphOpenStateEnd(value: unknown): OpenStateEndMode {
-  return value === 'axisEnd' ? 'axisEnd' : 'lastReading';
+  drawOpenStates?: boolean;
 }
 
 export const DEFAULT_GRAPH_RENDER_OPTIONS = {
@@ -93,7 +87,7 @@ export function normalizeGraphRenderOptions(options: IGraphRenderOptions = {}): 
     graphFriezeHeight: normalizeGraphFriezeHeight(options.graphFriezeHeight),
     graphFriezeLabels: normalizeGraphFriezeLabels(options.graphFriezeLabels),
     categoryGroups: normalizeCategoryGroups(options.categoryGroups),
-    openStateEnd: normalizeGraphOpenStateEnd(options.openStateEnd),
+    drawOpenStates: options.drawOpenStates === true,
   };
 }
 
@@ -111,8 +105,7 @@ function hasYLayoutOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions
 
 /** Options qui changent l'échelle ou les graduations de l'axe X. */
 function hasAxisScaleOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions): boolean {
-  return a.graphAxisUnit !== b.graphAxisUnit || a.graphAxisOrigin !== b.graphAxisOrigin ||
-    a.openStateEnd !== b.openStateEnd;
+  return a.graphAxisUnit !== b.graphAxisUnit || a.graphAxisOrigin !== b.graphAxisOrigin;
 }
 
 export function hasGraphRenderOptionsChanged(previous: IGraphRenderOptions, next: IGraphRenderOptions): boolean {
@@ -122,7 +115,7 @@ export function hasGraphRenderOptionsChanged(previous: IGraphRenderOptions, next
     a.timeZone !== b.timeZone || a.xAxisFontSize !== b.xAxisFontSize ||
     a.yAxisFontSize !== b.yAxisFontSize || a.xAxisLabelOrientation !== b.xAxisLabelOrientation ||
     hasAxisScaleOptionsChanged(a, b) || hasYLayoutOptionsChanged(a, b) ||
-    a.graphFriezeLabels !== b.graphFriezeLabels;
+    a.graphFriezeLabels !== b.graphFriezeLabels || a.drawOpenStates !== b.drawOpenStates;
 }
 
 export function isTimeFormatOnlyChange(previous: IGraphRenderOptions, next: IGraphRenderOptions): boolean {

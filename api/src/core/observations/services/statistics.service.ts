@@ -11,8 +11,6 @@ import {
   calculateGeneralStatistics,
   calculateCategoryStatistics,
   calculateConditionalStatistics,
-  closeOpenSession,
-  normalizeOpenStateEnd,
   scopeReadingsForStatistics,
 } from '@actograph/core';
 import { GeneralStatisticsDto } from '../dtos/statistics-general.dto';
@@ -41,24 +39,15 @@ function parseProtocolItems(
 /**
  * Normalize readings for video mode: clamp DATA reading timestamps to observation bounds.
  * Video timestamps can be outside [START, STOP] (e.g. negative -2ms bug), causing wrong totals.
- * Une chronique restée ouverte va jusqu'à maintenant, comme sur le graphe (`closeOpenSession`).
  * Returns { normalizedReadings, observationStart, observationEnd } or null if no valid bounds.
  */
-function normalizeReadingsForStatistics(
-  readings: IReading[],
-  observation: { mode?: string | null; meta?: unknown },
-): {
+function normalizeReadingsForStatistics(readings: IReading[]): {
   normalizedReadings: IReading[];
   observationStart: Date;
   observationEnd: Date;
 } | null {
   const { scopedReadings, observationStart, observationEnd } =
-    scopeReadingsForStatistics(
-      closeOpenSession(readings, {
-        openStateEnd: normalizeOpenStateEnd(observation.meta),
-        mode: observation.mode,
-      }),
-    );
+    scopeReadingsForStatistics(readings);
 
   if (!observationStart || !observationEnd || scopedReadings.length === 0) {
     return null;
@@ -140,10 +129,7 @@ export class StatisticsService {
     const protocolItems = parseProtocolItems(observation.protocol);
 
     // Normalize readings for video mode (clamp DATA timestamps to observation bounds)
-    const normalized = normalizeReadingsForStatistics(
-      observation.readings,
-      observation,
-    );
+    const normalized = normalizeReadingsForStatistics(observation.readings);
     const readingsToUse =
       normalized?.normalizedReadings ?? observation.readings;
 
@@ -216,10 +202,7 @@ export class StatisticsService {
       );
 
       // Normalize readings for video mode (clamp DATA timestamps, use min START / max STOP)
-      const normalized = normalizeReadingsForStatistics(
-        observation.readings,
-        observation,
-      );
+      const normalized = normalizeReadingsForStatistics(observation.readings);
       if (!normalized) {
         return {
           categoryId: category.id,
@@ -294,10 +277,7 @@ export class StatisticsService {
     const protocolItems = parseProtocolItems(observation.protocol);
 
     // Normalize readings for video mode (clamp DATA timestamps to observation bounds)
-    const normalized = normalizeReadingsForStatistics(
-      observation.readings,
-      observation,
-    );
+    const normalized = normalizeReadingsForStatistics(observation.readings);
     const readingsToUse =
       normalized?.normalizedReadings ?? observation.readings;
 

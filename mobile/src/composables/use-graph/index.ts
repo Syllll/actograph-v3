@@ -35,7 +35,7 @@ import {
   type IMobileProtocolItem,
   type IMobileReading,
   getObservationTimeZone,
-  normalizeOpenStateEnd,
+  isEndRequired,
 } from '@actograph/core';
 import { convertMobileObservation } from '@actograph/core/utils/mobile-compat';
 import { useChronicle } from '../use-chronicle';
@@ -125,10 +125,10 @@ export function useGraph(options: UseGraphOptions) {
 
       console.log('[useGraph] Drawing', observation.readings?.length, 'readings');
 
-      // Même fin d'état ouvert que le bureau (`lastReading` si la clé est absente).
+      // Même tracé que le bureau pour les états sans fin.
       pixiAppInstance.setGraphRenderOptions({
         timeZone: getObservationTimeZone(chronicle.sharedState.currentChronicle.meta),
-        openStateEnd: normalizeOpenStateEnd(chronicle.sharedState.currentChronicle.meta),
+        drawOpenStates: isEndRequired(chronicle.sharedState.currentChronicle.meta),
       }, { redraw: false });
       pixiAppInstance.setData(observation);
       await pixiAppInstance.draw();
@@ -374,11 +374,11 @@ export function useGraph(options: UseGraphOptions) {
     { deep: true }
   );
 
-  // Refresh the graph when the timezone or the open state end changes.
+  // Refresh the graph when the timezone or the End requirement changes.
   watch(
     () => [
       chronicle.sharedState.currentChronicle?.meta?.timeZone,
-      chronicle.sharedState.currentChronicle?.meta?.openStateEnd,
+      chronicle.sharedState.currentChronicle?.meta?.endRequired,
     ],
     () => {
       if (sharedState.ready && pixiAppInstance) {

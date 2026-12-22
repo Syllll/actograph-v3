@@ -566,7 +566,11 @@ export default {
   statisticsUi: {
     emptyTitle: 'No readings yet',
     emptyHint: 'Add readings on the Observation page to see statistics.',
-    openUntilNowNotice: 'No End reading: statistics run up to today, like the graph.',
+    endRequiredTitle: 'End reading missing',
+    endRequiredHint: 'Without it, there is no way to know when the chronicle stops.',
+    addEnd: 'Add the end',
+    addEndFailed: 'The end could not be saved. Try again.',
+    graphStopsAtLastReading: 'No End reading: the graph stops at the last reading.',
     missingStopWarning: 'Unfinished sequence: statistics are provisional. Add an End reading to finalize them.',
     colStatus: 'Statistics status',
     missingStartWarning:

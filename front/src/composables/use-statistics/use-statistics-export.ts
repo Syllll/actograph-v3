@@ -1,12 +1,12 @@
 import { computed, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useQuasar } from 'quasar';
+import { hasMissingStopReading } from '@actograph/core';
 import { exportData } from '@lib-improba/utils/export.utils';
 import { useObservation } from 'src/composables/use-observation';
 import { protocolService } from '@services/observations/protocol.service';
 import { resolveCategoryIsContinuous } from './conditional-observable-options.utils';
 import { useStatistics } from './index';
-import { missingStopMessageKey } from './open-session.utils';
 import {
   buildStatisticsExportFileName,
   buildStatisticsWorksheets,
@@ -41,8 +41,6 @@ export const useStatisticsExport = (getActiveTab: () => StatisticsExportTab) => 
     return resolveCategoryIsContinuous(items, stats.targetCategory.categoryId);
   });
 
-  const missingStopKey = computed(() => missingStopMessageKey(observation));
-
   const worksheetsForExport = computed(() =>
     markProvisionalStatisticsWorksheets(buildStatisticsWorksheets({
       activeTab: getActiveTab(),
@@ -53,7 +51,8 @@ export const useStatisticsExport = (getActiveTab: () => StatisticsExportTab) => 
       t,
       formatDuration: statistics.methods.formatDuration,
       generalBreakdown: statistics.sharedState.generalBreakdown,
-    }), missingStopKey.value ? t(missingStopKey.value) : null, t),
+    }), hasMissingStopReading(observation.readings.sharedState.currentReadings)
+      ? t('statisticsUi.missingStopWarning') : null, t),
   );
 
   const requiresExcelOnly = computed(

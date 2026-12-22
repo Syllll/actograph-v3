@@ -45,7 +45,6 @@ import {
   normalizeAxisFontSize,
   normalizeGraphRenderOptions,
   isTimeFormatOnlyChange,
-  normalizeGraphOpenStateEnd,
   type IGraphRenderOptions,
 } from '../types/graph-render-options';
 import {
@@ -982,15 +981,8 @@ export class PixiApp {
     this.emitTimeRangeIfChanged(previousTimeRange);
     this.dataArea.setGraphRenderOptions(this.graphRenderOptions);
     this.hoverLayer.setGraphRenderOptions(this.graphRenderOptions);
-    // Avec `openStateEnd = 'axisEnd'`, la fin de l'axe suit l'unité calendaire
-    // et le fuseau : l'état ouvert est prolongé jusqu'à la nouvelle fin.
-    const axisEndMoved = this.graphRenderOptions.openStateEnd === 'axisEnd' &&
-      (previous.graphAxisUnit !== this.graphRenderOptions.graphAxisUnit ||
-        previous.timeDisplayFormat !== this.graphRenderOptions.timeDisplayFormat ||
-        previous.timeZone !== this.graphRenderOptions.timeZone);
-    const openStateEndChanged =
-      normalizeGraphOpenStateEnd(previous.openStateEnd) !== this.graphRenderOptions.openStateEnd;
-    const dataReloaded = (openStateEndChanged || axisEndMoved) && this.lastObservation !== null;
+    // Les états ouverts sont ajoutés au chargement des relevés.
+    const dataReloaded = Boolean(previous.drawOpenStates) !== this.graphRenderOptions.drawOpenStates && this.lastObservation !== null;
     if (dataReloaded) this.reapplyLastObservation();
     if (drawOptions?.redraw === false) {
       return;

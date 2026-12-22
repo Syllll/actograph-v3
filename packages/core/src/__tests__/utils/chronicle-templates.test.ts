@@ -3,13 +3,13 @@ import { buildManualChronicleMeta, getNewCategoryDefaults, getNewItemColor } fro
 
 describe('buildManualChronicleMeta', () => {
   it('chronique classique : saisie manuelle et fin d’axe seulement', () => {
-    expect(buildManualChronicleMeta()).toEqual({ entryMode: 'manual', openStateEnd: 'axisEnd' });
+    expect(buildManualChronicleMeta()).toEqual({ entryMode: 'manual', endRequired: true });
   });
 
   it('modèle Parcours : options générales, sans nom de modèle', () => {
     expect(buildManualChronicleMeta('parcours')).toEqual({
       entryMode: 'manual',
-      openStateEnd: 'axisEnd',
+      endRequired: true,
       timeDisplayFormat: 'dateOnly',
       graphFriezeLabels: 'auto',
       graphFriezeHeight: 26,

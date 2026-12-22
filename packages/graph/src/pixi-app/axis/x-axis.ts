@@ -5,7 +5,6 @@ import { BaseGraphic } from '../../lib/base-graphic';
 import type { IReading, IObservation } from '@actograph/core';
 import {
   getGraphDisplayTimeBounds,
-  isReadingSessionOpen,
   ObservationModeEnum,
   ReadingTypeEnum,
   TimeDisplayFormatEnum,
@@ -35,8 +34,6 @@ import { isLegacyEpochStart } from '../../utils/legacy-epoch-start.utils';
 import { rotatedLabelBounds } from '../../utils/axis-label-layout.utils';
 import {
   computeCalendarTickPlan,
-  resolveOpenAxisEndMs,
-  resolveOpenAxisEndUnit,
   resolveAxisOriginMs,
   type CalendarTickUnit,
 } from '../../utils/calendar-ticks.utils';
@@ -118,12 +115,6 @@ export class xAxis extends BaseGroup {
   private drawnTicks: { timeMs: number; label: string; labelWidth: number; priority?: number; pos: number }[] = [];
   /** Mention affichée avec la dernière scène dessinée. */
   private drawnMention: string | null = null;
-  /** Fin de l'axe avant la marge des bornes `readings` (voir applyAxisEnd). */
-  private rawMaxTimeInMsec = 0;
-  /** Un état reste ouvert après le dernier relevé (bornes `readings`). */
-  private readingsSessionOpen = false;
-  /** Instant présent retenu au calcul de la fin de l'axe, repris pour prolonger les états ouverts. */
-  private openStateNowMs = Date.now();
   private axisStart: { x: number; y: number } | null = null;
   private axisEnd: { x: number; y: number } | null = null;
 
@@ -272,15 +263,11 @@ export class xAxis extends BaseGroup {
     this.styleOptions.formatMention.fontSize = Math.max(10, this.styleOptions.label.fontSize - 1);
     if (!this.hasDataBounds) return false;
 
-    // Les bornes ne dépendent que de ces options. Les rejouer à chaque appel
-    // ferait avancer la fin d'un état ouvert (`Date.now()`) sans que les
-    // couches de données soient rechargées.
+    // Les bornes ne dépendent que de ces options.
     const next = this.graphRenderOptions;
     if (previous.graphAxisUnit !== next.graphAxisUnit || previous.graphAxisOrigin !== next.graphAxisOrigin ||
-        previous.timeZone !== next.timeZone || previous.timeDisplayFormat !== next.timeDisplayFormat ||
-        previous.openStateEnd !== next.openStateEnd) {
+        previous.timeZone !== next.timeZone) {
       this.minTimeInMsec = this.applyAxisOrigin(this.rawMinTimeInMsec);
-      this.maxTimeInMsec = this.applyAxisEnd(this.rawMaxTimeInMsec);
       this.visibleTimeRange = clampTimeRangeToData(this.requestedTimeRange, {
         startMs: this.minTimeInMsec,
         endMs: this.maxTimeInMsec,
@@ -337,32 +324,6 @@ export class xAxis extends BaseGroup {
     return originMs !== null && originMs < rawMinTimeInMsec ? originMs : rawMinTimeInMsec;
   }
 
-  /**
-   * Fin de l'axe : historique avec `openStateEnd = 'lastReading'` et en
-   * chronomètre ; avec `axisEnd`, jusqu'à maintenant si un état reste ouvert,
-   * puis fin de l'unité d'axe calendaire, choisie ou déduite de la durée de
-   * toute la chronique (stable quand on zoome).
-   */
-  private applyAxisEnd(rawMaxTimeInMsec: number): number {
-    if (this.graphRenderOptions.openStateEnd !== 'axisEnd') return rawMaxTimeInMsec;
-    if (this.observation?.mode === ObservationModeEnum.Chronometer) return rawMaxTimeInMsec;
-    const nowMs = Date.now();
-    this.openStateNowMs = nowMs;
-    // En `auto`, l'unité d'arrondi ne dépend que de la durée de la chronique,
-    // pas de la largeur de l'écran : la fin d'axe est une borne de données.
-    const unit = this.getCalendarTickUnit() ?? resolveOpenAxisEndUnit(
-      Math.max(rawMaxTimeInMsec, nowMs) - this.minTimeInMsec,
-      this.graphRenderOptions.timeDisplayFormat,
-    );
-    const end = resolveOpenAxisEndMs(rawMaxTimeInMsec, {
-      open: this.readingsSessionOpen,
-      nowMs,
-      unit,
-      timeZone: this.graphRenderOptions.timeZone,
-    });
-    return Number.isFinite(end) && end > this.minTimeInMsec ? end : rawMaxTimeInMsec;
-  }
-
   /** True quand l'axe a des graduations (calculées à la demande) qu'un changement de format peut relibeller. */
   public hasTicks(): boolean {
     this.ensureTicks();
@@ -414,11 +375,6 @@ export class xAxis extends BaseGroup {
     if (!this.hasDataBounds || this.visibleTimeRange === null) return false;
     this.ticksDirty = true;
     return true;
-  }
-
-  /** Instant présent retenu pour la fin de l'axe : les états ouverts s'y arrêtent. */
-  public getOpenStateNowMs(): number {
-    return this.openStateNowMs;
   }
 
   /** Bornes de données (START → dernier STOP), `null` sans relevés. */
@@ -589,9 +545,7 @@ export class xAxis extends BaseGroup {
     }
     this.rawMinTimeInMsec = minTimeInMsec;
     this.minTimeInMsec = this.applyAxisOrigin(minTimeInMsec);
-    this.rawMaxTimeInMsec = maxTimeInMsec;
-    this.readingsSessionOpen = isReadingSessionOpen(readings);
-    this.maxTimeInMsec = this.applyAxisEnd(maxTimeInMsec);
+    this.maxTimeInMsec = maxTimeInMsec;
     this.hasDataBounds = true;
     this.visibleTimeRange = clampTimeRangeToData(this.requestedTimeRange, {
       startMs: this.minTimeInMsec,

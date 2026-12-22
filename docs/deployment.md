@@ -33,7 +33,7 @@ Le [parseur](../scripts/release-tag.sh) refuse **tout le tag** si une cible est 
 ### Déployer depuis main
 
 1. Vérifier la révision, le dernier numéro livré sur **chaque destination choisie** et les prérequis. Une même version ne doit pas être redéployée sur la même destination. Le nom du tag est public, même pour les paquets privés.
-2. Pour toute combinaison contenant `desktop-test`, vérifier dans **Settings > Environments > desktop-test > Deployment branches and tags** que le tag complet est autorisé. Si les règles utilisent des noms exacts, ajouter une règle de type **Tag** pour le nouveau nom avant le push. Une autorisation pour `v3.1.6_desktop-test` ne couvre ni la version suivante ni `v3.1.6_desktop-test_web`. Le job web d’un tag mixte peut démarrer même si le bureau Test est bloqué.
+2. Pour toute combinaison contenant `desktop-test`, vérifier dans **Settings > Environments > desktop-test > Deployment branches and tags** que la règle de type **Tag** `v*_desktop-test` est présente. Elle couvre toutes les versions de test, sans ajout à chaque livraison. Un tag mixte qui ne finit pas par `_desktop-test` (par exemple `v3.1.6_desktop-test_web`) demande sa propre règle. Le job web d’un tag mixte peut démarrer même si le bureau Test est bloqué.
 3. Prévisualiser le tag. Ce bloc ne publie rien. Choisir un numéro neuf avant de le réutiliser.
 
 ```bash

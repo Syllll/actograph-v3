@@ -573,7 +573,11 @@ export default {
     emptyTitle: 'Aucun relevé disponible',
     emptyHint:
       'Créez des relevés dans la page Observation pour voir les statistiques.',
-    openUntilNowNotice: 'Pas de relevé Fin : les statistiques vont jusqu\'à aujourd\'hui, comme le graphe.',
+    endRequiredTitle: 'Relevé Fin manquant',
+    endRequiredHint: 'Sans lui, impossible de savoir quand la chronique s\'arrête.',
+    addEnd: 'Ajouter la fin',
+    addEndFailed: 'La fin n\'a pas pu être enregistrée. Réessayez.',
+    graphStopsAtLastReading: 'Pas de relevé Fin : le graphe s\'arrête au dernier relevé.',
     missingStopWarning: 'Séquence non terminée : les statistiques sont provisoires. Ajoutez un relevé Fin pour les finaliser.',
     colStatus: 'État des statistiques',
     missingStartWarning:

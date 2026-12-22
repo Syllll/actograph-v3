@@ -1,4 +1,5 @@
 import { ObservationType, ReadingTypeEnum, getGraphDisplayTimeBounds, type IObservation } from '@actograph/core';
+import { graphRenderOptionsFromMeta } from './graph-render-meta';
 import { buildMiniGraphObservation } from './mini-graph-data';
 const at = (n: number) => new Date(100000 + n * 1000);
 const reading = (type: ReadingTypeEnum, n: number) => ({ name: 'Activity', type, dateTime: at(n) });
@@ -45,4 +46,33 @@ it('does not invent an end in manual entry and drops invalid dates from its rend
   source.readings!.push({ ...reading(ReadingTypeEnum.DATA, 3), dateTime: new Date('bad') });
   expect(buildMiniGraphObservation(source, +at(20)).readings).toHaveLength(2);
   expect(source.readings).toHaveLength(3);
+});
+
+describe('relevé Fin obligatoire et vue mini', () => {
+  const T = ReadingTypeEnum;
+  const render = (readings: ReturnType<typeof reading>[], meta: IObservation['meta'], now: number | null) => {
+    const result = buildMiniGraphObservation({ ...base(), readings, meta }, now);
+    return { end: getGraphDisplayTimeBounds(result.readings!)?.endMs, stops: result.readings!.filter((r) => r.type === T.STOP).length,
+      drawOpenStates: graphRenderOptionsFromMeta(meta).drawOpenStates };
+  };
+  const live = [reading(T.START, 0), reading(T.DATA, 2)];
+  const paused = [...live, reading(T.PAUSE_START, 5)];
+  const resumed = [...paused, reading(T.PAUSE_END, 8)];
+
+  it.each([undefined, {}, { graphAxisUnit: 'auto' }, { endRequired: true }])(
+    'en direct, en pause et après reprise, la fin suit l’heure courante (meta %p)', (meta) => {
+      for (const readings of [live, paused, resumed]) {
+        for (const now of [10, 11, 4000]) {
+          expect(render(readings, meta, +at(now))).toEqual({ end: +at(now), stops: 1, drawOpenStates: false });
+        }
+      }
+    });
+
+  it('en saisie manuelle, s’arrête au dernier relevé et trace les états en cours', () => {
+    const meta = { entryMode: 'manual', endRequired: true };
+    expect(render(live, meta, null)).toEqual({ end: +at(2), stops: 0, drawOpenStates: true });
+    expect(render(live, meta, +at(20))).toEqual({ end: +at(2), stops: 0, drawOpenStates: true });
+    expect(render([...live, reading(T.STOP, 9)], meta, null)).toMatchObject({ end: +at(9), stops: 1 });
+    expect(render(live, { entryMode: 'manual' }, null).drawOpenStates).toBe(false);
+  });
 });

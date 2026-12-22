@@ -15,12 +15,12 @@ import { isStateEndObservable, normalizeNewCategoryDefaults } from './observatio
 export type ChronicleTemplate = 'classic' | 'parcours';
 
 /**
- * `meta` d'une nouvelle chronique en saisie manuelle. `openStateEnd` y est
- * écrit explicitement : la clé absente vaut `lastReading` (chroniques
- * existantes). « Parcours » convient à un récit sur plusieurs années.
+ * `meta` d'une nouvelle chronique en saisie manuelle. `endRequired` y est
+ * écrit explicitement : la clé absente laisse les chroniques existantes
+ * telles quelles. « Parcours » convient à un récit sur plusieurs années.
  */
 export function buildManualChronicleMeta(template: ChronicleTemplate = 'classic'): Record<string, unknown> {
-  const manual = { entryMode: 'manual', openStateEnd: 'axisEnd' };
+  const manual = { entryMode: 'manual', endRequired: true };
   if (template !== 'parcours') return manual;
   return {
     ...manual,

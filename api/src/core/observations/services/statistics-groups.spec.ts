@@ -115,7 +115,7 @@ describe('StatisticsService : groupes et fin explicite', () => {
     const statsFor = (startMinute: number) =>
       serviceFor({
         id: 1,
-        meta: { entryMode: 'manual', openStateEnd: 'axisEnd' },
+        meta: { entryMode: 'manual', endRequired: true },
         protocol: { items: JSON.stringify(items) },
         readings: [
           { type: ReadingTypeEnum.START, dateTime: at(startMinute) },
@@ -134,26 +134,14 @@ describe('StatisticsService : groupes et fin explicite', () => {
     expect(moved.categories[0].totalDuration).toBe(3 * MIN);
   });
 
-  it("compte une chronique ouverte jusqu'à maintenant avec openStateEnd = axisEnd seulement", async () => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(at(20).getTime());
-    try {
-      const observation = (meta: Record<string, unknown>) => ({
-        id: 1,
-        mode: 'calendar',
-        meta,
-        protocol: { items: JSON.stringify(items) },
-        readings: readings.slice(0, -1),
-      });
-      const open = serviceFor(observation({ openStateEnd: 'axisEnd' }));
-      const stats = await open.getGeneralStatistics(1);
-      expect(stats.totalDuration).toBe(20 * MIN);
-      expect(stats.totalReadings).toBe(4);
-      const city = await open.getCategoryStatistics(1, 'b');
-      expect(city.observables[0]?.onDuration).toBe(15 * MIN);
-      const before = await serviceFor(observation({})).getGeneralStatistics(1);
-      expect(before.totalDuration).toBe(5 * MIN);
-    } finally {
-      now.mockRestore();
-    }
+  it("s'arrête au dernier relevé sans relevé Fin, jamais à maintenant", async () => {
+    const stats = await serviceFor({
+      id: 1,
+      mode: 'calendar',
+      meta: { entryMode: 'manual' },
+      protocol: { items: JSON.stringify(items) },
+      readings: readings.slice(0, -1),
+    }).getGeneralStatistics(1);
+    expect(stats.totalDuration).toBe(5 * MIN);
   });
 });

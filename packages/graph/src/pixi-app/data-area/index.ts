@@ -280,12 +280,10 @@ export class DataArea extends BaseGroup {
       }
 
       const sessionBoundaryReadings = extractSessionBoundaryReadings(sortedReadings);
-      // Option `openStateEnd = 'axisEnd'` : l'état ouvert se prolonge jusqu'à maintenant.
+      // Option `drawOpenStates` : l'état ouvert est tracé jusqu'au dernier relevé.
       const openStateEndReading = buildOpenStateEndReading(
         sortedReadings,
-        this.graphRenderOptions.openStateEnd,
-        this.observation?.mode,
-        this.xAxis.getOpenStateNowMs(),
+        this.graphRenderOptions.drawOpenStates,
       );
       if (openStateEndReading) sessionBoundaryReadings.push(openStateEndReading);
 
