@@ -4,6 +4,7 @@ import {
   buildNewCategoryMeta,
   categoryEditRenamesReadings,
   countStateEndReadings,
+  explicitEndMetaChange,
   findSectionNeighborIndex,
   hasAnyCategoryGroup,
   isSameCategorySection,
@@ -185,5 +186,16 @@ describe('categoryEditRenamesReadings', () => {
     expect(categoryEditRenamesReadings(withEnd, 'Poste')).toBe(false);
     expect(categoryEditRenamesReadings(cat('Poste', undefined, [obs('a')]), 'Emploi')).toBe(false);
     expect(categoryEditRenamesReadings(null, 'Emploi')).toBe(false);
+  });
+});
+
+describe('explicitEndMetaChange', () => {
+  it('n’envoie que les changements, et relance le retrait d’un observable de fin resté seul', () => {
+    expect(explicitEndMetaChange(false, true, false)).toBe(true);
+    expect(explicitEndMetaChange(true, false, true)).toBe(false);
+    expect(explicitEndMetaChange(true, true, true)).toBeUndefined();
+    expect(explicitEndMetaChange(false, false, false)).toBeUndefined();
+    // Fin explicite déjà désactivée, observable de fin conservé : nouvel essai.
+    expect(explicitEndMetaChange(false, false, true)).toBe(false);
   });
 });

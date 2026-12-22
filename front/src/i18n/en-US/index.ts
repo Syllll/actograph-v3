@@ -398,6 +398,7 @@ export default {
       disableTitle: 'Turn off explicit end',
       disableConfirm: '{count} end reading(s) exist for this category. They are kept and still end their states; only the “End” button disappears from data entry.',
       keptHint: 'End readings kept',
+      lingeringHint: 'The observable “{name}” is kept while it has readings ({count}). Delete them, then save the category to remove it.',
       endLabel: 'End',
       endOf: 'End · {category}',
       endTooltip: 'End the current state of {category}',

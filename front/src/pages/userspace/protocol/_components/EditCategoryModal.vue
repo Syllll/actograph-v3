@@ -59,6 +59,13 @@
             :group-names="groupNames"
             :disable="state.loading"
           />
+          <div
+            v-if="lingeringEnd"
+            class="text-caption text-grey-7 q-mt-xs"
+            data-testid="lingering-state-end-hint"
+          >
+            {{ t('protocolUi.stateEnd.lingeringHint', lingeringEnd) }}
+          </div>
         </div>
       </q-form>
     </div>
@@ -97,6 +104,7 @@ import {
 import {
   categoryEditRenamesReadings,
   countStateEndReadings,
+  explicitEndMetaChange,
   listCategoryGroupNames,
 } from 'src/utils/protocol-groups';
 import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
@@ -276,8 +284,9 @@ export default defineComponent({
       if (state.form.group !== getCategoryGroup(category)) {
         metaChanges.group = state.form.group;
       }
-      if (nextExplicitEnd !== wasExplicitEnd) {
-        metaChanges.explicitEnd = nextExplicitEnd;
+      const explicitEndChange = explicitEndMetaChange(wasExplicitEnd, nextExplicitEnd, !!endObservable);
+      if (explicitEndChange !== undefined) {
+        metaChanges.explicitEnd = explicitEndChange;
       }
 
       try {
@@ -343,8 +352,19 @@ export default defineComponent({
       }
     };
 
+    /** Observable de fin conservé sans fin explicite (il a encore des relevés). */
+    const lingeringEnd = computed(() => {
+      const endObservable = getStateEndObservable(props.category);
+      if (!endObservable || state.form.explicitEnd) return null;
+      return {
+        name: endObservable.name,
+        count: countStateEndReadings(observation.readings.sharedState.currentReadings, endObservable.name),
+      };
+    });
+
     return {
       vt,
+      lingeringEnd,
       t,
       state,
       editCategory,

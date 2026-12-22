@@ -197,6 +197,22 @@ export function categoryEditRenamesReadings(
   return (category.children ?? []).some((child) => isStateEndObservable(child));
 }
 
+/**
+ * Valeur de `meta.explicitEnd` à envoyer en modifiant une catégorie, ou
+ * `undefined` si rien ne change. Un observable de fin resté sans fin explicite
+ * (il avait des relevés à la désactivation) est signalé par `false` à chaque
+ * enregistrement : l'API le retire dès qu'il n'a plus de relevé.
+ */
+export function explicitEndMetaChange(
+  wasExplicitEnd: boolean,
+  nextExplicitEnd: boolean,
+  hasEndObservable: boolean,
+): boolean | undefined {
+  if (nextExplicitEnd !== wasExplicitEnd) return nextExplicitEnd;
+  if (!nextExplicitEnd && hasEndObservable) return false;
+  return undefined;
+}
+
 /** Nombre de relevés `DATA` portant le nom de l'observable de fin. */
 export function countStateEndReadings(
   readings: readonly ReadingLike[] | null | undefined,

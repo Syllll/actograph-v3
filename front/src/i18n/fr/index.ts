@@ -404,6 +404,7 @@ export default {
       disableTitle: 'Désactiver la fin explicite',
       disableConfirm: '{count} relevé(s) de fin existent pour cette catégorie. Ils sont conservés et continuent de terminer les états ; seul le bouton « Fin » disparaît de la saisie.',
       keptHint: 'Relevés de fin conservés',
+      lingeringHint: 'L\'observable « {name} » est conservé tant qu\'il a des relevés ({count}). Supprimez-les, puis enregistrez la catégorie pour le retirer.',
       endLabel: 'Fin',
       endOf: 'Fin · {category}',
       endTooltip: 'Terminer l\'état en cours de {category}',
