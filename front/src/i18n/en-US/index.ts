@@ -660,6 +660,10 @@ export default {
       toAria: 'End of the visible time range',
       trackAria: 'Visible time range: drag the handles or the window',
       showAll: 'Show all',
+      errorFormat: 'Expected format: {format}',
+      errorOutside: 'Outside the chronicle',
+      errorStartAfterEnd: 'Must be before the end',
+      errorEndBeforeStart: 'Must be after the start',
       placeholder: {
         date: 'DD/MM/YYYY',
         dateTime: 'DD/MM/YYYY hh:mm:ss',

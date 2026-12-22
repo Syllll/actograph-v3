@@ -5,6 +5,7 @@
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import TimeRangeSlider from '../pages/userspace/analyse/_components/graph/TimeRangeSlider.vue';
+import { mergedRangeBubbleLabel, shouldMergeRangeBubbles } from './graph-time-range';
 
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
@@ -17,15 +18,15 @@ const DATA = {
 const stubs = {
   QRange: {
     name: 'QRange',
-    props: ['modelValue', 'disable', 'leftLabelValue', 'rightLabelValue', 'ariaLabel'],
+    props: ['modelValue', 'disable', 'leftLabelValue', 'rightLabelValue', 'ariaLabel', 'label'],
     emits: ['update:modelValue', 'change'],
-    template: '<div data-range :data-min="modelValue.min" :data-max="modelValue.max" />',
+    template: '<div data-range :data-min="modelValue.min" :data-max="modelValue.max" :data-label="String(label)" />',
   },
   QInput: {
     name: 'QInput',
-    props: ['modelValue', 'error', 'disable', 'label', 'placeholder'],
+    props: ['modelValue', 'error', 'errorMessage', 'disable', 'label', 'placeholder'],
     emits: ['update:modelValue', 'blur', 'focus', 'keyup'],
-    template: '<input :value="modelValue" :data-error="error" @input="$emit(\'update:modelValue\', $event.target.value)" @focus="$emit(\'focus\')" @blur="$emit(\'blur\')" />',
+    template: '<input :value="modelValue" :data-error="error" :data-error-message="errorMessage" @input="$emit(\'update:modelValue\', $event.target.value)" @focus="$emit(\'focus\')" @blur="$emit(\'blur\')" />',
   },
   QBtn: {
     name: 'QBtn',
@@ -85,6 +86,13 @@ describe('TimeRangeSlider', () => {
     await end.trigger('blur');
     expect(wrapper.emitted('change')).toHaveLength(1);
     expect(end.attributes('data-error')).toBe('true');
+    expect(end.attributes('data-error-message')).toBe('graphUi.timeRange.errorFormat');
+
+    // Date lisible mais avant le début de la chronique.
+    await end.setValue('01/06/2020');
+    await end.trigger('blur');
+    expect(wrapper.emitted('change')).toHaveLength(1);
+    expect(end.attributes('data-error-message')).toBe('graphUi.timeRange.errorOutside');
   });
 
   it('ignore un champ quitté sans modification', async () => {
@@ -108,5 +116,27 @@ describe('TimeRangeSlider', () => {
   it('se désactive sans bornes de données', () => {
     const wrapper = mountSlider({ dataBounds: null });
     expect(wrapper.find('[data-test="time-range-show-all"]').attributes('disabled')).toBeDefined();
+  });
+});
+
+describe('bulles de la réglette', () => {
+  it('fusionne les deux bulles quand les poignées sont proches', () => {
+    const labels = { startLabel: '03/01/2024', endLabel: '04/01/2024' };
+    expect(shouldMergeRangeBubbles({ positions: { min: 300, max: 320 }, trackWidthPx: 600, ...labels })).toBe(true);
+    expect(shouldMergeRangeBubbles({ positions: { min: 100, max: 900 }, trackWidthPx: 600, ...labels })).toBe(false);
+    expect(shouldMergeRangeBubbles({ positions: { min: 300, max: 320 }, trackWidthPx: 0, ...labels })).toBe(false);
+    expect(mergedRangeBubbleLabel('03/01/2024', '04/01/2024')).toBe('03/01/2024 – 04/01/2024');
+    expect(mergedRangeBubbleLabel('03/01/2024', '03/01/2024')).toBe('03/01/2024');
+  });
+
+  it('remplace les bulles de la piste par une bulle unique', async () => {
+    const wrapper = mountSlider({ modelValue: { startMs: DATA.startMs + 2 * DAY, endMs: DATA.startMs + 2 * DAY + DAY / 10 } });
+    const track = wrapper.find('.time-range-track-wrapper').element as HTMLElement;
+    Object.defineProperty(track, 'clientWidth', { value: 600, configurable: true });
+    wrapper.findComponent({ name: 'QRange' }).vm.$emit('update:modelValue', { min: 200, max: 210 });
+    await nextTick();
+    await nextTick();
+    expect(wrapper.find('[data-range]').attributes('data-label')).toBe('false');
+    expect(wrapper.find('[data-test="time-range-merged-bubble"]').text()).toContain(' – ');
   });
 });

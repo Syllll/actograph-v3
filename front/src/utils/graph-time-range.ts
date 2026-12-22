@@ -139,3 +139,54 @@ export function parseRangeBoundary(
   const parsed = parseCalendarDateTimeInTimeZone(wallText, timeZone, 'earlier');
   return parsed ? parsed.getTime() : null;
 }
+
+/** Erreur d'un champ « Du » ou « Au » : format illisible, hors de la chronique, ou bornes inversées. */
+export type RangeBoundaryError = 'format' | 'outside' | 'order';
+
+/**
+ * Valide la saisie d'une borne de la réglette. Renvoie la plage demandée
+ * (avant bornage aux données) ou la nature de l'erreur.
+ */
+export function validateRangeBoundary(
+  text: string,
+  edge: 'start' | 'end',
+  shown: TimeBoundsMs,
+  data: TimeBoundsMs,
+  options: TimeRangeFieldOptions,
+): { range: TimeBoundsMs } | { error: RangeBoundaryError } {
+  const ms = parseRangeBoundary(text, edge, options);
+  if (ms === null) return { error: 'format' };
+  if (edge === 'start' ? ms >= data.endMs : ms <= data.startMs) return { error: 'outside' };
+  const range = edge === 'start'
+    ? { startMs: ms, endMs: shown.endMs }
+    : { startMs: shown.startMs, endMs: ms };
+  if (!(range.endMs > range.startMs)) return { error: 'order' };
+  return { range };
+}
+
+/** Largeur estimée d'une bulle de la réglette (px), sans mesurer le DOM. */
+function estimatedBubbleWidth(label: string): number {
+  return label.length * 7 + 16;
+}
+
+/**
+ * Vrai quand les deux bulles de la réglette se chevaucheraient : leurs
+ * centres sont plus proches que la moitié de leurs largeurs cumulées (plus
+ * une marge). Elles sont alors fusionnées en une seule bulle « début – fin ».
+ */
+export function shouldMergeRangeBubbles(options: {
+  positions: SliderPositions;
+  trackWidthPx: number;
+  startLabel: string;
+  endLabel: string;
+}): boolean {
+  const { positions, trackWidthPx, startLabel, endLabel } = options;
+  if (!(trackWidthPx > 0)) return false;
+  const distancePx = ((positions.max - positions.min) / TIME_RANGE_SLIDER_RESOLUTION) * trackWidthPx;
+  return distancePx < (estimatedBubbleWidth(startLabel) + estimatedBubbleWidth(endLabel)) / 2 + 8;
+}
+
+/** Texte de la bulle fusionnée. */
+export function mergedRangeBubbleLabel(startLabel: string, endLabel: string): string {
+  return startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`;
+}
