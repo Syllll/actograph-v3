@@ -11,13 +11,13 @@
  * chronique (minute ronde, minuit, 1er du mois, 1er janvier, années multiples
  * du pas), en calendrier grégorien proleptique. Sous le jour, le libellé est
  * l'heure seule ; la graduation de minuit porte le jour (`13/03`) et la date
- * complète est donnée une fois, en mention de fin d'axe.
+ * de la plage est donnée une fois, en mention sous les libellés.
  *
  * Mode chronomètre : durées écoulées depuis `t0Ms`, sans fuseau ni calendrier.
  *
  * Module pur : aucune dépendance à PixiJS.
  */
-import { civilFromDays, daysFromCivil, startOfCivilDayMs, wallOffsetMs } from './calendar-ticks.utils';
+import { civilFromDays, daysFromCivil, formatDateYear, startOfCivilDayMs, wallOffsetMs } from './calendar-ticks.utils';
 import { rotatedLabelBounds } from './axis-label-layout.utils';
 
 export type TimeAxisMode = 'calendar' | 'chronometer';
@@ -45,7 +45,7 @@ export interface TimeAxisTick {
 export interface TimeAxisPlan {
   step: TimeAxisStep;
   ticks: TimeAxisTick[];
-  /** Date de la fin de plage quand les libellés ne portent que l'heure. */
+  /** Date, ou intervalle de dates, de la plage quand les libellés ne portent que l'heure. */
   contextLabel: string | null;
 }
 
@@ -143,25 +143,80 @@ function pad(value: number, width = 2): string {
   return String(value).padStart(width, '0');
 }
 
-/** Année dans une date : toujours 4 chiffres (`0050`), signe pour avant l'an 0. */
-export function formatDateYear(year: number): string {
-  return year < 0 ? `-${pad(-year, 4)}` : pad(year, 4);
-}
-
 function floorDiv(value: number, divisor: number): number {
   return Math.floor(value / divisor);
 }
 
-/** Nombre de divisions exactes par 2 d'un entier (0 → rang maximal). */
-function trailingZeros(value: number): number {
-  let n = Math.abs(Math.round(value));
-  if (n === 0) return 20;
-  let zeros = 0;
-  while (zeros < 20 && n % 2 === 0) {
-    n /= 2;
-    zeros += 1;
+// ---------------------------------------------------------------------------
+// Rangs d'éclaircissage : des suites de repères emboîtés (chaque repère est un
+// multiple du précédent), pour qu'une vue réduite garde un libellé sur deux,
+// puis les dizaines, les demi-heures, les heures… et non des multiples
+// arbitraires. Seul l'ordre des rangs compte, pas leur valeur.
+// ---------------------------------------------------------------------------
+
+/** 2 ms, 10 ms … 1 s, 2 s, 10 s, 30 s, 1 min, 2 min, 10 min, 30 min, 1 h, 2 h, 6 h, 12 h. */
+const SUB_DAY_RANK_CHAIN_MS: readonly number[] = [
+  2, 10, 20, 100, 200, SECOND_MS, 2 * SECOND_MS, 10 * SECOND_MS, 30 * SECOND_MS, MINUTE_MS, 2 * MINUTE_MS,
+  10 * MINUTE_MS, 30 * MINUTE_MS, HOUR_MS, 2 * HOUR_MS, 6 * HOUR_MS, 12 * HOUR_MS,
+];
+/** Un repère de début (minuit, zéro du chronomètre) passe avant tous les autres. */
+const ORIGIN_RANK = 1000;
+/** Le 1er du mois passe avant tout autre jour ; janvier avant tout autre mois. */
+const FIRST_OF_MONTH_RANK = 10;
+const JANUARY_RANK = 3;
+
+/** Nombre de repères de la suite dont `value` est un multiple. */
+function chainRank(value: number, chain: readonly number[]): number {
+  let rank = 0;
+  for (const mark of chain) {
+    if (value % mark !== 0) break;
+    rank += 1;
   }
-  return zeros;
+  return rank;
+}
+
+/** Suite 2, 10, 20, 100, 200, 1 000… : années paires, décennies, siècles. */
+function decadeChainRank(value: number): number {
+  const n = Math.abs(Math.round(value));
+  if (n === 0) return 40;
+  let rank = 0;
+  for (let power = 1; power <= 1e15; power *= 10) {
+    if (n % (2 * power) !== 0) break;
+    rank += 1;
+    if (n % (10 * power) !== 0) break;
+    rank += 1;
+  }
+  return rank;
+}
+
+function subDayRank(sinceMidnightMs: number): number {
+  return chainRank(sinceMidnightMs, SUB_DAY_RANK_CHAIN_MS);
+}
+
+/** Mois (0 = janvier) : tous, un sur deux, janvier et juillet, janvier, puis les années. */
+function monthRank(monthIndexInYear: number, year: number): number {
+  if (monthIndexInYear === 0) return JANUARY_RANK + decadeChainRank(year);
+  if (monthIndexInYear % 6 === 0) return 2;
+  return monthIndexInYear % 2 === 0 ? 1 : 0;
+}
+
+/** Jour du mois pour un pas de `count` jours : le 1er, puis 11 et 21, puis un sur deux. */
+function dayRank(day: number, count: number, month: number, year: number): number {
+  if (day === 1) return FIRST_OF_MONTH_RANK + monthRank(month - 1, year);
+  if (count >= 10) return 0;
+  if (count === 5) return (day - 1) % 10 === 0 ? 1 : 0;
+  // Pas de 1 ou 2 jours : 1-3-5…, 1-5-9…, 1-9-17-25.
+  let rank = 0;
+  for (let span = 2; span <= 8 && (day - 1) % span === 0; span *= 2) rank += 1;
+  return rank;
+}
+
+/** Durée écoulée : mêmes repères sous le jour, puis 1, 2, 10, 20, 100… jours. */
+function elapsedRank(elapsedMs: number): number {
+  if (elapsedMs === 0) return ORIGIN_RANK;
+  const subDay = chainRank(Math.abs(elapsedMs), SUB_DAY_RANK_CHAIN_MS);
+  if (subDay < SUB_DAY_RANK_CHAIN_MS.length || elapsedMs % DAY_MS !== 0) return subDay;
+  return subDay + 1 + decadeChainRank(elapsedMs / DAY_MS);
 }
 
 function daysInMonth(year: number, month: number): number {
@@ -178,15 +233,17 @@ const dayStartCaches = new Map<string, Map<number, number>>();
 
 /** Premier instant d'un jour civil (numéro de jour depuis 1970) dans le fuseau. */
 function dayStartMs(dayNumber: number, timeZone?: string): number {
-  const zoneKey = timeZone ?? '';
-  let cache = dayStartCaches.get(zoneKey);
+  const civil = civilFromDays(dayNumber);
+  // Sans fuseau, l'heure locale de l'appareil : rapide, et elle peut changer
+  // en cours de session, donc pas de mémoïsation.
+  if (!timeZone) return startOfCivilDayMs(civil.year, civil.month, civil.day);
+  let cache = dayStartCaches.get(timeZone);
   if (!cache) {
     cache = new Map();
-    dayStartCaches.set(zoneKey, cache);
+    dayStartCaches.set(timeZone, cache);
   }
   const cached = cache.get(dayNumber);
   if (cached !== undefined) return cached;
-  const civil = civilFromDays(dayNumber);
   const ms = startOfCivilDayMs(civil.year, civil.month, civil.day, timeZone);
   if (cache.size >= DAY_START_CACHE_LIMIT) cache.clear();
   cache.set(dayNumber, ms);
@@ -214,11 +271,12 @@ interface RawTick {
 // Génération des graduations
 // ---------------------------------------------------------------------------
 
-/** Premier instant de `]lowMs, highMs]` dont le décalage diffère de `offset`. */
+/** Premier instant de `]lowMs, highMs]` dont le décalage diffère de `offset` (bornes entières). */
 function findOffsetChange(lowMs: number, highMs: number, offset: number, timeZone?: string): number {
   let low = lowMs;
   let high = highMs;
-  while (high - low > 1) {
+  // 60 passes couvrent toute la plage de `Date` ; la borne évite toute boucle sans fin.
+  for (let pass = 0; pass < 60 && high - low > 1; pass++) {
     const middle = low + Math.floor((high - low) / 2);
     if (wallOffsetMs(middle, timeZone) === offset) low = middle;
     else high = middle;
@@ -226,30 +284,39 @@ function findOffsetChange(lowMs: number, highMs: number, offset: number, timeZon
   return high;
 }
 
+/** Rang d'un minuit : ancré au jour, pour que les minuits gardés ne dépendent pas de la plage. */
+function midnightRank(wallMs: number): number {
+  const civil = civilFromDays(floorDiv(wallMs, DAY_MS));
+  return ORIGIN_RANK + dayRank(civil.day, 1, civil.month, civil.year);
+}
+
 /**
- * Graduations sous le jour, alignées sur l'heure murale. À un changement
- * d'heure, la plage est coupée en deux : l'heure sautée n'a pas de graduation,
- * l'heure répétée en a deux de même libellé.
+ * Graduations sous le jour, alignées sur l'heure murale. Le décalage du fuseau
+ * est vérifié à chaque graduation : à un changement d'heure, la suite reprend
+ * à l'instant du changement avec le nouveau décalage. L'heure sautée n'a pas
+ * de graduation, l'heure répétée en a deux de même libellé.
  */
 function subDayTicks(startMs: number, endMs: number, stepMs: number, timeZone?: string): RawTick[] {
   const ticks: RawTick[] = [];
   let segmentStart = startMs;
-  for (let guard = 0; guard < 8 && segmentStart <= endMs; guard++) {
+  for (let segment = 0; segment < 16 && segmentStart <= endMs; segment++) {
     const offset = wallOffsetMs(segmentStart, timeZone);
     if (!Number.isFinite(offset)) return ticks;
-    const sameOffsetAtEnd = wallOffsetMs(endMs, timeZone) === offset;
-    const segmentEnd = sameOffsetAtEnd ? endMs : findOffsetChange(segmentStart, endMs, offset, timeZone) - 1;
+    let lastSameOffset = segmentStart;
+    let changeAt: number | null = null;
     for (let wall = Math.ceil((segmentStart + offset) / stepMs) * stepMs;
-      wall - offset <= segmentEnd && ticks.length < TIME_AXIS_MAX_TICKS; wall += stepMs) {
+      wall - offset <= endMs && ticks.length < TIME_AXIS_MAX_TICKS; wall += stepMs) {
+      const timeMs = wall - offset;
+      if (wallOffsetMs(timeMs, timeZone) !== offset) {
+        changeAt = findOffsetChange(lastSameOffset, timeMs, offset, timeZone);
+        break;
+      }
+      lastSameOffset = timeMs;
       const sinceMidnight = wall - floorDiv(wall, DAY_MS) * DAY_MS;
-      ticks.push({
-        timeMs: wall - offset,
-        wallMs: wall,
-        priority: sinceMidnight === 0 ? 1000 : trailingZeros(sinceMidnight / stepMs),
-      });
+      ticks.push({ timeMs, wallMs: wall, priority: sinceMidnight === 0 ? midnightRank(wall) : subDayRank(sinceMidnight) });
     }
-    if (sameOffsetAtEnd) break;
-    segmentStart = segmentEnd + 1;
+    if (changeAt === null) break;
+    segmentStart = changeAt;
   }
   return ticks;
 }
@@ -258,6 +325,13 @@ function pushDayTick(ticks: RawTick[], dayNumber: number, priority: number, inpu
   if (ticks.length >= TIME_AXIS_MAX_TICKS) return;
   const timeMs = dayStartMs(dayNumber, input.timeZone);
   if (timeMs < input.startMs || timeMs > input.endMs) return;
+  // Jour civil inexistant (changement de date d'un fuseau) : même instant que le jour suivant.
+  const previous = ticks[ticks.length - 1];
+  if (previous && previous.timeMs >= timeMs) {
+    // L'instant commun est le début du jour qui existe : c'est lui qu'on libelle.
+    previous.wallMs = dayNumber * DAY_MS;
+    return;
+  }
   ticks.push({ timeMs, wallMs: dayNumber * DAY_MS, priority });
 }
 
@@ -273,7 +347,7 @@ function calendarTicks(step: TimeAxisStep, input: TimeAxisPlanInput): RawTick[] 
 
   if (step.unit === 'year') {
     for (let year = floorDiv(first.year, count) * count; year <= last.year; year += count) {
-      pushDayTick(ticks, daysFromCivil(year, 1, 1), trailingZeros(year / count), input);
+      pushDayTick(ticks, daysFromCivil(year, 1, 1), decadeChainRank(year), input);
     }
     return ticks;
   }
@@ -284,23 +358,22 @@ function calendarTicks(step: TimeAxisStep, input: TimeAxisPlanInput): RawTick[] 
     for (let index = floorDiv(firstMonth, count) * count; index <= lastMonth; index += count) {
       const year = floorDiv(index, 12);
       const month = index - year * 12 + 1;
-      const january = month === 1 ? 100 : 0;
-      pushDayTick(ticks, daysFromCivil(year, month, 1), january + trailingZeros(index / count), input);
+      pushDayTick(ticks, daysFromCivil(year, month, 1), monthRank(month - 1, year), input);
     }
     return ticks;
   }
 
-  // Jours : calés sur le 1er de chaque mois. Un jour trop proche du 1er
-  // suivant est omis, pour que l'écart ne descende jamais sous le pas.
+  // Jours : calés sur le 1er de chaque mois. Un jour à moins de 0,6 pas du
+  // 1er suivant est omis (le 31 d'un pas de 2 jours) ; les autres restent,
+  // pour ne pas laisser de trou en février (1, 11, 21 puis 1er mars).
   for (let index = firstMonth; index <= lastMonth && ticks.length < TIME_AXIS_MAX_TICKS; index++) {
     const year = floorDiv(index, 12);
     const month = index - year * 12 + 1;
     const length = daysInMonth(year, month);
     const monthStart = daysFromCivil(year, month, 1);
     for (let day = 1; day <= length; day += count) {
-      if (day > 1 && count > 1 && day + count - 1 > length) break;
-      const priority = day === 1 ? (month === 1 ? 200 : 100) : trailingZeros((day - 1) / count);
-      pushDayTick(ticks, monthStart + day - 1, priority, input);
+      if (day > 1 && (length - day + 1) * 5 < count * 3) break;
+      pushDayTick(ticks, monthStart + day - 1, dayRank(day, count, month, year), input);
     }
   }
   return ticks;
@@ -313,7 +386,7 @@ function elapsedTicks(step: TimeAxisStep, input: TimeAxisPlanInput): RawTick[] {
   const ticks: RawTick[] = [];
   for (let k = Math.ceil((input.startMs - t0) / stepMs);
     t0 + k * stepMs <= input.endMs && ticks.length < TIME_AXIS_MAX_TICKS; k++) {
-    ticks.push({ timeMs: t0 + k * stepMs, wallMs: k * stepMs, priority: k === 0 ? 1000 : trailingZeros(k) });
+    ticks.push({ timeMs: t0 + k * stepMs, wallMs: k * stepMs, priority: elapsedRank(k * stepMs) });
   }
   return ticks;
 }
@@ -329,10 +402,21 @@ function rawTicks(step: TimeAxisStep, input: TimeAxisPlanInput): RawTick[] {
 // Libellés
 // ---------------------------------------------------------------------------
 
-/** Date `JJ/MM/AAAA` d'une heure murale. */
-function formatWallDate(wallMs: number): string {
-  const civil = civilFromDays(floorDiv(wallMs, DAY_MS));
-  return `${pad(civil.day)}/${pad(civil.month)}/${formatDateYear(civil.year)}`;
+/**
+ * Date ou intervalle de dates d'une plage, en heures murales : `12/03/2024`
+ * dans un même jour, sinon `12 – 13/03/2024`, `28/02 – 02/03/2024` ou
+ * `31/12/2023 – 01/01/2024`, sans répéter ce qui est commun.
+ */
+export function formatWallDateRange(startWallMs: number, endWallMs: number): string {
+  const start = civilFromDays(floorDiv(startWallMs, DAY_MS));
+  const end = civilFromDays(floorDiv(endWallMs, DAY_MS));
+  const endText = `${pad(end.day)}/${pad(end.month)}/${formatDateYear(end.year)}`;
+  if (start.year !== end.year) {
+    return `${pad(start.day)}/${pad(start.month)}/${formatDateYear(start.year)} – ${endText}`;
+  }
+  if (start.month !== end.month) return `${pad(start.day)}/${pad(start.month)} – ${endText}`;
+  if (start.day !== end.day) return `${pad(start.day)} – ${endText}`;
+  return endText;
 }
 
 /** Libellé calendaire d'une graduation, à partir de son heure murale seule. */
@@ -377,7 +461,10 @@ export function formatElapsedAxisLabel(elapsedMs: number, step: TimeAxisStep): s
   if (first < 0 || first > lastIndex) first = lastIndex;
   let last = lastIndex;
   while (last > first && parts[last]!.value === 0) last -= 1;
-  const text = parts.slice(first, last + 1)
+  const shown = parts.slice(first, last + 1);
+  // Durée plus courte que l'unité du pas : zéro, sans unité ni signe.
+  if (shown.every((part) => part.value === 0)) return '0';
+  const text = shown
     .map((part, index) => `${index === 0 ? part.value : pad(part.value, part.width)}${part.suffix}`)
     .join(' ');
   return `${sign}${text}`;
@@ -424,64 +511,102 @@ function labelWidthForStep(step: TimeAxisStep, input: TimeAxisPlanInput): number
 export function requiredTickGapPx(labelWidth: number, fontSize: number, angleDeg: number): number {
   const bounds = rotatedLabelBounds(labelWidth, fontSize * 1.2, angleDeg, angleDeg === 0 ? 0.5 : angleDeg < 0 ? 1 : 0);
   const footprint = bounds.right - bounds.left;
-  return Math.max(TIME_AXIS_MIN_TICK_GAP_PX, (footprint + LABEL_PADDING_PX) * LABEL_SPACING_FACTOR);
+  // À plat, les libellés se suivent sur une ligne : un blanc d'un demi-cadratin au moins.
+  const padding = angleDeg === 0 ? Math.max(LABEL_PADDING_PX, fontSize * 0.6) : LABEL_PADDING_PX;
+  return Math.max(TIME_AXIS_MIN_TICK_GAP_PX, (footprint + padding) * LABEL_SPACING_FACTOR);
 }
 
-function isValidInput(input: TimeAxisPlanInput): boolean {
-  return Number.isFinite(input.startMs) && Number.isFinite(input.endMs) && input.endMs > input.startMs &&
+/** Bornes entières : `Date` tronque de toute façon, et la recherche d'un changement d'heure le suppose. */
+function withIntegerBounds(input: TimeAxisPlanInput): TimeAxisPlanInput {
+  const startMs = Math.floor(input.startMs);
+  const endMs = Math.ceil(input.endMs);
+  return startMs === input.startMs && endMs === input.endMs ? input : { ...input, startMs, endMs };
+}
+
+function isValidAxis(input: TimeAxisPlanInput): boolean {
+  return Number.isFinite(input.startMs) && Number.isFinite(input.endMs) &&
     Number.isFinite(input.axisLengthPx) && input.axisLengthPx > 0;
 }
 
-/**
- * Pas le plus fin dont l'écart en pixels suffit à ses libellés. Ne dépend que
- * de la durée, de la longueur de l'axe et du style des libellés.
- */
-export function chooseTimeAxisStep(input: TimeAxisPlanInput): TimeAxisStep | null {
-  if (!isValidInput(input)) return null;
-  const spanMs = input.endMs - input.startMs;
-  const minStepMs = input.minStepMs ?? 0;
-  const ladder = timeAxisLadder(input.mode, spanMs);
-  for (const step of ladder) {
-    if (step.approxMs < minStepMs) continue;
-    const gapPx = input.axisLengthPx * step.approxMs / spanMs;
-    if (gapPx >= requiredTickGapPx(labelWidthForStep(step, input), input.fontSize, input.labelAngleDeg)) {
-      return step;
-    }
-  }
-  return ladder[ladder.length - 1] ?? null;
+function isValidInput(input: TimeAxisPlanInput): boolean {
+  return isValidAxis(input) && input.endMs > input.startMs;
 }
 
 /**
- * Graduations et libellés de `[startMs, endMs]`. `null` pour une plage ou un
- * axe invalides. Sans mémoire : mêmes entrées, même plan.
+ * Indice dans l'échelle du pas le plus fin dont l'écart en pixels suffit à
+ * ses libellés. Sur un axe étroit où ce pas ne tiendrait pas deux fois dans la
+ * plage, un pas plus fin est pris (l'éclaircissage des libellés fait le
+ * reste). Ne dépend que de la durée, de la longueur de l'axe et du style des
+ * libellés, jamais du début de la plage.
  */
-export function planTimeAxis(input: TimeAxisPlanInput): TimeAxisPlan | null {
-  const chosen = chooseTimeAxisStep(input);
-  if (!chosen) return null;
+function chooseStepIndex(input: TimeAxisPlanInput, ladder: readonly TimeAxisStep[]): number {
+  const spanMs = input.endMs - input.startMs;
   const minStepMs = input.minStepMs ?? 0;
-  const ladder = timeAxisLadder(input.mode, input.endMs - input.startMs);
-  let index = ladder.findIndex((step) => step.unit === chosen.unit && step.count === chosen.count);
-  let step = chosen;
-  let raw = rawTicks(step, input);
-  // Axe étroit ou saut de pas (15 jours → 1 mois) : au moins deux graduations
-  // tant qu'un pas plus fin existe ; l'éclaircissage des libellés fait le reste.
-  for (let finer = 0; finer < 4 && raw.length < 2 && index > 0 &&
+  let index = ladder.length - 1;
+  for (let candidate = 0; candidate < ladder.length; candidate++) {
+    const step = ladder[candidate]!;
+    if (step.approxMs < minStepMs) continue;
+    const gapPx = input.axisLengthPx * step.approxMs / spanMs;
+    if (gapPx >= requiredTickGapPx(labelWidthForStep(step, input), input.fontSize, input.labelAngleDeg)) {
+      index = candidate;
+      break;
+    }
+  }
+  for (let finer = 0; finer < 4 && index > 0 && spanMs / ladder[index]!.approxMs < 2 &&
     ladder[index - 1]!.approxMs >= minStepMs; finer++) {
     index -= 1;
-    step = ladder[index]!;
+  }
+  return index;
+}
+
+/** Pas retenu pour une plage (voir `chooseStepIndex`), `null` pour une plage ou un axe invalides. */
+export function chooseTimeAxisStep(rawInput: TimeAxisPlanInput): TimeAxisStep | null {
+  const input = withIntegerBounds(rawInput);
+  if (!isValidInput(input)) return null;
+  const ladder = timeAxisLadder(input.mode, input.endMs - input.startMs);
+  return ladder[chooseStepIndex(input, ladder)] ?? null;
+}
+
+/** Graduation unique au début de la plage, quand aucun instant rond n'y tombe. */
+function startTick(input: TimeAxisPlanInput): RawTick {
+  const wallMs = input.mode === 'chronometer'
+    ? input.startMs - (input.t0Ms ?? 0)
+    : wallMsOf(input.startMs, input.timeZone);
+  return { timeMs: input.startMs, wallMs, priority: 0 };
+}
+
+/**
+ * Graduations et libellés de `[startMs, endMs]`. Sans mémoire : mêmes entrées,
+ * même plan. Une plage de durée nulle (chronique tout juste démarrée) reçoit
+ * une seule graduation, à la seconde. `null` pour une plage ou un axe invalides.
+ */
+export function planTimeAxis(rawInput: TimeAxisPlanInput): TimeAxisPlan | null {
+  const input = withIntegerBounds(rawInput);
+  if (!isValidAxis(input) || input.endMs < input.startMs) return null;
+
+  let step: TimeAxisStep;
+  let raw: RawTick[];
+  if (input.endMs === input.startMs) {
+    step = makeStep('second', 1);
+    raw = [startTick(input)];
+  } else {
+    const ladder = timeAxisLadder(input.mode, input.endMs - input.startMs);
+    step = ladder[chooseStepIndex(input, ladder)]!;
     raw = rawTicks(step, input);
   }
+  // Aucun instant rond dans la plage : le début sert de repère. En durée,
+  // il est donné à la seconde, plus parlante qu'un pas tronqué (« 0h »).
+  let fallbackStep: TimeAxisStep | null = null;
   if (raw.length === 0) {
-    // Aucune graduation ronde dans la plage : le début sert de repère.
-    const wallMs = input.mode === 'chronometer'
-      ? input.startMs - (input.t0Ms ?? 0)
-      : wallMsOf(input.startMs, input.timeZone);
-    raw = [{ timeMs: input.startMs, wallMs, priority: 0 }];
+    raw = [startTick(input)];
+    if (input.mode === 'chronometer' && step.unit !== 'millisecond' && step.unit !== 'second') {
+      fallbackStep = makeStep('second', 1);
+    }
   }
 
   const widths = new Map<string, number>();
   const ticks = raw.map((tick): TimeAxisTick => {
-    const label = labelOf(tick, step, input);
+    const label = labelOf(tick, fallbackStep ?? step, input);
     let labelWidth = widths.get(label);
     if (labelWidth === undefined) {
       labelWidth = input.measureText(label);
@@ -494,8 +619,12 @@ export function planTimeAxis(input: TimeAxisPlanInput): TimeAxisPlan | null {
   return {
     step,
     ticks,
+    // Un jour qui commence pile à la fin de la plage n'en fait pas partie.
     contextLabel: needsContext
-      ? formatWallDate(wallMsOf(Math.max(input.startMs, input.endMs - 1), input.timeZone))
+      ? formatWallDateRange(
+        wallMsOf(input.startMs, input.timeZone),
+        wallMsOf(Math.max(input.startMs, input.endMs - 1), input.timeZone),
+      )
       : null,
   };
 }

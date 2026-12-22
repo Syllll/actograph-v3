@@ -251,7 +251,7 @@ describe('xAxis : échelle adaptative (unité automatique)', () => {
     expect(ticks.map((t) => t.label)).toEqual(['12:00', '18:00', '27/03', '06:00', '12:00', '18:00', '28/03', '06:00']);
     // Minuit à Paris (UTC+1), pas minuit UTC.
     expect(ticks[2]!.time).toBe('2026-03-26T23:00:00.000Z');
-    expect(mention(axis)).toMatchObject({ text: '28/03/2026', anchorX: 1, angleDeg: 0 });
+    expect(mention(axis)).toMatchObject({ text: '26 – 28/03/2026', anchorX: 1, angleDeg: 0 });
     // Sur sa propre ligne, sous les libellés inclinés.
     expect(mention(axis)!.offsetYPx).toBeGreaterThan(20);
   });
@@ -381,6 +381,106 @@ describe('xAxis : échelle adaptative (unité automatique)', () => {
     expect(short.getTickLabels().length).toBeLessThan(before.length);
     // Le fuseau déplace les heures rondes d'un fuseau à la demi-heure.
     expect(short.setGraphRenderOptions({ timeZone: 'Asia/Kolkata' })).toBe(true);
+  });
+});
+
+describe('xAxis : graduations dessinées et plan recalculé', () => {
+  const session = (end = '2026-03-26T11:00:00Z'): IObservation => ({
+    id: 11,
+    name: 'Séance inventée',
+    mode: ObservationModeEnum.Calendar,
+    readings: [
+      { type: ReadingTypeEnum.START, dateTime: new Date('2026-03-26T08:00:00Z'), name: 'start' },
+      { type: ReadingTypeEnum.DATA, dateTime: new Date('2026-03-26T08:20:00Z'), name: 'A' },
+      { type: ReadingTypeEnum.STOP, dateTime: new Date(end), name: 'stop' },
+    ],
+  } as IObservation);
+  const xTicks = (axis: xAxis) => axis.getLabelDescriptors()
+    .filter((d) => d.kind === 'x-tick')
+    .map((d) => ({ text: d.text, x: d.worldX }));
+
+  it('changer de format sans déplacer les graduations relibelle l’axe dessiné, sans le vider', () => {
+    const axis = makeAxis({ timeZone: 'Europe/Paris' });
+    axis.setData(session());
+    snapshot(axis);
+    const before = xTicks(axis);
+    expect(before).toHaveLength(7);
+    for (const format of [TimeDisplayFormatEnum.HourMinute, TimeDisplayFormatEnum.Auto]) {
+      expect(axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', timeDisplayFormat: format })).toBe(false);
+      // Aucun dessin entre-temps : mêmes positions, textes du nouveau format.
+      expect(xTicks(axis).map((tick) => tick.x)).toEqual(before.map((tick) => tick.x));
+    }
+    expect(axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', timeDisplayFormat: TimeDisplayFormatEnum.HourMinute }))
+      .toBe(false);
+    expect(axis.getLabelDescriptors().find((d) => d.kind === 'format-mention')?.text).toBe('(hh:mn)');
+    // Fuseau de même décalage : même axe, toujours libellé.
+    expect(axis.setGraphRenderOptions({ timeZone: 'Europe/Berlin', timeDisplayFormat: TimeDisplayFormatEnum.HourMinute }))
+      .toBe(false);
+    expect(xTicks(axis)).toHaveLength(7);
+  });
+
+  it('un plan recalculé avant le dessin (réglette, marge, options identiques) laisse l’axe affiché intact', () => {
+    const axis = makeAxis({ timeZone: 'Europe/Paris' });
+    axis.setData(session());
+    snapshot(axis);
+    const before = xTicks(axis);
+    axis.setVisibleTimeRange({ start: '2026-03-26T08:30:00Z', end: '2026-03-26T09:30:00Z' });
+    axis.getRequiredBottomMargin();
+    axis.getTickLabels();
+    axis.hasTicks();
+    expect(xTicks(axis)).toEqual(before);
+    axis.setVisibleTimeRange(null);
+    axis.setGraphRenderOptions({ timeZone: 'Europe/Paris' });
+    expect(xTicks(axis)).toEqual(before);
+    // Le dessin suivant montre la plage demandée.
+    axis.setVisibleTimeRange({ start: '2026-03-26T08:30:00Z', end: '2026-03-26T09:30:00Z' });
+    snapshot(axis);
+    expect(xTicks(axis).map((tick) => tick.text)).toEqual(['09:30', '09:40', '09:50', '10:00', '10:10', '10:20', '10:30']);
+  });
+
+  it('état ouvert : changer la police ne fait pas avancer la fin de l’axe', () => {
+    jest.useFakeTimers({ now: new Date('2026-03-26T10:00:00Z') });
+    try {
+      const open = { ...session(), readings: session().readings!.slice(0, 2) } as IObservation;
+      const axis = makeAxis({ timeZone: 'Europe/Paris', openStateEnd: 'axisEnd' });
+      axis.setData(open);
+      const end = axis.getDataTimeBounds()?.end.toISOString();
+      expect(end).toBe('2026-03-26T10:00:00.000Z');
+      jest.setSystemTime(new Date('2026-03-26T10:10:00Z'));
+      expect(axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', openStateEnd: 'axisEnd', xAxisFontSize: 14 })).toBe(false);
+      expect(axis.getDataTimeBounds()?.end.toISOString()).toBe(end);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('chronique tout juste démarrée (durée nulle) : l’origine reste libellée', () => {
+    const axis = makeAxis({ timeZone: 'Europe/Paris' });
+    axis.setData({ ...session(), readings: session().readings!.slice(0, 1) } as IObservation);
+    snapshot(axis);
+    expect(xTicks(axis).map((tick) => tick.text)).toEqual(['09:00:00']);
+    expect(axis.getRequiredBottomMargin()).toBeGreaterThan(0);
+  });
+
+  it('la graduation de fin de plage est gardée malgré l’arrondi flottant', () => {
+    const axis = makeAxis({ timeZone: 'UTC' });
+    axis.setData(session('2026-03-27T00:00:00Z'));
+    const { ticks } = snapshot(axis);
+    expect(ticks[ticks.length - 1]).toMatchObject({ time: '2026-03-27T00:00:00.000Z', label: '27/03' });
+    expect(xTicks(axis).map((tick) => tick.text)).toContain('27/03');
+  });
+
+  it('orientation automatique : la mention se cale sous des libellés à plat comme sous des libellés inclinés', () => {
+    const axis = makeAxis({ timeZone: 'Europe/Paris', xAxisLabelOrientation: 'auto' });
+    axis.setData(session());
+    snapshot(axis);
+    const mention = axis.getLabelDescriptors().find((d) => d.kind === 'format-mention')!;
+    expect(mention.offsetYPxWhenFlat).toBeGreaterThan(0);
+    expect(mention.offsetYPxWhenFlat!).toBeLessThan(mention.offsetYPx!);
+    // La mention suit la taille des libellés, un point en dessous.
+    axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', xAxisFontSize: 20 });
+    snapshot(axis);
+    expect(axis.getLabelDescriptors().find((d) => d.kind === 'format-mention')!.fontSize).toBe(19);
   });
 });
 

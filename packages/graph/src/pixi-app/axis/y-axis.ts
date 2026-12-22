@@ -261,6 +261,14 @@ export class YAxis extends BaseGroup {
   }
 
   /**
+   * Abscisse de l'axe dessiné, sans copie : lue pour chaque relevé par
+   * `xAxis.getPosFromDateTime`. `null` avant le premier dessin.
+   */
+  public getDrawnAxisStartX(): number | null {
+    return this.axisStart ? this.axisStart.x : null;
+  }
+
+  /**
    * True when the visible display Graphic has committed axis strokes.
    * Overlay labels (ticks in memory) are not enough.
    */
@@ -409,6 +417,16 @@ export class YAxis extends BaseGroup {
     this.axisEnd = null;
     this.strokeCommit.clear();
     super.clear();
+  }
+
+  /**
+   * Abscisse de l'axe (début de l'axe X), sans nécessiter un appel préalable
+   * à draw() : l'axe X en déduit sa longueur, donc la densité de ses
+   * graduations, dès le premier calcul.
+   */
+  public getAxisStartX(): number {
+    const { ticks, groupTitles } = this.computeAxisLengthAndTicks();
+    return this.computeAxisOffsetX(ticks, groupTitles);
   }
 
   public draw(): void {

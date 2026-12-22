@@ -174,6 +174,26 @@ export function normalizeGraphColor(
   color: string,
   fallback: string,
 ): string {
+  // Le graphe résout la couleur de chaque relevé à chaque dessin : la même
+  // poignée de couleurs revient des milliers de fois.
+  const byFallback = normalizedColorCache.get(fallback) ?? new Map<string, string>();
+  const cached = byFallback.get(color);
+  if (cached !== undefined) return cached;
+  const normalized = normalizeGraphColorUncached(color, fallback);
+  if (byFallback.size >= NORMALIZED_COLOR_CACHE_LIMIT) byFallback.clear();
+  byFallback.set(color, normalized);
+  if (normalizedColorCache.size >= NORMALIZED_COLOR_CACHE_LIMIT) normalizedColorCache.clear();
+  normalizedColorCache.set(fallback, byFallback);
+  return normalized;
+}
+
+const NORMALIZED_COLOR_CACHE_LIMIT = 512;
+const normalizedColorCache = new Map<string, Map<string, string>>();
+
+function normalizeGraphColorUncached(
+  color: string,
+  fallback: string,
+): string {
   const trimmed = color.trim();
   if (trimmed === '') {
     return fallback;

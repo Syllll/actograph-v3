@@ -109,6 +109,7 @@ export class GraphEngine {
     const dataArea = this.dataArea;
     const yAxis = this.yAxis;
     const xAxis = this.xAxis;
+    const preferencesByCategory = new Map<ProtocolItem, Map<string, IGraphPreferences | null>>();
 
     return {
       observation: dataArea.getObservation(),
@@ -149,8 +150,22 @@ export class GraphEngine {
         return right > yAxisStart.x ? { left: yAxisStart.x, right } : null;
       },
       getFriezeInfo: (categoryId: string) => yAxis.getFriezeInfo(categoryId),
-      getObservablePreferences: (category: ProtocolItem, observableName: string) =>
-        this.getObservablePreferencesForReading(category, observableName),
+      // Mémoïsé le temps d'un contexte (un dessin) : les couches le demandent
+      // pour chaque relevé, alors qu'il ne dépend que de la catégorie et du
+      // nom de l'observable. Les couches ne modifient pas le résultat.
+      getObservablePreferences: (category: ProtocolItem, observableName: string) => {
+        let byName = preferencesByCategory.get(category);
+        if (!byName) {
+          byName = new Map();
+          preferencesByCategory.set(category, byName);
+        }
+        let preferences = byName.get(observableName);
+        if (preferences === undefined) {
+          preferences = this.getObservablePreferencesForReading(category, observableName);
+          byName.set(observableName, preferences);
+        }
+        return preferences;
+      },
       getCategoryById: (categoryId: string) => dataArea.getCategoryById(categoryId),
       getEffectiveDisplayMode: (category: ProtocolItem) =>
         getEffectiveDisplayMode(category),

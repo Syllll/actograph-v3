@@ -173,6 +173,11 @@ function pad(value: number, width = 2): string {
   return String(value).padStart(width, '0');
 }
 
+/** Année dans une date : toujours 4 chiffres (`0050`), signe pour avant l'an 0. */
+export function formatDateYear(year: number): string {
+  return year < 0 ? `-${pad(-year, 4)}` : pad(year, 4);
+}
+
 /** Libellé d'une graduation : 2014 ; 01/2014 ; S12 2014 ; 03/01/2014. */
 export function formatCalendarTickLabel(
   timeMs: number,
@@ -183,12 +188,12 @@ export function formatCalendarTickLabel(
   const civil = civilOfInstant(timeMs, timeZone);
   switch (unit) {
     case 'year': return String(civil.year);
-    case 'month': return `${pad(civil.month)}/${civil.year}`;
+    case 'month': return `${pad(civil.month)}/${formatDateYear(civil.year)}`;
     case 'isoWeek': {
       const { isoYear, week } = isoWeekOfDays(daysFromCivil(civil.year, civil.month, civil.day));
-      return `S${pad(week)} ${isoYear}`;
+      return `S${pad(week)} ${formatDateYear(isoYear)}`;
     }
-    case 'day': return `${pad(civil.day)}/${pad(civil.month)}/${civil.year}`;
+    case 'day': return `${pad(civil.day)}/${pad(civil.month)}/${formatDateYear(civil.year)}`;
   }
 }
 
@@ -316,17 +321,13 @@ export function allowsAutoCalendarTicks(format: TimeDisplayFormatEnum | undefine
     format === TimeDisplayFormatEnum.DateOnly;
 }
 
-/** Unité et pas d'une durée : ils ne dépendent que d'elle, pour rester stables quand la plage glisse. */
-function chooseAutoCalendarScale(spanMs: number): { unit: CalendarTickUnit; step: number } {
+/** Unité calendaire d'une durée : elle ne dépend que d'elle, pour rester stable quand la plage glisse. */
+function chooseAutoCalendarUnit(spanMs: number): CalendarTickUnit {
   for (const unit of ['day', 'isoWeek', 'month'] as const) {
-    const step = ALIGNED_STEPS[unit]!.find(
-      (candidate) => spanMs / (AVERAGE_UNIT_MS[unit] * candidate) <= AUTO_CALENDAR_MAX_TICKS);
-    if (step !== undefined) return { unit, step };
+    if (ALIGNED_STEPS[unit]!.some(
+      (candidate) => spanMs / (AVERAGE_UNIT_MS[unit] * candidate) <= AUTO_CALENDAR_MAX_TICKS)) return unit;
   }
-  return {
-    unit: 'year',
-    step: chooseCalendarStep('year', spanMs / AVERAGE_UNIT_MS.year, AUTO_CALENDAR_MAX_TICKS),
-  };
+  return 'year';
 }
 
 /**
@@ -345,7 +346,7 @@ export function resolveOpenAxisEndUnit(
     ? AUTO_CALENDAR_DATE_ONLY_MIN_SPAN_MS
     : AUTO_CALENDAR_MIN_SPAN_MS;
   if (!Number.isFinite(spanMs) || spanMs < minSpan) return null;
-  return chooseAutoCalendarScale(spanMs).unit;
+  return chooseAutoCalendarUnit(spanMs);
 }
 
 /**

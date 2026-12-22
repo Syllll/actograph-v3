@@ -2,8 +2,8 @@ import {
   chooseTimeAxisStep,
   clearTimeAxisCaches,
   formatCalendarAxisLabel,
-  formatDateYear,
   formatElapsedAxisLabel,
+  formatWallDateRange,
   planTimeAxis,
   requiredTickGapPx,
   timeAxisLadder,
@@ -12,6 +12,8 @@ import {
   type TimeAxisPlanInput,
   type TimeAxisStep,
 } from '../utils/time-axis-scale.utils';
+import * as calendarTicks from '../utils/calendar-ticks.utils';
+import { formatDateYear } from '../utils/calendar-ticks.utils';
 
 /** Largeur simulée : 7,2 px par caractère (chiffres de même chasse). */
 const measureText = (text: string) => text.length * 7.2;
@@ -88,14 +90,17 @@ describe('échelle adaptative : mode calendrier, de la seconde aux millénaires'
     expect(p.context).toBe('12/03/2024');
   });
 
-  it('2 jours : toutes les 6 h, minuit porte le jour, mention à la date de fin', () => {
+  it('2 jours : toutes les 6 h, minuit porte le jour, la mention donne l’intervalle de dates', () => {
     const p = plan('2024-03-12T08:00:00Z', '2024-03-14T08:00:00Z');
     expect(p.step).toBe('6 hour');
     expect(p.labels).toEqual(['12:00', '18:00', '13/03', '06:00', '12:00', '18:00', '14/03', '06:00']);
     expect(p.times[2]).toBe('2024-03-12T23:00:00.000Z');
-    expect(p.context).toBe('14/03/2024');
-    // Minuit d'abord, puis midi, quand les libellés doivent être éclaircis.
-    expect(p.priorities).toEqual([1, 0, 1000, 0, 1, 0, 1000, 0]);
+    expect(p.context).toBe('12 – 14/03/2024');
+    // Quand les libellés doivent être éclaircis : minuit d'abord, puis midi, puis 6 h et 18 h.
+    const [noon, evening, midnight] = p.priorities;
+    expect(midnight).toBeGreaterThan(noon!);
+    expect(noon).toBeGreaterThan(evening!);
+    expect(p.priorities[1]).toBe(p.priorities[3]);
   });
 
   it('3 semaines : jours calés sur le 1er du mois, dates sans heures, sans mention', () => {
@@ -251,7 +256,6 @@ describe('échelle adaptative : stabilité', () => {
   it('plage ou axe invalides : pas de plan', () => {
     const base: TimeAxisPlanInput = { mode: 'calendar', startMs: 10, endMs: 10, axisLengthPx: 650,
       labelAngleDeg: 45, fontSize: 12, measureText };
-    expect(planTimeAxis(base)).toBeNull();
     expect(planTimeAxis({ ...base, endMs: 5 })).toBeNull();
     expect(planTimeAxis({ ...base, endMs: NaN })).toBeNull();
     expect(planTimeAxis({ ...base, endMs: 1000, axisLengthPx: 0 })).toBeNull();
@@ -261,6 +265,94 @@ describe('échelle adaptative : stabilité', () => {
     const p = planTimeAxis({ mode: 'calendar', startMs: start, endMs: start + 30 * 365 * DAY, axisLengthPx: 1e9,
       timeZone: 'UTC', labelAngleDeg: 45, fontSize: 12, measureText })!;
     expect(p.ticks.length).toBeLessThanOrEqual(TIME_AXIS_MAX_TICKS);
+  });
+});
+
+describe('échelle adaptative : cas limites relevés en revue', () => {
+  const base: TimeAxisPlanInput = { mode: 'calendar', startMs: 0, endMs: 1, axisLengthPx: 650, timeZone: 'Europe/Paris',
+    labelAngleDeg: 45, fontSize: 12, measureText };
+
+  it('durée nulle (chronique tout juste démarrée) : une graduation à la seconde, date en mention', () => {
+    const at = ms('2024-03-12T09:00:07Z');
+    const p = planTimeAxis({ ...base, startMs: at, endMs: at })!;
+    expect(p.ticks.map((tick) => tick.label)).toEqual(['10:00:07']);
+    expect(p.contextLabel).toBe('12/03/2024');
+    const chrono = planTimeAxis({ ...base, mode: 'chronometer', timeZone: undefined, t0Ms: T0, startMs: T0, endMs: T0 })!;
+    expect(chrono.ticks.map((tick) => tick.label)).toEqual(['0']);
+  });
+
+  it('bornes non entières : arrondies, sans boucle sur un changement d’heure fantôme', () => {
+    const p = planTimeAxis({ ...base, startMs: 1700000000000, endMs: 1700000000100.25, axisLengthPx: 900 })!;
+    expect(p.ticks.length).toBeGreaterThan(1);
+    expect(p.ticks.every((tick) => Number.isInteger(tick.timeMs))).toBe(true);
+  });
+
+  it('février : les pas de 10 et 15 jours gardent le 21 et le 16', () => {
+    expect(plan('2024-01-20T08:00:00Z', '2024-04-20T08:00:00Z', { axisLengthPx: 900 }).labels).toEqual([
+      '21/01/2024', '01/02/2024', '11/02/2024', '21/02/2024', '01/03/2024', '11/03/2024', '21/03/2024',
+      '01/04/2024', '11/04/2024']);
+    expect(plan('2023-01-20T08:00:00Z', '2023-04-20T08:00:00Z', { axisLengthPx: 500 }).labels).toEqual([
+      '01/02/2023', '16/02/2023', '01/03/2023', '16/03/2023', '01/04/2023', '16/04/2023']);
+  });
+
+  it('pas de 2 jours : le 31 est omis, trop près du 1er ; le 29 reste', () => {
+    const p = plan('2024-01-24T08:00:00Z', '2024-02-06T08:00:00Z', { axisLengthPx: 700 });
+    expect(p.step).toBe('2 day');
+    expect(p.labels).toEqual(['25/01/2024', '27/01/2024', '29/01/2024', '01/02/2024', '03/02/2024', '05/02/2024']);
+  });
+
+  it('deux changements d’heure dans la plage (Ramadan, Casablanca) : chaque libellé à son heure locale', () => {
+    const p = planTimeAxis({ ...base, timeZone: 'Africa/Casablanca', startMs: ms('2024-03-08T00:00:00Z'),
+      endMs: ms('2024-04-16T00:00:00Z'), axisLengthPx: 6000 })!;
+    expect(p.step.unit).toBe('hour');
+    const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Casablanca', hour: '2-digit',
+      minute: '2-digit', hourCycle: 'h23' });
+    for (const tick of p.ticks) {
+      const local = formatter.format(new Date(tick.timeMs));
+      if (/^\d{2}:\d{2}$/.test(tick.label)) expect(tick.label).toBe(local);
+      else expect(local).toBe('00:00');
+    }
+  });
+
+  it('jour civil inexistant (Apia, 30/12/2011) : pas deux graduations au même instant', () => {
+    const p = planTimeAxis({ ...base, timeZone: 'Pacific/Apia', startMs: ms('2011-12-27T00:00:00Z'),
+      endMs: ms('2012-01-03T00:00:00Z') })!;
+    const times = p.ticks.map((tick) => tick.timeMs);
+    expect(new Set(times).size).toBe(times.length);
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+  });
+
+  it('axe étroit : le pas ne dépend toujours pas du début de la plage', () => {
+    for (const [axisLengthPx, spanMs] of [[140, 36 * HOUR], [160, 45 * DAY], [200, 20 * DAY], [120, 3 * HOUR]] as const) {
+      const steps = new Set<string>();
+      for (let shift = 0; shift < 200; shift += 1) {
+        const from = ms('2026-03-26T08:00:00Z') + shift * 7 * HOUR + shift * 13 * MINUTE;
+        const step = chooseTimeAxisStep({ ...base, startMs: from, endMs: from + spanMs, axisLengthPx })!;
+        steps.add(`${step.count} ${step.unit}`);
+      }
+      expect([...steps]).toHaveLength(1);
+    }
+  });
+
+  it('sans fuseau : pas de mémoire des débuts de jour (le fuseau de l’appareil peut changer)', () => {
+    const spy = jest.spyOn(calendarTicks, 'startOfCivilDayMs');
+    const input = { ...base, timeZone: undefined, startMs: ms('2024-03-04T08:00:00Z'), endMs: ms('2024-03-25T08:00:00Z') };
+    planTimeAxis(input);
+    const calls = spy.mock.calls.length;
+    planTimeAxis(input);
+    expect(spy.mock.calls.length).toBe(2 * calls);
+    spy.mockRestore();
+  });
+
+  it('mention : date seule dans un même jour, sinon l’intervalle sans répéter ce qui est commun', () => {
+    const wall = (iso: string) => Date.parse(`${iso}Z`);
+    expect(formatWallDateRange(wall('2024-03-12T07:00:00'), wall('2024-03-12T23:00:00'))).toBe('12/03/2024');
+    expect(formatWallDateRange(wall('2024-03-12T07:00:00'), wall('2024-03-13T02:00:00'))).toBe('12 – 13/03/2024');
+    expect(formatWallDateRange(wall('2024-02-28T07:00:00'), wall('2024-03-02T02:00:00'))).toBe('28/02 – 02/03/2024');
+    expect(formatWallDateRange(wall('2023-12-31T07:00:00'), wall('2024-01-01T02:00:00')))
+      .toBe('31/12/2023 – 01/01/2024');
+    // Une plage qui finit pile à minuit ne déborde pas sur le lendemain.
+    expect(plan('2024-03-12T07:00:00Z', '2024-03-12T23:00:00Z').context).toBe('12/03/2024');
   });
 });
 
@@ -356,12 +448,14 @@ describe('libellés', () => {
     expect(formatElapsedAxisLabel(200, step('millisecond'))).toBe('200ms');
     expect(formatElapsedAxisLabel(-90 * SECOND, step('second'))).toBe('-1m 30s');
     // Une durée qui n'est pas un multiple du pas est tronquée à l'unité du pas.
-    expect(formatElapsedAxisLabel(59 * SECOND, step('minute'))).toBe('0m');
+    expect(formatElapsedAxisLabel(59 * SECOND, step('minute'))).toBe('0');
+    expect(formatElapsedAxisLabel(-400, step('second'))).toBe('0');
   });
 
   it('écart nécessaire : plancher, puis empreinte du libellé incliné', () => {
     expect(requiredTickGapPx(10, 12, 45)).toBe(TIME_AXIS_MIN_TICK_GAP_PX);
-    expect(requiredTickGapPx(200, 12, 0)).toBeCloseTo((200 + 4) * 1.15, 6);
+    // À plat, un blanc d'au moins 0,6 fois la police entre deux libellés.
+    expect(requiredTickGapPx(200, 12, 0)).toBeCloseTo((200 + 7.2) * 1.15, 6);
     expect(requiredTickGapPx(200, 12, 45)).toBeCloseTo(((200 + 14.4) * Math.SQRT1_2 + 4) * 1.15, 6);
     expect(requiredTickGapPx(200, 12, -45)).toBeCloseTo(requiredTickGapPx(200, 12, 45), 6);
   });

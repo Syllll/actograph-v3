@@ -83,7 +83,7 @@ export class xAxis extends BaseGroup {
     axis: { color: 'black', width: 2 },
     tick: { color: 'black', width: 1, length: AXIS_TICK_LENGTH },
     label: { color: 'black', fontSize: 12, fontFamily: 'Arial' },
-    /** Mention de format sous la flèche de fin d'axe (ex. "(hh:mn:sec)") — voir getFormatMentionText(). */
+    /** Mention sous les libellés, à droite (ex. "(hh:mn:sec)", "12/03/2024") : voir getFormatMentionText(). */
     formatMention: { color: '#666666', fontSize: 11, fontFamily: 'Arial', fontStyle: 'italic' as const },
   };
 
@@ -108,10 +108,16 @@ export class xAxis extends BaseGroup {
   private timeAxisStep: TimeAxisStep | null = null;
   /** Date de la plage quand les libellés ne portent que l'heure (mention de fin d'axe). */
   private contextLabel: string | null = null;
-  /** Dernière abscisse connue du début de l'axe, avant le premier dessin de l'axe Y. */
-  private lastAxisStartX: number | null = null;
   /** True quand les graduations courantes suivent l'unité calendaire choisie. */
   private calendarTicksActive = false;
+  /**
+   * Graduations de la dernière scène dessinée, avec leur position. Les
+   * libellés affichés viennent d'elles, pas du plan : un plan recalculé entre
+   * deux dessins (réglette, accesseur) ne vide jamais l'axe à l'écran.
+   */
+  private drawnTicks: { timeMs: number; label: string; labelWidth: number; priority?: number; pos: number }[] = [];
+  /** Mention affichée avec la dernière scène dessinée. */
+  private drawnMention: string | null = null;
   /** Fin de l'axe avant la marge des bornes `readings` (voir applyAxisEnd). */
   private rawMaxTimeInMsec = 0;
   /** Un état reste ouvert après le dernier relevé (bornes `readings`). */
@@ -190,14 +196,22 @@ export class xAxis extends BaseGroup {
     return Number.isFinite(timeInMsec) ? timeInMsec : null;
   }
 
+  /**
+   * Position monde d'un instant. Appelée pour chaque relevé, dans chaque
+   * couche, à chaque dessin : pas d'allocation sur le chemin courant.
+   */
   public getPosFromDateTime(dateTime: Date | string): number {
-    const dateTimeInMsec = new Date(dateTime).getTime();
-    const axisStart = this.yAxis.getAxisStart();
-    if (!axisStart || typeof axisStart.x !== 'number') {
-      throw new Error('No axis start found');
+    const dateTimeInMsec = dateTime instanceof Date ? dateTime.getTime() : new Date(dateTime).getTime();
+    let startX = this.yAxis.getDrawnAxisStartX?.();
+    if (typeof startX !== 'number') {
+      // Doublures de test, ou axe Y pas encore dessiné.
+      const axisStart = this.yAxis.getAxisStart();
+      if (!axisStart || typeof axisStart.x !== 'number') {
+        throw new Error('No axis start found');
+      }
+      startX = axisStart.x;
     }
-    const pos = axisStart.x + (dateTimeInMsec - this.axisStartTimeInMsec) * this.pixelsPerMsec;
-    return pos;
+    return startX + (dateTimeInMsec - this.axisStartTimeInMsec) * this.pixelsPerMsec;
   }
 
   public getDateTimeFromPos(xPos: number): Date {
@@ -231,6 +245,8 @@ export class xAxis extends BaseGroup {
     this.plannedAxisLengthPx = null;
     this.timeAxisStep = null;
     this.contextLabel = null;
+    this.drawnTicks = [];
+    this.drawnMention = null;
     this.axisStart = null;
     this.axisEnd = null;
     this.strokeCommit.clear();
@@ -246,25 +262,54 @@ export class xAxis extends BaseGroup {
    */
   public setGraphRenderOptions(options: IGraphRenderOptions): boolean {
     if (this.hasDataBounds) this.ensureTicks();
+    const previous = this.graphRenderOptions;
     const previousTimes = this.ticks.map((tick) => tick.dateTime.getTime());
     const previousBounds = this.getAxisTimeBounds();
     this.graphRenderOptions = normalizeGraphRenderOptions(options);
     this.styleOptions.label.fontSize = this.graphRenderOptions.xAxisFontSize!;
+    this.styleOptions.formatMention.fontSize = Math.max(10, this.styleOptions.label.fontSize - 1);
     if (!this.hasDataBounds) return false;
 
-    this.minTimeInMsec = this.applyAxisOrigin(this.rawMinTimeInMsec);
-    this.maxTimeInMsec = this.applyAxisEnd(this.rawMaxTimeInMsec);
-    this.visibleTimeRange = clampTimeRangeToData(this.requestedTimeRange, {
-      startMs: this.minTimeInMsec,
-      endMs: this.maxTimeInMsec,
-    });
+    // Les bornes ne dépendent que de ces options. Les rejouer à chaque appel
+    // ferait avancer la fin d'un état ouvert (`Date.now()`) sans que les
+    // couches de données soient rechargées.
+    const next = this.graphRenderOptions;
+    if (previous.graphAxisUnit !== next.graphAxisUnit || previous.graphAxisOrigin !== next.graphAxisOrigin ||
+        previous.timeZone !== next.timeZone || previous.timeDisplayFormat !== next.timeDisplayFormat ||
+        previous.openStateEnd !== next.openStateEnd) {
+      this.minTimeInMsec = this.applyAxisOrigin(this.rawMinTimeInMsec);
+      this.maxTimeInMsec = this.applyAxisEnd(this.rawMaxTimeInMsec);
+      this.visibleTimeRange = clampTimeRangeToData(this.requestedTimeRange, {
+        startMs: this.minTimeInMsec,
+        endMs: this.maxTimeInMsec,
+      });
+    }
     this.ticksDirty = true;
     this.ensureTicks();
 
     const bounds = this.getAxisTimeBounds();
-    if (bounds.startMs !== previousBounds.startMs || bounds.endMs !== previousBounds.endMs) return true;
-    return this.ticks.length !== previousTimes.length ||
+    const moved = bounds.startMs !== previousBounds.startMs || bounds.endMs !== previousBounds.endMs ||
+      this.ticks.length !== previousTimes.length ||
       this.ticks.some((tick, index) => tick.dateTime.getTime() !== previousTimes[index]);
+    if (!moved) this.relabelDrawnTicks();
+    return moved;
+  }
+
+  /**
+   * Mêmes instants, nouveaux textes (changement de format) : les graduations
+   * déjà dessinées gardent leur position et reprennent les libellés du plan,
+   * sans redessin du monde.
+   */
+  private relabelDrawnTicks(): void {
+    const planned = new Map(this.ticks.map((tick) => [tick.dateTime.getTime(), tick]));
+    for (const drawn of this.drawnTicks) {
+      const tick = planned.get(drawn.timeMs);
+      if (!tick) continue;
+      drawn.label = tick.label;
+      drawn.labelWidth = tick.labelWidth ?? this.measureLabelWidth(tick.label);
+      drawn.priority = tick.priority;
+    }
+    if (this.drawnTicks.length > 0) this.drawnMention = this.getFormatMentionText();
   }
 
   /**
@@ -315,7 +360,7 @@ export class xAxis extends BaseGroup {
     return Number.isFinite(end) && end > this.minTimeInMsec ? end : rawMaxTimeInMsec;
   }
 
-  /** True when setData has produced ticks that a format change can relabel. */
+  /** True quand l'axe a des graduations (calculées à la demande) qu'un changement de format peut relibeller. */
   public hasTicks(): boolean {
     this.ensureTicks();
     return this.ticks.length > 0;
@@ -421,7 +466,7 @@ export class xAxis extends BaseGroup {
     this.ensureTicks();
     if (this.ticks.length === 0) return 0;
 
-    let extent = this.getTickLabelsExtentPx();
+    let extent = this.labelsExtentPx(this.ticks, this.getLabelAngle().angleDeg);
     if (extent === 0) return 0;
     if (this.getFormatMentionText()) {
       extent += MENTION_GAP_PX + this.styleOptions.formatMention.fontSize * 1.2;
@@ -453,23 +498,23 @@ export class xAxis extends BaseGroup {
     return this.contextLabel;
   }
 
-  /** Angle et ancre des libellés de graduation ; `auto` se résout à l'écran. */
+  /** Angle et ancre des libellés de graduation ; `auto` se résout à l'écran (incliné ici). */
   private getLabelAngle(): { angleDeg: number; anchorX: number } {
     const orientation = this.graphRenderOptions.xAxisLabelOrientation ?? 45;
     const angleDeg = orientation === 'auto' ? 45 : orientation;
     return { angleDeg, anchorX: angleDeg < 0 ? 1 : angleDeg === 0 ? 0.5 : 0 };
   }
 
-  /** Hauteur occupée sous leur ancre par les libellés de graduation, en px écran. */
-  private getTickLabelsExtentPx(): number {
+  /** Hauteur occupée sous leur ancre par des libellés de graduation, en px écran. */
+  private labelsExtentPx(ticks: readonly { label: string; labelWidth?: number }[], angleDeg: number): number {
     let maxLabelWidth = 0;
-    for (const tick of this.ticks) {
+    for (const tick of ticks) {
       if (!tick.label) continue;
       const width = tick.labelWidth ?? this.measureLabelWidth(tick.label);
       if (width > maxLabelWidth) maxLabelWidth = width;
     }
     if (maxLabelWidth === 0) return 0;
-    const { angleDeg, anchorX } = this.getLabelAngle();
+    const anchorX = angleDeg < 0 ? 1 : angleDeg === 0 ? 0.5 : 0;
     return rotatedLabelBounds(maxLabelWidth, this.styleOptions.label.fontSize * 1.2, angleDeg, anchorX).bottom;
   }
 
@@ -562,21 +607,16 @@ export class xAxis extends BaseGroup {
   /**
    * Longueur de l'axe à l'écran, hors zoom caméra : c'est elle, avec la durée
    * visible, qui fixe la densité des graduations. Avant le premier dessin de
-   * l'axe Y, son abscisse est estimée.
+   * l'axe Y, son abscisse est calculée sans dessin (`YAxis.getAxisStartX`).
    */
   private resolveAxisLengthPx(): number {
-    let startX = this.lastAxisStartX;
-    try {
-      const yAxisStart = this.yAxis.getAxisStart();
-      if (yAxisStart && typeof yAxisStart.x === 'number' && Number.isFinite(yAxisStart.x)) {
-        startX = yAxisStart.x;
-      }
-    } catch {
-      // Axe Y pas encore dessiné : estimation ci-dessous.
-    }
+    // Les doublures de test n'ont pas toujours ces accesseurs : appels optionnels.
+    const drawnStart = this.yAxis.getAxisStart?.();
+    let startX = drawnStart && typeof drawnStart.x === 'number' && Number.isFinite(drawnStart.x)
+      ? drawnStart.x
+      : this.yAxis.getAxisStartX?.();
     const width = this.app.screen.width;
-    startX ??= width * 0.1;
-    this.lastAxisStartX = startX;
+    if (typeof startX !== 'number' || !Number.isFinite(startX)) startX = width * 0.1;
     const stretch = Number.isFinite(this.axisStretch.x) && this.axisStretch.x > 0 ? this.axisStretch.x : 1;
     const length = (width * 0.9 - startX - 20) * stretch;
     return Number.isFinite(length) ? Math.max(1, Math.round(length)) : 1;
@@ -645,7 +685,7 @@ export class xAxis extends BaseGroup {
           : formatCalendarFixed(new Date(timeMs), fixedFormat, timeZone)),
     });
     if (!plan) {
-      // Plage de durée nulle ou axe sans largeur : une graduation muette au début.
+      // Bornes invalides : une graduation muette au début.
       this.ticks = [{ dateTime: new Date(startMs), label: '' }];
       return;
     }
@@ -749,6 +789,8 @@ export class xAxis extends BaseGroup {
     const pixelsPerMsec = axisLengthInPixels / axisTimeLengthInMsec;
     this.pixelsPerMsec = Number.isFinite(pixelsPerMsec) ? pixelsPerMsec : 0;
 
+    this.drawnTicks = [];
+    this.drawnMention = this.getFormatMentionText();
     if (this.ticks.length === 0) {
       console.warn('No ticks generated for X axis');
       this.visible = true;
@@ -757,8 +799,10 @@ export class xAxis extends BaseGroup {
     }
 
     const maxTickXPos = xAxisEnd.x - 20;
+    // Une graduation pile sur une borne ne doit pas tomber pour un arrondi flottant.
+    const edgeTolerancePx = 0.5;
     for (const tick of this.ticks) {
-      const tickTimeInMsec = new Date(tick.dateTime).getTime();
+      const tickTimeInMsec = tick.dateTime.getTime();
       const tickXpos = xAxisStart.x + (tickTimeInMsec - this.axisStartTimeInMsec) * this.pixelsPerMsec;
 
       // Bug 3.8: Skip invalid positions (NaN, Infinity)
@@ -766,12 +810,19 @@ export class xAxis extends BaseGroup {
         continue;
       }
 
-      // Keep ticks strictly within the visible X axis segment (before arrow tip).
-      if (tickXpos < xAxisStart.x || tickXpos > maxTickXPos) {
+      // Keep ticks within the visible X axis segment (before arrow tip).
+      if (tickXpos < xAxisStart.x - edgeTolerancePx || tickXpos > maxTickXPos + edgeTolerancePx) {
         continue;
       }
 
       tick.pos = tickXpos;
+      this.drawnTicks.push({
+        timeMs: tickTimeInMsec,
+        label: tick.label,
+        labelWidth: tick.labelWidth ?? (tick.label ? this.measureLabelWidth(tick.label) : 0),
+        priority: tick.priority,
+        pos: tickXpos,
+      });
 
       // Contre-scale l'étirement vertical : une graduation X est une marque
       // verticale en coordonnées monde, elle ne doit pas s'allonger quand
@@ -806,34 +857,33 @@ export class xAxis extends BaseGroup {
     const xAxisEnd = this.axisEnd;
     const labelOffsetFromAxis = worldLabelOffsetForStretch(this.axisStretch.y);
     const descriptors: AxisLabelDescriptor[] = [];
+    const { angleDeg, anchorX } = this.getLabelAngle();
+    const automaticOrientation = this.graphRenderOptions.xAxisLabelOrientation === 'auto';
 
-    for (const tick of this.ticks) {
-      if (tick.pos === undefined || !tick.label) {
+    for (const tick of this.drawnTicks) {
+      if (!tick.label) {
         continue;
       }
 
-      const tickTimeInMsec = new Date(tick.dateTime).getTime();
       descriptors.push({
-        id: `x-tick-${tickTimeInMsec}`,
+        id: `x-tick-${tick.timeMs}`,
         text: tick.label,
         worldX: tick.pos,
         worldY: xAxisStart.y + labelOffsetFromAxis,
-        angleDeg: this.graphRenderOptions.xAxisLabelOrientation === 'auto'
-          ? 45 : this.graphRenderOptions.xAxisLabelOrientation ?? 45,
-        anchorX: this.graphRenderOptions.xAxisLabelOrientation === -45
-          ? 1 : this.graphRenderOptions.xAxisLabelOrientation === 0 ? 0.5 : 0,
-        automaticOrientation: this.graphRenderOptions.xAxisLabelOrientation === 'auto',
+        angleDeg,
+        anchorX,
+        automaticOrientation,
         anchorY: 0,
         fontSize: this.styleOptions.label.fontSize,
         fontFamily: this.styleOptions.label.fontFamily,
         fill: this.styleOptions.label.color,
         kind: 'x-tick',
-        labelWidth: tick.labelWidth ?? this.measureLabelWidth(tick.label),
+        labelWidth: tick.labelWidth,
         priority: tick.priority,
       });
     }
 
-    const mentionText = this.getFormatMentionText();
+    const mentionText = this.drawnMention;
     if (mentionText && xAxisEnd) {
       // Sous les libellés, calée à droite sur la fin d'axe : jamais en
       // collision avec eux, quelle que soit leur inclinaison.
@@ -842,7 +892,11 @@ export class xAxis extends BaseGroup {
         text: mentionText,
         worldX: xAxisEnd.x,
         worldY: xAxisStart.y + labelOffsetFromAxis,
-        offsetYPx: this.getTickLabelsExtentPx() + MENTION_GAP_PX,
+        offsetYPx: this.labelsExtentPx(this.drawnTicks, angleDeg) + MENTION_GAP_PX,
+        // Orientation `auto` résolue à plat à l'écran : la mention remonte sous la ligne de libellés.
+        offsetYPxWhenFlat: automaticOrientation
+          ? this.labelsExtentPx(this.drawnTicks, 0) + MENTION_GAP_PX
+          : undefined,
         angleDeg: 0,
         anchorX: 1,
         anchorY: 0,

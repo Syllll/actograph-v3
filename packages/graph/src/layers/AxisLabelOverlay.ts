@@ -31,6 +31,8 @@ export type AxisLabelDescriptor = {
   priority?: number;
   /** Décalage vertical en px écran, ajouté après projection (indépendant du zoom). */
   offsetYPx?: number;
+  /** Décalage à la place de `offsetYPx` quand l'orientation `auto` des ticks X se résout à plat. */
+  offsetYPxWhenFlat?: number;
 };
 
 export interface AxisLabelOverlayProjectors {
@@ -201,9 +203,11 @@ export class AxisLabelOverlay {
         width: d.labelWidth ?? d.text.length * d.fontSize * 0.6, anchorX: 0.5,
       };
     }));
-    return descriptors.map(d => d.automaticOrientation
-      ? { ...d, angleDeg: angle, anchorX: angle === 0 ? 0.5 : 0 }
-      : d);
+    return descriptors.map(d => {
+      if (d.automaticOrientation) return { ...d, angleDeg: angle, anchorX: angle === 0 ? 0.5 : 0 };
+      if (angle === 0 && d.offsetYPxWhenFlat !== undefined) return { ...d, offsetYPx: d.offsetYPxWhenFlat };
+      return d;
+    });
   }
 
   private createText(descriptor: AxisLabelDescriptor): Text {

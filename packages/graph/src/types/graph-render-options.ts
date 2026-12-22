@@ -25,7 +25,7 @@ export interface IGraphRenderOptions {
   /**
    * Unité des graduations calendaires (mode calendrier seulement).
    * `auto` (défaut) suit la durée affichée : des dates sans heures sur une
-   * longue durée, des heures en zoomant (voir `resolveAutoCalendarTicks`).
+   * longue durée, des heures en zoomant (voir `time-axis-scale.utils`).
    */
   graphAxisUnit?: GraphAxisUnit;
   /**

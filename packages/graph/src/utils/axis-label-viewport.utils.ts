@@ -15,10 +15,11 @@ export function axisLabelViewportBounds(world: WorldBounds, labels: AxisLabelDes
     const anchor = label.automaticOrientation ? (angle === 0 ? 0.5 : 0) : label.anchorX;
     const bounds = rotatedLabelBounds(label.labelWidth ?? label.text.length * label.fontSize * 0.6,
       label.fontSize * 1.2, angle, anchor, label.anchorY);
+    const offsetY = (automaticAngle === 0 ? label.offsetYPxWhenFlat : undefined) ?? label.offsetYPx ?? 0;
     return { label, left: label.worldX * scaleX + bounds.left,
       right: label.worldX * scaleX + bounds.right,
-      top: label.worldY * scaleY + (label.offsetYPx ?? 0) + bounds.top,
-      bottom: label.worldY * scaleY + (label.offsetYPx ?? 0) + bounds.bottom };
+      top: label.worldY * scaleY + offsetY + bounds.top,
+      bottom: label.worldY * scaleY + offsetY + bounds.bottom };
   });
   const visible = selectNonOverlappingLabels(projected.filter(item => item.label.kind === 'x-tick')
     .map(item => ({ id: item.label.id, x: item.left, width: item.right - item.left,
