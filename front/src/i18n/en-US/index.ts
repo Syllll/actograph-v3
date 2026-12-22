@@ -700,6 +700,7 @@ export default {
     axisOriginAuto: 'Automatic',
     axisOriginAutoHint: 'First reading',
     axisOriginHint: 'Used when it precedes the first reading',
+    axisOriginInvalid: 'Invalid date (DD/MM/YYYY)',
     transparentBackground: 'Transparent background',
     loading: 'Loading chart...',
     exportNotReady: 'The chart is not ready to export yet',

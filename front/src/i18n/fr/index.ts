@@ -707,6 +707,7 @@ export default {
     axisOriginAuto: 'Automatique',
     axisOriginAutoHint: 'Premier relevé',
     axisOriginHint: 'Utilisée si elle précède le premier relevé',
+    axisOriginInvalid: 'Date invalide (JJ/MM/AAAA)',
     transparentBackground: 'Fond transparent',
     loading: 'Chargement du graphique...',
     exportNotReady: 'Le graphique n\'est pas encore prêt pour l\'export',

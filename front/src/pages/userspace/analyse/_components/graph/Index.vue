@@ -165,13 +165,33 @@
                     class="col"
                     dense
                     outlined
-                    type="date"
+                    mask="##/##/####"
+                    fill-mask="_"
                     data-test="graph-axis-origin"
-                    :model-value="axisOptions.graphAxisOrigin ?? ''"
+                    :model-value="axisOriginField.text"
+                    :placeholder="$t('graphUi.timeRange.placeholder.date')"
+                    :error="axisOriginField.invalid"
+                    :error-message="$t('graphUi.axisOriginInvalid')"
                     :hint="axisOptions.graphAxisOrigin ? $t('graphUi.axisOriginHint') : $t('graphUi.axisOriginAutoHint')"
                     :aria-label="$t('graphUi.axisOriginLabel')"
                     @update:model-value="methods.onAxisOriginInput"
-                  />
+                  >
+                    <template #prepend>
+                      <q-icon name="event" class="cursor-pointer">
+                        <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                          <q-date
+                            :model-value="axisOriginField.text"
+                            mask="DD/MM/YYYY"
+                            @update:model-value="methods.onAxisOriginInput"
+                          >
+                            <div class="row items-center justify-end">
+                              <q-btn v-close-popup :label="$t('common.ok')" color="primary" flat />
+                            </div>
+                          </q-date>
+                        </q-popup-proxy>
+                      </q-icon>
+                    </template>
+                  </q-input>
                   <q-btn
                     flat
                     dense
@@ -397,6 +417,7 @@ import {
 import { readPngTransparentBackground, persistPngTransparentBackground } from 'src/utils/graph-export-preferences';
 import { buildGraphLegendCanvas, combineGraphLegendCanvas } from 'src/utils/graph-raster-export';
 import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
+import { axisOriginFromDisplay, axisOriginToDisplay } from 'src/utils/axis-origin-field';
 
 /**
  * Composant principal du graphique d'activité.
@@ -494,6 +515,15 @@ export default defineComponent({
       graphFriezeHeight: DEFAULT_GRAPH_FRIEZE_HEIGHT,
       graphFriezeLabels: 'off' as GraphFriezeLabelMode,
     });
+    // Texte du champ masqué JJ/MM/AAAA de l'origine, resynchronisé quand
+    // l'origine change ailleurs (bouton « Automatique », autre chronique).
+    const axisOriginField = reactive({ text: '', invalid: false });
+    watch(() => axisOptions.graphAxisOrigin, (origin) => {
+      const parsed = axisOriginFromDisplay(axisOriginField.text);
+      if ('origin' in parsed && parsed.origin === origin) return;
+      axisOriginField.text = axisOriginToDisplay(origin);
+      axisOriginField.invalid = false;
+    }, { immediate: true });
     const friezeLabelOptions = computed(() => [
       { label: t('graphUi.friezeLabelsOff'), value: 'off' },
       { label: t('graphUi.friezeLabelsAuto'), value: 'auto' },
@@ -675,8 +705,10 @@ export default defineComponent({
       },
       /** Champ date : seule une date complète et valide est appliquée. */
       onAxisOriginInput: (value: string | number | null) => {
-        const origin = normalizeGraphAxisOrigin(value);
-        if (origin) methods.setAxisOrigin(origin);
+        axisOriginField.text = value == null ? '' : String(value);
+        const parsed = axisOriginFromDisplay(value);
+        axisOriginField.invalid = 'status' in parsed && parsed.status === 'invalid';
+        if ('origin' in parsed) methods.setAxisOrigin(parsed.origin);
       },
       setAxisOrigin: (value: string | null) => {
         const graphAxisOrigin = normalizeGraphAxisOrigin(value);
@@ -1171,6 +1203,7 @@ export default defineComponent({
       axisStretch,
       axisLabels,
       axisOrientationOptions,
+      axisOriginField,
       axisOptions,
       axisUnitOptions,
       friezeLabelOptions,
