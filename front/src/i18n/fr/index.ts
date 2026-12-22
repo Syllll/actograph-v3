@@ -1270,6 +1270,9 @@ export default {
         ungroupedLabel: 'Sans grande catégorie',
         generalPerGroupTitle: 'Statistiques par grande catégorie',
         generalPerCategoryTitle: 'Statistiques par sous-catégorie',
+        categoryPickerTitle: 'Sélectionner une sous-catégorie',
+        selectCategoryPlaceholder: 'Sélectionner une sous-catégorie',
+        categoryOnTimePieTitle: 'Pourcentage de temps « on » au sein de la sous-catégorie',
       },
       graphUi: {
         backgroundOfGroup: 'Arrière-plan de la grande catégorie {name}',

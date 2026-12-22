@@ -1260,6 +1260,9 @@ export default {
         ungroupedLabel: 'No main category',
         generalPerGroupTitle: 'Statistics by main category',
         generalPerCategoryTitle: 'Statistics by subcategory',
+        categoryPickerTitle: 'Select a subcategory',
+        selectCategoryPlaceholder: 'Select a subcategory',
+        categoryOnTimePieTitle: 'On-time share within the subcategory',
       },
       graphUi: {
         backgroundOfGroup: 'Background of main category {name}',

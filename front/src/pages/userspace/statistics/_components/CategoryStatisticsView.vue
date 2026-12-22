@@ -2,7 +2,7 @@
   <div class="column q-gutter-md">
     <DCard bgColor="background">
       <DCardSection>
-        <div class="text-h6 q-mb-md">{{ t('statisticsUi.categoryPickerTitle') }}</div>
+        <div class="text-h6 q-mb-md">{{ vt('statisticsUi.categoryPickerTitle') }}</div>
         <q-select
           v-model="state.selectedCategoryId"
           :options="categoryOptions"
@@ -12,7 +12,7 @@
           map-options
           outlined
           dense
-          :placeholder="t('statisticsUi.selectCategoryPlaceholder')"
+          :placeholder="vt('statisticsUi.selectCategoryPlaceholder')"
           @update:model-value="methods.loadCategoryStatistics"
         />
       </DCardSection>
@@ -33,7 +33,7 @@
 
           <div v-if="isContinuousCategory" class="q-mb-lg">
             <div class="text-subtitle2 q-mb-sm">
-              {{ t('statisticsUi.categoryOnTimePieTitle') }}
+              {{ vt('statisticsUi.categoryOnTimePieTitle') }}
             </div>
             <AmChartsPieChart
               :data="pieChartData"
@@ -60,6 +60,7 @@
 <script lang="ts">
 import { defineComponent, reactive, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { useStatistics } from 'src/composables/use-statistics';
 import { useObservation } from 'src/composables/use-observation';
 import { DCard, DCardSection } from '@lib-improba/components';
@@ -94,6 +95,7 @@ export default defineComponent({
   },
   setup() {
     const { t } = useI18n();
+    const { vt } = useChronicleVocabulary();
     const statistics = useStatistics();
     const observation = useObservation();
 
@@ -266,6 +268,7 @@ export default defineComponent({
 
     return {
       t,
+      vt,
       statistics,
       observation,
       state,
