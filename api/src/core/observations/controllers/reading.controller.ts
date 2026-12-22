@@ -324,11 +324,8 @@ export class ReadingController extends BaseController {
       userId: user.id,
     });
 
+    // Identifiants requis et uniques : vérifiés par le service, dans la transaction.
     const update = body.update ?? [];
-    if (update.some((reading) => reading.id == null && !reading.tempId)) {
-      throw new NotFoundException('Some readings were not found');
-    }
-
     return this.readingService.applyBatch({
       observationId: body.observationId,
       create: body.create ?? [],

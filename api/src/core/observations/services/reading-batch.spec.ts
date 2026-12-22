@@ -141,6 +141,27 @@ describe('lot de relevés transactionnel (édition de plages)', () => {
     expect(await activeNames()).toHaveLength(3);
   });
 
+  it('refuse comme PATCH une mise à jour par tempId seul et les identifiants en double', async () => {
+    const [a, b] = await seed();
+    const before = await activeNames();
+    const update = (id: number | undefined, name: string) => ({
+      ...(id != null ? { id } : { tempId: 'plage-1' }),
+      name,
+      type: ReadingTypeEnum.DATA,
+      dateTime: at(2),
+    });
+    for (const batch of [
+      { deleteIds: [], update: [update(undefined, 'Par tempId')] },
+      { deleteIds: [], update: [update(a.id, 'X'), update(a.id, 'Y')] },
+      { deleteIds: [b.id], update: [update(b.id, 'Z')] },
+    ]) {
+      await expect(
+        readings.applyBatch({ observationId, create: [], ...batch }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    }
+    expect(await activeNames()).toEqual(before);
+  });
+
   it('valide le corps de la route et refuse les champs inconnus', async () => {
     const body = {
       observationId: 1,

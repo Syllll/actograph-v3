@@ -455,7 +455,17 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       [observationId],
       async (manager) => {
         await lockActiveObservationWrite(manager, observationId);
-        if (new Set(options.deleteIds).size !== options.deleteIds.length) {
+        // Même rigueur que PATCH : une mise à jour désigne un relevé enregistré
+        // par son identifiant (jamais par `tempId` seul), et aucun identifiant
+        // n'apparaît deux fois dans le lot (mises à jour et suppressions).
+        if (options.update.some((reading) => reading.id == null)) {
+          throw new NotFoundException('Some readings were not found');
+        }
+        const ids = [
+          ...options.deleteIds,
+          ...options.update.map((reading) => reading.id as number),
+        ];
+        if (new Set(ids).size !== ids.length) {
           throw new NotFoundException('Some readings were not found');
         }
         if (options.deleteIds.length > 0) {
