@@ -58,6 +58,15 @@
         @update:model-value="methods.onSlide"
         @change="methods.onSlideEnd"
       />
+      <!-- Piste resserrée : place de la portion affichée dans toute la chronique. -->
+      <div
+        v-if="overview"
+        class="time-range-overview"
+        data-test="time-range-overview"
+        aria-hidden="true"
+      >
+        <div class="time-range-overview__window" :style="overview" />
+      </div>
     </div>
     <q-input
       v-model="fields.end"
@@ -100,6 +109,7 @@ import {
   formatRangeBoundary,
   rangeBoundaryPlaceholderKey,
   mergedRangeBubbleLabel,
+  nextTrackWindow,
   rangeToSliderPositions,
   shouldMergeRangeBubbles,
   sliderPositionsToRange,
@@ -111,6 +121,10 @@ import {
 } from 'src/utils/graph-time-range';
 
 type Edge = 'start' | 'end';
+
+/** Piste la plus courte : au-dessous, un cran vaudrait moins que la précision affichée. */
+const MIN_TRACK_MS = 1000;
+const MIN_TRACK_DATE_ONLY_MS = 10 * 24 * 60 * 60 * 1000;
 
 export default defineComponent({
   name: 'TimeRangeSlider',
@@ -153,6 +167,8 @@ export default defineComponent({
     const resolution = TIME_RANGE_SLIDER_RESOLUTION;
     /** Positions locales pendant un glissement ; null hors glissement. */
     const dragPositions = ref<SliderPositions | null>(null);
+    /** Portion de la chronique couverte par la piste ; null = toute la chronique. */
+    const track = ref<TimeBoundsMs | null>(null);
     const editing = reactive({ start: false, end: false });
     const errors = reactive<Record<Edge, RangeBoundaryError | null>>({ start: null, end: null });
     const trackRef = ref<HTMLElement | null>(null);
@@ -173,7 +189,7 @@ export default defineComponent({
 
     const currentRange = computed<TimeBoundsMs | null>(() =>
       dragPositions.value
-        ? sliderPositionsToRange(dragPositions.value, props.dataBounds)
+        ? sliderPositionsToRange(dragPositions.value, props.dataBounds, track.value)
         : clampVisibleRange(props.modelValue, props.dataBounds),
     );
 
@@ -184,8 +200,31 @@ export default defineComponent({
     );
 
     const positions = computed<SliderPositions>(
-      () => dragPositions.value ?? rangeToSliderPositions(props.modelValue, props.dataBounds),
+      () => dragPositions.value ?? rangeToSliderPositions(props.modelValue, props.dataBounds, track.value),
     );
+
+    // La piste ne se recale qu'une fois la poignée relâchée.
+    watch(
+      [() => props.modelValue, () => props.dataBounds, () => props.dateOnly, () => dragPositions.value === null],
+      () => {
+        if (dragPositions.value) return;
+        const next = nextTrackWindow(track.value, props.modelValue, props.dataBounds,
+          props.dateOnly ? MIN_TRACK_DATE_ONLY_MS : MIN_TRACK_MS);
+        if (next?.startMs !== track.value?.startMs || next?.endMs !== track.value?.endMs) track.value = next;
+      },
+      { immediate: true },
+    );
+
+    /** Style du repère de la piste dans toute la chronique. */
+    const overview = computed(() => {
+      const data = props.dataBounds;
+      if (!track.value || !data) return null;
+      const span = data.endMs - data.startMs;
+      return {
+        left: `${((track.value.startMs - data.startMs) / span) * 100}%`,
+        width: `${((track.value.endMs - track.value.startMs) / span) * 100}%`,
+      };
+    });
 
     const labels = computed(() => ({
       start: shownRange.value ? formatRangeBoundary(shownRange.value.startMs, fieldOptions.value) : '',
@@ -235,7 +274,7 @@ export default defineComponent({
       onSlide: (value: { min: number | null; max: number | null } | null) => {
         if (!value || value.min === null || value.max === null) return;
         dragPositions.value = { min: value.min, max: value.max };
-        emit('update:modelValue', sliderPositionsToRange(dragPositions.value, props.dataBounds));
+        emit('update:modelValue', sliderPositionsToRange(dragPositions.value, props.dataBounds, track.value));
       },
       onSlideEnd: (value: { min: number | null; max: number | null } | null) => {
         const final = value && value.min !== null && value.max !== null
@@ -243,7 +282,7 @@ export default defineComponent({
           : dragPositions.value;
         dragPositions.value = null;
         if (!final) return;
-        const range = sliderPositionsToRange(final, props.dataBounds);
+        const range = sliderPositionsToRange(final, props.dataBounds, track.value);
         emit('update:modelValue', range);
         emit('change', range);
       },
@@ -299,6 +338,7 @@ export default defineComponent({
       mergedBubble,
       editing,
       positions,
+      overview,
       labels,
       placeholder,
       isActive,
@@ -324,6 +364,25 @@ export default defineComponent({
 .time-range-track-wrapper {
   position: relative;
   min-width: 120px;
+}
+
+.time-range-overview {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background-color: rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+.time-range-overview__window {
+  position: absolute;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 2px;
+  background-color: var(--q-primary);
 }
 
 .time-range-merged-bubble {

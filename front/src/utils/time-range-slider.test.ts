@@ -113,6 +113,28 @@ describe('TimeRangeSlider', () => {
     expect(wrapper.emitted('change')?.[0]?.[0]).toBeNull();
   });
 
+  it('resserre la piste au relâchement, jamais pendant le glissement', async () => {
+    const wrapper = mountSlider({ 'onUpdate:modelValue': (modelValue: { startMs: number; endMs: number } | null) => wrapper.setProps({ modelValue }) });
+    const range = wrapper.findComponent({ name: 'QRange' });
+    range.vm.$emit('update:modelValue', { min: 500, max: 550 });
+    await nextTick();
+    expect(wrapper.find('[data-range]').attributes('data-min')).toBe('500');
+    expect(wrapper.find('[data-test="time-range-overview"]').exists()).toBe(false);
+    range.vm.$emit('change', { min: 500, max: 550 });
+    await nextTick();
+    await nextTick();
+    // 12 h choisies : la piste couvre 36 h, la plage en occupe le tiers central.
+    expect(Number(wrapper.find('[data-range]').attributes('data-min'))).toBeCloseTo(1000 / 3, 0);
+    expect(wrapper.find('[data-test="time-range-overview"]').exists()).toBe(true);
+    range.vm.$emit('change', { min: 400, max: 500 });
+    await nextTick();
+    const last = wrapper.emitted('change')!.at(-1)![0] as { startMs: number; endMs: number };
+    expect(last.endMs - last.startMs).toBe(DAY * 0.15);
+    await wrapper.find('[data-test="time-range-show-all"]').trigger('click');
+    await nextTick();
+    expect(wrapper.find('[data-test="time-range-overview"]').exists()).toBe(false);
+  });
+
   it('se désactive sans bornes de données', () => {
     const wrapper = mountSlider({ dataBounds: null });
     expect(wrapper.find('[data-test="time-range-show-all"]').attributes('disabled')).toBeDefined();

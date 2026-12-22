@@ -33,6 +33,7 @@ import { computed, defineComponent, PropType, ref, watch } from 'vue';
 import { Dialog, useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
+import { useChronicleStart } from 'src/composables/use-chronicle-start';
 import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
 import { tabularExchangeService, type ExchangePreview } from '@services/observations/tabular-exchange.service';
 import { ObservationModeEnum, type TabularExchangeDocument } from '@actograph/core';
@@ -48,6 +49,7 @@ export default defineComponent({
   emits: ['applied'],
   setup(props, { emit }) {
     const observation = useObservation();
+    const { proposeStartMoveAfterImport, countBeforeStart } = useChronicleStart();
     const { t } = useI18n();
     const $q = useQuasar();
     const opened = ref(false);
@@ -142,6 +144,8 @@ export default defineComponent({
       try {
         await synchronize();
         if (recording.value || !generation.isCurrent(capturedGeneration) || previewSequence !== sequence || observation.sharedState.currentObservation?.id !== current.id) throw new Error(t('exchange.stale'));
+        // Un remplacement repart de zéro : tout relevé avant le Début vient de l'import.
+        const alreadyBefore = importMode.value === 'replace' ? 0 : countBeforeStart();
         const result = await tabularExchangeService.apply(current.id, props.kind, importMode.value, document.value, preview.value.revision);
         const stillCurrent = () => generation.isCurrent(capturedGeneration) && previewSequence === sequence && observation.sharedState.currentObservation?.id === current.id;
         if (stillCurrent()) opened.value = false;
@@ -149,7 +153,10 @@ export default defineComponent({
         try {
           await observation.readings.methods.loadReadings(current, stillCurrent);
           await observation.protocol.methods.loadProtocol(current, stillCurrent);
-          if (stillCurrent()) emit('applied');
+          if (stillCurrent()) {
+            emit('applied');
+            if (props.kind === 'readings') void proposeStartMoveAfterImport(alreadyBefore);
+          }
         } catch (error) {
           $q.notify({ type: 'warning', timeout: 0, message: t('exchange.refreshFailed'), actions: [{ label: t('exchange.close'), color: 'white' }] });
         }

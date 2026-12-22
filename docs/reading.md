@@ -136,15 +136,17 @@ dans toute chronique, saisie manuelle comprise. Quand une date saisie précède
 le START, l'application propose de le reculer à cette date
 (`use-chronicle-start.ts`) : le relevé est enregistré dans tous
 les cas, mais il reste hors de l'analyse si le START n'est pas reculé. Aucune
-chronique existante n'est modifiée d'elle-même, et un import ne déclenche pas
-la proposition.
+chronique existante n'est modifiée d'elle-même. Un import CSV ou Excel qui
+ajoute des relevés avant le START déclenche la même proposition, dans toute
+chronique en mode calendrier ; au chronomètre, seulement en saisie manuelle.
 
 **État resté ouvert (`openStateEnd`).** Une chronique créée en saisie manuelle
 reçoit `meta.openStateEnd = 'axisEnd'` : sans STOP, l'état encore ouvert se
-prolonge sur le graphe jusqu'à la date du jour. Une clé absente vaut
-`lastReading` : le graphe s'arrête au dernier relevé. L'option ne change pas
-les statistiques, qui s'arrêtent au dernier relevé tant que la chronique n'est
-pas terminée. Bureau et mobile lisent la même valeur.
+prolonge jusqu'à maintenant, sur le graphe comme dans les statistiques
+(`closeOpenSession` dans `core/utils/reading-graph-scope.ts`). Une clé absente
+vaut `lastReading` : graphe et statistiques s'arrêtent au dernier relevé. Les
+chroniques sans cette clé gardent donc leurs résultats. Bureau et mobile
+lisent la même valeur.
 
 **Vue Plages.** La liste des relevés d'une chronique en saisie manuelle
 propose une bascule « Relevés / Plages », mémorisée dans

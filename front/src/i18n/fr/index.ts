@@ -283,6 +283,7 @@ export default {
   readingsUi: {
     moveStartTitle: 'Reculer le début ?',
     moveStartMessage: 'Le {date} précède le début de la chronique ({start}). Sans le reculer, cette saisie n\'apparaîtra ni dans le graphe ni dans les statistiques.',
+    moveStartImported: 'Des relevés importés précèdent le début de la chronique ({start}). Le plus ancien relevé date du {date}. Sans reculer le début, ils n\'apparaîtront ni dans le graphe ni dans les statistiques.',
     moveStartOk: 'Reculer le début',
     moveStartKeep: 'Garder le début actuel',
     addReadingFromSource: 'Ajouter une ligne à partir de ce relevé',
@@ -572,6 +573,7 @@ export default {
     emptyTitle: 'Aucun relevé disponible',
     emptyHint:
       'Créez des relevés dans la page Observation pour voir les statistiques.',
+    openUntilNowNotice: 'Pas de relevé Fin : les statistiques vont jusqu\'à aujourd\'hui, comme le graphe.',
     missingStopWarning: 'Séquence non terminée : les statistiques sont provisoires. Ajoutez un relevé Fin pour les finaliser.',
     colStatus: 'État des statistiques',
     missingStartWarning:

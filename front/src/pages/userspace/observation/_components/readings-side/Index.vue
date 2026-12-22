@@ -77,6 +77,7 @@ import { useRoute } from 'vue-router';
 import ReadingsTable from './ReadingsTable.vue';
 import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/ReadingsAfterLastStopBanner.vue';
 import { useObservation } from 'src/composables/use-observation';
+import { getStatisticsReadings } from 'src/composables/use-statistics/open-session.utils';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { hasReadingsAfterLastStop as detectReadingsAfterLastStop } from '@actograph/core';
@@ -473,7 +474,7 @@ export default defineComponent({
     /** Durées des plages : années, mois, jours quand la chronique dépasse 60 jours. */
     const formatRangeDuration = computed(() => {
       const { observationStart, observationEnd } =
-        scopeReadingsForStatistics(sharedState.currentReadings as unknown as ICoreReading[]);
+        scopeReadingsForStatistics(getStatisticsReadings(observation));
       const span = observationStart && observationEnd ? observationEnd.getTime() - observationStart.getTime() : 0;
       return createStatisticsDurationFormatter(span, {
         year: t('statisticsUi.durationUnitYear'),

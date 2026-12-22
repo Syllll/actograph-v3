@@ -9,7 +9,7 @@ Le modèle est décrit par `buildManualChronicleMeta('parcours')` dans `packages
 | Clé | Valeur | Effet |
 |---|---|---|
 | `entryMode` | `manual` | Saisie manuelle, sans enregistrement en direct |
-| `openStateEnd` | `axisEnd` | Un état encore ouvert se prolonge jusqu'à la fin de l'axe |
+| `openStateEnd` | `axisEnd` | Sans relevé Fin, un état encore ouvert se prolonge jusqu'à maintenant, sur le graphe et dans les statistiques |
 | `timeDisplayFormat` | `dateOnly` | Relevés saisis et affichés en dates seules, enregistrés à midi |
 | `graphFriezeLabels` | `auto` | Nom de l'état dans la frise, ou à côté s'il n'y tient pas |
 | `graphFriezeHeight` | `26` | Frises plus basses |

@@ -10,15 +10,3 @@ export function ensureTestDirectory(root: string, name: string): string {
   fs.accessSync(directory, fs.constants.R_OK | fs.constants.W_OK);
   return directory;
 }
-
-export function getTestChronicleDirectory(
-  getDocumentsPath: () => string,
-  profile: string,
-  productName: string
-): string {
-  try {
-    return ensureTestDirectory(getDocumentsPath(), productName);
-  } catch {
-    return ensureTestDirectory(profile, 'Chronicles');
-  }
-}

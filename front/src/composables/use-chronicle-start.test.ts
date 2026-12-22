@@ -67,4 +67,23 @@ describe('proposition de reculer le début', () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(startDate()).toBe('2026-12-22T11:00:00.000Z');
   });
+
+  it('après un import, propose aussi hors saisie manuelle, sauf si rien de nouveau ne précède le début', async () => {
+    confirm.mockResolvedValue(true);
+    const start = setup({});
+    expect(start.countBeforeStart()).toBe(1);
+    await start.proposeStartMoveAfterImport(1);
+    expect(confirm).not.toHaveBeenCalled();
+    await start.proposeStartMoveAfterImport(0);
+    expect(confirm.mock.calls[0][0].componentProps.message).toContain('moveStartImported');
+    expect(startDate()).toBe('2012-03-01T11:00:00.000Z');
+  });
+
+  it('après un import, ne touche pas au début d’un enregistrement au chronomètre', async () => {
+    const start = setup({});
+    mockObservation.isChronometerMode.value = true;
+    await start.proposeStartMoveAfterImport(0);
+    mockObservation.isChronometerMode.value = false;
+    expect(confirm).not.toHaveBeenCalled();
+  });
 });

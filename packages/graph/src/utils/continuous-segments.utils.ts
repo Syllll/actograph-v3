@@ -1,8 +1,7 @@
 import type { IProtocolItem, IReading, OpenStateEndMode } from '@actograph/core';
 import {
-  getGraphDisplayTimeBounds,
+  closeOpenSession,
   getStateEndObservable,
-  isReadingSessionOpen,
   ReadingTypeEnum,
   sortCategoryReadingsByTime,
 } from '@actograph/core';
@@ -45,33 +44,22 @@ export function extractSessionBoundaryReadings(readings: IReading[]): IReading[]
   );
 }
 
-/** Nom du STOP synthétique qui prolonge les états ouverts jusqu'à la fin de l'axe. */
-export const OPEN_STATE_AXIS_END_NAME = '__open-state-axis-end__';
-
 /**
  * Option `openStateEnd = 'axisEnd'` : quand aucun STOP ne suit le dernier état de la
- * chronique, renvoie un STOP synthétique (sans identifiant, jamais enregistré)
- * à la fin de l'axe, pour que le dernier état de chaque catégorie continue y
- * soit prolongé. `null` avec `lastReading` (rendu historique) ou si la
- * chronique est close.
+ * chronique, renvoie le STOP synthétique (sans identifiant, jamais enregistré)
+ * qui prolonge le dernier état de chaque catégorie continue jusqu'à maintenant.
+ * C'est la même fin que dans les statistiques (`closeOpenSession`) ; l'axe peut
+ * aller un peu plus loin, jusqu'à la fin de son unité. `null` avec
+ * `lastReading` (rendu historique) ou si la chronique est close.
  */
-export function buildOpenStateAxisEndReading(
+export function buildOpenStateEndReading(
   readings: IReading[],
   openStateEnd: OpenStateEndMode | undefined,
-  /** Fin de l'axe X (marge jusqu'à maintenant, fin d'unité), si plus tardive. */
-  axisEndMs?: number | null,
+  mode?: string | null,
+  nowMs?: number,
 ): IReading | null {
-  if (openStateEnd !== 'axisEnd' || !isReadingSessionOpen(readings)) return null;
-  const bounds = getGraphDisplayTimeBounds(readings);
-  if (!bounds) return null;
-  const endMs = typeof axisEndMs === 'number' && Number.isFinite(axisEndMs)
-    ? Math.max(bounds.endMs, axisEndMs)
-    : bounds.endMs;
-  return {
-    type: ReadingTypeEnum.STOP,
-    name: OPEN_STATE_AXIS_END_NAME,
-    dateTime: new Date(endMs),
-  };
+  const closed = closeOpenSession(readings, { openStateEnd, mode, nowMs });
+  return closed === readings ? null : closed[closed.length - 1] ?? null;
 }
 
 /**

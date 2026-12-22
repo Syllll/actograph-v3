@@ -19,7 +19,7 @@ import {
   hydrateProtocolItemsFromStringIfNeeded,
 } from '../../utils/protocol.utils';
 import {
-  buildOpenStateAxisEndReading,
+  buildOpenStateEndReading,
   extractSessionBoundaryReadings,
   getStateEndObservableName,
   mergeContinuousCategoryReadings,
@@ -280,11 +280,12 @@ export class DataArea extends BaseGroup {
       }
 
       const sessionBoundaryReadings = extractSessionBoundaryReadings(sortedReadings);
-      // Option `openStateEnd = 'axisEnd'` : l'état ouvert se prolonge jusqu'à la fin de l'axe.
-      const openStateEndReading = buildOpenStateAxisEndReading(
+      // Option `openStateEnd = 'axisEnd'` : l'état ouvert se prolonge jusqu'à maintenant.
+      const openStateEndReading = buildOpenStateEndReading(
         sortedReadings,
         this.graphRenderOptions.openStateEnd,
-        this.xAxis.getDataTimeBounds()?.end.getTime(),
+        this.observation?.mode,
+        this.xAxis.getOpenStateNowMs(),
       );
       if (openStateEndReading) sessionBoundaryReadings.push(openStateEndReading);
 

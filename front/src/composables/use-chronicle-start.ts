@@ -1,13 +1,15 @@
 /**
  * Le relevé Début (START) fait foi : ce qui le précède n'apparaît ni dans le
  * graphe ni dans les statistiques. En saisie manuelle, quand une date saisie
- * précède le Début, on propose de le reculer. Rien n'est déplacé sans accord.
+ * précède le Début, on propose de le reculer ; de même après un import de
+ * relevés plus anciens. Rien n'est déplacé sans accord.
  */
 import { useI18n } from 'vue-i18n';
 import {
   findReadingsBeforeStart,
   getLocalTimeZone,
   getObservationTimeZone,
+  ReadingTypeEnum,
   TimeDisplayFormatEnum,
   type IReading as ICoreReading,
 } from '@actograph/core';
@@ -28,10 +30,38 @@ export const useChronicleStart = () => {
 
   /** À appeler après la saisie d'une date : ne demande rien si elle suit le Début. */
   const proposeStartMove = async (entered: Date): Promise<void> => {
-    const current = observation.sharedState.currentObservation;
-    if (asking || current?.meta?.entryMode !== 'manual') return;
+    if (observation.sharedState.currentObservation?.meta?.entryMode !== 'manual') return;
     const before = readingsBeforeStart();
     if (!before || entered.getTime() >= new Date(before.start.dateTime).getTime()) return;
+    await askStartMove('readingsUi.moveStartMessage');
+  };
+
+  /** Nombre de relevés DATA qui précèdent le Début. */
+  const countBeforeStart = (): number => {
+    const before = readingsBeforeStart();
+    if (!before) return 0;
+    const startMs = new Date(before.start.dateTime).getTime();
+    return observation.readings.sharedState.currentReadings.filter((reading) =>
+      reading.type === ReadingTypeEnum.DATA && new Date(reading.dateTime).getTime() < startMs).length;
+  };
+
+  /**
+   * À appeler après un import, une fois les relevés rechargés. En calendrier,
+   * la proposition vaut aussi hors saisie manuelle : un import peut compléter
+   * toute chronique. En chronomètre, le Début d'un enregistrement ne bouge pas.
+   * `previousCount` : relevés déjà avant le Début, laissés là en connaissance de cause.
+   */
+  const proposeStartMoveAfterImport = async (previousCount: number): Promise<void> => {
+    const manual = observation.sharedState.currentObservation?.meta?.entryMode === 'manual';
+    if (!manual && observation.isChronometerMode.value) return;
+    if (countBeforeStart() <= previousCount) return;
+    await askStartMove('readingsUi.moveStartImported');
+  };
+
+  const askStartMove = async (messageKey: string): Promise<void> => {
+    const current = observation.sharedState.currentObservation;
+    const before = readingsBeforeStart();
+    if (asking || !current || !before) return;
 
     const chronometer = observation.isChronometerMode.value;
     const options = {
@@ -51,7 +81,7 @@ export const useChronicleStart = () => {
           component: ReadingsConfirmDialog,
           componentProps: {
             title: t('readingsUi.moveStartTitle'),
-            message: t('readingsUi.moveStartMessage', { start, date }),
+            message: t(messageKey, { start, date }),
             okLabel: t('readingsUi.moveStartOk'),
             cancelLabel: t('readingsUi.moveStartKeep'),
           },
@@ -67,5 +97,5 @@ export const useChronicleStart = () => {
     observation.readings.methods.moveStartTo(latest.earliest);
   };
 
-  return { proposeStartMove };
+  return { proposeStartMove, proposeStartMoveAfterImport, countBeforeStart };
 };

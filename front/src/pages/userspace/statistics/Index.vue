@@ -86,9 +86,9 @@
         class="readings-scope-warning q-ma-sm"
       />
 
-      <q-banner v-if="hasMissingStop" dense rounded class="readings-scope-warning q-ma-sm" role="alert">
+      <q-banner v-if="missingStopKey" dense rounded class="readings-scope-warning q-ma-sm" role="alert">
         <template #avatar><q-icon name="warning" color="warning" /></template>
-        {{ t('statisticsUi.missingStopWarning') }}
+        {{ t(missingStopKey) }}
       </q-banner>
 
       <q-tab-panels v-model="state.activeTab" animated class="col">
@@ -127,8 +127,9 @@
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
 import { defineComponent, reactive, onMounted, watch, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { hasReadingsAfterLastStop as detectReadingsAfterLastStop, hasMissingStopReading, ReadingTypeEnum } from '@actograph/core';
+import { hasReadingsAfterLastStop as detectReadingsAfterLastStop, ReadingTypeEnum } from '@actograph/core';
 import { useStatistics } from 'src/composables/use-statistics';
+import { missingStopMessageKey } from 'src/composables/use-statistics/open-session.utils';
 import { useStatisticsExport } from 'src/composables/use-statistics/use-statistics-export';
 import { StatisticsExportTab } from 'src/composables/use-statistics/statistics-export.utils';
 import { useObservation } from 'src/composables/use-observation';
@@ -192,8 +193,8 @@ export default defineComponent({
     const hasReadingsAfterLastStop = computed(() =>
       detectReadingsAfterLastStop(observation.readings.sharedState.currentReadings)
     );
-    const hasMissingStop = computed(() =>
-      hasMissingStopReading(observation.readings.sharedState.currentReadings)
+    const missingStopKey = computed(() =>
+      missingStopMessageKey(observation)
     );
 
     // La chronique n'a jamais été démarrée (pas de repère START) : les statistiques
@@ -215,7 +216,7 @@ export default defineComponent({
       isStudentAccess,
       hasReadingsAfterLastStop,
       hasStarted,
-      hasMissingStop,
+      missingStopKey,
     };
   },
 });
