@@ -104,8 +104,6 @@ export class ExportPipeline {
 
     const originalWidth = app.screen.width;
     const originalHeight = app.screen.height;
-    const requiredHeight = this.deps.getRequiredCanvasHeight();
-    const exportHeight = Math.max(originalHeight, requiredHeight);
 
     const savedViewport = this.deps.getViewportTransform();
 
@@ -114,6 +112,9 @@ export class ExportPipeline {
     let restoreScene: (() => void) | null = null;
     try {
       restoreScene = prepareScene?.() ?? null;
+      // Après la préparation de la scène : une plage levée change les
+      // libellés de l'axe X, donc la hauteur qu'il leur faut.
+      const exportHeight = Math.max(originalHeight, this.deps.getRequiredCanvasHeight());
       if (isInteractive()) {
         if (exportHeight !== originalHeight) {
           this.deps.resizeRenderer(originalWidth, exportHeight);
