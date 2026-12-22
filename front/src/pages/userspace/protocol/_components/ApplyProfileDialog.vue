@@ -64,8 +64,6 @@ import {
   type StateEndChoiceRow,
 } from 'src/utils/apply-profile-plan';
 
-export type ApplyProfileDialogResult = ReturnType<typeof buildApplyProfileRequest>;
-
 /**
  * Application du modèle Parcours en deux temps : ce qui change, puis, pour
  * chaque catégorie continue, ce qui terminera ses plages (observable

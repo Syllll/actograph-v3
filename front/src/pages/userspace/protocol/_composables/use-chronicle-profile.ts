@@ -10,8 +10,11 @@ import {
   mergeMetaIfSameObservation,
   observationGraphMetaPersistQueue,
 } from 'src/utils/observation-meta-update';
-import { buildStateEndChoiceRows } from 'src/utils/apply-profile-plan';
-import ApplyProfileDialog, { type ApplyProfileDialogResult } from '../_components/ApplyProfileDialog.vue';
+import {
+  buildStateEndChoiceRows,
+  type ApplyProfileDialogResult,
+} from 'src/utils/apply-profile-plan';
+import ApplyProfileDialog from '../_components/ApplyProfileDialog.vue';
 
 /** Ouvre un dialogue et attend `ok` (valeur) ou une fermeture (`null`). */
 function ask<T>(options: Parameters<typeof Dialog.create>[0]): Promise<T | null> {

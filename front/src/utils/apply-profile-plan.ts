@@ -83,3 +83,6 @@ export function buildApplyProfileRequest(
   }
   return { stateEnds, newStateEndCategoryIds };
 }
+
+/** Requête renvoyée par le dialogue d'application du modèle. */
+export type ApplyProfileDialogResult = ReturnType<typeof buildApplyProfileRequest>;

@@ -116,34 +116,18 @@ import { computed, defineComponent, reactive, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useChronicleVocabulary } from 'src/composables/use-chronicle-vocabulary';
 import { useDialogPluginComponent } from 'quasar';
-import type { RangeEdit } from '@actograph/core';
 import {
   formatRangeTime,
   RANGE_TIME_MASKS,
   readRangeTimeField,
   type RangeTimeKind,
 } from './range-time-text';
+import type {
+  RangeCategoryOption,
+  RangeEditDialogResult,
+  RangeEditInitial,
+} from './range-edit-types';
 
-/** Catégorie proposée : seules ses observables d'état sont listées. */
-export interface RangeCategoryOption {
-  categoryId: string;
-  categoryName: string;
-  group: string | null;
-  observableNames: string[];
-}
-
-/** Valeurs initiales ; `rangeId` présent : modification d'une plage existante. */
-export interface RangeEditInitial {
-  rangeId?: string | null;
-  categoryId?: string | null;
-  observableName?: string | null;
-  start?: Date | null;
-  end?: Date | null;
-}
-
-export type RangeEditDialogResult =
-  | { action: 'save'; edit: RangeEdit }
-  | { action: 'delete'; rangeId: string };
 
 /**
  * Éditeur d'une plage (catégorie, observable existant, début, fin facultative).

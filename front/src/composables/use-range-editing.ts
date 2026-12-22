@@ -26,11 +26,12 @@ import {
 } from '@actograph/core';
 import { useObservation } from 'src/composables/use-observation';
 import { ProtocolItemTypeEnum } from '@services/observations/protocol.service';
-import RangeEditDialog, {
-  type RangeCategoryOption,
-  type RangeEditDialogResult,
-  type RangeEditInitial,
-} from 'src/pages/userspace/observation/_components/readings-side/RangeEditDialog.vue';
+import RangeEditDialog from 'src/pages/userspace/observation/_components/readings-side/RangeEditDialog.vue';
+import type {
+  RangeCategoryOption,
+  RangeEditDialogResult,
+  RangeEditInitial,
+} from 'src/pages/userspace/observation/_components/readings-side/range-edit-types';
 import RangeConflictDialog from 'src/pages/userspace/observation/_components/readings-side/RangeConflictDialog.vue';
 import ReadingsConfirmDialog from 'src/pages/userspace/observation/_components/readings-side/ReadingsConfirmDialog.vue';
 import type { RangeTimeKind } from 'src/pages/userspace/observation/_components/readings-side/range-time-text';
