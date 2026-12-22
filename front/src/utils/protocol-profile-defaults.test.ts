@@ -36,7 +36,7 @@ describe('nouvelle catégorie et profil de la chronique', () => {
     expect(protocolService.addCategory).toHaveBeenCalledWith({
       protocolId: 3, name: 'Poste', action: 'continuous',
       meta: { explicitEnd: true, group: 'Emploi' },
-      graphPreferences: { displayMode: 'frieze' },
+      graphPreferences: { displayMode: 'frieze', color: '#0072b2' },
     });
   });
 
@@ -49,6 +49,44 @@ describe('nouvelle catégorie et profil de la chronique', () => {
     await protocol.methods.addCategory({
       protocolId: 3, name: 'Faits', action: ProtocolItemActionEnum.Discrete, type: ProtocolItemTypeEnum.Category,
     });
-    expect(protocolService.addCategory).toHaveBeenLastCalledWith({ protocolId: 3, name: 'Faits', action: 'discrete' });
+    expect(protocolService.addCategory).toHaveBeenLastCalledWith({
+      protocolId: 3, name: 'Faits', action: 'discrete', graphPreferences: { color: '#0072b2' },
+    });
+  });
+});
+
+describe('couleurs des nouveaux éléments', () => {
+  it('donne une couleur libre de la palette dans une chronique Parcours, sans toucher aux existantes', async () => {
+    const protocol = setup({ profile: 'parcours' });
+    const items = [
+      { id: 'c1', name: 'Poste', type: 'category', graphPreferences: { color: '#0072b2' }, children: [
+        { id: 'o1', name: 'Cheffe', type: 'observable', graphPreferences: { color: '#e69f00' } },
+      ] },
+    ];
+    protocol.sharedState.currentProtocol = { id: 3, _items: items } as never;
+    await protocol.methods.addObservable({
+      protocolId: 3, parentId: 'c1', name: 'Adjointe', type: ProtocolItemTypeEnum.Observable,
+    });
+    expect(protocolService.addObservable).toHaveBeenLastCalledWith(expect.objectContaining({
+      name: 'Adjointe', graphPreferences: { color: '#009e73' },
+    }));
+    expect(items[0].children[0].graphPreferences.color).toBe('#e69f00');
+    // Couleur choisie par l'utilisatrice : gardée.
+    await protocol.methods.addObservable({
+      protocolId: 3, parentId: 'c1', name: 'Stagiaire', type: ProtocolItemTypeEnum.Observable,
+      graphPreferences: { color: '#123456' },
+    });
+    expect(protocolService.addObservable).toHaveBeenLastCalledWith(expect.objectContaining({
+      graphPreferences: { color: '#123456' },
+    }));
+  });
+
+  it('ne colore rien dans une chronique classique', async () => {
+    await setup({ entryMode: 'manual' }).methods.addObservable({
+      protocolId: 3, parentId: 'c1', name: 'Adjointe', type: ProtocolItemTypeEnum.Observable,
+    });
+    expect(protocolService.addObservable).toHaveBeenLastCalledWith({
+      protocolId: 3, parentId: 'c1', name: 'Adjointe', type: 'observable',
+    });
   });
 });

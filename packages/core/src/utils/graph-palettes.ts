@@ -294,3 +294,57 @@ export function assignPaletteColors<TObservable extends PaletteObservableLike>(
       color: shades[index][rank],
     })));
 }
+
+// ---------------------------------------------------------------------------
+// Couleur d'un nouvel élément
+// ---------------------------------------------------------------------------
+
+interface ColoredItemLike {
+  type?: string;
+  meta?: Record<string, unknown> | null;
+  graphPreferences?: { color?: string | null } | null;
+  children?: readonly ColoredItemLike[] | null;
+}
+
+/** Couleurs déjà posées dans un protocole (catégories et observables), en `#rrggbb`. */
+export function collectProtocolColors(items: readonly ColoredItemLike[] | null | undefined): string[] {
+  const colors: string[] = [];
+  const visit = (item: ColoredItemLike) => {
+    if (isStateEndObservable(item)) return;
+    const color = item.graphPreferences?.color;
+    if (typeof color === 'string' && color.trim()) {
+      try {
+        colors.push(toHex(...parseHex(color)));
+      } catch {
+        // Couleur nommée ou illisible : ignorée.
+      }
+    }
+    for (const child of item.children ?? []) visit(child);
+  };
+  for (const item of items ?? []) visit(item);
+  return colors;
+}
+
+/**
+ * Première couleur de la palette (puis de ses variations) qui n'est pas déjà
+ * utilisée. Ne modifie aucune couleur existante.
+ */
+export function nextDistinctPaletteColor(
+  usedColors: Iterable<string>,
+  palette: GraphPalette = getGraphPalette(DEFAULT_GRAPH_PALETTE_ID),
+): string {
+  const taken = new Set<string>();
+  for (const color of usedColors) {
+    try {
+      taken.add(toHex(...parseHex(color)));
+    } catch {
+      // ignorée
+    }
+  }
+  const size = palette.colors.length;
+  for (let count = size; count <= size * 40; count += size) {
+    const free = colorsForObservables(palette, count).find((color) => !taken.has(color));
+    if (free) return free;
+  }
+  return colorsForObservables(palette, 1)[0];
+}

@@ -7,6 +7,7 @@ import {
   buildManualChronicleMeta,
   buildRemoveProfileMetaPatch,
   getNewCategoryDefaults,
+  getNewItemColor,
   getObservationProfile,
   getProfileDefaults,
   isStateEndLikeName,
@@ -32,6 +33,27 @@ describe('observation-profiles', () => {
         meta: { explicitEnd: true },
         graphPreferences: { displayMode: DisplayModeEnum.Frieze },
       },
+      autoColorNewItems: true,
+    });
+  });
+
+  describe('getNewItemColor', () => {
+    const items = [
+      { type: 'category', graphPreferences: { color: '#0072b2' }, children: [
+        { type: 'observable', graphPreferences: { color: '#e69f00' } },
+        { type: 'observable', meta: { role: 'stateEnd' }, graphPreferences: { color: '#009e73' } },
+      ] },
+    ];
+
+    it('donne une couleur de la palette encore libre dans une chronique Parcours', () => {
+      // La couleur d'un observable de fin ne compte pas : le vert reste libre.
+      expect(getNewItemColor({ profile: 'parcours' }, items)).toBe('#009e73');
+      expect(getNewItemColor({ profile: 'parcours' }, [])).toBe('#0072b2');
+    });
+
+    it('ne fait rien hors profil ni quand une couleur est déjà choisie', () => {
+      expect(getNewItemColor({}, items)).toBeNull();
+      expect(getNewItemColor({ profile: 'parcours' }, items, { color: '#123456' })).toBeNull();
     });
   });
 

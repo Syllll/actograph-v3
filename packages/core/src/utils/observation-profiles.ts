@@ -13,6 +13,7 @@
 import { DisplayModeEnum, ProtocolItemActionEnum, TimeDisplayFormatEnum } from '../enums';
 import type { IGraphPreferences } from '../types/protocol.types';
 import { normalizeGraphColor } from './graph-color';
+import { collectProtocolColors, nextDistinctPaletteColor } from './graph-palettes';
 import { normalizeProtocolItemAction } from './graph-preferences';
 import {
   isStateEndObservable,
@@ -48,6 +49,11 @@ export interface ProfileCategoryDefaults {
 export interface ObservationProfileDefaults {
   observationMeta: ProfileObservationMeta;
   continuousCategory: ProfileCategoryDefaults;
+  /**
+   * Une nouvelle catégorie ou un nouvel observable sans couleur reçoit une
+   * couleur distincte de la palette par défaut.
+   */
+  autoColorNewItems: boolean;
 }
 
 const PROFILE_DEFAULTS: Record<ObservationProfile, ObservationProfileDefaults> = {
@@ -66,6 +72,7 @@ const PROFILE_DEFAULTS: Record<ObservationProfile, ObservationProfileDefaults> =
       meta: { explicitEnd: true },
       graphPreferences: { displayMode: DisplayModeEnum.Frieze },
     },
+    autoColorNewItems: true,
   },
 };
 
@@ -80,6 +87,7 @@ function cloneDefaults(defaults: ObservationProfileDefaults): ObservationProfile
       meta: { ...defaults.continuousCategory.meta },
       graphPreferences: { ...defaults.continuousCategory.graphPreferences },
     },
+    autoColorNewItems: defaults.autoColorNewItems,
   };
 }
 
@@ -143,6 +151,24 @@ export function getNewCategoryDefaults(
     ...(result.graphPreferences ?? {}),
   };
   return result;
+}
+
+/**
+ * Couleur à poser sur une nouvelle catégorie ou un nouvel observable : une
+ * couleur de la palette par défaut que le protocole n'utilise pas encore,
+ * quand le profil de la chronique le prévoit et que l'élément n'a pas déjà de
+ * couleur. `null` sinon (chronique classique : comportement inchangé). Aucune
+ * couleur existante n'est modifiée.
+ */
+export function getNewItemColor(
+  observationMeta: unknown,
+  protocolItems: Parameters<typeof collectProtocolColors>[0],
+  graphPreferences?: { color?: string | null } | null,
+): string | null {
+  const defaults = getProfileDefaults(getObservationProfile(observationMeta));
+  if (!defaults?.autoColorNewItems) return null;
+  if (typeof graphPreferences?.color === 'string' && graphPreferences.color.trim()) return null;
+  return nextDistinctPaletteColor(collectProtocolColors(protocolItems));
 }
 
 /**
