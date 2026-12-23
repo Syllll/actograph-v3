@@ -112,7 +112,9 @@
       "**/src/pages/userspace/home/_components/my-observations/**/*.test.ts",
       "**/src/pages/userspace/observation/_components/*.test.ts",
       "**/src/composables/use-chronicle-actions/**/*.test.ts",
-      "**/src/composables/use-chronicle-interface/**/*.test.ts"
+      "**/src/composables/use-chronicle-interface/**/*.test.ts",
+      "**/src/composables/use-protocol-editing/**/*.test.ts",
+      "**/src/pages/userspace/protocol/**/*.test.ts"
     ],
     "transform": {
       "^.+\\.vue$": "@vue/vue3-jest",
