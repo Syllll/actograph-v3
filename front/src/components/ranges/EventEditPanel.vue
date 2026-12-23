@@ -2,14 +2,14 @@
   <div
     class="event-edit-panel q-pa-md"
     role="dialog"
-    :aria-label="t('eventPanel.title')"
+    :aria-label="t(editing ? 'eventPanel.editTitle' : 'eventPanel.title')"
     :style="position"
     data-test="event-edit-panel"
     @keydown.esc.stop.prevent="$emit('cancel')"
     @keydown.enter.prevent="onSave"
   >
     <div class="row items-baseline no-wrap q-mb-sm">
-      <div class="text-subtitle2 col">{{ t('eventPanel.title') }}</div>
+      <div class="text-subtitle2 col">{{ t(editing ? 'eventPanel.editTitle' : 'eventPanel.title') }}</div>
       <div class="text-caption text-grey-7 ellipsis">{{ line?.categoryName }}</div>
     </div>
     <q-input
@@ -20,6 +20,8 @@
       hide-bottom-space
       color="accent"
       :label="t('rangePanel.label')"
+      :error="!!labelError"
+      :error-message="labelError ?? undefined"
       data-test="event-panel-label"
     />
     <div v-if="suggestions.length > 0" class="row q-gutter-xs q-mt-xs" data-test="event-panel-suggestions">
@@ -45,8 +47,21 @@
       :label="t('eventPanel.date')"
       :error="times.startInvalid.value"
       data-test="event-panel-date"
+      @blur="times.normalize('start')"
     />
-    <div class="row justify-end q-mt-sm q-gutter-xs">
+    <div class="row items-center q-mt-sm q-gutter-xs">
+      <q-btn
+        v-if="editing"
+        flat
+        dense
+        no-caps
+        color="negative"
+        :label="t('rangesUi.delete')"
+        :disable="busy"
+        data-test="event-panel-delete"
+        @click="$emit('delete')"
+      />
+      <q-space />
       <q-btn flat dense no-caps :label="t('dialogs.cancel')" data-test="event-panel-cancel" @click="$emit('cancel')" />
       <q-btn
         unelevated
@@ -56,7 +71,8 @@
         text-color="white"
         class="q-px-sm"
         :label="t('readingsUi.popupValidate')"
-        :disable="!isValid"
+        :disable="!isValid || busy"
+        :loading="busy"
         data-test="event-panel-save"
         @click="onSave"
       />
@@ -77,9 +93,11 @@ const MARGIN = 8;
 const PANEL_HEIGHT_ESTIMATE = 230;
 
 /**
- * Petit panneau d'ajout d'un événement (intitulé et date), posé près du
- * bouton qui l'a ouvert. Ne lit ni n'écrit aucun état : émet `submit` avec
- * l'événement voulu, ou `cancel`.
+ * Petit panneau d'un événement (intitulé et date), posé près du geste qui
+ * l'a ouvert : ajout, ou correction et suppression (`editing`). Un intitulé
+ * d'une autre ligne (`takenNames`, casse ignorée) est refusé sur place. Ne
+ * lit ni n'écrit aucun état : émet `submit` avec l'événement voulu,
+ * `delete` ou `cancel` ; l'hôte le ferme après l'écriture (`busy` entre-temps).
  */
 export default defineComponent({
   name: 'EventEditPanel',
@@ -87,15 +105,23 @@ export default defineComponent({
     line: { type: Object as PropType<EventLine | null>, default: null },
     anchor: { type: Object as PropType<RangeEditAnchor | null>, default: null },
     initialDate: { type: Date as PropType<Date | null>, default: null },
+    /** Intitulé de l'événement corrigé. */
+    initialName: { type: String, default: '' },
+    /** Correction d'un événement posé : « Supprimer » proposé. */
+    editing: { type: Boolean, default: false },
+    /** Intitulés des autres lignes, refusés ici. */
+    takenNames: { type: Array as PropType<string[]>, default: () => [] },
+    /** Écriture en cours. */
+    busy: { type: Boolean, default: false },
     timeKind: { type: String as PropType<RangeTimeKind>, default: 'calendar' },
     timeZone: { type: String, required: true },
     durationOrigin: { type: Date as PropType<Date | null>, default: null },
   },
-  emits: ['submit', 'cancel'],
+  emits: ['submit', 'cancel', 'delete'],
   setup(props, { emit }) {
     const { t } = useI18n();
     const labelInput = ref<{ focus: () => void } | null>(null);
-    const state = reactive({ label: '' });
+    const state = reactive({ label: props.initialName });
     const times = useRangeTimeFields({
       get timeKind() { return props.timeKind; },
       get timeZone() { return props.timeZone; },
@@ -103,13 +129,22 @@ export default defineComponent({
       get initial() { return { start: props.initialDate }; },
     });
 
+    const fold = (text: string) => text.trim().toLocaleLowerCase();
     const suggestions = computed(() => {
-      const query = state.label.trim().toLocaleLowerCase();
+      const query = fold(state.label);
       return (props.line?.observableNames ?? [])
-        .filter((name) => !query || name.toLocaleLowerCase().includes(query))
+        .filter((name) => fold(name) !== query && (!query || fold(name).includes(query)))
         .slice(0, 8);
     });
-    const isValid = computed(() => !!props.line && state.label.trim() !== '' && !!times.start.value);
+    /** Intitulé de la ligne désigné par la saisie, casse ignorée ; sinon la saisie. */
+    const resolvedName = computed(() => (props.line?.observableNames ?? [])
+      .find((name) => fold(name) === fold(state.label)) ?? state.label.trim());
+    const labelError = computed<string | null>(() => {
+      const query = fold(state.label);
+      if (!query || (props.line?.observableNames ?? []).some((name) => fold(name) === query)) return null;
+      return props.takenNames.some((name) => fold(name) === query) ? t('rangePanel.labelTaken') : null;
+    });
+    const isValid = computed(() => !!props.line && state.label.trim() !== '' && !labelError.value && !!times.start.value);
 
     const position = computed(() => {
       const width = Math.min(PANEL_WIDTH, window.innerWidth - 2 * MARGIN);
@@ -127,7 +162,8 @@ export default defineComponent({
 
     const onSave = () => {
       if (!isValid.value || !props.line || !times.start.value) return;
-      const event: NewEvent = { categoryId: props.line.categoryId, name: state.label.trim(), date: times.start.value };
+      if (props.busy) return;
+      const event: NewEvent = { categoryId: props.line.categoryId, name: resolvedName.value, date: times.start.value };
       emit('submit', event);
     };
 
@@ -135,7 +171,7 @@ export default defineComponent({
       void nextTick(() => labelInput.value?.focus());
     });
 
-    return { t, labelInput, state, times, suggestions, isValid, position, onSave };
+    return { t, labelInput, state, times, suggestions, labelError, isValid, position, onSave };
   },
 });
 </script>
