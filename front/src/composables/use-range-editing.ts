@@ -4,8 +4,14 @@
  * Enchaîne : éditeur de plage → plan (`planRangeEdit`) → si besoin, activation
  * de la fin explicite → aperçu de l'ajustement → écriture groupée. Rien n'est
  * écrit avant l'accord de l'utilisatrice.
+ *
+ * La présentation (éditeur, aperçu de l'ajustement, confirmations) est
+ * fournie par un `RangeEditingPresenter` : par défaut les dialogues
+ * (`dialogRangeEditingPresenter`). Un écran peut en fournir une autre, en
+ * option ou par `provide(RANGE_EDITING_PRESENTER, …)` ; l'enchaînement, les
+ * plans et l'écriture restent ceux-ci.
  */
-import { computed } from 'vue';
+import { computed, getCurrentInstance, inject, type InjectionKey } from 'vue';
 import { Notify } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import {
@@ -38,10 +44,79 @@ import RangeConflictDialog from 'src/pages/userspace/observation/_components/rea
 import ReadingsConfirmDialog from 'src/pages/userspace/observation/_components/readings-side/ReadingsConfirmDialog.vue';
 import type { RangeTimeKind } from 'src/pages/userspace/observation/_components/readings-side/range-time-text';
 
-const confirm = (componentProps: Record<string, unknown>) =>
-  confirmDialog({ component: ReadingsConfirmDialog, componentProps });
+/** Point de l'écran (coordonnées client) près duquel présenter l'éditeur. */
+export interface RangeEditAnchor {
+  clientX: number;
+  clientY: number;
+}
 
-export const useRangeEditing = () => {
+interface RangeTimeProps {
+  timeKind: RangeTimeKind;
+  timeZone: string;
+  durationOrigin: Date | null;
+}
+
+/** Demande d'édition d'une plage (mêmes valeurs que les props de `RangeEditDialog`). */
+export interface RangeEditorRequest extends RangeTimeProps {
+  categories: RangeCategoryOption[];
+  initial: RangeEditInitial | null;
+  /** Position du geste qui a ouvert l'éditeur, s'il y en a une. */
+  anchor: RangeEditAnchor | null;
+}
+
+/** Ajustement proposé et sa variante (mêmes valeurs que `RangeConflictDialog`). */
+export interface RangeAdjustmentRequest extends RangeTimeProps {
+  adjustment: RangeAdjustment;
+  alternative: RangeAdjustment | null;
+}
+
+export interface RangeConfirmRequest {
+  title: string;
+  message: string;
+  okLabel: string;
+  destructive: boolean;
+}
+
+/**
+ * Présentation de l'édition des plages. Chaque fonction renvoie le choix de
+ * l'utilisatrice, `null` pour un abandon.
+ */
+export interface RangeEditingPresenter {
+  /**
+   * La présentation accepte un intitulé qui n'existe pas encore (elle crée
+   * l'observable avant de répondre) : les catégories sans observable sont
+   * alors proposées.
+   */
+  createsObservables?: boolean;
+  editRange: (request: RangeEditorRequest) => Promise<RangeEditDialogResult | null>;
+  chooseAdjustment: (request: RangeAdjustmentRequest) => Promise<RangeAdjustment | null>;
+  confirm: (request: RangeConfirmRequest) => Promise<boolean>;
+  /** Fin d'un enchaînement ouvert par `editRange`, écrit ou abandonné. */
+  close?: () => void;
+}
+
+/** Présentation par défaut : les dialogues de la vue Plages. */
+export const dialogRangeEditingPresenter: RangeEditingPresenter = {
+  editRange: ({ anchor: _anchor, ...componentProps }) =>
+    askDialog<RangeEditDialogResult>({ component: RangeEditDialog, componentProps }),
+  chooseAdjustment: (componentProps) =>
+    askDialog<RangeAdjustment>({ component: RangeConflictDialog, componentProps }),
+  confirm: (componentProps) =>
+    confirmDialog({ component: ReadingsConfirmDialog, componentProps: { ...componentProps } }),
+};
+
+/** Présentation fournie par un écran à ses descendants (`provide`). */
+export const RANGE_EDITING_PRESENTER: InjectionKey<RangeEditingPresenter> = Symbol('rangeEditingPresenter');
+
+export interface RangeEditingOptions {
+  /** Présentation à utiliser ; sinon celle fournie par l'écran, sinon les dialogues. */
+  presenter?: RangeEditingPresenter;
+}
+
+export const useRangeEditing = (options: RangeEditingOptions = {}) => {
+  const presenter = options.presenter
+    ?? (getCurrentInstance() ? inject(RANGE_EDITING_PRESENTER, dialogRangeEditingPresenter) : dialogRangeEditingPresenter);
+  const confirm = (request: RangeConfirmRequest) => presenter.confirm(request);
   const { t } = useI18n();
   const observation = useObservation();
   const { proposeStartMove } = useChronicleStart();
@@ -68,7 +143,7 @@ export const useRangeEditing = () => {
     observation.isChronometerMode.value ? observation.chronometerMethods.getT0() : null);
 
   const categoryOptions = computed<RangeCategoryOption[]>(() => stateRanges.value.categories
-    .filter((category) => category.observableNames.length > 0)
+    .filter((category) => presenter.createsObservables || category.observableNames.length > 0)
     .map((category) => ({
       categoryId: category.categoryId,
       categoryName: category.categoryName,
@@ -76,7 +151,7 @@ export const useRangeEditing = () => {
       observableNames: category.observableNames,
     })));
 
-  const timeProps = () => ({
+  const timeProps = (): RangeTimeProps => ({
     timeKind: timeKind.value,
     timeZone: timeZone.value,
     durationOrigin: durationOrigin.value,
@@ -119,13 +194,10 @@ export const useRangeEditing = () => {
       Notify.create({ type: 'warning', message: t(`rangesUi.error_${plan.error.code}`) });
       return false;
     }
-    const chosen = await askDialog<RangeAdjustment>({
-      component: RangeConflictDialog,
-      componentProps: {
-        adjustment: plan.adjustment,
-        alternative: plan.alternative ?? null,
-        ...timeProps(),
-      },
+    const chosen = await presenter.chooseAdjustment({
+      adjustment: plan.adjustment,
+      alternative: plan.alternative ?? null,
+      ...timeProps(),
     });
     if (!chosen) return false;
     await observation.readings.methods.applyRangeOperations(chosen.operations);
@@ -168,8 +240,22 @@ export const useRangeEditing = () => {
     }
   };
 
-  /** Ouvre l'éditeur (ajout si `initial` n'a pas de `rangeId`), puis planifie. */
-  const openEditor = async (initial: RangeEditInitial | null = null): Promise<boolean> => {
+  /**
+   * Ouvre l'éditeur (ajout si `initial` n'a pas de `rangeId`), puis planifie.
+   * `anchor` : position du geste, pour une présentation qui s'y ancre.
+   */
+  const openEditor = async (
+    initial: RangeEditInitial | null = null,
+    openOptions: { anchor?: RangeEditAnchor | null } = {},
+  ): Promise<boolean> => {
+    try {
+      return await runEditor(initial, openOptions.anchor ?? null);
+    } finally {
+      presenter.close?.();
+    }
+  };
+
+  const runEditor = async (initial: RangeEditInitial | null, anchor: RangeEditAnchor | null): Promise<boolean> => {
     if (categoryOptions.value.length === 0) {
       Notify.create({ type: 'warning', message: t('rangesUi.noContinuousCategory') });
       return false;
@@ -179,9 +265,8 @@ export const useRangeEditing = () => {
     const source = initial?.rangeId
       ? currentReadings().find((reading, index) => getReadingRef(reading, index) === initial.rangeId)
       : undefined;
-    const result = await askDialog<RangeEditDialogResult>({
-      component: RangeEditDialog,
-      componentProps: { categories: categoryOptions.value, initial, ...timeProps() },
+    const result = await presenter.editRange({
+      categories: categoryOptions.value, initial, anchor, ...timeProps(),
     });
     if (!result) return false;
     // L'enregistrement automatique a pu donner son identifiant au relevé entre-temps.
@@ -195,14 +280,14 @@ export const useRangeEditing = () => {
     return result.action === 'delete' ? submitDelete(result.rangeId) : submitEdit(result.edit);
   };
 
-  const editRange = (range: StateRange) => openEditor({
+  const editRange = (range: StateRange, openOptions: { anchor?: RangeEditAnchor | null } = {}) => openEditor({
     rangeId: range.id,
     categoryId: range.categoryId,
     observableName: range.observableName,
     start: range.start,
     // Une fin souple (état suivant, STOP) n'est pas proposée comme fin voulue.
     end: range.endKind === 'explicit' ? range.end : null,
-  });
+  }, openOptions);
 
   return {
     stateRanges,

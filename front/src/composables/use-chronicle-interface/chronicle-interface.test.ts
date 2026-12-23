@@ -161,7 +161,7 @@ describe('setChronicleInterface', () => {
     expect(mockUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it("ne pose pas la préférence sur une chronique en lecture seule", async () => {
+  it('ne pose pas la préférence sur une chronique en lecture seule', async () => {
     mockState.sharedState.currentObservation = manual({}, 'chronometer');
     mockState.sharedState.readOnlyObservation = { id: 7 };
     await useChronicleInterface().setChronicleInterface('parcours');
