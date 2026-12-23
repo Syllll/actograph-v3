@@ -2,8 +2,8 @@
   <q-btn
     flat
     no-caps
-    icon="mdi-view-dashboard-outline"
-    :label="$t('atelierUi.fullInterface')"
+    :icon="icon ?? 'mdi-view-dashboard-outline'"
+    :label="label ?? $t('atelierUi.fullInterface')"
     data-test="full-interface"
     @click="switchToFull"
   >
@@ -24,6 +24,9 @@ export default defineComponent({
   name: 'FullInterfaceButton',
   props: {
     target: { type: String, default: undefined },
+    /** Libellé et icône du bouton ; par défaut « Interface complète ». */
+    label: { type: String, default: undefined },
+    icon: { type: String, default: undefined },
   },
   setup(props) {
     const chronicleInterface = useChronicleInterface();

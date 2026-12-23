@@ -23,6 +23,8 @@ import { useProtocolEditing } from 'src/composables/use-protocol-editing';
 import { useGraphPalette } from 'src/composables/use-graph-palette';
 import { useObservation } from 'src/composables/use-observation';
 import { findObservableInCategory } from 'src/utils/protocol-groups';
+import { resolveObservableChartColor } from '@services/observations/protocol-graph-preferences.utils';
+import type { IProtocol } from '@services/observations/interface';
 
 /** Réponse de l'étape d'édition : la plage voulue et, s'il y a lieu, la couleur. */
 export type RangePanelEditAnswer =
@@ -68,6 +70,13 @@ export const useRangeEditPanel = () => {
     return findObservableInCategory(items, categoryId, name)?.id ?? null;
   };
 
+  /** Couleur d'un intitulé de la catégorie, comme sur le graphe ; `null` s'il n'existe pas. */
+  const colorOf = (categoryId: string, name: string): string | null => {
+    const id = observableId(categoryId, name);
+    const current = observation.protocol.sharedState.currentProtocol as IProtocol | null;
+    return id && current ? resolveObservableChartColor(id, categoryId, current) : null;
+  };
+
   /** Crée l'intitulé s'il est nouveau et écrit la couleur ; faux si rien ne peut suivre. */
   const prepareSave = async (
     request: RangeEditorRequest,
@@ -108,6 +117,7 @@ export const useRangeEditPanel = () => {
   return {
     state: readonly(state) as Readonly<RangeEditPanelState>,
     presenter,
+    colorOf,
     /** Réponse de l'étape affichée (`null` : annuler). */
     answer,
     cancel: () => answer(null),
