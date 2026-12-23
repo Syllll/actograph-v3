@@ -16,11 +16,16 @@ const mockObservation = reactive({
     sharedState: { currentProtocol: null as Item | null },
     methods: { editProtocolItem: jest.fn(), addCategory: jest.fn(), addObservable: jest.fn(), loadProtocol: jest.fn() },
   },
+  readings: { methods: { applyServerReadingsRename: jest.fn() } },
 });
 jest.mock('quasar', () => ({ useQuasar: () => ({ notify: mockNotify }) }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('@services/observations/index.service', () => ({ observationService: { update: jest.fn() } }));
+const mockWaitSync = jest.fn(async () => undefined);
+jest.mock('src/composables/use-observation/use-readings', () => ({
+  waitForPendingReadingSynchronization: () => mockWaitSync(),
+}));
 jest.mock('@services/observations/protocol.service', () => ({
   ...jest.requireActual('@services/observations/protocol.service'),
   protocolService: {},
@@ -81,4 +86,58 @@ it('sans protocole, aucune écriture', async () => {
   await expect(editing.addCategory({ name: 'c', action: 'continuous' as never })).resolves.toBe(false);
   await expect(editing.addObservable('a', { name: 'x' })).resolves.toBe(false);
   expect(mockObservation.protocol.methods.addCategory).not.toHaveBeenCalled();
+});
+
+it('ajoute une catégorie avec des préférences graphiques (ligne d’événements)', async () => {
+  const editing = useProtocolEditing();
+  await editing.addCategory({
+    name: 'Événements', action: 'discrete' as never, graphPreferences: { displayMode: 'verticalLine' as never },
+  });
+  expect(mockObservation.protocol.methods.addCategory).toHaveBeenCalledWith(expect.objectContaining({
+    name: 'Événements', action: 'discrete', graphPreferences: { displayMode: 'verticalLine' },
+  }));
+});
+
+describe('updateCategory', () => {
+  it('renomme sans toucher au groupe ni envoyer de meta', async () => {
+    const onChanged = jest.fn();
+    const editing = useProtocolEditing({ onChanged });
+    await expect(editing.updateCategory('a', { name: ' Emploi ' })).resolves.toBe(true);
+    expect(mockObservation.protocol.methods.editProtocolItem).toHaveBeenCalledWith({
+      id: 'a', protocolId: 9, name: 'Emploi', type: 'category',
+    });
+    expect(onChanged).toHaveBeenCalledWith({ categoryId: 'a' });
+  });
+
+  it('change de groupe en gardant le reste du meta ; null : sans groupe', async () => {
+    mockObservation.protocol.sharedState.currentProtocol!._items[0].meta = { group: 'G', explicitEnd: true };
+    const editing = useProtocolEditing();
+    await editing.updateCategory('a', { group: 'H' });
+    expect(mockObservation.protocol.methods.editProtocolItem).toHaveBeenLastCalledWith({
+      id: 'a', protocolId: 9, name: 'a', type: 'category', meta: { group: 'H', explicitEnd: true },
+    });
+    await editing.updateCategory('b', { group: null });
+    expect(mockObservation.protocol.methods.editProtocolItem).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'b', meta: { group: null } }));
+  });
+
+  it('nom vide ou inchangé : aucune écriture', async () => {
+    const editing = useProtocolEditing();
+    await expect(editing.updateCategory('a', { name: '  ' })).resolves.toBe(false);
+    await expect(editing.updateCategory('a', { name: 'a', group: 'G' })).resolves.toBe(false);
+    await expect(editing.updateCategory('zz', { name: 'x' })).resolves.toBe(false);
+    expect(mockObservation.protocol.methods.editProtocolItem).not.toHaveBeenCalled();
+  });
+
+  it('avec un observable de fin : synchronise d’abord, puis reflète le renommage dans les relevés', async () => {
+    const end = { id: 'e', name: 'Fin · a', type: 'observable', meta: { role: 'stateEnd' } };
+    mockObservation.protocol.sharedState.currentProtocol!._items[0].children.push(end);
+    mockObservation.protocol.methods.editProtocolItem.mockImplementationOnce(async () => {
+      mockObservation.protocol.sharedState.currentProtocol!._items[0].children[2] = { ...end, name: 'Fin · Emploi' };
+    });
+    const editing = useProtocolEditing();
+    await editing.updateCategory('a', { name: 'Emploi' });
+    expect(mockWaitSync).toHaveBeenCalled();
+    expect(mockObservation.readings.methods.applyServerReadingsRename).toHaveBeenCalledWith('Fin · a', 'Fin · Emploi');
+  });
 });

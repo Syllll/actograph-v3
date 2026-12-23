@@ -16,6 +16,7 @@ import { useI18n } from 'vue-i18n';
 import {
   getCategoryGroup,
   getNewCategoryDefaults,
+  getStateEndObservable,
   hasExplicitStateEnd,
   normalizeCategoryGroups,
   syncCategoryGroups,
@@ -29,10 +30,14 @@ import {
   moveObservableToCategory,
   hasObservableGraphPreferences,
   type AddObservableDto,
+  type EditItemDto,
 } from '@services/observations/protocol.service';
+import type { IGraphPreferences } from '@actograph/core';
+import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
 import { useObservation } from 'src/composables/use-observation';
 import {
   buildNewCategoryMeta,
+  categoryEditRenamesReadings,
   findSectionNeighborIndex,
   isSameCategorySection,
   listCategoryGroupNames,
@@ -74,6 +79,8 @@ export interface NewCategoryInput {
   action: ProtocolItemActionEnum;
   group?: string | null;
   explicitEnd?: boolean;
+  /** Préférences graphiques initiales (par exemple le mode d'affichage). */
+  graphPreferences?: IGraphPreferences;
 }
 
 /** Saisie d'un nouvel observable. */
@@ -350,6 +357,7 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
         action: input.action,
         type: ProtocolItemTypeEnum.Category,
         ...(meta ? { meta } : {}),
+        ...(input.graphPreferences ? { graphPreferences: input.graphPreferences } : {}),
       });
       // Un nouveau groupe est ajouté à la fin de la liste des groupes
       if (meta?.group) void categoryGroups.syncCategoryGroupsWithProtocol();
@@ -415,6 +423,56 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
         type: 'negative',
         message: t('protocolUi.errAddObservableFailed'),
       });
+      return false;
+    }
+  };
+
+  /**
+   * Renomme une catégorie et, si `group` est donné, la range dans ce groupe
+   * (`null` : sans groupe). Comme la fenêtre d'édition de la page Protocole :
+   * les relevés de fin locaux sont d'abord synchronisés, l'API renomme
+   * l'observable de fin et ses relevés, le renommage est reflété dans les
+   * relevés chargés, la liste des groupes est réalignée. Vrai si écrit.
+   */
+  const updateCategory = async (
+    categoryId: string,
+    changes: { name?: string; group?: string | null },
+  ): Promise<boolean> => {
+    const protocolId = currentProtocol()?.id;
+    const category = categories().find((c) => c.id === categoryId);
+    if (!protocolId || !category || !protocol?.methods) return false;
+    const name = changes.name === undefined ? category.name : changes.name.trim();
+    if (!name) return false;
+    const group = changes.group === undefined ? getCategoryGroup(category) : (changes.group?.trim() || null);
+    const groupChanged = group !== getCategoryGroup(category);
+    if (name === category.name && !groupChanged) return false;
+    const endObservable = getStateEndObservable(category);
+    try {
+      const payload: EditItemDto = {
+        id: category.id,
+        protocolId,
+        name,
+        type: ProtocolItemTypeEnum.Category,
+      };
+      if (groupChanged) payload.meta = { ...(category.meta || {}), group };
+      if (categoryEditRenamesReadings(category, name)) {
+        await waitForPendingReadingSynchronization();
+      }
+      await protocol.methods.editProtocolItem(payload);
+      if (endObservable && name !== category.name) {
+        const reloaded = ((protocol.sharedState.currentProtocol?._items ?? []) as ProtocolItem[])
+          .find((item) => item.id === category.id);
+        const renamedEnd = getStateEndObservable(reloaded);
+        if (renamedEnd && renamedEnd.name !== endObservable.name) {
+          observation.readings.methods.applyServerReadingsRename(endObservable.name, renamedEnd.name);
+        }
+      }
+      void categoryGroups.syncCategoryGroupsWithProtocol();
+      await changed({ categoryId: category.id });
+      return true;
+    } catch (error) {
+      console.error('Failed to update category:', error);
+      $q.notify({ type: 'negative', message: t('protocolUi.errEditCategoryFailed') });
       return false;
     }
   };
@@ -579,6 +637,7 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
     reorderObservable,
     addCategory,
     addObservable,
+    updateCategory,
     duplicateCategory,
     moveGroup,
     setGroupShowTitle,
