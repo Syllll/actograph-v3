@@ -59,7 +59,7 @@
       <div class="text-subtitle2">{{ view.request.title }}</div>
       <div class="text-body2 q-mt-xs">{{ view.request.message }}</div>
       <div class="row justify-end q-mt-sm q-gutter-xs">
-        <q-btn flat dense no-caps :label="t('dialogs.cancel')" data-test="range-panel-confirm-cancel" @click="controller.answer(false)" />
+        <q-btn flat dense no-caps :label="view.request.cancelLabel ?? t('dialogs.cancel')" data-test="range-panel-confirm-cancel" @click="controller.answer(false)" />
         <q-btn
           ref="primaryRef"
           unelevated
@@ -90,7 +90,7 @@ import RangeEditPanelForm from './RangeEditPanelForm.vue';
 import type { RangeEditPanelController } from './use-range-edit-panel';
 
 /** Largeur du panneau (px) et marge au bord de la fenêtre. */
-const PANEL_WIDTH = 340;
+const PANEL_WIDTH = 380;
 const MARGIN = 8;
 const OFFSET = 12;
 
@@ -98,7 +98,8 @@ const OFFSET = 12;
  * Panneau flottant d'édition de plage, posé près du geste qui l'a ouvert
  * (`controller.state.anchor`, coordonnées client) et gardé dans la fenêtre.
  * Montre l'étape en cours de `useRangeEditing` : édition, ajustement
- * proposé (avant et après, une ligne chacun), confirmation. Échap annule.
+ * proposé (avant et après, une ligne chacun), confirmation. Échap ou un
+ * geste hors du panneau annulent l'étape.
  */
 export default defineComponent({
   name: 'RangeEditPanel',
@@ -185,7 +186,22 @@ export default defineComponent({
 
     const onResize = () => measure();
     window.addEventListener('resize', onResize);
-    onUnmounted(() => window.removeEventListener('resize', onResize));
+    // Un geste ailleurs (autre plage, autre ligne) annule l'étape affichée :
+    // le clic suivant sur le graphe ouvre alors son propre éditeur.
+    const onPointerDown = (event: PointerEvent) => {
+      const current = view.value;
+      if (!current || current.kind === 'busy') return;
+      const target = event.target as Node | null;
+      if (target && panelRef.value?.contains(target)) return;
+      // Menus et fenêtres de Quasar (sélecteur de couleur) restent dans l'étape.
+      if (target instanceof Element && target.closest('.q-menu, .q-dialog')) return;
+      props.controller.cancel();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    onUnmounted(() => {
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    });
 
     return {
       t,
