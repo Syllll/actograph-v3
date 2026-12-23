@@ -10,6 +10,7 @@ import type { IGraphPreferences } from '../types/protocol.types';
 import { collectProtocolColors, nextDistinctPaletteColor } from './graph-palettes';
 import { normalizeProtocolItemAction } from './graph-preferences';
 import { isStateEndObservable, normalizeNewCategoryDefaults } from './observation-graph-meta';
+import { CHRONICLE_INTERFACE_META_KEY } from './chronicle-interface';
 
 /** Modèles proposés à la création d'une chronique en saisie manuelle. */
 export type ChronicleTemplate = 'classic' | 'parcours';
@@ -17,7 +18,9 @@ export type ChronicleTemplate = 'classic' | 'parcours';
 /**
  * `meta` d'une nouvelle chronique en saisie manuelle. `endRequired` y est
  * écrit explicitement : la clé absente laisse les chroniques existantes
- * telles quelles. « Parcours » convient à un récit sur plusieurs années.
+ * telles quelles. « Parcours » convient à un récit sur plusieurs années ; il
+ * ouvre aussi la chronique dans l'Atelier (`meta.interface`), ce qui ne change
+ * que l'écran d'arrivée.
  */
 export function buildManualChronicleMeta(template: ChronicleTemplate = 'classic'): Record<string, unknown> {
   const manual = { entryMode: 'manual', endRequired: true };
@@ -29,6 +32,7 @@ export function buildManualChronicleMeta(template: ChronicleTemplate = 'classic'
     graphFriezeHeight: 26,
     readingsView: 'ranges',
     newCategoryDefaults: { explicitEnd: true, displayMode: DisplayModeEnum.Frieze },
+    [CHRONICLE_INTERFACE_META_KEY]: 'parcours',
   };
 }
 

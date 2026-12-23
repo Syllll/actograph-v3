@@ -65,12 +65,29 @@ describe('category-statistics', () => {
   });
 
   describe('calculateCategoryStatistics', () => {
-    it('should exclude pauses from total duration and percentages by default', () => {
+    it('counts pauses by default (documented default: pauses counted)', () => {
+      const byDefault = calculateCategoryStatistics(
+        continuousCategory,
+        baseReadings,
+        observationStart,
+        observationEnd,
+      );
+      expect(byDefault).toEqual(calculateCategoryStatistics(
+        continuousCategory,
+        baseReadings,
+        observationStart,
+        observationEnd,
+        true,
+      ));
+    });
+
+    it('should exclude pauses from total duration and percentages when includePauses is false', () => {
       const stats = calculateCategoryStatistics(
         continuousCategory,
         baseReadings,
         observationStart,
         observationEnd,
+        false,
       );
 
       const obsA = stats.observables.find((o) => o.observableName === 'obsA');
@@ -88,6 +105,7 @@ describe('category-statistics', () => {
         baseReadings,
         observationStart,
         observationEnd,
+        false,
       );
 
       const totalObservableDuration = stats.observables.reduce(
@@ -128,6 +146,7 @@ describe('category-statistics', () => {
         baseReadings,
         observationStart,
         observationEnd,
+        false,
       );
       const statsWithPauses = calculateCategoryStatistics(
         discreteCategory,

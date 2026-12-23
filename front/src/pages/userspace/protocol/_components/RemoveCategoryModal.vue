@@ -2,7 +2,7 @@
   <DDialog
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
-    :title="$t('protocolUi.removeCategoryTitle')"
+    :title="title ?? $t('protocolUi.removeCategoryTitle')"
   >
     <div>
       <div v-if="state.error" class="text-negative q-mb-md">
@@ -10,20 +10,20 @@
       </div>
 
       <p>
-        {{ t('protocolUi.removeCategoryConfirm', { name: category?.name ?? '' }) }}
+        {{ message ?? t('protocolUi.removeCategoryConfirm', { name: category?.name ?? '' }) }}
       </p>
-      <p class="text-negative">
-        {{ t('protocolUi.removeCategoryWarningLong') }}
+      <p v-if="warning !== ''" class="text-negative">
+        {{ warning ?? t('protocolUi.removeCategoryWarningLong') }}
       </p>
     </div>
     <template #actions>
       <DCancelBtn
         @click="$emit('update:modelValue', false)"
-        :label="t('dialogs.cancel')"
+        :label="cancelLabel ?? t('dialogs.cancel')"
       />
       <DSubmitBtn
         @click="removeCategory"
-        :label="t('components.DModal.delete')"
+        :label="okLabel ?? t('components.DModal.delete')"
         color="negative"
       />
     </template>
@@ -60,6 +60,15 @@ export default defineComponent({
       type: Object as PropType<ProtocolItem | null>,
       default: null,
     },
+    /**
+     * Libellés du dialogue ; absents : ceux de la page Protocole. `warning`
+     * vide : pas d'avertissement.
+     */
+    title: { type: String as PropType<string | null>, default: null },
+    message: { type: String as PropType<string | null>, default: null },
+    warning: { type: String as PropType<string | null>, default: null },
+    okLabel: { type: String as PropType<string | null>, default: null },
+    cancelLabel: { type: String as PropType<string | null>, default: null },
   },
 
   emits: ['update:modelValue', 'category-removed'],

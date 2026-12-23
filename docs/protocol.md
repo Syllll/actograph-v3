@@ -111,6 +111,8 @@ await protocolService.editItem({
 });
 ```
 
+La logique d'édition de la page Protocole (ajout en ligne, flèches et glisser, changement de catégorie, duplication, groupes et leur persistance dans `observation.meta.categoryGroups`) est dans le composable partagé `front/src/composables/use-protocol-editing/` (`useProtocolEditing`), sans état d'écran : par défaut il édite la copie partagée du protocole ; un écran peut lui donner sa propre vue (`protocol`, `categories`) et rafraîchir son affichage dans `onChanged`. La page garde l'affichage (arbre, champs en ligne, fenêtres, glisser).
+
 Dans une page frontend, importer ce service via `@services/observations/protocol.service`. `addCategory` et `addObservable` prennent des DTO **sans `type`** ; le service ajoute ce champ au payload HTTP. Chaque observable appartient à une catégorie (`parentId`).
 
 Les relevés DATA identifient l'observable par **son nom**, pas par son UUID. `isObservableNameInUse` empêche les doublons de nom dans l'éditeur. Lors d'un renommage ou d'une modification de description, `EditObservableModal` met aussi à jour les relevés correspondants si le nom précédent permet une correspondance non ambiguë. Les fichiers anciens contenant des homonymes ne permettent pas cette cascade fiable.

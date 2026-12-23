@@ -11,7 +11,15 @@
       @submit="onOKClick"
     >
       <div class="column q-gutter-md">
-        <div class="column q-gutter-xs">
+        <q-option-group
+          v-model="state.kind"
+          data-testid="creation-kind"
+          :options="kindOptions"
+          :aria-label="$t('dialogs.createObservation.kindLabel')"
+          color="primary"
+        />
+
+        <div v-if="state.kind === 'chronicle'" class="column q-gutter-xs">
           <div class="text-body2">
             {{ $t('dialogs.createObservation.observationTypeLabel') }}
           </div>
@@ -41,23 +49,15 @@
           </q-select>
         </div>
 
-        <div v-if="state.creationEntry === 'manual'" class="column q-gutter-xs">
-          <div class="text-body2">{{ $t('dialogs.createObservation.manualTemplateLabel') }}</div>
-          <q-option-group
-            v-model="state.manualTemplate"
-            data-testid="manual-template"
-            :options="manualTemplateOptions"
-            :aria-label="$t('dialogs.createObservation.manualTemplateLabel')"
-            color="primary"
-          />
-          <div class="text-caption text-neutral-high" data-testid="manual-template-hint">
-            {{ $t(state.manualTemplate === 'parcours'
-              ? 'dialogs.createObservation.manualTemplateParcoursHint'
-              : 'dialogs.createObservation.manualTemplateClassicHint') }}
-          </div>
+        <div
+          v-if="state.kind === 'parcours'"
+          class="text-caption text-neutral-high"
+          data-testid="parcours-hint"
+        >
+          {{ $t('dialogs.createObservation.manualTemplateParcoursHint') }}
         </div>
 
-        <div v-if="state.creationEntry === 'manual' && state.manualTemplate !== 'parcours'" class="column q-gutter-xs">
+        <div v-if="state.kind === 'chronicle' && state.creationEntry === 'manual'" class="column q-gutter-xs">
           <div class="text-body2">{{ $t('dialogs.createObservation.manualTimeBasisLabel') }}</div>
           <q-select
             v-model="state.manualMode"
@@ -73,7 +73,7 @@
           <div class="text-caption text-neutral-high">{{ $t('dialogs.createObservation.manualTimeBasisHint') }}</div>
         </div>
 
-        <div v-if="state.creationEntry === 'video'" class="column q-gutter-sm">
+        <div v-if="state.kind === 'chronicle' && state.creationEntry === 'video'" class="column q-gutter-sm">
           <q-btn
             v-if="!state.videoPath"
             color="primary"
@@ -108,7 +108,7 @@
             :rules="[validateName]"
           />
         </div>
-        <div class="column q-gutter-xs">
+        <div v-if="state.kind === 'chronicle'" class="column q-gutter-xs">
           <div class="text-body2">
             {{ $t('dialogs.createObservation.descriptionPlaceholder') }}
           </div>
@@ -122,7 +122,7 @@
           />
         </div>
 
-        <div class="column q-gutter-xs">
+        <div v-if="state.kind === 'chronicle'" class="column q-gutter-xs">
           <div class="text-body2">
             {{ $t(state.creationEntry === 'manual' ? 'dialogs.createObservation.protocolChoiceLabel' : 'dialogs.createObservation.protocolLabel') }}
           </div>
@@ -200,11 +200,12 @@ export default defineComponent({
     const isMounted = ref(true);
 
     const state = reactive({
+      /** En tête du dialogue : chronique d'observation ou Parcours (nom seul). */
+      kind: 'chronicle' as 'chronicle' | 'parcours',
       name: '',
       description: '',
       creationEntry: 'direct' as CreationEntry,
       manualMode: ObservationModeEnum.Calendar,
-      manualTemplate: 'classic' as ChronicleTemplate,
       protocolChoice: 'new' as 'new' | 'copy',
       videoPath: null as string | null,
       sourceObservationId: null as number | null,
@@ -272,8 +273,8 @@ export default defineComponent({
       { label: t('dialogs.createObservation.manualChronometer'), value: ObservationModeEnum.Chronometer },
     ]);
 
-    const manualTemplateOptions = computed(() => [
-      { label: t('dialogs.createObservation.manualTemplateClassic'), value: 'classic' },
+    const kindOptions = computed(() => [
+      { label: t('dialogs.createObservation.kindChronicle'), value: 'chronicle' },
       { label: t('dialogs.createObservation.manualTemplateParcours'), value: 'parcours' },
     ]);
 
@@ -325,6 +326,7 @@ export default defineComponent({
     const methods = {
       get isValid(): boolean {
         if (!state.name || state.name.trim().length === 0) return false;
+        if (state.kind === 'parcours') return true;
         if (state.creationEntry === 'video' && !state.videoPath) return false;
         if (state.creationEntry === 'manual' && state.protocolChoice === 'copy'
           && (state.observationsLoading || !state.observations.some((obs) => obs.id === state.sourceObservationId))) return false;
@@ -364,7 +366,8 @@ export default defineComponent({
       onOKClick: () => {
         if (!methods.isValid || state.creating) return;
 
-        const parcours = state.creationEntry === 'manual' && state.manualTemplate === 'parcours';
+        const parcours = state.kind === 'parcours';
+        const template: ChronicleTemplate = parcours ? 'parcours' : 'classic';
         const finalMode =
           parcours
             ? ObservationModeEnum.Calendar
@@ -387,17 +390,17 @@ export default defineComponent({
           mode: finalMode,
         };
 
-        if (state.creationEntry === 'manual') {
+        if (parcours || state.creationEntry === 'manual') {
           // Le modèle écrit des options générales, toutes modifiables ensuite.
-          dialogResult.meta = buildManualChronicleMeta(state.manualTemplate);
+          dialogResult.meta = buildManualChronicleMeta(template);
         }
 
-        if (state.sourceObservationId !== null
+        if (!parcours && state.sourceObservationId !== null
           && (state.creationEntry !== 'manual' || state.protocolChoice === 'copy')) {
           dialogResult.sourceObservationId = state.sourceObservationId;
         }
 
-        if (state.creationEntry === 'video') {
+        if (!parcours && state.creationEntry === 'video') {
           if (state.videoPath && typeof state.videoPath === 'string' && state.videoPath.trim() !== '') {
             dialogResult.videoPath = state.videoPath;
           }
@@ -413,7 +416,7 @@ export default defineComponent({
       state,
       creationEntryOptions,
       manualTimeBasisOptions,
-      manualTemplateOptions,
+      kindOptions,
       protocolChoiceOptions,
       protocolOptions,
       methods,

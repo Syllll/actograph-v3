@@ -133,3 +133,14 @@ describe('options de disposition : hauteur des frises et groupes', () => {
       timeDisplayFormat: TimeDisplayFormatEnum.Full })).toBe(false);
   });
 });
+
+describe('libellés de l\'axe Y masqués', () => {
+  it('faux par défaut, et un changement impose une reconstruction', () => {
+    expect(normalizeGraphRenderOptions({}).hideCategoryLabels).toBe(false);
+    expect(normalizeGraphRenderOptions({ hideCategoryLabels: 'oui' as never }).hideCategoryLabels).toBe(false);
+    expect(hasGraphRenderOptionsChanged({}, { hideCategoryLabels: false })).toBe(false);
+    expect(hasGraphRenderOptionsChanged({}, { hideCategoryLabels: true })).toBe(true);
+    expect(isTimeFormatOnlyChange({}, { hideCategoryLabels: true,
+      timeDisplayFormat: TimeDisplayFormatEnum.Full })).toBe(false);
+  });
+});

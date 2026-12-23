@@ -33,6 +33,11 @@ export const userRoutes: RouteRecordRaw[] = [
         component: () => import('pages/userspace/analyse/Index.vue'),
       },
       {
+        path: 'atelier',
+        name: 'user_atelier',
+        component: () => import('pages/userspace/atelier/Index.vue'),
+      },
+      {
         path: 'statistics',
         name: 'user_statistics',
         component: () => import('pages/userspace/statistics/Index.vue'),

@@ -9,9 +9,13 @@ import {
   type XAxisLabelOrientation,
 } from '@actograph/graph/types/graph-render-options';
 
-/** Shared by analysis and independent mini-graph instances, without importing Pixi. */
+/**
+ * Shared by analysis and independent mini-graph instances, without importing Pixi.
+ * Only options stored in the chronicle: screen options (`hideCategoryLabels`)
+ * are left to the screen that mounts the graph.
+ */
 export function graphRenderOptionsFromMeta(meta: Record<string, unknown> | null | undefined): IGraphRenderOptions {
-  return normalizeGraphRenderOptions({
+  const { hideCategoryLabels: _screenOption, ...options } = normalizeGraphRenderOptions({
     timeDisplayFormat: meta?.timeDisplayFormat as TimeDisplayFormatEnum,
     timeZone: getObservationTimeZone(meta),
     xAxisFontSize: meta?.graphXAxisFontSize as number,
@@ -24,4 +28,5 @@ export function graphRenderOptionsFromMeta(meta: Record<string, unknown> | null 
     categoryGroups: meta?.categoryGroups as IGraphRenderOptions['categoryGroups'],
     drawOpenStates: isEndRequired(meta),
   });
+  return options;
 }

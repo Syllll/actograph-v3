@@ -255,7 +255,7 @@ export function calculateCategoryStatistics(
   readings: IReading[],
   observationStart: Date,
   observationEnd: Date,
-  includePauses = false,
+  includePauses = true,
 ): ICategoryStatistics {
   const sortedReadings = [...readings].sort(
     (a, b) => a.dateTime.getTime() - b.dateTime.getTime()

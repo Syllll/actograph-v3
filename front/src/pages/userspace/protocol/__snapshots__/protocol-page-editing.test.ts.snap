@@ -1,0 +1,486 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`page Protocole : chargement et affichage rendu inchangé 1`] = `
+"<div class="d-page">
+  <div class="protocol-workspace fit row q-pa-md">
+    <div class="col-12">
+      <div>
+        <div class="q-card__section q-card__section--vert">
+          <div class="protocol-heading row items-center no-wrap q-mb-md">
+            <div class="text-h6 col">protocolUi.pageHeading:{"chronicleName":"Chronique"}</div>
+            <tabular-exchange-actions-stub kind="protocol"></tabular-exchange-actions-stub>
+          </div>
+          <unmatched-readings-banner-stub class="q-mb-sm"></unmatched-readings-banner-stub>
+          <!--v-if-->
+          <div class="row q-gutter-sm q-mb-md"><button class="q-btn q-btn-item non-selectable no-outline q-btn--outline q-btn--rectangle text-accent q-btn--actionable q-focusable q-hoverable q-btn--no-uppercase protocol-cta-btn" tabindex="0" type="button"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon on-left mdi mdi-plus" aria-hidden="true" role="img"> </i><span class="block">protocolUi.addCategory</span></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--outline q-btn--rectangle text-accent q-btn--actionable q-focusable q-hoverable q-btn--no-uppercase protocol-cta-btn" tabindex="0" type="button"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon on-left mdi mdi-binoculars" aria-hidden="true" role="img"> </i><span class="block">protocolUi.goToObservation</span></span></button></div>
+          <!--v-if-->
+          <div>
+            <div class="q-tree q-tree--standard" role="tree">
+              <div class="q-tree__node relative-position q-tree__node--parent">
+                <div class="q-tree__node-header relative-position row no-wrap items-center q-tree__node--link q-hoverable q-focusable" tabindex="0" ariaexpanded="true" role="treeitem">
+                  <div class="q-focus-helper" tabindex="-1"></div><i class="q-icon notranslate material-icons q-tree__arrow q-tree__arrow--rotate" aria-hidden="true" role="presentation">play_arrow</i>
+                  <!---->
+                  <div class="q-tree__node-header-content col row no-wrap items-center">
+                    <div class="protocol-tree-header row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense protocol-drag-handle col-auto" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.dragToReorder" draggable="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-drag" aria-hidden="true" role="img"> </i></span></button>
+                      <div class="protocol-tree-header__label col row items-center min-width-0">
+                        <div class="text-weight-medium ellipsis protocol-tree-header__name" title="Libre">Libre
+                          <!--v-if-->
+                        </div>
+                        <div class="q-badge flex inline items-center no-wrap q-badge--single-line bg-primary q-ml-sm" role="status">protocolUi.actionTypeContinuous</div>
+                        <!--v-if-->
+                      </div>
+                      <div class="protocol-tree-header__actions col-auto">
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipAddObservable" aria-expanded="false"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-plus" aria-hidden="true" role="img"> </i><!----></span></button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipDuplicateCategory"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">content_copy</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipEdit"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span></button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-dark q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipRemove"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">delete</i><!----></span></button></div>
+                      </div>
+                      <!--v-if-->
+                    </div>
+                  </div>
+                </div>
+                <transition-stub appear="false" persisted="false" css="false">
+                  <div class="q-tree__node-collapsible" style="">
+                    <!---->
+                    <div class="q-tree__children" role="group">
+                      <div class="q-tree__node relative-position q-tree__node--child">
+                        <div class="q-tree__node-header relative-position row no-wrap items-center" tabindex="-1" role="treeitem">
+                          <div class="q-focus-helper" tabindex="-1"></div>
+                          <!---->
+                          <!---->
+                          <div class="q-tree__node-header-content col row no-wrap items-center">
+                            <div class="protocol-tree-header row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense protocol-drag-handle col-auto" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.dragToReorder" draggable="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-drag" aria-hidden="true" role="img"> </i></span></button>
+                              <div class="protocol-tree-header__label col row items-center min-width-0">
+                                <div class="text-weight-medium ellipsis protocol-tree-header__name" title="F1">F1
+                                  <!--v-if-->
+                                </div>
+                                <!--v-if-->
+                                <!--v-if-->
+                              </div>
+                              <!--v-if-->
+                              <div class="protocol-tree-header__actions col-auto">
+                                <!-- Empty slot mirroring the category "+" so action columns stay aligned. -->
+                                <div class="protocol-tree-header__action-cell" aria-hidden="true"></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveObservable"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">drive_file_move_outline</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipEdit"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-dark q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipRemove"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">delete</i><!----></span></button></div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <!---->
+                      </div>
+                    </div>
+                  </div>
+                </transition-stub>
+              </div>
+              <div class="q-tree__node relative-position q-tree__node--child">
+                <div class="q-tree__node-header relative-position row no-wrap items-center" tabindex="-1" role="treeitem">
+                  <div class="q-focus-helper" tabindex="-1"></div>
+                  <!---->
+                  <!---->
+                  <div class="q-tree__node-header-content col row no-wrap items-center">
+                    <div class="protocol-tree-header protocol-group-header row items-center no-wrap"><i class="q-icon mdi mdi-folder-outline protocol-group-header__icon col-auto" style="font-size: 18px;" aria-hidden="true" role="presentation"> </i>
+                      <div class="col text-subtitle2 text-weight-bold ellipsis protocol-tree-header__name" title="Emploi">Emploi</div>
+                      <div class="protocol-group-header__actions col-auto row items-center no-wrap">
+                        <div class="q-toggle cursor-pointer no-outline row inline no-wrap items-center q-toggle--dense q-mr-sm text-caption" tabindex="0" role="switch" aria-label="protocolUi.groups.showTitle" aria-checked="true">
+                          <div class="q-toggle__inner relative-position non-selectable q-toggle__inner--truthy text-accent" style="font-size: 35px;" aria-hidden="true"><input class="hidden q-toggle__native absolute q-ma-none q-pa-none" type="checkbox">
+                            <div class="q-toggle__track"></div>
+                            <div class="q-toggle__thumb absolute flex flex-center no-wrap"></div>
+                          </div><span class="no-outline" tabindex="-1"></span>
+                          <div class="q-toggle__label q-anchor--skip">protocolUi.groups.showTitle</div>
+                        </div><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.groups.moveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.groups.moveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" data-testid="group-add-category" aria-label="protocolUi.groups.addCategory"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-plus" aria-hidden="true" role="img"> </i><!----></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.groups.rename"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span>
+                          <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                            <!---->
+                          </transition-stub>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <!---->
+              </div>
+              <div class="q-tree__node relative-position q-tree__node--parent">
+                <div class="q-tree__node-header relative-position row no-wrap items-center q-tree__node--link q-hoverable q-focusable" tabindex="0" ariaexpanded="true" role="treeitem">
+                  <div class="q-focus-helper" tabindex="-1"></div><i class="q-icon notranslate material-icons q-tree__arrow q-tree__arrow--rotate" aria-hidden="true" role="presentation">play_arrow</i>
+                  <!---->
+                  <div class="q-tree__node-header-content col row no-wrap items-center">
+                    <div class="protocol-tree-header row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense protocol-drag-handle col-auto" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.dragToReorder" draggable="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-drag" aria-hidden="true" role="img"> </i></span></button>
+                      <div class="protocol-tree-header__label col row items-center min-width-0">
+                        <div class="text-weight-medium ellipsis protocol-tree-header__name" title="Poste A">Poste A
+                          <!--v-if-->
+                        </div>
+                        <div class="q-badge flex inline items-center no-wrap q-badge--single-line bg-primary q-ml-sm" role="status">protocolUi.actionTypeContinuous</div>
+                        <!--v-if-->
+                      </div>
+                      <div class="protocol-tree-header__actions col-auto">
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipAddObservable" aria-expanded="false"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-plus" aria-hidden="true" role="img"> </i><!----></span></button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipDuplicateCategory"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">content_copy</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipEdit"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span></button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-dark q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipRemove"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">delete</i><!----></span></button></div>
+                      </div>
+                      <!--v-if-->
+                    </div>
+                  </div>
+                </div>
+                <transition-stub appear="false" persisted="false" css="false">
+                  <div class="q-tree__node-collapsible" style="">
+                    <!---->
+                    <div class="q-tree__children" role="group">
+                      <div class="q-tree__node relative-position q-tree__node--child">
+                        <div class="q-tree__node-header relative-position row no-wrap items-center" tabindex="-1" role="treeitem">
+                          <div class="q-focus-helper" tabindex="-1"></div>
+                          <!---->
+                          <!---->
+                          <div class="q-tree__node-header-content col row no-wrap items-center">
+                            <div class="protocol-tree-header row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense protocol-drag-handle col-auto" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.dragToReorder" draggable="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-drag" aria-hidden="true" role="img"> </i></span></button>
+                              <div class="protocol-tree-header__label col row items-center min-width-0">
+                                <div class="text-weight-medium ellipsis protocol-tree-header__name" title="A1">A1
+                                  <!--v-if-->
+                                </div>
+                                <!--v-if-->
+                                <!--v-if-->
+                              </div>
+                              <!--v-if-->
+                              <div class="protocol-tree-header__actions col-auto">
+                                <!-- Empty slot mirroring the category "+" so action columns stay aligned. -->
+                                <div class="protocol-tree-header__action-cell" aria-hidden="true"></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveObservable"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">drive_file_move_outline</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipEdit"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-dark q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipRemove"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">delete</i><!----></span></button></div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <!---->
+                      </div>
+                      <div class="q-tree__node relative-position q-tree__node--child">
+                        <div class="q-tree__node-header relative-position row no-wrap items-center" tabindex="-1" role="treeitem">
+                          <div class="q-focus-helper" tabindex="-1"></div>
+                          <!---->
+                          <!---->
+                          <div class="q-tree__node-header-content col row no-wrap items-center">
+                            <div class="protocol-tree-header row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense protocol-drag-handle col-auto" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.dragToReorder" draggable="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-drag" aria-hidden="true" role="img"> </i></span></button>
+                              <div class="protocol-tree-header__label col row items-center min-width-0">
+                                <div class="text-weight-medium ellipsis protocol-tree-header__name" title="A2">A2
+                                  <!--v-if-->
+                                </div>
+                                <!--v-if-->
+                                <!--v-if-->
+                              </div>
+                              <!--v-if-->
+                              <div class="protocol-tree-header__actions col-auto">
+                                <!-- Empty slot mirroring the category "+" so action columns stay aligned. -->
+                                <div class="protocol-tree-header__action-cell" aria-hidden="true"></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveObservable"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">drive_file_move_outline</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipEdit"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-dark q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipRemove"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">delete</i><!----></span></button></div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <!---->
+                      </div>
+                      <div class="q-tree__node relative-position q-tree__node--child">
+                        <div class="q-tree__node-header relative-position row no-wrap items-center" tabindex="-1" role="treeitem">
+                          <div class="q-focus-helper" tabindex="-1"></div>
+                          <!---->
+                          <!---->
+                          <div class="q-tree__node-header-content col row no-wrap items-center">
+                            <div class="protocol-tree-header row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense protocol-drag-handle col-auto" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.dragToReorder" draggable="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-drag" aria-hidden="true" role="img"> </i></span></button>
+                              <div class="protocol-tree-header__label col row items-center min-width-0">
+                                <div class="text-weight-medium ellipsis protocol-tree-header__name" title="A3">A3
+                                  <!--v-if-->
+                                </div>
+                                <!--v-if-->
+                                <!--v-if-->
+                              </div>
+                              <!--v-if-->
+                              <div class="protocol-tree-header__actions col-auto">
+                                <!-- Empty slot mirroring the category "+" so action columns stay aligned. -->
+                                <div class="protocol-tree-header__action-cell" aria-hidden="true"></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveObservable"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">drive_file_move_outline</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipEdit"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-dark q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipRemove"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">delete</i><!----></span></button></div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <!---->
+                      </div>
+                    </div>
+                  </div>
+                </transition-stub>
+              </div>
+              <div class="q-tree__node relative-position q-tree__node--parent">
+                <div class="q-tree__node-header relative-position row no-wrap items-center q-tree__node--link q-hoverable q-focusable" tabindex="0" ariaexpanded="true" role="treeitem">
+                  <div class="q-focus-helper" tabindex="-1"></div><i class="q-icon notranslate material-icons q-tree__arrow q-tree__arrow--rotate" aria-hidden="true" role="presentation">play_arrow</i>
+                  <!---->
+                  <div class="q-tree__node-header-content col row no-wrap items-center">
+                    <div class="protocol-tree-header row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense protocol-drag-handle col-auto" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.dragToReorder" draggable="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-drag" aria-hidden="true" role="img"> </i></span></button>
+                      <div class="protocol-tree-header__label col row items-center min-width-0">
+                        <div class="text-weight-medium ellipsis protocol-tree-header__name" title="Poste B">Poste B
+                          <!--v-if-->
+                        </div>
+                        <div class="q-badge flex inline items-center no-wrap q-badge--single-line bg-primary q-ml-sm" role="status">protocolUi.actionTypeContinuous</div>
+                        <!--v-if-->
+                      </div>
+                      <div class="protocol-tree-header__actions col-auto">
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipAddObservable" aria-expanded="false"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-plus" aria-hidden="true" role="img"> </i><!----></span></button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipDuplicateCategory"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">content_copy</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipEdit"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span></button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-dark q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipRemove"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">delete</i><!----></span></button></div>
+                      </div>
+                      <!--v-if-->
+                    </div>
+                  </div>
+                </div>
+                <transition-stub appear="false" persisted="false" css="false">
+                  <div class="q-tree__node-collapsible" style="">
+                    <!---->
+                    <div class="q-tree__children" role="group">
+                      <div class="q-tree__node relative-position q-tree__node--child">
+                        <div class="q-tree__node-header relative-position row no-wrap items-center" tabindex="-1" role="treeitem">
+                          <div class="q-focus-helper" tabindex="-1"></div>
+                          <!---->
+                          <!---->
+                          <div class="q-tree__node-header-content col row no-wrap items-center">
+                            <div class="protocol-tree-header row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense protocol-drag-handle col-auto" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.dragToReorder" draggable="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-drag" aria-hidden="true" role="img"> </i></span></button>
+                              <div class="protocol-tree-header__label col row items-center min-width-0">
+                                <div class="text-weight-medium ellipsis protocol-tree-header__name" title="B1">B1
+                                  <!--v-if-->
+                                </div>
+                                <!--v-if-->
+                                <!--v-if-->
+                              </div>
+                              <!--v-if-->
+                              <div class="protocol-tree-header__actions col-auto">
+                                <!-- Empty slot mirroring the category "+" so action columns stay aligned. -->
+                                <div class="protocol-tree-header__action-cell" aria-hidden="true"></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveObservable"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">drive_file_move_outline</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipEdit"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-dark q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipRemove"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">delete</i><!----></span></button></div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <!---->
+                      </div>
+                    </div>
+                  </div>
+                </transition-stub>
+              </div>
+              <div class="q-tree__node relative-position q-tree__node--child">
+                <div class="q-tree__node-header relative-position row no-wrap items-center" tabindex="-1" role="treeitem">
+                  <div class="q-focus-helper" tabindex="-1"></div>
+                  <!---->
+                  <!---->
+                  <div class="q-tree__node-header-content col row no-wrap items-center">
+                    <div class="protocol-tree-header protocol-group-header row items-center no-wrap"><i class="q-icon mdi mdi-folder-outline protocol-group-header__icon col-auto" style="font-size: 18px;" aria-hidden="true" role="presentation"> </i>
+                      <div class="col text-subtitle2 text-weight-bold ellipsis protocol-tree-header__name" title="Formation">Formation</div>
+                      <div class="protocol-group-header__actions col-auto row items-center no-wrap">
+                        <div class="q-toggle cursor-pointer no-outline row inline no-wrap items-center q-toggle--dense q-mr-sm text-caption" tabindex="0" role="switch" aria-label="protocolUi.groups.showTitle" aria-checked="true">
+                          <div class="q-toggle__inner relative-position non-selectable q-toggle__inner--truthy text-accent" style="font-size: 35px;" aria-hidden="true"><input class="hidden q-toggle__native absolute q-ma-none q-pa-none" type="checkbox">
+                            <div class="q-toggle__track"></div>
+                            <div class="q-toggle__thumb absolute flex flex-center no-wrap"></div>
+                          </div><span class="no-outline" tabindex="-1"></span>
+                          <div class="q-toggle__label q-anchor--skip">protocolUi.groups.showTitle</div>
+                        </div><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.groups.moveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.groups.moveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" data-testid="group-add-category" aria-label="protocolUi.groups.addCategory"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-plus" aria-hidden="true" role="img"> </i><!----></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.groups.rename"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span>
+                          <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                            <!---->
+                          </transition-stub>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <!---->
+              </div>
+              <div class="q-tree__node relative-position q-tree__node--parent">
+                <div class="q-tree__node-header relative-position row no-wrap items-center q-tree__node--link q-hoverable q-focusable" tabindex="0" ariaexpanded="true" role="treeitem">
+                  <div class="q-focus-helper" tabindex="-1"></div><i class="q-icon notranslate material-icons q-tree__arrow q-tree__arrow--rotate" aria-hidden="true" role="presentation">play_arrow</i>
+                  <!---->
+                  <div class="q-tree__node-header-content col row no-wrap items-center">
+                    <div class="protocol-tree-header row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense protocol-drag-handle col-auto" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.dragToReorder" draggable="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-drag" aria-hidden="true" role="img"> </i></span></button>
+                      <div class="protocol-tree-header__label col row items-center min-width-0">
+                        <div class="text-weight-medium ellipsis protocol-tree-header__name" title="École">École
+                          <!--v-if-->
+                        </div>
+                        <div class="q-badge flex inline items-center no-wrap q-badge--single-line bg-primary q-ml-sm" role="status">protocolUi.actionTypeContinuous</div>
+                        <!--v-if-->
+                      </div>
+                      <div class="protocol-tree-header__actions col-auto">
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipAddObservable" aria-expanded="false"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-plus" aria-hidden="true" role="img"> </i><!----></span></button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipDuplicateCategory"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">content_copy</i><!----></span>
+                            <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                              <!---->
+                            </transition-stub>
+                          </button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipEdit"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span></button></div>
+                        <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-dark q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipRemove"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">delete</i><!----></span></button></div>
+                      </div>
+                      <!--v-if-->
+                    </div>
+                  </div>
+                </div>
+                <transition-stub appear="false" persisted="false" css="false">
+                  <div class="q-tree__node-collapsible" style="">
+                    <!---->
+                    <div class="q-tree__children" role="group">
+                      <div class="q-tree__node relative-position q-tree__node--child">
+                        <div class="q-tree__node-header relative-position row no-wrap items-center" tabindex="-1" role="treeitem">
+                          <div class="q-focus-helper" tabindex="-1"></div>
+                          <!---->
+                          <!---->
+                          <div class="q-tree__node-header-content col row no-wrap items-center">
+                            <div class="protocol-tree-header row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense protocol-drag-handle col-auto" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.dragToReorder" draggable="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-drag" aria-hidden="true" role="img"> </i></span></button>
+                              <div class="protocol-tree-header__label col row items-center min-width-0">
+                                <div class="text-weight-medium ellipsis protocol-tree-header__name" title="S1">S1
+                                  <!--v-if-->
+                                </div>
+                                <!--v-if-->
+                                <!--v-if-->
+                              </div>
+                              <!--v-if-->
+                              <div class="protocol-tree-header__actions col-auto">
+                                <!-- Empty slot mirroring the category "+" so action columns stay aligned. -->
+                                <div class="protocol-tree-header__action-cell" aria-hidden="true"></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveUp"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_upward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-accent disabled q-btn--dense" style="font-size: 8px;" tabindex="-1" type="button" disabled="" aria-disabled="true" aria-label="protocolUi.tooltipMoveDown"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">arrow_downward</i><!----></span>
+                                    <transition-stub name="q-transition--fade" appear="false" persisted="false" css="true">
+                                      <!---->
+                                    </transition-stub>
+                                  </button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipMoveObservable"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">drive_file_move_outline</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-primary q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipEdit"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">edit</i><!----></span></button></div>
+                                <div class="protocol-tree-header__action-cell"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-dark q-btn--actionable q-focusable q-hoverable q-btn--dense" style="font-size: 8px;" tabindex="0" type="button" aria-label="protocolUi.tooltipRemove"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">delete</i><!----></span></button></div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <!---->
+                      </div>
+                    </div>
+                  </div>
+                </transition-stub>
+              </div>
+            </div>
+            <!--v-if-->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div><!-- Composants modales -->
+  <edit-category-modal-stub modelvalue="false" categoryindex="0"></edit-category-modal-stub>
+  <remove-category-modal-stub modelvalue="false"></remove-category-modal-stub>
+  <edit-observable-modal-stub modelvalue="false" categoryid=""></edit-observable-modal-stub>
+  <remove-observable-modal-stub modelvalue="false" categoryid=""></remove-observable-modal-stub>
+  <move-observable-modal-stub modelvalue="false" sourcecategoryid="" categories="[object Object],[object Object],[object Object],[object Object]"></move-observable-modal-stub>
+</div>"
+`;

@@ -12,7 +12,7 @@
       </button>
       <template v-if="chronicle">
         <button
-          v-for="step in steps"
+          v-for="step in primarySteps"
           :key="step.key"
           type="button"
           :aria-label="step.label"
@@ -101,7 +101,7 @@ export default defineComponent({
     steps: { type: Array as PropType<ChronicleNavStep[]>, required: true },
   },
   emits: ['navigate', 'close-chronicle', 'help', 'preferences', 'logout'],
-  setup(_, { emit }) {
+  setup(props, { emit }) {
     const { t } = useI18n();
     const actions = useChronicleActions();
     const open = ref(false);
@@ -118,7 +118,9 @@ export default defineComponent({
       { label: t('chronicle.newChronicle'), icon: 'mdi-plus-circle-outline', run: actions.createObservation },
       { label: t('chronicle.importFromFile'), icon: 'mdi-file-import-outline', run: actions.importObservation },
     ]);
-    return { actions, open, shortLabel, fileItems };
+    // Barre du bas : les étapes seulement, sans les entrées discrètes.
+    const primarySteps = computed(() => props.steps.filter((step) => !step.secondary));
+    return { actions, open, shortLabel, fileItems, primarySteps };
   },
 });
 </script>

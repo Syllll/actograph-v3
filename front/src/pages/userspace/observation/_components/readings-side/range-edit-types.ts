@@ -11,6 +11,8 @@ export interface RangeCategoryOption {
   categoryName: string;
   group: string | null;
   observableNames: string[];
+  /** Plages de la catégorie (début et intitulé), pour les suggestions et la fin implicite. */
+  ranges?: Array<{ rangeId: string; observableName: string; start: Date }>;
 }
 
 /** Valeurs initiales ; `rangeId` présent : modification d'une plage existante. */
@@ -22,6 +24,18 @@ export interface RangeEditInitial {
   end?: Date | null;
 }
 
+/**
+ * Écritures à faire avec la plage, seulement une fois l'ajustement accepté
+ * (`useRangeEditing` les exécute juste avant d'écrire les relevés) : créer
+ * l'intitulé s'il est nouveau, donner une couleur à l'intitulé.
+ */
+export interface RangeSaveIntent {
+  /** L'intitulé `edit.observableName` n'existe pas encore dans la catégorie. */
+  createObservable?: boolean;
+  /** Couleur à donner à l'intitulé. */
+  observableColor?: string | null;
+}
+
 export type RangeEditDialogResult =
-  | { action: 'save'; edit: RangeEdit }
+  | ({ action: 'save'; edit: RangeEdit } & RangeSaveIntent)
   | { action: 'delete'; rangeId: string };

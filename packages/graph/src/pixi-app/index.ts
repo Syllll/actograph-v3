@@ -21,13 +21,19 @@ import {
   type PrepareExportScene,
 } from '../engine/ExportPipeline';
 import type { GraphTimeRangeInput } from '../utils/time-range.utils';
+import type { GraphRowLayout } from '../types/row-layout';
 import { exportSvgScene } from '../engine/svg-scene-exporter';
 import type { SvgDocument } from '../utils/svg-document';
 import { HoverLayer } from '../layers/HoverLayer';
 import { AxisLabelOverlay } from '../layers/AxisLabelOverlay';
 import { FriezeLabelOverlay } from '../layers/FriezeLabelOverlay';
 import { collectFriezeLabelCandidates } from '../utils/frieze-label-layout.utils';
-import { collectVerticalLineLabelCandidates } from '../utils/vertical-line.utils';
+import {
+  collectVerticalLineLabelCandidates,
+  hitTestVerticalLines,
+  verticalLineReadingById,
+  type VerticalLineHit,
+} from '../utils/vertical-line.utils';
 import { clampAxisLabelViewport, fitAxisLabelViewport } from '../utils/axis-label-viewport.utils';
 import { computePlotBoundsInOverlay } from '../utils/hover-bounds.utils';
 import {
@@ -36,6 +42,7 @@ import {
   isDegenerateCanvasSize,
   preserveViewportOnResize,
   anchorZoomTranslation,
+  type VerticalAlign,
   type ViewportState,
   type WorldBounds,
 } from '../utils/viewport.utils';
@@ -53,7 +60,7 @@ import {
   GRAPH_CANVAS_CURSOR_PLOT_ACTION,
 } from '../utils/graph-cursor.constants';
 import { PlotClickTracker } from '../utils/plot-click.utils';
-import { hitTestPlot, type PlotHit } from '../utils/plot-hit-test.utils';
+import { hitTestPlot, type PlotClickPointer, type PlotHit } from '../utils/plot-hit-test.utils';
 import {
   canPaintPartial,
   canPaintResizePresent,
@@ -173,6 +180,8 @@ export class PixiApp {
   private contextRestoreOuterRafId: number | null = null;
   private contextRestoreInnerRafId: number | null = null;
   private viewportPaintRafId: number | null = null;
+  /** Émission `layout` en attente (une par image d'animation). */
+  private layoutEmitRafId: number | null = null;
   private pendingViewportLabelRefresh = false;
   /**
    * Resize observed while executeDrawBody was mutating. Applied at the start
@@ -204,7 +213,8 @@ export class PixiApp {
 
   /**
    * Émetteur d'événements : `zoom`, `timeRange`, `drawErrors`, `drawError`,
-   * et `plotClick` (charge utile `PlotHit`) sur un clic simple dans le tracé
+   * et `plotClick` (charges utiles `PlotHit` puis `PlotClickPointer`, la
+   * position du clic dans la fenêtre) sur un clic simple dans le tracé
    * (ni fin de glissement, ni pinch). `plotClick` est toujours émis ; sans
    * écouteur il n'a aucun effet.
    */
@@ -217,6 +227,23 @@ export class PixiApp {
    * alors un pointeur au-dessus d'une ligne cliquable. Désactivé par défaut.
    */
   private plotInteractionEnabled = false;
+
+  /**
+   * Molette sur le tracé : `false` (défaut) grossit tout le dessin (zoom
+   * caméra) ; `true` resserre ou élargit la plage de temps visible autour du
+   * pointeur, sans changer l'échelle, et émet `wheelTimeRange` avec la plage
+   * demandée (`null` : tout afficher) : l'hôte l'applique par `setTimeRange`.
+   */
+  private wheelZoomsTimeRange = false;
+
+  /** La vue (zoom caméra, déplacement) a été changée à la main depuis le dernier cadrage. */
+  private viewMoved = false;
+
+  /** Noms des traits verticaux affichés même sans étiquettes de frise (option d'écran, faux par défaut). */
+  private verticalLineLabelsAlways = false;
+
+  /** Place verticale d'un graphe moins haut que le canevas : centré (défaut) ou en haut. */
+  private verticalAlign: VerticalAlign = 'center';
 
   /** Erreurs de la dernière tentative de draw (catégories ou draw complet). */
   private _lastDrawErrors: ReadonlyArray<DrawError> = [];
@@ -642,6 +669,7 @@ export class PixiApp {
         },
         this.worldBounds,
         this.getCanvasSize(),
+        this.verticalAlign,
       );
       this.setViewportTransform(
         { scale: this.zoomState.scale, x: clamped.x, y: clamped.y },
@@ -660,6 +688,7 @@ export class PixiApp {
     } else if (!options.skipRender) {
       this.requestRender();
     }
+    this.scheduleLayoutEmit();
     return true;
   }
 
@@ -901,6 +930,7 @@ export class PixiApp {
       friezeHeight: this.graphRenderOptions.graphFriezeHeight,
       categoryGroups: this.graphRenderOptions.categoryGroups,
       friezeLabels: this.graphRenderOptions.graphFriezeLabels,
+      hideLabels: this.graphRenderOptions.hideCategoryLabels,
     });
     this.yAxis.setData(graphObservation);
     this.xAxis.setGraphRenderOptions(this.graphRenderOptions);
@@ -976,6 +1006,7 @@ export class PixiApp {
       friezeHeight: this.graphRenderOptions.graphFriezeHeight,
       categoryGroups: this.graphRenderOptions.categoryGroups,
       friezeLabels: this.graphRenderOptions.graphFriezeLabels,
+      hideLabels: this.graphRenderOptions.hideCategoryLabels,
     });
     // Unité ou origine d'axe : l'axe X recalcule ses bornes et peut changer la
     // plage visible effective (bornée aux données).
@@ -1281,6 +1312,7 @@ export class PixiApp {
             { scale: this.fitViewport.scaleX, x: this.fitViewport.x, y: this.fitViewport.y },
             { skipRender: true, skipLabelRefresh: true },
           );
+          this.setViewMoved(false);
         } else {
           // Les bornes du plot peuvent avoir changé (protocole, relevés) sans
           // reset volontaire du zoom : on reclamp la vue courante.
@@ -1312,6 +1344,7 @@ export class PixiApp {
       this.hasCommittedWorld = true;
       this.drawFailureAutoRetryArmed = false;
       this.cancelDrawFailureAutoRetryRaf();
+      this.scheduleLayoutEmit();
     } catch (error) {
       // Keep midDraw + failed until a later successful build. requestRender is
       // present-only and will no-op here; recovery is autoRetry / retryDraw.
@@ -1366,14 +1399,17 @@ export class PixiApp {
    */
   private syncFriezeLabelOverlay(recreate = false): void {
     if (!this.friezeLabelOverlay) return;
-    const mode = this.graphRenderOptions.graphFriezeLabels ?? 'off';
+    const friezeMode = this.graphRenderOptions.graphFriezeLabels ?? 'off';
+    // Noms des traits verticaux gardés quand les étiquettes de frise sont éteintes (option d'écran).
+    const linesOnly = friezeMode === 'off' && this.verticalLineLabelsAlways;
+    const mode = linesOnly ? 'auto' : friezeMode;
     if (mode === 'off' || !this.graphEngine) {
       this.friezeLabelOverlay.sync([], { mode: 'off', fontSize: 12, recreate });
       return;
     }
     const ctx = this.graphEngine.buildContext();
     const candidates = [
-      ...collectFriezeLabelCandidates(ctx),
+      ...(linesOnly ? [] : collectFriezeLabelCandidates(ctx)),
       ...collectVerticalLineLabelCandidates(ctx),
     ];
     this.friezeLabelOverlay.sync(candidates, {
@@ -1500,7 +1536,7 @@ export class PixiApp {
     const canvasSize = this.getCanvasSize();
     if (this.usesAxisLabelBounds()) {
       this.fitViewport = fitAxisLabelViewport(this.worldBounds, canvasSize, this.getAxisLabelDescriptors(),
-        this.axisStretch, this.zoomState.minScale, this.zoomState.maxScale);
+        this.axisStretch, this.zoomState.minScale, this.zoomState.maxScale, this.verticalAlign);
       return;
     }
     const bounds = this.reserveAxisLabelSpace ? {
@@ -1512,6 +1548,7 @@ export class PixiApp {
       canvasSize,
       this.zoomState.minScale,
       this.zoomState.maxScale,
+      this.verticalAlign,
     );
   }
 
@@ -1565,6 +1602,58 @@ export class PixiApp {
     });
   }
 
+  /**
+   * Lignes du graphe en pixels écran relatifs au canevas (pixels CSS, origine
+   * en haut à gauche) : zone du tracé et lignes de haut en bas (titres de
+   * groupe et catégories), après zoom, déplacement et étirement des axes.
+   * Les catégories masquées, en arrière-plan ou en trait vertical n'ont pas de
+   * ligne. `null` avant le premier dessin réussi ou après destruction.
+   * Lecture seule : ne déclenche aucun rendu.
+   */
+  public getRowLayout(): GraphRowLayout | null {
+    if (!this.isInitialized || !this.hasCommittedWorld || !this.overlayRoot || !this.yAxis) {
+      return null;
+    }
+    const bounds = this.getPlotBoundsInOverlay();
+    if (!bounds) return null;
+    const toScreenY = (worldY: number) =>
+      this.overlayRoot.toLocal(this.yAxis.toGlobal({ x: 0, y: worldY })).y;
+    const rows = this.yAxis.getRowExtents().map((row) => {
+      const a = toScreenY(row.top);
+      const b = toScreenY(row.top + row.height);
+      return { ...row, top: Math.min(a, b), height: Math.abs(b - a) };
+    });
+    return {
+      plot: { left: bounds.leftX, right: bounds.rightX, top: bounds.topY, bottom: bounds.bottomY },
+      rows,
+    };
+  }
+
+  /**
+   * Émet `layout` (avec `getRowLayout()`) à la prochaine image d'animation,
+   * une seule fois par image. Sans écouteur, ne fait rien.
+   */
+  private scheduleLayoutEmit(): void {
+    if (this.layoutEmitRafId !== null || this.isDestroyed) return;
+    const events = this.events as { listenerCount?: (event: string) => number };
+    if (typeof events.listenerCount !== 'function' || events.listenerCount('layout') === 0) return;
+    if (typeof requestAnimationFrame !== 'function') return;
+    this.layoutEmitRafId = requestAnimationFrame(() => {
+      this.layoutEmitRafId = null;
+      // Pendant un export, la vue est temporaire : la fin de l'export réémet.
+      if (this.exportInProgress) return;
+      const layout = this.getRowLayout();
+      if (layout) this.events.emit('layout', layout);
+    });
+  }
+
+  private cancelLayoutEmitRaf(): void {
+    if (this.layoutEmitRafId !== null) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.layoutEmitRafId);
+      this.layoutEmitRafId = null;
+    }
+  }
+
   private setViewportTransform(
     transform: { scale?: number; x?: number; y?: number },
     options?: { emitZoom?: boolean; skipRender?: boolean; skipLabelRefresh?: boolean },
@@ -1572,8 +1661,9 @@ export class PixiApp {
     const baseScale = transform.scale ?? this.zoomState.scale;
     const clamp = this.usesAxisLabelBounds()
       ? (viewport: ViewportState, world: WorldBounds, canvas: { width: number; height: number }) =>
-        clampAxisLabelViewport(viewport, world, canvas, this.getAxisLabelDescriptors())
-      : clampViewport;
+        clampAxisLabelViewport(viewport, world, canvas, this.getAxisLabelDescriptors(), this.verticalAlign)
+      : (viewport: ViewportState, world: WorldBounds, canvas: { width: number; height: number }) =>
+        clampViewport(viewport, world, canvas, undefined, this.verticalAlign);
     const clamped = clamp(
       {
         scaleX: baseScale * this.axisStretch.x,
@@ -1595,6 +1685,7 @@ export class PixiApp {
     // Pan/zoom changes world→overlay mapping; clear stale crosshair until the
     // user moves the pointer again.
     this.hoverLayer.clear();
+    this.scheduleLayoutEmit();
 
     if (options?.emitZoom !== false) {
       this.events.emit('zoom', baseScale);
@@ -1628,6 +1719,12 @@ export class PixiApp {
       const mouseX = evt.clientX - rect.left;
       const mouseY = evt.clientY - rect.top;
 
+      if (this.wheelZoomsTimeRange) {
+        const requested = this.wheelTimeRangeAt(mouseX, mouseY, evt.deltaY);
+        if (requested !== undefined) this.events.emit('wheelTimeRange', requested);
+        return;
+      }
+
       const worldPos = this.viewport.toLocal({ x: mouseX, y: mouseY } as any);
 
       const zoomFactor = evt.deltaY > 0 ? 0.9 : 1.1;
@@ -1645,11 +1742,11 @@ export class PixiApp {
         this.axisStretch,
       );
 
-      this.setViewportTransform({
+      this.moveViewByHand(() => this.setViewportTransform({
         scale: newScale,
         x: anchored.x,
         y: anchored.y,
-      });
+      }));
     };
 
     // Support souris (desktop), touch et stylet pour mobile.
@@ -1692,13 +1789,13 @@ export class PixiApp {
       }
 
       if (this.zoomState.isPanning) {
-        this.setViewportTransform(
+        this.moveViewByHand(() => this.setViewportTransform(
           {
             x: evt.clientX - this.zoomState.panStartX,
             y: evt.clientY - this.zoomState.panStartY,
           },
           { emitZoom: false },
-        );
+        ));
         evt.preventDefault();
       } else if (evt.pointerType === 'mouse') {
         this.app.canvas.style.cursor = this.resolveIdleCursor(evt.clientX, evt.clientY);
@@ -1791,13 +1888,13 @@ export class PixiApp {
       if (evt.touches.length === 1 && this.zoomState.isPanning && !this.zoomState.isPinching) {
         // Pan avec un doigt
         const touch = evt.touches[0];
-        this.setViewportTransform(
+        this.moveViewByHand(() => this.setViewportTransform(
           {
             x: touch.clientX - this.zoomState.panStartX,
             y: touch.clientY - this.zoomState.panStartY,
           },
           { emitZoom: false },
-        );
+        ));
       } else if (evt.touches.length === 2 && this.zoomState.isPinching) {
         // Pinch-to-zoom avec deux doigts
         const touch1 = evt.touches[0];
@@ -1828,11 +1925,11 @@ export class PixiApp {
             this.axisStretch,
           );
 
-          this.setViewportTransform({
+          this.moveViewByHand(() => this.setViewportTransform({
             scale: newScale,
             x: anchored.x,
             y: anchored.y,
-          });
+          }));
         }
         
         this.zoomState.lastPinchDistance = distance;
@@ -1933,10 +2030,56 @@ export class PixiApp {
     return this.hitTestPlotPoint({ x: local.x, y: local.y });
   }
 
+  /**
+   * Événement (trait vertical ou son étiquette) sous un point écran
+   * (coordonnées client), à quelques pixels près ; `null` sinon.
+   */
+  public hitTestEventAt(clientX: number, clientY: number): VerticalLineHit | null {
+    const canvas = this.viewCanvas;
+    if (!canvas || !this.plot || !this.isInitialized || !this.graphEngine || !this.hasCommittedWorld ||
+        this.scenePaintState !== 'stable' || this.drawInProgress) {
+      return null;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const ctx = this.graphEngine.buildContext();
+    // Étiquette d'un trait (pixels du calque des étiquettes).
+    const overlayPoint = this.overlayRoot.toLocal({ x: clientX - rect.left, y: clientY - rect.top });
+    const fontSize = normalizeAxisFontSize(this.graphRenderOptions.yAxisFontSize);
+    for (const placement of this.friezeLabelOverlay?.getPlacements() ?? []) {
+      if (placement.placement !== 'line') continue;
+      const halfWidth = (placement.text.length * fontSize * 0.6) / 2 + 2;
+      const halfHeight = fontSize * 0.7 + 2;
+      if (Math.abs(overlayPoint.x - placement.x) <= halfWidth && Math.abs(overlayPoint.y - placement.y) <= halfHeight) {
+        const hit = verticalLineReadingById(ctx, placement.id);
+        if (hit) return hit;
+      }
+    }
+    // Le trait lui-même, à 5 px écran près.
+    const local = this.plot.toLocal({ x: clientX - rect.left, y: clientY - rect.top });
+    const scaleX = Math.abs(this.viewport?.scale?.x ?? 1) || 1;
+    return hitTestVerticalLines(ctx, { x: local.x, y: local.y }, 5 / scaleX);
+  }
+
+  /** Vrai si un écran écoute `event` sur le moteur. */
+  private hasListener(event: string): boolean {
+    const events = this.events as { listenerCount?: (name: string) => number };
+    return typeof events.listenerCount === 'function' && events.listenerCount(event) > 0;
+  }
+
   private emitPlotClickAt(clientX: number, clientY: number): void {
+    // Un écran qui écoute `eventClick` reçoit le clic sur un événement à la place.
+    if (this.hasListener('eventClick')) {
+      const eventHit = this.hitTestEventAt(clientX, clientY);
+      if (eventHit) {
+        const pointer: PlotClickPointer = { clientX, clientY };
+        this.events.emit('eventClick', eventHit, pointer);
+        return;
+      }
+    }
     const hit = this.hitTestAtClient(clientX, clientY);
     if (hit) {
-      this.events.emit('plotClick', hit);
+      const pointer: PlotClickPointer = { clientX, clientY };
+      this.events.emit('plotClick', hit, pointer);
     }
   }
 
@@ -1944,6 +2087,9 @@ export class PixiApp {
   private resolveIdleCursor(clientX: number, clientY: number): string {
     if (!this.plotInteractionEnabled) {
       return GRAPH_CANVAS_CURSOR_IDLE;
+    }
+    if (this.hasListener('eventClick') && this.hitTestEventAt(clientX, clientY)) {
+      return GRAPH_CANVAS_CURSOR_PLOT_ACTION;
     }
     const hit = this.hitTestAtClient(clientX, clientY);
     return hit?.continuous ? GRAPH_CANVAS_CURSOR_PLOT_ACTION : GRAPH_CANVAS_CURSOR_IDLE;
@@ -2026,6 +2172,24 @@ export class PixiApp {
     };
   }
 
+  /**
+   * Scène d'export : plage de temps (voir `prepareExportTimeRange`) et
+   * noms des catégories et titres de groupe, toujours dessinés dans une image même quand l'écran
+   * les masque (`hideCategoryLabels`).
+   */
+  private prepareExportScene(mode: 'visible' | 'full' | undefined): PrepareExportScene | undefined {
+    const timeRange = this.prepareExportTimeRange(mode);
+    if (!this.yAxis?.areLabelsHidden()) return timeRange;
+    return () => {
+      const restoreTimeRange = timeRange?.() ?? null;
+      this.yAxis.setLabelsHidden(false);
+      return () => {
+        this.yAxis?.setLabelsHidden(true);
+        restoreTimeRange?.();
+      };
+    };
+  }
+
   public isEngineReady(): boolean {
     return this.isInitialized && !this.isDestroyed;
   }
@@ -2068,11 +2232,11 @@ export class PixiApp {
       this.axisStretch,
     );
 
-    this.setViewportTransform({
+    this.moveViewByHand(() => this.setViewportTransform({
       scale: newScale,
       x: anchored.x,
       y: anchored.y,
-    });
+    }));
   }
 
   public zoomOut() {
@@ -2096,11 +2260,11 @@ export class PixiApp {
       this.axisStretch,
     );
 
-    this.setViewportTransform({
+    this.moveViewByHand(() => this.setViewportTransform({
       scale: newScale,
       x: anchored.x,
       y: anchored.y,
-    });
+    }));
   }
 
   public resetView(): Promise<void> {
@@ -2116,11 +2280,103 @@ export class PixiApp {
     this.needsInitialFit = true;
     return this.draw().then(() => {
       this.layoutFitPending = false;
+      this.setViewMoved(false);
     });
   }
 
   public getZoomLevel(): number {
     return this.zoomState.scale;
+  }
+
+  /** Vrai si la vue (zoom caméra, déplacement) a été changée à la main depuis le dernier cadrage. */
+  public isViewMoved(): boolean {
+    return this.viewMoved;
+  }
+
+  /**
+   * Recadre la vue (zoom caméra et déplacement) comme à l'ouverture, sans
+   * toucher à l'étirement des axes ni à la plage de temps.
+   */
+  public fitView(): Promise<void> {
+    if (!this.isInteractive || !this.isInitialized) {
+      return Promise.resolve();
+    }
+    this.needsInitialFit = true;
+    return this.draw();
+  }
+
+  /**
+   * Place verticale d'un graphe moins haut que le canevas : `center`
+   * (défaut) ou `top` (ancré en haut, sans saut quand une ligne s'ajoute).
+   * Option d'écran ; la vue est recadrée au prochain dessin.
+   */
+  public setVerticalAlign(verticalAlign: VerticalAlign): void {
+    if (this.verticalAlign === verticalAlign) return;
+    this.verticalAlign = verticalAlign;
+    if (!this.isInteractive || !this.isInitialized || !this.lastObservation) return;
+    this.needsInitialFit = true;
+    void this.draw().catch(() => undefined);
+  }
+
+  /**
+   * Noms des traits verticaux (événements) affichés même quand les
+   * étiquettes de frise (`graphFriezeLabels`) sont éteintes. Option
+   * d'écran, faux par défaut.
+   */
+  public setVerticalLineLabelsAlways(enabled: boolean): void {
+    if (this.verticalLineLabelsAlways === enabled) return;
+    this.verticalLineLabelsAlways = enabled;
+    if (this.isInitialized && this.hasCommittedWorld) this.syncFriezeLabelOverlay();
+  }
+
+  /** Molette : la plage de temps resserrée ou élargie autour du pointeur. */
+  public setWheelZoomsTimeRange(enabled: boolean): void {
+    this.wheelZoomsTimeRange = enabled;
+  }
+
+  private setViewMoved(moved: boolean): void {
+    if (this.viewMoved === moved) return;
+    this.viewMoved = moved;
+    this.events.emit('viewMoved', moved);
+  }
+
+  /** Geste de la personne sur la vue : marque la vue changée si elle a bougé. */
+  private moveViewByHand(move: () => void): void {
+    const before = { scale: this.zoomState.scale, x: this.zoomState.x, y: this.zoomState.y };
+    move();
+    if (Math.abs(before.scale - this.zoomState.scale) > 1e-6
+      || Math.abs(before.x - this.zoomState.x) > 0.5 || Math.abs(before.y - this.zoomState.y) > 0.5) {
+      this.setViewMoved(true);
+    }
+  }
+
+  /**
+   * Plage de temps demandée par un cran de molette en (`x`, `y`) écran
+   * relatifs au canevas : resserrée (`deltaY` < 0) ou élargie autour de
+   * l'instant sous le pointeur, dans les bornes de données. `null` : toute la
+   * chronique ; `undefined` : rien à demander (hors tracé, pas de données).
+   */
+  private wheelTimeRangeAt(x: number, y: number, deltaY: number): { start: Date; end: Date } | null | undefined {
+    const data = this.getDataTimeBounds();
+    if (!data || !this.plot || !this.xAxis) return undefined;
+    const dataStart = data.start.getTime();
+    const dataEnd = data.end.getTime();
+    const dataSpan = dataEnd - dataStart;
+    if (!(dataSpan > 0)) return undefined;
+    const current = this.getTimeRange();
+    const start = current ? current.start.getTime() : dataStart;
+    const end = current ? current.end.getTime() : dataEnd;
+    const local = this.plot.toLocal({ x, y });
+    const pointed = this.xAxis.getDateTimeFromPos(local.x)?.getTime();
+    const pivot = Number.isFinite(pointed) ? Math.min(end, Math.max(start, pointed as number)) : (start + end) / 2;
+    const factor = deltaY > 0 ? 1.25 : 0.8;
+    const minSpan = Math.max(60_000, dataSpan / 2000);
+    const span = Math.max(minSpan, (end - start) * factor);
+    if (span >= dataSpan) return current ? null : undefined;
+    const ratio = end > start ? (pivot - start) / (end - start) : 0.5;
+    let nextStart = pivot - ratio * span;
+    nextStart = Math.min(dataEnd - span, Math.max(dataStart, nextStart));
+    return { start: new Date(nextStart), end: new Date(nextStart + span) };
   }
 
   /**
@@ -2196,7 +2452,7 @@ export class PixiApp {
   ): Promise<string | null> {
     const snapshot = { ...options };
     return this.queueExport(() => this.exportPipeline.exportAsImage(
-      format, quality, snapshot, this.prepareExportTimeRange(snapshot.timeRange),
+      format, quality, snapshot, this.prepareExportScene(snapshot.timeRange),
     ));
   }
 
@@ -2212,7 +2468,7 @@ export class PixiApp {
           new Set([this.hoverLayer.container]), { x: bounds.minX, y: bounds.minY },
         );
       },
-      this.prepareExportTimeRange(snapshot.timeRange),
+      this.prepareExportScene(snapshot.timeRange),
     ));
   }
 
@@ -2236,6 +2492,8 @@ export class PixiApp {
     } finally {
       this.exportInProgress = false;
       if (this.isEngineReady()) this.consumePendingCanvasResizeAfterIdle();
+      // L'export pose une vue temporaire : la disposition finale est la vue rétablie.
+      this.scheduleLayoutEmit();
     }
   }
 
@@ -2259,6 +2517,7 @@ export class PixiApp {
       this.renderScheduler.bumpGeneration();
       this.drawFrameScheduled = false;
       this.cancelViewportPaintRaf();
+      this.cancelLayoutEmitRaf();
       this.cancelContextRestoreRafs();
       this.cancelDrawFailureAutoRetryRaf();
       this.contextRestoring = false;

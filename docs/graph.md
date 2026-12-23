@@ -227,9 +227,14 @@ stage
 22. **Format de temps** : un changement *uniquement* de `timeDisplayFormat` (scène `stable`, monde committed, **traits d’axes** + ticks déjà là) qui ne déplace aucune graduation (`xAxis.setGraphRenderOptions` renvoie `false` : mêmes instants) relabel les graduations X dessinées, à leur position, clear hover, sync `AxisLabelOverlay`, puis `paint('draw-complete')`. Si le nouveau format déplace des graduations (libellés plus larges, résolution du format), c'est un dessin complet. **Pas** de `prepareWorld` (sinon `beginPaint` vide les ticks Y et `SeriesLayer.commit` swap : axes manquants / relevés dédoublés). Options inchangées → no-op. `maskPauses`, scène `failed`, ticks vides, ou traits absents → full `scheduleDraw('renderOptions')`.
 
 **Interaction avec le tracé** (option générale, inactive par défaut) :
-1. Sur un clic simple dans le tracé (pas à la fin d'un glissement de pan, au-delà de 4 px, ni pendant un pinch), `PixiApp.events` émet `plotClick` avec un `PlotHit` : `{ categoryId, continuous, observableName, timeMs, range }`. L'émission est toujours active ; sans écouteur elle est sans effet.
+1. Sur un clic simple dans le tracé (pas à la fin d'un glissement de pan, au-delà de 4 px, ni pendant un pinch), `PixiApp.events` émet `plotClick` avec un `PlotHit` : `{ categoryId, continuous, observableName, timeMs, range }`, puis la position du clic (`PlotClickPointer` : `{ clientX, clientY }`), pour qu'un hôte ancre son éditeur. L'émission est toujours active ; sans écouteur elle est sans effet.
 2. Le test de position est la fonction pure `hitTestPlot` (`utils/plot-hit-test.utils.ts`), qui lit le `GraphContext` : frise = dans le bandeau ; mode normal = sur la ligne d'un observable à une demi-hauteur de ligne près, état de cet observable seulement ; arrière-plan jamais cliquable ; rien hors de la plage visible ; la fin explicite termine l'état (l'intervalle suivant est vide). `range` donne le relevé de début (`id` ou `tempId`), les bornes et ce qui termine le segment (`next`, `explicit`, `stop`).
-3. `setPlotInteraction(true)` ne fait que changer le curseur (pointeur au-dessus d'une ligne continue). Le front l'active pour les chroniques en saisie manuelle modifiables (`use-graph-plot-editing.ts`), et ouvre l'éditeur de plage via `use-range-editing`.
+3. `setPlotInteraction(true)` ne fait que changer le curseur (pointeur au-dessus d'une ligne continue). Le front l'active pour les chroniques en saisie manuelle modifiables (`use-graph-plot-editing.ts`), et ouvre l'éditeur de plage via `use-range-editing`. La présentation de l'éditeur est celle fournie par l'écran (`RANGE_EDITING_PRESENTER`) : dialogues par défaut, panneau ancré dans l'Atelier ([Atelier](features/atelier.md)).
+
+**Lignes en pixels écran** (lecture seule, sans effet sur le rendu ; le point 3 est l'option d'écran associée) :
+1. `getRowLayout(): GraphRowLayout | null` renvoie, en pixels CSS relatifs au coin haut gauche du canevas, la zone du tracé (`plot: { left, right, top, bottom }`) et les lignes de haut en bas : `{ kind: 'group-title' | 'category', categoryId?, groupName?, top, height, displayMode }`. Le zoom, le déplacement, l'étirement des axes, les groupes et la hauteur des frises sont pris en compte ; une catégorie masquée, en arrière-plan ou en trait vertical n'a pas de ligne. Une frise occupe son bandeau ; une catégorie d'observables va d'une demi-ligne au-dessus de son premier observable à une demi-ligne sous le dernier ; un titre de groupe occupe son bandeau. `null` avant le premier dessin réussi. Calcul monde dans `YAxis.getRowExtents()`.
+2. `PixiApp.events` émet `layout` (avec la même valeur) après chaque dessin réussi et après chaque changement de transformation (déplacement, molette, pincement, redimensionnement), au plus une fois par image d'animation. Sans écouteur, rien n'est programmé ; pendant un export la vue temporaire n'est pas émise, la fin de l'export réémet.
+3. Option de rendu `hideCategoryLabels` (`false` par défaut, option d'écran jamais lue dans `meta`) : les noms des catégories en frise et les titres de groupe ne sont pas dessinés à l'écran et la marge à gauche de l'axe ne loge plus que les noms des observables des lignes normales (48 px au moins). L'hôte affiche ces noms d'après `getRowLayout()`. Les exports PNG, JPEG et SVG les dessinent toujours (la scène d'export les rétablit le temps de la capture). Une frise sans observable garde son bandeau, que sa liste d'observables soit vide ou absente.
 
 **Étiquettes des frises** (option `graphFriezeLabels`, `off` par défaut) :
 1. `observation.meta.graphFriezeLabels` : `off` (aucun texte, rendu historique), `auto` (nom centré dans le bandeau s'il y tient, sinon déporté au-dessus ou au-dessous avec un trait de rappel), `inside` (dans le bandeau seulement, sinon omis). `graphPreferences.showLabel = false` masque l'étiquette d'un observable (héritable de la catégorie).
@@ -479,6 +484,7 @@ La méthode privée `computeAxisLengthAndTicks()` parcourt toutes les catégorie
 - `getFriezeInfo(categoryId: string)` : Retourne les infos de bandeau pour une catégorie Frieze
 - `isCategoryBackground(categoryId: string): boolean` : Vérifie si une catégorie est en mode Background
 - `isCategoryFrieze(categoryId: string): boolean` : Vérifie si une catégorie est en mode Frieze
+- `getRowExtents(): GraphRowExtent[]` : Lignes dessinées (titres de groupe et catégories), de haut en bas, en coordonnées monde
 
 **Setters** :
 - `setData(observation: IObservation)` : Configure les données de l'observation
@@ -759,12 +765,14 @@ export default defineComponent({
 </script>
 ```
 
-### Composant Index.vue
+### Composant Index.vue, cœur et barre d'outils
 
-Le composant principal (`Index.vue`) est très simple :
-- Affiche un composant `d-canvas` qui fournit le canvas HTML
-- Passe la référence au canvas au composable `use-graph`
-- Le composant délègue toute la logique au composable
+Le composant de la page Graphe (`analyse/_components/graph/Index.vue`) assemble deux composants qui partagent les mêmes réglages :
+- `use-graph-settings.ts` (`useGraphSettings`) : réglages du graphe (format du temps, étirement et libellés des axes, unité et origine, hauteur et étiquettes des frises, plage visible, zoom, erreurs de dessin, export), leur restauration depuis `observation.meta` et leur persistance par la file partagée du meta ; la plage visible est enregistrée après une pause de 500 ms et au démontage. Une instance par graphe monté, créée par l'écran.
+- `GraphCore.vue` (prop `settings`) : `d-canvas` et moteur (`useGraph({ init: { canvasRef } })`), réglette de temps, clic d'édition du tracé (`use-graph-plot-editing.ts`), bandeaux d'avertissement et d'erreur de dessin. Rendu en fragment, sans conteneur propre : l'écran fournit la colonne.
+- `GraphToolbar.vue` (prop `settings`) : zoom, format du temps, unité, menu Axes, export.
+
+Un autre écran peut monter `GraphCore` seul avec `useGraphSettings()` et piloter quelques réglages par `settings.methods` (`setFriezeHeight`, `setFriezeLabels`, `runExport` avec `settings.exportSelection`…). Le moteur reste partagé au niveau du module `use-graph` : un seul graphe d'analyse monté à la fois (`graph-core-lifecycle.test.ts`).
 
 ### Composable use-graph
 

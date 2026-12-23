@@ -29,8 +29,13 @@ const protocolItems: IProtocolItem[] = [
 
 describe('general-statistics', () => {
   describe('calculateGeneralStatistics', () => {
-    it('should subtract pause duration from observationDuration by default', () => {
-      const stats = calculateGeneralStatistics(readings, protocolItems);
+    it('counts pauses by default (documented default: pauses counted)', () => {
+      expect(calculateGeneralStatistics(readings, protocolItems))
+        .toEqual(calculateGeneralStatistics(readings, protocolItems, true));
+    });
+
+    it('should subtract pause duration from observationDuration when includePauses is false', () => {
+      const stats = calculateGeneralStatistics(readings, protocolItems, false);
 
       expect(stats.totalDuration).toBe(10 * 60 * 1000);
       expect(stats.pauseDuration).toBe(1 * 60 * 1000);
@@ -47,7 +52,7 @@ describe('general-statistics', () => {
     });
 
     it('should include pause overlap in category durations when includePauses is true', () => {
-      const statsDefault = calculateGeneralStatistics(readings, protocolItems);
+      const statsDefault = calculateGeneralStatistics(readings, protocolItems, false);
       const statsWithPauses = calculateGeneralStatistics(readings, protocolItems, true);
 
       const categoryDefault = statsDefault.categories[0];

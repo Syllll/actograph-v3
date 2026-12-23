@@ -5,32 +5,24 @@
  * création. Tout passe par `useRangeEditing` (conflits, fin explicite,
  * écriture groupée) ; les relevés mis à jour redessinent le graphe par le
  * chemin habituel de `useGraph`, qui garde la plage visible et le zoom.
+ * La position du clic est transmise à l'éditeur (`anchor`) : la présentation
+ * fournie par l'écran (voir `RANGE_EDITING_PRESENTER`) peut s'y ancrer.
  */
-import { computed, onUnmounted, watch } from 'vue';
-import type { PixiApp, PlotHit } from '@actograph/graph';
-import { useObservation } from 'src/composables/use-observation';
+import { onUnmounted, watch } from 'vue';
+import type { PixiApp, PlotClickPointer, PlotHit } from '@actograph/graph';
 import { useRangeEditing } from 'src/composables/use-range-editing';
-import { useWindowSync } from 'src/composables/use-window-sync';
-import { isWeb } from 'src/platform/runtime';
-import { isObservationMutationBlocked } from '@utils/observation-mutation-guard';
+import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
 import { resolvePlotEditTarget } from 'src/utils/graph-plot-edit';
 
-export const useGraphPlotEditing = (getPixiApp: () => PixiApp | null) => {
-  const observation = useObservation();
-  const rangeEditing = useRangeEditing();
-  const windowSync = useWindowSync();
+export { usePlotEditingAvailability, type PlotEditingBlock } from 'src/composables/use-plot-editing-availability';
 
-  const enabled = computed(() => {
-    const current = observation.sharedState.currentObservation;
-    if (!current?.id || current.meta?.entryMode !== 'manual') return false;
-    if (observation.sharedState.readOnlyObservation) return false;
-    if (isObservationMutationBlocked(current.id)) return false;
-    return !isWeb || windowSync.canEdit(current.id);
-  });
+export const useGraphPlotEditing = (getPixiApp: () => PixiApp | null) => {
+  const rangeEditing = useRangeEditing();
+  const { enabled } = usePlotEditingAvailability();
 
   let editing = false;
 
-  const onPlotClick = async (hit: PlotHit) => {
+  const onPlotClick = async (hit: PlotHit, pointer: PlotClickPointer | null = null) => {
     if (!enabled.value || editing) return;
     const target = resolvePlotEditTarget(hit, rangeEditing.stateRanges.value, {
       timeKind: rangeEditing.timeKind.value,
@@ -40,15 +32,16 @@ export const useGraphPlotEditing = (getPixiApp: () => PixiApp | null) => {
     if (!target) return;
     editing = true;
     try {
-      if (target.kind === 'edit') await rangeEditing.editRange(target.range);
-      else await rangeEditing.openEditor(target.initial);
+      const anchor = pointer ? { clientX: pointer.clientX, clientY: pointer.clientY } : null;
+      if (target.kind === 'edit') await rangeEditing.editRange(target.range, { anchor });
+      else await rangeEditing.openEditor(target.initial, { anchor });
     } finally {
       editing = false;
     }
   };
 
-  const listener = (hit: PlotHit) => {
-    void onPlotClick(hit);
+  const listener = (hit: PlotHit, pointer?: PlotClickPointer) => {
+    void onPlotClick(hit, pointer ?? null);
   };
 
   const stop = watch(

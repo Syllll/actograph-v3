@@ -25,7 +25,7 @@ export interface IGeneralStatisticsOptions {
 export function calculateGeneralStatistics(
   readings: IReading[],
   protocolItems: IProtocolItem[],
-  includePauses = false,
+  includePauses = true,
   options: IGeneralStatisticsOptions = {},
 ): IGeneralStatistics {
   if (!readings || readings.length === 0) {

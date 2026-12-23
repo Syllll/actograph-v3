@@ -111,6 +111,16 @@ const clearScheduledRedraw = (): void => {
  * @param options.init - Configuration d'initialisation
  * @param options.init.canvasRef - Référence Vue au canvas HTML qui sera utilisé par PixiJS
  */
+/**
+ * Moteur prêt à recevoir des réglages : initialisé, pas seulement créé. Un
+ * écran qui en remplace un autre crée son moteur pendant que l'ancien, prêt,
+ * n'est pas encore démonté.
+ */
+function readyPixiApp(): PixiApp | null {
+  const pixiApp = sharedState.pixiApp;
+  return sharedState.ready && pixiApp && pixiApp.isEngineReady() ? pixiApp : null;
+}
+
 export const useGraph = (options?: {
   init?: {
     canvasRef: any;
@@ -234,17 +244,13 @@ export const useGraph = (options?: {
     };
     if (previous === format) return;
     if (observation.sharedState.loading) return;
-    if (sharedState.ready && sharedState.pixiApp) {
-      sharedState.pixiApp.setGraphRenderOptions(sharedState.graphRenderOptions);
-    }
+    readyPixiApp()?.setGraphRenderOptions(sharedState.graphRenderOptions);
   };
 
   const setAxisLabelOptions = (next: Pick<IGraphRenderOptions,
     'xAxisFontSize' | 'yAxisFontSize' | 'xAxisLabelOrientation'>): void => {
     sharedState.graphRenderOptions = { ...sharedState.graphRenderOptions, ...next };
-    if (!observation.sharedState.loading && sharedState.ready && sharedState.pixiApp) {
-      sharedState.pixiApp.setGraphRenderOptions(sharedState.graphRenderOptions);
-    }
+    if (!observation.sharedState.loading) readyPixiApp()?.setGraphRenderOptions(sharedState.graphRenderOptions);
   };
 
   /**
@@ -256,8 +262,8 @@ export const useGraph = (options?: {
   const setGraphOptions = (next: Partial<IGraphRenderOptions>): void => {
     sharedState.graphRenderOptions = { ...sharedState.graphRenderOptions, ...next };
     if (observation.sharedState.loading) return;
-    const pixiApp = sharedState.pixiApp;
-    if (!sharedState.ready || !pixiApp) return;
+    const pixiApp = readyPixiApp();
+    if (!pixiApp) return;
     pixiApp.setGraphRenderOptions(sharedState.graphRenderOptions);
     syncTimeRangeState(pixiApp);
   };
@@ -280,8 +286,9 @@ export const useGraph = (options?: {
     sharedState.axisStretch = resolved;
     if (unchanged) return;
     if (observation.sharedState.loading) return;
-    if (sharedState.ready && sharedState.pixiApp) {
-      void sharedState.pixiApp.setAxisStretch(next, {
+    const pixiApp = readyPixiApp();
+    if (pixiApp) {
+      void pixiApp.setAxisStretch(next, {
         redraw: options?.redraw !== false,
       });
     }
@@ -303,8 +310,8 @@ export const useGraph = (options?: {
     lastTimeRangeWasPreview = preview;
     sharedState.timeRange = range ? { ...range } : null;
     if (observation.sharedState.loading) return;
-    const pixiApp = sharedState.pixiApp;
-    if (!sharedState.ready || !pixiApp) return;
+    const pixiApp = readyPixiApp();
+    if (!pixiApp) return;
     const drawn = pixiApp.setTimeRange(toRangeInput(sharedState.timeRange), { interactive: preview });
     // Range and ticks are applied synchronously; the redraw follows.
     syncTimeRangeState(pixiApp);
@@ -385,6 +392,9 @@ export const useGraph = (options?: {
   if (options?.init) {
     const pixiApp = new PixiApp();
     sharedState.pixiApp = pixiApp;
+    // Un moteur neuf n'est pas prêt, même si celui de l'écran précédent l'était
+    // encore (il n'est démonté qu'après la création de celui-ci).
+    sharedState.ready = false;
 
     // Enchaînement `_loadObservation` :
     //   loading=true → obs=null → readings=[] → protocol=null
@@ -473,6 +483,8 @@ export const useGraph = (options?: {
       } catch (error) {
         console.warn('[use-graph] pixiApp.destroy failed:', error);
       }
+      // L'écran suivant a pu déjà créer son moteur : l'état partagé est à lui.
+      if (sharedState.pixiApp !== pixiApp) return;
       sharedState.pixiApp = null;
       sharedState.ready = false;
       sharedState.loading = false;

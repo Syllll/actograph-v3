@@ -2,13 +2,15 @@ jest.mock('pixi.js', () => {
   class MockEmitter {
     listeners = new Map<string, Array<(payload: unknown) => void>>();
     emitted: Array<[string, unknown]> = [];
+    calls: unknown[][] = [];
     on(event: string, fn: (payload: unknown) => void) {
       this.listeners.set(event, [...(this.listeners.get(event) ?? []), fn]);
       return this;
     }
     off() { return this; }
-    emit(event: string, payload: unknown) {
+    emit(event: string, payload: unknown, ...rest: unknown[]) {
       this.emitted.push([event, payload]);
+      this.calls.push([event, payload, ...rest]);
       (this.listeners.get(event) ?? []).forEach((fn) => fn(payload));
       return true;
     }
@@ -90,6 +92,15 @@ describe('PixiApp plotClick', () => {
     fire('pointerdown', mouse(50, 60));
     fire('pointerup', mouse(51, 60));
     expect(emitted()).toEqual([['plotClick', hit]]);
+  });
+
+  it('passes the click position after the hit, for a host that anchors an editor', () => {
+    const { app, fire } = setup();
+    fire('pointerdown', mouse(50, 60));
+    fire('pointerup', mouse(51, 60));
+    const calls = (app.events as unknown as { calls: unknown[][] }).calls
+      .filter(([event]) => event === 'plotClick');
+    expect(calls).toEqual([['plotClick', hit, { clientX: 51, clientY: 60 }]]);
   });
 
   it('does not emit at the end of a pan or a pinch, nor outside the plot', () => {

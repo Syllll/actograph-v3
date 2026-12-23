@@ -27,7 +27,7 @@ jest.mock('pixi.js', () => {
 
 import { Application } from 'pixi.js';
 import { DisplayModeEnum, ProtocolItemActionEnum, ProtocolItemTypeEnum, type IProtocolItem } from '@actograph/core';
-import { YAxis, buildCategoryBlocks } from '../pixi-app/axis/y-axis';
+import { YAxis, buildCategoryBlocks, HIDDEN_LABELS_AXIS_OFFSET_X } from '../pixi-app/axis/y-axis';
 
 function observable(name: string, meta?: Record<string, unknown>): IProtocolItem {
   return { id: `obs-${name}`, name, type: ProtocolItemTypeEnum.Observable, meta };
@@ -239,5 +239,68 @@ describe('YAxis : écart graduation-libellé sous étirement', () => {
     expect(gapOnScreen(1)).toBeCloseTo(8);
     expect(gapOnScreen(3)).toBeCloseTo(8);
     expect(gapOnScreen(0.5)).toBeCloseTo(8);
+  });
+});
+
+describe('YAxis : noms de catégorie masqués (hideCategoryLabels)', () => {
+  const friezesOnly = (): IProtocolItem[] => [
+    category('a', [observable('A1')], { group: 'Emploi', frieze: true }),
+    category('b', [observable('B1')], { group: 'Emploi', frieze: true }),
+  ];
+
+  it('par défaut, libellés dessinés et marge mesurée (rendu inchangé)', () => {
+    const { axis, start } = layout(protocolItems({ a: 'Emploi' }));
+    expect(axis.areLabelsHidden()).toBe(false);
+    expect(start!.x).toBeGreaterThan(HIDDEN_LABELS_AXIS_OFFSET_X);
+    expect(axis.getLabelDescriptors().map((d) => d.kind)).toEqual(
+      expect.arrayContaining(['y-tick', 'y-group-title']));
+  });
+
+  it('frises seules : aucun libellé, marge réduite, mêmes lignes à la même hauteur', () => {
+    const shown = layout(friezesOnly());
+    const hidden = layout(friezesOnly(), { hideLabels: true });
+    expect(hidden.axis.getLabelDescriptors()).toEqual([]);
+    expect(hidden.start!.x).toBe(HIDDEN_LABELS_AXIS_OFFSET_X);
+    expect(hidden.rows.map((row) => row.pos)).toEqual(shown.rows.map((row) => row.pos));
+    expect(hidden.titles).toEqual(shown.titles);
+  });
+
+  it('lignes normales : les noms des observables restent, pas ceux des frises ni les titres', () => {
+    const hidden = layout(protocolItems({ a: 'Emploi' }), { hideLabels: true });
+    const texts = hidden.axis.getLabelDescriptors().map((d) => d.text);
+    expect(texts).toEqual(expect.arrayContaining(['A1', 'A2', 'C1', 'C2', 'C3']));
+    expect(texts).not.toContain('Catégorie b');
+    expect(texts).not.toContain('Emploi');
+    expect(hidden.start!.x).toBeGreaterThanOrEqual(HIDDEN_LABELS_AXIS_OFFSET_X);
+  });
+
+  it('setLabelsHidden bascule sans toucher aux autres options', () => {
+    const { axis } = layout(friezesOnly(), { hideLabels: true, friezeHeight: 26 });
+    axis.setLabelsHidden(false);
+    axis.beginPaint();
+    axis.draw();
+    axis.commitPaint();
+    expect(axis.getLabelDescriptors().length).toBeGreaterThan(0);
+    const frieze = (axis as unknown as { ticks: Array<{ friezeHeight?: number }> }).ticks
+      .find((tick) => tick.friezeHeight !== undefined);
+    expect(frieze?.friezeHeight).toBe(26);
+  });
+});
+
+describe('YAxis : frise sans observable', () => {
+  it('garde son bandeau, que la liste des observables soit vide ou absente', () => {
+    const empty = { ...category('e', [], { frieze: true }) };
+    const absent = { ...category('n', [], { frieze: true }) } as IProtocolItem;
+    delete (absent as { children?: unknown }).children;
+    const withEmpty = layout([category('a', [observable('A1')]), empty]);
+    const withAbsent = layout([category('a', [observable('A1')]), { ...absent, id: 'e', name: 'Catégorie e' }]);
+    expect(withEmpty.rows.map((row) => row.label)).toContain('Catégorie e');
+    expect(withAbsent.rows).toEqual(withEmpty.rows);
+  });
+
+  it('une catégorie normale sans observable reste sans ligne', () => {
+    const absent = { ...category('n', []) } as IProtocolItem;
+    delete (absent as { children?: unknown }).children;
+    expect(layout([category('a', [observable('A1')]), absent]).rows.map((row) => row.label)).toEqual(['A1']);
   });
 });

@@ -136,3 +136,39 @@ it('does not seek a video when another tab owns the chronicle', async () => {
   await Promise.resolve();
   expect(seek).not.toHaveBeenCalled();
 });
+
+describe('écran préféré de la chronique (Atelier)', () => {
+  const redirect = jest.fn();
+  const openWith = (page: string) => {
+    scope.stop();
+    scope = effectScope();
+    return scope.run(() => useObservationSession(page, state, load, home, seek, redirect))!;
+  };
+  const withMeta = (meta: Record<string, unknown>) => ({ ...observation, mode: 'calendar', meta }) as IObservation;
+
+  it.each(['user_analyse', 'user_protocol', 'user_statistics', 'user_observation'])(
+    'sans la clé, %s est restaurée telle quelle', async (page) => {
+      load.mockImplementationOnce(async () => { state.currentObservation = withMeta({ entryMode: 'manual' }); });
+      reload();
+      openWith(page);
+      await Promise.resolve();
+      expect(state.currentObservation?.id).toBe(21);
+      expect(redirect).not.toHaveBeenCalled();
+    });
+
+  it("avec la clé, une étape remplacée rouvre l'Atelier ; l'Atelier est restauré", async () => {
+    const parcours = withMeta({ entryMode: 'manual', interface: 'parcours' });
+    load.mockImplementation(async () => { state.currentObservation = parcours; });
+    reload();
+    openWith('user_protocol');
+    await Promise.resolve();
+    expect(redirect).toHaveBeenCalledWith('user_atelier');
+    redirect.mockClear();
+    reload();
+    openWith('user_atelier');
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(redirect).not.toHaveBeenCalled();
+    load.mockImplementation(async (_id: number) => { state.currentObservation = observation; });
+  });
+});

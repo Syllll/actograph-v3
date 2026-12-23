@@ -1,6 +1,14 @@
 import type { AxisLabelDescriptor } from '../layers/AxisLabelOverlay';
 import { rotatedLabelBounds, resolveAutomaticLabelAngle, selectNonOverlappingLabels } from './axis-label-layout.utils';
-import { clampViewport, type CanvasSize, type ViewportState, type WorldBounds } from './viewport.utils';
+import {
+  alignedOffsetY,
+  clampViewport,
+  DEFAULT_OVERSCROLL_MARGIN,
+  type CanvasSize,
+  type VerticalAlign,
+  type ViewportState,
+  type WorldBounds,
+} from './viewport.utils';
 
 /** Labels keep their pixel size while their anchor positions follow the camera. */
 export function axisLabelViewportBounds(world: WorldBounds, labels: AxisLabelDescriptor[],
@@ -39,7 +47,8 @@ export function axisLabelViewportBounds(world: WorldBounds, labels: AxisLabelDes
 }
 
 export function fitAxisLabelViewport(world: WorldBounds, canvas: CanvasSize,
-  labels: AxisLabelDescriptor[], stretch: { x: number; y: number }, minScale: number, maxScale: number): ViewportState {
+  labels: AxisLabelDescriptor[], stretch: { x: number; y: number }, minScale: number, maxScale: number,
+  verticalAlign: VerticalAlign = 'center'): ViewportState {
   let lower = minScale, upper = Math.max(minScale, Math.min(1, maxScale));
   const fullSize = axisLabelViewportBounds(world, labels, upper * stretch.x, upper * stretch.y);
   if (fullSize.width <= canvas.width && fullSize.height <= canvas.height) lower = upper;
@@ -52,13 +61,13 @@ export function fitAxisLabelViewport(world: WorldBounds, canvas: CanvasSize,
   const bounds = axisLabelViewportBounds(world, labels, lower * stretch.x, lower * stretch.y);
   return { scaleX: lower, scaleY: lower,
     x: Math.max(0, (canvas.width - bounds.width) / 2) - bounds.left,
-    y: Math.max(0, (canvas.height - bounds.height) / 2) - bounds.top };
+    y: Math.max(0, alignedOffsetY(canvas.height, bounds.height, verticalAlign)) - bounds.top };
 }
 
 export function clampAxisLabelViewport(viewport: ViewportState, world: WorldBounds,
-  canvas: CanvasSize, labels: AxisLabelDescriptor[]): ViewportState {
+  canvas: CanvasSize, labels: AxisLabelDescriptor[], verticalAlign: VerticalAlign = 'center'): ViewportState {
   const bounds = axisLabelViewportBounds(world, labels, viewport.scaleX, viewport.scaleY);
   const clamped = clampViewport({ scaleX: 1, scaleY: 1,
-    x: viewport.x + bounds.left, y: viewport.y + bounds.top }, bounds, canvas);
+    x: viewport.x + bounds.left, y: viewport.y + bounds.top }, bounds, canvas, DEFAULT_OVERSCROLL_MARGIN, verticalAlign);
   return { ...viewport, x: clamped.x - bounds.left, y: clamped.y - bounds.top };
 }

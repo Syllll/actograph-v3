@@ -58,8 +58,9 @@
             :key="step.key"
             :icon="step.icon"
             :label="step.btnLabel"
-            class="col cta-btn"
-            outline
+            :class="step.secondary ? 'col-auto cta-btn-secondary' : 'col cta-btn'"
+            :outline="!step.secondary"
+            :flat="step.secondary"
             color="accent"
             no-caps
             :disable="step.disabled"
@@ -124,6 +125,7 @@ export default defineComponent({
         observation: t('chronicle.ctaObservation'),
         graph: t('chronicle.ctaGraph'),
         statistics: t('chronicle.ctaStatistics'),
+        atelier: t('chronicle.ctaAtelier'),
       };
       return chronicleNav.steps.value.map(step => ({
         ...step,

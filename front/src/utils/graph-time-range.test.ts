@@ -144,6 +144,12 @@ describe('graph-time-range', () => {
       expect(parseRangeBoundary('1789', 'start', calendar)).toBe(Date.parse('1788-12-31T23:50:39.000Z'));
     });
 
+    it('accepte les chiffres seuls, comme les champs à masque', () => {
+      expect(parseRangeBoundary('05032024', 'start', calendar)).toBe(Date.parse('2024-03-04T23:00:00.000Z'));
+      expect(parseRangeBoundary('05032024', 'end', calendar)).toBe(Date.parse('2024-03-05T22:59:59.999Z'));
+      expect(parseRangeBoundary('022024', 'end', calendar)).toBe(Date.parse('2024-02-29T22:59:59.999Z'));
+    });
+
     it('affiche et relit les millisecondes sur une plage courte', () => {
       const options = { ...calendar, milliseconds: true };
       const instant = Date.parse('2024-03-05T07:30:03.250Z');

@@ -112,16 +112,11 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, reactive, type PropType } from 'vue';
+import { computed, defineComponent, reactive, toRef, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useDialogPluginComponent } from 'quasar';
-import { parseCalendarDateTimeInTimeZone } from '@actograph/core';
-import {
-  formatRangeTime,
-  RANGE_TIME_MASKS,
-  readRangeTimeField,
-  type RangeTimeKind,
-} from './range-time-text';
+import type { RangeTimeKind } from './range-time-text';
+import { useRangeTimeFields } from 'src/components/ranges/use-range-time-fields';
 import type {
   RangeCategoryOption,
   RangeEditDialogResult,
@@ -150,27 +145,22 @@ export default defineComponent({
   setup(props) {
     const { t } = useI18n();
     const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();
-    const timeOptions = computed(() => ({
-      kind: props.timeKind,
-      timeZone: props.timeZone,
-      durationOrigin: props.durationOrigin,
-    }));
-
     const firstCategory = props.categories[0];
     const initialCategory = props.categories.find((c) => c.categoryId === props.initial?.categoryId)
       ?? (props.initial?.categoryId ? undefined : firstCategory);
+    const times = useRangeTimeFields(props);
     const state = reactive({
       categoryId: initialCategory?.categoryId ?? null as string | null,
       observableName: props.initial?.observableName
         ?? initialCategory?.observableNames[0]
         ?? null as string | null,
-      startText: formatRangeTime(props.initial?.start ?? null, timeOptions.value),
-      endText: formatRangeTime(props.initial?.end ?? null, timeOptions.value),
+      startText: toRef(times.fields, 'startText'),
+      endText: toRef(times.fields, 'endText'),
     });
 
     const isEdit = computed(() => !!props.initial?.rangeId);
     const canDelete = computed(() => isEdit.value && props.allowDelete);
-    const mask = computed(() => RANGE_TIME_MASKS[props.timeKind]);
+    const { mask, start, end, endInvalid, endBeforeStart } = times;
 
     const categoryOptions = computed(() => props.categories.map((category) => ({
       label: category.categoryName,
@@ -186,21 +176,6 @@ export default defineComponent({
         state.observableName = observableOptions.value[0] ?? null;
       }
     };
-
-    const isBlank = (text: string) => !text || !/\d/.test(text);
-    const start = computed(() => readRangeTimeField(state.startText, props.initial?.start ?? null, timeOptions.value));
-    const end = computed(() => {
-      if (isBlank(state.endText)) return null;
-      const read = readRangeTimeField(state.endText, props.initial?.end ?? null, timeOptions.value);
-      // Dates seules : une plage d'un seul jour va jusqu'à la fin de ce jour.
-      if (read && start.value && props.timeKind === 'date' && state.endText === state.startText
-        && read.getTime() <= start.value.getTime()) {
-        return parseCalendarDateTimeInTimeZone(`${state.endText} 23:59:00`, props.timeZone);
-      }
-      return read;
-    });
-    const endInvalid = computed(() => !isBlank(state.endText) && !end.value);
-    const endBeforeStart = computed(() => !!start.value && !!end.value && end.value.getTime() <= start.value.getTime());
 
     const isValid = computed(() => !!selectedCategory.value &&
       !!state.observableName && observableOptions.value.includes(state.observableName) &&

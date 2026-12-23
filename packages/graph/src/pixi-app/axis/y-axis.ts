@@ -31,6 +31,7 @@ import { AxisStrokeCommitState } from '../../utils/axis-stroke-commit';
 import { normalizeAxisFontSize } from '../../types/graph-render-options';
 import { measureAxisTextWidth } from '../../utils/text-metrics.utils';
 import { Y_AXIS_LAYOUT, getYAxisObservableHeight } from '../../lib/axis-layout.constants';
+import type { GraphRowExtent } from '../../types/row-layout';
 
 // ============================================================================
 // Constants
@@ -56,6 +57,13 @@ const LABEL_CONFIG = {
   FONT_FAMILY: 'Arial',
   COLOR: 'black',
 } as const;
+
+/**
+ * Marge minimale à gauche de l'axe Y quand les noms de catégorie ne sont pas
+ * dessinés : de quoi loger les graduations et le début des libellés inclinés
+ * de l'axe X.
+ */
+export const HIDDEN_LABELS_AXIS_OFFSET_X = 48;
 
 const ARROW_CONFIG = {
   SIZE: 10,
@@ -171,6 +179,11 @@ export class YAxis extends BaseGroup {
   private categoryGroups: CategoryGroupMeta[] = [];
   /** Étiquettes des frises : en `auto`, l'écart au-dessus d'une frise loge une étiquette déportée. */
   private friezeLabels: GraphFriezeLabelMode = 'off';
+  /**
+   * Noms des catégories (frises) et titres de groupe non dessinés : l'hôte
+   * les affiche. Les noms des observables restent ; la marge ne loge qu'eux.
+   */
+  private labelsHidden = false;
   private groupTitles: IGroupTitle[] = [];
 
   public setFontSize(value: number | undefined): void {
@@ -185,10 +198,24 @@ export class YAxis extends BaseGroup {
     friezeHeight?: number;
     categoryGroups?: readonly CategoryGroupMeta[] | null;
     friezeLabels?: GraphFriezeLabelMode;
+    hideLabels?: boolean;
   }): void {
     this.friezeHeight = normalizeGraphFriezeHeight(options.friezeHeight);
     this.categoryGroups = normalizeCategoryGroups(options.categoryGroups);
     this.friezeLabels = normalizeGraphFriezeLabels(options.friezeLabels);
+    this.labelsHidden = options.hideLabels === true;
+  }
+
+  /**
+   * Libellés masqués ou non, sans toucher aux autres options (l'export les
+   * rétablit le temps de la capture). Effet au prochain dessin.
+   */
+  public setLabelsHidden(hidden: boolean): void {
+    this.labelsHidden = hidden;
+  }
+
+  public areLabelsHidden(): boolean {
+    return this.labelsHidden;
   }
 
   /**
@@ -463,6 +490,16 @@ export class YAxis extends BaseGroup {
    * on larger viewports.
    */
   private computeAxisOffsetX(ticks: ITick[], groupTitles: IGroupTitle[] = []): number {
+    if (this.labelsHidden) {
+      // Seuls les noms des observables (lignes normales) restent à loger.
+      const shown = ticks.filter((tick) => !tick.isFrieze);
+      if (shown.length === 0) return HIDDEN_LABELS_AXIS_OFFSET_X;
+      return Math.max(HIDDEN_LABELS_AXIS_OFFSET_X, this.measuredAxisOffsetX(shown, []));
+    }
+    return this.measuredAxisOffsetX(ticks, groupTitles);
+  }
+
+  private measuredAxisOffsetX(ticks: ITick[], groupTitles: IGroupTitle[]): number {
     const screenWidth = this.app.screen.width;
     const measuredTickWidth = ticks.reduce((max, tick) => Math.max(max,
       measureAxisTextWidth(tick.label, this.fontSize, LABEL_CONFIG.FONT_FAMILY,
@@ -565,7 +602,7 @@ export class YAxis extends BaseGroup {
     const descriptors: AxisLabelDescriptor[] = [];
 
     for (const tick of this.ticks) {
-      if (tick.pos === undefined) {
+      if (tick.pos === undefined || (this.labelsHidden && tick.isFrieze)) {
         continue;
       }
 
@@ -589,7 +626,7 @@ export class YAxis extends BaseGroup {
 
     // Titres de groupe : dans leur bandeau réservé au-dessus du groupe, alignés
     // comme les libellés de catégories (pas de chevauchement vertical).
-    for (const title of this.groupTitles) {
+    for (const title of this.labelsHidden ? [] : this.groupTitles) {
       descriptors.push({
         id: `y-group-${title.name}`,
         text: title.name,
@@ -613,6 +650,61 @@ export class YAxis extends BaseGroup {
   /** Titres de groupe dessinés (positions absolues), pour les tests et l'export. */
   public getGroupTitles(): ReadonlyArray<{ name: string; pos: number }> {
     return this.groupTitles.map((title) => ({ ...title }));
+  }
+
+  /**
+   * Lignes dessinées, de haut en bas, en coordonnées monde de l'axe (comme
+   * `getFriezeInfo`). Une frise occupe sa bande ; une catégorie d'observables
+   * va d'une demi-ligne au-dessus de son premier observable à une demi-ligne
+   * sous le dernier ; un titre de groupe occupe son bandeau réservé. Vide
+   * avant le premier dessin. Lecture seule : ne change rien au rendu.
+   */
+  public getRowExtents(): GraphRowExtent[] {
+    if (!this.axisStart) return [];
+    const rows: GraphRowExtent[] = [];
+    const byCategory = new Map<string, { category: ProtocolItem; top: number; bottom: number }>();
+    const halfRow = getYAxisObservableHeight(this.fontSize) / 2;
+    for (const tick of this.ticks) {
+      if (tick.pos === undefined) continue;
+      let top: number;
+      let bottom: number;
+      if (tick.isFrieze && tick.friezeStartY !== undefined && tick.friezeEndY !== undefined) {
+        top = Math.min(tick.friezeStartY, tick.friezeEndY);
+        bottom = Math.max(tick.friezeStartY, tick.friezeEndY);
+      } else {
+        top = tick.pos - halfRow;
+        bottom = tick.pos + halfRow;
+      }
+      const existing = byCategory.get(tick.category.id);
+      if (existing) {
+        existing.top = Math.min(existing.top, top);
+        existing.bottom = Math.max(existing.bottom, bottom);
+      } else {
+        byCategory.set(tick.category.id, { category: tick.category, top, bottom });
+      }
+    }
+    for (const { category, top, bottom } of byCategory.values()) {
+      const groupName = getCategoryGroup(category);
+      rows.push({
+        kind: 'category',
+        categoryId: category.id,
+        ...(groupName ? { groupName } : {}),
+        top,
+        height: bottom - top,
+        displayMode: getEffectiveDisplayMode(category),
+      });
+    }
+    const titleHeight = (this.fontSize + GROUP_CONFIG.TITLE_PADDING) / this.axisStretch.y;
+    for (const title of this.groupTitles) {
+      rows.push({
+        kind: 'group-title',
+        groupName: title.name,
+        top: title.pos - titleHeight / 2,
+        height: titleHeight,
+        displayMode: null,
+      });
+    }
+    return rows.sort((a, b) => a.top - b.top);
   }
 
   private computeAxisLengthAndTicks(): {
@@ -682,11 +774,12 @@ export class YAxis extends BaseGroup {
         continue;
       }
 
-      if (!category.children) {
+      const isFrieze = displayMode === DisplayModeEnum.Frieze;
+      // Une frise sans observable garde son bandeau, que la liste soit vide
+      // ou absente (catégorie tout juste créée) : même rendu dans les deux cas.
+      if (!category.children && !isFrieze) {
         continue;
       }
-
-      const isFrieze = displayMode === DisplayModeEnum.Frieze;
       if (isFrieze && labelGap !== null && previousGap !== null && previousGap < labelGap) {
         // Sous la frise aussi, une étiquette déportée doit tenir.
         axisLength += labelGap - previousGap;
@@ -712,7 +805,7 @@ export class YAxis extends BaseGroup {
         });
       } else {
         // L'observable réservé de fin d'état n'a pas de ligne.
-        const reversedChildren = category.children
+        const reversedChildren = (category.children ?? [])
           .filter((child: IProtocolItem) => !isStateEndObservable(child))
           .reverse();
         for (const observable of reversedChildren) {

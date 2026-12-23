@@ -52,6 +52,15 @@ export interface IGraphRenderOptions {
    * rendu historique, où un état sans fin n'est pas dessiné.
    */
   drawOpenStates?: boolean;
+  /**
+   * Ne dessine pas à l'écran les noms des catégories (frises) ni les titres
+   * des groupes, et réduit la marge qui leur était réservée : l'hôte les
+   * affiche lui-même à côté du canevas, d'après `PixiApp.getRowLayout()`.
+   * Les noms des observables (lignes en mode normal) restent dessinés. Les
+   * exports d'image dessinent toujours tout. `false` par défaut : rendu
+   * historique.
+   */
+  hideCategoryLabels?: boolean;
 }
 
 export const DEFAULT_GRAPH_RENDER_OPTIONS = {
@@ -88,6 +97,7 @@ export function normalizeGraphRenderOptions(options: IGraphRenderOptions = {}): 
     graphFriezeLabels: normalizeGraphFriezeLabels(options.graphFriezeLabels),
     categoryGroups: normalizeCategoryGroups(options.categoryGroups),
     drawOpenStates: options.drawOpenStates === true,
+    hideCategoryLabels: options.hideCategoryLabels === true,
   };
 }
 
@@ -100,6 +110,7 @@ function sameCategoryGroups(a: CategoryGroupMeta[] = [], b: CategoryGroupMeta[] 
 function hasYLayoutOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions): boolean {
   return a.graphFriezeHeight !== b.graphFriezeHeight ||
     a.graphFriezeLabels !== b.graphFriezeLabels ||
+    a.hideCategoryLabels !== b.hideCategoryLabels ||
     !sameCategoryGroups(a.categoryGroups, b.categoryGroups);
 }
 

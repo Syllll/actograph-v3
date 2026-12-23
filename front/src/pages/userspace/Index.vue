@@ -53,6 +53,7 @@ export default defineComponent({
       observation.methods.loadObservation,
       () => { void router.replace({ name: 'user_home' }); },
       observation.updateTimeFromSource,
+      (name) => { void router.replace({ name }); },
     );
     return { route, isWeb, resume };
   },

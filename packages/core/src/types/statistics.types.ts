@@ -40,7 +40,7 @@ export interface ICategoryStatistics {
   totalCategoryDuration?: number; // Total duration of all observables in this category (milliseconds)
   // The window used as the percentage basis (milliseconds): for
   // calculateCategoryStatistics, the observation span (first START to last
-  // STOP), pause-excluded unless the caller passes includePauses=true; for
+  // STOP), pauses included unless the caller passes includePauses=false; for
   // calculateCategoryStatisticsForPeriods (conditional statistics), the total
   // duration of the filtered periods instead. Optional for backward
   // compatibility with producers that don't set it, in which case consumers

@@ -26,7 +26,7 @@ jest.mock('@services/observations/protocol.service', () => ({ protocolHasAtLeast
 
 let wrapper: VueWrapper;
 const vm = () => wrapper.vm as unknown as {
-  state: { creationEntry: string; name: string; description: string; manualMode: ObservationModeEnum; manualTemplate: string; protocolChoice: string; sourceObservationId: number | null; videoPath: string | null };
+  state: { kind: string; creationEntry: string; name: string; description: string; manualMode: ObservationModeEnum; protocolChoice: string; sourceObservationId: number | null; videoPath: string | null };
   methods: { isValid: boolean; onOKClick: () => void };
 };
 const mountDialog = async () => {
@@ -102,22 +102,21 @@ describe('dedicated manual chronicle creation', () => {
     expect(mockDialogOK.mock.calls[0][0]).not.toHaveProperty('videoPath');
   });
 
-  it('offers the Parcours template only for manual entry, with an explanation', async () => {
+  it('puts the choice first: Parcours keeps only the name', async () => {
     await mountDialog();
-    expect(wrapper.find('[data-testid="manual-template"]').exists()).toBe(false);
-    vm().state.creationEntry = 'manual';
+    expect(wrapper.find('[data-testid="creation-kind"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="creation-entry"]').exists()).toBe(true);
+    vm().state.kind = 'parcours';
     await flushPromises();
-    expect(wrapper.find('[data-testid="manual-template"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="manual-template-hint"]').text()).toBe('dialogs.createObservation.manualTemplateClassicHint');
-    vm().state.manualTemplate = 'parcours';
-    await flushPromises();
-    expect(wrapper.find('[data-testid="manual-template-hint"]').text()).toBe('dialogs.createObservation.manualTemplateParcoursHint');
+    expect(wrapper.find('[data-testid="creation-entry"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="manual-time-basis"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="manual-protocol-choice"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="parcours-hint"]').text()).toBe('dialogs.createObservation.manualTemplateParcoursHint');
   });
 
   it('creates a Parcours chronicle in calendar mode with the preset meta', async () => {
     await mountDialog();
-    Object.assign(vm().state, { creationEntry: 'manual', manualTemplate: 'parcours', manualMode: ObservationModeEnum.Chronometer });
+    Object.assign(vm().state, { kind: 'parcours', creationEntry: 'manual', manualMode: ObservationModeEnum.Chronometer, protocolChoice: 'copy', sourceObservationId: 7 });
     vm().methods.onOKClick();
     expect(mockDialogOK).toHaveBeenCalledWith({
       name: 'Notes de la journée',
@@ -131,21 +130,15 @@ describe('dedicated manual chronicle creation', () => {
         readingsView: 'ranges',
         endRequired: true,
         newCategoryDefaults: { explicitEnd: true, displayMode: 'frieze' },
+        interface: 'parcours',
       },
     });
   });
 
-  it('keeps a Parcours protocol copy', async () => {
+  it('an observation chronicle in manual entry keeps the classic template', async () => {
     await mountDialog();
-    Object.assign(vm().state, { creationEntry: 'manual', manualTemplate: 'parcours', protocolChoice: 'copy', sourceObservationId: 7 });
+    Object.assign(vm().state, { creationEntry: 'manual' });
     vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'calendar', sourceObservationId: 7, meta: expect.objectContaining({ readingsView: 'ranges' }) }));
-  });
-
-  it('ignores the Parcours template outside manual entry', async () => {
-    await mountDialog();
-    Object.assign(vm().state, { creationEntry: 'direct', manualTemplate: 'parcours' });
-    vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith({ name: 'Notes de la journée', description: undefined, mode: 'calendar' });
+    expect(mockDialogOK.mock.calls[0][0].meta).not.toHaveProperty('interface');
   });
 });

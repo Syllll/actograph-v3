@@ -1,0 +1,61 @@
+# Atelier : un écran simple sur les briques partagées
+
+L'Atelier est **un écran de plus**, pas un type de chronique. Une chronique affichée dans l'Atelier reste une chronique ordinaire : mêmes données, même moteur de graphe, mêmes statistiques, même fichier `.jchronic`. Plan d'origine et décisions : [plan du 23 décembre 2026](../plans/20261223-atelier-parcours-Sylvain-Meylan.md).
+
+## Ce que montre l'écran
+
+Route `user_atelier`, page `front/src/pages/userspace/atelier/Index.vue`.
+
+- **Création** : le dialogue « Nouvelle chronique » commence par le choix « Chronique d'observation » ou « Parcours (frise sur plusieurs années) ». Avec Parcours, seul le nom est demandé ; la chronique s'ouvre dans l'Atelier.
+- **Bandeau** : nom de la chronique, modifiable sur place (`useObservation().methods.updateObservation`), « Interface complète ». Les statistiques sont dans le menu.
+- **Barre** : hauteur des bandeaux (petit 18 px, moyen 26 px, grand 40 px), étiquettes (oui ou non ; les noms des événements restent), couleurs (dialogue des palettes), exporter l'image (PNG du graphe, plage visible), « Tous les réglages » (interface complète, page Graphe).
+- **Colonne des lignes** (260 px, à gauche) : un titre éditable par grande catégorie (groupe), une ligne par catégorie avec son nom éditable, une poignée pour la glisser et un menu court (monter, descendre, changer de grande catégorie, supprimer). Un nom neuf (ligne ou titre) est mis en saisie, texte sélectionné ; le focus sur un nom sélectionne tout, Entrée valide. Monter et descendre suivent les voisines réelles de la section (`categoryNeighborIndex`). Supprimer une ligne sans plage ne demande rien ; avec des plages, la confirmation les compte (« La ligne « Formation » et ses 3 plages seront supprimées. »). Le menu du titre d'un groupe propose aussi « Supprimer la grande catégorie » (les lignes restent, sans groupe) ; renommer un groupe vers le nom d'un autre demande la fusion. « + » sur le titre d'un groupe ajoute une ligne dans ce groupe ; « Ajouter une grande catégorie » crée un groupe et sa première ligne. Chaque ligne est posée à la hauteur de son bandeau d'après `PixiApp.getRowLayout()` et suit l'événement `layout`. La molette sur la colonne est transmise au graphe. Des pointillés repèrent les lignes sur le tracé, même vides. Les ajouts ne sont pas notifiés (ils se voient), les erreurs le sont.
+- **Graphe** (`GraphCore`, sans la barre d'outils de la page Graphe), ancré en haut de sa zone : un clic dans une ligne vide ouvre le panneau de plage en création, un clic sur une plage l'ouvre en modification. La molette resserre ou élargit la plage de temps autour du pointeur (les champs « Du / Au » suivent) ; « Tout afficher » s'active dès que la vue diffère de la vue d'origine et la rétablit. L'invite « Cliquez sur une plage… » disparaît dès qu'une plage existe. Sans relevé Fin, le bandeau dit la date où le graphe s'arrête et propose « Prolonger jusqu'à aujourd'hui » (axe en dates).
+- **Panneau de plage ancré** (`front/src/components/ranges/RangeEditPanel.vue`) : intitulé libre ; les suggestions sont les intitulés portés par une plage de la ligne, retrouvés sans tenir compte de la casse ; un intitulé d'une autre ligne est refusé sous le champ. Début, fin facultative : une année seule (`2008`) vaut le 01/01 pour un début et le 31/12 pour une fin, un mois (`03/2014`) son premier ou son dernier jour. Fin vide : texte fantôme « jusqu'au JJ/MM/AAAA » si une plage suit, sinon « en cours ». Couleur de l'intitulé (hors de l'ordre de tabulation), supprimer (Suppr hors d'un champ ; la confirmation nomme la plage). Rien n'est écrit avant l'accord : l'intitulé nouveau et sa couleur sont écrits juste avant les relevés. Un chevauchement montre une phrase par plage touchée (« CHU de Rennes commencera le 31/12/2013 (au lieu du 01/01/2013). »), titre « Chevauchement », bouton « Raccourcir » ou « Couper en deux ». Une date avant le début recule le début sans question. Entrée valide, Échap annule ; un geste ailleurs referme, sauf si un champ a été modifié ; un clic juste après un changement d'étape est ignoré.
+- **Événements** : « Ajouter une ligne d'événements » crée une catégorie ponctuelle en trait vertical sur tout le graphe. La ligne paraît au pied de la colonne comme les autres : nom modifiable, « + » pour poser un événement, menu pour la supprimer. Un clic sur un trait ou son nom rouvre le petit panneau (intitulé, date, « Supprimer »).
+- **Sans ligne sur le graphe** : les catégories sans bandeau (arrière-plan, masquées, normales sans observable) sont listées au pied de la colonne ; une catégorie continue y reçoit une plage par le même panneau quand l'édition est disponible.
+- **État vide** : trois phrases, « Ajouter une grande catégorie » et « Partir de l'exemple » (copie de l'exemple Parcours, comme depuis l'accueil).
+
+Chroniques qui ne s'y prêtent pas, sans condition sur la préférence : au chronomètre, les champs et la réglette sont en durées ; enregistrée en direct, ni plage ni événement ne s'écrit (règle de `usePlotEditingAvailability`, appliquée dans `useRangeEditing` et `useEventEditing`), les entrées correspondantes sont masquées et une ligne « Les relevés de cette chronique s'enregistrent dans la page Observation » ouvre l'interface complète sur cette page ; en lecture seule, colonne et barre ne sont pas modifiables.
+
+## La règle de la préférence
+
+`observation.meta.interface` vaut `parcours` ou est absente (écrite `null` au retour). Elle choisit l'écran, rien d'autre.
+
+1. **Elle n'est lue que par la navigation** : `front/src/composables/use-chronicle-interface/` (lecture et bascule), `use-chronicle-navigation`, `use-chronicle-actions`, `platform/observation-session.ts`, le routeur et les boutons de `components/chronicle-interface/`. Test : `chronicle-interface-guard.test.ts`.
+2. **La bascule est possible sur toute chronique**, dans les deux sens : entrée « Atelier » du menu (en tête, à la taille des autres), bouton « Interface complète ». Seule la clé `interface` est écrite ; `meta` et protocole restent identiques (test d'aller-retour dans `chronicle-interface.test.ts`). Si l'enregistrement échoue, l'état local est rétabli et une notification le dit.
+3. **Arriver sur une page vaut choix de l'écran** (`use-chronicle-navigation`) : la route de l'Atelier écrit `parcours`, une page qu'il remplace (Protocole, Observation, Graphe) efface la préférence. Le bouton Précédent du navigateur, un lien d'un bandeau ou une adresse tapée gardent ainsi menu et page en accord. Depuis « Mes chroniques », une chronique dont l'écran est l'Atelier s'y ouvre (`openPreferredScreen`).
+4. **L'Atelier n'appelle que des briques partagées** : test `front/src/pages/userspace/atelier/atelier-guard.test.ts` (liste blanche des imports, aucune lecture de la préférence).
+
+## L'étendre sans condition dans les briques
+
+Quand l'Atelier a besoin d'une variante, la brique reçoit une **option générale nommée pour ce qu'elle fait**, jamais un « mode atelier ». Options ajoutées pour cet écran :
+
+| Brique | Option | Défaut | Rôle |
+|---|---|---|---|
+| Moteur (`PixiApp`), `GraphCore` | `setWheelZoomsTimeRange` / `wheel-zooms-time` | faux (zoom caméra) | La molette émet `wheelTimeRange` : plage de temps resserrée autour du pointeur, appliquée par `setTimeRange` |
+| Moteur, `GraphCore`, `TimeRangeSlider` | événement `viewMoved`, `fitView()`, prop `viewChanged`, événement `show-all` | | « Tout afficher » actif quand la vue a bougé à la main et la recadre (vaut aussi pour la page Graphe) |
+| Moteur, `GraphCore` | `setVerticalAlign('top')` / `align-top` | centré | Graphe moins haut que sa zone ancré en haut |
+| Moteur, `GraphCore` | `setVerticalLineLabelsAlways` / `event-labels-always` | faux | Noms des traits verticaux gardés sans étiquettes de frise |
+| Moteur | événement `eventClick` (`hitTestEventAt`) | émis seulement si un écran l'écoute | Clic sur un trait vertical ou son nom |
+| `GraphCore` | `plot-hint-when-empty` | faux | Invite de saisie seulement sans plage |
+| `useProtocolEditing` | `notifySuccess` | vrai | Notifications de succès des ajouts (les erreurs restent) ; `removeCategory`, `ungroupCategories` partagés |
+| `useEventEditing` | `notifySuccess`, `confirmStartMove` | vrai, question | Mêmes rôles ; `updateEvent`, `deleteEvent`, `eventsOf`, `findEvent` |
+| `useRangeEditPanel`, `RangeEditingPresenter` | `confirmStartMove` | `confirm` | Réponse à « reculer le début ? » sans demander |
+| `RemoveCategoryModal` | `title`, `message`, `warning`, `okLabel`, `cancelLabel` | libellés de la page Protocole | Dire « ligne » et le nombre de plages |
+| `FullInterfaceButton` | `no-tooltip` | info-bulle | Sans info-bulle |
+| `useChronicleNavigation` | `openPreferredScreen` | | Ouvre l'Atelier après le choix d'une chronique Parcours dans une liste |
+| Moteur (`IGraphRenderOptions`), `GraphCore` | `hideCategoryLabels` | `false` | Ne dessine pas les noms des catégories (frises) ni les titres de groupe à l'écran ; les noms des observables des lignes normales restent ; l'export dessine tout. Option d'écran : jamais lue dans `meta` |
+| Moteur, événement `plotClick` | second argument `PlotClickPointer` | absent pour les anciens écouteurs | Position du clic, pour ancrer un éditeur |
+| `useRangeEditing` | `presenter` (option, ou `provide(RANGE_EDITING_PRESENTER, …)`) | dialogues existants | Présentation de l'éditeur, de l'ajustement et des confirmations ; `createsObservables` propose les catégories sans observable |
+| `useChronicleStart` | `confirm` | dialogue existant | Présentation de la question « reculer le début ? » |
+| `useProtocolEditing` | `updateCategory`, `graphPreferences` à la création | | Renommer, changer de groupe ; créer une ligne d'événements |
+| `FullInterfaceButton` | `label`, `icon` | « Interface complète » | Même bascule, autre libellé (Tous les réglages, page Observation) |
+
+Briques extraites pour être partagées : `use-graph-palette` (palettes et couleur d'un observable, depuis le tiroir de personnalisation), `use-observable-color` (couleur d'un seul observable, sans le graphe), `use-range-time-fields` (champs de dates du dialogue et du panneau, saisies abrégées), `use-event-editing`, `use-plot-editing-availability` (disponibilité de l'écriture des plages et des événements, et sa raison), `range-adjustment-text` (phrases d'un ajustement).
+
+Changements visibles hors de l'Atelier, voulus : « Tout afficher » de la page Graphe s'active aussi après un zoom à la molette et recadre la vue ; les champs « Du / Au » acceptent les chiffres seuls (`01012010`) ; la confirmation de suppression d'une plage (vue Plages comprise) nomme la plage ; le bandeau « Pas de relevé Fin » dit la date et propose « Prolonger jusqu'à aujourd'hui » ; « Atelier » est en tête du menu ; le dialogue de création commence par le choix Chronique d'observation ou Parcours ; une page de l'interface complète ouverte par Précédent sur une chronique Parcours en retire la préférence.
+
+Pour ajouter un élément à l'Atelier : écrire ou réutiliser la brique dans `composables/`, `components/` ou `utils/`, la tester seule, puis l'appeler depuis l'écran. Si le test de garde de la règle 3 refuse un import, c'est que la logique est encore propre à une autre page : l'extraire d'abord.
+
+Non fait : étirer une plage par son bord à la souris (lot A4).

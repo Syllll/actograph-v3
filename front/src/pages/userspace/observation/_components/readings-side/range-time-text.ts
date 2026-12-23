@@ -65,3 +65,35 @@ export function readRangeTimeField(
   if (initial && text === formatRangeTime(initial, options)) return initial;
   return parseRangeTime(text, options);
 }
+
+const lastDayOfMonth = (month: number, year: number): number => {
+  const date = new Date(Date.UTC(2000, 0, 1));
+  date.setUTCFullYear(year, month, 0);
+  return date.getUTCDate();
+};
+
+/**
+ * Saisies abrégées d'une date dans un champ de début ou de fin (masque
+ * compris : seuls les chiffres comptent) : une année (`2008`) vaut le
+ * 01/01 pour un début et le 31/12 pour une fin ; un mois (`03/2014`) son
+ * premier ou son dernier jour. En calendrier, une date sans heure vaut le
+ * début ou la fin du jour. Toute autre saisie est rendue telle quelle.
+ */
+export function expandRangeTimeText(text: string, edge: 'start' | 'end', kind: RangeTimeKind): string {
+  if (kind === 'duration') return text;
+  const digits = (text ?? '').replace(/\D/g, '');
+  let date: string | null = null;
+  if (digits.length === 4) {
+    date = edge === 'start' ? `01/01/${digits}` : `31/12/${digits}`;
+  } else if (digits.length === 6) {
+    const month = Number(digits.slice(0, 2));
+    const year = Number(digits.slice(2));
+    if (month < 1 || month > 12) return text;
+    date = `${edge === 'start' ? '01' : pad(lastDayOfMonth(month, year))}/${digits.slice(0, 2)}/${digits.slice(2)}`;
+  } else if (digits.length === 8 && kind === 'calendar') {
+    date = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+  }
+  if (!date) return text;
+  if (kind === 'date') return date;
+  return `${date} ${edge === 'start' ? '00:00:00' : '23:59:59'}`;
+}
