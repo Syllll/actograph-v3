@@ -70,9 +70,13 @@ test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et
 
   const token = await page.evaluate(() => localStorage.getItem('token'));
   const headers = { Authorization: 'Bearer ' + token };
-  const observations = await (await page.request.get(origin + '/api/observations', { headers })).json();
-  const created = observations.find(observation => observation.name === name);
-  expect(created.meta.interface).toBe('parcours');
+  // La préférence part par une file d'enregistrement différé : on attend qu'elle soit arrivée.
+  let created;
+  await expect.poll(async () => {
+    const observations = await (await page.request.get(origin + '/api/observations', { headers })).json();
+    created = observations.find(observation => observation.name === name);
+    return created?.meta?.interface ?? null;
+  }, { timeout: 15000 }).toBe('parcours');
   const readings = await (await page.request.get(origin + '/api/observations/readings/paginate', {
     headers, params: { observationId: created.id, limit: 100 },
   })).json();
