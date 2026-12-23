@@ -272,3 +272,21 @@ describe('YAxis : libellés masqués (hideYAxisLabels)', () => {
     expect(frieze?.friezeHeight).toBe(26);
   });
 });
+
+describe('YAxis : frise sans observable', () => {
+  it('garde son bandeau, que la liste des observables soit vide ou absente', () => {
+    const empty = { ...category('e', [], { frieze: true }) };
+    const absent = { ...category('n', [], { frieze: true }) } as IProtocolItem;
+    delete (absent as { children?: unknown }).children;
+    const withEmpty = layout([category('a', [observable('A1')]), empty]);
+    const withAbsent = layout([category('a', [observable('A1')]), { ...absent, id: 'e', name: 'Catégorie e' }]);
+    expect(withEmpty.rows.map((row) => row.label)).toContain('Catégorie e');
+    expect(withAbsent.rows).toEqual(withEmpty.rows);
+  });
+
+  it('une catégorie normale sans observable reste sans ligne', () => {
+    const absent = { ...category('n', []) } as IProtocolItem;
+    delete (absent as { children?: unknown }).children;
+    expect(layout([category('a', [observable('A1')]), absent]).rows.map((row) => row.label)).toEqual(['A1']);
+  });
+});

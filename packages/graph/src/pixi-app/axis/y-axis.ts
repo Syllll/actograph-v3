@@ -761,11 +761,12 @@ export class YAxis extends BaseGroup {
         continue;
       }
 
-      if (!category.children) {
+      const isFrieze = displayMode === DisplayModeEnum.Frieze;
+      // Une frise sans observable garde son bandeau, que la liste soit vide
+      // ou absente (catégorie tout juste créée) : même rendu dans les deux cas.
+      if (!category.children && !isFrieze) {
         continue;
       }
-
-      const isFrieze = displayMode === DisplayModeEnum.Frieze;
       if (isFrieze && labelGap !== null && previousGap !== null && previousGap < labelGap) {
         // Sous la frise aussi, une étiquette déportée doit tenir.
         axisLength += labelGap - previousGap;
@@ -791,7 +792,7 @@ export class YAxis extends BaseGroup {
         });
       } else {
         // L'observable réservé de fin d'état n'a pas de ligne.
-        const reversedChildren = category.children
+        const reversedChildren = (category.children ?? [])
           .filter((child: IProtocolItem) => !isStateEndObservable(child))
           .reverse();
         for (const observable of reversedChildren) {
