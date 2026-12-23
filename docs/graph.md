@@ -764,12 +764,14 @@ export default defineComponent({
 </script>
 ```
 
-### Composant Index.vue
+### Composant Index.vue, cœur et barre d'outils
 
-Le composant principal (`Index.vue`) est très simple :
-- Affiche un composant `d-canvas` qui fournit le canvas HTML
-- Passe la référence au canvas au composable `use-graph`
-- Le composant délègue toute la logique au composable
+Le composant de la page Graphe (`analyse/_components/graph/Index.vue`) assemble deux composants qui partagent les mêmes réglages :
+- `use-graph-settings.ts` (`useGraphSettings`) : réglages du graphe (format du temps, étirement et libellés des axes, unité et origine, hauteur et étiquettes des frises, plage visible, zoom, erreurs de dessin, export), leur restauration depuis `observation.meta` et leur persistance par la file partagée du meta ; la plage visible est enregistrée après une pause de 500 ms et au démontage. Une instance par graphe monté, créée par l'écran.
+- `GraphCore.vue` (prop `settings`) : `d-canvas` et moteur (`useGraph({ init: { canvasRef } })`), réglette de temps, clic d'édition du tracé (`use-graph-plot-editing.ts`), bandeaux d'avertissement et d'erreur de dessin. Rendu en fragment, sans conteneur propre : l'écran fournit la colonne.
+- `GraphToolbar.vue` (prop `settings`) : zoom, format du temps, unité, menu Axes, export.
+
+Un autre écran peut monter `GraphCore` seul avec `useGraphSettings()` et piloter quelques réglages par `settings.methods` (`setFriezeHeight`, `setFriezeLabels`, `runExport` avec `settings.exportSelection`…). Le moteur reste partagé au niveau du module `use-graph` : un seul graphe d'analyse monté à la fois (`graph-core-lifecycle.test.ts`).
 
 ### Composable use-graph
 
