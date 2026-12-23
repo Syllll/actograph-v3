@@ -1,5 +1,10 @@
 <template>
-  <div class="range-edit-panel-form" data-test="range-panel-form" @keydown.enter.prevent="onEnter">
+  <div
+    class="range-edit-panel-form"
+    data-test="range-panel-form"
+    @keydown.enter.prevent="onEnter"
+    @keydown.delete="onDeleteKey"
+  >
     <div class="row items-baseline no-wrap q-mb-sm">
       <div class="text-subtitle2 col">
         {{ t(isEdit ? 'rangesUi.editTitle' : 'rangesUi.addTitle') }}
@@ -15,6 +20,8 @@
       hide-bottom-space
       color="accent"
       :label="t('rangePanel.label')"
+      :error="!!labelError"
+      :error-message="labelError ?? undefined"
       data-test="range-panel-label"
     >
       <template #append>
@@ -24,6 +31,7 @@
           dense
           round
           size="sm"
+          tabindex="-1"
           :style="{ color: colorPreview }"
           icon="mdi-circle"
           :aria-label="t('rangePanel.color')"
@@ -46,14 +54,11 @@
         :key="name"
         dense
         clickable
-        :outline="name !== trimmedLabel"
+        outline
         color="accent"
-        :text-color="name === trimmedLabel ? 'white' : 'accent'"
+        text-color="accent"
         @click="pick(name)"
       >{{ name }}</q-chip>
-    </div>
-    <div v-if="isNewLabel" class="text-caption text-grey-7 q-mt-xs" data-test="range-panel-new-label">
-      {{ t('rangePanel.newLabel') }}
     </div>
 
     <div class="range-edit-panel-form__times q-mt-sm">
@@ -68,6 +73,7 @@
         :label="t('rangesUi.start')"
         :error="times.startInvalid.value"
         data-test="range-panel-start"
+        @blur="times.normalize('start')"
       />
       <q-input
         v-model="times.fields.endText"
@@ -79,12 +85,14 @@
         clearable
         color="accent"
         :label="t('rangePanel.end')"
+        :placeholder="endPlaceholder"
+        stack-label
         :error="times.endInvalid.value"
         data-test="range-panel-end"
+        @blur="times.normalize('end')"
         @clear="times.fields.endText = ''"
       />
     </div>
-    <div class="text-caption text-grey-7 q-mt-xs">{{ t('rangePanel.endHint') }}</div>
     <div v-if="times.endBeforeStart.value" class="text-caption text-negative" role="alert">
       {{ t('rangesUi.endBeforeStart') }}
     </div>
@@ -119,20 +127,26 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, nextTick, onMounted, reactive, ref, type PropType } from 'vue';
+import { computed, defineComponent, nextTick, onMounted, reactive, ref, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { RangeEditorRequest } from 'src/composables/use-range-editing';
+import { formatRangeTime } from 'src/pages/userspace/observation/_components/readings-side/range-time-text';
 import { useRangeTimeFields } from './use-range-time-fields';
 import type { RangePanelEditAnswer } from './use-range-edit-panel';
 
 /** Suggestions affichées au plus. */
 const MAX_SUGGESTIONS = 8;
+/** Un jour (ms) : en dates seules, la veille du début suivant. */
+const DAY_MS = 86_400_000;
 
 /**
  * Étape d'édition du panneau de plage : intitulé libre avec suggestions des
- * intitulés de la ligne, début, fin facultative, couleur. Ne lit ni n'écrit
- * aucun état : émet `answer` avec la plage voulue (et la couleur choisie) ou
- * la demande de suppression.
+ * intitulés portés par les plages de la ligne, début, fin facultative,
+ * couleur. Un intitulé de la ligne est retrouvé sans tenir compte de la
+ * casse ; un intitulé d'une autre ligne est refusé sur place (un nom est
+ * unique dans le protocole). Ne lit ni n'écrit aucun état : émet `answer`
+ * avec la plage voulue (et la couleur choisie) ou la demande de suppression,
+ * et `dirty` quand un champ a été modifié.
  */
 export default defineComponent({
   name: 'RangeEditPanelForm',
@@ -141,7 +155,7 @@ export default defineComponent({
     /** Couleur actuelle d'un intitulé de la catégorie (`null` s'il n'en a pas). */
     colorOf: { type: Function as PropType<(categoryId: string, name: string) => string | null>, required: true },
   },
-  emits: ['answer', 'cancel'],
+  emits: ['answer', 'cancel', 'dirty'],
   setup(props, { emit }) {
     const { t } = useI18n();
     const labelInput = ref<{ focus: () => void } | null>(null);
@@ -163,20 +177,57 @@ export default defineComponent({
       color: initialColor ?? '',
     });
 
+    const fold = (text: string) => text.trim().toLocaleLowerCase();
     const trimmedLabel = computed(() => state.label.trim());
     const names = computed(() => category.value?.observableNames ?? []);
-    const isNewLabel = computed(() => trimmedLabel.value !== '' && !names.value.includes(trimmedLabel.value));
+    /** Intitulé de la ligne désigné par la saisie, casse ignorée ; sinon la saisie. */
+    const resolvedLabel = computed(() =>
+      names.value.find((name) => fold(name) === fold(trimmedLabel.value)) ?? trimmedLabel.value);
+    /** Intitulés portés par au moins une plage de la ligne (tous, sans la liste des plages). */
+    const usedNames = computed(() => {
+      const ranges = category.value?.ranges;
+      if (!ranges) return names.value;
+      const used = new Set(ranges.map((range) => range.observableName));
+      return names.value.filter((name) => used.has(name));
+    });
     const suggestions = computed(() => {
-      const query = trimmedLabel.value.toLocaleLowerCase();
-      const matching = names.value.filter((name) => !query || name.toLocaleLowerCase().includes(query));
-      return (matching.length > 0 ? matching : names.value).slice(0, MAX_SUGGESTIONS);
+      const query = fold(trimmedLabel.value);
+      return usedNames.value
+        .filter((name) => fold(name) !== query && (!query || fold(name).includes(query)))
+        .slice(0, MAX_SUGGESTIONS);
+    });
+    /** Intitulé déjà pris dans une autre ligne. */
+    const labelError = computed<string | null>(() => {
+      const query = fold(trimmedLabel.value);
+      if (!query || names.value.some((name) => fold(name) === query)) return null;
+      const taken = (props.request.protocolObservableNames ?? []).some((name) => fold(name) === query);
+      return taken ? t('rangePanel.labelTaken') : null;
     });
     const colorPreview = computed(() => {
       if (state.color) return state.color;
-      return category.value ? props.colorOf(category.value.categoryId, trimmedLabel.value) ?? 'currentColor' : 'currentColor';
+      return category.value ? props.colorOf(category.value.categoryId, resolvedLabel.value) ?? 'currentColor' : 'currentColor';
     });
 
-    const isValid = computed(() => !!category.value && trimmedLabel.value !== '' && times.timesValid.value);
+    /** Fin vide : jusqu'au début de la plage suivante de la ligne, sinon en cours. */
+    const endPlaceholder = computed(() => {
+      const startMs = times.start.value?.getTime();
+      const next = startMs === undefined ? null : (category.value?.ranges ?? [])
+        .filter((range) => range.rangeId !== initial?.rangeId && range.start.getTime() > startMs)
+        .reduce<Date | null>((best, range) => (!best || range.start < best ? range.start : best), null);
+      if (!next) return t('rangePanel.endOpen');
+      const options = { kind: props.request.timeKind, timeZone: props.request.timeZone, durationOrigin: props.request.durationOrigin };
+      // Dates seules : la plage s'arrête la veille du début suivant.
+      const shown = props.request.timeKind === 'date' ? new Date(next.getTime() - DAY_MS) : next;
+      return t('rangePanel.endUntil', { date: formatRangeTime(shown, options) });
+    });
+
+    const isValid = computed(() => !!category.value && trimmedLabel.value !== '' && !labelError.value
+      && times.timesValid.value);
+
+    const initialFields = { label: state.label, color: state.color, start: times.fields.startText, end: times.fields.endText };
+    const dirty = computed(() => state.label !== initialFields.label || state.color !== initialFields.color
+      || times.fields.startText !== initialFields.start || times.fields.endText !== initialFields.end);
+    watch(dirty, (value) => emit('dirty', value), { immediate: true });
 
     const pick = (name: string) => {
       state.label = name;
@@ -185,13 +236,13 @@ export default defineComponent({
 
     const onSave = () => {
       if (!isValid.value || !category.value || !times.start.value) return;
-      const currentColor = props.colorOf(category.value.categoryId, trimmedLabel.value);
+      const currentColor = props.colorOf(category.value.categoryId, resolvedLabel.value);
       const answer: RangePanelEditAnswer = {
         action: 'save',
         edit: {
           rangeId: initial?.rangeId ?? null,
           categoryId: category.value.categoryId,
-          observableName: trimmedLabel.value,
+          observableName: resolvedLabel.value,
           start: times.start.value,
           end: times.end.value,
         },
@@ -210,6 +261,15 @@ export default defineComponent({
       if (isValid.value) onSave();
     };
 
+    /** Suppr hors d'un champ de saisie, sur une plage existante : « Supprimer ». */
+    const onDeleteKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Delete' || !initial?.rangeId) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      event.preventDefault();
+      onDelete();
+    };
+
     onMounted(() => {
       void nextTick(() => labelInput.value?.focus());
     });
@@ -221,8 +281,9 @@ export default defineComponent({
       times,
       state,
       trimmedLabel,
-      isNewLabel,
       suggestions,
+      labelError,
+      endPlaceholder,
       colorPreview,
       isValid,
       isEdit: !!initial?.rangeId,
@@ -230,6 +291,7 @@ export default defineComponent({
       onSave,
       onDelete,
       onEnter,
+      onDeleteKey,
     };
   },
 });

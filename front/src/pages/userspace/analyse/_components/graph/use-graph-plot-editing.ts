@@ -8,39 +8,13 @@
  * La position du clic est transmise à l'éditeur (`anchor`) : la présentation
  * fournie par l'écran (voir `RANGE_EDITING_PRESENTER`) peut s'y ancrer.
  */
-import { computed, onUnmounted, watch } from 'vue';
+import { onUnmounted, watch } from 'vue';
 import type { PixiApp, PlotClickPointer, PlotHit } from '@actograph/graph';
-import { useObservation } from 'src/composables/use-observation';
 import { useRangeEditing } from 'src/composables/use-range-editing';
-import { useWindowSync } from 'src/composables/use-window-sync';
-import { isWeb } from 'src/platform/runtime';
-import { isObservationMutationBlocked } from '@utils/observation-mutation-guard';
+import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
 import { resolvePlotEditTarget } from 'src/utils/graph-plot-edit';
 
-/**
- * Pourquoi le clic sur le tracé n'édite pas : pas de chronique, chronique
- * enregistrée en direct (`live`, ses relevés se saisissent dans la page
- * Observation), lecture seule ou opération en cours (`locked`). `null` :
- * l'édition au clic est active.
- */
-export type PlotEditingBlock = 'none' | 'live' | 'locked' | null;
-
-/** Disponibilité de l'édition au clic, sans écouter le graphe (lecture seule). */
-export const usePlotEditingAvailability = () => {
-  const observation = useObservation();
-  const windowSync = useWindowSync();
-
-  const block = computed<PlotEditingBlock>(() => {
-    const current = observation.sharedState.currentObservation;
-    if (!current?.id) return 'none';
-    if (current.meta?.entryMode !== 'manual') return 'live';
-    if (observation.sharedState.readOnlyObservation) return 'locked';
-    if (isObservationMutationBlocked(current.id)) return 'locked';
-    return !isWeb || windowSync.canEdit(current.id) ? null : 'locked';
-  });
-  const enabled = computed(() => block.value === null);
-  return { enabled, block };
-};
+export { usePlotEditingAvailability, type PlotEditingBlock } from 'src/composables/use-plot-editing-availability';
 
 export const useGraphPlotEditing = (getPixiApp: () => PixiApp | null) => {
   const rangeEditing = useRangeEditing();

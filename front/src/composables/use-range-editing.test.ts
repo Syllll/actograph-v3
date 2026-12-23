@@ -54,6 +54,18 @@ const mockObservation = {
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('quasar', () => ({ Notify: { create: (options: unknown) => mockNotify(options) } }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
+const mockAddObservable = jest.fn(async (_categoryId: string, _input: { name: string }) => true);
+const mockSetColor = jest.fn(async (_id: string, _color: string) => true);
+const mockAvailable = { value: true };
+jest.mock('src/composables/use-protocol-editing', () => ({
+  useProtocolEditing: () => ({ addObservable: mockAddObservable }),
+}));
+jest.mock('src/composables/use-observable-color', () => ({
+  useObservableColor: () => ({ setObservableColor: mockSetColor }),
+}));
+jest.mock('src/composables/use-plot-editing-availability', () => ({
+  usePlotEditingAvailability: () => ({ enabled: mockAvailable, block: { value: mockAvailable.value ? null : 'live' } }),
+}));
 jest.mock('src/composables/use-chronicle-start', () => ({
   useChronicleStart: () => ({ proposeStartMove: mockProposeStartMove }),
 }));
@@ -73,7 +85,10 @@ const fakePresenter = (overrides: Partial<RangeEditingPresenter> = {}): RangeEdi
   ...overrides,
 });
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockAvailable.value = true;
+});
 
 describe('useRangeEditing : présentation par défaut (dialogues)', () => {
   it('ouvre RangeEditDialog sans position, puis écrit le plan', async () => {
@@ -159,5 +174,90 @@ describe('useRangeEditing : présentation fournie', () => {
     });
     mount(Parent);
     expect(ids).toEqual(['poste', 'vide']);
+  });
+});
+
+/** `useRangeEditing` dans un composant (l'intention de l'éditeur a besoin des briques d'écriture). */
+function inComponent(presenter: RangeEditingPresenter) {
+  let editing!: ReturnType<typeof useRangeEditing>;
+  mount(defineComponent({
+    setup() {
+      editing = useRangeEditing({ presenter });
+      return () => h('div');
+    },
+  }));
+  return editing;
+}
+
+describe('useRangeEditing : rien n’est écrit avant l’accord', () => {
+  const overlapping = {
+    action: 'save' as const,
+    edit: { categoryId: 'poste', observableName: 'Nouveau', start: at(5), end: at(12) },
+    createObservable: true,
+    observableColor: '#123456',
+  };
+
+  it('ajustement refusé : ni intitulé, ni couleur, ni relevé', async () => {
+    const presenter = fakePresenter({
+      editRange: jest.fn(async () => overlapping),
+      chooseAdjustment: jest.fn(async () => null),
+    });
+    expect(await inComponent(presenter).openEditor({ categoryId: 'poste' })).toBe(false);
+    expect(presenter.chooseAdjustment).toHaveBeenCalledWith(expect.objectContaining({ edit: overlapping.edit }));
+    expect(mockAddObservable).not.toHaveBeenCalled();
+    expect(mockSetColor).not.toHaveBeenCalled();
+    expect(mockApply).not.toHaveBeenCalled();
+  });
+
+  it('ajustement accepté : l’intitulé est créé juste avant les relevés', async () => {
+    const order: string[] = [];
+    mockAddObservable.mockImplementationOnce(async () => { order.push('observable'); return true; });
+    mockApply.mockImplementationOnce(async () => { order.push('relevés'); });
+    const presenter = fakePresenter({
+      editRange: jest.fn(async () => overlapping),
+      chooseAdjustment: jest.fn(async (request) => request.adjustment),
+    });
+    expect(await inComponent(presenter).openEditor({ categoryId: 'poste' })).toBe(true);
+    expect(order).toEqual(['observable', 'relevés']);
+    expect(mockAddObservable).toHaveBeenCalledWith('poste', { name: 'Nouveau' });
+  });
+
+  it('intitulé impossible à créer : retour à l’édition avec la saisie, rien d’écrit', async () => {
+    mockAddObservable.mockResolvedValueOnce(false);
+    const editRange = jest.fn()
+      .mockResolvedValueOnce({ ...overlapping, edit: { ...overlapping.edit, start: at(20), end: null } })
+      .mockResolvedValueOnce(null);
+    const presenter = fakePresenter({ editRange });
+    expect(await inComponent(presenter).openEditor({ categoryId: 'poste' })).toBe(false);
+    expect(editRange).toHaveBeenCalledTimes(2);
+    expect(editRange.mock.calls[1][0].initial).toEqual(expect.objectContaining({ observableName: 'Nouveau', start: at(20) }));
+    expect(mockApply).not.toHaveBeenCalled();
+  });
+});
+
+describe('useRangeEditing : disponibilité et enchaînement unique', () => {
+  it('édition indisponible (chronique en direct, lecture seule) : rien ne s’ouvre ni ne s’écrit', async () => {
+    mockAvailable.value = false;
+    const presenter = fakePresenter();
+    const editing = useRangeEditing({ presenter });
+    expect(await editing.openEditor({ categoryId: 'poste' })).toBe(false);
+    expect(await editing.submitEdit({ categoryId: 'poste', observableName: 'A', start: at(20), end: null })).toBe(false);
+    expect(await editing.submitDelete('id:1')).toBe(false);
+    expect(presenter.editRange).not.toHaveBeenCalled();
+    expect(mockApply).not.toHaveBeenCalled();
+  });
+
+  it('un seul enchaînement à la fois', async () => {
+    let answer!: (value: null) => void;
+    const presenter = fakePresenter({ editRange: jest.fn(() => new Promise((resolve) => { answer = resolve; })) });
+    const editing = useRangeEditing({ presenter });
+    const first = editing.openEditor({ categoryId: 'poste' });
+    expect(await editing.openEditor({ categoryId: 'poste' })).toBe(false);
+    expect(presenter.editRange).toHaveBeenCalledTimes(1);
+    answer(null);
+    await first;
+    void editing.openEditor({ categoryId: 'poste' });
+    expect(presenter.editRange).toHaveBeenCalledTimes(2);
+    answer(null);
   });
 });

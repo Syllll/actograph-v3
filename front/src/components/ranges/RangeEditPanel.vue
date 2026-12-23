@@ -14,13 +14,13 @@
       :key="formKey"
       :request="view.request"
       :color-of="colorOf"
-      @answer="controller.answer"
+      @answer="controller.respond"
       @cancel="controller.cancel()"
+      @dirty="formDirty = $event"
     />
 
     <div v-else-if="view.kind === 'adjust'" data-test="range-panel-adjust">
-      <div class="text-subtitle2">{{ t('rangesUi.conflictTitle') }}</div>
-      <div class="text-body2 q-mt-xs">{{ t(`rangesUi.conflictMessage_${chosen?.kind}`) }}</div>
+      <div class="text-subtitle2">{{ adjustTitle }}</div>
       <q-option-group
         v-if="view.request.alternative"
         v-model="adjustState.choice"
@@ -32,12 +32,9 @@
         color="accent"
         data-test="range-panel-choice"
       />
-      <div class="range-edit-panel__line q-mt-sm" :title="beforeLine" data-test="range-panel-before">
-        <span class="text-weight-medium">{{ t('rangesUi.conflictBefore') }} :</span> {{ beforeLine }}
-      </div>
-      <div class="range-edit-panel__line" :title="afterLine" data-test="range-panel-after">
-        <span class="text-weight-medium">{{ t('rangesUi.conflictAfter') }} :</span> {{ afterLine }}
-      </div>
+      <ul class="range-edit-panel__sentences q-mt-sm q-mb-none" data-test="range-panel-sentences">
+        <li v-for="(sentence, index) in sentences" :key="index" class="text-body2">{{ sentence }}</li>
+      </ul>
       <div class="row justify-end q-mt-sm q-gutter-xs">
         <q-btn flat dense no-caps :label="t('dialogs.cancel')" data-test="range-panel-adjust-cancel" @click="controller.cancel()" />
         <q-btn
@@ -48,9 +45,9 @@
           color="accent"
           text-color="white"
           class="q-px-sm"
-          :label="t('rangesUi.applyAdjustment')"
+          :label="applyLabel"
           data-test="range-panel-apply"
-          @click="controller.answer(chosen)"
+          @click="controller.respond(chosen)"
         />
       </div>
     </div>
@@ -59,7 +56,7 @@
       <div class="text-subtitle2">{{ view.request.title }}</div>
       <div class="text-body2 q-mt-xs">{{ view.request.message }}</div>
       <div class="row justify-end q-mt-sm q-gutter-xs">
-        <q-btn flat dense no-caps :label="view.request.cancelLabel ?? t('dialogs.cancel')" data-test="range-panel-confirm-cancel" @click="controller.answer(false)" />
+        <q-btn flat dense no-caps :label="view.request.cancelLabel ?? t('dialogs.cancel')" data-test="range-panel-confirm-cancel" @click="controller.respond(false)" />
         <q-btn
           ref="primaryRef"
           unelevated
@@ -70,7 +67,7 @@
           class="q-px-sm"
           :label="view.request.okLabel"
           data-test="range-panel-confirm-ok"
-          @click="controller.answer(true)"
+          @click="controller.respond(true)"
         />
       </div>
     </div>
@@ -84,9 +81,9 @@
 <script lang="ts">
 import { computed, defineComponent, nextTick, onUnmounted, reactive, ref, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { RangeAdjustment, StateRange } from '@actograph/core';
-import { formatRangeTime } from 'src/pages/userspace/observation/_components/readings-side/range-time-text';
+import type { RangeAdjustment } from '@actograph/core';
 import RangeEditPanelForm from './RangeEditPanelForm.vue';
+import { describeRangeAdjustment } from './range-adjustment-text';
 import type { RangeEditPanelController } from './use-range-edit-panel';
 
 /** Largeur du panneau (px) et marge au bord de la fenêtre. */
@@ -98,8 +95,9 @@ const OFFSET = 12;
  * Panneau flottant d'édition de plage, posé près du geste qui l'a ouvert
  * (`controller.state.anchor`, coordonnées client) et gardé dans la fenêtre.
  * Montre l'étape en cours de `useRangeEditing` : édition, ajustement
- * proposé (avant et après, une ligne chacun), confirmation. Échap ou un
- * geste hors du panneau annulent l'étape.
+ * proposé (une phrase par plage touchée), confirmation. Échap annule
+ * l'étape ; un geste hors du panneau aussi, sauf si un champ a été modifié.
+ * Un clic juste après un changement d'étape est ignoré (`respond`).
  */
 export default defineComponent({
   name: 'RangeEditPanel',
@@ -153,30 +151,38 @@ export default defineComponent({
       { label: t('rangesUi.choiceSplit'), value: 'adjustment' },
       { label: t('rangesUi.choiceShorten'), value: 'alternative' },
     ]);
-    const line = (ranges: StateRange[]) => {
+    const sentences = computed(() => {
       const current = view.value;
-      if (current?.kind !== 'adjust') return '';
-      const options = {
+      if (current?.kind !== 'adjust' || !chosen.value) return [];
+      return describeRangeAdjustment(chosen.value, current.request.edit ?? null, {
         kind: current.request.timeKind,
         timeZone: current.request.timeZone,
         durationOrigin: current.request.durationOrigin,
-      };
-      return ranges.map((range) => `${range.observableName} ${range.end
-        ? t('rangesUi.period', { start: formatRangeTime(range.start, options), end: formatRangeTime(range.end, options) })
-        : t('rangesUi.periodOpen', { start: formatRangeTime(range.start, options) })}`).join(' ; ');
-    };
-    const beforeLine = computed(() => line(chosen.value?.before ?? []));
-    const afterLine = computed(() => line(chosen.value?.after ?? []));
+      }, t);
+    });
+    const adjustTitle = computed(() => (chosen.value?.kind === 'extend'
+      ? t('rangesUi.conflictTitle')
+      : t('rangePanel.overlapTitle')));
+    const applyLabel = computed(() => {
+      if (chosen.value?.kind === 'split') return t('rangesUi.choiceSplit');
+      if (chosen.value?.kind === 'shorten') return t('rangesUi.choiceShorten');
+      return t('rangesUi.applyAdjustment');
+    });
+    /** Un champ de l'étape d'édition a été modifié : un geste ailleurs ne ferme pas. */
+    const formDirty = ref(false);
 
     const ariaLabel = computed(() => {
       const current = view.value;
-      if (current?.kind === 'adjust') return t('rangesUi.conflictTitle');
+      if (current?.kind === 'adjust') return adjustTitle.value;
       if (current?.kind === 'confirm') return current.request.title;
       return t('rangePanel.title');
     });
 
     watch(view, (current, previous) => {
-      if (current?.kind === 'edit' && previous?.kind !== 'edit') formKey.value = ++formCount;
+      if (current?.kind === 'edit' && previous?.kind !== 'edit') {
+        formKey.value = ++formCount;
+        formDirty.value = false;
+      }
       if (current?.kind === 'adjust') adjustState.choice = 'adjustment';
       void nextTick(() => {
         measure();
@@ -191,6 +197,7 @@ export default defineComponent({
     const onPointerDown = (event: PointerEvent) => {
       const current = view.value;
       if (!current || current.kind === 'busy') return;
+      if (current.kind === 'edit' && formDirty.value) return;
       const target = event.target as Node | null;
       if (target && panelRef.value?.contains(target)) return;
       // Menus et fenêtres de Quasar (sélecteur de couleur) restent dans l'étape.
@@ -213,8 +220,10 @@ export default defineComponent({
       adjustState,
       chosen,
       choiceOptions,
-      beforeLine,
-      afterLine,
+      sentences,
+      adjustTitle,
+      applyLabel,
+      formDirty,
       ariaLabel,
     };
   },
@@ -231,11 +240,8 @@ export default defineComponent({
   border: 1px solid rgba(0, 0, 0, 0.08);
 }
 
-.range-edit-panel__line {
-  font-size: 0.85rem;
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.range-edit-panel__sentences {
+  padding-left: 1.1em;
+  line-height: 1.4;
 }
 </style>

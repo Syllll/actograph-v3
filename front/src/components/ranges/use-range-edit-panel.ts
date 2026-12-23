@@ -5,11 +5,11 @@
  *
  * L'enchaînement reste celui de `useRangeEditing` (plan, fin explicite,
  * ajustement, écriture groupée) : le panneau en montre chaque étape au même
- * endroit au lieu d'ouvrir des dialogues. Il accepte un intitulé nouveau :
- * l'observable est créé (`useProtocolEditing().addObservable`) avant de
- * répondre, puis la couleur choisie est écrite (`useGraphPalette`).
+ * endroit au lieu d'ouvrir des dialogues. Il accepte un intitulé nouveau et
+ * une couleur : il les renvoie comme intention (`createObservable`,
+ * `observableColor`), que `useRangeEditing` n'écrit qu'après l'accord.
  */
-import { reactive, readonly, toRaw } from 'vue';
+import { getCurrentScope, onScopeDispose, reactive, readonly, toRaw } from 'vue';
 import type { RangeAdjustment } from '@actograph/core';
 import type {
   RangeAdjustmentRequest,
@@ -19,8 +19,6 @@ import type {
   RangeEditorRequest,
 } from 'src/composables/use-range-editing';
 import type { RangeEditDialogResult } from 'src/pages/userspace/observation/_components/readings-side/range-edit-types';
-import { useProtocolEditing } from 'src/composables/use-protocol-editing';
-import { useGraphPalette } from 'src/composables/use-graph-palette';
 import { useObservation } from 'src/composables/use-observation';
 import { findObservableInCategory } from 'src/utils/protocol-groups';
 import { resolveObservableChartColor } from '@services/observations/protocol-graph-preferences.utils';
@@ -40,19 +38,34 @@ export type RangePanelView =
 export interface RangeEditPanelState {
   view: RangePanelView | null;
   anchor: RangeEditAnchor | null;
+  /** Instant (ms) du dernier changement d'étape : les clics qui le suivent de près sont ignorés. */
+  changedAt: number;
 }
 
-export const useRangeEditPanel = () => {
-  const protocolEditing = useProtocolEditing();
-  const palette = useGraphPalette();
+/** Délai (ms) pendant lequel un geste ne répond pas à une étape qui vient d'apparaître. */
+export const STEP_GESTURE_DELAY_MS = 350;
+
+export interface RangeEditPanelOptions {
+  /** Réponse à « reculer le début ? » ; par défaut la question dans le panneau. */
+  confirmStartMove?: RangeEditingPresenter['confirmStartMove'];
+}
+
+export const useRangeEditPanel = (options: RangeEditPanelOptions = {}) => {
   const observation = useObservation();
 
-  const state = reactive<RangeEditPanelState>({ view: null, anchor: null });
+  const state = reactive<RangeEditPanelState>({ view: null, anchor: null, changedAt: 0 });
   let settle: ((value: unknown) => void) | null = null;
+  // Écran démonté : plus de panneau pour répondre, toute question vaut abandon.
+  let disposed = false;
 
   const ask = <T>(view: RangePanelView): Promise<T> => new Promise<T>((resolve) => {
     settle?.(null);
+    if (disposed) {
+      resolve(null as T);
+      return;
+    }
     state.view = view;
+    state.changedAt = Date.now();
     settle = (value) => resolve(value as T);
   });
 
@@ -77,24 +90,6 @@ export const useRangeEditPanel = () => {
     return id && current ? resolveObservableChartColor(id, categoryId, current) : null;
   };
 
-  /** Crée l'intitulé s'il est nouveau et écrit la couleur ; faux si rien ne peut suivre. */
-  const prepareSave = async (
-    request: RangeEditorRequest,
-    result: Extract<RangePanelEditAnswer, { action: 'save' }>,
-  ): Promise<boolean> => {
-    const { categoryId, observableName } = result.edit;
-    const category = request.categories.find((entry) => entry.categoryId === categoryId);
-    if (!category) return false;
-    if (!category.observableNames.includes(observableName)) {
-      if (!(await protocolEditing.addObservable(categoryId, { name: observableName }))) return false;
-    }
-    if (result.color) {
-      const id = observableId(categoryId, observableName);
-      if (id) await palette.setObservableColor(id, result.color);
-    }
-    return true;
-  };
-
   const presenter: RangeEditingPresenter = {
     createsObservables: true,
     editRange: async (request) => {
@@ -102,11 +97,20 @@ export const useRangeEditPanel = () => {
       const result = await ask<RangePanelEditAnswer | null>({ kind: 'edit', request });
       if (!result) return null;
       if (result.action === 'delete') return result;
-      if (!(await prepareSave(request, result))) return null;
-      return { action: 'save', edit: result.edit };
+      const { categoryId, observableName } = result.edit;
+      const category = request.categories.find((entry) => entry.categoryId === categoryId);
+      if (!category) return null;
+      // Rien n'est écrit ici : l'intitulé nouveau et la couleur suivent l'accord.
+      return {
+        action: 'save',
+        edit: result.edit,
+        createObservable: !category.observableNames.includes(observableName),
+        observableColor: result.color ?? null,
+      };
     },
     chooseAdjustment: (request) => ask<RangeAdjustment | null>({ kind: 'adjust', request }),
     confirm: async (request) => (await ask<boolean | null>({ kind: 'confirm', request })) === true,
+    ...(options.confirmStartMove ? { confirmStartMove: options.confirmStartMove } : {}),
     close: () => {
       settle?.(null);
       settle = null;
@@ -114,12 +118,27 @@ export const useRangeEditPanel = () => {
     },
   };
 
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true;
+      presenter.close?.();
+    });
+  }
+
   return {
     state: readonly(state) as Readonly<RangeEditPanelState>,
     presenter,
     colorOf,
     /** Réponse de l'étape affichée (`null` : annuler). */
     answer,
+    /**
+     * Réponse donnée par un geste (clic, Entrée) : ignorée juste après un
+     * changement d'étape (un double clic ne valide pas l'étape suivante).
+     */
+    respond: (value: unknown) => {
+      if (Date.now() - state.changedAt < STEP_GESTURE_DELAY_MS) return;
+      answer(value);
+    },
     cancel: () => answer(null),
   };
 };
