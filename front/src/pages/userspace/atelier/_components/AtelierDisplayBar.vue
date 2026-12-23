@@ -10,8 +10,8 @@
         dense
         no-caps
         unelevated
-        size="sm"
         toggle-color="accent"
+        class="atelier-display__height"
         :disable="disabled"
         data-test="atelier-height"
         @update:model-value="(value: number) => settings.methods.setFriezeHeight(value)"
@@ -103,6 +103,10 @@ export default defineComponent({
 </script>
 
 <style scoped lang="scss">
+.atelier-display__height :deep(.q-btn) {
+  padding: 0 8px;
+}
+
 .atelier-display {
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   min-height: 40px;

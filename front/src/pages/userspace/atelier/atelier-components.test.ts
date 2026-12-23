@@ -44,6 +44,9 @@ jest.mock('src/composables/use-range-editing', () => ({
     openEditor: mockOpenEditor,
   }),
 }));
+jest.mock('src/composables/use-event-editing', () => ({
+  useEventEditing: () => ({ eventLines: { value: [{ categoryId: 'evt', categoryName: 'Événements', observableNames: [] }] } }),
+}));
 jest.mock('src/composables/use-graph-palette', () => ({ useGraphPalette: () => mockPalette }));
 jest.mock('src/pages/userspace/protocol/_components/RemoveCategoryModal.vue', () => ({ name: 'RemoveCategoryModal', render: () => null }));
 jest.mock('src/components/chronicle-interface/FullInterfaceButton.vue', () => ({
@@ -81,6 +84,7 @@ beforeEach(() => {
     cat('employeur', 'Employeur', 'Emploi'),
     cat('logement', 'Logement', 'Vie'),
     cat('bg', 'Arrière-plan', 'Vie', { graphPreferences: { displayMode: 'background' } }),
+    cat('evt', 'Événements', null, { action: 'discrete', graphPreferences: { displayMode: 'verticalLine' } }),
   ];
 });
 afterEach(() => wrappers.splice(0).forEach((wrapper) => wrapper.unmount()));
@@ -107,7 +111,7 @@ describe('AtelierRowsColumn', () => {
     expect(top(wrapper, '[data-test=atelier-row-poste]')).toBe('9px');
   });
 
-  it('une catégorie sans ligne est listée à part', async () => {
+  it('une catégorie sans ligne est listée à part (hors lignes d’événements, qui ont leurs boutons)', async () => {
     const wrapper = mountWith(AtelierRowsColumn, { layout, frame: { top: 0, height: 500 } });
     expect(wrapper.find('[data-test=atelier-row-bg]').exists()).toBe(false);
     expect(wrapper.find('[data-test=atelier-without-row]').text()).toContain('atelierUi.withoutRow:{"count":1}');

@@ -162,12 +162,13 @@
       </template>
     </div>
 
-    <div class="atelier-rows__footer column q-gutter-xs" :style="{ top: `${frame.top + frame.height}px` }">
+    <div class="atelier-rows__footer row items-center" :style="{ top: `${frame.top + frame.height}px` }">
       <q-btn
         v-if="!readOnly"
         flat
         dense
         no-caps
+        size="sm"
         align="left"
         icon="mdi-plus-box-outline"
         :label="t('atelierUi.addGroup')"
@@ -180,6 +181,7 @@
         flat
         dense
         no-caps
+        size="sm"
         align="left"
         icon="mdi-eye-off-outline"
         :label="t('atelierUi.withoutRow', { count: unplaced.length })"
@@ -220,6 +222,7 @@ import type { ProtocolItem } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
 import { useProtocolEditing } from 'src/composables/use-protocol-editing';
 import { useRangeEditing } from 'src/composables/use-range-editing';
+import { useEventEditing } from 'src/composables/use-event-editing';
 import { drawerCategorySections, nextAvailableName } from 'src/utils/protocol-groups';
 import RemoveCategoryModal from 'src/pages/userspace/protocol/_components/RemoveCategoryModal.vue';
 
@@ -254,6 +257,7 @@ export default defineComponent({
     const observation = useObservation();
     const editing = useProtocolEditing();
     const rangeEditing = useRangeEditing();
+    const events = useEventEditing();
 
     const items = computed(() =>
       ((observation.protocol.sharedState.currentProtocol?._items ?? []) as ProtocolItem[])
@@ -304,8 +308,10 @@ export default defineComponent({
       });
     });
 
+    // Les lignes d'événements (trait vertical) ont leurs propres boutons.
+    const eventLineIds = computed(() => new Set(events.eventLines.value.map((line) => line.categoryId)));
     const unplaced = computed(() => (props.layout
-      ? items.value.filter((category) => rowOf(category.id) === null)
+      ? items.value.filter((category) => rowOf(category.id) === null && !eventLineIds.value.has(category.id))
       : []));
 
     /** Une catégorie continue sans ligne reçoit une plage par sa liste (éditeur ancré au clic). */
@@ -503,6 +509,7 @@ export default defineComponent({
   position: absolute;
   left: 4px;
   right: 4px;
-  padding-top: 4px;
+  padding-top: 6px;
+  gap: 2px 4px;
 }
 </style>

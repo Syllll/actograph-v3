@@ -1,10 +1,11 @@
 <template>
-  <div class="atelier-events column q-gutter-xs" data-test="atelier-events">
+  <div class="atelier-events row items-center" data-test="atelier-events">
     <q-btn
       v-if="!readOnly && events.eventLines.value.length === 0"
       flat
       dense
       no-caps
+      size="sm"
       align="left"
       icon="mdi-format-vertical-align-center"
       :label="t('atelierUi.addEventLine')"
@@ -18,9 +19,10 @@
       flat
       dense
       no-caps
+      size="sm"
       align="left"
       icon="mdi-plus"
-      :label="t('atelierUi.addEvent', { line: line.categoryName })"
+      :label="events.eventLines.value.length > 1 ? t('atelierUi.addEventIn', { line: line.categoryName }) : t('atelierUi.addEvent')"
       :data-test="`atelier-add-event-${line.categoryId}`"
       @click="open(line, $event)"
     />
