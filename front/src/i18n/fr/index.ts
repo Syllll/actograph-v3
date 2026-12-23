@@ -101,6 +101,8 @@ export default {
     navObservation: 'Observation',
     navGraph: 'Graphe',
     navStatistics: 'Statistiques',
+    navAtelier: 'Atelier',
+    atelierTooltip: 'Ouvrir cette chronique dans l\'Atelier, une vue simplifiée pour les parcours',
     tooltipNoChronicle: 'Aucune chronique chargée',
     tooltipNoReadings:
       'Aucun relevé disponible. Veuillez d\'abord enregistrer des observations.',
@@ -108,6 +110,7 @@ export default {
     ctaObservation: 'Faire mon observation',
     ctaGraph: 'Voir mon graphe d\'activité',
     ctaStatistics: 'Voir mes statistiques',
+    ctaAtelier: 'Ouvrir l\'Atelier',
     welcomeTitle: 'Bienvenue sur ActoGraph',
     welcomeTagline:
       'Créez ou chargez une chronique pour commencer votre observation',
@@ -524,6 +527,13 @@ export default {
     errCannotRemoveObservableNoCategoryId:
       'Impossible de supprimer l\'observable : identifiant de catégorie manquant',
     errRemoveObservableFailed: 'Échec de la suppression de l\'observable',
+  },
+  atelierUi: {
+    title: 'Atelier',
+    statistics: 'Statistiques',
+    fullInterface: 'Interface complète',
+    fullInterfaceTooltip: 'Revenir aux pages Protocole, Observation et Graphe',
+    placeholder: 'L\'Atelier sera bientôt disponible ici.',
   },
   rangesUi: {
     viewReadings: 'Relevés',

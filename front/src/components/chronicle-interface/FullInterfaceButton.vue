@@ -1,0 +1,34 @@
+<template>
+  <q-btn
+    flat
+    no-caps
+    icon="mdi-view-dashboard-outline"
+    :label="$t('atelierUi.fullInterface')"
+    data-test="full-interface"
+    @click="switchToFull"
+  >
+    <q-tooltip>{{ $t('atelierUi.fullInterfaceTooltip') }}</q-tooltip>
+  </q-btn>
+</template>
+
+<script lang="ts">
+import { defineComponent } from 'vue';
+import { useChronicleInterface } from 'src/composables/use-chronicle-interface';
+
+/**
+ * Bascule vers l'interface complète : retire la préférence d'écran de la
+ * chronique et ouvre la page `target` (par défaut, voir
+ * `setChronicleInterface`).
+ */
+export default defineComponent({
+  name: 'FullInterfaceButton',
+  props: {
+    target: { type: String, default: undefined },
+  },
+  setup(props) {
+    const chronicleInterface = useChronicleInterface();
+    const switchToFull = () => chronicleInterface.setChronicleInterface(null, props.target);
+    return { switchToFull };
+  },
+});
+</script>

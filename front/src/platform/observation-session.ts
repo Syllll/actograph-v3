@@ -1,9 +1,10 @@
 import { onScopeDispose, ref, watch } from 'vue';
 import type { useObservation } from 'src/composables/use-observation';
 import { getWebSessionId } from './web-session';
+import { ATELIER_ROUTE_NAME, resolveRestoredRouteName } from 'src/composables/use-chronicle-interface/routes';
 
 const key = 'actograph.activeObservation';
-const pages = ['user_protocol', 'user_observation', 'user_analyse', 'user_statistics'];
+const pages = ['user_protocol', 'user_observation', 'user_analyse', 'user_statistics', ATELIER_ROUTE_NAME];
 
 // Save a numeric playhead on pagehide only. Never persist a path, File or blob URL.
 export function saveVideoPosition(id: number | undefined, seconds: number) {
@@ -50,6 +51,8 @@ export function useObservationSession(
   loadObservation: Observation['methods']['loadObservation'],
   home: () => void,
   seek: (seconds: number) => void,
+  /** Remplace la page restaurée quand l'écran préféré de la chronique en demande une autre. */
+  redirect?: (routeName: string) => void,
 ) {
   const phase = ref<'ready' | 'loading' | 'failed'>('ready');
   const saved = savedObservation(page);
@@ -98,6 +101,8 @@ export function useObservationSession(
         return;
       }
       if (state.currentObservation.videoPath && saved?.videoSeconds) seek(saved.videoSeconds);
+      const target = resolveRestoredRouteName(page, state.currentObservation);
+      if (target !== page) redirect?.(target);
       phase.value = 'ready';
     } catch (error: any) {
       if (leaving || !getWebSessionId()) return;

@@ -21,6 +21,7 @@ import { usePopout } from 'src/composables/use-popout';
 import { useMiniGraph } from 'src/composables/use-mini-graph';
 import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
 import { observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
+import { resolveCreationRouteName } from 'src/composables/use-chronicle-interface/routes';
 import {
   deletingObservationIds,
   observationDeletionRevision,
@@ -149,10 +150,15 @@ export const useChronicleActions = () => {
 
       await nextTick();
       await new Promise(resolve => setTimeout(resolve, 100));
+      // Une chronique créée avec l'écran Atelier (modèle Parcours) s'y ouvre ;
+      // sinon la page habituelle.
       await router.push({
-        name: diagRes.meta?.entryMode === 'manual' && !diagRes.sourceObservationId
-          ? 'user_protocol'
-          : 'user_observation',
+        name: resolveCreationRouteName(
+          { mode: diagRes.mode, meta: diagRes.meta },
+          diagRes.meta?.entryMode === 'manual' && !diagRes.sourceObservationId
+            ? 'user_protocol'
+            : 'user_observation',
+        ),
       });
     } catch (error) {
       if (isQuotaError(error)) return;

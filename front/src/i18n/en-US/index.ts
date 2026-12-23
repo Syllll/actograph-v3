@@ -101,6 +101,8 @@ export default {
     navObservation: 'Observation',
     navGraph: 'Graph',
     navStatistics: 'Statistics',
+    navAtelier: 'Workshop',
+    atelierTooltip: 'Open this chronicle in the Workshop, a simpler view for life courses',
     tooltipNoChronicle: 'No chronicle loaded',
     tooltipNoReadings:
       'No readings available. Please record observations first.',
@@ -108,6 +110,7 @@ export default {
     ctaObservation: 'Run my observation',
     ctaGraph: 'View my activity graph',
     ctaStatistics: 'View my statistics',
+    ctaAtelier: 'Open the Workshop',
     welcomeTitle: 'Welcome to ActoGraph',
     welcomeTagline:
       'Create or load a chronicle to start your observation session',
@@ -518,6 +521,13 @@ export default {
     errCannotRemoveObservableNoCategoryId:
       'Cannot remove the observable: missing category id',
     errRemoveObservableFailed: 'Could not remove the observable',
+  },
+  atelierUi: {
+    title: 'Workshop',
+    statistics: 'Statistics',
+    fullInterface: 'Full interface',
+    fullInterfaceTooltip: 'Back to the Protocol, Observation and Graph pages',
+    placeholder: 'The Workshop will soon be available here.',
   },
   rangesUi: {
     viewReadings: 'Readings',

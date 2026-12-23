@@ -60,6 +60,20 @@ describe('manual creation navigation and payload', () => {
     expect(mockRouterPush).toHaveBeenCalledWith({ name: 'user_observation' });
   });
 
+  it('opens the Atelier for a chronicle created with the Parcours screen preference', async () => {
+    mockCreateDialog.mockResolvedValue({ name: 'Parcours', mode: 'calendar',
+      meta: { entryMode: 'manual', interface: 'parcours' } });
+    await useChronicleActions().createObservation();
+    expect(mockRouterPush).toHaveBeenCalledWith({ name: 'user_atelier' });
+  });
+
+  it('ignores the preference where the Atelier does not apply', async () => {
+    mockCreateDialog.mockResolvedValue({ name: 'Parcours', mode: 'chronometer',
+      meta: { entryMode: 'manual', interface: 'parcours' } });
+    await useChronicleActions().createObservation();
+    expect(mockRouterPush).toHaveBeenCalledWith({ name: 'user_protocol' });
+  });
+
   it('has no side effects when cancelled', async () => {
     mockCreateDialog.mockResolvedValue(false);
     await useChronicleActions().createObservation();
