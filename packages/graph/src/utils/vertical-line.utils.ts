@@ -145,3 +145,80 @@ export function collectVerticalLineLabelCandidates(ctx: VerticalLineContext): Fr
       kind: 'verticalLine' as const,
     }));
 }
+
+/** Événement (relevé d'une catégorie en trait vertical) désigné sur le graphe. */
+export interface VerticalLineHit {
+  categoryId: string;
+  observableName: string;
+  timeMs: number;
+  readingId: number | null;
+  readingTempId: string | null;
+}
+
+type HitReading = { id?: number | null; tempId?: string | null; type?: string; name?: string | null; dateTime: Date | string };
+
+function toHit(categoryId: string, reading: HitReading): VerticalLineHit {
+  return {
+    categoryId,
+    observableName: reading.name ?? '',
+    timeMs: new Date(reading.dateTime).getTime(),
+    readingId: typeof reading.id === 'number' ? reading.id : null,
+    readingTempId: reading.tempId ?? null,
+  };
+}
+
+/**
+ * Trait vertical le plus proche d'un point du monde, à `toleranceX` près
+ * (unités monde), dans la hauteur de sa cible. `null` sinon.
+ */
+export function hitTestVerticalLines(
+  ctx: VerticalLineContext,
+  point: { x: number; y: number },
+  toleranceX: number,
+): VerticalLineHit | null {
+  const bounds = ctx.getAxisBounds();
+  if (!bounds || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  const fullTop = Math.min(bounds.topRight.y, bounds.bottomLeft.y);
+  const fullBottom = Math.max(bounds.topRight.y, bounds.bottomLeft.y);
+  const visibleX = ctx.getVisibleXBounds();
+  let best: { hit: VerticalLineHit; distance: number } | null = null;
+  for (const { category, readings } of ctx.readingsPerCategory) {
+    if (!isVerticalLineCategory(ctx, category)) continue;
+    const zone = getBackgroundZoneForCategory(ctx, category, fullTop, fullBottom);
+    if (!(zone.height > 0) || point.y < zone.topY || point.y > zone.topY + zone.height) continue;
+    const excluded = stateEndNames(category);
+    for (const reading of readings as ReadonlyArray<HitReading>) {
+      if (reading.type !== ReadingTypeEnum.DATA || excluded.has(reading.name ?? '')) continue;
+      const x = ctx.getDateTimePos(reading.dateTime);
+      if (!Number.isFinite(x) || !isXVisible(x, visibleX)) continue;
+      const distance = Math.abs(point.x - x);
+      if (distance <= toleranceX && (!best || distance < best.distance)) {
+        best = { hit: toHit(category.id, reading), distance };
+      }
+    }
+  }
+  return best?.hit ?? null;
+}
+
+/**
+ * Relevé désigné par l'identifiant d'un trait (`<catégorie>:line:<rang>`,
+ * voir `collectCategoryVerticalLines`), `null` s'il n'existe plus.
+ */
+export function verticalLineReadingById(
+  ctx: Pick<GraphContext, 'readingsPerCategory'>,
+  lineId: string,
+): VerticalLineHit | null {
+  const at = lineId.lastIndexOf(':line:');
+  if (at < 0) return null;
+  const categoryId = lineId.slice(0, at);
+  const rank = Number(lineId.slice(at + ':line:'.length));
+  const entry = ctx.readingsPerCategory.find((candidate) => candidate.category.id === categoryId);
+  if (!entry || !Number.isInteger(rank)) return null;
+  let index = 0;
+  for (const reading of entry.readings as ReadonlyArray<HitReading>) {
+    if (reading.type !== ReadingTypeEnum.DATA) continue;
+    index += 1;
+    if (index === rank) return toHit(categoryId, reading);
+  }
+  return null;
+}

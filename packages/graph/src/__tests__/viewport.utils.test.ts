@@ -191,4 +191,16 @@ describe('viewport.utils', () => {
       expect(isDegenerateCanvasSize(800, 400)).toBe(false);
     });
   });
+
+  describe('verticalAlign top', () => {
+    it('ancre en haut un plot moins haut que le canevas, sans changer la largeur', () => {
+      const world = { width: 400, height: 300 };
+      const canvas = { width: 800, height: 600 };
+      expect(computeFitViewportPosition(world, canvas, 1, 1)).toEqual({ x: 200, y: 150 });
+      expect(computeFitViewportPosition(world, canvas, 1, 1, 'top')).toEqual({ x: 200, y: 0 });
+      expect(computeFitViewport(world, canvas, minScale, maxScale, 'top')).toMatchObject({ x: 200, y: 0 });
+      expect(clampViewport({ scaleX: 1, scaleY: 1, x: 0, y: 80 }, world, canvas, undefined, 'top').y).toBe(0);
+      expect(clampViewport({ scaleX: 1, scaleY: 1, x: 0, y: 80 }, world, canvas).y).toBe(150);
+    });
+  });
 });

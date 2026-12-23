@@ -17,7 +17,7 @@ export interface CanvasSize {
   height: number;
 }
 
-const DEFAULT_OVERSCROLL_MARGIN = 24;
+export const DEFAULT_OVERSCROLL_MARGIN = 24;
 
 /** True when CSS/bitmap dimensions are too small to paint a meaningful frame. */
 export function isDegenerateCanvasSize(width: number, height: number): boolean {
@@ -48,19 +48,31 @@ export function computeFitScale(
 }
 
 /**
- * Position du viewport pour centrer le plot quand il est plus petit que le canvas.
+ * Place verticale du plot plus bas que le canvas : centré (défaut) ou en haut.
+ */
+export type VerticalAlign = 'center' | 'top';
+
+/** Décalage vertical d'un plot de hauteur `scaledHeight` plus petit que le canvas. */
+export function alignedOffsetY(canvasHeight: number, scaledHeight: number, verticalAlign: VerticalAlign = 'center'): number {
+  return verticalAlign === 'top' ? 0 : (canvasHeight - scaledHeight) / 2;
+}
+
+/**
+ * Position du viewport pour centrer le plot quand il est plus petit que le canvas
+ * (en hauteur : centré, ou en haut avec `verticalAlign` `top`).
  */
 export function computeFitViewportPosition(
   worldBounds: WorldBounds,
   canvasSize: CanvasSize,
   scaleX: number,
   scaleY: number,
+  verticalAlign: VerticalAlign = 'center',
 ): { x: number; y: number } {
   const scaledWidth = worldBounds.width * scaleX;
   const scaledHeight = worldBounds.height * scaleY;
 
   const x = scaledWidth < canvasSize.width ? (canvasSize.width - scaledWidth) / 2 : 0;
-  const y = scaledHeight < canvasSize.height ? (canvasSize.height - scaledHeight) / 2 : 0;
+  const y = scaledHeight < canvasSize.height ? alignedOffsetY(canvasSize.height, scaledHeight, verticalAlign) : 0;
 
   return { x, y };
 }
@@ -74,6 +86,7 @@ export function clampViewport(
   worldBounds: WorldBounds,
   canvasSize: CanvasSize,
   margin = DEFAULT_OVERSCROLL_MARGIN,
+  verticalAlign: VerticalAlign = 'center',
 ): ViewportState {
   const { scaleX, scaleY } = viewport;
   const scaledWidth = worldBounds.width * scaleX;
@@ -91,7 +104,7 @@ export function clampViewport(
   }
 
   if (scaledHeight <= canvasSize.height) {
-    y = (canvasSize.height - scaledHeight) / 2;
+    y = alignedOffsetY(canvasSize.height, scaledHeight, verticalAlign);
   } else {
     const minY = canvasSize.height - scaledHeight - margin;
     const maxY = margin;
@@ -111,9 +124,10 @@ export function computeFitViewport(
   canvasSize: CanvasSize,
   minScale: number,
   maxScale: number,
+  verticalAlign: VerticalAlign = 'center',
 ): ViewportState {
   const scale = computeFitScale(worldBounds, canvasSize, minScale, maxScale);
-  const position = computeFitViewportPosition(worldBounds, canvasSize, scale, scale);
+  const position = computeFitViewportPosition(worldBounds, canvasSize, scale, scale, verticalAlign);
   return { scaleX: scale, scaleY: scale, x: position.x, y: position.y };
 }
 
@@ -124,8 +138,9 @@ export function preserveViewportOnResize(
   viewport: ViewportState,
   worldBounds: WorldBounds,
   canvasSize: CanvasSize,
+  verticalAlign: VerticalAlign = 'center',
 ): ViewportState {
-  return clampViewport(viewport, worldBounds, canvasSize);
+  return clampViewport(viewport, worldBounds, canvasSize, DEFAULT_OVERSCROLL_MARGIN, verticalAlign);
 }
 
 /**

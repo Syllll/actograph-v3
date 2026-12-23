@@ -61,6 +61,8 @@ import type { DataArea } from '../pixi-app/data-area';
 import { YAxis } from '../pixi-app/axis/y-axis';
 import {
   collectCategoryVerticalLines,
+  hitTestVerticalLines,
+  verticalLineReadingById,
   collectVerticalLineLabelCandidates,
   collectVerticalLines,
 } from '../utils/vertical-line.utils';
@@ -306,5 +308,23 @@ describe('étiquettes des traits verticaux', () => {
       getObservablePreferences: (item) => ({ showLabel: item.graphPreferences?.showLabel as boolean }),
     }));
     expect(candidates).toEqual([]);
+  });
+});
+
+describe('trait vertical : désigner un événement', () => {
+  it('trouve le trait le plus proche, à la tolérance près et dans sa hauteur', () => {
+    const ctx = context([poste, lieu, sante, jalon()]);
+    expect(hitTestVerticalLines(ctx, { x: 203, y: FULL_TOP + 5 }, 5)).toMatchObject({
+      categoryId: 'jalons', observableName: 'Naissance',
+    });
+    expect(hitTestVerticalLines(ctx, { x: 210, y: FULL_TOP + 5 }, 5)).toBeNull();
+    expect(hitTestVerticalLines(ctx, { x: 200, y: FULL_BOTTOM + 50 }, 5)).toBeNull();
+  });
+
+  it('retrouve le relevé d’un trait par son identifiant', () => {
+    const ctx = context([jalon()]);
+    const lines = collectVerticalLines(ctx);
+    expect(verticalLineReadingById(ctx, lines[1]!.id)).toMatchObject({ observableName: 'Naissance' });
+    expect(verticalLineReadingById(ctx, 'jalons:line:99')).toBeNull();
   });
 });
