@@ -59,3 +59,16 @@ Hors périmètre de ce plan : le mobile, l'allègement général de la saisie ma
 - Chaque extraction (E1, E2) est un déplacement de code : les tests existants restent verts sans être modifiés, et un test fixe le comportement avant de déplacer là où il n'y en a pas.
 - Les chroniques sans `interface` ne voient aucune différence : mêmes pages, même page d'arrivée, même menu, à l'exception d'une entrée « Atelier » dans le menu des chroniques éligibles.
 - La version 3.1.3 et le mobile conservent la clé sans la comprendre (le `meta` est fusionné, jamais remplacé) et ouvrent la chronique normalement.
+
+## 5. État (23 décembre 2026, branche `feat/atelier-parcours`)
+
+| Lot | État |
+|---|---|
+| E1, E2, E3, A1 | Faits (voir l'historique de la branche) ; A1 révisé : bascule pour toute chronique |
+| A2 | Fait : colonne alignée (`getRowLayout`, événement `layout`), panneau de plage ancré partagé (`RangeEditPanel`), barre Affichage, événements, état vide, invite des chroniques en direct, liste « Sans ligne sur le graphe », lecture seule ; test de garde de la règle 3 (`atelier-guard.test.ts`) |
+| A3 | Fait : recette web à l'écran (créer, lignes, plages, chevauchement, événements, affichage, export, réglette, zoom et déplacement, bascule aller-retour sur un parcours, l'exemple Parcours, « Faire le café » et une chronique au chronomètre en direct avec `meta` et protocole inchangés à la clé `interface` près, rechargement, fenêtre 1024 × 700) ; scénario `e2e/web/atelier.spec.cjs` ; [documentation](../features/atelier.md) |
+| A4 | À faire : étirer une plage par son bord à la souris |
+
+Options générales ajoutées aux briques, sans « mode atelier » : `hideCategoryLabels` (moteur, `GraphCore`), position du clic avec `plotClick`, présentation injectable de `useRangeEditing` et de `useChronicleStart`, `updateCategory` et `graphPreferences` dans `useProtocolEditing`, `label` et `icon` de `FullInterfaceButton`. Corrections faites en chemin : une frise sans observable garde son bandeau ; un moteur neuf n'est pas « prêt » tant qu'il n'est pas initialisé (passage d'un écran à graphe à un autre).
+
+Points ouverts, à trancher : un clic dans une ligne déjà couverte par une plage la modifie, il n'y a pas de geste pour insérer une plage au milieu (passer par une autre date de début, ou par la vue Plages) ; la question « reculer le début ? » survient à la première plage de tout parcours neuf (le Début est posé à la création) ; à 1024 px avec le menu ouvert, la colonne de 260 px laisse peu de place au graphe.

@@ -27,6 +27,7 @@ Pour installer et démarrer le projet, voir le [README principal](../README.md).
 | [Pauses](pauses.md) | Calendrier, chronomètre, vidéo, graphe et statistiques |
 | [Graphiques](graph.md) | Intégration PixiJS, axes, zoom, export, personnalisation et options générales (plage visible, graduations calendaires, frises, groupes, fin explicite) |
 | [Modèle Parcours](features/parcours.md) | Options écrites à la création d'une frise sur plusieurs années |
+| [Atelier](features/atelier.md) | Écran simple (lignes, plages au clic, affichage) sur les briques partagées, préférence d'écran et options générales |
 | [Moteur de graphe v2](graph-engine-v2.md) | Architecture interne du moteur de rendu |
 | [Authentification](authentification.md) | JWT de l'API locale et [connexion cloud](authentification.md#cloud-actographio) |
 | [Comptes et licences](comptes-et-licences.md) | Accès étudiant/pro, compte local et compte cloud |
