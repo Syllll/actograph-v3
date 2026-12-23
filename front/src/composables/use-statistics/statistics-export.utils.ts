@@ -72,29 +72,54 @@ export const formatObservableOnPercentage = (
 
 /**
  * Lignes « Métrique / Valeur » de la vue globale, partagées par l'écran et
- * l'export. Sans aucune pause, les trois lignes de pauses n'apportent rien
- * (la durée sans pauses égale la durée totale) : elles sont omises.
+ * l'export. Sans aucune pause, les lignes de pauses n'apportent rien (la
+ * durée sans pauses égale la durée totale) : elles sont omises. Avec des
+ * pauses, la dernière ligne dit si elles sont comptées ou exclues : un export
+ * lu seul reste interprétable.
  */
 export const buildGeneralMetricRows = (
   stats: IGeneralStatistics,
   t: TranslateFn,
   formatDuration: FormatDurationFn,
+  pausesCounted = true,
 ): Array<{ label: string; value: string | number }> => {
   const hasPauses = stats.pauseCount > 0 || stats.pauseDuration > 0;
   return [
     { label: t('statisticsUi.metricTotalObservationDuration'), value: formatDuration(stats.totalDuration) },
     ...(hasPauses
-      ? [{ label: t('statisticsUi.metricObservationDurationExclPauses'), value: formatDuration(stats.observationDuration) }]
+      ? [{
+          label: t('statisticsUi.metricObservationDurationExclPauses'),
+          value: formatDuration(Math.max(0, stats.totalDuration - stats.pauseDuration)),
+        }]
       : []),
     { label: t('statisticsUi.metricTotalReadings'), value: stats.totalReadings },
     ...(hasPauses
       ? [
           { label: t('statisticsUi.metricPauseCount'), value: stats.pauseCount },
           { label: t('statisticsUi.metricTotalPauseDuration'), value: formatDuration(stats.pauseDuration) },
+          {
+            label: t('statisticsUi.metricPausesHandling'),
+            value: t(pausesCounted ? 'statisticsUi.pausesHandlingCounted' : 'statisticsUi.pausesHandlingExcluded'),
+          },
         ]
       : []),
   ];
 };
+
+/** Ligne de fin des feuilles par catégorie : durée des pauses et ce qu'elles deviennent. */
+const buildPausesExportRow = (
+  category: Pick<ICategoryStatistics, 'pauseDuration'>,
+  pausesCounted: boolean,
+  t: TranslateFn,
+  formatDuration: FormatDurationFn,
+) => ((category.pauseDuration || 0) > 0
+  ? [{
+      observableName: t(pausesCounted ? 'statisticsUi.exportPausesCountedRow' : 'statisticsUi.exportPausesExcludedRow'),
+      onDuration: formatDuration(category.pauseDuration || 0),
+      onPercentage: '',
+      onCount: '',
+    }]
+  : []);
 
 /** Durée d'une catégorie de la vue globale : « — » pour une catégorie ponctuelle, qui n'a pas de durée. */
 export const formatCategorySummaryDuration = (
@@ -120,6 +145,8 @@ export interface BuildStatisticsWorksheetsInput {
   generalBreakdown?: 'category' | 'group';
   /** Vue globale : vrai pour une catégorie continue ; une ponctuelle n'a pas de durée (« — »). */
   categoryIsContinuous?: (categoryId: string) => boolean;
+  /** Réglage de la chronique : les pauses sont comptées (défaut) ou exclues. */
+  pausesCounted?: boolean;
 }
 
 export const buildStatisticsWorksheets = (
@@ -135,6 +162,7 @@ export const buildStatisticsWorksheets = (
     formatDuration,
     generalBreakdown = 'category',
     categoryIsContinuous,
+    pausesCounted = true,
   } = input;
 
   if (activeTab === 'general') {
@@ -147,7 +175,7 @@ export const buildStatisticsWorksheets = (
           { header: t('statisticsUi.colMetric'), key: 'label', width: 40 },
           { header: t('statisticsUi.colValue'), key: 'value', width: 20 },
         ],
-        rows: buildGeneralMetricRows(generalStatistics, t, formatDuration),
+        rows: buildGeneralMetricRows(generalStatistics, t, formatDuration, pausesCounted),
       },
     ];
 
@@ -211,12 +239,15 @@ export const buildStatisticsWorksheets = (
           { header: t('statisticsUi.colOnPercentage'), key: 'onPercentage', width: 20 },
           { header: t('statisticsUi.colOccurrences'), key: 'onCount', width: 15 },
         ],
-        rows: categoryStatistics.observables.map((obs) => ({
-          observableName: obs.observableName,
-          onDuration: formatDuration(obs.onDuration),
-          onPercentage: formatObservableOnPercentage(obs, totalCategoryDuration),
-          onCount: obs.onCount,
-        })),
+        rows: [
+          ...categoryStatistics.observables.map((obs) => ({
+            observableName: obs.observableName,
+            onDuration: formatDuration(obs.onDuration),
+            onPercentage: formatObservableOnPercentage(obs, totalCategoryDuration),
+            onCount: obs.onCount,
+          })),
+          ...buildPausesExportRow(categoryStatistics, pausesCounted, t, formatDuration),
+        ],
       },
     ];
   }
@@ -258,7 +289,11 @@ export const buildStatisticsWorksheets = (
           { header: t('statisticsUi.colOnPercentage'), key: 'onPercentage', width: 20 },
           { header: t('statisticsUi.colOccurrences'), key: 'onCount', width: 15 },
         ],
-        rows: [summaryRow, ...observableRows],
+        rows: [
+          summaryRow,
+          ...observableRows,
+          ...(targetCategoryIsContinuous ? buildPausesExportRow(targetCategory, pausesCounted, t, formatDuration) : []),
+        ],
       },
     ];
   }

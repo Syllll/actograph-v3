@@ -8,8 +8,6 @@ export interface PieChartSegment {
 }
 
 export interface BuildCategoryPieChartDataOptions {
-  treatPausesAsSeparateState: boolean;
-  pauseSegmentLabel: string;
   unaccountedSegmentLabel: string;
   formatDuration: (ms: number) => string;
 }
@@ -25,22 +23,13 @@ export const CATEGORY_PIE_CHART_BASE_COLORS = [
   '#5D4037',
 ];
 
-export const CATEGORY_PIE_CHART_PAUSE_COLOR = '#9E9E9E';
-
-// Represents the portion of the observation window not covered by any observable
-// or pause (e.g. before the first observable of the category was recorded).
-// A pale, low-contrast gray (lighter than the pause color) so it reads as "no
-// data" rather than as another category. Must be a plain hex string: amCharts5's
-// ColorSet doesn't carry alpha, and its CSS rgba() parser rejects spaces after
-// commas, so an rgba() value here silently falls through to a wrong color.
+// Represents the portion of the reference duration not covered by any observable
+// (e.g. before the first observable of the category was recorded).
+// A pale, low-contrast gray so it reads as "no data" rather than as another
+// category. Must be a plain hex string: amCharts5's ColorSet doesn't carry
+// alpha, and its CSS rgba() parser rejects spaces after commas, so an rgba()
+// value here silently falls through to a wrong color.
 export const CATEGORY_PIE_CHART_UNACCOUNTED_COLOR = '#D6D6D6';
-
-export function shouldIncludePauseSegment(
-  treatPausesAsSeparateState: boolean,
-  pauseDuration: number,
-): boolean {
-  return treatPausesAsSeparateState && pauseDuration > 0;
-}
 
 /**
  * Filters out observables with no data and orders the rest by descending
@@ -64,61 +53,41 @@ export function filterAndSortPieChartObservables<
 
 type PieStatsInput = Pick<
   ICategoryStatistics,
-  | 'observables'
-  | 'totalCategoryDuration'
-  | 'pauseDuration'
-  | 'observationDuration'
-  | 'windowDuration'
+  'observables' | 'totalCategoryDuration' | 'observationDuration'
 >;
 
-function resolvePieDenominator(
-  stats: PieStatsInput,
-  includePauseSegment: boolean,
-): number {
-  const totalWindow = resolveTotalCategoryDuration(stats);
-  const pauseDuration = stats.pauseDuration || 0;
-
-  if (includePauseSegment) {
-    return totalWindow + pauseDuration;
-  }
-
-  // OFF mode: full wall-clock window. Conditional stats expose it explicitly
-  // because observationDuration is stored ex-pause for the ON-mode base.
-  if (stats.windowDuration && stats.windowDuration > 0) {
-    return stats.windowDuration;
-  }
-
-  return totalWindow;
+/**
+ * Dénominateur du camembert : la durée de référence des statistiques, la même
+ * que celle des pourcentages des tableaux et de l'export. Elle comprend le
+ * temps de pause quand les pauses sont comptées et l'exclut sinon : le
+ * camembert n'a donc jamais de part « Pause », et ses parts concordent avec
+ * les autres chiffres dans les deux réglages.
+ */
+function resolvePieDenominator(stats: PieStatsInput): number {
+  return resolveTotalCategoryDuration(stats);
 }
 
 /**
- * Duration (ms) within the observation window not covered by any observable's "on"
- * period nor by the pause segment. This happens e.g. when the first observable of a
- * category is recorded some time after the observation START: that lead time isn't
- * attributable to any observable and must be shown as an empty slice, not silently
- * dropped (which would make the other slices stretch to fill the whole pie).
+ * Duration (ms) of the reference window not covered by any observable's "on"
+ * period. This happens e.g. when the first observable of a category is recorded
+ * some time after the observation START: that lead time isn't attributable to
+ * any observable and must be shown as an empty slice, not silently dropped
+ * (which would make the other slices stretch to fill the whole pie).
  */
-export function calculateUnaccountedPieDuration(
-  stats: PieStatsInput,
-  treatPausesAsSeparateState: boolean,
-): number {
+export function calculateUnaccountedPieDuration(stats: PieStatsInput): number {
   if (!stats.observables || stats.observables.length === 0) {
     return 0;
   }
 
-  const pauseDuration = stats.pauseDuration || 0;
-  const includePauseSegment = shouldIncludePauseSegment(
-    treatPausesAsSeparateState,
-    pauseDuration,
-  );
-  const pieDenominator = resolvePieDenominator(stats, includePauseSegment);
+  const pieDenominator = resolvePieDenominator(stats);
   if (pieDenominator <= 0) {
     return 0;
   }
 
-  const accountedDuration =
-    stats.observables.reduce((sum, obs) => sum + Math.max(0, obs.onDuration || 0), 0) +
-    (includePauseSegment ? pauseDuration : 0);
+  const accountedDuration = stats.observables.reduce(
+    (sum, obs) => sum + Math.max(0, obs.onDuration || 0),
+    0,
+  );
 
   return Math.max(0, pieDenominator - accountedDuration);
 }
@@ -131,12 +100,7 @@ export function buildCategoryPieChartData(
     return [];
   }
 
-  const pauseDuration = stats.pauseDuration || 0;
-  const includePauseSegment = shouldIncludePauseSegment(
-    options.treatPausesAsSeparateState,
-    pauseDuration,
-  );
-  const pieDenominator = resolvePieDenominator(stats, includePauseSegment);
+  const pieDenominator = resolvePieDenominator(stats);
 
   const data = filterAndSortPieChartObservables(stats.observables)
     .map((obs) => {
@@ -148,19 +112,8 @@ export function buildCategoryPieChartData(
       };
     });
 
-  if (includePauseSegment && pieDenominator > 0) {
-    data.push({
-      label: options.pauseSegmentLabel,
-      value: (pauseDuration / pieDenominator) * 100,
-      durationLabel: options.formatDuration(pauseDuration),
-    });
-  }
-
   if (pieDenominator > 0) {
-    const unaccountedDuration = calculateUnaccountedPieDuration(
-      stats,
-      options.treatPausesAsSeparateState,
-    );
+    const unaccountedDuration = calculateUnaccountedPieDuration(stats);
     if (unaccountedDuration > 0) {
       data.push({
         label: options.unaccountedSegmentLabel,
@@ -174,18 +127,10 @@ export function buildCategoryPieChartData(
 }
 
 export function buildCategoryPieChartColors(
-  treatPausesAsSeparateState: boolean,
-  pauseDuration: number,
   baseColors: string[] = CATEGORY_PIE_CHART_BASE_COLORS,
   hasUnaccountedSegment = false,
 ): string[] {
-  const colors = shouldIncludePauseSegment(treatPausesAsSeparateState, pauseDuration)
-    ? [...baseColors, CATEGORY_PIE_CHART_PAUSE_COLOR]
+  return hasUnaccountedSegment
+    ? [...baseColors, CATEGORY_PIE_CHART_UNACCOUNTED_COLOR]
     : [...baseColors];
-
-  if (hasUnaccountedSegment) {
-    colors.push(CATEGORY_PIE_CHART_UNACCOUNTED_COLOR);
-  }
-
-  return colors;
 }

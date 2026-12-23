@@ -17,8 +17,9 @@ jest.mock('src/composables/use-observation/use-readings', () => ({ waitForPendin
 jest.mock('src/pages/userspace/observation/_components/readings-side/EditReadingDialog.vue', () => ({ name: 'EditReadingDialog' }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('src/composables/use-statistics', () => ({ useStatistics: () => ({
-  computedState: { canCalculateStatistics: ref(true) }, sharedState: mockStatistics,
-  methods: { loadGeneralStatistics: mockLoad },
+  computedState: { canCalculateStatistics: ref(true), hasPauses: mockHasPauses, pausesCounted: mockPausesCounted },
+  sharedState: mockStatistics,
+  methods: { loadGeneralStatistics: mockLoad, setPausesCounted: mockSetPausesCounted },
 }) }));
 jest.mock('src/composables/use-statistics/use-statistics-export', () => ({ useStatisticsExport: () => ({}) }));
 jest.mock('src/composables/use-license', () => ({ useLicense: () => ({ isStudentAccess: ref(false) }) }));
@@ -32,6 +33,9 @@ jest.mock('../pages/userspace/_components/UnmatchedReadingsBanner.vue', () => ({
 
 const mockStatistics = reactive({ loading: false, conditionalStatistics: null as unknown });
 const mockLoad = jest.fn().mockResolvedValue(undefined);
+const mockHasPauses = ref(false);
+const mockPausesCounted = ref(true);
+const mockSetPausesCounted = jest.fn().mockResolvedValue(undefined);
 const mockSync = jest.fn().mockResolvedValue(undefined);
 const mockReadings = reactive({ currentReadings: [] as IReading[] });
 const mockObservation = {
@@ -43,7 +47,11 @@ const mockObservation = {
 const slot = { template: '<div><slot /></div>' };
 const mountPage = () => mount(StatisticsPage, { global: { directives: { 'close-popup': {} }, stubs: {
   DPage: slot, QTabs: true, QTab: true, QBtn: true, QSeparator: true, QBanner: slot,
-  QIcon: true, QTabPanels: true, QTabPanel: true, QMenu: true,
+  QIcon: true, QTabPanels: true, QTabPanel: true, QMenu: true, QTooltip: true,
+  QToggle: {
+    props: ['modelValue', 'label'], emits: ['update:modelValue'],
+    template: '<button role="switch" :aria-checked="String(modelValue)" @click="$emit(\'update:modelValue\', !modelValue)">{{ label }}</button>',
+  },
 } } });
 const marker = (type: ReadingTypeEnum, ms: number) => ({ type, dateTime: new Date(ms), name: String(type) });
 it.each([false, true])('warns without FIN with START=%p and clears the warning when FIN is added', async (hasStart) => {
@@ -60,6 +68,32 @@ it.each([false, true])('warns without FIN with START=%p and clears the warning w
   await nextTick();
   expect(wrapper.get('[role="alert"]').text()).toContain('statisticsUi.missingStopWarning');
   wrapper.unmount();
+});
+
+describe('réglage « Compter les pauses »', () => {
+  beforeEach(() => {
+    mockSetPausesCounted.mockClear();
+    mockObservation.sharedState.currentObservation = { id: 1, meta: undefined };
+    mockReadings.currentReadings = [marker(ReadingTypeEnum.START, 1000), marker(ReadingTypeEnum.DATA, 2000), marker(ReadingTypeEnum.STOP, 3000)];
+  });
+  afterEach(() => { mockHasPauses.value = false; mockPausesCounted.value = true; });
+
+  it('n’est proposé que si la chronique contient des pauses', () => {
+    const wrapper = mountPage();
+    expect(wrapper.find('[data-test="pauses-counted-toggle"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('est activé par défaut et transmet le nouveau choix', async () => {
+    mockHasPauses.value = true;
+    const wrapper = mountPage();
+    const toggle = wrapper.get('[data-test="pauses-counted-toggle"]');
+    expect(toggle.attributes('aria-checked')).toBe('true');
+    expect(toggle.text()).toContain('statisticsUi.pausesToggleLabel');
+    await toggle.trigger('click');
+    expect(mockSetPausesCounted).toHaveBeenCalledWith(false);
+    wrapper.unmount();
+  });
 });
 
 describe('chronique manuelle qui exige un relevé Fin', () => {

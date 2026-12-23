@@ -34,6 +34,20 @@
         </q-tabs>
 
         <div class="row items-center q-gutter-sm">
+          <!-- Réglage de la chronique, proposé seulement si elle contient des pauses. -->
+          <q-toggle
+            v-if="statistics.computedState.hasPauses.value"
+            dense
+            color="primary"
+            class="q-mr-md"
+            :model-value="statistics.computedState.pausesCounted.value"
+            :label="t('statisticsUi.pausesToggleLabel')"
+            :disable="statistics.sharedState.loading"
+            data-test="pauses-counted-toggle"
+            @update:model-value="setPausesCounted"
+          >
+            <q-tooltip max-width="340px" :delay="300">{{ t('statisticsUi.pausesToggleHint') }}</q-tooltip>
+          </q-toggle>
           <q-btn
           flat
           dense
@@ -184,8 +198,10 @@ export default defineComponent({
 
     onMounted(loadGeneralStatisticsIfPossible);
 
+    // Une clé, pas un tableau : un tableau neuf à chaque lecture déclencherait
+    // la remise à zéro à tout changement de la chronique (un réglage enregistré).
     watch(
-      () => [observation.sharedState.currentObservation?.id, endMissing.value],
+      () => `${observation.sharedState.currentObservation?.id ?? ''}|${endMissing.value}`,
       () => {
         // La fin a changé : les calculs gardés portent sur l'ancienne durée.
         statistics.sharedState.categoryStatistics = null;
@@ -202,6 +218,14 @@ export default defineComponent({
         }
       },
     );
+
+    const setPausesCounted = async (counted: boolean) => {
+      try {
+        await statistics.methods.setPausesCounted(counted === true);
+      } catch (error) {
+        console.error('Failed to reload statistics after the pauses setting changed:', error);
+      }
+    };
 
     const hasReadingsAfterLastStop = computed(() =>
       detectReadingsAfterLastStop(observation.readings.sharedState.currentReadings)
@@ -225,6 +249,7 @@ export default defineComponent({
       exportSelection,
       exportFormatOptions,
       runExport,
+      setPausesCounted,
       state,
       isStudentAccess,
       hasReadingsAfterLastStop,

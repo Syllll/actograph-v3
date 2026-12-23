@@ -5,6 +5,7 @@ import {
   Body,
   Param,
   ParseIntPipe,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -22,6 +23,16 @@ import {
   ConditionalStatisticsDto,
 } from '../dtos/statistics-conditional.dto';
 
+/**
+ * `?includePauses=true|false` : compter ou non le temps de pause. Absent ou
+ * autre valeur : le réglage de la chronique (`meta.pausesInStatistics`).
+ */
+function parseIncludePauses(value: unknown): boolean | undefined {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  return undefined;
+}
+
 @Controller('observations/:id/statistics')
 export class StatisticsController extends BaseController {
   constructor(
@@ -37,6 +48,7 @@ export class StatisticsController extends BaseController {
   async getGeneralStatistics(
     @Req() req: any,
     @Param('id', ParseIntPipe) id: number,
+    @Query('includePauses') includePauses?: string,
   ): Promise<GeneralStatisticsDto> {
     const user = req.user;
 
@@ -46,7 +58,10 @@ export class StatisticsController extends BaseController {
       userId: user.id,
     });
 
-    return await this.statisticsService.getGeneralStatistics(id);
+    return await this.statisticsService.getGeneralStatistics(
+      id,
+      parseIncludePauses(includePauses),
+    );
   }
 
   @Get('category/:categoryId')
@@ -56,6 +71,7 @@ export class StatisticsController extends BaseController {
     @Req() req: any,
     @Param('id', ParseIntPipe) id: number,
     @Param('categoryId') categoryId: string,
+    @Query('includePauses') includePauses?: string,
   ): Promise<CategoryStatisticsDto> {
     const user = req.user;
 
@@ -65,7 +81,11 @@ export class StatisticsController extends BaseController {
       userId: user.id,
     });
 
-    return await this.statisticsService.getCategoryStatistics(id, categoryId);
+    return await this.statisticsService.getCategoryStatistics(
+      id,
+      categoryId,
+      parseIncludePauses(includePauses),
+    );
   }
 
   @Post('conditional')
@@ -75,6 +95,7 @@ export class StatisticsController extends BaseController {
     @Req() req: any,
     @Param('id', ParseIntPipe) id: number,
     @Body() request: ConditionalStatisticsRequestDto,
+    @Query('includePauses') includePauses?: string,
   ): Promise<ConditionalStatisticsDto> {
     const user = req.user;
 
@@ -84,6 +105,10 @@ export class StatisticsController extends BaseController {
       userId: user.id,
     });
 
-    return await this.statisticsService.getConditionalStatistics(id, request);
+    return await this.statisticsService.getConditionalStatistics(
+      id,
+      request,
+      parseIncludePauses(includePauses),
+    );
   }
 }

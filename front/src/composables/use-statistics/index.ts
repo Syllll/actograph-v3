@@ -7,7 +7,7 @@ import { reactive, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
 import { statisticsService } from '@services/observations/statistics.service';
-import { protocolService } from '@services/observations/protocol.service';
+import { observationService } from '@services/observations/index.service';
 import {
   IGeneralStatistics,
   ICategoryStatistics,
@@ -15,19 +15,14 @@ import {
   IConditionalStatisticsRequest,
 } from '@services/observations/statistics.interface';
 import {
-  calculateGeneralStatistics,
-  calculateCategoryStatistics,
-  calculateConditionalStatistics,
+  arePausesCountedInStatistics,
   scopeReadingsForStatistics,
   ReadingTypeEnum,
   type IReading as ICoreReading,
-  type IProtocolItem,
+  type PausesInStatistics,
   TimeDisplayFormatEnum,
 } from '@actograph/core';
-import {
-  mapConditionalStatisticsResult,
-  shouldUseLocalConditionalStatistics,
-} from './conditional-statistics.utils';
+import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
 import { createStatisticsDurationFormatter } from './statistics-duration.utils';
 
 /** Ventilation du tableau « par catégorie » de la vue globale. */
@@ -39,7 +34,6 @@ const sharedState = reactive({
   conditionalStatistics: null as IConditionalStatistics | null,
   loading: false,
   error: null as string | null,
-  treatPausesAsSeparateState: true,
   lastCategoryId: null as string | null,
   lastConditionalRequest: null as IConditionalStatisticsRequest | null,
   generalBreakdown: 'category' as GeneralStatisticsBreakdown,
@@ -56,50 +50,6 @@ const resetStatisticsCache = () => {
   sharedState.lastConditionalRequest = null;
   sharedState.generalBreakdown = 'category';
 };
-
-function normalizeReadingsForStatistics(readings: ICoreReading[]): {
-  normalizedReadings: ICoreReading[];
-  observationStart: Date;
-  observationEnd: Date;
-} | null {
-  const { scopedReadings, observationStart, observationEnd } =
-    scopeReadingsForStatistics(readings);
-
-  if (!observationStart || !observationEnd || scopedReadings.length === 0) {
-    return null;
-  }
-
-  const startT = observationStart.getTime();
-  const endT = observationEnd.getTime();
-  const normalizedReadings = scopedReadings.map((r) => {
-    if (r.type !== ReadingTypeEnum.DATA) {
-      return r;
-    }
-    const t = r.dateTime.getTime();
-    if (t < startT || t > endT) {
-      return { ...r, dateTime: new Date(Math.max(startT, Math.min(endT, t))) };
-    }
-    return r;
-  });
-
-  return { normalizedReadings, observationStart, observationEnd };
-}
-
-function getLocalStatisticsInputs(observation: ReturnType<typeof useObservation>) {
-  const readings = observation.readings.sharedState.currentReadings as ICoreReading[];
-  const protocol = observation.protocol.sharedState.currentProtocol;
-  if (!readings.length || !protocol) {
-    return null;
-  }
-
-  const normalized = normalizeReadingsForStatistics(readings);
-  if (!normalized) {
-    return null;
-  }
-
-  const protocolItems = protocolService.parseProtocolItems(protocol) as IProtocolItem[];
-  return { ...normalized, protocolItems };
-}
 
 /**
  * Statistics composable
@@ -130,6 +80,19 @@ export const useStatistics = () => {
     second: t('statisticsUi.durationUnitSecond'),
   }));
 
+  /**
+   * Les statistiques comptent-elles le temps de pause ? Réglage de la
+   * chronique (`meta.pausesInStatistics`), compté par défaut. Le même choix
+   * vaut pour les tableaux, les diagrammes et l'export.
+   */
+  const pausesCounted = computed(() =>
+    arePausesCountedInStatistics(observation.sharedState.currentObservation?.meta));
+
+  /** La chronique contient au moins une pause : le réglage n'a d'effet que dans ce cas. */
+  const hasPauses = computed(() =>
+    ((observation.readings.sharedState.currentReadings || []) as ICoreReading[])
+      .some((reading) => reading.type === ReadingTypeEnum.PAUSE_START));
+
   /** Formateur unique : tableaux, infobulles des diagrammes et exports. */
   const formatDuration = (ms: number): string => durationFormatter.value(ms);
 
@@ -159,32 +122,10 @@ export const useStatistics = () => {
         sharedState.loading = true;
         sharedState.error = null;
 
-        const includePauses = !sharedState.treatPausesAsSeparateState;
-        if (includePauses) {
-          const inputs = getLocalStatisticsInputs(observation);
-          if (!inputs) {
-            sharedState.generalStatistics = {
-              totalDuration: 0,
-              totalReadings: 0,
-              pauseCount: 0,
-              pauseDuration: 0,
-              observationDuration: 0,
-              categories: [],
-            };
-            return;
-          }
-          sharedState.generalStatistics = calculateGeneralStatistics(
-            inputs.normalizedReadings,
-            inputs.protocolItems,
-            true,
-            {
-              categoryGroups: currentObservation.meta?.categoryGroups,
-            },
-          );
-        } else {
-          sharedState.generalStatistics =
-            await statisticsService.getGeneralStatistics(currentObservation.id);
-        }
+        sharedState.generalStatistics = await statisticsService.getGeneralStatistics(
+          currentObservation.id,
+          pausesCounted.value,
+        );
       } catch (error) {
         sharedState.error =
           error instanceof Error ? error.message : 'Unknown error';
@@ -208,35 +149,11 @@ export const useStatistics = () => {
         sharedState.error = null;
         sharedState.lastCategoryId = categoryId;
 
-        const includePauses = !sharedState.treatPausesAsSeparateState;
-        if (includePauses) {
-          const inputs = getLocalStatisticsInputs(observation);
-          if (!inputs) {
-            sharedState.categoryStatistics = null;
-            return;
-          }
-
-          const category = inputs.protocolItems.find(
-            (item) => item.id === categoryId,
-          );
-          if (!category) {
-            throw new Error('Category not found');
-          }
-
-          sharedState.categoryStatistics = calculateCategoryStatistics(
-            category,
-            inputs.normalizedReadings,
-            inputs.observationStart,
-            inputs.observationEnd,
-            true,
-          );
-        } else {
-          sharedState.categoryStatistics =
-            await statisticsService.getCategoryStatistics(
-              currentObservation.id,
-              categoryId,
-            );
-        }
+        sharedState.categoryStatistics = await statisticsService.getCategoryStatistics(
+          currentObservation.id,
+          categoryId,
+          pausesCounted.value,
+        );
       } catch (error) {
         sharedState.error =
           error instanceof Error ? error.message : 'Unknown error';
@@ -262,33 +179,11 @@ export const useStatistics = () => {
         sharedState.error = null;
         sharedState.lastConditionalRequest = request;
 
-        const includePauses = shouldUseLocalConditionalStatistics(
-          sharedState.treatPausesAsSeparateState,
+        sharedState.conditionalStatistics = await statisticsService.getConditionalStatistics(
+          currentObservation.id,
+          request,
+          pausesCounted.value,
         );
-        if (includePauses) {
-          const inputs = getLocalStatisticsInputs(observation);
-          if (!inputs) {
-            sharedState.conditionalStatistics = null;
-            return;
-          }
-
-          const result = calculateConditionalStatistics(
-            inputs.normalizedReadings,
-            inputs.protocolItems,
-            request,
-            true,
-          );
-          sharedState.conditionalStatistics = mapConditionalStatisticsResult(
-            request,
-            result,
-          );
-        } else {
-          sharedState.conditionalStatistics =
-            await statisticsService.getConditionalStatistics(
-              currentObservation.id,
-              request,
-            );
-        }
       } catch (error) {
         sharedState.error =
           error instanceof Error ? error.message : 'Unknown error';
@@ -296,6 +191,36 @@ export const useStatistics = () => {
       } finally {
         sharedState.loading = false;
       }
+    },
+
+    /**
+     * Change la place des pauses dans les statistiques de la chronique,
+     * l'enregistre dans sa `meta`, puis recalcule ce qui est affiché.
+     */
+    setPausesCounted: async (counted: boolean) => {
+      const current = observation.sharedState.currentObservation;
+      if (!current?.id || counted === pausesCounted.value) return;
+      const pausesInStatistics: PausesInStatistics = counted ? 'counted' : 'excluded';
+      // Ce qui est affiché maintenant, relevé avant tout changement d'état.
+      const shownCategoryId = sharedState.categoryStatistics ? sharedState.lastCategoryId : null;
+      const shownConditionalRequest = sharedState.conditionalStatistics ? sharedState.lastConditionalRequest : null;
+      observation.sharedState.currentObservation = {
+        ...current, meta: { ...(current.meta ?? {}), pausesInStatistics },
+      } as typeof observation.sharedState.currentObservation;
+      void observationGraphMetaPersistQueue.schedule(current.id, { pausesInStatistics }, async (id, patch) => {
+        try {
+          const updated = await observationService.update(Number(id), { meta: patch });
+          if (observationGraphMetaPersistQueue.hasPending(id)) return;
+          const merged = mergeMetaIfSameObservation(observation.sharedState.currentObservation, id, updated?.meta);
+          if (merged) observation.sharedState.currentObservation = merged as typeof observation.sharedState.currentObservation;
+        } catch (error) {
+          console.error('Failed to persist the pauses setting:', error);
+        }
+      });
+      // Le calcul reçoit le choix en paramètre : il n'attend pas l'enregistrement.
+      await methods.loadGeneralStatistics();
+      if (shownCategoryId) await methods.loadCategoryStatistics(shownCategoryId);
+      if (shownConditionalRequest) await methods.loadConditionalStatistics(shownConditionalRequest);
     },
 
     /**
@@ -317,6 +242,8 @@ export const useStatistics = () => {
     hasCategoryGroups: computed(() =>
       (sharedState.generalStatistics?.groups?.length ?? 0) > 0),
     observedDurationMs,
+    pausesCounted,
+    hasPauses,
   };
 
   return {

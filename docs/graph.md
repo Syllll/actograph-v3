@@ -697,7 +697,7 @@ Une pause marque un intervalle temporel avec `PAUSE_START` et `PAUSE_END`.
 
 ### Statistiques
 
-Comportement figé côté front : `treatPausesAsSeparateState: true` (pas de toggle UI) → exclusion des pauses des durées d’observables + segment « Pause » au camembert. Voir [docs/pauses.md](pauses.md#statistiques).
+Les statistiques comptent le temps de pause par défaut, comme le tracé qui traverse la pause. Le réglage « Compter les pauses » de la page Statistiques permet de l'exclure, chronique par chronique. Il ne change pas le graphe d'activité : la bande grise reste affichée. Voir [docs/pauses.md](pauses.md#statistiques).
 
 ### Limitation : mode chronomètre + vidéo
 

@@ -247,8 +247,20 @@ describe('vue globale : lignes sobres', () => {
     expect(buildGeneralMetricRows(general, t, formatDuration).map((row) => row.label)).toEqual([
       'statisticsUi.metricTotalObservationDuration', 'statisticsUi.metricTotalReadings',
     ]);
-    const withPause = { ...general, pauseCount: 1, pauseDuration: 10, observationDuration: 90 };
-    expect(buildGeneralMetricRows(withPause, t, formatDuration)).toHaveLength(5);
+    // Avec une pause : durée sans pauses, nombre, durée, et ce qu'elles deviennent.
+    const withPause = { ...general, pauseCount: 1, pauseDuration: 10, observationDuration: general.totalDuration };
+    const counted = buildGeneralMetricRows(withPause, t, formatDuration);
+    expect(counted).toHaveLength(6);
+    expect(counted[1]).toEqual({
+      label: 'statisticsUi.metricObservationDurationExclPauses', value: `${general.totalDuration - 10}ms`,
+    });
+    expect(counted[5]).toEqual({ label: 'statisticsUi.metricPausesHandling', value: 'statisticsUi.pausesHandlingCounted' });
+    // Pauses exclues : la durée sans pauses ne dépend pas du réglage, seule la dernière ligne change.
+    const excluded = buildGeneralMetricRows(
+      { ...withPause, observationDuration: general.totalDuration - 10 }, t, formatDuration, false,
+    );
+    expect(excluded.slice(0, 5)).toEqual(counted.slice(0, 5));
+    expect(excluded[5].value).toBe('statisticsUi.pausesHandlingExcluded');
     const sheets = buildStatisticsWorksheets({
       activeTab: 'general', generalStatistics: general, categoryStatistics: null,
       conditionalStatistics: null, t, formatDuration,
