@@ -21,6 +21,7 @@ import {
   type PrepareExportScene,
 } from '../engine/ExportPipeline';
 import type { GraphTimeRangeInput } from '../utils/time-range.utils';
+import type { GraphRowLayout } from '../types/row-layout';
 import { exportSvgScene } from '../engine/svg-scene-exporter';
 import type { SvgDocument } from '../utils/svg-document';
 import { HoverLayer } from '../layers/HoverLayer';
@@ -173,6 +174,8 @@ export class PixiApp {
   private contextRestoreOuterRafId: number | null = null;
   private contextRestoreInnerRafId: number | null = null;
   private viewportPaintRafId: number | null = null;
+  /** Émission `layout` en attente (une par image d'animation). */
+  private layoutEmitRafId: number | null = null;
   private pendingViewportLabelRefresh = false;
   /**
    * Resize observed while executeDrawBody was mutating. Applied at the start
@@ -660,6 +663,7 @@ export class PixiApp {
     } else if (!options.skipRender) {
       this.requestRender();
     }
+    this.scheduleLayoutEmit();
     return true;
   }
 
@@ -1312,6 +1316,7 @@ export class PixiApp {
       this.hasCommittedWorld = true;
       this.drawFailureAutoRetryArmed = false;
       this.cancelDrawFailureAutoRetryRaf();
+      this.scheduleLayoutEmit();
     } catch (error) {
       // Keep midDraw + failed until a later successful build. requestRender is
       // present-only and will no-op here; recovery is autoRetry / retryDraw.
@@ -1565,6 +1570,58 @@ export class PixiApp {
     });
   }
 
+  /**
+   * Lignes du graphe en pixels écran relatifs au canevas (pixels CSS, origine
+   * en haut à gauche) : zone du tracé et lignes de haut en bas (titres de
+   * groupe et catégories), après zoom, déplacement et étirement des axes.
+   * Les catégories masquées, en arrière-plan ou en trait vertical n'ont pas de
+   * ligne. `null` avant le premier dessin réussi ou après destruction.
+   * Lecture seule : ne déclenche aucun rendu.
+   */
+  public getRowLayout(): GraphRowLayout | null {
+    if (!this.isInitialized || !this.hasCommittedWorld || !this.overlayRoot || !this.yAxis) {
+      return null;
+    }
+    const bounds = this.getPlotBoundsInOverlay();
+    if (!bounds) return null;
+    const toScreenY = (worldY: number) =>
+      this.overlayRoot.toLocal(this.yAxis.toGlobal({ x: 0, y: worldY })).y;
+    const rows = this.yAxis.getRowExtents().map((row) => {
+      const a = toScreenY(row.top);
+      const b = toScreenY(row.top + row.height);
+      return { ...row, top: Math.min(a, b), height: Math.abs(b - a) };
+    });
+    return {
+      plot: { left: bounds.leftX, right: bounds.rightX, top: bounds.topY, bottom: bounds.bottomY },
+      rows,
+    };
+  }
+
+  /**
+   * Émet `layout` (avec `getRowLayout()`) à la prochaine image d'animation,
+   * une seule fois par image. Sans écouteur, ne fait rien.
+   */
+  private scheduleLayoutEmit(): void {
+    if (this.layoutEmitRafId !== null || this.isDestroyed) return;
+    const events = this.events as { listenerCount?: (event: string) => number };
+    if (typeof events.listenerCount !== 'function' || events.listenerCount('layout') === 0) return;
+    if (typeof requestAnimationFrame !== 'function') return;
+    this.layoutEmitRafId = requestAnimationFrame(() => {
+      this.layoutEmitRafId = null;
+      // Pendant un export, la vue est temporaire : la fin de l'export réémet.
+      if (this.exportInProgress) return;
+      const layout = this.getRowLayout();
+      if (layout) this.events.emit('layout', layout);
+    });
+  }
+
+  private cancelLayoutEmitRaf(): void {
+    if (this.layoutEmitRafId !== null) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.layoutEmitRafId);
+      this.layoutEmitRafId = null;
+    }
+  }
+
   private setViewportTransform(
     transform: { scale?: number; x?: number; y?: number },
     options?: { emitZoom?: boolean; skipRender?: boolean; skipLabelRefresh?: boolean },
@@ -1595,6 +1652,7 @@ export class PixiApp {
     // Pan/zoom changes world→overlay mapping; clear stale crosshair until the
     // user moves the pointer again.
     this.hoverLayer.clear();
+    this.scheduleLayoutEmit();
 
     if (options?.emitZoom !== false) {
       this.events.emit('zoom', baseScale);
@@ -2236,6 +2294,8 @@ export class PixiApp {
     } finally {
       this.exportInProgress = false;
       if (this.isEngineReady()) this.consumePendingCanvasResizeAfterIdle();
+      // L'export pose une vue temporaire : la disposition finale est la vue rétablie.
+      this.scheduleLayoutEmit();
     }
   }
 
@@ -2259,6 +2319,7 @@ export class PixiApp {
       this.renderScheduler.bumpGeneration();
       this.drawFrameScheduled = false;
       this.cancelViewportPaintRaf();
+      this.cancelLayoutEmitRaf();
       this.cancelContextRestoreRafs();
       this.cancelDrawFailureAutoRetryRaf();
       this.contextRestoring = false;

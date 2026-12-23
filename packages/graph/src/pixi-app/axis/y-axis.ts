@@ -31,6 +31,7 @@ import { AxisStrokeCommitState } from '../../utils/axis-stroke-commit';
 import { normalizeAxisFontSize } from '../../types/graph-render-options';
 import { measureAxisTextWidth } from '../../utils/text-metrics.utils';
 import { Y_AXIS_LAYOUT, getYAxisObservableHeight } from '../../lib/axis-layout.constants';
+import type { GraphRowExtent } from '../../types/row-layout';
 
 // ============================================================================
 // Constants
@@ -613,6 +614,61 @@ export class YAxis extends BaseGroup {
   /** Titres de groupe dessinés (positions absolues), pour les tests et l'export. */
   public getGroupTitles(): ReadonlyArray<{ name: string; pos: number }> {
     return this.groupTitles.map((title) => ({ ...title }));
+  }
+
+  /**
+   * Lignes dessinées, de haut en bas, en coordonnées monde de l'axe (comme
+   * `getFriezeInfo`). Une frise occupe sa bande ; une catégorie d'observables
+   * va d'une demi-ligne au-dessus de son premier observable à une demi-ligne
+   * sous le dernier ; un titre de groupe occupe son bandeau réservé. Vide
+   * avant le premier dessin. Lecture seule : ne change rien au rendu.
+   */
+  public getRowExtents(): GraphRowExtent[] {
+    if (!this.axisStart) return [];
+    const rows: GraphRowExtent[] = [];
+    const byCategory = new Map<string, { category: ProtocolItem; top: number; bottom: number }>();
+    const halfRow = getYAxisObservableHeight(this.fontSize) / 2;
+    for (const tick of this.ticks) {
+      if (tick.pos === undefined) continue;
+      let top: number;
+      let bottom: number;
+      if (tick.isFrieze && tick.friezeStartY !== undefined && tick.friezeEndY !== undefined) {
+        top = Math.min(tick.friezeStartY, tick.friezeEndY);
+        bottom = Math.max(tick.friezeStartY, tick.friezeEndY);
+      } else {
+        top = tick.pos - halfRow;
+        bottom = tick.pos + halfRow;
+      }
+      const existing = byCategory.get(tick.category.id);
+      if (existing) {
+        existing.top = Math.min(existing.top, top);
+        existing.bottom = Math.max(existing.bottom, bottom);
+      } else {
+        byCategory.set(tick.category.id, { category: tick.category, top, bottom });
+      }
+    }
+    for (const { category, top, bottom } of byCategory.values()) {
+      const groupName = getCategoryGroup(category);
+      rows.push({
+        kind: 'category',
+        categoryId: category.id,
+        ...(groupName ? { groupName } : {}),
+        top,
+        height: bottom - top,
+        displayMode: getEffectiveDisplayMode(category),
+      });
+    }
+    const titleHeight = (this.fontSize + GROUP_CONFIG.TITLE_PADDING) / this.axisStretch.y;
+    for (const title of this.groupTitles) {
+      rows.push({
+        kind: 'group-title',
+        groupName: title.name,
+        top: title.pos - titleHeight / 2,
+        height: titleHeight,
+        displayMode: null,
+      });
+    }
+    return rows.sort((a, b) => a.top - b.top);
   }
 
   private computeAxisLengthAndTicks(): {

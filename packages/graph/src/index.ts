@@ -81,3 +81,6 @@ export type { CalendarTick, CalendarTickUnit } from './utils/calendar-ticks.util
 export { hitTestPlot } from './utils/plot-hit-test.utils';
 export type { PlotHit, PlotHitRange, PlotHitContext } from './utils/plot-hit-test.utils';
 export { PlotClickTracker, PLOT_CLICK_MAX_MOVE_PX } from './utils/plot-click.utils';
+
+// Disposition des lignes en pixels écran (`PixiApp.getRowLayout()`, événement `layout`)
+export type { GraphRowLayout, GraphRowExtent } from './types/row-layout';
