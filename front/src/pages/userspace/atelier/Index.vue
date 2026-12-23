@@ -2,16 +2,19 @@
   <DPage>
     <div class="atelier-workspace fit column no-wrap">
       <div class="atelier-header row items-center no-wrap q-px-md q-py-sm">
-        <div class="text-h6 col ellipsis" data-test="atelier-chronicle-name">
-          {{ chronicleName }}
-        </div>
-        <q-btn
-          flat
-          no-caps
-          icon="mdi-chart-box"
-          :label="$t('atelierUi.statistics')"
-          :to="{ name: 'user_statistics' }"
-          data-test="atelier-statistics"
+        <q-input
+          :model-value="nameDraft ?? chronicleName"
+          class="col atelier-header__name"
+          dense
+          borderless
+          :readonly="readOnly || !hasChronicle"
+          :aria-label="$t('atelierUi.chronicleName')"
+          data-test="atelier-chronicle-name"
+          @update:model-value="(value: string | number | null) => { nameDraft = String(value ?? '') }"
+          @focus="selectAll"
+          @blur="renameChronicle"
+          @keydown.enter="blurTarget"
+          @keydown.esc="cancelRename"
         />
         <full-interface-button />
       </div>
@@ -35,18 +38,31 @@
           />
         </div>
 
-        <atelier-empty-state v-if="!hasCategories" class="col" :read-only="readOnly" />
+        <atelier-empty-state v-if="!hasCategories" class="col" :read-only="readOnly" @added="focusGroup = $event" />
 
         <div v-else class="atelier-body col row no-wrap" data-test="atelier-body">
           <div ref="columnRef" class="atelier-column">
-            <atelier-rows-column :layout="layout" :frame="frame" :read-only="readOnly" :canvas="canvasEl">
+            <atelier-rows-column
+              :layout="layout"
+              :frame="frame"
+              :read-only="readOnly"
+              :canvas="canvasEl"
+              :focus-group="focusGroup"
+            >
               <template #footer>
-                <atelier-events :read-only="readOnly" />
+                <atelier-events ref="eventsRef" :read-only="readOnly" />
               </template>
             </atelier-rows-column>
           </div>
           <div ref="graphRef" class="atelier-graph col column no-wrap">
-            <graph-core :settings="settings" hide-category-labels />
+            <graph-core
+              :settings="settings"
+              hide-category-labels
+              wheel-zooms-time
+              plot-hint-when-empty
+              align-top
+              event-labels-always
+            />
             <atelier-row-guides :layout="layout" :frame="frame" />
           </div>
         </div>
@@ -62,9 +78,11 @@
 <script lang="ts">
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import type { GraphRowLayout, PixiApp } from '@actograph/graph';
+import { Notify } from 'quasar';
+import { useI18n } from 'vue-i18n';
+import type { GraphRowLayout, PixiApp, PlotClickPointer, VerticalLineHit } from '@actograph/graph';
 import { useObservation } from 'src/composables/use-observation';
-import { RANGE_EDITING_PRESENTER } from 'src/composables/use-range-editing';
+import { RANGE_EDITING_PRESENTER, type RangeEditAnchor } from 'src/composables/use-range-editing';
 import { useGraphSettings } from 'src/pages/userspace/analyse/_components/graph/use-graph-settings';
 import { usePlotEditingAvailability } from 'src/pages/userspace/analyse/_components/graph/use-graph-plot-editing';
 import GraphCore from 'src/pages/userspace/analyse/_components/graph/GraphCore.vue';
@@ -99,10 +117,12 @@ export default defineComponent({
   },
   setup() {
     const router = useRouter();
+    const { t } = useI18n();
     const observation = useObservation();
     const settings = useGraphSettings();
     const availability = usePlotEditingAvailability();
-    const panel = useRangeEditPanel();
+    // Dans cet écran, une date avant le début le recule sans question.
+    const panel = useRangeEditPanel({ confirmStartMove: async () => true });
     provide(RANGE_EDITING_PRESENTER, panel.presenter);
 
     const chronicleName = computed(() => observation.sharedState.currentObservation?.name ?? '');
@@ -148,12 +168,44 @@ export default defineComponent({
       measureFrame();
     };
 
+    // Clic sur un événement (trait ou nom) : son petit panneau.
+    const eventsRef = ref<{ openEvent: (hit: VerticalLineHit, anchor: RangeEditAnchor | null) => void } | null>(null);
+    const onEventClick = (hit: VerticalLineHit, pointer?: PlotClickPointer) => {
+      eventsRef.value?.openEvent(hit, pointer ? { clientX: pointer.clientX, clientY: pointer.clientY } : null);
+    };
+
     const pixiApp = computed(() => settings.graph.sharedState.pixiApp as PixiApp | null);
     watch(pixiApp, (app, previous) => {
       previous?.events.off('layout', onLayout);
+      previous?.events.off('eventClick', onEventClick);
       layout.value = app?.getRowLayout() ?? null;
       app?.events.on('layout', onLayout);
+      app?.events.on('eventClick', onEventClick);
     }, { immediate: true });
+
+    /** Groupe créé depuis l'état vide : la colonne met son titre en saisie. */
+    const focusGroup = ref<string | null>(null);
+
+    // Nom de la chronique, modifiable sur place.
+    const nameDraft = ref<string | null>(null);
+    const renameChronicle = async () => {
+      const value = nameDraft.value?.trim() ?? '';
+      nameDraft.value = null;
+      const current = observation.sharedState.currentObservation;
+      if (!current?.id || !value || value === current.name || readOnly.value) return;
+      try {
+        await observation.methods.updateObservation(current.id, { name: value });
+      } catch (error) {
+        console.error('Failed to rename the chronicle:', error);
+        Notify.create({ type: 'negative', message: t('atelierUi.renameFailed') });
+      }
+    };
+    const cancelRename = (event: KeyboardEvent) => {
+      nameDraft.value = null;
+      (event.target as HTMLElement | null)?.blur();
+    };
+    const selectAll = (event: FocusEvent) => (event.target as HTMLInputElement | null)?.select?.();
+    const blurTarget = (event: KeyboardEvent) => (event.target as HTMLElement | null)?.blur();
 
     let resizeObserver: ResizeObserver | null = null;
     const observe = () => {
@@ -168,6 +220,7 @@ export default defineComponent({
     onBeforeUnmount(() => {
       resizeObserver?.disconnect();
       pixiApp.value?.events.off('layout', onLayout);
+      pixiApp.value?.events.off('eventClick', onEventClick);
       panel.presenter.close?.();
     });
 
@@ -184,6 +237,13 @@ export default defineComponent({
       canvasEl,
       layout,
       frame,
+      eventsRef,
+      focusGroup,
+      nameDraft,
+      renameChronicle,
+      cancelRename,
+      selectAll,
+      blurTarget,
     };
   },
 });
@@ -192,6 +252,11 @@ export default defineComponent({
 <style lang="scss" scoped>
 .atelier-header {
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.atelier-header__name :deep(input) {
+  font-size: 1.25rem;
+  font-weight: 500;
 }
 
 .atelier-hint {

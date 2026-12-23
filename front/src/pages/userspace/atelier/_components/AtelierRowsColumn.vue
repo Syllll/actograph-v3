@@ -21,6 +21,7 @@
             :aria-label="t('atelierUi.groupName')"
             data-test="atelier-group-name"
             @update:model-value="(value: string | number | null) => { drafts[`g:${section.name}`] = String(value ?? '') }"
+            @focus="selectAll"
             @blur="renameGroup(section.name!)"
             @keydown.enter="blurTarget"
             @keydown.esc="cancelDraft(`g:${section.name}`, $event)"
@@ -55,6 +56,10 @@
                 </q-item>
                 <q-item clickable v-close-popup :disable="section.last" @click="moveGroup(section.name!, 1)">
                   <q-item-section>{{ t('atelierUi.moveDown') }}</q-item-section>
+                </q-item>
+                <q-separator />
+                <q-item clickable v-close-popup data-test="atelier-group-delete" @click="ungroup(section.name!)">
+                  <q-item-section>{{ t('atelierUi.deleteGroup') }}</q-item-section>
                 </q-item>
               </q-list>
             </q-menu>
@@ -91,6 +96,7 @@
             :aria-label="t('atelierUi.rowName')"
             data-test="atelier-row-name"
             @update:model-value="(value: string | number | null) => { drafts[`c:${row.category.id}`] = String(value ?? '') }"
+            @focus="selectAll"
             @blur="renameCategory(row.category)"
             @keydown.enter="blurTarget"
             @keydown.esc="cancelDraft(`c:${row.category.id}`, $event)"
@@ -107,10 +113,10 @@
           >
             <q-menu>
               <q-list dense style="min-width: 220px">
-                <q-item clickable v-close-popup :disable="row.first" data-test="atelier-row-up" @click="moveCategory(row.category, -1)">
+                <q-item clickable v-close-popup :disable="!canMove(row.category, -1)" data-test="atelier-row-up" @click="moveCategory(row.category, -1)">
                   <q-item-section>{{ t('atelierUi.moveUp') }}</q-item-section>
                 </q-item>
-                <q-item clickable v-close-popup :disable="row.last" data-test="atelier-row-down" @click="moveCategory(row.category, 1)">
+                <q-item clickable v-close-popup :disable="!canMove(row.category, 1)" data-test="atelier-row-down" @click="moveCategory(row.category, 1)">
                   <q-item-section>{{ t('atelierUi.moveDown') }}</q-item-section>
                 </q-item>
                 <q-item clickable data-test="atelier-row-group">
@@ -162,13 +168,12 @@
       </template>
     </div>
 
-    <div class="atelier-rows__footer row items-center" :style="{ top: `${frame.top + frame.height}px` }">
+    <div class="atelier-rows__footer column" :style="{ top: `${frame.top + frame.height}px` }">
       <q-btn
         v-if="!readOnly"
         flat
         dense
         no-caps
-        size="sm"
         align="left"
         icon="mdi-plus-box-outline"
         :label="t('atelierUi.addGroup')"
@@ -181,7 +186,6 @@
         flat
         dense
         no-caps
-        size="sm"
         align="left"
         icon="mdi-eye-off-outline"
         :label="t('atelierUi.withoutRow', { count: unplaced.length })"
@@ -208,13 +212,18 @@
     <RemoveCategoryModal
       v-model="removeState.open"
       :category="removeState.category"
+      :title="t('atelierUi.deleteRow')"
+      :message="removeState.message"
+      warning=""
+      :ok-label="t('rangesUi.delete')"
       @category-removed="onRemoved"
     />
   </div>
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, reactive, type PropType } from 'vue';
+import { computed, defineComponent, nextTick, onBeforeUnmount, reactive, watch, type PropType } from 'vue';
+import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { getCategoryGroup, ProtocolItemActionEnum } from '@actograph/core';
 import type { GraphRowLayout } from '@actograph/graph';
@@ -251,11 +260,15 @@ export default defineComponent({
     readOnly: { type: Boolean, default: false },
     /** Canevas du graphe : la molette sur la colonne lui est transmise. */
     canvas: { type: Object as PropType<HTMLElement | null>, default: null },
+    /** Groupe créé avant le montage de la colonne : son titre est mis en saisie. */
+    focusGroup: { type: String as PropType<string | null>, default: null },
   },
   setup(props) {
     const { t } = useI18n();
+    const $q = useQuasar();
     const observation = useObservation();
-    const editing = useProtocolEditing();
+    // Les ajouts se voient dans la colonne : pas de notification de succès.
+    const editing = useProtocolEditing({ notifySuccess: false });
     const rangeEditing = useRangeEditing();
     const events = useEventEditing();
 
@@ -279,11 +292,9 @@ export default defineComponent({
         const extents = section.categories
           .map((category) => ({ category, extent: rowOf(category.id) }))
           .filter((entry) => entry.extent !== null);
-        const rows = extents.map(({ category, extent }, index) => ({
+        const rows = extents.map(({ category, extent }) => ({
           category,
           group: getCategoryGroup(category),
-          first: index === 0,
-          last: index === extents.length - 1,
           style: at(extent!.top + extent!.height / 2 - LINE_HEIGHT / 2, LINE_HEIGHT),
         }));
         const firstTop = extents[0]?.extent?.top ?? null;
@@ -315,8 +326,8 @@ export default defineComponent({
       : []));
 
     /** Une catégorie continue sans ligne reçoit une plage par sa liste (éditeur ancré au clic). */
-    const canAddRange = (category: ProtocolItem) =>
-      !props.readOnly && rangeEditing.categoryOptions.value.some((option) => option.categoryId === category.id);
+    const canAddRange = (category: ProtocolItem) => !props.readOnly && rangeEditing.available.value
+      && rangeEditing.categoryOptions.value.some((option) => option.categoryId === category.id);
     const addRange = (category: ProtocolItem, event: MouseEvent) => {
       if (!canAddRange(category)) return;
       void rangeEditing.openEditor(
@@ -342,13 +353,34 @@ export default defineComponent({
       const name = takeDraft(`c:${category.id}`);
       if (name && name !== category.name) void editing.updateCategory(category.id, { name });
     };
-    const renameGroup = (name: string) => {
+    /** Vers le nom d'un autre groupe : fusion des deux, après accord. */
+    const renameGroup = async (name: string) => {
       const value = takeDraft(`g:${name}`);
-      if (value && value !== name) void editing.renameGroup(name, value);
+      if (!value || value === name || !editing.canRenameGroup()) return;
+      const existing = groupNames.value.find((group) => group !== name
+        && group.trim().toLocaleLowerCase() === value.toLocaleLowerCase());
+      if (existing) {
+        const merge = await new Promise<boolean>((resolve) => {
+          $q.dialog({
+            title: t('atelierUi.mergeGroupsTitle'),
+            message: t('atelierUi.mergeGroupsMessage', { from: name, to: existing }),
+            cancel: { flat: true, noCaps: true, label: t('dialogs.cancel') },
+            ok: { unelevated: true, noCaps: true, color: 'accent', label: t('atelierUi.mergeGroupsOk') },
+            persistent: false,
+          }).onOk(() => resolve(true)).onCancel(() => resolve(false)).onDismiss(() => resolve(false));
+        });
+        if (merge) await editing.renameGroup(name, existing);
+        return;
+      }
+      await editing.renameGroup(name, value);
     };
+    const ungroup = (name: string) => { void editing.ungroupCategories(name); };
     const setGroup = (category: ProtocolItem, group: string | null) => {
       void editing.updateCategory(category.id, { group });
     };
+    /** Voisine réelle dans la section (lignes sans bandeau comprises), comme la page Protocole. */
+    const canMove = (category: ProtocolItem, direction: -1 | 1) =>
+      editing.categoryNeighborIndex(category, direction) !== -1;
     const moveCategory = (category: ProtocolItem, direction: -1 | 1) => {
       void editing.moveCategory(category, direction);
     };
@@ -356,21 +388,69 @@ export default defineComponent({
 
     const newRowName = () => nextAvailableName(t('atelierUi.newRowName'), items.value.map((item) => item.name));
     const newGroupName = () => nextAvailableName(t('atelierUi.newGroupName'), groupNames.value);
-    const addRow = (group: string | null) => {
+
+    /** Nom à saisir dès qu'il paraît dans la colonne (ligne ou titre neufs), texte sélectionné. */
+    const pendingFocus = reactive({ selector: null as string | null, tries: 0 });
+    let focusTimer: ReturnType<typeof setTimeout> | null = null;
+    // Le nom paraît quand le moteur a placé la ligne : quelques essais espacés.
+    const focusPending = () => {
+      if (focusTimer) clearTimeout(focusTimer);
+      focusTimer = null;
+      if (!pendingFocus.selector) return;
+      const input = document.querySelector<HTMLInputElement>(pendingFocus.selector);
+      if (input) {
+        pendingFocus.selector = null;
+        input.focus();
+        input.select();
+      } else if (++pendingFocus.tries > 30) {
+        pendingFocus.selector = null;
+      } else {
+        focusTimer = setTimeout(focusPending, 100);
+      }
+    };
+    onBeforeUnmount(() => { if (focusTimer) clearTimeout(focusTimer); });
+    watch(() => [props.layout, items.value.length], () => { void nextTick(focusPending); });
+    watch(() => props.focusGroup, (group) => {
+      if (!group) return;
+      pendingFocus.tries = 0;
+      pendingFocus.selector = `[data-test="atelier-group-${CSS.escape(group)}"] input`;
+      void nextTick(focusPending);
+    }, { immediate: true });
+
+    const addRow = async (group: string | null, focus: 'row' | 'group' = 'row') => {
+      const name = newRowName();
       // Réglages de la chronique pour une nouvelle catégorie (fin explicite comprise).
-      void editing.addCategory({
-        name: newRowName(),
+      const added = await editing.addCategory({
+        name,
         action: ProtocolItemActionEnum.Continuous,
         group,
         explicitEnd: editing.defaultExplicitEnd.value,
       });
+      if (!added) return;
+      const created = items.value.find((item) => item.name === name);
+      if (!created) return;
+      pendingFocus.tries = 0;
+      pendingFocus.selector = focus === 'group' && group
+        ? `[data-test="atelier-group-${CSS.escape(group)}"] input`
+        : `[data-test="atelier-row-${CSS.escape(created.id)}"] input[data-test=atelier-row-name]`;
+      void nextTick(focusPending);
     };
-    const addGroup = () => addRow(newGroupName());
+    const addGroup = () => addRow(newGroupName(), 'group');
 
-    const removeState = reactive({ open: false, category: null as ProtocolItem | null });
+    const removeState = reactive({ open: false, category: null as ProtocolItem | null, message: '' });
+    /** Sans plage, la ligne part sans question ; sinon la confirmation dit combien. */
     const askRemove = (category: ProtocolItem) => {
-      removeState.category = category;
-      removeState.open = true;
+      const total = rangeEditing.stateRanges.value.categories
+        .find((entry) => entry.categoryId === category.id)?.ranges.length ?? 0;
+      if (total === 0) {
+        void editing.removeCategory(category.id);
+        return;
+      }
+      Object.assign(removeState, {
+        open: true,
+        category,
+        message: t(total === 1 ? 'atelierUi.removeRowOne' : 'atelierUi.removeRow', { name: category.name, count: total }),
+      });
     };
     const onRemoved = async () => {
       const current = observation.sharedState.currentObservation;
@@ -405,6 +485,7 @@ export default defineComponent({
     };
 
     const blurTarget = (event: KeyboardEvent) => (event.target as HTMLElement | null)?.blur();
+    const selectAll = (event: FocusEvent) => (event.target as HTMLInputElement | null)?.select?.();
 
     return {
       t,
@@ -417,7 +498,10 @@ export default defineComponent({
       groupNames,
       renameCategory,
       renameGroup,
+      ungroup,
+      selectAll,
       setGroup,
+      canMove,
       moveCategory,
       moveGroup,
       newGroupName,
@@ -510,6 +594,15 @@ export default defineComponent({
   left: 4px;
   right: 4px;
   padding-top: 6px;
-  gap: 2px 4px;
+  gap: 2px;
+  align-items: flex-start;
+
+  :deep(.q-btn) {
+    font-size: 0.9rem;
+  }
+
+  :deep(.atelier-events) {
+    align-self: stretch;
+  }
 }
 </style>

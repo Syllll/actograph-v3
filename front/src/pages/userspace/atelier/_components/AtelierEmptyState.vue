@@ -51,17 +51,23 @@ export default defineComponent({
   props: {
     readOnly: { type: Boolean, default: false },
   },
-  setup() {
+  emits: ['added'],
+  setup(_props, { emit }) {
     const { t } = useI18n();
     const chronicleActions = useChronicleActions();
-    const editing = useProtocolEditing();
-    /** Première grande catégorie et sa première ligne. */
-    const addGroup = () => editing.addCategory({
-      name: t('atelierUi.newRowName'),
-      action: ProtocolItemActionEnum.Continuous,
-      group: nextAvailableName(t('atelierUi.newGroupName'), editing.categoryGroupNames.value),
-      explicitEnd: editing.defaultExplicitEnd.value,
-    });
+    const editing = useProtocolEditing({ notifySuccess: false });
+    /** Première grande catégorie et sa première ligne ; `added` donne le nom du groupe (son titre sera mis en saisie). */
+    const addGroup = async () => {
+      const group = nextAvailableName(t('atelierUi.newGroupName'), editing.categoryGroupNames.value);
+      // Annoncé avant l'écriture : l'état vide disparaît dès que la ligne existe.
+      emit('added', group);
+      await editing.addCategory({
+        name: t('atelierUi.newRowName'),
+        action: ProtocolItemActionEnum.Continuous,
+        group,
+        explicitEnd: editing.defaultExplicitEnd.value,
+      });
+    };
     return { t, chronicleActions, addGroup, exampleKey: 'parcours' };
   },
 });

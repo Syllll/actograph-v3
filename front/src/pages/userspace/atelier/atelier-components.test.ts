@@ -16,7 +16,11 @@ const mockEditing = {
   defaultExplicitEnd: ref(true),
   addCategory: jest.fn(async () => true),
   updateCategory: jest.fn(async () => true),
-  renameGroup: jest.fn(async () => undefined),
+  renameGroup: jest.fn(async () => true),
+  canRenameGroup: jest.fn(() => true),
+  categoryNeighborIndex: jest.fn(() => 0),
+  ungroupCategories: jest.fn(async () => true),
+  removeCategory: jest.fn(async () => true),
   moveCategory: jest.fn(async () => undefined),
   moveGroup: jest.fn(),
   reorderCategory: jest.fn(async () => undefined),
@@ -40,7 +44,9 @@ jest.mock('src/composables/use-observation', () => ({ useObservation: () => mock
 jest.mock('src/composables/use-protocol-editing', () => ({ useProtocolEditing: () => mockEditing }));
 jest.mock('src/composables/use-range-editing', () => ({
   useRangeEditing: () => ({
+    available: { value: true },
     categoryOptions: { value: [{ categoryId: 'bg' }] },
+    stateRanges: { value: { categories: [{ categoryId: 'poste', ranges: [{ id: 'id:1' }, { id: 'id:2' }] }] } },
     openEditor: mockOpenEditor,
   }),
 }));
@@ -93,6 +99,27 @@ const top = (wrapper: VueWrapper, selector: string) =>
   (wrapper.find(selector).element as HTMLElement).style.top;
 
 describe('AtelierRowsColumn', () => {
+  it('supprimer une ligne : sans plage, sans question ; avec plages, la confirmation les compte', async () => {
+    const wrapper = mountWith(AtelierRowsColumn, { layout, frame: { top: 0, height: 500 } });
+    const vm = wrapper.vm as unknown as { askRemove: (c: Item) => void; removeState: { open: boolean; message: string } };
+    vm.askRemove(cat('employeur', 'Employeur', 'Emploi'));
+    expect(mockEditing.removeCategory).toHaveBeenCalledWith('employeur');
+    expect(vm.removeState.open).toBe(false);
+    vm.askRemove(cat('poste', 'Poste', 'Emploi'));
+    expect(vm.removeState.open).toBe(true);
+    expect(vm.removeState.message).toBe('atelierUi.removeRow:{"name":"Poste","count":2}');
+    expect(mockEditing.removeCategory).toHaveBeenCalledTimes(1);
+  });
+
+  it('monter et descendre suivent les voisines réelles de la section', () => {
+    mockEditing.categoryNeighborIndex.mockImplementation(((category: Item, direction: number) =>
+      (category.id === 'poste' && direction === -1 ? -1 : 1)) as never);
+    const wrapper = mountWith(AtelierRowsColumn, { layout, frame: { top: 0, height: 500 } });
+    const vm = wrapper.vm as unknown as { canMove: (c: Item, d: number) => boolean };
+    expect(vm.canMove(cat('poste', 'Poste', 'Emploi'), -1)).toBe(false);
+    expect(vm.canMove(cat('poste', 'Poste', 'Emploi'), 1)).toBe(true);
+  });
+
   it('pose chaque ligne et chaque titre au milieu de son bandeau, dans le cadre du canevas', () => {
     const wrapper = mountWith(AtelierRowsColumn, { layout, frame: { top: 40, height: 500 } });
     expect((wrapper.find('[data-test=atelier-rows-frame]').element as HTMLElement).style.top).toBe('40px');

@@ -1,7 +1,5 @@
 <template>
   <div class="atelier-display row items-center q-px-md q-py-xs" data-test="atelier-display">
-    <div class="text-caption text-weight-medium text-grey-8">{{ t('atelierUi.display') }}</div>
-
     <div class="row items-center no-wrap q-gutter-x-xs">
       <span class="text-caption text-grey-7">{{ t('atelierUi.height') }}</span>
       <q-btn-toggle
@@ -58,6 +56,7 @@
       target="user_analyse"
       :label="t('atelierUi.allSettings')"
       icon="mdi-tune-variant"
+      no-tooltip
       data-test="atelier-all-settings"
     />
   </div>
