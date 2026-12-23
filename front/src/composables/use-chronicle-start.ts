@@ -21,7 +21,27 @@ import { formatRangeTime } from 'src/pages/userspace/observation/_components/rea
 // Une seule proposition à la fois, même si plusieurs champs sont validés d'un coup.
 let asking = false;
 
-export const useChronicleStart = () => {
+/** Question posée avant de reculer le Début ; vrai pour reculer. */
+export interface ChronicleStartQuestion {
+  title: string;
+  message: string;
+  okLabel: string;
+  cancelLabel: string;
+  destructive: boolean;
+}
+
+export interface ChronicleStartOptions {
+  /** Présentation de la question ; par défaut le dialogue de confirmation des relevés. */
+  confirm?: (question: ChronicleStartQuestion) => Promise<boolean>;
+}
+
+const confirmWithDialog = (question: ChronicleStartQuestion): Promise<boolean> => {
+  const { destructive: _destructive, ...componentProps } = question;
+  return confirmDialog({ component: ReadingsConfirmDialog, componentProps });
+};
+
+export const useChronicleStart = (startOptions: ChronicleStartOptions = {}) => {
+  const confirm = startOptions.confirm ?? confirmWithDialog;
   const { t } = useI18n();
   const observation = useObservation();
 
@@ -77,14 +97,12 @@ export const useChronicleStart = () => {
     if (options.kind !== 'date' || date !== start) {
       asking = true;
       try {
-        const accepted = await confirmDialog({
-          component: ReadingsConfirmDialog,
-          componentProps: {
-            title: t('readingsUi.moveStartTitle'),
-            message: t(messageKey, { start, date }),
-            okLabel: t('readingsUi.moveStartOk'),
-            cancelLabel: t('readingsUi.moveStartKeep'),
-          },
+        const accepted = await confirm({
+          title: t('readingsUi.moveStartTitle'),
+          message: t(messageKey, { start, date }),
+          okLabel: t('readingsUi.moveStartOk'),
+          cancelLabel: t('readingsUi.moveStartKeep'),
+          destructive: false,
         });
         if (!accepted) return;
       } finally {

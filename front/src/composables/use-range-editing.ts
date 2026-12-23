@@ -74,6 +74,8 @@ export interface RangeConfirmRequest {
   title: string;
   message: string;
   okLabel: string;
+  /** Libellé du refus ; par défaut « Annuler ». */
+  cancelLabel?: string;
   destructive: boolean;
 }
 
@@ -119,7 +121,8 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
   const confirm = (request: RangeConfirmRequest) => presenter.confirm(request);
   const { t } = useI18n();
   const observation = useObservation();
-  const { proposeStartMove } = useChronicleStart();
+  // La question « reculer le début ? » passe par la même présentation.
+  const { proposeStartMove } = useChronicleStart({ confirm: (question) => presenter.confirm(question) });
 
   const protocolItems = computed(() =>
     (observation.protocol.sharedState.currentProtocol?._items ?? []) as IProtocolItem[]);

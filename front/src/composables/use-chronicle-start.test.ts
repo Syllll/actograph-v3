@@ -87,3 +87,18 @@ describe('proposition de reculer le début', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 });
+
+describe('présentation fournie', () => {
+  it('pose la question par la présentation donnée, sans dialogue', async () => {
+    setup({ entryMode: 'manual', timeDisplayFormat: 'dateOnly' });
+    const ask = jest.fn(async () => true);
+    await useChronicleStart({ confirm: ask }).proposeStartMove(new Date('2012-03-01T11:00:00Z'));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({
+      okLabel: expect.stringContaining('readingsUi.moveStartOk'),
+      cancelLabel: expect.stringContaining('readingsUi.moveStartKeep'),
+      destructive: false,
+    }));
+    expect(startDate()).toBe('2012-03-01T11:00:00.000Z');
+  });
+});
