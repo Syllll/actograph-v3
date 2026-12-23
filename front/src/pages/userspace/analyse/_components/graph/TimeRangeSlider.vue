@@ -45,6 +45,7 @@
         <time-range-track
           :model-value="positions"
           :max="resolution"
+          :min-gap="minGap"
           :disable="isDisabled"
           :start-label="labels.start"
           :end-label="labels.end"
@@ -122,7 +123,7 @@ import TimeRangeTrack from './TimeRangeTrack.vue';
 type Edge = 'start' | 'end';
 
 /** Piste la plus courte : au-dessous, un cran vaudrait moins que la précision affichée. */
-const MIN_TRACK_MS = 1000;
+const MIN_TRACK_MS = 20;
 const MIN_TRACK_DATE_ONLY_MS = 10 * 24 * 60 * 60 * 1000;
 /** Sous cette largeur de réglette, la piste prend une ligne entière. */
 const NARROW_SLIDER_PX = 1100;
@@ -222,6 +223,13 @@ export default defineComponent({
       },
       { immediate: true },
     );
+
+    /** Écart minimal entre les poignées : un cran de piste, et jamais moins d'une milliseconde. */
+    const minGap = computed(() => {
+      const shown = track.value ?? props.dataBounds;
+      const span = shown ? shown.endMs - shown.startMs : 0;
+      return span > 0 ? Math.max(1, resolution / span) : 1;
+    });
 
     /** Style du repère de la piste dans toute la chronique. */
     const overview = computed(() => {
@@ -381,6 +389,7 @@ export default defineComponent({
       errors,
       errorMessage,
       trackRef,
+      minGap,
       rootRef,
       narrow,
       edges,

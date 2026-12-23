@@ -112,7 +112,10 @@ export function sliderPositionsToRange(
   const span = shown.endMs - shown.startMs;
   const toMs = (position: number) =>
     Math.round(shown.startMs + (position / TIME_RANGE_SLIDER_RESOLUTION) * span);
-  return clampVisibleRange({ startMs: toMs(min), endMs: toMs(max) }, data);
+  const startMs = toMs(min);
+  // Piste de quelques millisecondes : une plage dure au moins une milliseconde.
+  const endMs = Math.max(toMs(max), startMs + 1);
+  return clampVisibleRange({ startMs, endMs }, data);
 }
 
 /** Sous cette part de la piste, la plage est trop étroite pour être réglée au pixel. */
