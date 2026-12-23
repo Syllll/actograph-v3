@@ -108,7 +108,7 @@ import {
 } from 'src/utils/protocol-groups';
 import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
 import CategoryOptionsFields from './CategoryOptionsFields.vue';
-import { useCategoryGroups } from '../_composables/use-category-groups';
+import { useCategoryGroups } from 'src/composables/use-protocol-editing/use-category-groups';
 
 import {
   DDialog,

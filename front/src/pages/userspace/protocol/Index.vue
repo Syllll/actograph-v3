@@ -483,17 +483,13 @@ import {
   nextTick,
   watch,
   computed,
+  toRef,
   type ComponentPublicInstance,
 } from 'vue';
 import {
   ProtocolItem,
   ProtocolItemTypeEnum,
   ProtocolItemActionEnum,
-  protocolService,
-  isObservableNameInUse,
-  moveObservableToCategory,
-  hasObservableGraphPreferences,
-  type AddObservableDto,
 } from '@services/observations/protocol.service';
 import { useRouter } from 'vue-router';
 import TabularExchangeActions from 'src/pages/userspace/_components/TabularExchangeActions.vue';
@@ -511,28 +507,16 @@ import type {
 } from './_components/ProtocolInlineAddFields.vue';
 import RemoveObservableModal from './_components/RemoveObservableModal.vue';
 import MoveObservableModal from './_components/MoveObservableModal.vue';
-import { useCategoryGroups } from './_composables/use-category-groups';
+import { useProtocolEditing } from 'src/composables/use-protocol-editing';
 import {
-  getCategoryGroup,
   getStateEndObservable,
   hasExplicitStateEnd,
   isStateEndObservable,
-  normalizeCategoryGroups,
-  syncCategoryGroups,
-  getNewCategoryDefaults,
 } from '@actograph/core';
 import {
   buildCategoryGroupSections,
-  findSectionNeighborIndex,
   hasAnyCategoryGroup,
-  isSameCategorySection,
-  locateObservable,
-  moveCategoryGroup,
-  nextObservableInsertOrder,
-  setCategoryGroupShowTitle,
   visibleObservables,
-  listCategoryGroupNames,
-  buildNewCategoryMeta,
 } from 'src/utils/protocol-groups';
 
 const INLINE_OBSERVABLE_DRAFT_TYPE = 'inline-observable-draft';
@@ -579,30 +563,21 @@ export default defineComponent({
     const extraCategoryInlineRef = ref<ProtocolInlineAddFieldsExpose | null>(null);
     const observableInlineRefs = new Map<string, ProtocolInlineAddFieldsExpose | null>();
 
-    const categoryGroups = useCategoryGroups();
-
-    // Groupes dans l'ordre d'affichage, alignés sur les catégories présentes
-    const effectiveCategoryGroups = computed(() =>
-      syncCategoryGroups(
-        observation.sharedState.currentObservation?.meta?.categoryGroups,
-        state.treeData
-      )
-    );
-
-    const categoryGroupNames = computed(() =>
-      listCategoryGroupNames(
-        observation.sharedState.currentObservation?.meta?.categoryGroups,
-        state.treeData
-      )
-    );
-
-    // Fin explicite cochée par défaut si les réglages de la chronique la prévoient
-    const defaultExplicitEnd = computed(
-      () =>
-        getNewCategoryDefaults(observation.sharedState.currentObservation?.meta, {
-          action: ProtocolItemActionEnum.Continuous,
-        }).meta?.explicitEnd === true
-    );
+    // Logique d'édition partagée : elle travaille sur la copie affichée
+    // (`state`) et rafraîchit la page après chaque écriture réussie.
+    const editing = useProtocolEditing({
+      protocol: () => state.currentProtocol,
+      categories: () => state.treeData,
+      onChanged: async ({ categoryId }) => {
+        await methods.loadProtocol();
+        if (categoryId) {
+          ensureCategoryExpanded(categoryId);
+        }
+      },
+    });
+    const effectiveCategoryGroups = editing.effectiveCategoryGroups;
+    const categoryGroupNames = editing.categoryGroupNames;
+    const defaultExplicitEnd = editing.defaultExplicitEnd;
 
     const buildCategoryNode = (category: any) => {
       if (category.type !== ProtocolItemTypeEnum.Category) {
@@ -706,11 +681,11 @@ export default defineComponent({
       selectedObservable: null as ProtocolItem | null,
       selectedObservableCategoryId: '',
 
-      // Protection contre les doubles clics
-      movingCategory: false,
-      movingObservable: false,
-      duplicatingCategory: false,
-      savingGroups: false,
+      // Protection contre les doubles clics (état de la logique d'édition)
+      movingCategory: toRef(editing.busy, 'movingCategory'),
+      movingObservable: toRef(editing.busy, 'movingObservable'),
+      duplicatingCategory: toRef(editing.busy, 'duplicatingCategory'),
+      savingGroups: toRef(editing.busy, 'savingGroups'),
     });
 
     // Initial expansion of all category nodes (only called once at load time)
@@ -757,144 +732,41 @@ export default defineComponent({
         router.push({ name: 'user_observation' });
       },
 
-      findObservableById: (observableId: string): ProtocolItem | null => {
-        for (const category of state.treeData) {
-          if (
-            category.type === ProtocolItemTypeEnum.Category &&
-            category.children
-          ) {
-            const match = category.children.find(
-              (child: ProtocolItem) => child.id === observableId
-            );
-            if (match) {
-              return match;
-            }
-          }
-        }
-        return null;
-      },
+      findObservableById: (observableId: string): ProtocolItem | null =>
+        editing.findObservableById(observableId),
 
       // Index bruts (attendus par l'API) ; voisins calculés sans l'observable de fin
       getObservableLocation: (observableId: string) =>
-        locateObservable(state.treeData, observableId),
+        editing.getObservableLocation(observableId),
 
-      getCategoryIndex: (category: ProtocolItem): number => {
-        return state.treeData.findIndex((c) => c.id === category.id);
-      },
+      getCategoryIndex: (category: ProtocolItem): number =>
+        editing.getCategoryIndex(category),
 
       /** Catégorie telle que chargée (avec l'observable de fin, masqué à l'affichage). */
-      originalCategory: (category: ProtocolItem): ProtocolItem => {
-        return state.treeData.find((c) => c.id === category.id) ?? category;
-      },
+      originalCategory: (category: ProtocolItem): ProtocolItem =>
+        editing.originalCategory(category),
 
       /**
        * Index (ordre du protocole) de la catégorie voisine dans la même section
        * (même groupe ou sans groupe), ou -1. Sans groupe : la voisine adjacente.
        */
-      categoryNeighborIndex: (category: ProtocolItem, direction: -1 | 1): number => {
-        return findSectionNeighborIndex(state.treeData, category.id, direction);
-      },
+      categoryNeighborIndex: (category: ProtocolItem, direction: -1 | 1): number =>
+        editing.categoryNeighborIndex(category, direction),
 
-      canMoveObservableUp: (observable: ProtocolItem): boolean => {
-        const location = methods.getObservableLocation(observable.id);
-        return !!location && location.previousIndex !== -1;
-      },
+      canMoveObservableUp: (observable: ProtocolItem): boolean =>
+        editing.canMoveObservableUp(observable),
 
-      canMoveObservableDown: (observable: ProtocolItem): boolean => {
-        const location = methods.getObservableLocation(observable.id);
-        return !!location && location.nextIndex !== -1;
-      },
+      canMoveObservableDown: (observable: ProtocolItem): boolean =>
+        editing.canMoveObservableDown(observable),
 
-      moveObservableUp: async (observable: ProtocolItem) => {
-        if (state.movingObservable) return;
-        const location = methods.getObservableLocation(observable.id);
-        if (!location || location.previousIndex === -1) return;
-        if (!protocol?.methods || !state.currentProtocol?.id) return;
-        state.movingObservable = true;
-        try {
-          await protocol.methods.editProtocolItem({
-            id: observable.id,
-            protocolId: state.currentProtocol.id,
-            type: ProtocolItemTypeEnum.Observable,
-            order: location.previousIndex,
-          });
-          await methods.loadProtocol();
-          ensureCategoryExpanded(location.categoryId);
-        } catch (error) {
-          console.error('Failed to move observable up:', error);
-          $q.notify({ type: 'negative', message: t('protocolUi.moveObservableFailed') });
-        } finally {
-          state.movingObservable = false;
-        }
-      },
+      moveObservableUp: (observable: ProtocolItem) => editing.moveObservable(observable, -1),
 
-      moveObservableDown: async (observable: ProtocolItem) => {
-        if (state.movingObservable) return;
-        const location = methods.getObservableLocation(observable.id);
-        if (!location || location.nextIndex === -1) return;
-        if (!protocol?.methods || !state.currentProtocol?.id) return;
-        state.movingObservable = true;
-        try {
-          await protocol.methods.editProtocolItem({
-            id: observable.id,
-            protocolId: state.currentProtocol.id,
-            type: ProtocolItemTypeEnum.Observable,
-            order: location.nextIndex,
-          });
-          await methods.loadProtocol();
-          ensureCategoryExpanded(location.categoryId);
-        } catch (error) {
-          console.error('Failed to move observable down:', error);
-          $q.notify({ type: 'negative', message: t('protocolUi.moveObservableFailed') });
-        } finally {
-          state.movingObservable = false;
-        }
-      },
+      moveObservableDown: (observable: ProtocolItem) => editing.moveObservable(observable, 1),
 
-      moveCategoryUp: async (category: ProtocolItem) => {
-        if (state.movingCategory) return;
-        // Échange avec la voisine de la même section (adjacente sans groupe)
-        const targetIndex = methods.categoryNeighborIndex(category, -1);
-        if (targetIndex === -1) return;
-        if (!protocol?.methods || !state.currentProtocol?.id) return;
-        state.movingCategory = true;
-        try {
-          await protocol.methods.editProtocolItem({
-            id: category.id,
-            protocolId: state.currentProtocol.id,
-            type: ProtocolItemTypeEnum.Category,
-            order: targetIndex,
-          });
-          await methods.loadProtocol();
-        } catch (error) {
-          console.error('Failed to move category up:', error);
-          $q.notify({ type: 'negative', message: t('protocolUi.moveCategoryFailed') });
-        } finally {
-          state.movingCategory = false;
-        }
-      },
+      // Échange avec la voisine de la même section (adjacente sans groupe)
+      moveCategoryUp: (category: ProtocolItem) => editing.moveCategory(category, -1),
 
-      moveCategoryDown: async (category: ProtocolItem) => {
-        if (state.movingCategory) return;
-        const targetIndex = methods.categoryNeighborIndex(category, 1);
-        if (targetIndex === -1) return;
-        if (!protocol?.methods || !state.currentProtocol?.id) return;
-        state.movingCategory = true;
-        try {
-          await protocol.methods.editProtocolItem({
-            id: category.id,
-            protocolId: state.currentProtocol.id,
-            type: ProtocolItemTypeEnum.Category,
-            order: targetIndex,
-          });
-          await methods.loadProtocol();
-        } catch (error) {
-          console.error('Failed to move category down:', error);
-          $q.notify({ type: 'negative', message: t('protocolUi.moveCategoryFailed') });
-        } finally {
-          state.movingCategory = false;
-        }
-      },
+      moveCategoryDown: (category: ProtocolItem) => editing.moveCategory(category, 1),
 
       dropTargetKey: (node: { type?: string; id?: string }): string => {
         if (
@@ -947,44 +819,16 @@ export default defineComponent({
             ? emptyCategoryInlineRef.value
             : extraCategoryInlineRef.value;
 
-        if (!state.currentProtocol?.id || !protocol?.methods) {
+        if (!(await editing.addCategory(payload))) {
           inlineRef?.finishCommit(false);
           return;
         }
-
-        try {
-          const meta = buildNewCategoryMeta(payload, defaultExplicitEnd.value);
-          await protocol.methods.addCategory({
-            protocolId: state.currentProtocol.id,
-            name: payload.name,
-            description: payload.description || undefined,
-            order: state.treeData.length,
-            action: payload.action,
-            type: ProtocolItemTypeEnum.Category,
-            ...(meta ? { meta } : {}),
-          });
-          // Un nouveau groupe est ajouté à la fin de la liste des groupes
-          if (meta?.group) void categoryGroups.syncCategoryGroupsWithProtocol();
-
-          $q.notify({
-            type: 'positive',
-            message: t('protocolUi.categoryAdded'),
-          });
-
-          inlineRef?.finishCommit(true);
-          state.addingCategoryInline = false;
-          await methods.loadProtocol();
-          const lastCategory = state.treeData[state.treeData.length - 1];
-          if (lastCategory?.id) {
-            ensureCategoryExpanded(lastCategory.id);
-          }
-        } catch (error) {
-          console.error('Failed to add category inline:', error);
-          $q.notify({
-            type: 'negative',
-            message: t('protocolUi.errAddCategoryFailed'),
-          });
-          inlineRef?.finishCommit(false);
+        inlineRef?.finishCommit(true);
+        state.addingCategoryInline = false;
+        await methods.loadProtocol();
+        const lastCategory = state.treeData[state.treeData.length - 1];
+        if (lastCategory?.id) {
+          ensureCategoryExpanded(lastCategory.id);
         }
       },
 
@@ -1012,57 +856,13 @@ export default defineComponent({
       ) => {
         const inlineRef = observableInlineRefs.get(categoryId);
 
-        if (!state.currentProtocol?.id || !protocol?.methods) {
+        if (!(await editing.addObservable(categoryId, payload))) {
           inlineRef?.finishCommit(false);
           return;
         }
-
-        const items = state.currentProtocol._items ?? state.treeData;
-        if (isObservableNameInUse(items, payload.name)) {
-          $q.notify({
-            type: 'negative',
-            message: t('protocolUi.errObservableNameAlreadyUsed', {
-              name: payload.name,
-            }),
-          });
-          inlineRef?.finishCommit(false);
-          return;
-        }
-
-        const category = state.treeData.find((c) => c.id === categoryId);
-        // Dernier des observables visibles, avant l'observable de fin éventuel
-        const childCount = nextObservableInsertOrder(
-          (category?.children || []).filter(
-            (child: { type?: string }) => child.type !== INLINE_OBSERVABLE_DRAFT_TYPE
-          )
-        );
-
-        try {
-          await protocol.methods.addObservable({
-            protocolId: state.currentProtocol.id,
-            parentId: categoryId,
-            name: payload.name,
-            description: payload.description || undefined,
-            order: childCount,
-            type: ProtocolItemTypeEnum.Observable,
-          });
-
-          $q.notify({
-            type: 'positive',
-            message: t('protocolUi.observableAdded'),
-          });
-
-          inlineRef?.finishCommit(true);
-          await methods.loadProtocol();
-          ensureCategoryExpanded(categoryId);
-        } catch (error) {
-          console.error('Failed to add observable inline:', error);
-          $q.notify({
-            type: 'negative',
-            message: t('protocolUi.errAddObservableFailed'),
-          });
-          inlineRef?.finishCommit(false);
-        }
+        inlineRef?.finishCommit(true);
+        await methods.loadProtocol();
+        ensureCategoryExpanded(categoryId);
       },
 
       onDragStart: (node: ProtocolItem, event: DragEvent) => {
@@ -1100,10 +900,8 @@ export default defineComponent({
        * Avec des groupes, une catégorie ne se dépose que sur une catégorie de
        * sa section : le groupe ne change que depuis la fenêtre d'édition.
        */
-      isCategoryDropAllowed: (draggedId: string, target: ProtocolItem): boolean => {
-        const dragged = state.treeData.find((c) => c.id === draggedId);
-        return isSameCategorySection(dragged, target);
-      },
+      isCategoryDropAllowed: (draggedId: string, target: ProtocolItem): boolean =>
+        editing.isCategoryDropAllowed(draggedId, target),
 
       onDragEnd: () => {
         state.dragPayload = null;
@@ -1166,27 +964,7 @@ export default defineComponent({
           payload.id !== node.id &&
           methods.isCategoryDropAllowed(payload.id, node)
         ) {
-          const fromIndex = methods.getCategoryIndex({ id: payload.id } as ProtocolItem);
-          const toIndex = methods.getCategoryIndex(node);
-          if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) {
-            methods.onDragEnd();
-            return;
-          }
-          state.movingCategory = true;
-          try {
-            await protocol.methods.editProtocolItem({
-              id: payload.id,
-              protocolId: state.currentProtocol.id,
-              type: ProtocolItemTypeEnum.Category,
-              order: toIndex,
-            });
-            await methods.loadProtocol();
-          } catch (error) {
-            console.error('Failed to reorder category:', error);
-            $q.notify({ type: 'negative', message: t('protocolUi.moveCategoryFailed') });
-          } finally {
-            state.movingCategory = false;
-          }
+          await editing.reorderCategory(payload.id, node);
         } else if (payload.kind === 'observable' && payload.categoryId) {
           if (state.movingObservable) {
             methods.onDragEnd();
@@ -1211,38 +989,7 @@ export default defineComponent({
           }
 
           if (targetCategoryId) {
-            const observable = methods.findObservableById(payload.id);
-            if (!observable) {
-              methods.onDragEnd();
-              return;
-            }
-            const currentObservation = observation.sharedState.currentObservation;
-            state.movingObservable = true;
-            try {
-              await moveObservableToCategory({
-                observable,
-                targetCategoryId,
-                protocolId: state.currentProtocol.id,
-                categories: state.treeData,
-              });
-              if (currentObservation) {
-                await protocol.methods.loadProtocol(currentObservation);
-              }
-              await methods.loadProtocol();
-              ensureCategoryExpanded(targetCategoryId);
-              $q.notify({
-                type: 'positive',
-                message: t('protocolUi.moveObservableSuccess'),
-              });
-            } catch (error) {
-              console.error('Failed to move observable to category:', error);
-              $q.notify({
-                type: 'negative',
-                message: t('protocolUi.moveObservableFailed'),
-              });
-            } finally {
-              state.movingObservable = false;
-            }
+            await editing.moveObservableToOtherCategory(payload.id, targetCategoryId);
             methods.onDragEnd();
             return;
           }
@@ -1251,135 +998,31 @@ export default defineComponent({
             node.type === ProtocolItemTypeEnum.Observable &&
             payload.id !== node.id
           ) {
-            const targetLocation = methods.getObservableLocation(node.id);
-            const sourceLocation = methods.getObservableLocation(payload.id);
-            if (
-              !targetLocation ||
-              !sourceLocation ||
-              targetLocation.categoryId !== sourceLocation.categoryId
-            ) {
-              methods.onDragEnd();
-              return;
-            }
-            state.movingObservable = true;
-            try {
-              await protocol.methods.editProtocolItem({
-                id: payload.id,
-                protocolId: state.currentProtocol.id,
-                type: ProtocolItemTypeEnum.Observable,
-                order: targetLocation.index,
-              });
-              await methods.loadProtocol();
-              ensureCategoryExpanded(targetLocation.categoryId);
-            } catch (error) {
-              console.error('Failed to reorder observable:', error);
-              $q.notify({ type: 'negative', message: t('protocolUi.moveObservableFailed') });
-            } finally {
-              state.movingObservable = false;
-            }
+            await editing.reorderObservable(payload.id, node.id);
           }
         }
         methods.onDragEnd();
       },
 
-      duplicateCategory: async (displayedCategory: ProtocolItem) => {
-        if (state.duplicatingCategory) return;
-        const category = methods.originalCategory(displayedCategory);
-        if (!state.currentProtocol?.id || !protocol?.methods) return;
-        const currentObservation = observation.sharedState.currentObservation;
-        if (!currentObservation) return;
-        state.duplicatingCategory = true;
-        try {
-          const protocolId = state.currentProtocol.id;
-          const currentIndex = methods.getCategoryIndex(category);
-          const newOrder = currentIndex + 1;
-
-          // La copie garde le groupe et la fin explicite. L'observable de fin
-          // n'est pas recopié : l'API en crée un neuf, au nom unique, avec la
-          // catégorie (une copie porterait un nom sans lien avec la catégorie).
-          const meta: Record<string, unknown> = {};
-          const group = getCategoryGroup(category);
-          if (group) {
-            meta.group = group;
-          }
-          if (
-            hasExplicitStateEnd(category) &&
-            category.action !== ProtocolItemActionEnum.Discrete
-          ) {
-            meta.explicitEnd = true;
-          }
-
-          const newCategory = await protocolService.addCategory({
-            protocolId,
-            name: `${category.name} (${t('dialogs.saveAs.copySuffix')})`,
-            description: category.description,
-            action: category.action,
-            order: newOrder,
-            ...(Object.keys(meta).length > 0 ? { meta } : {}),
-          });
-
-          const children = visibleObservables(category.children);
-          const copySuffix = t('dialogs.saveAs.copySuffix');
-          for (let i = 0; i < children.length; i++) {
-            const child = children[i];
-            if (child.type === ProtocolItemTypeEnum.Observable) {
-              const payload: Omit<AddObservableDto, 'type'> = {
-                protocolId,
-                parentId: newCategory.id,
-                name: `${child.name} (${copySuffix})`,
-                description: child.description,
-                order: i,
-              };
-              if (child.action) {
-                payload.action = child.action;
-              }
-              if (hasObservableGraphPreferences(child.graphPreferences)) {
-                payload.graphPreferences = child.graphPreferences;
-              }
-              await protocolService.addObservable(payload);
-            }
-          }
-
-          await protocol.methods.loadProtocol(currentObservation);
-          await methods.loadProtocol();
-          ensureCategoryExpanded(newCategory.id);
-          void categoryGroups.syncCategoryGroupsWithProtocol();
-
-          $q.notify({
-            type: 'positive',
-            message: t('protocolUi.duplicateCategorySuccess'),
-          });
-        } catch (error) {
-          console.error('Failed to duplicate category:', error);
-          $q.notify({
-            type: 'negative',
-            message: t('protocolUi.duplicateCategoryFailed'),
-          });
-        } finally {
-          state.duplicatingCategory = false;
-        }
-      },
+      duplicateCategory: (displayedCategory: ProtocolItem) =>
+        editing.duplicateCategory(displayedCategory),
 
       onCategoryRemoved: async () => {
         await methods.loadProtocol();
         // Un groupe qui n'a plus de catégorie disparaît de la liste
-        void categoryGroups.syncCategoryGroupsWithProtocol();
+        void editing.syncCategoryGroupsWithProtocol();
       },
 
       moveGroup: (name: string, direction: -1 | 1) => {
-        void categoryGroups.saveCategoryGroups(
-          moveCategoryGroup(effectiveCategoryGroups.value, name, direction)
-        );
+        editing.moveGroup(name, direction);
       },
 
       setGroupShowTitle: (name: string, showTitle: boolean) => {
-        void categoryGroups.saveCategoryGroups(
-          setCategoryGroupShowTitle(effectiveCategoryGroups.value, name, showTitle)
-        );
+        editing.setGroupShowTitle(name, showTitle);
       },
 
       renameGroup: (name: string) => {
-        if (!state.currentProtocol?.id || state.savingGroups) return;
+        if (!editing.canRenameGroup()) return;
         $q.dialog({
           title: t('protocolUi.groups.rename'),
           prompt: {
@@ -1391,36 +1034,7 @@ export default defineComponent({
             isValid: (value: string) => value.trim().length > 0,
           },
           cancel: true,
-        }).onOk(async (value: string) => {
-          const to = value.trim();
-          const currentObservation = observation.sharedState.currentObservation;
-          if (!to || to === name || !state.currentProtocol?.id || !currentObservation) {
-            return;
-          }
-          state.savingGroups = true;
-          try {
-            // Une écriture en attente ne doit pas réécrire l'ancien nom après coup
-            await categoryGroups.whenIdle();
-            const result = await protocolService.renameCategoryGroup({
-              protocolId: state.currentProtocol.id,
-              from: name,
-              to,
-            });
-            // Une autre chronique a pu être ouverte pendant l'appel.
-            if (observation.sharedState.currentObservation?.id !== currentObservation.id) return;
-            // L'API a déjà enregistré la liste : mise à jour locale seulement
-            categoryGroups.setLocalCategoryGroups(
-              normalizeCategoryGroups(result?.categoryGroups)
-            );
-            await protocol.methods.loadProtocol(currentObservation);
-            await methods.loadProtocol();
-          } catch (error) {
-            console.error('Failed to rename category group:', error);
-            $q.notify({ type: 'negative', message: t('protocolUi.groups.renameError') });
-          } finally {
-            state.savingGroups = false;
-          }
-        });
+        }).onOk((value: string) => editing.renameGroup(name, value));
       },
 
       loadProtocol: async () => {
