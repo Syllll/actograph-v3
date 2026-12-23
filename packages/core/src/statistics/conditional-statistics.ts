@@ -334,25 +334,31 @@ export function calculateCategoryStatisticsForPeriods(
     (sum, period) => sum + (period.end.getTime() - period.start.getTime()),
     0,
   );
-  const percentageBasis =
-    periodsDuration > 0 ? periodsDuration : totalCategoryDuration;
-
   const pauseDurationInPeriods = intersectPeriods([pausePeriods, periods]).reduce(
     (sum, pause) => sum + (pause.end.getTime() - pause.start.getTime()),
     0,
   );
+
+  // Durée de référence des pourcentages : la fenêtre filtrée, sans son temps
+  // de pause quand les pauses sont exclues. La même base sert aux tableaux,
+  // au camembert et à l'export (`observationDuration`).
+  const effectiveObservationDuration = includePauses
+    ? periodsDuration
+    : periodsDuration > 0
+      ? periodsDuration - pauseDurationInPeriods
+      : undefined;
+  const percentageBasis =
+    effectiveObservationDuration && effectiveObservationDuration > 0
+      ? effectiveObservationDuration
+      : periodsDuration > 0
+        ? periodsDuration
+        : totalCategoryDuration;
 
   const observableStatsWithCategoryPercentage = observableStats.map((obs) => ({
     ...obs,
     onPercentage:
       percentageBasis > 0 ? (obs.onDuration / percentageBasis) * 100 : 0,
   }));
-
-  const effectiveObservationDuration = includePauses
-    ? periodsDuration
-    : periodsDuration > 0
-      ? periodsDuration - pauseDurationInPeriods
-      : undefined;
 
   return {
     categoryId: category.id,

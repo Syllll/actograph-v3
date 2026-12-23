@@ -12,6 +12,7 @@ import {
   calculateCategoryStatistics,
   calculateConditionalStatistics,
   scopeReadingsForStatistics,
+  arePausesCountedInStatistics,
 } from '@actograph/core';
 import { GeneralStatisticsDto } from '../dtos/statistics-general.dto';
 import { CategoryStatisticsDto } from '../dtos/statistics-category.dto';
@@ -84,10 +85,13 @@ export class StatisticsService {
   ) {}
 
   /**
-   * Get general statistics for an observation
+   * Get general statistics for an observation.
+   * `includePauses` : compter le temps de pause ; absent, le réglage de la
+   * chronique (`meta.pausesInStatistics`, pauses comptées par défaut).
    */
   async getGeneralStatistics(
     observationId: number,
+    includePauses?: boolean,
   ): Promise<GeneralStatisticsDto> {
     this.logger.debug(
       `Calculating general statistics for observation ${observationId}`,
@@ -137,7 +141,7 @@ export class StatisticsService {
     const stats = calculateGeneralStatistics(
       readingsToUse,
       protocolItems,
-      false,
+      includePauses ?? arePausesCountedInStatistics(observation.meta),
       {
         categoryGroups: observation.meta?.categoryGroups,
       },
@@ -157,6 +161,7 @@ export class StatisticsService {
   async getCategoryStatistics(
     observationId: number,
     categoryId: string,
+    includePauses?: boolean,
   ): Promise<CategoryStatisticsDto> {
     try {
       this.logger.debug(
@@ -220,6 +225,7 @@ export class StatisticsService {
         normalizedReadings,
         observationStart,
         observationEnd,
+        includePauses ?? arePausesCountedInStatistics(observation.meta),
       );
 
       this.logger.debug(
@@ -247,6 +253,7 @@ export class StatisticsService {
   async getConditionalStatistics(
     observationId: number,
     request: ConditionalStatisticsRequestDto,
+    includePauses?: boolean,
   ): Promise<ConditionalStatisticsDto> {
     this.logger.debug(
       `Calculating conditional statistics for observation ${observationId}, ` +
@@ -283,7 +290,12 @@ export class StatisticsService {
 
     // Use core function to calculate conditional statistics
     const { categoryStatistics: targetCategoryStats, filteredPeriods } =
-      calculateConditionalStatistics(readingsToUse, protocolItems, request);
+      calculateConditionalStatistics(
+        readingsToUse,
+        protocolItems,
+        request,
+        includePauses ?? arePausesCountedInStatistics(observation.meta),
+      );
 
     // Calculate filtered duration from the filtered periods
     const filteredDuration = filteredPeriods.reduce(

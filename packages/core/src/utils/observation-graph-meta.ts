@@ -24,7 +24,34 @@ export const OBSERVATION_META_KEYS = {
   readingsView: 'readingsView',
   endRequired: 'endRequired',
   newCategoryDefaults: 'newCategoryDefaults',
+  pausesInStatistics: 'pausesInStatistics',
 } as const;
+
+/**
+ * Place des pauses dans les statistiques (`meta.pausesInStatistics`) :
+ * - `counted` (défaut) : le temps de pause fait partie de l'observation. Un
+ *   état en cours continue pendant la pause, comme sur le graphe, et les
+ *   pourcentages portent sur toute la durée ;
+ * - `excluded` : le temps de pause est retiré des durées d'état et de la
+ *   durée de référence des pourcentages.
+ * Le même choix vaut pour les tableaux, les diagrammes et l'export.
+ */
+export const PAUSES_IN_STATISTICS = ['counted', 'excluded'] as const;
+export type PausesInStatistics = (typeof PAUSES_IN_STATISTICS)[number];
+export const DEFAULT_PAUSES_IN_STATISTICS: PausesInStatistics = 'counted';
+
+/** `meta.pausesInStatistics` : `'counted'` si absent ou invalide. */
+export function normalizePausesInStatistics(value: unknown): PausesInStatistics {
+  return typeof value === 'string' && (PAUSES_IN_STATISTICS as readonly string[]).includes(value)
+    ? (value as PausesInStatistics)
+    : DEFAULT_PAUSES_IN_STATISTICS;
+}
+
+/** Vrai quand les statistiques de la chronique comptent le temps de pause. */
+export function arePausesCountedInStatistics(meta: unknown): boolean {
+  const value = isRecord(meta) ? meta[OBSERVATION_META_KEYS.pausesInStatistics] : undefined;
+  return normalizePausesInStatistics(value) === 'counted';
+}
 
 /**
  * Relevé Fin obligatoire (`meta.endRequired`), écrit à la création de toute

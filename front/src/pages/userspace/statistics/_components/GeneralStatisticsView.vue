@@ -151,7 +151,9 @@ export default defineComponent({
 
     const tableRows = computed(() => {
       const stats = statistics.sharedState.generalStatistics;
-      return stats ? buildGeneralMetricRows(stats, t, statistics.methods.formatDuration) : [];
+      return stats
+        ? buildGeneralMetricRows(stats, t, statistics.methods.formatDuration, statistics.computedState.pausesCounted.value)
+        : [];
     });
 
     const categoryRows = computed(() => {

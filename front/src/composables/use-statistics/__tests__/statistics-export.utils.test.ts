@@ -230,3 +230,55 @@ describe('provisional statistics exports', () => {
     expect(markProvisionalStatisticsWorksheets(null, 'Missing End', t)).toBeNull();
   });
 });
+
+describe('export : place des pauses', () => {
+  const MIN = 60_000;
+  const observable = (name: string, onDuration: number, base: number) => ({
+    observableId: name, observableName: name, onDuration, onPercentage: (onDuration / base) * 100, onCount: 1,
+  });
+  // Dix minutes dont une de pause pendant l'état A.
+  const counted = {
+    categoryId: 'c', categoryName: 'Posture', pauseDuration: MIN, observationDuration: 10 * MIN,
+    observables: [observable('A', 4 * MIN, 10 * MIN), observable('B', 5 * MIN, 10 * MIN)],
+  };
+  const excluded = {
+    categoryId: 'c', categoryName: 'Posture', pauseDuration: MIN, observationDuration: 9 * MIN,
+    observables: [observable('A', 3 * MIN, 9 * MIN), observable('B', 5 * MIN, 9 * MIN)],
+  };
+  const categorySheet = (categoryStatistics: typeof counted, pausesCounted?: boolean) => buildStatisticsWorksheets({
+    activeTab: 'category', generalStatistics: null, categoryStatistics, conditionalStatistics: null,
+    t, formatDuration, pausesCounted,
+  })![0].rows;
+
+  it('pauses comptées (défaut) : pourcentages sur toute la durée, ligne de pause explicite', () => {
+    expect(categorySheet(counted)).toEqual([
+      { observableName: 'A', onDuration: `${4 * MIN}ms`, onPercentage: '40.0%', onCount: 1 },
+      { observableName: 'B', onDuration: `${5 * MIN}ms`, onPercentage: '50.0%', onCount: 1 },
+      { observableName: 'statisticsUi.exportPausesCountedRow', onDuration: `${MIN}ms`, onPercentage: '', onCount: '' },
+    ]);
+  });
+
+  it('pauses exclues : durées et pourcentages sans le temps de pause', () => {
+    expect(categorySheet(excluded, false)).toEqual([
+      { observableName: 'A', onDuration: `${3 * MIN}ms`, onPercentage: '33.3%', onCount: 1 },
+      { observableName: 'B', onDuration: `${5 * MIN}ms`, onPercentage: '55.6%', onCount: 1 },
+      { observableName: 'statisticsUi.exportPausesExcludedRow', onDuration: `${MIN}ms`, onPercentage: '', onCount: '' },
+    ]);
+  });
+
+  it('sans pause, aucune ligne de pause', () => {
+    const rows = categorySheet({ ...counted, pauseDuration: 0 });
+    expect(rows.map((row) => row.observableName)).toEqual(['A', 'B']);
+  });
+
+  it('mode avancé : même ligne de pause, après les observables', () => {
+    const rows = buildStatisticsWorksheets({
+      activeTab: 'advanced', generalStatistics: null, categoryStatistics: null,
+      conditionalStatistics: { conditions: [], targetCategory: excluded, filteredDuration: 10 * MIN } as never,
+      t, formatDuration, pausesCounted: false,
+    })![0].rows;
+    expect(rows.at(-1)).toEqual({
+      observableName: 'statisticsUi.exportPausesExcludedRow', onDuration: `${MIN}ms`, onPercentage: '', onCount: '',
+    });
+  });
+});
