@@ -111,11 +111,16 @@ export default defineComponent({
       (observation.protocol.sharedState.currentProtocol?._items ?? []).some((item) => item.type === 'category'));
     const readOnly = computed(() => availability.block.value === 'locked');
 
-    // Sans chronique ouverte (et hors chargement) : l'accueil, comme le menu.
+    // Arrivée sans chronique ouverte : l'accueil. Vérifié à l'arrivée seulement
+    // (après un chargement en cours) : ouvrir une autre chronique depuis
+    // l'écran passe un instant par « aucune chronique ».
+    let arrivalChecked = false;
     watch(
-      () => [hasChronicle.value, observation.sharedState.loading] as const,
-      ([present, loading]) => {
-        if (!present && !loading) void router.replace({ name: 'user_home' });
+      () => observation.sharedState.loading,
+      (loading) => {
+        if (loading || arrivalChecked) return;
+        arrivalChecked = true;
+        if (!hasChronicle.value) void router.replace({ name: 'user_home' });
       },
       { immediate: true },
     );

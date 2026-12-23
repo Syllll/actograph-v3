@@ -1,5 +1,5 @@
 <template>
-  <div class="atelier-display row items-center no-wrap q-gutter-x-md q-px-md q-py-xs" data-test="atelier-display">
+  <div class="atelier-display row items-center q-px-md q-py-xs" data-test="atelier-display">
     <div class="text-caption text-weight-medium text-grey-8">{{ t('atelierUi.display') }}</div>
 
     <div class="row items-center no-wrap q-gutter-x-xs">
@@ -32,6 +32,7 @@
       flat
       dense
       no-caps
+      no-wrap
       icon="mdi-palette-outline"
       :label="t('atelierUi.palette')"
       :disable="disabled"
@@ -43,6 +44,7 @@
       flat
       dense
       no-caps
+      no-wrap
       icon="mdi-image-outline"
       :label="t('atelierUi.exportImage')"
       :disable="settings.graphControlsDisabled.value"
@@ -52,6 +54,7 @@
 
     <q-space />
     <full-interface-button
+      no-wrap
       target="user_analyse"
       :label="t('atelierUi.allSettings')"
       icon="mdi-tune-variant"
@@ -110,5 +113,6 @@ export default defineComponent({
 .atelier-display {
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   min-height: 40px;
+  gap: 4px 16px;
 }
 </style>
