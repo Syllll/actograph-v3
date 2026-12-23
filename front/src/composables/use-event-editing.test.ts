@@ -1,0 +1,76 @@
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"customExportConditions":["node","node-addons"]}
+ */
+import { useEventEditing } from './use-event-editing';
+
+const mockAddCategory = jest.fn(async () => true);
+const mockAddObservable = jest.fn(async () => true);
+const mockApply = jest.fn(async (_operations: unknown) => undefined);
+const mockProposeStartMove = jest.fn(async () => undefined);
+const mockNotify = jest.fn();
+const mockProtocol = {
+  _items: [
+    { id: 'evt', name: 'Événements', type: 'category', action: 'discrete',
+      graphPreferences: { displayMode: 'verticalLine' }, children: [{ id: 'n', name: 'Naissance', type: 'observable' }] },
+    { id: 'disc', name: 'Ponctuel', type: 'category', action: 'discrete', children: [] },
+    { id: 'poste', name: 'Poste', type: 'category', action: 'continuous',
+      graphPreferences: { displayMode: 'verticalLine' }, children: [] },
+  ],
+};
+jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+jest.mock('quasar', () => ({ Notify: { create: (options: unknown) => mockNotify(options) } }));
+jest.mock('src/composables/use-observation', () => ({
+  useObservation: () => ({
+    protocol: { sharedState: { currentProtocol: mockProtocol } },
+    readings: { methods: { applyRangeOperations: (operations: unknown) => mockApply(operations) } },
+  }),
+}));
+jest.mock('src/composables/use-protocol-editing', () => ({
+  useProtocolEditing: () => ({ addCategory: mockAddCategory, addObservable: mockAddObservable }),
+}));
+jest.mock('src/composables/use-chronicle-start', () => ({
+  useChronicleStart: () => ({ proposeStartMove: mockProposeStartMove }),
+}));
+
+beforeEach(() => jest.clearAllMocks());
+const date = new Date('2015-06-01T10:00:00.000Z');
+
+describe('useEventEditing', () => {
+  it('lignes d’événements : catégories ponctuelles en trait vertical seulement', () => {
+    expect(useEventEditing().eventLines.value).toEqual([
+      { categoryId: 'evt', categoryName: 'Événements', observableNames: ['Naissance'] },
+    ]);
+  });
+
+  it('crée une ligne d’événements discrète en trait vertical', async () => {
+    await useEventEditing().addEventLine('Événements');
+    expect(mockAddCategory).toHaveBeenCalledWith({
+      name: 'Événements', action: 'discrete', graphPreferences: { displayMode: 'verticalLine' },
+    });
+  });
+
+  it('intitulé connu : écrit le relevé et propose de reculer le début', async () => {
+    await expect(useEventEditing().addEvent({ categoryId: 'evt', name: ' Naissance ', date })).resolves.toBe(true);
+    expect(mockAddObservable).not.toHaveBeenCalled();
+    expect(mockApply).toHaveBeenCalledWith([{ type: 'create', categoryId: 'evt', role: 'state', name: 'Naissance', dateTime: date }]);
+    expect(mockProposeStartMove).toHaveBeenCalledWith(date);
+  });
+
+  it('intitulé nouveau : crée l’observable d’abord ; refus : rien n’est écrit', async () => {
+    await useEventEditing().addEvent({ categoryId: 'evt', name: 'Concours', date });
+    expect(mockAddObservable).toHaveBeenCalledWith('evt', { name: 'Concours' });
+    expect(mockApply).toHaveBeenCalledTimes(1);
+    mockAddObservable.mockResolvedValueOnce(false);
+    await expect(useEventEditing().addEvent({ categoryId: 'evt', name: 'Autre', date })).resolves.toBe(false);
+    expect(mockApply).toHaveBeenCalledTimes(1);
+  });
+
+  it('ligne inconnue, intitulé vide ou date invalide : rien', async () => {
+    const editing = useEventEditing();
+    await expect(editing.addEvent({ categoryId: 'disc', name: 'x', date })).resolves.toBe(false);
+    await expect(editing.addEvent({ categoryId: 'evt', name: ' ', date })).resolves.toBe(false);
+    await expect(editing.addEvent({ categoryId: 'evt', name: 'x', date: new Date('nope') })).resolves.toBe(false);
+    expect(mockApply).not.toHaveBeenCalled();
+  });
+});
