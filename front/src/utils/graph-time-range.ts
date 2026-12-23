@@ -201,12 +201,18 @@ export function rangeBoundaryPlaceholderKey(
 }
 
 /**
- * Saisies abrégées d'une date : `1789` (l'année), `07/1789` (le mois) et
- * `14/7/1789` (jour ou mois sur un chiffre) deviennent `JJ/MM/AAAA`. Pour
+ * Saisies abrégées d'une date : `1789` (l'année), `07/1789` ou `071789` (le
+ * mois), `14/7/1789` (jour ou mois sur un chiffre) et `14071789` (chiffres
+ * seuls) deviennent `JJ/MM/AAAA`. Pour
  * « Du », le premier jour de l'année ou du mois ; pour « Au », le dernier.
  */
 function normalizeCalendarEntry(text: string, edge: 'start' | 'end'): string {
   const pad = (value: string | number) => String(value).padStart(2, '0');
+  // Chiffres seuls, comme dans les champs à masque : `01012010`, `032014`.
+  const compactDate = /^(\d{2})(\d{2})(\d{4})$/.exec(text);
+  if (compactDate) return `${compactDate[1]}/${compactDate[2]}/${compactDate[3]}`;
+  const compactMonth = /^(\d{2})(\d{4})$/.exec(text);
+  if (compactMonth) return normalizeCalendarEntry(`${compactMonth[1]}/${compactMonth[2]}`, edge);
   const year = /^(\d{4})$/.exec(text);
   if (year) return edge === 'start' ? `01/01/${year[1]}` : `31/12/${year[1]}`;
   const month = /^(\d{1,2})\/(\d{4})$/.exec(text);

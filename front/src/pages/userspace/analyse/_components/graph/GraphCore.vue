@@ -1,6 +1,6 @@
 <template>
   <div
-    v-if="plotEditingEnabled"
+    v-if="plotEditingEnabled && (!plotHintWhenEmpty || !hasRanges)"
     class="graph-plot-hint text-caption text-grey-7 q-px-sm q-pt-xs"
     data-test="graph-plot-edit-hint"
   >
@@ -69,18 +69,21 @@
     :time-zone="observationTimeZone"
     :date-only="timeDisplayFormat === TimeDisplayFormatEnum.DateOnly"
     :disable="graphControlsDisabled"
+    :view-changed="viewMoved || undefined"
     @update:model-value="methods.previewTimeRange"
     @change="methods.setTimeRange"
+    @show-all="fitView"
   />
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, ref, watch, type PropType } from 'vue';
+import { computed, defineComponent, onUnmounted, ref, watch, type PropType } from 'vue';
+import type { PixiApp } from '@actograph/graph';
 import { useGraph } from './use-graph';
 import { useGraphPlotEditing } from './use-graph-plot-editing';
 import type { GraphSettings } from './use-graph-settings';
 import { useObservation } from 'src/composables/use-observation';
-import { hasReadingsAfterLastStop as detectReadingsAfterLastStop } from '@actograph/core';
+import { hasReadingsAfterLastStop as detectReadingsAfterLastStop, ReadingTypeEnum } from '@actograph/core';
 import StudentWatermark from '@components/student-watermark/Index.vue';
 import TimeRangeSlider from './TimeRangeSlider.vue';
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
@@ -114,6 +117,18 @@ export default defineComponent({
      * `PixiApp.getRowLayout()`. Les exports les gardent. Faux par défaut.
      */
     hideCategoryLabels: { type: Boolean, default: false },
+    /**
+     * La molette sur le tracé resserre ou élargit la plage de temps visible
+     * (champs « Du / Au » compris) au lieu de grossir tout le dessin. Faux
+     * par défaut (zoom caméra).
+     */
+    wheelZoomsTime: { type: Boolean, default: false },
+    /** L'invite « Cliquez sur une plage… » disparaît dès qu'une plage existe. Faux par défaut. */
+    plotHintWhenEmpty: { type: Boolean, default: false },
+    /** Graphe moins haut que sa zone : ancré en haut au lieu d'être centré. Faux par défaut. */
+    alignTop: { type: Boolean, default: false },
+    /** Noms des événements (traits verticaux) gardés quand les étiquettes de frise sont éteintes. Faux par défaut. */
+    eventLabelsAlways: { type: Boolean, default: false },
   },
   setup(props) {
     // Référence au canvas HTML qui sera utilisé par PixiJS pour le rendu WebGL
@@ -133,10 +148,45 @@ export default defineComponent({
       graph.setGraphOptions({ hideCategoryLabels });
     }, { immediate: true });
 
+    // Vue changée à la main (molette, déplacement) : « Tout afficher » la recadre.
+    const viewMoved = ref(false);
+    const onViewMoved = (moved: boolean) => { viewMoved.value = moved; };
+    const onWheelTimeRange = (range: { start: Date; end: Date } | null) => {
+      props.settings.methods.setTimeRange(range ? { startMs: range.start.getTime(), endMs: range.end.getTime() } : null);
+    };
+    const pixiApp = computed(() => graph.sharedState.pixiApp as PixiApp | null);
+    watch([pixiApp, () => props.wheelZoomsTime, () => props.alignTop, () => props.eventLabelsAlways] as const,
+      ([app, wheelZoomsTime, alignTop, eventLabelsAlways], previous) => {
+      const previousApp = previous?.[0] ?? null;
+      if (previousApp && previousApp !== app) {
+        previousApp.events.off('viewMoved', onViewMoved);
+        previousApp.events.off('wheelTimeRange', onWheelTimeRange);
+      }
+      if (!app) return;
+      app.events.off('viewMoved', onViewMoved);
+      app.events.off('wheelTimeRange', onWheelTimeRange);
+      app.events.on('viewMoved', onViewMoved);
+      app.events.on('wheelTimeRange', onWheelTimeRange);
+      // Moteurs simulés des tests : méthodes facultatives.
+      app.setWheelZoomsTimeRange?.(wheelZoomsTime);
+      app.setVerticalAlign?.(alignTop ? 'top' : 'center');
+      app.setVerticalLineLabelsAlways?.(eventLabelsAlways);
+      viewMoved.value = app.isViewMoved?.() ?? false;
+    }, { immediate: true });
+    onUnmounted(() => {
+      pixiApp.value?.events.off('viewMoved', onViewMoved);
+      pixiApp.value?.events.off('wheelTimeRange', onWheelTimeRange);
+    });
+    const fitView = () => {
+      if (viewMoved.value) void pixiApp.value?.fitView?.();
+    };
+
     // Saisie manuelle : un clic sur le tracé modifie ou ajoute une plage.
     const plotEditing = useGraphPlotEditing(() => graph.sharedState.pixiApp);
 
     const observation = useObservation();
+    const hasRanges = computed(() => (observation.readings?.sharedState?.currentReadings ?? [])
+      .some((reading) => reading.type === ReadingTypeEnum.DATA));
     const hasReadingsAfterLastStop = computed(() => {
       const readings = observation.readings?.sharedState?.currentReadings ?? [];
       const normalized = readings.map((reading) => ({
@@ -153,6 +203,9 @@ export default defineComponent({
       canvasRef,
       plotEditingEnabled: plotEditing.enabled,
       hasReadingsAfterLastStop,
+      viewMoved,
+      fitView,
+      hasRanges,
     };
   },
 });

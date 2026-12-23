@@ -38,6 +38,27 @@ export const useChronicleEnd = () => {
       && (!isWeb || windowSync.canEdit(id));
   });
 
+  /** Instant du dernier relevé (où le graphe s'arrête sans relevé Fin), `null` sans relevé. */
+  const lastReadingTime = computed<Date | null>(() => {
+    const times = (observation.readings.sharedState.currentReadings || [])
+      .map((reading) => new Date(reading.dateTime).getTime()).filter(Number.isFinite);
+    return times.length ? new Date(times.reduce((max, time) => Math.max(max, time))) : null;
+  });
+
+  /** Fin posable à l'instant présent : axe en dates (pas de chronomètre), dernier relevé passé. */
+  const canEndNow = computed(() => canAddEnd.value && !isUnsaved() && !observation.isChronometerMode.value
+    && !!lastReadingTime.value && lastReadingTime.value.getTime() < Date.now());
+
+  /** Pose la fin à l'instant présent, sans question, et l'enregistre. */
+  const endNow = async (): Promise<void> => {
+    if (savingEnd.value || !canEndNow.value) return;
+    const id = observation.sharedState.currentObservation?.id;
+    if (!id) return;
+    observation.readings.methods.addReading({ name: t('readings.defaultChronicleEnd'), type: ReadingTypeEnum.STOP, dateTime: new Date() });
+    unsavedId.value = id;
+    await addEnd();
+  };
+
   /** Demande la date, ajoute la fin et l'enregistre ; après un échec, réessaie sans redemander. */
   const addEnd = async (): Promise<void> => {
     if (savingEnd.value || !canAddEnd.value) return;
@@ -76,5 +97,5 @@ export const useChronicleEnd = () => {
     return true;
   };
 
-  return { endMissing, savingEnd, canAddEnd, addEnd };
+  return { endMissing, savingEnd, canAddEnd, addEnd, lastReadingTime, canEndNow, endNow };
 };

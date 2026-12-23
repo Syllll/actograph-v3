@@ -90,7 +90,7 @@
         icon="mdi-arrow-expand-horizontal"
         data-test="time-range-show-all"
         :label="$t('graphUi.timeRange.showAll')"
-        :disable="isDisabled || !isActive"
+        :disable="isDisabled || (!isActive && !viewChanged)"
         @click="methods.showAll"
       />
     </div>
@@ -158,12 +158,23 @@ export default defineComponent({
       type: Boolean,
       default: false,
     },
+    /**
+     * La vue du graphe a été changée autrement que par la plage (zoom à la
+     * molette, déplacement) : « Tout afficher » reste disponible et émet
+     * aussi `show-all`, pour que l'hôte recadre la vue.
+     */
+    viewChanged: {
+      type: Boolean,
+      default: false,
+    },
   },
   emits: {
     /** Pendant le glissement (aperçu). */
     'update:modelValue': (_range: TimeBoundsMs | null) => true,
     /** Plage validée : fin du glissement, saisie, « Tout afficher ». */
     change: (_range: TimeBoundsMs | null) => true,
+    /** « Tout afficher » : toute la chronique et la vue d'origine. */
+    'show-all': () => true,
   },
   setup(props, { emit }) {
     const { t } = useI18n();
@@ -364,8 +375,11 @@ export default defineComponent({
         dragPositions.value = null;
         editing.start = false;
         editing.end = false;
-        emit('update:modelValue', null);
-        emit('change', null);
+        if (isActive.value) {
+          emit('update:modelValue', null);
+          emit('change', null);
+        }
+        emit('show-all');
       },
     };
 
