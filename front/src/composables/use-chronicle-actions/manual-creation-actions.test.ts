@@ -67,11 +67,11 @@ describe('manual creation navigation and payload', () => {
     expect(mockRouterPush).toHaveBeenCalledWith({ name: 'user_atelier' });
   });
 
-  it('ignores the preference where the Atelier does not apply', async () => {
+  it('follows the preference for any chronicle, including chronometer ones', async () => {
     mockCreateDialog.mockResolvedValue({ name: 'Parcours', mode: 'chronometer',
       meta: { entryMode: 'manual', interface: 'parcours' } });
     await useChronicleActions().createObservation();
-    expect(mockRouterPush).toHaveBeenCalledWith({ name: 'user_protocol' });
+    expect(mockRouterPush).toHaveBeenCalledWith({ name: 'user_atelier' });
   });
 
   it('has no side effects when cancelled', async () => {

@@ -3,7 +3,6 @@
  * et pages qui en découlent. Voir `index.ts` pour les règles d'usage.
  */
 import { normalizeChronicleInterface, type ChronicleInterface } from '@actograph/core';
-import { ObservationModeEnum } from '@services/observations/interface';
 
 export type { ChronicleInterface };
 
@@ -22,11 +21,14 @@ type ObservationLike = {
   meta?: unknown;
 } | null | undefined;
 
-/** Chronique en saisie manuelle et en mode calendrier : l'Atelier peut l'afficher. */
+/**
+ * L'Atelier peut afficher toute chronique (saisie manuelle ou en direct,
+ * calendrier ou chronomètre) : il s'appuie sur ce que les briques savent déjà
+ * faire de chacune. Seule l'absence de chronique l'exclut ici ; la lecture
+ * seule est traitée par `canUseAtelier`.
+ */
 export function isAtelierEligible(observation: ObservationLike): boolean {
-  if (!observation) return false;
-  const meta = observation.meta as { entryMode?: unknown } | null | undefined;
-  return meta?.entryMode === 'manual' && observation.mode === ObservationModeEnum.Calendar;
+  return !!observation;
 }
 
 /**

@@ -46,16 +46,18 @@ beforeEach(() => {
 });
 
 describe('lecture de la préférence', () => {
-  it('éligible : saisie manuelle en mode calendrier seulement', () => {
+  it('éligible : toute chronique (manuelle ou en direct, calendrier ou chronomètre)', () => {
     expect(isAtelierEligible(manual())).toBe(true);
-    expect(isAtelierEligible(manual({}, 'chronometer'))).toBe(false);
-    expect(isAtelierEligible({ mode: 'calendar', meta: {} })).toBe(false);
+    expect(isAtelierEligible(manual({}, 'chronometer'))).toBe(true);
+    expect(isAtelierEligible({ mode: 'calendar', meta: {} })).toBe(true);
+    expect(isAtelierEligible({ mode: 'chronometer', meta: null })).toBe(true);
     expect(isAtelierEligible(null)).toBe(false);
   });
 
-  it('ignore la préférence pour une chronique non éligible ou une valeur inconnue', () => {
+  it('lit la préférence sur toute chronique et ignore une valeur inconnue', () => {
     expect(resolveChronicleInterface(manual({ interface: 'parcours' }))).toBe('parcours');
-    expect(resolveChronicleInterface(manual({ interface: 'parcours' }, 'chronometer'))).toBeNull();
+    expect(resolveChronicleInterface(manual({ interface: 'parcours' }, 'chronometer'))).toBe('parcours');
+    expect(resolveChronicleInterface({ mode: 'chronometer', meta: { interface: 'parcours' } })).toBe('parcours');
     expect(resolveChronicleInterface(manual({ interface: 'autre' }))).toBeNull();
     expect(resolveChronicleInterface(manual({ interface: null }))).toBeNull();
   });
@@ -86,20 +88,28 @@ describe('menu de la chronique', () => {
   const keys = () => useChronicleNavigation().steps.value.map((step) => step.key);
   const CLASSIC = ['protocol', 'observation', 'graph', 'statistics'];
 
-  it('sans chronique ou chronique non éligible : le menu habituel', () => {
-    expect(keys()).toEqual(CLASSIC);
-    mockState.sharedState.currentObservation = { id: 3, name: 'Live', mode: 'calendar', meta: {} };
-    expect(keys()).toEqual(CLASSIC);
-    mockState.sharedState.currentObservation = manual({ interface: 'parcours' }, 'chronometer');
+  it('sans chronique : le menu habituel', () => {
     expect(keys()).toEqual(CLASSIC);
   });
 
-  it('chronique éligible sans la clé : le menu habituel et une entrée discrète « Atelier »', () => {
-    mockState.sharedState.currentObservation = manual();
-    const steps = useChronicleNavigation().steps.value;
-    expect(steps.map((step) => step.key)).toEqual([...CLASSIC, 'atelier']);
-    expect(steps.slice(0, 4).every((step) => !step.secondary && !step.run)).toBe(true);
-    expect(steps[4].secondary).toBe(true);
+  it('toute chronique sans la clé : le menu habituel et une entrée discrète « Atelier »', () => {
+    for (const current of [
+      manual(),
+      manual({}, 'chronometer'),
+      { id: 3, name: 'Live', mode: 'calendar', meta: {} },
+      { id: 4, name: 'Chrono', mode: 'chronometer', meta: null },
+    ]) {
+      mockState.sharedState.currentObservation = current;
+      const steps = useChronicleNavigation().steps.value;
+      expect(steps.map((step) => step.key)).toEqual([...CLASSIC, 'atelier']);
+      expect(steps.slice(0, 4).every((step) => !step.secondary && !step.run)).toBe(true);
+      expect(steps[4].secondary).toBe(true);
+    }
+  });
+
+  it('chronique au chronomètre avec la préférence : Atelier et Statistiques', () => {
+    mockState.sharedState.currentObservation = { id: 4, name: 'Chrono', mode: 'chronometer', meta: { interface: 'parcours' } };
+    expect(keys()).toEqual(['atelier', 'statistics']);
   });
 
   it('en lecture seule ou non modifiable ici : pas d’entrée « Atelier »', () => {
@@ -151,10 +161,32 @@ describe('setChronicleInterface', () => {
     expect(mockUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it("ne pose pas la préférence sur une chronique qui ne peut pas l'utiliser", async () => {
+  it("ne pose pas la préférence sur une chronique en lecture seule", async () => {
     mockState.sharedState.currentObservation = manual({}, 'chronometer');
+    mockState.sharedState.readOnlyObservation = { id: 7 };
     await useChronicleInterface().setChronicleInterface('parcours');
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('aller-retour sur une chronique en direct au chronomètre : seul `interface` change dans meta', async () => {
+    const meta = {
+      timeDisplayFormat: 'duration', graphFriezeHeight: 26, categoryGroups: [{ name: 'A', showTitle: true }],
+    };
+    mockState.sharedState.currentObservation = { id: 7, name: 'Chrono', mode: 'chronometer', meta: { ...meta } };
+    mockState.readings.sharedState.currentReadings = [{}];
+    const { setChronicleInterface } = useChronicleInterface();
+    await setChronicleInterface('parcours');
+    await observationGraphMetaPersistQueue.whenIdle(7);
+    expect(mockPush).toHaveBeenLastCalledWith({ name: 'user_atelier' });
+    await setChronicleInterface(null);
+    await observationGraphMetaPersistQueue.whenIdle(7);
+    expect(mockPush).toHaveBeenLastCalledWith({ name: 'user_analyse' });
+    expect(mockState.sharedState.currentObservation?.meta).toEqual({ ...meta, interface: null });
+    // Seule la clé `interface` est envoyée, dans un sens comme dans l'autre.
+    expect(mockUpdate.mock.calls.map(([, payload]) => payload)).toEqual([
+      { meta: { interface: 'parcours' } },
+      { meta: { interface: null } },
+    ]);
   });
 });

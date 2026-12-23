@@ -18,7 +18,7 @@ Trois règles, vérifiées par des tests :
 2. **Elle n'est lue que dans la navigation.** Un seul module, `front/src/composables/use-chronicle-interface/`, expose `chronicleInterface` (lecture par le normaliseur de `packages/core`) et `setChronicleInterface`. Seuls ont le droit de l'importer : `use-chronicle-navigation`, `use-chronicle-actions`, `platform/observation-session.ts`, le routeur, et les deux boutons de bascule. Un test parcourt `front/src` et échoue si un autre fichier lit `meta.interface` ou importe ce module.
 3. **L'Atelier ne contient ni calcul ni format.** Les fichiers de `front/src/pages/userspace/atelier/` n'appellent que des briques partagées (composables, composants, fonctions de `packages/core`). Les briques partagées ignorent quel écran les utilise : aucune prop ni option du genre « mode atelier ». Si l'Atelier a besoin d'une variante, la brique reçoit une option générale, nommée pour ce qu'elle fait.
 
-La préférence est réversible : un bouton « Interface complète » dans l'Atelier et un bouton « Atelier » dans le menu de la chronique l'écrivent et changent de page. Elle est posée à la création par le modèle Parcours (`buildManualChronicleMeta('parcours')`). Elle est proposée pour toute chronique en saisie manuelle et en mode calendrier.
+La préférence est réversible : un bouton « Interface complète » dans l'Atelier et un bouton « Atelier » dans le menu de la chronique l'écrivent et changent de page. Elle est posée à la création par le modèle Parcours (`buildManualChronicleMeta('parcours')`). Elle est proposée pour **toute chronique** (révision du 23 décembre) : saisie manuelle ou enregistrée en direct, mode calendrier ou chronomètre, modèle Parcours ou non. Ne restent exclues que l'absence de chronique, la lecture seule (la préférence ne peut pas être écrite) et une opération en cours. La bascule, dans un sens comme dans l'autre, n'écrit que la clé `interface` : rien d'autre ne change dans `meta` ni dans le protocole (test d'aller-retour).
 
 ## 2. Ce que fait l'écran
 
@@ -32,6 +32,13 @@ Route `user_atelier`. Pas de tiroir de personnalisation, pas de colonne de bouto
 - **Réglette de temps** sous le graphe (composant existant).
 - **Barre « Affichage »** : hauteur des bandeaux (petit, moyen, grand), étiquettes (oui ou non), palette, exporter l'image. « Tous les réglages » mène à l'interface complète, page Graphe.
 - **État vide** : trois phrases courtes et « Partir de l'exemple ».
+
+**Chroniques qui ne se prêtent pas à l'Atelier** (révision du 23 décembre). L'écran s'y comporte correctement sans condition sur la préférence et sans « mode » : il s'appuie sur ce que les briques exposent déjà.
+
+- Chronique au chronomètre : l'axe, la réglette et les champs de date utilisent les formats de durée existants (`timeKind: 'duration'`, réglette en mode chronomètre).
+- Chronique enregistrée en direct : l'édition au clic reste inactive (règle existante de `use-graph-plot-editing`, inchangée). L'Atelier montre le graphe, la colonne des lignes et la barre Affichage et, à la place de l'invite de saisie, une ligne discrète « Les relevés de cette chronique s'enregistrent dans la page Observation » avec un lien vers l'interface complète, page Observation.
+- Catégories en traits ou en arrière-plan : la colonne suit ce que `getRowLayout()` renvoie ; une catégorie sans ligne (arrière-plan, trait vertical, masquée) apparaît dans une courte liste « Sans ligne sur le graphe » en bas de colonne.
+- Protocole vide : état vide. Lecture seule : colonne et barre non modifiables.
 
 Hors périmètre de ce plan : le mobile, l'allègement général de la saisie manuelle, toute nouvelle clé de donnée autre que `interface`.
 
