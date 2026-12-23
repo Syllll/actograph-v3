@@ -1962,8 +1962,8 @@ export class PixiApp {
    * recalculées sur la plage et les couches du monde sont découpées au tracé.
    * Émet `timeRange` avec la plage effective quand elle change.
    * `interactive` : la plage est en cours de réglage (poignée tenue) ; l'axe
-   * garde alors son pas tant qu'il reste acceptable, et le rejoue sans mémoire
-   * au premier appel non interactif.
+   * garde alors son pas tant qu'il reste acceptable. Au relâchement sur la
+   * même plage il reste tel quel ; tout autre réglage le recalcule sans mémoire.
    * @returns la plage effective, après le redessin
    */
   public setTimeRange(
@@ -1979,10 +1979,7 @@ export class PixiApp {
       interactive: options?.interactive === true,
     });
     const changed = this.emitTimeRangeIfChanged(previous);
-    // Fin d'un geste sur la même plage : redessiner seulement si le pas gardé
-    // pendant le glissement n'est pas celui d'un plan sans mémoire.
-    const settled = options?.interactive !== true && this.xAxis.consumeTimeRangeSettle();
-    if ((!changed && !settled) || options?.redraw === false || !this.isInitialized || !this.lastObservation) {
+    if (!changed || options?.redraw === false || !this.isInitialized || !this.lastObservation) {
       return Promise.resolve(effective);
     }
     return this.draw().then(() => this.getTimeRange());

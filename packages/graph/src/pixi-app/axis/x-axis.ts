@@ -14,6 +14,7 @@ import {
   formatCalendarFixed,
   formatChronometerFixed,
   getCalendarFixedFormatNotation,
+  getFixedFormatPeriodMs,
   getFixedFormatResolutionMs,
   type HoverTimePrecision,
 } from '../../utils/duration.utils';
@@ -34,10 +35,11 @@ import { isLegacyEpochStart } from '../../utils/legacy-epoch-start.utils';
 import { rotatedLabelBounds } from '../../utils/axis-label-layout.utils';
 import {
   computeCalendarTickPlan,
+  DEFAULT_CALENDAR_MAX_TICKS,
   resolveAxisOriginMs,
   type CalendarTickUnit,
 } from '../../utils/calendar-ticks.utils';
-import { planTimeAxis, type TimeAxisStep } from '../../utils/time-axis-scale.utils';
+import { planTimeAxis, type TimeAxisPlanInput, type TimeAxisStep } from '../../utils/time-axis-scale.utils';
 import {
   clampTimeRangeToData,
   toTimeRangeMs,
@@ -45,9 +47,15 @@ import {
   type TimeRangeMs,
 } from '../../utils/time-range.utils';
 
-/** Formes courantes de l'échelle adaptative : elles fixent la marge basse stable. */
-const STABLE_MARGIN_DATE_LABEL = '00/00/0000';
+/** Formes les plus hautes de l'échelle adaptative : elles fixent la marge basse stable. */
+const STABLE_MARGIN_MONTH_LABEL = '00/0000';
 const STABLE_MARGIN_TIME_LABEL = '00:00:00';
+/**
+ * Écart minimal entre deux graduations d'une unité choisie (menu
+ * « Graduations »), en px : l'unité demandée est gardée tant que ses traits
+ * restent distincts, et ses libellés sont éclaircis s'ils ne tiennent pas.
+ */
+const CALENDAR_UNIT_TICK_GAP_PX = 14;
 /** Écart entre le bas des libellés de graduation et la mention de l'axe, en px écran. */
 const MENTION_GAP_PX = 3;
 
@@ -115,8 +123,8 @@ export class xAxis extends BaseGroup {
    * est gardé tant qu'il reste acceptable, pour ne pas clignoter sur un seuil.
    */
   private rangeInteractive = false;
-  /** Un geste vient de finir : le plan sans mémoire reste à comparer au dessin. */
-  private settlePending = false;
+  /** Format fixe d'heure remplacé par les libellés de l'échelle (pas au-delà de sa période). */
+  private fixedFormatFallback = false;
   /**
    * Graduations de la dernière scène dessinée, avec leur position. Les
    * libellés affichés viennent d'elles, pas du plan : un plan recalculé entre
@@ -251,7 +259,7 @@ export class xAxis extends BaseGroup {
     this.drawnTicks = [];
     this.drawnMention = null;
     this.rangeInteractive = false;
-    this.settlePending = false;
+    this.fixedFormatFallback = false;
     this.axisStart = null;
     this.axisEnd = null;
     this.strokeCommit.clear();
@@ -355,33 +363,21 @@ export class xAxis extends BaseGroup {
     options?: { interactive?: boolean },
   ): { start: Date; end: Date } | null {
     const interactive = options?.interactive === true;
-    // Fin d'un geste : le pas gardé pendant le glissement reste à rejouer sans mémoire.
-    if (this.rangeInteractive && !interactive) this.settlePending = true;
+    const gestureEnds = this.rangeInteractive && !interactive;
     this.rangeInteractive = interactive;
     this.requestedTimeRange = toTimeRangeMs(range);
     if (this.hasDataBounds) {
-      this.visibleTimeRange = clampTimeRangeToData(this.requestedTimeRange, {
+      const next = clampTimeRangeToData(this.requestedTimeRange, {
         startMs: this.minTimeInMsec,
         endMs: this.maxTimeInMsec,
       });
-      this.ticksDirty = true;
+      const same = next?.startMs === this.visibleTimeRange?.startMs && next?.endMs === this.visibleTimeRange?.endMs;
+      this.visibleTimeRange = next;
+      // Relâchement sur la plage déjà affichée : l'axe reste tel qu'on vient
+      // de le voir, sans saut de pas. Tout autre réglage le recalcule.
+      if (!(gestureEnds && same)) this.ticksDirty = true;
     }
     return this.getVisibleTimeRange();
-  }
-
-  /**
-   * À appeler après la fin d'un geste (plage non interactive) : dit si le
-   * plan sans mémoire diffère de celui qui est dessiné, donc s'il faut
-   * redessiner même quand la plage n'a pas bougé.
-   */
-  public consumeTimeRangeSettle(): boolean {
-    if (!this.settlePending) return false;
-    this.settlePending = false;
-    if (!this.hasDataBounds) return false;
-    this.ticksDirty = true;
-    this.ensureTicks();
-    return this.ticks.length !== this.drawnTicks.length ||
-      this.ticks.some((tick, index) => tick.dateTime.getTime() !== this.drawnTicks[index]!.timeMs);
   }
 
   /** Plage visible effective, ou `null` quand toute la chronique est affichée. */
@@ -478,12 +474,11 @@ export class xAxis extends BaseGroup {
 
   /**
    * Place à garder sous l'axe pour ses libellés, stable pendant le zoom : celle
-   * des libellés affichés, et au moins celle des formes courantes de
-   * l'échelle adaptative, une date complète (`00/00/0000`) ou une heure à la
-   * seconde suivie de la mention de date. Passer des années aux jours, aux
-   * heures puis aux secondes ne fait donc pas bouger le cadrage du graphe ;
-   * seuls des libellés plus longs (millisecondes, format complet) demandent
-   * davantage.
+   * des libellés affichés, et au moins celle des formes les plus hautes de
+   * l'échelle adaptative, un mois (`00/0000`) ou une heure à la seconde
+   * suivie de la mention. Passer des années aux jours, aux heures, aux
+   * secondes puis aux millisecondes ne fait donc pas bouger le cadrage du
+   * graphe ; seul un format fixe à longs libellés demande davantage.
    */
   public getStableBottomMargin(): number {
     const margin = this.getRequiredBottomMargin();
@@ -493,7 +488,7 @@ export class xAxis extends BaseGroup {
     const extentOf = (label: string) =>
       this.labelsExtentPx([{ label, labelWidth: this.measureLabelWidth(label) }], angleDeg);
     const mention = MENTION_GAP_PX + this.styleOptions.formatMention.fontSize * 1.2;
-    const envelope = Math.max(extentOf(STABLE_MARGIN_DATE_LABEL), extentOf(STABLE_MARGIN_TIME_LABEL) + mention);
+    const envelope = Math.max(extentOf(STABLE_MARGIN_MONTH_LABEL), extentOf(STABLE_MARGIN_TIME_LABEL) + mention);
     return Math.max(margin, Math.ceil(AXIS_LABEL_OFFSET + envelope + 8));
   }
 
@@ -502,8 +497,8 @@ export class xAxis extends BaseGroup {
    * calendrier seulement : en chronomètre chaque valeur porte son unité) :
    * - format fixe à heures : sa notation (ex. "(hh:mn:sec)"), pour lever
    *   l'ambiguïté entre formats de même forme ;
-   * - échelle adaptative sous le jour : la date de la plage, puisque les
-   *   libellés ne portent que l'heure.
+   * - échelle adaptative : ce que ses libellés ne disent pas (année des
+   *   jours, date des heures, minute des millisecondes).
    * Aucune avec une unité calendaire choisie ni quand les libellés portent
    * déjà la date.
    */
@@ -511,7 +506,8 @@ export class xAxis extends BaseGroup {
     if (this.observation?.mode === ObservationModeEnum.Chronometer) return null;
     if (this.calendarTicksActive) return null;
     const format = this.graphRenderOptions.timeDisplayFormat ?? TimeDisplayFormatEnum.Auto;
-    if (format !== TimeDisplayFormatEnum.Auto && format !== TimeDisplayFormatEnum.DateOnly) {
+    if (format !== TimeDisplayFormatEnum.Auto && format !== TimeDisplayFormatEnum.DateOnly &&
+      !this.fixedFormatFallback) {
       return `(${getCalendarFixedFormatNotation(format)})`;
     }
     return this.contextLabel;
@@ -661,14 +657,20 @@ export class xAxis extends BaseGroup {
     this.calendarTicksActive = false;
     this.timeAxisStep = null;
     this.contextLabel = null;
+    this.fixedFormatFallback = false;
 
     const timeZone = this.graphRenderOptions.timeZone;
     const calendarUnit = this.getCalendarTickUnit();
     if (calendarUnit) {
       // Sans graduation de l'unité dans la plage (une année sur quelques
       // mois), l'échelle adaptative prend le relais.
-      const plan = computeCalendarTickPlan({ startMs, endMs, unit: calendarUnit, timeZone });
-      if (plan) {
+      // Le nombre de graduations suit la longueur de l'axe. Avec moins de
+      // trois graduations, l'unité est trop large pour la plage : même repli.
+      const plan = computeCalendarTickPlan({
+        startMs, endMs, unit: calendarUnit, timeZone,
+        maxTicks: Math.max(DEFAULT_CALENDAR_MAX_TICKS, Math.floor(axisLengthPx / CALENDAR_UNIT_TICK_GAP_PX)),
+      });
+      if (plan && plan.ticks.length >= 3) {
         this.calendarTicksActive = true;
         this.ticks = plan.ticks.map((tick) => ({
           dateTime: new Date(tick.timeMs),
@@ -686,7 +688,7 @@ export class xAxis extends BaseGroup {
       (format === TimeDisplayFormatEnum.DateOnly && !isChronometer);
     const fixedFormat = format as Exclude<TimeDisplayFormatEnum, TimeDisplayFormatEnum.Auto>;
     const orientation = this.graphRenderOptions.xAxisLabelOrientation ?? 45;
-    const plan = planTimeAxis({
+    const planInput: TimeAxisPlanInput = {
       mode: isChronometer ? 'chronometer' : 'calendar',
       startMs,
       endMs,
@@ -703,7 +705,16 @@ export class xAxis extends BaseGroup {
         : (timeMs) => (isChronometer
           ? formatChronometerFixed(new Date(timeMs), CHRONOMETER_T0, fixedFormat)
           : formatCalendarFixed(new Date(timeMs), fixedFormat, timeZone)),
-    });
+    };
+    let plan = planTimeAxis(planInput);
+    // Format fixe d'heure sur une longue durée : un pas d'un jour libellé
+    // `hh:mn` écrirait `00:00` partout. Les libellés de l'échelle reprennent
+    // la main tant que la plage est plus longue que ce que le format distingue.
+    const period = usesScaleLabels || isChronometer ? null : getFixedFormatPeriodMs(fixedFormat);
+    if (plan && period !== null && plan.step.approxMs >= period) {
+      plan = planTimeAxis({ ...planInput, fixedLabel: undefined });
+      this.fixedFormatFallback = true;
+    }
     if (!plan) {
       // Bornes invalides : une graduation muette au début.
       this.ticks = [{ dateTime: new Date(startMs), label: '' }];

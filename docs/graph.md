@@ -98,17 +98,17 @@ Le front affiche sous le graphe d'analyse la réglette `TimeRangeSlider.vue` : u
 - au clavier, chaque poignée et la fenêtre sont des curseurs nommés (`role="slider"`, date en clair) : flèches d'un demi pour cent de la piste, Page précédente et suivante dix fois plus, Début et Fin au bout de la course ;
 - au doigt, la piste garde le défilement vertical de la page (`touch-action: pan-y`).
 
-**Changement d'échelle de la piste.** La piste couvre d'abord toute la chronique. Au relâchement, si la plage en occupe moins d'un dixième, la piste se resserre autour d'elle (la plage en occupe alors un tiers) : quelques gestes suffisent pour passer de plusieurs siècles à une journée. Pousser une poignée contre un bord qui n'est pas celui de la chronique élargit la piste, et « Élargir la plage » revient d'un cran en triplant la plage autour de son centre (`widenVisibleRange`). Les poignées glissent vers leur nouvelle place en 200 ms, et un trait sous la piste situe la portion affichée dans toute la chronique (`nextTrackWindow` dans `graph-time-range.ts`). La piste ne change jamais d'échelle pendant un geste.
+**Changement d'échelle de la piste.** La piste couvre d'abord toute la chronique. Au relâchement, si la plage en occupe moins d'un dixième, la piste se resserre autour d'elle (la plage en occupe alors un tiers) : quelques gestes suffisent pour passer de plusieurs siècles à une journée. Pousser une poignée contre un bord qui n'est pas celui de la chronique élargit la piste, et « Élargir la plage » revient d'un cran en triplant la plage autour de son centre (`widenVisibleRange`). Les poignées glissent vers leur nouvelle place en 200 ms, et un trait sous la piste situe la portion affichée dans toute la chronique (`nextTrackWindow` dans `graph-time-range.ts`). La piste ne change jamais d'échelle pendant un geste. Elle se resserre jusqu'à 20 ms de large (`MIN_TRACK_MS`), et l'écart minimal entre les poignées vaut une milliseconde de la chronique : le zoom descend de plusieurs siècles à la milliseconde, graduations comprises.
 
-**Champs.** Ils suivent le format de la chronique (date et heure, dates seules ou durée en chronomètre) et acceptent une date abrégée : `1789` (l'année entière), `07/1789` (le mois), `14/7/1789`. Une saisie invalide affiche un message court au-dessus du champ, sans changer la hauteur du graphe : format attendu, date hors de la chronique, ou bornes inversées. Quand les poignées sont proches, leurs deux bulles fusionnent en une seule bulle « début – fin ».
+**Champs.** Ils suivent le format de la chronique (date et heure, dates seules ou durée en chronomètre) et acceptent une date abrégée : `1789` (l'année entière), `07/1789` (le mois), `14/7/1789`. Quand la plage affichée fait moins d'une minute, les champs passent à la milliseconde (`12/03/2024 14:07:24.600`, `needsMillisecondBoundaries`) : une plage de quelques millisecondes se lit et se saisit sans perte. Une saisie invalide affiche un message court au-dessus du champ, sans changer la hauteur du graphe : format attendu, date hors de la chronique, ou bornes inversées. Quand les poignées sont proches, leurs deux bulles fusionnent en une seule bulle « début – fin ».
 
 **Largeur.** Quand la réglette fait moins de 1 100 px, la piste prend toute la largeur sur sa propre ligne et les champs passent dessous : elle reste précise sur un écran étroit, et rien ne déborde sur un téléphone.
 
-La plage est enregistrée dans la `meta` de la chronique, après 500 ms sans nouveau réglage pour ne pas multiplier les requêtes. Elle ne change pas les données : les statistiques et la liste des relevés restent complètes. L'export propose « plage visible » (choisi par défaut quand une plage est active) ou « chronique entière ». Le mini-graphe ignore la plage.
+La plage est enregistrée dans la `meta` de la chronique, après 500 ms sans nouveau réglage pour ne pas multiplier les requêtes. Elle ne change pas les données : les statistiques et la liste des relevés restent complètes. L'export propose « plage visible » (choisi par défaut quand une plage est active) ou « chronique entière ». Le mini-graphe ignore la plage, et tant qu'il est masqué il ne surveille pas la chronique : enregistrer la plage d'une chronique de 20 000 relevés ne fige plus l'écran.
 
 ### Graduations calendaires et origine d'axe
 
-En mode calendrier, `graphAxisUnit` (`auto` par défaut, `year`, `month`, `isoWeek`, `day`) remplace l'échelle adaptative par les graduations d'une unité choisie, calculées dans le fuseau de la chronique par `utils/calendar-ticks.utils.ts` : 1er janvier, 1er du mois, lundi des semaines ISO 8601 ou minuit. Les libellés sont `2014`, `01/2014`, `S12 2014` ou `03/01/2014`. Quand l'unité choisie donnerait plus de dix graduations, l'axe monte à l'unité supérieure alignée (jour, semaine, mois, année) plutôt qu'à un multiple arbitraire de jours ou de semaines : « Jour » sur quinze ans donne des graduations au 1er janvier. Seuls les mois (tous les 2, 3 ou 6 mois, alignés sur janvier) et les années (tous les 2, 5 ou 10 ans) prennent un pas multiple. Sur une plage plus courte, choisie avec la réglette, l'unité choisie redevient effective. Sans graduation de l'unité dans la plage, l'échelle adaptative reprend. Le réglage est dans le menu « Format d'affichage du temps ».
+En mode calendrier, `graphAxisUnit` (`auto` par défaut, `year`, `month`, `isoWeek`, `day`) remplace l'échelle adaptative par les graduations d'une unité choisie, calculées dans le fuseau de la chronique par `utils/calendar-ticks.utils.ts` : 1er janvier, 1er du mois, lundi des semaines ISO 8601 ou minuit. Les libellés sont `2014`, `01/2014`, `S12 2014` ou `03/01/2014`. L'unité choisie est gardée tant que ses traits restent à 14 px au moins les uns des autres (et jusqu'à dix traits sur un axe très court) : « Jour » sur un mois trace un trait par jour, « Année » sur soixante ans un trait par an, et l'anti-collision n'écrit qu'un libellé sur deux ou trois. Au-delà, l'axe monte à l'unité supérieure alignée (jour, semaine, mois, année) plutôt qu'à un multiple arbitraire de jours ou de semaines : « Jour » sur quinze ans donne des graduations au 1er janvier. Seuls les mois (tous les 2, 3 ou 6 mois, alignés sur janvier) et les années (tous les 2, 5 ou 10 ans) prennent un pas multiple. Sur une plage plus courte, choisie avec la réglette, l'unité choisie redevient effective. Avec moins de trois graduations de l'unité dans la plage (« Année » sur un mois), l'échelle adaptative reprend. Le réglage est dans le menu « Format d'affichage du temps ».
 
 `graphAxisOrigin` (date `YYYY-MM-DD`, minuit dans le fuseau, ou instant ISO) place l'origine de l'axe X avant le premier relevé. Absente, l'origine reste la borne de début historique. Le menu « Axes » la propose dans le champ de date masqué `JJ/MM/AAAA` de l'application, avec un calendrier et un bouton « Automatique ».
 
@@ -526,30 +526,49 @@ Sans unité d'axe calendaire (`graphAxisUnit = 'auto'`, voir [Options générale
 
 | Famille | Pas | Alignement (calendrier) | Libellé |
 |---|---|---|---|
-| millisecondes | 1, 2, 5, 10, 20, 50, 100, 200, 500 | heure locale | `14:05:30.250` |
+| millisecondes | 1, 2, 5, 10, 20, 50, 100, 200, 500 | heure locale | `30.250` (secondes et millisecondes), `14:06` à la minute ronde |
 | secondes | 1, 2, 5, 10, 15, 30 | heure locale | `14:05:30` |
 | minutes | 1, 2, 5, 10, 15, 30 | heure locale | `14:05` |
-| heures | 1, 2, 3, 6, 12 | depuis minuit local | `14:00` |
-| jours | tous, 1-3-5…, 1-6-11…, 1-11-21, 1-16 | calés sur le 1er du mois ; un jour à moins de 0,6 pas du 1er suivant est omis (le 31 d'un pas de 2 jours) | `12/03/2024` |
+| heures | 1, 2, 3, 6, 12 | depuis minuit local | `14:00` ; au pas de 12 h sur plus de trois jours, seul minuit est libellé |
+| jours | tous, 1-3-5…, 1-6-11…, 1-11-21, 1-16 | calés sur le 1er du mois ; un jour à moins de 0,6 pas du 1er suivant est omis (le 31 d'un pas de 2 jours) | `12/03` ; le 1er janvier porte l'année (`2025`) |
 | mois | 1, 2, 3, 6 | calés sur janvier | `03/2024` |
 | années | 1, 2, 5 × 10ⁿ, sans borne haute | 1er janvier, années multiples du pas | `2024`, `1850`, `200` |
 
 En chronomètre, les mêmes familles jusqu'aux heures, puis des jours écoulés (1, 2, 5 × 10ⁿ) : pas de semaines, de mois ni d'années. Les graduations sont des multiples du pas depuis le zéro du chronomètre, libellées de la plus grande unité non nulle jusqu'à celle du pas : `0`, `45m`, `1h 30m`, `1j 6h`, `12s 500ms`.
 
-**Choix du pas.** Le pas retenu est le plus fin dont l'écart à l'écran suffit à ses libellés : au moins 56 px, et au moins l'empreinte du libellé incliné (la même boîte que l'anti-collision de `AxisLabelOverlay`) plus 15 %. Il ne dépend que de la durée visible, de la longueur de l'axe à l'écran (largeur, étirement) et du style des libellés, jamais du début de la plage ni de ce qui était affiché avant. En chronomètre, la largeur des libellés est celle de la fin de plage : le pas peut s'élargir d'un cran quand les durées passent l'heure ou le jour. Conséquences :
+**Choix du pas.** Le but est un axe qui se lit d'un coup d'œil : entre 7 et 14 libellés dans la plupart des cas, jamais moins de 5 quand la plage le permet, jamais de libellés qui se touchent. Le pas retenu est le plus fin dont l'écart à l'écran vaut au moins :
+
+- 40 px (`TIME_AXIS_MIN_TICK_GAP_PX`) ;
+- l'empreinte du libellé incliné (la même boîte que l'anti-collision de `AxisLabelOverlay`) plus 15 % ;
+- un quatorzième de la longueur de l'axe (`TIME_AXIS_MAX_LABELS`) : un écran large ne reçoit pas plus de libellés qu'un écran moyen, ils sont seulement plus espacés.
+
+Si ce pas tient moins de 4,5 fois dans la plage (`TIME_AXIS_MIN_INTERVALS`) et que le pas plus fin laisse encore la place de ses libellés, le pas plus fin est pris : un axe de 1 366 px ne tombe plus à 3 ou 4 libellés. Le pas ne dépend que de la durée visible, de la longueur de l'axe à l'écran (largeur, étirement) et du style des libellés, jamais du début de la plage ni de ce qui était affiché avant. En chronomètre, la largeur des libellés est celle de la fin de plage : le pas peut s'élargir d'un cran quand les durées passent l'heure ou le jour. Conséquences :
 
 - une fenêtre de même durée garde son pas et sa forme de libellé quand elle glisse : pas de clignotement ;
-- pendant qu'une poignée de la réglette est tenue (`setTimeRange(range, { interactive: true })`), le pas affiché est gardé tant qu'il reste acceptable à 25 % de longueur d'axe près : une main qui tremble sur un seuil ne fait pas alterner l'axe entre 4 et 11 libellés. Au relâchement, le plan est rejoué sans mémoire, et l'axe n'est redessiné que s'il diffère ;
-- l'export et un aller-retour de zoom retrouvent exactement le même axe ;
-- un axe plus large, ou étiré, reçoit des graduations plus fines ; elles sont recalculées au dessin (`xAxis.draw()`), donc aussi au redimensionnement.
+- pendant qu'une poignée de la réglette est tenue (`setTimeRange(range, { interactive: true })`), le pas affiché est gardé tant qu'il reste acceptable à 25 % d'écart près : une main qui tremble sur un seuil ne fait pas alterner l'axe entre deux pas. Au relâchement sur la même plage, l'axe reste celui qu'on a sous les yeux : rien ne saute une fois la souris lâchée. Le plan sans mémoire revient au prochain changement de plage, de taille ou d'option ;
+- hors geste (« Tout afficher », saisie d'une borne, export, redimensionnement), le pas ne dépend que de la plage : la même plage donne toujours le même axe ;
+- un axe plus large, ou étiré, reçoit des graduations plus fines jusqu'au plafond de 14 libellés ; elles sont recalculées au dessin (`xAxis.draw()`), donc aussi au redimensionnement.
 
 Le zoom caméra ne change pas le pas (voir [Zoom, pan et contrat de rendu](#zoom-pan-et-contrat-de-rendu)). Sur un axe très étroit, où le pas retenu ne tiendrait pas deux fois dans la plage, le moteur prend un pas plus fin ; sans aucun instant rond dans la plage, le début sert de repère. Une chronique tout juste démarrée (durée nulle) reçoit une seule graduation, à la seconde.
 
 **Heure locale.** En calendrier, tout est aligné sur l'horloge du fuseau de la chronique (celle de l'appareil sans fuseau), y compris dans un fuseau à la demi-heure ou à l'heure solaire. Sous le jour, le décalage du fuseau est vérifié à chaque graduation : à un changement d'heure, l'heure sautée n'a pas de graduation et l'heure répétée en a deux. Les débuts de jour sont mémoïsés par fuseau nommé : le calcul d'un plan coûte un appel `Intl` par graduation au plus, moins d'une milliseconde.
 
-**Date des libellés d'heure.** Sous le jour, les libellés ne portent que l'heure. La graduation de minuit porte le jour (`13/03`) et la date de la plage est donnée une fois, en italique gris, sur une ligne sous les libellés, à droite : `12/03/2024` dans un même jour, sinon l'intervalle sans répéter ce qui est commun (`12 – 14/03/2024`, `28/02 – 02/03/2024`). À partir du jour, les libellés portent la date et il n'y a pas de mention.
+**Un libellé ne dit que ce qui change, la mention dit le reste.** Chaque niveau n'écrit que l'unité utile, et ce qui est commun à toute la plage est donné une fois, en italique gris, sur une ligne sous les libellés, à droite :
 
-**Formats fixes et unité choisie.** Un format fixe (`timeDisplayFormat` autre que `Auto`) garde ses libellés et sa notation (par exemple `(hh:mn)`, au même emplacement que la mention de date) ; les graduations viennent de la même échelle, et le pas ne descend pas sous la résolution du format (une minute pour `hh:mn`). « Date seule » utilise les libellés de l'échelle, jamais sous le jour. Une unité choisie (`graphAxisUnit`) garde ses propres graduations.
+| Pas | Libellé | Mention |
+|---|---|---|
+| années | `2024` | aucune |
+| mois | `03/2024` | aucune |
+| jours | `12/03`, l'année au 1er janvier | l'année : `2024`, ou `2023 – 2024` |
+| heures, minutes | `14:05`, le jour à minuit (`13/03`) | la date : `12/03/2024`, ou l'intervalle sans répéter ce qui est commun (`12 – 14/03/2024`, `28/02 – 02/03/2024`) |
+| secondes | `14:05:30` | la date |
+| millisecondes | `30.250`, l'heure à la minute ronde | la date et l'heure : `12/03/2024 14:05` |
+
+Sur des années, il n'y a donc ni heure ni minute ; sur une journée, pas d'année répétée sous chaque trait ; à la milliseconde, pas d'heure répétée. Au pas de 12 h sur plus de trois jours, midi garde son trait mais seul minuit est libellé : un libellé par jour, sans alternance `13/03`, `12:00`.
+
+**Place sous l'axe.** La marge réservée sous l'axe ne dépend pas du pas en cours (`getStableBottomMargin()` : la plus grande des empreintes `00/0000` et `00:00:00` avec sa mention). Le graphe ne change donc pas de hauteur quand le zoom passe des années aux jours puis aux heures, et les libellés ne sont pas coupés en bas d'un protocole haut.
+
+**Formats fixes et unité choisie.** Un format fixe (`timeDisplayFormat` autre que `Auto`) garde ses libellés et sa notation (par exemple `(hh:mn)`, au même emplacement que la mention de date) ; les graduations viennent de la même échelle, et le pas ne descend pas sous la résolution du format (une minute pour `hh:mn`). Quand le pas atteint ce que le format ne distingue plus (un jour pour `hh:mn` et `hh:mn:sec`, une heure pour `mn:sec`, une minute pour les secondes : `getFixedFormatPeriodMs`), l'axe reprend les libellés de l'échelle, sans notation : `hh:mn` sur quinze ans affiche des années, pas `00:00` sous chaque trait. « Date seule » utilise les libellés de l'échelle, jamais sous le jour. Une unité choisie (`graphAxisUnit`) garde ses propres graduations.
 
 ### Conversion temps ↔ pixels
 
@@ -569,7 +588,7 @@ const xPos = axisStart.x + (dateTimeInMsec - axisStartTimeInMsec) * pixelsPerMse
 - **Flèche** : Triangle rempli à droite de l'axe pointant vers la droite
 - **Ticks** : Lignes verticales de 1px de largeur, s'étendant de 10px au-dessus à 10px en-dessous de l'axe
 - **Labels** : Dates/heures ou durées affichées sous l'axe, inclinées à 45° par défaut
-  - **Mode calendrier** : forme minimale selon le pas (`14:05`, `12/03/2024`, `03/2024`, `2024`), voir [Calcul des graduations adaptatives](#calcul-des-graduations-adaptatives)
+  - **Mode calendrier** : forme minimale selon le pas (`30.250`, `14:05`, `12/03`, `03/2024`, `2024`), voir [Calcul des graduations adaptatives](#calcul-des-graduations-adaptatives)
   - **Mode chronomètre** : durée depuis CHRONOMETER_T0 (définie dans @utils/chronometer.constants.ts), jusqu'à l'unité du pas (ex: "1h 30m")
   - Police : Arial, 12px
   - Position : 12px sous l'axe, légèrement décalés à gauche
@@ -833,6 +852,7 @@ Classe étendant `Graphics` de PixiJS pour ajouter des fonctionnalités personna
 - **Containers** : Organisation hiérarchique pour un rendu efficace (stage → plot → axes/dataArea)
 - **Graphiques séparés** : Chaque catégorie a son propre graphique pour faciliter le nettoyage
 - **Calculs optimisés** : Les positions sont calculées une seule fois et mises en cache
+- **Rectangles par lots** : les frises et les arrière-plans regroupent leurs rectangles pleins par couleur (`safeRectBatch`), un seul remplissage par couleur au lieu d'un par état
 
 ### Mesures de référence
 
@@ -846,6 +866,8 @@ Mesuré le 22 décembre 2026 dans Chromium, sur le moteur réel et des chronique
 | 50 000 | 210 | 25 → 18 | 107 → 89 |
 
 Une image tient en 16,7 ms jusqu'à 20 000 relevés quand la fenêtre glisse, et jusqu'à 5 000 quand elle s'élargit à toute la chronique. Au-delà, le glissement reste juste mais saccade (un dessin complet par image, le dernier demandé gagne). Le calcul des graduations pèse moins de 0,3 ms par image. Le temps part dans le parcours de tous les relevés par chaque couche, même hors de la plage visible, et dans la tessellation PixiJS : une découpe par recherche dans les relevés triés et un niveau de détail sous le pixel sont les deux gains restants.
+
+Le 23 décembre 2026, le regroupement des rectangles par couleur a été mesuré de la même façon (trois passes alternées, machine très chargée, donc à lire en rapport plus qu'en valeur) : sur 20 000 relevés, le glissement passe de 24 à 14 ms par image et la poignée tirée sur toute la chronique de 80 à 59 ms ; le premier dessin d'un protocole de 30 catégories passe de 266 à 137 ms. L'image produite est identique au pixel près.
 
 ### Gestion de la mémoire
 

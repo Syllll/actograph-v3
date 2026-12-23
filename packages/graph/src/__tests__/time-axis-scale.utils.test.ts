@@ -8,7 +8,10 @@ import {
   requiredTickGapPx,
   timeAxisLadder,
   TIME_AXIS_MAX_TICKS,
+  TIME_AXIS_MAX_LABELS,
   TIME_AXIS_MIN_TICK_GAP_PX,
+  minimumTickGapPx,
+  timeAxisContextLabel,
   type TimeAxisPlanInput,
   type TimeAxisStep,
 } from '../utils/time-axis-scale.utils';
@@ -83,10 +86,11 @@ describe('échelle adaptative : mode calendrier, de la seconde aux millénaires'
     expect(p.labels[10]).toBe('15:15');
   });
 
-  it('3 heures : demi-heures rondes à l’heure locale', () => {
+  it('3 heures : quarts d’heure ronds à l’heure locale', () => {
     const p = plan('2024-03-12T06:00:00Z', '2024-03-12T09:00:00Z');
-    expect(p.step).toBe('30 minute');
-    expect(p.labels).toEqual(['07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00']);
+    expect(p.step).toBe('15 minute');
+    expect(p.labels).toEqual(['07:00', '07:15', '07:30', '07:45', '08:00', '08:15', '08:30', '08:45', '09:00',
+      '09:15', '09:30', '09:45', '10:00']);
     expect(p.context).toBe('12/03/2024');
   });
 
@@ -103,12 +107,31 @@ describe('échelle adaptative : mode calendrier, de la seconde aux millénaires'
     expect(p.priorities[1]).toBe(p.priorities[3]);
   });
 
-  it('3 semaines : jours calés sur le 1er du mois, dates sans heures, sans mention', () => {
+  it('3 semaines : jours calés sur le 1er du mois, jour et mois seuls, l’année en mention', () => {
     const p = plan('2024-03-04T08:00:00Z', '2024-03-25T08:00:00Z');
-    expect(p.step).toBe('5 day');
-    expect(p.labels).toEqual(['06/03/2024', '11/03/2024', '16/03/2024', '21/03/2024']);
-    expect(p.times[0]).toBe('2024-03-05T23:00:00.000Z');
-    expect(p.context).toBeNull();
+    expect(p.step).toBe('2 day');
+    expect(p.labels).toEqual(['05/03', '07/03', '09/03', '11/03', '13/03', '15/03', '17/03', '19/03', '21/03',
+      '23/03', '25/03']);
+    expect(p.times[0]).toBe('2024-03-04T23:00:00.000Z');
+    expect(p.context).toBe('2024');
+  });
+
+  it('jours à cheval sur deux années : le 1er janvier porte l’année, la mention les deux', () => {
+    const p = plan('2023-12-20T08:00:00Z', '2024-01-12T08:00:00Z');
+    expect(p.step).toBe('2 day');
+    expect(p.labels).toEqual(['21/12', '23/12', '25/12', '27/12', '29/12', '2024', '03/01', '05/01', '07/01',
+      '09/01', '11/01']);
+    expect(p.context).toBe('2023 – 2024');
+  });
+
+  it('5 jours au pas de 12 h : seuls les minuits sont libellés, midi reste une graduation', () => {
+    const p = plan('2024-03-12T08:00:00Z', '2024-03-17T08:00:00Z');
+    expect(p.step).toBe('12 hour');
+    expect(p.labels).toEqual(['', '13/03', '', '14/03', '', '15/03', '', '16/03', '', '17/03']);
+    expect(p.context).toBe('12 – 17/03/2024');
+    // Sur un jour et demi, midi est écrit.
+    expect(plan('2024-03-12T08:00:00Z', '2024-03-15T07:00:00Z', { axisLengthPx: 300 }).labels)
+      .toEqual(['12:00', '13/03', '12:00', '14/03', '12:00', '15/03']);
   });
 
   it('8 mois : un libellé par mois, au 1er à minuit local malgré le changement d’heure', () => {
@@ -119,10 +142,15 @@ describe('échelle adaptative : mode calendrier, de la seconde aux millénaires'
     expect(p.times[2]).toBe('2024-03-31T22:00:00.000Z');
   });
 
-  it('12 ans : années paires', () => {
+  it('12 ans : une graduation par an ; 15 ans : années paires', () => {
     const p = plan('2012-03-10T00:00:00Z', '2024-03-10T00:00:00Z');
-    expect(p.step).toBe('2 year');
-    expect(p.labels).toEqual(['2014', '2016', '2018', '2020', '2022', '2024']);
+    expect(p.step).toBe('1 year');
+    expect(p.labels).toEqual(['2013', '2014', '2015', '2016', '2017', '2018', '2019', '2020', '2021', '2022',
+      '2023', '2024']);
+    expect(p.context).toBeNull();
+    const fifteen = plan('2009-09-01T00:00:00Z', '2024-09-01T00:00:00Z');
+    expect(fifteen.step).toBe('2 year');
+    expect(fifteen.labels).toEqual(['2010', '2012', '2014', '2016', '2018', '2020', '2022', '2024']);
   });
 
   it('150 ans : tous les 20 ans, au 1er janvier local (heure solaire avant 1911)', () => {
@@ -147,11 +175,22 @@ describe('échelle adaptative : mode calendrier, de la seconde aux millénaires'
     expect(p.labels).toEqual(['-16000', '-14000', '-12000', '-10000', '-8000', '-6000', '-4000', '-2000', '0', '2000']);
   });
 
-  it('5 millisecondes : une graduation par milliseconde', () => {
+  it('5 millisecondes : une graduation par milliseconde, secondes et millisecondes seules', () => {
     const p = plan('2024-03-12T14:05:10.000Z', '2024-03-12T14:05:10.005Z', { axisLengthPx: 900 });
     expect(p.step).toBe('1 millisecond');
-    expect(p.labels[1]).toBe('15:05:10.001');
-    expect(p.labels).toHaveLength(6);
+    expect(p.labels).toEqual(['10.000', '10.001', '10.002', '10.003', '10.004', '10.005']);
+    expect(p.context).toBe('12/03/2024 15:05');
+  });
+
+  it('2 secondes : pas de 200 ms ; à cheval sur une minute, la minute ronde porte l’heure', () => {
+    const p = plan('2024-03-12T14:07:24.000Z', '2024-03-12T14:07:26.000Z');
+    expect(p.step).toBe('200 millisecond');
+    expect(p.labels).toEqual(['24.000', '24.200', '24.400', '24.600', '24.800', '25.000', '25.200', '25.400',
+      '25.600', '25.800', '26.000']);
+    const across = plan('2024-03-12T14:07:59.000Z', '2024-03-12T14:08:01.000Z');
+    expect(across.labels).toEqual(['59.000', '59.200', '59.400', '59.600', '59.800', '15:08', '00.200', '00.400',
+      '00.600', '00.800', '01.000']);
+    expect(across.context).toBe('12/03/2024 15:07 – 15:08');
   });
 });
 
@@ -176,15 +215,15 @@ describe('échelle adaptative : heure locale, changements d’heure, fuseaux anc
 
   it('fuseau à décalage solaire (Paris 1850, +00:09:21) : minutes rondes à l’heure locale', () => {
     const p = plan('1850-06-15T06:00:00Z', '1850-06-15T09:00:00Z');
-    expect(p.step).toBe('30 minute');
-    expect(p.labels[0]).toBe('06:30');
-    expect(p.times[0]).toBe('1850-06-15T06:20:39.000Z');
+    expect(p.step).toBe('15 minute');
+    expect(p.labels[0]).toBe('06:15');
+    expect(p.times[0]).toBe('1850-06-15T06:05:39.000Z');
     expect(p.context).toBe('15/06/1850');
   });
 
   it('fuseau à la demi-heure (Calcutta) : heures rondes locales, pas UTC', () => {
-    const p = plan('2024-03-12T06:00:00Z', '2024-03-12T12:00:00Z', { timeZone: 'Asia/Kolkata' });
-    expect(p.step).toBe('1 hour');
+    const p = plan('2024-03-12T06:10:00Z', '2024-03-12T12:10:00Z', { timeZone: 'Asia/Kolkata' });
+    expect(p.step).toBe('30 minute');
     expect(p.labels[0]).toBe('12:00');
     expect(p.times[0]).toBe('2024-03-12T06:30:00.000Z');
   });
@@ -210,11 +249,16 @@ describe('échelle adaptative : stabilité', () => {
         const p = planTimeAxis({ mode: 'calendar', startMs: from, endMs: from + span, axisLengthPx: 650,
           timeZone: 'Europe/Paris', labelAngleDeg: 45, fontSize: 12, measureText })!;
         steps.add(`${p.step.count} ${p.step.unit}`);
-        // Hors minuit, qui porte le jour à la place de l'heure.
-        for (const tick of p.ticks) if (tick.priority < 1000) shapes.add(tick.label.replace(/\d/g, '9'));
+        // Hors repères du niveau supérieur : minuit porte le jour, le 1er
+        // janvier l'année ; au pas de 12 h, midi peut rester sans libellé.
+        for (const tick of p.ticks) {
+          const upper = tick.priority >= 1000 || (p.step.unit === 'day' && /^\d{4}$/.test(tick.label));
+          if (tick.label && !upper) shapes.add(tick.label.replace(/\d/g, '9'));
+        }
       }
       expect([...steps]).toHaveLength(1);
-      expect([...shapes]).toHaveLength(1);
+      // Aucune forme quand seuls les minuits sont libellés (pas de 12 h sur plusieurs jours).
+      expect(shapes.size).toBeLessThanOrEqual(1);
     }
   });
 
@@ -227,8 +271,8 @@ describe('échelle adaptative : stabilité', () => {
   it('le pas suit la largeur : plus de graduations sur un axe large', () => {
     const narrow = plan('2024-03-12T06:00:00Z', '2024-03-12T09:00:00Z', { axisLengthPx: 300 });
     const wide = plan('2024-03-12T06:00:00Z', '2024-03-12T09:00:00Z', { axisLengthPx: 1300 });
-    expect(narrow.step).toBe('1 hour');
-    expect(wide.step).toBe('10 minute');
+    expect(narrow.step).toBe('30 minute');
+    expect(wide.step).toBe('15 minute');
     expect(wide.labels.length).toBeGreaterThan(narrow.labels.length);
   });
 
@@ -240,9 +284,11 @@ describe('échelle adaptative : stabilité', () => {
           timeZone: 'Europe/Paris', labelAngleDeg: angle, fontSize: 12, measureText };
         const step = chooseTimeAxisStep(input)!;
         const gap = 650 * step.approxMs / span;
-        expect(gap).toBeGreaterThanOrEqual(TIME_AXIS_MIN_TICK_GAP_PX);
+        // Jamais plus serré que le plus court libellé (une année, 4 chiffres) et sa marge.
+        expect(gap).toBeGreaterThanOrEqual(34);
         const p = planTimeAxis(input)!;
-        expect(p.ticks.length).toBeLessThanOrEqual(Math.ceil(650 / TIME_AXIS_MIN_TICK_GAP_PX) + 1);
+        // Au plus 14 intervalles confortables, 19 quand le pas plus fin a été pris pour un axe pauvre.
+        expect(p.ticks.length).toBeLessThanOrEqual(TIME_AXIS_MAX_LABELS + 6);
         expect(p.ticks.length).toBeGreaterThanOrEqual(1);
       }
     }
@@ -289,28 +335,34 @@ describe('échelle adaptative : cas limites relevés en revue', () => {
 
   it('février : les pas de 10 et 15 jours gardent le 21 et le 16', () => {
     expect(plan('2024-01-20T08:00:00Z', '2024-04-20T08:00:00Z', { axisLengthPx: 900 }).labels).toEqual([
-      '21/01/2024', '01/02/2024', '11/02/2024', '21/02/2024', '01/03/2024', '11/03/2024', '21/03/2024',
-      '01/04/2024', '11/04/2024']);
-    expect(plan('2023-01-20T08:00:00Z', '2023-04-20T08:00:00Z', { axisLengthPx: 500 }).labels).toEqual([
-      '01/02/2023', '16/02/2023', '01/03/2023', '16/03/2023', '01/04/2023', '16/04/2023']);
+      '21/01', '01/02', '11/02', '21/02', '01/03', '11/03', '21/03', '01/04', '11/04']);
+    expect(plan('2023-01-20T08:00:00Z', '2023-04-20T08:00:00Z', { axisLengthPx: 350 }).labels).toEqual([
+      '01/02', '16/02', '01/03', '16/03', '01/04', '16/04']);
   });
 
   it('pas de 2 jours : le 31 est omis, trop près du 1er ; le 29 reste', () => {
-    const p = plan('2024-01-24T08:00:00Z', '2024-02-06T08:00:00Z', { axisLengthPx: 700 });
+    const p = plan('2024-01-24T08:00:00Z', '2024-02-06T08:00:00Z', { axisLengthPx: 400 });
     expect(p.step).toBe('2 day');
-    expect(p.labels).toEqual(['25/01/2024', '27/01/2024', '29/01/2024', '01/02/2024', '03/02/2024', '05/02/2024']);
+    expect(p.labels).toEqual(['25/01', '27/01', '29/01', '01/02', '03/02', '05/02']);
   });
 
-  it('deux changements d’heure dans la plage (Ramadan, Casablanca) : chaque libellé à son heure locale', () => {
-    const p = planTimeAxis({ ...base, timeZone: 'Africa/Casablanca', startMs: ms('2024-03-08T00:00:00Z'),
-      endMs: ms('2024-04-16T00:00:00Z'), axisLengthPx: 6000 })!;
-    expect(p.step.unit).toBe('hour');
+  it('changement d’heure hors des dates habituelles (Ramadan, Casablanca) : chaque libellé à son heure locale', () => {
+    // Le 10/03/2024, Casablanca passe de UTC+1 à UTC+0 ; le 14/04, retour à UTC+1.
     const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Casablanca', hour: '2-digit',
       minute: '2-digit', hourCycle: 'h23' });
-    for (const tick of p.ticks) {
-      const local = formatter.format(new Date(tick.timeMs));
-      if (/^\d{2}:\d{2}$/.test(tick.label)) expect(tick.label).toBe(local);
-      else expect(local).toBe('00:00');
+    for (const [start, end] of [['2024-03-09T00:00:00Z', '2024-03-11T12:00:00Z'],
+      ['2024-04-13T00:00:00Z', '2024-04-15T12:00:00Z']] as const) {
+      const p = planTimeAxis({ ...base, timeZone: 'Africa/Casablanca', startMs: ms(start), endMs: ms(end) })!;
+      expect(p.step.unit).toBe('hour');
+      let checked = 0;
+      for (const tick of p.ticks) {
+        const local = formatter.format(new Date(tick.timeMs));
+        if (!tick.label) continue;
+        if (/^\d{2}:\d{2}$/.test(tick.label)) expect(tick.label).toBe(local);
+        else expect(local).toBe('00:00');
+        checked += 1;
+      }
+      expect(checked).toBeGreaterThan(5);
     }
   });
 
@@ -367,24 +419,24 @@ describe('échelle adaptative : maintien du pas pendant un geste', () => {
   const one: TimeAxisStep = { unit: 'year', count: 1, approxMs: YEAR };
   const two: TimeAxisStep = { unit: 'year', count: 2, approxMs: 2 * YEAR };
 
-  it('sans mémoire, le pas bascule au seuil (650 px / 56 px = 11,6 ans)', () => {
-    expect(stepOf(11.5)).toBe('1 year');
-    expect(stepOf(11.7)).toBe('2 year');
+  it('sans mémoire, le pas bascule au seuil (14 libellés sur 650 px : 14 ans)', () => {
+    expect(stepOf(13.9)).toBe('1 year');
+    expect(stepOf(14.1)).toBe('2 year');
   });
 
   it('pendant un geste, une main qui tremble autour du seuil garde le pas affiché', () => {
-    for (const years of [11.3, 11.5, 11.7, 11.9, 12.5]) {
+    for (const years of [12, 13.9, 14.1, 14.5, 16.5]) {
       expect(stepOf(years, one)).toBe('1 year');
       expect(stepOf(years, two)).toBe('2 year');
     }
   });
 
   it('hors de la bande de 25 %, le pas suit de nouveau la durée', () => {
-    expect(stepOf(15, one)).toBe('2 year');
-    expect(stepOf(9, two)).toBe('1 year');
+    expect(stepOf(18, one)).toBe('2 year');
+    expect(stepOf(11, two)).toBe('1 year');
     // Un pas précédent sans rapport (venu d'une tout autre échelle) est ignoré.
-    expect(stepOf(11.5, { unit: 'hour', count: 1, approxMs: HOUR })).toBe('1 year');
-    expect(stepOf(11.5, null)).toBe('1 year');
+    expect(stepOf(13.9, { unit: 'hour', count: 1, approxMs: HOUR })).toBe('1 year');
+    expect(stepOf(13.9, null)).toBe('1 year');
   });
 
   it('ne garde jamais un pas plus fin que la résolution d’un format fixe', () => {
@@ -398,11 +450,12 @@ describe('échelle adaptative : maintien du pas pendant un geste', () => {
 describe('échelle adaptative : formats fixes', () => {
   it('« Date seule » : jamais sous le jour ; sans minuit dans la plage, le début sert de repère', () => {
     const days = plan('2026-03-26T08:00:00Z', '2026-03-29T08:00:00Z', { minStepMs: DAY });
-    expect(days.labels).toEqual(['27/03/2026', '28/03/2026', '29/03/2026']);
+    expect(days.labels).toEqual(['27/03', '28/03', '29/03']);
+    expect(days.context).toBe('2026');
     const hours = plan('2024-03-12T06:00:00Z', '2024-03-12T12:00:00Z', { minStepMs: DAY });
-    expect(hours.labels).toEqual(['12/03/2024']);
+    expect(hours.labels).toEqual(['12/03']);
     expect(hours.times).toEqual(['2024-03-12T06:00:00.000Z']);
-    expect(hours.context).toBeNull();
+    expect(hours.context).toBe('2024');
   });
 
   it('libellé imposé : positions de l’échelle, texte et largeur du format, sans mention de date', () => {
@@ -429,8 +482,8 @@ describe('échelle adaptative : mode chronomètre', () => {
       labels: ['0', '5m', '10m', '15m', '20m', '25m', '30m', '35m', '40m', '45m'],
     });
     expect(elapsedPlan(3 * DAY)).toEqual({
-      step: '12 hour',
-      labels: ['0', '12h', '1j', '1j 12h', '2j', '2j 12h', '3j'],
+      step: '6 hour',
+      labels: ['0', '6h', '12h', '18h', '1j', '1j 6h', '1j 12h', '1j 18h', '2j', '2j 6h', '2j 12h', '2j 18h', '3j'],
     });
     expect(elapsedPlan(20 * SECOND).labels).toEqual(['0', '2s', '4s', '6s', '8s', '10s', '12s', '14s', '16s', '18s', '20s']);
     expect(elapsedPlan(400 * DAY)).toEqual({
@@ -442,7 +495,8 @@ describe('échelle adaptative : mode chronomètre', () => {
   it('plage décalée : les graduations restent des multiples du pas depuis T0', () => {
     const p = planTimeAxis({ mode: 'chronometer', startMs: T0 + 30 * MINUTE + 7 * SECOND, endMs: T0 + 90 * MINUTE,
       t0Ms: T0, axisLengthPx: 650, labelAngleDeg: 45, fontSize: 12, measureText })!;
-    expect(p.ticks.map((tick) => tick.label)).toEqual(['40m', '50m', '1h', '1h 10m', '1h 20m', '1h 30m']);
+    expect(p.ticks.map((tick) => tick.label)).toEqual(['35m', '40m', '45m', '50m', '55m', '1h', '1h 05m', '1h 10m',
+      '1h 15m', '1h 20m', '1h 25m', '1h 30m']);
   });
 
   it('pas de mois ni d’années en durée', () => {
@@ -457,12 +511,17 @@ describe('libellés', () => {
   const wall = (iso: string) => Date.parse(`${iso}Z`);
 
   it('calendrier : forme minimale par unité', () => {
-    expect(formatCalendarAxisLabel(wall('2024-03-12T14:05:30.250'), step('millisecond'))).toBe('14:05:30.250');
+    expect(formatCalendarAxisLabel(wall('2024-03-12T14:05:30.250'), step('millisecond'))).toBe('30.250');
+    expect(formatCalendarAxisLabel(wall('2024-03-12T14:06:00.000'), step('millisecond'))).toBe('14:06');
+    expect(formatCalendarAxisLabel(wall('2024-03-12T00:00:00.000'), step('millisecond'))).toBe('12/03');
     expect(formatCalendarAxisLabel(wall('2024-03-12T14:05:30'), step('second'))).toBe('14:05:30');
     expect(formatCalendarAxisLabel(wall('2024-03-12T14:05:00'), step('minute'))).toBe('14:05');
     expect(formatCalendarAxisLabel(wall('2024-03-12T14:00:00'), step('hour'))).toBe('14:00');
     expect(formatCalendarAxisLabel(wall('2024-03-12T00:00:00'), step('hour'))).toBe('12/03');
-    expect(formatCalendarAxisLabel(wall('2024-03-12T00:00:00'), step('day'))).toBe('12/03/2024');
+    expect(formatCalendarAxisLabel(wall('2024-03-12T00:00:00'), step('day'))).toBe('12/03');
+    expect(formatCalendarAxisLabel(wall('2025-01-01T00:00:00'), step('day'))).toBe('2025');
+    expect(formatCalendarAxisLabel(wall('2024-03-12T12:00:00'), step('hour', 12), { midnightOnly: true })).toBe('');
+    expect(formatCalendarAxisLabel(wall('2024-03-12T00:00:00'), step('hour', 12), { midnightOnly: true })).toBe('12/03');
     expect(formatCalendarAxisLabel(wall('2024-03-01T00:00:00'), step('month'))).toBe('03/2024');
     expect(formatCalendarAxisLabel(wall('2024-01-01T00:00:00'), step('year'))).toBe('2024');
   });
@@ -470,7 +529,9 @@ describe('libellés', () => {
   it('années à moins de quatre chiffres : complétées dans une date, nues sur un axe d’années', () => {
     expect(formatDateYear(50)).toBe('0050');
     expect(formatDateYear(-500)).toBe('-0500');
-    expect(formatCalendarAxisLabel(wall('0050-06-15T00:00:00'), step('day'))).toBe('15/06/0050');
+    expect(formatCalendarAxisLabel(wall('0050-06-15T00:00:00'), step('day'))).toBe('15/06');
+    expect(formatCalendarAxisLabel(wall('0050-01-01T00:00:00'), step('day'))).toBe('0050');
+    expect(timeAxisContextLabel(step('day'), wall('0050-06-01T00:00:00'), wall('0050-06-20T00:00:00'))).toBe('0050');
     expect(formatCalendarAxisLabel(wall('0050-06-01T00:00:00'), step('month'))).toBe('06/0050');
     expect(formatCalendarAxisLabel(wall('0200-01-01T00:00:00'), step('year'))).toBe('200');
   });
@@ -491,11 +552,28 @@ describe('libellés', () => {
     expect(formatElapsedAxisLabel(-400, step('second'))).toBe('0');
   });
 
-  it('écart nécessaire : plancher, puis empreinte du libellé incliné', () => {
+  it('mention : ce que les libellés du pas ne disent pas', () => {
+    const from = wall('2024-03-12T14:05:10');
+    expect(timeAxisContextLabel(step('year'), from, wall('2030-01-01T00:00:00'))).toBeNull();
+    expect(timeAxisContextLabel(step('month'), from, wall('2024-09-01T00:00:00'))).toBeNull();
+    expect(timeAxisContextLabel(step('day'), from, wall('2024-03-30T00:00:00'))).toBe('2024');
+    expect(timeAxisContextLabel(step('day'), from, wall('2025-01-05T00:00:00'))).toBe('2024 – 2025');
+    expect(timeAxisContextLabel(step('hour'), from, wall('2024-03-12T20:00:00'))).toBe('12/03/2024');
+    expect(timeAxisContextLabel(step('second'), from, wall('2024-03-13T02:00:00'))).toBe('12 – 13/03/2024');
+    expect(timeAxisContextLabel(step('millisecond'), from, wall('2024-03-12T14:05:12'))).toBe('12/03/2024 14:05');
+    expect(timeAxisContextLabel(step('millisecond'), wall('2024-03-12T23:59:59.500'), wall('2024-03-13T00:00:00.500')))
+      .toBe('12/03/2024 23:59 – 13/03/2024 00:00');
+  });
+
+  it('écart entre graduations : le libellé incliné et sa marge, 15 % d’air, au plus 14 libellés', () => {
+    expect(minimumTickGapPx(200, 12, 0)).toBeCloseTo(200 + 7.2, 6);
+    expect(minimumTickGapPx(200, 12, 45)).toBeCloseTo((200 + 14.4) * Math.SQRT1_2 + 4, 6);
     expect(requiredTickGapPx(10, 12, 45)).toBe(TIME_AXIS_MIN_TICK_GAP_PX);
     // À plat, un blanc d'au moins 0,6 fois la police entre deux libellés.
     expect(requiredTickGapPx(200, 12, 0)).toBeCloseTo((200 + 7.2) * 1.15, 6);
     expect(requiredTickGapPx(200, 12, 45)).toBeCloseTo(((200 + 14.4) * Math.SQRT1_2 + 4) * 1.15, 6);
     expect(requiredTickGapPx(200, 12, -45)).toBeCloseTo(requiredTickGapPx(200, 12, 45), 6);
+    // Axe large : pas plus de 14 libellés.
+    expect(requiredTickGapPx(30, 12, 45, 1400)).toBe(100);
   });
 });

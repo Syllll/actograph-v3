@@ -63,20 +63,16 @@ describe('xAxis : plage de temps visible', () => {
       axis.setData(makeObservation());
       render(axis);
 
-      // 3 h / 5 = 36 min → pas de 30 min, graduations alignées de 06:00 à 09:00.
+      // 3 h sur l'axe : pas de 15 min, treize graduations alignées de 06:00 à 09:00.
       const ticks = drawnTicks(axis);
-      expect(ticks.map((tick) => tick.time)).toEqual([
-        '2024-01-01T06:00:00.000Z',
-        '2024-01-01T06:30:00.000Z',
-        '2024-01-01T07:00:00.000Z',
-        '2024-01-01T07:30:00.000Z',
-        '2024-01-01T08:00:00.000Z',
-        '2024-01-01T08:30:00.000Z',
-        '2024-01-01T09:00:00.000Z',
-      ]);
-      const pxPerHalfHour = (TIME_END_X - AXIS_ORIGIN.x) / 6;
+      expect(ticks.map((tick) => tick.time)).toEqual(
+        Array.from({ length: 13 }, (_, index) => new Date(
+          Date.parse('2024-01-01T06:00:00Z') + index * 15 * 60_000,
+        ).toISOString()),
+      );
+      const pxPerQuarter = (TIME_END_X - AXIS_ORIGIN.x) / 12;
       ticks.forEach((tick, index) => {
-        expect(tick.pos).toBeCloseTo(AXIS_ORIGIN.x + index * pxPerHalfHour, 6);
+        expect(tick.pos).toBeCloseTo(AXIS_ORIGIN.x + index * pxPerQuarter, 6);
       });
       expect(axis.getPosFromDateTime(iso('2024-01-01T09:00:00Z'))).toBeCloseTo(TIME_END_X, 6);
       expect(axis.getVisibleTimeRange()).toBeNull();
@@ -127,8 +123,8 @@ describe('xAxis : plage de temps visible', () => {
       const ticks = drawnTicks(axis);
       expect(ticks[0]?.time).toBe('2024-01-01T07:00:00.000Z');
       expect(ticks[ticks.length - 1]?.time).toBe('2024-01-01T08:00:00.000Z');
-      // 1 h / 5 = 12 min → pas de 10 min.
-      expect(ticks).toHaveLength(7);
+      // 1 h sur l'axe : pas de 5 min, treize graduations.
+      expect(ticks).toHaveLength(13);
       for (const tick of ticks) {
         const ms = Date.parse(tick.time);
         expect(ms).toBeGreaterThanOrEqual(Date.parse('2024-01-01T07:00:00Z'));

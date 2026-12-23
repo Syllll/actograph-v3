@@ -183,6 +183,27 @@ export function getFixedFormatResolutionMs(format: FixedTimeDisplayFormat): numb
 }
 
 /**
+ * Période d'un format fixe d'heure : au-delà, toutes les graduations
+ * porteraient le même libellé (`00:00` tous les jours pour `hh:mn`). `null`
+ * pour les formats qui portent la date.
+ */
+export function getFixedFormatPeriodMs(format: FixedTimeDisplayFormat): number | null {
+  switch (format) {
+    case TimeDisplayFormatEnum.HourMinute:
+    case TimeDisplayFormatEnum.HourMinuteSecond:
+      return 24 * 60 * 60 * 1000;
+    case TimeDisplayFormatEnum.MinuteSecond:
+    case TimeDisplayFormatEnum.MinuteSecondMs:
+      return 60 * 60 * 1000;
+    case TimeDisplayFormatEnum.Second:
+      return 60 * 1000;
+    case TimeDisplayFormatEnum.Full:
+    case TimeDisplayFormatEnum.DateOnly:
+      return null;
+  }
+}
+
+/**
  * Formate une durée écoulée depuis t0 (mode chronomètre) selon une
  * granularité fixe choisie par l'utilisateur. N'est appelée que lorsque le
  * format n'est pas `Auto` (échelle adaptative : voir time-axis-scale.utils).
