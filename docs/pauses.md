@@ -37,9 +37,21 @@ L'option `IGraphRenderOptions.maskPauses` vaut `false` par défaut, ce qui affic
 
 ## Statistiques
 
-Les durées d'observables excluent leur chevauchement avec les pauses. Le camembert de catégorie ajoute un secteur **Pause** si la durée correspondante est positive. Le décompte des événements ponctuels reste identique. Pour une vidéo, seules les paires saisies ou importées peuvent constituer une période de pause.
+Chaque chronique a un réglage **Compter les pauses**, dans la barre de la page **Statistiques**. Il n'est proposé que si la chronique contient au moins une pause, et il est enregistré avec elle (`observation.meta.pausesInStatistics`, `counted` ou `excluded`).
 
-Le bureau utilise `treatPausesAsSeparateState: true` dans `use-statistics`. Les calculs de chevauchement et de soustraction des pauses vivent dans `packages/core/src/statistics/period-calculator.ts`.
+| | Pauses comptées (défaut) | Pauses exclues |
+|---|---|---|
+| Durée d'un état en cours pendant une pause | La pause en fait partie, comme sur le graphe où le tracé la traverse | Le temps de pause en est retiré |
+| Durée de référence des pourcentages | Toute la durée, du début à la fin | La durée sans les pauses |
+| Occurrences, événements ponctuels | Inchangés | Inchangés |
+
+Le même choix vaut pour la vue globale, la vue par catégorie, le mode avancé, les camemberts et l'export : les pourcentages d'un camembert sont ceux du tableau et de l'export. Le camembert n'a pas de part « Pause » ; une ligne sous le diagramme rappelle la durée des pauses et si elle est comptée ou exclue. La vue globale garde les lignes « Durée d'observation (sans pauses) », « Nombre de pauses » et « Durée totale des pauses », suivies de la ligne « Pauses » qui dit ce qu'elles deviennent. Les feuilles d'export par catégorie se terminent par la même information. En mode avancé, la « durée lorsque les conditions sont valides » suit le réglage : pauses exclues, elle ne compte pas le temps de pause de la fenêtre filtrée.
+
+Exemple : dix minutes d'observation, l'état A de 10:01 à 10:05 avec une pause de 10:03 à 10:04. Pauses comptées, A dure 4 minutes, soit 40 % de 10 minutes. Pauses exclues, A dure 3 minutes, soit 33 % de 9 minutes.
+
+Le calcul est fait par l'API (`GET …/statistics/general`, `…/category/:id`, `POST …/conditional`, paramètre `includePauses=true|false`). Sans paramètre, l'API suit le réglage de la chronique, donc compte les pauses par défaut. Les calculs de chevauchement et de soustraction vivent dans `packages/core/src/statistics/period-calculator.ts`. Pour une vidéo, seules les paires saisies ou importées peuvent constituer une période de pause.
+
+Jusqu'à la version 3.1.10, les pauses étaient toujours exclues des durées, et le camembert ajoutait une part « Pause » calculée sur une autre base que les tableaux. Une chronique avec des pauses affiche donc par défaut des durées d'état un peu plus longues et des pourcentages différents : désactiver « Compter les pauses » retrouve les durées d'avant.
 
 ## Sources dans le code
 

@@ -3,8 +3,8 @@ import {
   buildCategoryPieChartColors,
   calculateUnaccountedPieDuration,
   filterAndSortPieChartObservables,
-  shouldIncludePauseSegment,
 } from '../category-pie-chart.utils';
+import { formatObservableOnPercentage, resolveTotalCategoryDuration } from '../statistics-export.utils';
 import { IObservableStatistics } from '@services/observations/statistics.interface';
 
 function mockObservable(
@@ -23,173 +23,116 @@ function mockObservable(
   };
 }
 
-const baseStats = {
-  totalCategoryDuration: 9 * 60 * 1000,
-  pauseDuration: 1 * 60 * 1000,
+const MIN = 60 * 1000;
+
+/** Fenêtre de 10 min dont 1 min de pause, pauses exclues : base de 9 min. */
+const pausesExcluded = {
+  observationDuration: 9 * MIN,
+  totalCategoryDuration: 9 * MIN,
+  pauseDuration: 1 * MIN,
   observables: [
-    mockObservable('obs-a', 'obsA', 3 * 60 * 1000, (3 / 9) * 100, 1),
-    mockObservable('obs-b', 'obsB', 6 * 60 * 1000, (6 / 9) * 100, 1),
+    mockObservable('obs-a', 'obsA', 3 * MIN, (3 / 9) * 100, 1),
+    mockObservable('obs-b', 'obsB', 6 * MIN, (6 / 9) * 100, 1),
   ],
 };
 
-describe('shouldIncludePauseSegment', () => {
-  it('returns true when treatPausesAsSeparateState is on and pause duration > 0', () => {
-    expect(shouldIncludePauseSegment(true, 60_000)).toBe(true);
-  });
-
-  it('returns false when treatPausesAsSeparateState is off', () => {
-    expect(shouldIncludePauseSegment(false, 60_000)).toBe(false);
-  });
-
-  it('returns false when pause duration is zero', () => {
-    expect(shouldIncludePauseSegment(true, 0)).toBe(false);
-  });
-});
+/** La même fenêtre, pauses comptées : l'état en cours continue pendant la pause, base de 10 min. */
+const pausesCounted = {
+  observationDuration: 10 * MIN,
+  totalCategoryDuration: 10 * MIN,
+  pauseDuration: 1 * MIN,
+  observables: [
+    mockObservable('obs-a', 'obsA', 4 * MIN, 40, 1),
+    mockObservable('obs-b', 'obsB', 6 * MIN, 60, 1),
+  ],
+};
 
 const formatDuration = (ms: number) => `${ms}ms`;
+const options = { unaccountedSegmentLabel: 'Unaccounted', formatDuration };
 
 describe('buildCategoryPieChartData', () => {
-  it('adds a pause segment when treatPausesAsSeparateState is on', () => {
-    const data = buildCategoryPieChartData(baseStats, {
-      treatPausesAsSeparateState: true,
-      pauseSegmentLabel: 'Pause',
-      unaccountedSegmentLabel: 'Unaccounted',
-      formatDuration,
-    });
+  it.each([
+    ['pauses comptées', pausesCounted],
+    ['pauses exclues', pausesExcluded],
+  ])('%s : pas de part « Pause », les parts font 100 %% et concordent avec les tableaux et l\'export', (_label, stats) => {
+    const data = buildCategoryPieChartData(stats, options);
 
-    expect(data).toHaveLength(3);
-    expect(data[2]).toEqual({
-      label: 'Pause',
-      value: 10,
-      durationLabel: '60000ms',
-    });
+    expect(data.map((segment) => segment.label)).toEqual(['obsB', 'obsA']);
+    expect(data.reduce((sum, segment) => sum + segment.value, 0)).toBeCloseTo(100, 5);
+    // Même base que les pourcentages du tableau et de l'export.
+    const base = resolveTotalCategoryDuration(stats);
+    for (const segment of data) {
+      const observable = stats.observables.find((obs) => obs.observableName === segment.label)!;
+      expect(`${segment.value.toFixed(1)}%`).toBe(formatObservableOnPercentage(observable, base));
+      expect(segment.durationLabel).toBe(`${observable.onDuration}ms`);
+    }
   });
 
-  it('sums to 100% in separate-state mode with pauses, sorted by descending duration', () => {
-    const data = buildCategoryPieChartData(baseStats, {
-      treatPausesAsSeparateState: true,
-      pauseSegmentLabel: 'Pause',
-      unaccountedSegmentLabel: 'Unaccounted',
-      formatDuration,
-    });
-
-    const total = data.reduce((sum, segment) => sum + segment.value, 0);
-    expect(total).toBeCloseTo(100, 5);
-
-    // obs-b (6 min) has the longer duration, so it sorts before obs-a (3 min);
-    // Pause always comes last among accounted segments.
-    expect(data[0].label).toBe('obsB');
-    expect(data[0].value).toBeCloseTo(60, 5);
-    expect(data[1].label).toBe('obsA');
-    expect(data[1].value).toBeCloseTo(30, 5);
-    expect(data[2].value).toBeCloseTo(10, 5);
-  });
-
-  it('does not add a pause segment when treatPausesAsSeparateState is off', () => {
-    const statsWithPausesIncluded = {
-      totalCategoryDuration: 10 * 60 * 1000,
-      pauseDuration: 1 * 60 * 1000,
-      observables: [
-        mockObservable('obs-a', 'obsA', 4 * 60 * 1000, 40, 1),
-        mockObservable('obs-b', 'obsB', 6 * 60 * 1000, 60, 1),
-      ],
-    };
-
-    const data = buildCategoryPieChartData(statsWithPausesIncluded, {
-      treatPausesAsSeparateState: false,
-      pauseSegmentLabel: 'Pause',
-      unaccountedSegmentLabel: 'Unaccounted',
-      formatDuration,
-    });
-
-    expect(data).toHaveLength(2);
-    expect(data.some((segment) => segment.label === 'Pause')).toBe(false);
-
-    const total = data.reduce((sum, segment) => sum + segment.value, 0);
-    expect(total).toBeCloseTo(100, 5);
+  it('pauses exclues : la part d\'un état est plus grande que pauses comptées, la pause ne dilue plus', () => {
+    const excluded = buildCategoryPieChartData(pausesExcluded, options);
+    const counted = buildCategoryPieChartData(pausesCounted, options);
+    expect(excluded[0].value).toBeCloseTo((6 / 9) * 100, 5);
+    expect(counted[0].value).toBeCloseTo(60, 5);
   });
 
   it('adds an unaccounted segment when the first observable starts after the observation START', () => {
-    // Observation window is 10 min, but the first observable of the category only
-    // appears 1 min in: that lead time isn't covered by any observable or pause.
+    // Base de 9 min (10 min moins 1 min de pause exclue) ; le premier état
+    // n'arrive qu'au bout d'une minute : ce temps n'appartient à aucun état.
     const statsWithLateFirstObservable = {
-      observationDuration: 9 * 60 * 1000, // 10 min window minus 1 min pause
-      pauseDuration: 1 * 60 * 1000,
+      observationDuration: 9 * MIN,
+      pauseDuration: 1 * MIN,
       observables: [
-        mockObservable('obs-a', 'obsA', 3 * 60 * 1000, (3 / 9) * 100, 1),
-        mockObservable('obs-b', 'obsB', 5 * 60 * 1000, (5 / 9) * 100, 1),
+        mockObservable('obs-a', 'obsA', 3 * MIN, (3 / 9) * 100, 1),
+        mockObservable('obs-b', 'obsB', 5 * MIN, (5 / 9) * 100, 1),
       ],
     };
 
-    const data = buildCategoryPieChartData(statsWithLateFirstObservable, {
-      treatPausesAsSeparateState: true,
-      pauseSegmentLabel: 'Pause',
-      unaccountedSegmentLabel: 'Unaccounted',
-      formatDuration,
-    });
+    const data = buildCategoryPieChartData(statsWithLateFirstObservable, options);
 
-    expect(data).toHaveLength(4);
-    expect(data[3]).toEqual({
-      label: 'Unaccounted',
-      // 1 min gap out of the full 10 min window (9 min + 1 min pause)
-      value: 10,
-      durationLabel: '60000ms',
-    });
-
-    const total = data.reduce((sum, segment) => sum + segment.value, 0);
-    expect(total).toBeCloseTo(100, 5);
+    expect(data).toHaveLength(3);
+    expect(data[2].label).toBe('Unaccounted');
+    expect(data[2].value).toBeCloseTo((1 / 9) * 100, 5);
+    expect(data[2].durationLabel).toBe('60000ms');
+    expect(data.reduce((sum, segment) => sum + segment.value, 0)).toBeCloseTo(100, 5);
   });
 
   it('does not add an unaccounted segment when observables fully cover the window', () => {
-    const data = buildCategoryPieChartData(baseStats, {
-      treatPausesAsSeparateState: true,
-      pauseSegmentLabel: 'Pause',
-      unaccountedSegmentLabel: 'Unaccounted',
-      formatDuration,
-    });
-
+    const data = buildCategoryPieChartData(pausesExcluded, options);
     expect(data.some((segment) => segment.label === 'Unaccounted')).toBe(false);
   });
 
-  it('uses the full filtered window as denominator when pause toggle is off (conditional ex-pause base)', () => {
+  it('mode avancé, pauses exclues : la base est la fenêtre filtrée sans son temps de pause', () => {
     const conditionalStats = {
-      observationDuration: 1 * 60 * 1000,
-      windowDuration: 2 * 60 * 1000,
-      pauseDuration: 1 * 60 * 1000,
-      observables: [
-        mockObservable('obs-a', 'obsA', 1 * 60 * 1000, 50, 1),
-      ],
+      observationDuration: 1 * MIN,
+      windowDuration: 2 * MIN,
+      pauseDuration: 1 * MIN,
+      observables: [mockObservable('obs-a', 'obsA', 1 * MIN, 100, 1)],
     };
 
-    const data = buildCategoryPieChartData(conditionalStats, {
-      treatPausesAsSeparateState: false,
-      pauseSegmentLabel: 'Pause',
-      unaccountedSegmentLabel: 'Unaccounted',
-      formatDuration,
-    });
+    const data = buildCategoryPieChartData(conditionalStats, options);
 
-    expect(data[0].value).toBeCloseTo(50, 5);
-    const total = data.reduce((sum, segment) => sum + segment.value, 0);
-    expect(total).toBeCloseTo(100, 5);
+    expect(data).toHaveLength(1);
+    expect(data[0].value).toBeCloseTo(100, 5);
   });
 });
 
 describe('calculateUnaccountedPieDuration', () => {
-  it('returns the gap between the observation window and the accounted durations', () => {
+  it('returns the gap between the reference duration and the accounted durations', () => {
     const stats = {
-      observationDuration: 9 * 60 * 1000,
-      pauseDuration: 1 * 60 * 1000,
+      observationDuration: 9 * MIN,
+      pauseDuration: 1 * MIN,
       observables: [
-        mockObservable('obs-a', 'obsA', 3 * 60 * 1000, 0, 1),
-        mockObservable('obs-b', 'obsB', 5 * 60 * 1000, 0, 1),
+        mockObservable('obs-a', 'obsA', 3 * MIN, 0, 1),
+        mockObservable('obs-b', 'obsB', 5 * MIN, 0, 1),
       ],
     };
 
-    expect(calculateUnaccountedPieDuration(stats, true)).toBe(1 * 60 * 1000);
+    expect(calculateUnaccountedPieDuration(stats)).toBe(1 * MIN);
   });
 
   it('returns 0 when there is no gap', () => {
-    expect(calculateUnaccountedPieDuration(baseStats, true)).toBe(0);
+    expect(calculateUnaccountedPieDuration(pausesExcluded)).toBe(0);
+    expect(calculateUnaccountedPieDuration(pausesCounted)).toBe(0);
   });
 });
 
@@ -235,14 +178,9 @@ describe('filterAndSortPieChartObservables', () => {
 });
 
 describe('buildCategoryPieChartColors', () => {
-  it('appends the pause color only when the pause segment is shown', () => {
-    expect(buildCategoryPieChartColors(true, 60_000)).toHaveLength(9);
-    expect(buildCategoryPieChartColors(false, 60_000)).toHaveLength(8);
-  });
-
   it('appends the unaccounted color only when requested', () => {
-    expect(buildCategoryPieChartColors(true, 60_000, undefined, true)).toHaveLength(10);
-    expect(buildCategoryPieChartColors(true, 60_000, undefined, false)).toHaveLength(9);
-    expect(buildCategoryPieChartColors(false, 0, undefined, true)).toHaveLength(9);
+    expect(buildCategoryPieChartColors()).toHaveLength(8);
+    expect(buildCategoryPieChartColors(undefined, true)).toHaveLength(9);
+    expect(buildCategoryPieChartColors(['#111111'], true)).toEqual(['#111111', '#D6D6D6']);
   });
 });

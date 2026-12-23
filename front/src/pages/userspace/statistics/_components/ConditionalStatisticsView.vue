@@ -146,6 +146,9 @@
               :colors="pieChartColors"
               :height="400"
             />
+            <div v-if="pausesCaption" class="text-caption text-grey-7 q-mt-xs" data-test="pauses-caption">
+              {{ pausesCaption }}
+            </div>
           </div>
 
           <div>
@@ -422,12 +425,7 @@ export default defineComponent({
 
     const unaccountedPieDuration = computed(() => {
       const stats = statistics.sharedState.conditionalStatistics;
-      return stats?.targetCategory
-        ? calculateUnaccountedPieDuration(
-            stats.targetCategory,
-            statistics.sharedState.treatPausesAsSeparateState,
-          )
-        : 0;
+      return stats?.targetCategory ? calculateUnaccountedPieDuration(stats.targetCategory) : 0;
     });
 
     const pieChartData = computed(() => {
@@ -437,8 +435,6 @@ export default defineComponent({
       }
 
       return buildCategoryPieChartData(stats.targetCategory, {
-        treatPausesAsSeparateState: statistics.sharedState.treatPausesAsSeparateState,
-        pauseSegmentLabel: t('statisticsUi.pauseSegmentLabel'),
         unaccountedSegmentLabel: t('statisticsUi.unaccountedSegmentLabel'),
         formatDuration: statistics.methods.formatDuration,
       });
@@ -455,12 +451,16 @@ export default defineComponent({
         resolveObservableChartColor(obs.observableId, categoryId, protocol),
       );
 
-      return buildCategoryPieChartColors(
-        statistics.sharedState.treatPausesAsSeparateState,
-        stats?.targetCategory?.pauseDuration || 0,
-        resolvedColors,
-        unaccountedPieDuration.value > 0,
-      );
+      return buildCategoryPieChartColors(resolvedColors, unaccountedPieDuration.value > 0);
+    });
+
+    /** Sous le camembert : ce que deviennent les pauses de la fenêtre filtrée, avec leur durée. */
+    const pausesCaption = computed(() => {
+      const pauseDuration = statistics.sharedState.conditionalStatistics?.targetCategory?.pauseDuration || 0;
+      if (pauseDuration <= 0) return '';
+      return t(statistics.computedState.pausesCounted.value
+        ? 'statisticsUi.pausesCountedCaption'
+        : 'statisticsUi.pausesExcludedCaption', { duration: statistics.methods.formatDuration(pauseDuration) });
     });
 
     // Une seule liste triée sert de source à la fois pour les barres et
@@ -519,6 +519,7 @@ export default defineComponent({
       barChartTitleText,
       pieChartData,
       pieChartColors,
+      pausesCaption,
       barChartData,
       barChartColors,
       isContinuousCategory,

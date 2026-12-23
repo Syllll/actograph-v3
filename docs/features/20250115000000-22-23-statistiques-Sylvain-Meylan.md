@@ -173,35 +173,29 @@ Le système distingue deux types de catégories selon leur `action` dans le prot
 
 ### Gestion des pauses
 
-Une pause est une **métadonnée temporelle** (`PAUSE_START` / `PAUSE_END`). Elle ne coupe pas les états actifs sur le graphe (voir `docs/graph.md`, section Pauses). Côté statistiques, le comportement est piloté par une **option unique** dans la barre d'outils :
+Une pause est une **métadonnée temporelle** (`PAUSE_START` / `PAUSE_END`). Elle ne coupe pas les états actifs sur le graphe (voir `docs/graph.md`, section Pauses). Côté statistiques, le comportement est piloté par un **réglage unique par chronique**, dans la barre d'outils de la page Statistiques : **« Compter les pauses »** (`observation.meta.pausesInStatistics`, `counted` par défaut). Référence : [docs/pauses.md](../pauses.md#statistiques).
 
-**« Traiter les pauses comme un état séparé »** (`treatPausesAsSeparateState`, défaut `true`, composable `use-statistics`).
+#### Pauses comptées (défaut)
 
-#### Mode par défaut (option activée)
+- Un état en cours continue pendant la pause : aucune soustraction sur les périodes « on ».
+- La durée de référence des pourcentages est la durée totale.
 
-La pause est un **état à part entière** :
-- Les périodes `PAUSE_START` à `PAUSE_END` sont identifiées (`calculatePausePeriods` dans `@actograph/core`).
-- Le chevauchement avec les périodes « on » est calculé et **soustrait** des durées des observables continus (`calculatePauseOverlap`).
-- La durée d'observation effective = durée totale − durée des pauses.
-- Un segment **« Pause »** (gris) est ajouté au **camembert** lorsque `pauseDuration > 0`.
-- Le camembert utilise un **dénominateur unique** : durée totale d'observation **incluant** les pauses (`totalCategoryDuration + pauseDuration`). Chaque part observable = durée active / dénominateur ; part Pause = durée de pause / dénominateur. La somme fait **100 %**.
+En interne : `includePauses = true`.
 
-En interne : `includePauses = false` (comportement historique de l'API backend).
+#### Pauses exclues
 
-#### Mode pauses transparentes (option désactivée)
+- Les périodes `PAUSE_START` à `PAUSE_END` sont identifiées (`calculatePausePeriods` dans `@actograph/core`) et leur chevauchement est **soustrait** des durées des observables continus (`calculatePauseOverlap`).
+- La durée de référence des pourcentages = durée totale − durée des pauses.
 
-Les pauses sont **fondues** dans les durées des observables :
-- Aucune soustraction du chevauchement pause sur les périodes « on ».
-- La durée d'observation effective = durée totale (pauses incluses).
-- Aucun segment « Pause » séparé dans le camembert.
+En interne : `includePauses = false`.
 
-En interne : `includePauses = true` ; le front recalcule localement via `@actograph/core` (l'API backend conserve le comportement par défaut d'exclusion).
+Dans les deux cas, le camembert, les tableaux, le mode avancé et l'export utilisent la même base : il n'y a pas de part « Pause » dans le camembert, la durée des pauses est rappelée sous le diagramme et dans l'export. Le calcul reste côté API, qui reçoit le choix (`?includePauses=`) et suit le réglage de la chronique sans paramètre.
 
 #### Cas particuliers
 
 - **Catégories discrètes** (Évènements) : les pauses n'affectent pas le comptage des occurrences.
 - **Pause orpheline** (`PAUSE_START` sans `PAUSE_END` correspondant, ou l'inverse) : ignorée silencieusement (voir `docs/reading.md`).
-- **Mode chronomètre + vidéo** : aucun relevé de pause créé ; l'option n'a aucun effet (voir `docs/graph.md`).
+- **Mode chronomètre + vidéo** : aucun relevé de pause créé automatiquement ; sans pause saisie ou importée, le réglage n'est pas proposé (voir `docs/graph.md`).
 
 ### Performance
 

@@ -60,6 +60,7 @@ export const useStatisticsExport = (getActiveTab: () => StatisticsExportTab) => 
       formatDuration: statistics.methods.formatDuration,
       generalBreakdown: statistics.sharedState.generalBreakdown,
       categoryIsContinuous,
+      pausesCounted: statistics.computedState.pausesCounted.value,
     }), hasMissingStopReading(observation.readings.sharedState.currentReadings)
       ? t('statisticsUi.missingStopWarning') : null, t),
   );
