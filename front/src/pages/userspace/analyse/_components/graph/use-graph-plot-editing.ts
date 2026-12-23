@@ -17,18 +17,34 @@ import { isWeb } from 'src/platform/runtime';
 import { isObservationMutationBlocked } from '@utils/observation-mutation-guard';
 import { resolvePlotEditTarget } from 'src/utils/graph-plot-edit';
 
-export const useGraphPlotEditing = (getPixiApp: () => PixiApp | null) => {
+/**
+ * Pourquoi le clic sur le tracé n'édite pas : pas de chronique, chronique
+ * enregistrée en direct (`live`, ses relevés se saisissent dans la page
+ * Observation), lecture seule ou opération en cours (`locked`). `null` :
+ * l'édition au clic est active.
+ */
+export type PlotEditingBlock = 'none' | 'live' | 'locked' | null;
+
+/** Disponibilité de l'édition au clic, sans écouter le graphe (lecture seule). */
+export const usePlotEditingAvailability = () => {
   const observation = useObservation();
-  const rangeEditing = useRangeEditing();
   const windowSync = useWindowSync();
 
-  const enabled = computed(() => {
+  const block = computed<PlotEditingBlock>(() => {
     const current = observation.sharedState.currentObservation;
-    if (!current?.id || current.meta?.entryMode !== 'manual') return false;
-    if (observation.sharedState.readOnlyObservation) return false;
-    if (isObservationMutationBlocked(current.id)) return false;
-    return !isWeb || windowSync.canEdit(current.id);
+    if (!current?.id) return 'none';
+    if (current.meta?.entryMode !== 'manual') return 'live';
+    if (observation.sharedState.readOnlyObservation) return 'locked';
+    if (isObservationMutationBlocked(current.id)) return 'locked';
+    return !isWeb || windowSync.canEdit(current.id) ? null : 'locked';
   });
+  const enabled = computed(() => block.value === null);
+  return { enabled, block };
+};
+
+export const useGraphPlotEditing = (getPixiApp: () => PixiApp | null) => {
+  const rangeEditing = useRangeEditing();
+  const { enabled } = usePlotEditingAvailability();
 
   let editing = false;
 

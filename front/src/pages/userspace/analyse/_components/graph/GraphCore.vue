@@ -75,7 +75,7 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, ref, type PropType } from 'vue';
+import { computed, defineComponent, ref, watch, type PropType } from 'vue';
 import { useGraph } from './use-graph';
 import { useGraphPlotEditing } from './use-graph-plot-editing';
 import type { GraphSettings } from './use-graph-settings';
@@ -108,6 +108,12 @@ export default defineComponent({
   },
   props: {
     settings: { type: Object as PropType<GraphSettings>, required: true },
+    /**
+     * Ne dessine pas les libellés de l'axe Y à l'écran (option générale du
+     * moteur `hideYAxisLabels`) : l'écran les affiche lui-même d'après
+     * `PixiApp.getRowLayout()`. Les exports les gardent. Faux par défaut.
+     */
+    hideYAxisLabels: { type: Boolean, default: false },
   },
   setup(props) {
     // Référence au canvas HTML qui sera utilisé par PixiJS pour le rendu WebGL
@@ -120,6 +126,12 @@ export default defineComponent({
         canvasRef,
       },
     });
+
+    // Option d'écran, pas de chronique : posée à chaque montage (le moteur et
+    // ses options sont partagés entre les écrans qui montent le graphe).
+    watch(() => props.hideYAxisLabels, (hideYAxisLabels) => {
+      graph.setGraphOptions({ hideYAxisLabels });
+    }, { immediate: true });
 
     // Saisie manuelle : un clic sur le tracé modifie ou ajoute une plage.
     const plotEditing = useGraphPlotEditing(() => graph.sharedState.pixiApp);

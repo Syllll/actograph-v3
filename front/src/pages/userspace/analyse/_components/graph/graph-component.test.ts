@@ -11,6 +11,8 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, reactive, ref, shallowReactive, type App } from 'vue';
 import { Quasar } from 'quasar';
 import GraphComponent from './Index.vue';
+import GraphCore from './GraphCore.vue';
+import { useGraphSettings } from './use-graph-settings';
 
 const mockNotify = jest.fn();
 const mockUpdate = jest.fn();
@@ -306,5 +308,29 @@ describe('graphe : export', () => {
     expect(click).toHaveBeenCalled();
     expect(mockNotify).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'positive' }));
     click.mockRestore();
+  });
+});
+
+describe('GraphCore : libellés de l’axe Y', () => {
+  it('page Graphe : libellés dessinés (option remise à faux à chaque montage)', async () => {
+    await mountGraph();
+    expect(mockGraph.setGraphOptions).toHaveBeenCalledWith({ hideYAxisLabels: false });
+  });
+
+  it('hideYAxisLabels : passé au moteur comme option générale', async () => {
+    const settingsHost = defineComponent({
+      components: { GraphCore },
+      setup: () => ({ settings: useGraphSettings() }),
+      template: '<graph-core :settings="settings" hide-y-axis-labels />',
+    });
+    wrapper = mount(settingsHost, {
+      global: {
+        plugins: [{ install: (app: App) => Reflect.apply(Quasar.install, Quasar, [app, { config: {} }, { req: { headers: {} } }]) }],
+        mocks: { $t: (key: string) => key },
+        stubs: { DCanvas: DCanvasStub },
+      },
+    });
+    await flushPromises();
+    expect(mockGraph.setGraphOptions).toHaveBeenCalledWith({ hideYAxisLabels: true });
   });
 });

@@ -4,16 +4,17 @@
  */
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
-import { useGraphPlotEditing } from './use-graph-plot-editing';
+import { useGraphPlotEditing, usePlotEditingAvailability } from './use-graph-plot-editing';
 
 const mockEditRange = jest.fn(async () => true);
 const mockOpenEditor = jest.fn(async () => true);
 const range = { id: 'id:1', categoryId: 'c', observableName: 'A', start: new Date(0), end: null, endKind: 'next' };
 
+const mockShared: { currentObservation: Record<string, unknown> | null; readOnlyObservation: unknown } = {
+  currentObservation: { id: 1, meta: { entryMode: 'manual' } }, readOnlyObservation: null,
+};
 jest.mock('src/composables/use-observation', () => ({
-  useObservation: () => ({
-    sharedState: { currentObservation: { id: 1, meta: { entryMode: 'manual' } }, readOnlyObservation: null },
-  }),
+  useObservation: () => ({ sharedState: mockShared }),
 }));
 jest.mock('src/composables/use-range-editing', () => ({
   useRangeEditing: () => ({
@@ -64,5 +65,24 @@ describe('useGraphPlotEditing : position du clic', () => {
       range: { observableName: 'A', startReadingId: 1, startReadingTempId: null, startMs: 0, endMs: 1, endKind: 'next' } });
     await Promise.resolve();
     expect(mockEditRange).toHaveBeenCalledWith(range, { anchor: null });
+  });
+});
+
+describe('usePlotEditingAvailability', () => {
+  afterEach(() => {
+    mockShared.currentObservation = { id: 1, meta: { entryMode: 'manual' } };
+    mockShared.readOnlyObservation = null;
+  });
+
+  it('active en saisie manuelle ; dit pourquoi sinon', () => {
+    expect(usePlotEditingAvailability().block.value).toBeNull();
+    mockShared.currentObservation = { id: 1, meta: {} };
+    expect(usePlotEditingAvailability().block.value).toBe('live');
+    mockShared.currentObservation = { id: 1, meta: { entryMode: 'manual' } };
+    mockShared.readOnlyObservation = { id: 1 };
+    expect(usePlotEditingAvailability().block.value).toBe('locked');
+    expect(usePlotEditingAvailability().enabled.value).toBe(false);
+    mockShared.currentObservation = null;
+    expect(usePlotEditingAvailability().block.value).toBe('none');
   });
 });
