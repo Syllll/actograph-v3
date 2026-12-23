@@ -59,8 +59,9 @@ const LABEL_CONFIG = {
 } as const;
 
 /**
- * Marge à gauche de l'axe Y quand ses libellés ne sont pas dessinés : de quoi
- * loger les graduations et le début des libellés inclinés de l'axe X.
+ * Marge minimale à gauche de l'axe Y quand les noms de catégorie ne sont pas
+ * dessinés : de quoi loger les graduations et le début des libellés inclinés
+ * de l'axe X.
  */
 export const HIDDEN_LABELS_AXIS_OFFSET_X = 48;
 
@@ -178,7 +179,10 @@ export class YAxis extends BaseGroup {
   private categoryGroups: CategoryGroupMeta[] = [];
   /** Étiquettes des frises : en `auto`, l'écart au-dessus d'une frise loge une étiquette déportée. */
   private friezeLabels: GraphFriezeLabelMode = 'off';
-  /** Libellés non dessinés (l'hôte les affiche) : marge minimale à gauche de l'axe. */
+  /**
+   * Noms des catégories (frises) et titres de groupe non dessinés : l'hôte
+   * les affiche. Les noms des observables restent ; la marge ne loge qu'eux.
+   */
   private labelsHidden = false;
   private groupTitles: IGroupTitle[] = [];
 
@@ -486,7 +490,16 @@ export class YAxis extends BaseGroup {
    * on larger viewports.
    */
   private computeAxisOffsetX(ticks: ITick[], groupTitles: IGroupTitle[] = []): number {
-    if (this.labelsHidden) return HIDDEN_LABELS_AXIS_OFFSET_X;
+    if (this.labelsHidden) {
+      // Seuls les noms des observables (lignes normales) restent à loger.
+      const shown = ticks.filter((tick) => !tick.isFrieze);
+      if (shown.length === 0) return HIDDEN_LABELS_AXIS_OFFSET_X;
+      return Math.max(HIDDEN_LABELS_AXIS_OFFSET_X, this.measuredAxisOffsetX(shown, []));
+    }
+    return this.measuredAxisOffsetX(ticks, groupTitles);
+  }
+
+  private measuredAxisOffsetX(ticks: ITick[], groupTitles: IGroupTitle[]): number {
     const screenWidth = this.app.screen.width;
     const measuredTickWidth = ticks.reduce((max, tick) => Math.max(max,
       measureAxisTextWidth(tick.label, this.fontSize, LABEL_CONFIG.FONT_FAMILY,
@@ -580,7 +593,7 @@ export class YAxis extends BaseGroup {
   }
 
   public getLabelDescriptors(): AxisLabelDescriptor[] {
-    if (!this.axisStart || this.labelsHidden) {
+    if (!this.axisStart) {
       return [];
     }
 
@@ -589,7 +602,7 @@ export class YAxis extends BaseGroup {
     const descriptors: AxisLabelDescriptor[] = [];
 
     for (const tick of this.ticks) {
-      if (tick.pos === undefined) {
+      if (tick.pos === undefined || (this.labelsHidden && tick.isFrieze)) {
         continue;
       }
 
@@ -613,7 +626,7 @@ export class YAxis extends BaseGroup {
 
     // Titres de groupe : dans leur bandeau réservé au-dessus du groupe, alignés
     // comme les libellés de catégories (pas de chevauchement vertical).
-    for (const title of this.groupTitles) {
+    for (const title of this.labelsHidden ? [] : this.groupTitles) {
       descriptors.push({
         id: `y-group-${title.name}`,
         text: title.name,

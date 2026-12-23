@@ -906,7 +906,7 @@ export class PixiApp {
       friezeHeight: this.graphRenderOptions.graphFriezeHeight,
       categoryGroups: this.graphRenderOptions.categoryGroups,
       friezeLabels: this.graphRenderOptions.graphFriezeLabels,
-      hideLabels: this.graphRenderOptions.hideYAxisLabels,
+      hideLabels: this.graphRenderOptions.hideCategoryLabels,
     });
     this.yAxis.setData(graphObservation);
     this.xAxis.setGraphRenderOptions(this.graphRenderOptions);
@@ -982,7 +982,7 @@ export class PixiApp {
       friezeHeight: this.graphRenderOptions.graphFriezeHeight,
       categoryGroups: this.graphRenderOptions.categoryGroups,
       friezeLabels: this.graphRenderOptions.graphFriezeLabels,
-      hideLabels: this.graphRenderOptions.hideYAxisLabels,
+      hideLabels: this.graphRenderOptions.hideCategoryLabels,
     });
     // Unité ou origine d'axe : l'axe X recalcule ses bornes et peut changer la
     // plage visible effective (bornée aux données).
@@ -2090,8 +2090,8 @@ export class PixiApp {
 
   /**
    * Scène d'export : plage de temps (voir `prepareExportTimeRange`) et
-   * libellés de l'axe Y, toujours dessinés dans une image même quand l'écran
-   * les masque (`hideYAxisLabels`).
+   * noms des catégories et titres de groupe, toujours dessinés dans une image même quand l'écran
+   * les masque (`hideCategoryLabels`).
    */
   private prepareExportScene(mode: 'visible' | 'full' | undefined): PrepareExportScene | undefined {
     const timeRange = this.prepareExportTimeRange(mode);

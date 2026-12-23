@@ -13,7 +13,7 @@ import { PixiApp } from '../pixi-app';
 type PrepareScene = (mode: 'visible' | 'full' | undefined) => (() => (() => void) | null) | undefined;
 
 /** Libellés de l'axe Y masqués à l'écran : l'export les dessine le temps de la capture. */
-describe('PixiApp : export avec hideYAxisLabels', () => {
+describe('PixiApp : export avec hideCategoryLabels', () => {
   function setup(hidden: boolean) {
     const app = new PixiApp();
     let labelsHidden = hidden;

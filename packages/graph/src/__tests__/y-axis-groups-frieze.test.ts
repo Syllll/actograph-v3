@@ -242,7 +242,12 @@ describe('YAxis : écart graduation-libellé sous étirement', () => {
   });
 });
 
-describe('YAxis : libellés masqués (hideYAxisLabels)', () => {
+describe('YAxis : noms de catégorie masqués (hideCategoryLabels)', () => {
+  const friezesOnly = (): IProtocolItem[] => [
+    category('a', [observable('A1')], { group: 'Emploi', frieze: true }),
+    category('b', [observable('B1')], { group: 'Emploi', frieze: true }),
+  ];
+
   it('par défaut, libellés dessinés et marge mesurée (rendu inchangé)', () => {
     const { axis, start } = layout(protocolItems({ a: 'Emploi' }));
     expect(axis.areLabelsHidden()).toBe(false);
@@ -251,17 +256,26 @@ describe('YAxis : libellés masqués (hideYAxisLabels)', () => {
       expect.arrayContaining(['y-tick', 'y-group-title']));
   });
 
-  it('masqués : aucun libellé, marge réduite, mêmes lignes à la même hauteur', () => {
-    const shown = layout(protocolItems({ a: 'Emploi' }));
-    const hidden = layout(protocolItems({ a: 'Emploi' }), { hideLabels: true });
+  it('frises seules : aucun libellé, marge réduite, mêmes lignes à la même hauteur', () => {
+    const shown = layout(friezesOnly());
+    const hidden = layout(friezesOnly(), { hideLabels: true });
     expect(hidden.axis.getLabelDescriptors()).toEqual([]);
     expect(hidden.start!.x).toBe(HIDDEN_LABELS_AXIS_OFFSET_X);
     expect(hidden.rows.map((row) => row.pos)).toEqual(shown.rows.map((row) => row.pos));
     expect(hidden.titles).toEqual(shown.titles);
   });
 
+  it('lignes normales : les noms des observables restent, pas ceux des frises ni les titres', () => {
+    const hidden = layout(protocolItems({ a: 'Emploi' }), { hideLabels: true });
+    const texts = hidden.axis.getLabelDescriptors().map((d) => d.text);
+    expect(texts).toEqual(expect.arrayContaining(['A1', 'A2', 'C1', 'C2', 'C3']));
+    expect(texts).not.toContain('Catégorie b');
+    expect(texts).not.toContain('Emploi');
+    expect(hidden.start!.x).toBeGreaterThanOrEqual(HIDDEN_LABELS_AXIS_OFFSET_X);
+  });
+
   it('setLabelsHidden bascule sans toucher aux autres options', () => {
-    const { axis } = layout(protocolItems({ a: 'Emploi' }), { hideLabels: true, friezeHeight: 26 });
+    const { axis } = layout(friezesOnly(), { hideLabels: true, friezeHeight: 26 });
     axis.setLabelsHidden(false);
     axis.beginPaint();
     axis.draw();

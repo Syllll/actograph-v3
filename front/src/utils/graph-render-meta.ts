@@ -11,11 +11,11 @@ import {
 
 /**
  * Shared by analysis and independent mini-graph instances, without importing Pixi.
- * Only options stored in the chronicle: screen options (`hideYAxisLabels`)
+ * Only options stored in the chronicle: screen options (`hideCategoryLabels`)
  * are left to the screen that mounts the graph.
  */
 export function graphRenderOptionsFromMeta(meta: Record<string, unknown> | null | undefined): IGraphRenderOptions {
-  const { hideYAxisLabels: _screenOption, ...options } = normalizeGraphRenderOptions({
+  const { hideCategoryLabels: _screenOption, ...options } = normalizeGraphRenderOptions({
     timeDisplayFormat: meta?.timeDisplayFormat as TimeDisplayFormatEnum,
     timeZone: getObservationTimeZone(meta),
     xAxisFontSize: meta?.graphXAxisFontSize as number,

@@ -311,17 +311,17 @@ describe('graphe : export', () => {
   });
 });
 
-describe('GraphCore : libellés de l’axe Y', () => {
+describe('GraphCore : noms des catégories', () => {
   it('page Graphe : libellés dessinés (option remise à faux à chaque montage)', async () => {
     await mountGraph();
-    expect(mockGraph.setGraphOptions).toHaveBeenCalledWith({ hideYAxisLabels: false });
+    expect(mockGraph.setGraphOptions).toHaveBeenCalledWith({ hideCategoryLabels: false });
   });
 
-  it('hideYAxisLabels : passé au moteur comme option générale', async () => {
+  it('hideCategoryLabels : passé au moteur comme option générale', async () => {
     const settingsHost = defineComponent({
       components: { GraphCore },
       setup: () => ({ settings: useGraphSettings() }),
-      template: '<graph-core :settings="settings" hide-y-axis-labels />',
+      template: '<graph-core :settings="settings" hide-category-labels />',
     });
     wrapper = mount(settingsHost, {
       global: {
@@ -331,6 +331,6 @@ describe('GraphCore : libellés de l’axe Y', () => {
       },
     });
     await flushPromises();
-    expect(mockGraph.setGraphOptions).toHaveBeenCalledWith({ hideYAxisLabels: true });
+    expect(mockGraph.setGraphOptions).toHaveBeenCalledWith({ hideCategoryLabels: true });
   });
 });

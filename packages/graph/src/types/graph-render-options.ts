@@ -53,13 +53,14 @@ export interface IGraphRenderOptions {
    */
   drawOpenStates?: boolean;
   /**
-   * Ne dessine pas à l'écran les libellés de l'axe Y (catégories,
-   * observables, titres de groupe) et réduit la marge qui leur était
-   * réservée : l'hôte les affiche lui-même à côté du canevas, d'après
-   * `PixiApp.getRowLayout()`. Les exports d'image les dessinent toujours.
-   * `false` par défaut : rendu historique.
+   * Ne dessine pas à l'écran les noms des catégories (frises) ni les titres
+   * des groupes, et réduit la marge qui leur était réservée : l'hôte les
+   * affiche lui-même à côté du canevas, d'après `PixiApp.getRowLayout()`.
+   * Les noms des observables (lignes en mode normal) restent dessinés. Les
+   * exports d'image dessinent toujours tout. `false` par défaut : rendu
+   * historique.
    */
-  hideYAxisLabels?: boolean;
+  hideCategoryLabels?: boolean;
 }
 
 export const DEFAULT_GRAPH_RENDER_OPTIONS = {
@@ -96,7 +97,7 @@ export function normalizeGraphRenderOptions(options: IGraphRenderOptions = {}): 
     graphFriezeLabels: normalizeGraphFriezeLabels(options.graphFriezeLabels),
     categoryGroups: normalizeCategoryGroups(options.categoryGroups),
     drawOpenStates: options.drawOpenStates === true,
-    hideYAxisLabels: options.hideYAxisLabels === true,
+    hideCategoryLabels: options.hideCategoryLabels === true,
   };
 }
 
@@ -109,7 +110,7 @@ function sameCategoryGroups(a: CategoryGroupMeta[] = [], b: CategoryGroupMeta[] 
 function hasYLayoutOptionsChanged(a: IGraphRenderOptions, b: IGraphRenderOptions): boolean {
   return a.graphFriezeHeight !== b.graphFriezeHeight ||
     a.graphFriezeLabels !== b.graphFriezeLabels ||
-    a.hideYAxisLabels !== b.hideYAxisLabels ||
+    a.hideCategoryLabels !== b.hideCategoryLabels ||
     !sameCategoryGroups(a.categoryGroups, b.categoryGroups);
 }
 

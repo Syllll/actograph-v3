@@ -109,11 +109,11 @@ export default defineComponent({
   props: {
     settings: { type: Object as PropType<GraphSettings>, required: true },
     /**
-     * Ne dessine pas les libellés de l'axe Y à l'écran (option générale du
-     * moteur `hideYAxisLabels`) : l'écran les affiche lui-même d'après
+     * Ne dessine pas les noms des catégories ni les titres de groupe (option générale du
+     * moteur `hideCategoryLabels`) : l'écran les affiche lui-même d'après
      * `PixiApp.getRowLayout()`. Les exports les gardent. Faux par défaut.
      */
-    hideYAxisLabels: { type: Boolean, default: false },
+    hideCategoryLabels: { type: Boolean, default: false },
   },
   setup(props) {
     // Référence au canvas HTML qui sera utilisé par PixiJS pour le rendu WebGL
@@ -129,8 +129,8 @@ export default defineComponent({
 
     // Option d'écran, pas de chronique : posée à chaque montage (le moteur et
     // ses options sont partagés entre les écrans qui montent le graphe).
-    watch(() => props.hideYAxisLabels, (hideYAxisLabels) => {
-      graph.setGraphOptions({ hideYAxisLabels });
+    watch(() => props.hideCategoryLabels, (hideCategoryLabels) => {
+      graph.setGraphOptions({ hideCategoryLabels });
     }, { immediate: true });
 
     // Saisie manuelle : un clic sur le tracé modifie ou ajoute une plage.

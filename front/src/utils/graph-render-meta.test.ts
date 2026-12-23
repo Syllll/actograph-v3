@@ -39,8 +39,8 @@ it('reads the frieze label mode, off by default', () => {
 });
 
 describe('graphRenderOptionsFromMeta : options d’écran', () => {
-  it('ne pose pas hideYAxisLabels, réglé par l’écran qui monte le graphe', () => {
-    expect(graphRenderOptionsFromMeta({ hideYAxisLabels: true })).not.toHaveProperty('hideYAxisLabels');
-    expect(graphRenderOptionsFromMeta({})).not.toHaveProperty('hideYAxisLabels');
+  it('ne pose pas hideCategoryLabels, réglé par l’écran qui monte le graphe', () => {
+    expect(graphRenderOptionsFromMeta({ hideCategoryLabels: true })).not.toHaveProperty('hideCategoryLabels');
+    expect(graphRenderOptionsFromMeta({})).not.toHaveProperty('hideCategoryLabels');
   });
 });

@@ -46,7 +46,7 @@
             </atelier-rows-column>
           </div>
           <div ref="graphRef" class="atelier-graph col column no-wrap">
-            <graph-core :settings="settings" hide-y-axis-labels />
+            <graph-core :settings="settings" hide-category-labels />
             <atelier-row-guides :layout="layout" :frame="frame" />
           </div>
         </div>
@@ -79,7 +79,7 @@ import AtelierRowGuides from './_components/AtelierRowGuides.vue';
 
 /**
  * Atelier : un autre écran sur les mêmes briques que l'interface complète.
- * Le graphe (`GraphCore`, libellés de l'axe Y affichés par la colonne) est la
+ * Le graphe (`GraphCore`, noms des catégories affichés par la colonne) est la
  * surface de saisie : le clic ouvre l'éditeur de plage ancré
  * (`RangeEditPanel`, fourni à `useRangeEditing` par `provide`). La colonne
  * des lignes suit la disposition du moteur (`getRowLayout`, événement
