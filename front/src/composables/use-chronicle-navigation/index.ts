@@ -1,8 +1,12 @@
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
-import { ATELIER_ROUTE_NAME, useChronicleInterface } from 'src/composables/use-chronicle-interface';
+import {
+  ATELIER_REPLACED_ROUTE_NAMES,
+  ATELIER_ROUTE_NAME,
+  useChronicleInterface,
+} from 'src/composables/use-chronicle-interface';
 
 export interface ChronicleNavStep {
   key: string;
@@ -12,7 +16,7 @@ export interface ChronicleNavStep {
   isActive: () => boolean;
   disabled: boolean;
   tooltip: string;
-  /** Entrée discrète, en marge des étapes (affichée en retrait). */
+  /** Entrée en marge des étapes (carte de l'accueil, barre mobile) ; le menu latéral l'affiche comme les autres. */
   secondary?: boolean;
   /** Action à la place de la simple navigation vers `route`. */
   run?: () => void | Promise<void>;
@@ -26,8 +30,13 @@ export interface ChronicleNavStep {
  *
  * Seul endroit du menu qui tient compte de l'écran préféré de la chronique
  * (`useChronicleInterface`) : avec l'Atelier, le menu présente « Atelier » et
- * « Statistiques » ; sinon les étapes habituelles, plus une entrée discrète
- * « Atelier » pour une chronique éligible.
+ * « Statistiques » ; sinon une entrée « Atelier » en tête pour une chronique
+ * éligible, puis les étapes habituelles.
+ *
+ * Arriver sur une page vaut choix de l'écran (bouton Précédent du
+ * navigateur, adresse tapée) : l'Atelier écrit la préférence `parcours`, une
+ * page de l'interface complète qu'il remplace l'efface. Menu et page
+ * concordent ainsi toujours.
  */
 export const useChronicleNavigation = () => {
   const router = useRouter();
@@ -41,6 +50,19 @@ export const useChronicleNavigation = () => {
 
   const hasReadings = computed(
     () => observation.readings.sharedState.currentReadings.length > 0,
+  );
+
+  watch(
+    () => router.currentRoute.value?.name,
+    (name) => {
+      if (observation.sharedState.loading || !observation.sharedState.currentObservation) return;
+      const preference = chronicleInterface.chronicleInterface.value;
+      if (name === ATELIER_ROUTE_NAME && preference !== 'parcours') {
+        chronicleInterface.writeChronicleInterface('parcours');
+      } else if (preference === 'parcours' && typeof name === 'string' && ATELIER_REPLACED_ROUTE_NAMES.includes(name)) {
+        chronicleInterface.writeChronicleInterface(null);
+      }
+    },
   );
 
   const steps = computed<ChronicleNavStep[]>(() => {
@@ -81,6 +103,7 @@ export const useChronicleNavigation = () => {
       }]
       : [];
     return [
+      ...extra,
       {
         key: 'protocol',
         label: t('chronicle.navProtocol'),
@@ -113,7 +136,6 @@ export const useChronicleNavigation = () => {
             : '',
       },
       statistics,
-      ...extra,
     ];
   });
 
@@ -126,10 +148,21 @@ export const useChronicleNavigation = () => {
     router.push(step.route);
   };
 
+  /**
+   * Après l'ouverture d'une chronique depuis une liste : l'Atelier si c'est
+   * son écran ; sinon rien ne change (la page en cours reste affichée).
+   */
+  const openPreferredScreen = async (): Promise<void> => {
+    if (chronicleInterface.chronicleInterface.value !== 'parcours') return;
+    if (router.currentRoute.value?.name === ATELIER_ROUTE_NAME) return;
+    await router.push({ name: ATELIER_ROUTE_NAME });
+  };
+
   return {
     steps,
     hasObservation,
     hasReadings,
     navigateTo,
+    openPreferredScreen,
   };
 };

@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  * @jest-environment-options {"customExportConditions":["node","node-addons"]}
  */
-import { reactive } from 'vue';
+import { nextTick, reactive, ref } from 'vue';
 import {
   isAtelierEligible,
   resolveChronicleInterface,
@@ -18,15 +18,18 @@ const mockPush = jest.fn(async (_to: unknown) => undefined);
 const mockUpdate = jest.fn(async (_id: number, payload: { meta: Record<string, unknown> }) =>
   ({ meta: { ...(mockState.sharedState.currentObservation?.meta ?? {}), ...payload.meta } }));
 const mockCanEdit = jest.fn((_id?: number | null) => true);
-const currentRoute = { value: { name: 'user_home' as string } };
+const currentRoute = ref({ name: 'user_home' as string });
+const mockNotify = jest.fn();
 const mockState = reactive({
   sharedState: {
     currentObservation: null as Record<string, any> | null,
     readOnlyObservation: null as Record<string, any> | null,
+    loading: false,
   },
   readings: { sharedState: { currentReadings: [] as unknown[] } },
 });
 
+jest.mock('quasar', () => ({ Notify: { create: (options: unknown) => mockNotify(options) } }));
 jest.mock('vue-router', () => ({ useRouter: () => ({ push: mockPush, currentRoute }) }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: { value: 'fr' } }) }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockState }));
@@ -43,6 +46,7 @@ beforeEach(() => {
   mockState.sharedState.currentObservation = null;
   mockState.sharedState.readOnlyObservation = null;
   mockState.readings.sharedState.currentReadings = [];
+  currentRoute.value = { name: 'user_home' };
 });
 
 describe('lecture de la préférence', () => {
@@ -92,7 +96,7 @@ describe('menu de la chronique', () => {
     expect(keys()).toEqual(CLASSIC);
   });
 
-  it('toute chronique sans la clé : le menu habituel et une entrée discrète « Atelier »', () => {
+  it('toute chronique sans la clé : « Atelier » en tête, puis le menu habituel', () => {
     for (const current of [
       manual(),
       manual({}, 'chronometer'),
@@ -101,9 +105,9 @@ describe('menu de la chronique', () => {
     ]) {
       mockState.sharedState.currentObservation = current;
       const steps = useChronicleNavigation().steps.value;
-      expect(steps.map((step) => step.key)).toEqual([...CLASSIC, 'atelier']);
-      expect(steps.slice(0, 4).every((step) => !step.secondary && !step.run)).toBe(true);
-      expect(steps[4].secondary).toBe(true);
+      expect(steps.map((step) => step.key)).toEqual(['atelier', ...CLASSIC]);
+      expect(steps.slice(1).every((step) => !step.secondary && !step.run)).toBe(true);
+      expect(steps[0].run).toBeDefined();
     }
   });
 
@@ -130,10 +134,10 @@ describe('menu de la chronique', () => {
     ]);
   });
 
-  it('l’entrée discrète pose la préférence puis ouvre l’Atelier', async () => {
+  it('l’entrée « Atelier » pose la préférence puis ouvre l’Atelier', async () => {
     mockState.sharedState.currentObservation = manual({ readingsView: 'ranges' });
     const nav = useChronicleNavigation();
-    nav.navigateTo(nav.steps.value[4]);
+    nav.navigateTo(nav.steps.value[0]);
     await observationGraphMetaPersistQueue.whenIdle(7);
     expect(mockState.sharedState.currentObservation?.meta).toEqual({
       entryMode: 'manual', endRequired: true, readingsView: 'ranges', interface: 'parcours',
@@ -188,5 +192,32 @@ describe('setChronicleInterface', () => {
       { meta: { interface: 'parcours' } },
       { meta: { interface: null } },
     ]);
+  });
+});
+
+describe('arriver sur une page vaut choix de l’écran', () => {
+  it('route de l’Atelier : la préférence devient `parcours` ; page remplacée : elle est retirée', async () => {
+    mockState.sharedState.currentObservation = manual();
+    useChronicleNavigation();
+    currentRoute.value = { name: 'user_atelier' };
+    await nextTick();
+    expect(mockState.sharedState.currentObservation?.meta?.interface).toBe('parcours');
+    currentRoute.value = { name: 'user_statistics' };
+    await nextTick();
+    expect(mockState.sharedState.currentObservation?.meta?.interface).toBe('parcours');
+    currentRoute.value = { name: 'user_analyse' };
+    await nextTick();
+    expect(mockState.sharedState.currentObservation?.meta?.interface).toBeNull();
+    await observationGraphMetaPersistQueue.whenIdle(7);
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('enregistrement refusé : notification et préférence locale rétablie', async () => {
+    mockState.sharedState.currentObservation = manual();
+    mockUpdate.mockRejectedValueOnce(new Error('réseau'));
+    await useChronicleInterface().setChronicleInterface('parcours');
+    await observationGraphMetaPersistQueue.whenIdle(7);
+    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }));
+    expect(mockState.sharedState.currentObservation?.meta?.interface ?? null).toBeNull();
   });
 });

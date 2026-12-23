@@ -7,7 +7,7 @@
     data-test="full-interface"
     @click="switchToFull"
   >
-    <q-tooltip>{{ $t('atelierUi.fullInterfaceTooltip') }}</q-tooltip>
+    <q-tooltip v-if="!noTooltip">{{ $t('atelierUi.fullInterfaceTooltip') }}</q-tooltip>
   </q-btn>
 </template>
 
@@ -27,6 +27,8 @@ export default defineComponent({
     /** Libellé et icône du bouton ; par défaut « Interface complète ». */
     label: { type: String, default: undefined },
     icon: { type: String, default: undefined },
+    /** Sans info-bulle (quand le libellé dit déjà où mène le bouton). */
+    noTooltip: { type: Boolean, default: false },
   },
   setup(props) {
     const chronicleInterface = useChronicleInterface();

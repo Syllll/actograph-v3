@@ -67,6 +67,7 @@ import { useAppResume } from 'src/composables/use-app-resume';
 import { observationService } from '@services/observations/index.service';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
+import { useChronicleNavigation } from 'src/composables/use-chronicle-navigation';
 import { relativeDay } from '@lib-improba/utils/date-format.utils';
 import AllChroniclesDialog from './AllChroniclesDialog.vue';
 import ChronicleListStatus from './ChronicleListStatus.vue';
@@ -84,6 +85,7 @@ export default defineComponent({
   },
   setup() {
     const observation = useObservation();
+    const chronicleNav = useChronicleNavigation();
     const { t, locale } = useI18n();
 
     const state = reactive({
@@ -135,6 +137,8 @@ export default defineComponent({
       async loadObservation(id: number) {
         if (deletingObservationIds.size) return;
         await observation.methods.loadObservation(id);
+        // Une chronique dont l'écran est l'Atelier s'y ouvre (choix fait par la navigation).
+        if (observation.sharedState.currentObservation?.id === id) await chronicleNav.openPreferredScreen();
       },
 
       openAllChronicles() {

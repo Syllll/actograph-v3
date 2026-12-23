@@ -277,7 +277,6 @@
                       "
                       @click="methods.handleNavStep(step)"
                       active-class="active"
-                      :class="{ 'chronicle-step-secondary': step.secondary }"
                       :disable="step.disabled"
                     >
                       <q-item-section avatar>
@@ -862,11 +861,6 @@ export default defineComponent({
 
 .chronicle-subitems {
   box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.chronicle-step-secondary {
-  opacity: 0.75;
-  font-size: 0.9em;
 }
 
 .drawer-nav-scroll {
