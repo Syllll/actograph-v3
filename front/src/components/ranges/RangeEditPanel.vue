@@ -15,6 +15,7 @@
       :request="view.request"
       :color-of="colorOf"
       @answer="controller.respond"
+      @key-answer="controller.answer"
       @cancel="controller.cancel()"
       @dirty="formDirty = $event"
     />

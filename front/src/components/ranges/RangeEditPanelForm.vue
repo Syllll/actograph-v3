@@ -155,7 +155,8 @@ export default defineComponent({
     /** Couleur actuelle d'un intitulé de la catégorie (`null` s'il n'en a pas). */
     colorOf: { type: Function as PropType<(categoryId: string, name: string) => string | null>, required: true },
   },
-  emits: ['answer', 'cancel', 'dirty'],
+  /** `answer` : par un clic ; `key-answer` : par le clavier (Entrée, Suppr). */
+  emits: ['answer', 'key-answer', 'cancel', 'dirty'],
   setup(props, { emit }) {
     const { t } = useI18n();
     const labelInput = ref<{ focus: () => void } | null>(null);
@@ -234,7 +235,7 @@ export default defineComponent({
       if (category.value) state.color = props.colorOf(category.value.categoryId, name) ?? '';
     };
 
-    const onSave = () => {
+    const onSave = (event?: Event, viaKeyboard = false) => {
       if (!isValid.value || !category.value || !times.start.value) return;
       const currentColor = props.colorOf(category.value.categoryId, resolvedLabel.value);
       const answer: RangePanelEditAnswer = {
@@ -248,17 +249,17 @@ export default defineComponent({
         },
         color: state.color && state.color !== currentColor ? state.color : null,
       };
-      emit('answer', answer);
+      emit(viaKeyboard ? 'key-answer' : 'answer', answer);
     };
 
-    const onDelete = () => {
+    const onDelete = (event?: Event, viaKeyboard = false) => {
       if (!initial?.rangeId) return;
       const answer: RangePanelEditAnswer = { action: 'delete', rangeId: initial.rangeId };
-      emit('answer', answer);
+      emit(viaKeyboard ? 'key-answer' : 'answer', answer);
     };
 
     const onEnter = () => {
-      if (isValid.value) onSave();
+      if (isValid.value) onSave(undefined, true);
     };
 
     /** Suppr hors d'un champ de saisie, sur une plage existante : « Supprimer ». */
@@ -267,7 +268,7 @@ export default defineComponent({
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
       event.preventDefault();
-      onDelete();
+      onDelete(undefined, true);
     };
 
     onMounted(() => {

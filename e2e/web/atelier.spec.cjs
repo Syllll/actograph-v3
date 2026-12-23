@@ -10,18 +10,22 @@ test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et
   const name = 'Parcours Atelier ' + Date.now();
   await login(page, 731);
 
-  // Création avec le modèle Parcours : arrivée dans l'Atelier, état vide.
+  // Création : « Parcours » choisi en tête du dialogue, le nom seul suffit ; arrivée dans l'Atelier, état vide.
   await drawer.getByText('Nouvelle chronique', { exact: true }).click();
-  await page.locator('[data-testid=creation-entry]').click();
-  await page.getByRole('option', { name: /Saisie manuelle/ }).click();
   await dialog.getByText('Parcours (frise sur plusieurs années)').click();
+  await expect(page.locator('[data-testid=creation-entry]')).toHaveCount(0);
   await dialog.locator('input[type=text]').first().fill(name);
   await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
   await expect(page).toHaveURL(/#\/userspace\/atelier/);
   await expect(page.locator('[data-test=atelier-empty]')).toBeVisible();
 
-  // Une grande catégorie et sa première ligne, renommée sur place.
+  // Une grande catégorie : son titre est en saisie, texte sélectionné ; puis la ligne, renommée sur place.
   await page.locator('[data-test=atelier-empty-add-group]').click();
+  const groupName = page.locator('input[data-test=atelier-group-name]');
+  await expect(groupName).toBeFocused();
+  await page.keyboard.type('Emploi');
+  await page.keyboard.press('Enter');
+  await expect(groupName).toHaveValue('Emploi');
   const rowName = page.locator('input[data-test=atelier-row-name]');
   await expect(rowName).toHaveValue('Nouvelle ligne');
   await rowName.fill('Poste');
@@ -40,12 +44,12 @@ test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et
   await start.click();
   await start.press('Control+a');
   await start.press('Backspace');
-  await start.pressSequentially('01012012');
+  // Une année seule vaut le 1er janvier pour un début.
+  await start.pressSequentially('2012');
   const saved = page.waitForResponse(r => r.url().endsWith('/observations/readings/batch') && r.request().method() === 'POST');
   await page.keyboard.press('Enter');
   expect((await saved).ok()).toBeTruthy();
-  // La date précède le début de la chronique : la question est posée dans le panneau.
-  await panel.locator('[data-test=range-panel-confirm-ok]').click();
+  // La date précède le début de la chronique : dans l'Atelier, le début recule sans question.
   await expect(panel).toBeHidden();
 
   // Bascule vers l'interface complète puis retour par le menu : mêmes données.
@@ -56,6 +60,13 @@ test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et
   await drawer.getByText('Atelier', { exact: true }).click();
   await expect(page).toHaveURL(/#\/userspace\/atelier/);
   await expect(page.locator('input[data-test=atelier-row-name]')).toHaveValue('Poste');
+  // Précédent du navigateur : la page et le menu concordent (interface complète).
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/userspace\/(protocol|analyse)/);
+  await expect(drawer.getByText('Protocole', { exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/#\/userspace\/atelier/);
+  await expect(drawer.getByText('Protocole', { exact: true })).toHaveCount(0);
 
   const token = await page.evaluate(() => localStorage.getItem('token'));
   const headers = { Authorization: 'Bearer ' + token };

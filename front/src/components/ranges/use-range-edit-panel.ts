@@ -132,8 +132,9 @@ export const useRangeEditPanel = (options: RangeEditPanelOptions = {}) => {
     /** Réponse de l'étape affichée (`null` : annuler). */
     answer,
     /**
-     * Réponse donnée par un geste (clic, Entrée) : ignorée juste après un
-     * changement d'étape (un double clic ne valide pas l'étape suivante).
+     * Réponse donnée par un clic : ignorée juste après un changement
+     * d'étape (un double clic ne valide pas l'étape suivante). Le clavier
+     * passe par `answer`.
      */
     respond: (value: unknown) => {
       if (Date.now() - state.changedAt < STEP_GESTURE_DELAY_MS) return;
