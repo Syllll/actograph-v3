@@ -1,0 +1,54 @@
+# Atelier : une interface pensée Parcours, sans « if » dispersés
+
+| | |
+|---|---|
+| Date | 23 décembre 2026 |
+| Branche | `feat/atelier-parcours`, tirée de `main` (`1ec10c2`) |
+| Origine | Retour de Valérie Meylan : l'interface actuelle est compliquée pour les parcours. Demande de Sylvain : une interface pensée Parcours pour créer les catégories, saisir les plages et régler le graphe, réversible, sans conditions dispersées dans le code |
+
+Lire d'abord `AGENTS.md`, `docs/features/parcours.md`, `docs/graph.md`, `docs/protocol.md`, `docs/reading.md`.
+
+## 1. Principe
+
+L'Atelier est **un écran de plus**, pas un type de chronique. Une chronique qui l'utilise est une chronique en saisie manuelle ordinaire : mêmes données, même moteur, mêmes statistiques, même fichier `.jchronic`.
+
+Trois règles, vérifiées par des tests :
+
+1. **La préférence choisit l'écran, rien d'autre.** `observation.meta.interface` vaut `parcours` ou est absente. Elle ne change ni vocabulaire, ni valeur par défaut, ni calcul, ni rendu.
+2. **Elle n'est lue que dans la navigation.** Un seul module, `front/src/composables/use-chronicle-interface/`, expose `chronicleInterface` (lecture par le normaliseur de `packages/core`) et `setChronicleInterface`. Seuls ont le droit de l'importer : `use-chronicle-navigation`, `use-chronicle-actions`, `platform/observation-session.ts`, le routeur, et les deux boutons de bascule. Un test parcourt `front/src` et échoue si un autre fichier lit `meta.interface` ou importe ce module.
+3. **L'Atelier ne contient ni calcul ni format.** Les fichiers de `front/src/pages/userspace/atelier/` n'appellent que des briques partagées (composables, composants, fonctions de `packages/core`). Les briques partagées ignorent quel écran les utilise : aucune prop ni option du genre « mode atelier ». Si l'Atelier a besoin d'une variante, la brique reçoit une option générale, nommée pour ce qu'elle fait.
+
+La préférence est réversible : un bouton « Interface complète » dans l'Atelier et un bouton « Atelier » dans le menu de la chronique l'écrivent et changent de page. Elle est posée à la création par le modèle Parcours (`buildManualChronicleMeta('parcours')`). Elle est proposée pour toute chronique en saisie manuelle et en mode calendrier.
+
+## 2. Ce que fait l'écran
+
+Route `user_atelier`. Pas de tiroir de personnalisation, pas de colonne de boutons.
+
+- **Bandeau du haut** : nom de la chronique, « Statistiques » (lien vers la page existante), « Interface complète ».
+- **Colonne de gauche = les lignes du graphe.** Chaque groupe est un bloc avec son titre, chaque catégorie une ligne alignée verticalement sur son bandeau. Sur place : ajouter une catégorie dans un groupe, ajouter un groupe, renommer, réordonner, supprimer (avec la confirmation existante). Les nouvelles catégories suivent `meta.newCategoryDefaults`, comme partout.
+- **Le graphe au centre est la surface de saisie.** Clic dans une ligne vide : nouvelle plage à cette date. Clic sur une plage : modification. Les relevés restent des relevés ; tout passe par `use-range-editing` et l'écriture groupée existante.
+- **Éditeur de plage ancré à la plage** (panneau flottant, pas une fenêtre modale) : intitulé en texte libre avec suggestions des intitulés de la ligne (un intitulé nouveau crée l'observable), début, fin facultative, couleur, supprimer. Un chevauchement affiche dans le même panneau l'ajustement proposé et ses choix. Boutons « Annuler » et « Valider ».
+- **Ligne « Événements »** : une catégorie ponctuelle en trait vertical, créée à la demande ; un clic sur sa ligne crée un événement.
+- **Réglette de temps** sous le graphe (composant existant).
+- **Barre « Affichage »** : hauteur des bandeaux (petit, moyen, grand), étiquettes (oui ou non), palette, exporter l'image. « Tous les réglages » mène à l'interface complète, page Graphe.
+- **État vide** : trois phrases courtes et « Partir de l'exemple ».
+
+Hors périmètre de ce plan : le mobile, l'allègement général de la saisie manuelle, toute nouvelle clé de donnée autre que `interface`.
+
+## 3. Lots
+
+| Lot | Contenu | Règle |
+|---|---|---|
+| E1 | Extraire la logique d'édition du protocole de `protocol/Index.vue` vers un composable partagé (`use-protocol-editing`) | Page Protocole inchangée à l'écran et dans ses tests |
+| E2 | Séparer dans `analyse/_components/graph/` le cœur du graphe (canevas, réglette, clic, persistance de la plage) de sa barre d'outils | Page Graphe inchangée |
+| E3 | Moteur : méthode publique donnant les lignes du graphe en pixels écran (catégorie, groupe, haut, hauteur) et événement émis après chaque dessin, déplacement ou zoom | Aucun changement de rendu |
+| A1 | Préférence `interface` (normaliseur core, module `use-chronicle-interface`, navigation, route, création, restauration web, bascule), test de garde de la règle 2 | |
+| A2 | Écran Atelier : colonne alignée, éditeur de plage ancré, barre Affichage, événements, état vide | Règle 3, test de garde sur les imports |
+| A3 | Recette à l'écran (web), scénario e2e, documentation (`docs/features/atelier.md`) | |
+| A4 | Étirer une plage par son bord à la souris (moteur) | Lot séparé, en dernier, désactivable |
+
+## 4. Garde-fous
+
+- Chaque extraction (E1, E2) est un déplacement de code : les tests existants restent verts sans être modifiés, et un test fixe le comportement avant de déplacer là où il n'y en a pas.
+- Les chroniques sans `interface` ne voient aucune différence : mêmes pages, même page d'arrivée, même menu, à l'exception d'une entrée « Atelier » dans le menu des chroniques éligibles.
+- La version 3.1.3 et le mobile conservent la clé sans la comprendre (le `meta` est fusionné, jamais remplacé) et ouvrent la chronique normalement.
