@@ -24,7 +24,7 @@ import {
   getStateEndObservableName,
   iterContinuousDataPairs,
 } from '../utils/continuous-segments.utils';
-import { safeRect } from '../utils/safe-graphics.utils';
+import { safeRectBatch } from '../utils/safe-graphics.utils';
 import { clipXSpan } from '../utils/visible-x-bounds.utils';
 
 export class BackgroundLayer extends BaseLayer {
@@ -177,6 +177,9 @@ export class BackgroundLayer extends BaseLayer {
     this.graphicsStore.clearTilingSpritesForCategory(category);
 
     const visibleX = ctx.getVisibleXBounds();
+    // Zones pleines regroupées par couleur : un remplissage par couleur au
+    // lieu d'un par état (les zones d'une catégorie ne se recouvrent pas).
+    const solidRectsByColor = new Map<string, number[]>();
     const endObservableName = getStateEndObservableName(category);
     for (const { from, to } of iterContinuousDataPairs(readings, { endObservableName })) {
       const rawStartX = ctx.getDateTimePos(from.dateTime);
@@ -204,9 +207,12 @@ export class BackgroundLayer extends BaseLayer {
         BackgroundPatternEnum.Solid;
 
       if (pattern === BackgroundPatternEnum.Solid) {
-        safeRect(graphic, startX, zoneTopY, zoneWidth, zoneHeight, {
-          fill: { color, alpha: 0.2 },
-        });
+        let rects = solidRectsByColor.get(color);
+        if (!rects) {
+          rects = [];
+          solidRectsByColor.set(color, rects);
+        }
+        rects.push(startX, zoneTopY, zoneWidth, zoneHeight);
       } else {
         const tilingSprite = this.graphicsStore.createTilingPatternSprite(
           pattern,
@@ -220,6 +226,9 @@ export class BackgroundLayer extends BaseLayer {
           this.graphicsStore.addTilingSpriteBehindGraphics(category, tilingSprite, pattern, color);
         }
       }
+    }
+    for (const [color, rects] of solidRectsByColor) {
+      safeRectBatch(graphic, rects, { fill: { color, alpha: 0.2 } });
     }
   }
 }

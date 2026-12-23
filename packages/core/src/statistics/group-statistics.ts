@@ -22,7 +22,8 @@ function sumPeriods(periods: IPeriod[]): number {
 /**
  * États d'une catégorie continue, en périodes : un état commence au relevé
  * d'un de ses observables et se termine au relevé suivant de la catégorie (état
- * suivant ou fin explicite), sinon à `observationEnd`. Les commentaires (`#…`)
+ * suivant ou fin explicite) ou au STOP qui clôt la session, comme dans le
+ * graphe, sinon à `observationEnd`. Les commentaires (`#…`)
  * sont ignorés, comme dans les autres statistiques.
  */
 export function collectCategoryStatePeriods(
@@ -35,9 +36,10 @@ export function collectCategoryStatePeriods(
   const terminators = new Set(terminatorNames);
   const relevant = sortCategoryReadingsByTime(
     readings.filter((reading) =>
-      reading.type === ReadingTypeEnum.DATA &&
-      !reading.name?.startsWith('#') &&
-      terminators.has(reading.name || '')),
+      reading.type === ReadingTypeEnum.STOP || (
+        reading.type === ReadingTypeEnum.DATA &&
+        !reading.name?.startsWith('#') &&
+        terminators.has(reading.name || ''))),
     stateEndName,
   );
 
@@ -49,7 +51,7 @@ export function collectCategoryStatePeriods(
       periods.push({ start: currentStart, end: reading.dateTime });
       currentStart = null;
     }
-    if (stateNames.has(reading.name || '')) {
+    if (reading.type === ReadingTypeEnum.DATA && stateNames.has(reading.name || '')) {
       currentStart = reading.dateTime;
       onCount += 1;
     }

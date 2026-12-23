@@ -123,7 +123,12 @@ export const useStatistics = () => {
     month: t('statisticsUi.durationUnitMonth'),
     day: t('statisticsUi.durationUnitDay'),
     lessThanOneDay: t('statisticsUi.durationLessThanOneDay'),
-  }, observation.sharedState.currentObservation?.meta?.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly));
+  }, observation.sharedState.currentObservation?.meta?.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly, {
+    day: t('statisticsUi.durationUnitDay'),
+    hour: t('statisticsUi.durationUnitHour'),
+    minute: t('statisticsUi.durationUnitMinute'),
+    second: t('statisticsUi.durationUnitSecond'),
+  }));
 
   /** Formateur unique : tableaux, infobulles des diagrammes et exports. */
   const formatDuration = (ms: number): string => durationFormatter.value(ms);

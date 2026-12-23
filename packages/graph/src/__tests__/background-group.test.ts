@@ -49,6 +49,7 @@ import {
 } from '../utils/background-zone.utils';
 import { Y_AXIS_LAYOUT } from '../lib/axis-layout.constants';
 import * as safeGraphicsUtils from '../utils/safe-graphics.utils';
+import { spyOnRects } from './test-helpers/rect-calls';
 import { createMockGraphContext } from './test-helpers/mock-graph-context';
 import type { ProtocolItem } from '../utils/protocol.utils';
 
@@ -154,7 +155,7 @@ describe('cumul de plusieurs arrière-plans', () => {
       { type: ReadingTypeEnum.STOP, name: 'stop', dateTime: new Date(Date.UTC(2020, 0, 5)) },
     ] as IReading[];
     const ctx = context([poste, lieu, sante, surCategorie, surGroupe, surTout], readings);
-    const spy = jest.spyOn(safeGraphicsUtils, 'safeRect');
+    const spy = spyOnRects();
     new BackgroundLayer({} as Application, patternStore).prepare(ctx);
     // [topY, height] de chaque zone, dans l'ordre de dessin.
     expect(spy.mock.calls.map((call) => [call[2], call[4]])).toEqual([

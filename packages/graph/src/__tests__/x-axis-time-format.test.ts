@@ -60,7 +60,7 @@ function makeObservation(): IObservation {
 }
 
 describe('xAxis time format relabel', () => {
-  it('relabels existing ticks without dropping them or changing their count', () => {
+  it('relabels existing ticks without dropping them; a wider format only thins them', () => {
     const axis = new xAxis(
       { screen: { width: 800, height: 600 } } as Application,
       {} as YAxis,
@@ -71,18 +71,21 @@ describe('xAxis time format relabel', () => {
     const countAfterSetData = axis.getTickLabels().length;
     expect(countAfterSetData).toBeGreaterThan(0);
 
-    axis.setGraphRenderOptions({
+    // Même largeur de libellé (hh:mn) : mêmes graduations, texte du format.
+    expect(axis.setGraphRenderOptions({
       timeDisplayFormat: TimeDisplayFormatEnum.HourMinute,
-    });
+    })).toBe(false);
     const hourMinuteLabels = [...axis.getTickLabels()];
     expect(hourMinuteLabels).toHaveLength(countAfterSetData);
 
-    axis.setGraphRenderOptions({
+    // Libellés plus larges (hh:mn:sec) : graduations moins nombreuses, jamais vides.
+    expect(axis.setGraphRenderOptions({
       timeDisplayFormat: TimeDisplayFormatEnum.HourMinuteSecond,
-    });
+    })).toBe(true);
     const hourMinuteSecondLabels = [...axis.getTickLabels()];
-    expect(hourMinuteSecondLabels).toHaveLength(countAfterSetData);
+    expect(hourMinuteSecondLabels.length).toBeGreaterThanOrEqual(5);
+    expect(hourMinuteSecondLabels.length).toBeLessThanOrEqual(countAfterSetData);
     expect(hourMinuteSecondLabels).not.toEqual(hourMinuteLabels);
-    expect(hourMinuteSecondLabels.every((label) => label.includes(':'))).toBe(true);
+    expect(hourMinuteSecondLabels.every((label) => /^\d{2}:\d{2}:\d{2}$/.test(label))).toBe(true);
   });
 });

@@ -2,16 +2,18 @@
  * Échelle adaptative de l'axe du temps.
  *
  * Une seule échelle de pas « ronds », de la milliseconde aux millénaires. Le
- * pas retenu est le plus fin dont les libellés tiennent côte à côte : il ne
- * dépend que de la durée visible et de la longueur de l'axe en pixels, jamais
- * du début de la plage. Une fenêtre qui glisse garde donc son pas, et le même
+ * pas retenu est le plus fin dont les libellés tiennent à l'aise, avec au plus
+ * quatorze libellés sur l'axe et, si possible, au moins cinq : il ne dépend
+ * que de la durée visible et de la longueur de l'axe en pixels, jamais du
+ * début de la plage. Une fenêtre qui glisse garde donc son pas, et le même
  * axe est retrouvé à l'export ou après un aller-retour de zoom.
  *
  * Mode calendrier : graduations alignées sur l'horloge locale du fuseau de la
  * chronique (minute ronde, minuit, 1er du mois, 1er janvier, années multiples
- * du pas), en calendrier grégorien proleptique. Sous le jour, le libellé est
- * l'heure seule ; la graduation de minuit porte le jour (`13/03`) et la date
- * de la plage est donnée une fois, en mention sous les libellés.
+ * du pas), en calendrier grégorien proleptique. Chaque niveau n'écrit que ce
+ * qui change d'une graduation à l'autre (l'année, le mois, le jour, l'heure,
+ * la seconde et ses millisecondes) ; le reste est donné une fois, en mention
+ * sous les libellés (voir `formatCalendarAxisLabel`, `timeAxisContextLabel`).
  *
  * Mode chronomètre : durées écoulées depuis `t0Ms`, sans fuseau ni calendrier.
  *
@@ -45,8 +47,14 @@ export interface TimeAxisTick {
 export interface TimeAxisPlan {
   step: TimeAxisStep;
   ticks: TimeAxisTick[];
-  /** Date, ou intervalle de dates, de la plage quand les libellés ne portent que l'heure. */
+  /** Ce que les libellés ne disent pas (année des jours, date des heures, minute des millisecondes). */
   contextLabel: string | null;
+  /**
+   * Le pas vient du maintien pendant un geste (`previousStep`) et laisse trop
+   * peu d'intervalles dans la plage : à rejouer sans mémoire à la fin du
+   * geste. Un pas maintenu qui respecte la densité visée reste affiché.
+   */
+  heldOutsideTarget: boolean;
 }
 
 export interface TimeAxisPlanInput {
@@ -83,12 +91,21 @@ const DAY_MS = 24 * HOUR_MS;
 const MONTH_MS = 30.436875 * DAY_MS;
 const YEAR_MS = 365.2425 * DAY_MS;
 
-/** Écart minimal entre deux graduations libellées, en px. */
-export const TIME_AXIS_MIN_TICK_GAP_PX = 56;
+/** Écart minimal entre deux graduations libellées, en px, quel que soit le libellé. */
+export const TIME_AXIS_MIN_TICK_GAP_PX = 40;
+/** Au plus ce nombre de libellés sur l'axe : au-delà, il se charge sans rien dire de plus. */
+export const TIME_AXIS_MAX_LABELS = 14;
+/**
+ * Sous ce nombre d'intervalles, l'axe est pauvre : le pas plus fin est pris
+ * s'il tient sans que ses libellés se touchent.
+ */
+const TIME_AXIS_MIN_INTERVALS = 4.5;
 /** Même marge que l'anti-collision des libellés (`selectNonOverlappingLabels`). */
 const LABEL_PADDING_PX = 4;
 /** Aération au-delà de la stricte non-collision. */
 const LABEL_SPACING_FACTOR = 1.15;
+/** Au pas de 12 h, au-delà de cette durée, seuls les minuits sont libellés. */
+const NOON_LABELS_UP_TO_MS = 3 * DAY_MS;
 /** Garde-fou : un plan ne dépasse jamais ce nombre de graduations. */
 export const TIME_AXIS_MAX_TICKS = 400;
 
@@ -426,26 +443,94 @@ export function formatWallDateRange(startWallMs: number, endWallMs: number): str
   return endText;
 }
 
-/** Libellé calendaire d'une graduation, à partir de son heure murale seule. */
-export function formatCalendarAxisLabel(wallMs: number, step: TimeAxisStep): string {
+/** Options d'un libellé calendaire. */
+export interface CalendarAxisLabelOptions {
+  /** Graduations hors minuit sans libellé (pas de 12 h sur plusieurs jours). */
+  midnightOnly?: boolean;
+}
+
+/**
+ * Libellé calendaire d'une graduation, à partir de son heure murale seule.
+ * Chaque niveau n'écrit que ce qui change d'une graduation à l'autre, et le
+ * repère du niveau supérieur prend sa place quand il tombe sur la graduation :
+ *
+ * - années `2024` ; mois `03/2024` ;
+ * - jours `12/03`, le 1er janvier porte l'année (`2025`) ;
+ * - heures et minutes `14:05`, secondes `14:05:30`, minuit porte le jour (`13/03`) ;
+ * - millisecondes `30.250`, la minute ronde porte l'heure (`14:06`).
+ *
+ * Le reste (année des jours, date des heures, minute des millisecondes) est
+ * donné une fois par la mention de l'axe (`timeAxisContextLabel`).
+ */
+export function formatCalendarAxisLabel(
+  wallMs: number,
+  step: TimeAxisStep,
+  options: CalendarAxisLabelOptions = {},
+): string {
   const dayNumber = floorDiv(wallMs, DAY_MS);
   const civil = civilFromDays(dayNumber);
   switch (step.unit) {
     case 'year': return String(civil.year);
     case 'month': return `${pad(civil.month)}/${formatDateYear(civil.year)}`;
-    case 'day': return `${pad(civil.day)}/${pad(civil.month)}/${formatDateYear(civil.year)}`;
+    case 'day':
+      return civil.day === 1 && civil.month === 1
+        ? formatDateYear(civil.year)
+        : `${pad(civil.day)}/${pad(civil.month)}`;
     default: break;
   }
   const sinceMidnight = wallMs - dayNumber * DAY_MS;
   // Minuit porte le jour : c'est le repère quand la plage couvre plusieurs jours.
   if (sinceMidnight === 0) return `${pad(civil.day)}/${pad(civil.month)}`;
+  if (options.midnightOnly) return '';
   const hours = Math.floor(sinceMidnight / HOUR_MS);
   const minutes = Math.floor((sinceMidnight % HOUR_MS) / MINUTE_MS);
   const base = `${pad(hours)}:${pad(minutes)}`;
   if (step.unit === 'hour' || step.unit === 'minute') return base;
   const seconds = Math.floor((sinceMidnight % MINUTE_MS) / SECOND_MS);
   if (step.unit === 'second') return `${base}:${pad(seconds)}`;
-  return `${base}:${pad(seconds)}.${pad(sinceMidnight % SECOND_MS, 3)}`;
+  const milliseconds = sinceMidnight % SECOND_MS;
+  // La minute ronde porte l'heure : repère quand la plage passe d'une minute à l'autre.
+  if (seconds === 0 && milliseconds === 0) return base;
+  return `${pad(seconds)}.${pad(milliseconds, 3)}`;
+}
+
+/** `JJ/MM/AAAA hh:mn` d'une heure murale. */
+function formatWallMinute(wallMs: number, withDate: boolean): string {
+  const dayNumber = floorDiv(wallMs, DAY_MS);
+  const civil = civilFromDays(dayNumber);
+  const sinceMidnight = wallMs - dayNumber * DAY_MS;
+  const time = `${pad(Math.floor(sinceMidnight / HOUR_MS))}:${pad(Math.floor((sinceMidnight % HOUR_MS) / MINUTE_MS))}`;
+  return withDate ? `${pad(civil.day)}/${pad(civil.month)}/${formatDateYear(civil.year)} ${time}` : time;
+}
+
+/**
+ * Mention de l'axe : ce que les libellés d'un pas ne disent pas, pour la plage
+ * `[startWallMs, endWallMs]` (heures murales). `null` quand ils disent tout
+ * (mois, années).
+ *
+ * - jours : l'année, ou les deux années (`2024 – 2025`) ;
+ * - heures, minutes, secondes : la date ou l'intervalle de dates ;
+ * - millisecondes : la date et la minute (`12/03/2024 14:05`, ou
+ *   `12/03/2024 14:05 – 14:06`).
+ */
+export function timeAxisContextLabel(step: TimeAxisStep, startWallMs: number, endWallMs: number): string | null {
+  const startDay = floorDiv(startWallMs, DAY_MS);
+  const endDay = floorDiv(endWallMs, DAY_MS);
+  switch (step.unit) {
+    case 'year':
+    case 'month': return null;
+    case 'day': {
+      const startYear = formatDateYear(civilFromDays(startDay).year);
+      const endYear = formatDateYear(civilFromDays(endDay).year);
+      return startYear === endYear ? startYear : `${startYear} – ${endYear}`;
+    }
+    case 'millisecond': {
+      const start = formatWallMinute(startWallMs, true);
+      if (floorDiv(startWallMs, MINUTE_MS) === floorDiv(endWallMs, MINUTE_MS)) return start;
+      return `${start} – ${formatWallMinute(endWallMs, startDay !== endDay)}`;
+    }
+    default: return formatWallDateRange(startWallMs, endWallMs);
+  }
 }
 
 /**
@@ -479,19 +564,22 @@ export function formatElapsedAxisLabel(elapsedMs: number, step: TimeAxisStep): s
 
 function labelOf(tick: RawTick, step: TimeAxisStep, input: TimeAxisPlanInput): string {
   if (input.fixedLabel) return input.fixedLabel(tick.timeMs);
-  return input.mode === 'chronometer'
-    ? formatElapsedAxisLabel(tick.wallMs, step)
-    : formatCalendarAxisLabel(tick.wallMs, step);
+  if (input.mode === 'chronometer') return formatElapsedAxisLabel(tick.wallMs, step);
+  // Au pas de 12 h sur plusieurs jours, un libellé sur deux serait « 12:00 » :
+  // seuls les minuits (les jours) sont écrits, midi reste une graduation.
+  const midnightOnly = step.unit === 'hour' && step.count === 12 &&
+    input.endMs - input.startMs > NOON_LABELS_UP_TO_MS;
+  return formatCalendarAxisLabel(tick.wallMs, step, { midnightOnly });
 }
 
 /** Gabarit de largeur d'un pas calendaire (chiffres de même chasse). */
 function calendarLabelTemplate(step: TimeAxisStep, input: TimeAxisPlanInput): string {
   switch (step.unit) {
-    case 'millisecond': return '00:00:00.000';
+    case 'millisecond': return '00.000';
     case 'second': return '00:00:00';
     case 'minute':
-    case 'hour': return '00:00';
-    case 'day': return '00/00/0000';
+    case 'hour':
+    case 'day': return '00:00';
     case 'month': return '00/0000';
     case 'year': {
       const a = String(civilFromDays(floorDiv(wallMsOf(input.startMs, input.timeZone), DAY_MS)).year);
@@ -514,13 +602,31 @@ function labelWidthForStep(step: TimeAxisStep, input: TimeAxisPlanInput): number
   );
 }
 
-/** Écart nécessaire entre deux graduations pour un libellé de cette largeur. */
-export function requiredTickGapPx(labelWidth: number, fontSize: number, angleDeg: number): number {
+/** Largeur occupée sur l'axe par un libellé incliné, marge de non-collision comprise. */
+export function minimumTickGapPx(labelWidth: number, fontSize: number, angleDeg: number): number {
   const bounds = rotatedLabelBounds(labelWidth, fontSize * 1.2, angleDeg, angleDeg === 0 ? 0.5 : angleDeg < 0 ? 1 : 0);
   const footprint = bounds.right - bounds.left;
   // À plat, les libellés se suivent sur une ligne : un blanc d'un demi-cadratin au moins.
   const padding = angleDeg === 0 ? Math.max(LABEL_PADDING_PX, fontSize * 0.6) : LABEL_PADDING_PX;
-  return Math.max(TIME_AXIS_MIN_TICK_GAP_PX, (footprint + padding) * LABEL_SPACING_FACTOR);
+  return footprint + padding;
+}
+
+/**
+ * Écart confortable entre deux graduations pour un libellé de cette largeur :
+ * le libellé et 15 % d'air, au moins `TIME_AXIS_MIN_TICK_GAP_PX`, et assez
+ * pour ne pas dépasser `TIME_AXIS_MAX_LABELS` libellés sur l'axe.
+ */
+export function requiredTickGapPx(
+  labelWidth: number,
+  fontSize: number,
+  angleDeg: number,
+  axisLengthPx = 0,
+): number {
+  return Math.max(
+    TIME_AXIS_MIN_TICK_GAP_PX,
+    minimumTickGapPx(labelWidth, fontSize, angleDeg) * LABEL_SPACING_FACTOR,
+    axisLengthPx / TIME_AXIS_MAX_LABELS,
+  );
 }
 
 /** Bornes entières : `Date` tronque de toute façon, et la recherche d'un changement d'heure le suppose. */
@@ -539,51 +645,74 @@ function isValidInput(input: TimeAxisPlanInput): boolean {
   return isValidAxis(input) && input.endMs > input.startMs;
 }
 
-/** Bande de maintien du pas pendant un geste, en rapport de longueur d'axe. */
+/** Bande de maintien du pas pendant un geste, en rapport d'écart entre graduations. */
 const STEP_HYSTERESIS_RATIO = 1.25;
 
-/** Indice du pas le plus fin dont l'écart en pixels suffit à ses libellés, pour une longueur d'axe. */
-function gapStepIndex(input: TimeAxisPlanInput, ladder: readonly TimeAxisStep[], axisLengthPx: number): number {
+/**
+ * Indice du pas confortable : le plus fin dont l'écart en pixels (multiplié
+ * par `gapScale`, pour la bande de maintien) atteint l'écart confortable de
+ * ses libellés. S'il laisse l'axe pauvre (moins de 4,5 intervalles) et que le
+ * pas plus fin tient sans que ses libellés se touchent, c'est celui-là.
+ */
+function comfortableStepIndex(input: TimeAxisPlanInput, ladder: readonly TimeAxisStep[], gapScale: number): number {
   const spanMs = input.endMs - input.startMs;
   const minStepMs = input.minStepMs ?? 0;
+  const gapOf = (step: TimeAxisStep) => (input.axisLengthPx * step.approxMs / spanMs) * gapScale;
+  let index = ladder.length - 1;
   for (let candidate = 0; candidate < ladder.length; candidate++) {
     const step = ladder[candidate]!;
     if (step.approxMs < minStepMs) continue;
-    const gapPx = axisLengthPx * step.approxMs / spanMs;
-    if (gapPx >= requiredTickGapPx(labelWidthForStep(step, input), input.fontSize, input.labelAngleDeg)) {
-      return candidate;
+    const comfortable = requiredTickGapPx(labelWidthForStep(step, input), input.fontSize, input.labelAngleDeg,
+      input.axisLengthPx);
+    if (gapOf(step) >= comfortable) {
+      index = candidate;
+      break;
     }
   }
-  return ladder.length - 1;
+  const finer = index > 0 ? ladder[index - 1]! : null;
+  if (finer && finer.approxMs >= minStepMs && spanMs / ladder[index]!.approxMs < TIME_AXIS_MIN_INTERVALS &&
+    gapOf(finer) >= minimumTickGapPx(labelWidthForStep(finer, input), input.fontSize, input.labelAngleDeg)) {
+    index -= 1;
+  }
+  return index;
 }
 
 /**
- * Indice dans l'échelle du pas retenu : le plus fin dont l'écart en pixels
- * suffit à ses libellés. Sur un axe étroit où ce pas ne tiendrait pas deux
- * fois dans la plage, un pas plus fin est pris (l'éclaircissage des libellés
- * fait le reste). Ne dépend que de la durée, de la longueur de l'axe et du
- * style des libellés, jamais du début de la plage. Pendant un geste
+ * Indice dans l'échelle du pas retenu : le pas confortable (voir
+ * `comfortableStepIndex`). Sur un axe étroit où il ne tiendrait pas deux fois
+ * dans la plage, un pas plus fin est pris (l'éclaircissage des libellés fait
+ * le reste). Ne dépend que de la durée, de la longueur de l'axe et du style
+ * des libellés, jamais du début de la plage. Pendant un geste
  * (`previousStep`), le pas précédent est gardé tant qu'il reste dans la bande
- * de maintien.
+ * de maintien ; `heldOutsideTarget` dit alors s'il sort de la densité visée.
  */
-function chooseStepIndex(input: TimeAxisPlanInput, ladder: readonly TimeAxisStep[]): number {
+function chooseStepIndex(
+  input: TimeAxisPlanInput,
+  ladder: readonly TimeAxisStep[],
+): { index: number; heldOutsideTarget: boolean } {
   const spanMs = input.endMs - input.startMs;
   const minStepMs = input.minStepMs ?? 0;
-  let index = gapStepIndex(input, ladder, input.axisLengthPx);
+  let index = comfortableStepIndex(input, ladder, 1);
+  let heldOutsideTarget = false;
   const previous = input.previousStep;
   if (previous) {
     const previousIndex = ladder.findIndex((step) => step.unit === previous.unit && step.count === previous.count);
     if (previousIndex >= 0 && previousIndex !== index && previous.approxMs >= minStepMs) {
-      const finest = gapStepIndex(input, ladder, input.axisLengthPx * STEP_HYSTERESIS_RATIO);
-      const coarsest = gapStepIndex(input, ladder, input.axisLengthPx / STEP_HYSTERESIS_RATIO);
-      if (previousIndex >= finest && previousIndex <= coarsest) index = previousIndex;
+      const finest = comfortableStepIndex(input, ladder, STEP_HYSTERESIS_RATIO);
+      const coarsest = comfortableStepIndex(input, ladder, 1 / STEP_HYSTERESIS_RATIO);
+      if (previousIndex >= finest && previousIndex <= coarsest) {
+        index = previousIndex;
+        // Maintenu, mais trop peu d'intervalles pour la densité visée. Du côté
+        // serré, la bande de maintien borne déjà l'écart : rien à rejouer.
+        heldOutsideTarget = spanMs / ladder[index]!.approxMs < TIME_AXIS_MIN_INTERVALS;
+      }
     }
   }
   for (let finer = 0; finer < 4 && index > 0 && spanMs / ladder[index]!.approxMs < 2 &&
     ladder[index - 1]!.approxMs >= minStepMs; finer++) {
     index -= 1;
   }
-  return index;
+  return { index, heldOutsideTarget };
 }
 
 /** Pas retenu pour une plage (voir `chooseStepIndex`), `null` pour une plage ou un axe invalides. */
@@ -591,7 +720,7 @@ export function chooseTimeAxisStep(rawInput: TimeAxisPlanInput): TimeAxisStep | 
   const input = withIntegerBounds(rawInput);
   if (!isValidInput(input)) return null;
   const ladder = timeAxisLadder(input.mode, input.endMs - input.startMs);
-  return ladder[chooseStepIndex(input, ladder)] ?? null;
+  return ladder[chooseStepIndex(input, ladder).index] ?? null;
 }
 
 /** Graduation unique au début de la plage, quand aucun instant rond n'y tombe. */
@@ -613,12 +742,15 @@ export function planTimeAxis(rawInput: TimeAxisPlanInput): TimeAxisPlan | null {
 
   let step: TimeAxisStep;
   let raw: RawTick[];
+  let heldOutsideTarget = false;
   if (input.endMs === input.startMs) {
     step = makeStep('second', 1);
     raw = [startTick(input)];
   } else {
     const ladder = timeAxisLadder(input.mode, input.endMs - input.startMs);
-    step = ladder[chooseStepIndex(input, ladder)]!;
+    const choice = chooseStepIndex(input, ladder);
+    step = ladder[choice.index]!;
+    heldOutsideTarget = choice.heldOutsideTarget;
     raw = rawTicks(step, input);
   }
   // Aucun instant rond dans la plage : le début sert de repère. En durée,
@@ -642,13 +774,15 @@ export function planTimeAxis(rawInput: TimeAxisPlanInput): TimeAxisPlan | null {
     return { timeMs: tick.timeMs, label, labelWidth, priority: tick.priority };
   });
 
-  const needsContext = input.mode === 'calendar' && !input.fixedLabel && isSubDay(step);
+  const needsContext = input.mode === 'calendar' && !input.fixedLabel;
   return {
     step,
     ticks,
+    heldOutsideTarget,
     // Un jour qui commence pile à la fin de la plage n'en fait pas partie.
     contextLabel: needsContext
-      ? formatWallDateRange(
+      ? timeAxisContextLabel(
+        step,
         wallMsOf(input.startMs, input.timeZone),
         wallMsOf(Math.max(input.startMs, input.endMs - 1), input.timeZone),
       )

@@ -1,5 +1,4 @@
 import {
-  ReadingTypeEnum,
   ProtocolItemTypeEnum,
   ProtocolItemActionEnum,
   ObservableStateEnum,
@@ -29,6 +28,7 @@ import {
   splitCategoryObservables,
 } from './category-statistics';
 import { scopeReadingsForStatistics } from './reading-scope';
+import { getGraphDisplayTimeBounds } from '../utils/reading-graph-scope';
 
 export interface IConditionalStatisticsOptions {
   includePauses?: boolean;
@@ -78,21 +78,16 @@ function resolveObservationBounds(
     return { start: observationStart, end: observationEnd };
   }
 
-  const sortedReadings = [...readings].sort(
-    (a, b) => a.dateTime.getTime() - b.dateTime.getTime(),
-  );
-  const startReading = sortedReadings.find((r) => r.type === ReadingTypeEnum.START);
-  const stopReading = [...sortedReadings]
-    .reverse()
-    .find((r) => r.type === ReadingTypeEnum.STOP);
-
-  if (!startReading || !stopReading) {
+  // Mêmes bornes que le graphe et la vue globale : premier START, dernier STOP
+  // ou dernier relevé quand aucun STOP ne clôt la chronique.
+  const bounds = getGraphDisplayTimeBounds(readings);
+  if (!bounds) {
     return null;
   }
 
   return {
-    start: startReading.dateTime,
-    end: stopReading.dateTime,
+    start: new Date(bounds.startMs),
+    end: new Date(bounds.endMs),
   };
 }
 
@@ -102,6 +97,7 @@ function resolveOnPeriodsForCondition(
   protocolItems: IProtocolItem[],
   pausePeriods: IPeriod[],
   includePauses: boolean,
+  observationEnd: Date | null,
 ): IPeriod[] {
   const { names: categoryObservableNames, stateEndName } = resolveObservableCategory(
     protocolItems,
@@ -112,6 +108,7 @@ function resolveOnPeriodsForCondition(
     observableName,
     categoryObservableNames,
     stateEndName,
+    observationEnd,
   );
 
   if (includePauses || pausePeriods.length === 0) {
@@ -204,6 +201,7 @@ export function applyConditionGroup(
       protocolItems,
       pausePeriods,
       includePauses,
+      observationBounds?.end ?? null,
     );
 
     if (condition.state === ObservableStateEnum.ON) {
@@ -244,6 +242,8 @@ export function calculateCategoryStatisticsForPeriods(
   readings: IReading[],
   periods: IPeriod[],
   includePauses = false,
+  /** Fin de la chronique : un état encore ouvert dure jusque-là. */
+  observationEnd: Date | null = null,
 ): ICategoryStatistics {
   const category = protocolItems.find(
     (item) => item.id === categoryId && item.type === ProtocolItemTypeEnum.Category,
@@ -284,6 +284,7 @@ export function calculateCategoryStatisticsForPeriods(
         observableName,
         categoryObservableNames,
         stateEndName,
+        observationEnd,
       );
       const filteredObservablePeriods = intersectPeriods([
         observablePeriods,
@@ -408,6 +409,7 @@ export function calculateConditionalStatistics(
     scopedReadings,
     filteredPeriods,
     includePauses,
+    observationEnd,
   );
 
   return {

@@ -20,7 +20,7 @@ import {
   isStateEndReading,
   iterContinuousDataPairs,
 } from '../utils/continuous-segments.utils';
-import { isFinitePoint, safeEllipse, safeRect } from '../utils/safe-graphics.utils';
+import { isFinitePoint, safeEllipse, safeRect, safeRectBatch } from '../utils/safe-graphics.utils';
 import { clipXSpan, isXVisible } from '../utils/visible-x-bounds.utils';
 import { FRIEZE_SEGMENT_STROKE } from '../lib/axis-layout.constants';
 
@@ -184,6 +184,10 @@ export class FriezeLayer extends BaseLayer {
     const friezeHeight = friezeInfo.height;
     const visibleX = ctx.getVisibleXBounds();
 
+    // Les bandeaux pleins sont regroupés par couleur : un remplissage et un
+    // contour par couleur au lieu d'un par état. Même image (tous les
+    // contours ont le même style), beaucoup moins d'instructions de dessin.
+    const solidRectsByColor = new Map<string, number[]>();
     const endObservableName = getStateEndObservableName(category);
     for (const { from, to } of iterContinuousDataPairs(readings, { endObservableName })) {
       const rawStartX = ctx.getDateTimePos(from.dateTime);
@@ -211,10 +215,12 @@ export class FriezeLayer extends BaseLayer {
         BackgroundPatternEnum.Solid;
 
       if (pattern === BackgroundPatternEnum.Solid) {
-        safeRect(graphic, segmentStartX, friezeTopY, segmentWidth, friezeHeight, {
-          fill: { color, alpha: 1 },
-          stroke: { ...FRIEZE_SEGMENT_STROKE },
-        });
+        let rects = solidRectsByColor.get(color);
+        if (!rects) {
+          rects = [];
+          solidRectsByColor.set(color, rects);
+        }
+        rects.push(segmentStartX, friezeTopY, segmentWidth, friezeHeight);
       } else {
         const tilingSprite = this.graphicsStore.createTilingPatternSprite(
           pattern,
@@ -231,6 +237,12 @@ export class FriezeLayer extends BaseLayer {
           stroke: { ...FRIEZE_SEGMENT_STROKE },
         });
       }
+    }
+    for (const [color, rects] of solidRectsByColor) {
+      safeRectBatch(graphic, rects, {
+        fill: { color, alpha: 1 },
+        stroke: { ...FRIEZE_SEGMENT_STROKE },
+      });
     }
   }
 }

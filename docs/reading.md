@@ -161,6 +161,28 @@ avant l'état, quel que soit l'ordre de saisie. On peut y ajouter ou modifier
 une plage : un conflit avec une plage voisine ouvre un dialogue d'ajustement
 (raccourcir ou découper la voisine) qui montre l'avant et l'après, et rien
 n'est écrit avant l'accord.
+La durée d'une plage est la différence civile entre ses deux dates, dans le
+fuseau de la chronique : du 01/09/2009 au 01/07/2013, « 3 ans 10 mois » ; du
+01/02 au 01/03, « 1 mois ». L'heure d'été et l'heure solaire d'avant 1911 n'y
+changent rien. Au chronomètre, ou pour une plage courte d'une chronique avec
+heures, elle suit le format des statistiques.
+
+**Durées des statistiques.** Une durée de statistique est une somme sans date
+de départ (`statistics-duration.utils.ts`) : sous un an, en jours (« 306 j ») ;
+à partir d'un an, en années et mois arrondis au mois le plus proche
+(« 3 ans 10 mois »), un an valant 365,2425 jours. En dates seules, jamais
+d'heures ni de minutes (« 31 j », « 1 j » pour la nuit du changement d'heure).
+Une chronique de 60 jours ou moins avec heures garde le format historique
+(« 2j 3h 4min »), dans les unités de la langue. Un état compte de midi à midi :
+du 1er au 3 du mois, 2 jours. La durée d'une catégorie ponctuelle s'affiche
+« — », et les lignes de pauses disparaissent quand il n'y en a aucune.
+
+**Sessions.** Dans les statistiques comme dans le graphe et les plages, un STOP
+clôt l'état en cours : après une reprise (START), rien n'est « on » avant le
+prochain relevé de la catégorie. Un état encore ouvert faute de STOP dure
+jusqu'au dernier relevé, en vue globale comme en mode avancé. La durée totale
+reste mesurée du premier START au dernier STOP, coupures entre sessions
+comprises.
 
 **Écriture groupée.** L'édition d'une plage produit un lot de suppressions,
 de mises à jour et de créations envoyé à `POST /observations/readings/batch`,

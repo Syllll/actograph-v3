@@ -619,6 +619,10 @@ export default {
     durationUnitMonth: 'mo',
     durationUnitDay: 'd',
     durationLessThanOneDay: 'less than 1 d',
+    durationUnitHour: 'h',
+    durationUnitMinute: 'min',
+    durationUnitSecond: 's',
+    noDuration: '—',
     generalPerCategoryTitle: 'Statistics by category',
     colMetric: 'Metric',
     colValue: 'Value',
@@ -674,6 +678,7 @@ export default {
       placeholder: {
         date: 'DD/MM/YYYY',
         dateTime: 'DD/MM/YYYY hh:mm:ss',
+        dateTimeMs: 'DD/MM/YYYY hh:mm:ss.ms',
         duration: '000j hh:mm:ss.ms',
       },
     },

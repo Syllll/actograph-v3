@@ -70,6 +70,43 @@ export const formatObservableOnPercentage = (
 };
 
 
+/**
+ * Lignes « Métrique / Valeur » de la vue globale, partagées par l'écran et
+ * l'export. Sans aucune pause, les trois lignes de pauses n'apportent rien
+ * (la durée sans pauses égale la durée totale) : elles sont omises.
+ */
+export const buildGeneralMetricRows = (
+  stats: IGeneralStatistics,
+  t: TranslateFn,
+  formatDuration: FormatDurationFn,
+): Array<{ label: string; value: string | number }> => {
+  const hasPauses = stats.pauseCount > 0 || stats.pauseDuration > 0;
+  return [
+    { label: t('statisticsUi.metricTotalObservationDuration'), value: formatDuration(stats.totalDuration) },
+    ...(hasPauses
+      ? [{ label: t('statisticsUi.metricObservationDurationExclPauses'), value: formatDuration(stats.observationDuration) }]
+      : []),
+    { label: t('statisticsUi.metricTotalReadings'), value: stats.totalReadings },
+    ...(hasPauses
+      ? [
+          { label: t('statisticsUi.metricPauseCount'), value: stats.pauseCount },
+          { label: t('statisticsUi.metricTotalPauseDuration'), value: formatDuration(stats.pauseDuration) },
+        ]
+      : []),
+  ];
+};
+
+/** Durée d'une catégorie de la vue globale : « — » pour une catégorie ponctuelle, qui n'a pas de durée. */
+export const formatCategorySummaryDuration = (
+  category: { categoryId: string; totalDuration: number },
+  formatDuration: FormatDurationFn,
+  t: TranslateFn,
+  categoryIsContinuous?: (categoryId: string) => boolean,
+): string =>
+  categoryIsContinuous && !categoryIsContinuous(category.categoryId)
+    ? t('statisticsUi.noDuration')
+    : formatDuration(category.totalDuration);
+
 export interface BuildStatisticsWorksheetsInput {
   activeTab: StatisticsExportTab;
   generalStatistics: IGeneralStatistics | null;
@@ -81,6 +118,8 @@ export interface BuildStatisticsWorksheetsInput {
   formatDuration: FormatDurationFn;
   /** Vue globale : « par groupe » remplace la feuille par catégorie quand des groupes existent. */
   generalBreakdown?: 'category' | 'group';
+  /** Vue globale : vrai pour une catégorie continue ; une ponctuelle n'a pas de durée (« — »). */
+  categoryIsContinuous?: (categoryId: string) => boolean;
 }
 
 export const buildStatisticsWorksheets = (
@@ -95,6 +134,7 @@ export const buildStatisticsWorksheets = (
     t,
     formatDuration,
     generalBreakdown = 'category',
+    categoryIsContinuous,
   } = input;
 
   if (activeTab === 'general') {
@@ -107,28 +147,7 @@ export const buildStatisticsWorksheets = (
           { header: t('statisticsUi.colMetric'), key: 'label', width: 40 },
           { header: t('statisticsUi.colValue'), key: 'value', width: 20 },
         ],
-        rows: [
-          {
-            label: t('statisticsUi.metricTotalObservationDuration'),
-            value: formatDuration(generalStatistics.totalDuration),
-          },
-          {
-            label: t('statisticsUi.metricObservationDurationExclPauses'),
-            value: formatDuration(generalStatistics.observationDuration),
-          },
-          {
-            label: t('statisticsUi.metricTotalReadings'),
-            value: generalStatistics.totalReadings,
-          },
-          {
-            label: t('statisticsUi.metricPauseCount'),
-            value: generalStatistics.pauseCount,
-          },
-          {
-            label: t('statisticsUi.metricTotalPauseDuration'),
-            value: formatDuration(generalStatistics.pauseDuration),
-          },
-        ],
+        rows: buildGeneralMetricRows(generalStatistics, t, formatDuration),
       },
     ];
 
@@ -170,7 +189,7 @@ export const buildStatisticsWorksheets = (
         rows: generalStatistics.categories.map((cat) => ({
           categoryName: cat.categoryName,
           activeObservablesCount: cat.activeObservablesCount,
-          totalDuration: formatDuration(cat.totalDuration),
+          totalDuration: formatCategorySummaryDuration(cat, formatDuration, t, categoryIsContinuous),
         })),
       });
     }

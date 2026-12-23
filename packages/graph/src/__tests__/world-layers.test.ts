@@ -46,6 +46,7 @@ import { CategoryGraphicsStore } from '../engine/CategoryGraphicsStore';
 import { createMockGraphContext } from './test-helpers/mock-graph-context';
 import type { ProtocolItem } from '../utils/protocol.utils';
 import * as safeGraphicsUtils from '../utils/safe-graphics.utils';
+import { spyOnRects } from './test-helpers/rect-calls';
 import * as backgroundZoneUtils from '../utils/background-zone.utils';
 
 const category = {
@@ -264,7 +265,7 @@ describe('FriezeLayer', () => {
       getObservablePreferences: () => ({ color: '#000000' }),
     });
 
-    const rectSpy = jest.spyOn(safeGraphicsUtils, 'safeRect');
+    const rectSpy = spyOnRects();
     layer.prepare(ctx);
 
     const strokedRects = rectSpy.mock.calls.filter((call) => {

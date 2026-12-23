@@ -104,9 +104,12 @@ describe('xAxis : unité d\'axe calendaire', () => {
     axis.setData(makeLongObservation());
     axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', graphAxisUnit: 'month' });
     const monthly = snapshot(axis);
-    // Six ans en mois dépasseraient le maximum même tous les 6 mois : l'axe
-    // monte à l'année alignée plutôt qu'à un pas arbitraire.
-    expect(monthly.ticks.map((t) => t.label)).toEqual(['2009', '2010', '2011', '2012', '2013', '2014']);
+    // Six ans en mois : l'unité choisie est gardée, un trait tous les deux mois
+    // (les libellés en trop sont éclaircis au dessin).
+    const monthlyLabels = monthly.ticks.map((t) => t.label);
+    expect(monthlyLabels).toHaveLength(37);
+    expect(monthlyLabels.slice(0, 3)).toEqual(['05/2008', '07/2008', '09/2008']);
+    expect(monthlyLabels[36]).toBe('05/2014');
     axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', graphAxisUnit: 'auto' });
     expect(snapshot(axis)).toEqual(referenceSnapshot);
   });
@@ -247,17 +250,26 @@ describe('xAxis : échelle adaptative (unité automatique)', () => {
     const axis = makeAxis({ timeZone: 'Europe/Paris' });
     axis.setData(spanning('2026-04-02T07:00:00Z'));
     const { ticks } = snapshot(axis);
+    // Un trait toutes les 12 h, un libellé par jour : midi reste un trait nu.
     expect(ticks.map((t) => t.label)).toEqual([
-      '27/03/2026', '28/03/2026', '29/03/2026', '30/03/2026', '31/03/2026', '01/04/2026', '02/04/2026']);
-    expect(ticks[2]!.time).toBe('2026-03-28T23:00:00.000Z');
-    expect(ticks[3]!.time).toBe('2026-03-29T22:00:00.000Z');
-    expect(mention(axis)).toBeUndefined();
+      '', '27/03', '', '28/03', '', '29/03', '', '30/03', '', '31/03', '', '01/04', '', '02/04']);
+    expect(ticks[3]!.time).toBe('2026-03-27T23:00:00.000Z');
+    expect(ticks[5]!.time).toBe('2026-03-28T23:00:00.000Z');
+    expect(ticks[7]!.time).toBe('2026-03-29T22:00:00.000Z');
+    expect(mention(axis)?.text).toBe('26/03 – 02/04/2026');
   });
 
   it('passe aux jours du mois, aux mois puis aux années, sans heures', () => {
-    expect(labels('2026-04-26T08:00:00Z'))
-      .toEqual(['01/04/2026', '06/04/2026', '11/04/2026', '16/04/2026', '21/04/2026', '26/04/2026']);
-    expect(labels('2026-08-26T08:00:00Z')).toEqual(['04/2026', '05/2026', '06/2026', '07/2026', '08/2026']);
+    // Jours : `JJ/MM`, l'année passe en mention.
+    const month = makeAxis({ timeZone: 'Europe/Paris' });
+    month.setData(spanning('2026-04-26T08:00:00Z'));
+    expect(month.getTickLabels()).toEqual(['01/04', '06/04', '11/04', '16/04', '21/04', '26/04']);
+    expect(mention(month)?.text).toBe('2026');
+    // Cinq mois : quinzaines ; neuf mois : mois.
+    expect(labels('2026-08-26T08:00:00Z')).toEqual(['01/04', '16/04', '01/05', '16/05', '01/06', '16/06',
+      '01/07', '16/07', '01/08', '16/08']);
+    expect(labels('2026-12-26T08:00:00Z')).toEqual(['04/2026', '05/2026', '06/2026', '07/2026', '08/2026',
+      '09/2026', '10/2026', '11/2026', '12/2026']);
     expect(labels('2036-08-26T08:00:00Z')[0]).toBe('2027');
     expect(labels('2326-08-26T08:00:00Z')).toEqual(['2050', '2100', '2150', '2200', '2250', '2300']);
   });
@@ -268,7 +280,8 @@ describe('xAxis : échelle adaptative (unité automatique)', () => {
     const whole = [...axis.getTickLabels()];
     expect(whole).toEqual(['05/2026', '07/2026', '09/2026', '11/2026', '01/2027', '03/2027']);
     axis.setVisibleTimeRange({ start: START, end: '2026-03-26T09:00:00Z' });
-    expect(axis.getTickLabels()).toEqual(['09:00', '09:10', '09:20', '09:30', '09:40', '09:50', '10:00']);
+    expect(axis.getTickLabels()).toEqual(['09:00', '09:05', '09:10', '09:15', '09:20', '09:25', '09:30',
+      '09:35', '09:40', '09:45', '09:50', '09:55', '10:00']);
     expect(mention(axis)?.text).toBe('26/03/2026');
     axis.setVisibleTimeRange(null);
     expect(axis.getTickLabels()).toEqual(whole);
@@ -286,9 +299,12 @@ describe('xAxis : échelle adaptative (unité automatique)', () => {
         axis.setVisibleTimeRange({ start: new Date(start), end: new Date(start + days * 24 * HOUR) });
         const step = axis.getTimeAxisStep()!;
         steps.add(`${step.count} ${step.unit}`);
-        // Minuit porte le jour (`27/03`) à la place de l'heure : hors comparaison.
+        // Sous le jour, minuit porte le jour (`27/03`) à la place de l'heure :
+        // hors comparaison. Les traits sans libellé (midi sur plusieurs jours) aussi.
+        const subDay = step.unit !== 'day' && step.unit !== 'month' && step.unit !== 'year';
         for (const label of axis.getTickLabels()) {
-          if (!/^\d{2}\/\d{2}$/.test(label)) shapes.add(label.replace(/\d/g, '9'));
+          if (label === '' || (subDay && step.count < 12 && /^\d{2}\/\d{2}$/.test(label))) continue;
+          shapes.add(label.replace(/\d/g, '9'));
         }
       }
       expect([...steps]).toHaveLength(1);
@@ -297,20 +313,24 @@ describe('xAxis : échelle adaptative (unité automatique)', () => {
   });
 
   it('la densité suit la longueur de l’axe, recalculée au dessin', () => {
-    const screen = { width: 800, height: 600 };
+    const screen = { width: 400, height: 600 };
     const yAxis = { getAxisStart: () => ({ ...AXIS_ORIGIN }) } as unknown as YAxis;
     const axis = new xAxis({ screen } as Application, yAxis);
     axis.setGraphRenderOptions({ timeZone: 'Europe/Paris' });
     axis.setData(spanning('2026-03-26T11:00:00Z'));
+    // Axe étroit : toutes les 30 min.
     expect(snapshot(axis).ticks).toHaveLength(7);
-    screen.width = 1600;
-    const wide = snapshot(axis).ticks;
-    expect(wide).toHaveLength(19);
-    expect(wide.every((tick) => typeof tick.pos === 'number')).toBe(true);
-    // Étirement du temps : même effet qu'un axe plus long.
     screen.width = 800;
+    const wide = snapshot(axis).ticks;
+    expect(wide).toHaveLength(13);
+    expect(wide.every((tick) => typeof tick.pos === 'number')).toBe(true);
+    // Au-delà, le nombre de libellés est plafonné : un axe très long ne se charge pas.
+    screen.width = 1600;
+    expect(snapshot(axis).ticks).toHaveLength(13);
+    // Étirement du temps : même effet qu'un axe plus long.
+    screen.width = 400;
     axis.setAxisStretch({ x: 2, y: 1 });
-    expect(snapshot(axis).ticks).toHaveLength(19);
+    expect(snapshot(axis).ticks).toHaveLength(13);
   });
 
   it('ne recalcule les graduations qu’à la lecture, pas à chaque mouvement de la réglette', () => {
@@ -330,28 +350,34 @@ describe('xAxis : échelle adaptative (unité automatique)', () => {
     spy.mockRestore();
   });
 
-  it('un format à heures garde ses libellés et sa mention ; le chronomètre reste en durées', () => {
+  it('un format à heures garde ses libellés et sa mention tant qu’il distingue les graduations', () => {
     const end = '2027-03-26T08:00:00Z';
-    for (const label of labels(end, { timeDisplayFormat: TimeDisplayFormatEnum.HourMinute })) {
-      expect(label).toMatch(/^\d{2}:\d{2}$/);
-    }
+    // Sur un an, « hh:mn » écrirait partout la même heure : l'axe reprend les
+    // libellés de l'échelle, sans mention de notation.
+    const yearLong = makeAxis({ timeZone: 'Europe/Paris', timeDisplayFormat: TimeDisplayFormatEnum.HourMinute });
+    yearLong.setData(spanning(end));
+    expect(yearLong.getTickLabels()).toEqual(['05/2026', '07/2026', '09/2026', '11/2026', '01/2027', '03/2027']);
+    expect(mention(yearLong)).toBeUndefined();
     const fixed = makeAxis({ timeZone: 'Europe/Paris', timeDisplayFormat: TimeDisplayFormatEnum.HourMinute });
     fixed.setData(spanning('2026-03-26T11:00:00Z'));
     expect(mention(fixed)?.text).toBe('(hh:mn)');
     // Le format fixe ne change que le texte : graduations aux mêmes instants ronds.
-    expect(fixed.getTickLabels()).toEqual(['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00']);
+    expect(fixed.getTickLabels()).toEqual(['09:00', '09:15', '09:30', '09:45', '10:00', '10:15', '10:30',
+      '10:45', '11:00', '11:15', '11:30', '11:45', '12:00']);
     const chrono = labels(end, {}, ObservationModeEnum.Chronometer);
     expect(chrono.join()).not.toMatch(/2026|2027|\//);
     expect(chrono.join()).toMatch(/j/);
   });
 
   it('« Date seule » ne répète plus la même date sur quelques jours', () => {
-    const days = labels('2026-03-29T08:00:00Z', { timeDisplayFormat: TimeDisplayFormatEnum.DateOnly });
-    expect(days).toEqual(['27/03/2026', '28/03/2026', '29/03/2026']);
+    const days = makeAxis({ timeZone: 'Europe/Paris', timeDisplayFormat: TimeDisplayFormatEnum.DateOnly });
+    days.setData(spanning('2026-03-29T08:00:00Z'));
+    expect(days.getTickLabels()).toEqual(['27/03', '28/03', '29/03']);
+    expect(mention(days)?.text).toBe('2026');
     const hours = makeAxis({ timeZone: 'Europe/Paris', timeDisplayFormat: TimeDisplayFormatEnum.DateOnly });
     hours.setData(spanning('2026-03-26T11:00:00Z'));
-    expect(hours.getTickLabels()).toEqual(['26/03/2026']);
-    expect(mention(hours)).toBeUndefined();
+    expect(hours.getTickLabels()).toEqual(['26/03']);
+    expect(mention(hours)?.text).toBe('2026');
   });
 
   it('demande un dessin complet seulement si un changement de format déplace les graduations', () => {
@@ -391,7 +417,7 @@ describe('xAxis : graduations dessinées et plan recalculé', () => {
     axis.setData(session());
     snapshot(axis);
     const before = xTicks(axis);
-    expect(before).toHaveLength(7);
+    expect(before).toHaveLength(13);
     for (const format of [TimeDisplayFormatEnum.HourMinute, TimeDisplayFormatEnum.Auto]) {
       expect(axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', timeDisplayFormat: format })).toBe(false);
       // Aucun dessin entre-temps : mêmes positions, textes du nouveau format.
@@ -403,7 +429,7 @@ describe('xAxis : graduations dessinées et plan recalculé', () => {
     // Fuseau de même décalage : même axe, toujours libellé.
     expect(axis.setGraphRenderOptions({ timeZone: 'Europe/Berlin', timeDisplayFormat: TimeDisplayFormatEnum.HourMinute }))
       .toBe(false);
-    expect(xTicks(axis)).toHaveLength(7);
+    expect(xTicks(axis)).toHaveLength(13);
   });
 
   it('un plan recalculé avant le dessin (réglette, marge, options identiques) laisse l’axe affiché intact', () => {
@@ -422,12 +448,13 @@ describe('xAxis : graduations dessinées et plan recalculé', () => {
     // Le dessin suivant montre la plage demandée.
     axis.setVisibleTimeRange({ start: '2026-03-26T08:30:00Z', end: '2026-03-26T09:30:00Z' });
     snapshot(axis);
-    expect(xTicks(axis).map((tick) => tick.text)).toEqual(['09:30', '09:40', '09:50', '10:00', '10:10', '10:20', '10:30']);
+    expect(xTicks(axis).map((tick) => tick.text)).toEqual(['09:30', '09:35', '09:40', '09:45', '09:50', '09:55',
+      '10:00', '10:05', '10:10', '10:15', '10:20', '10:25', '10:30']);
   });
 
-  it('poignée tenue : le pas est gardé autour d’un seuil, puis rejoué sans mémoire au relâchement', () => {
+  it('poignée tenue : le pas est gardé autour d’un seuil ; au relâchement l’axe reste tel qu’on le voit', () => {
     const axis = makeAxis({ timeZone: 'UTC' });
-    axis.setData(session('2046-03-26T08:00:00Z'));
+    axis.setData(session('2076-03-26T08:00:00Z'));
     const start = '2026-03-26T08:00:00Z';
     const yearsLater = (years: number) => new Date(Date.parse(start) + years * 365.2425 * 24 * 3600 * 1000);
     const stepAt = (years: number, interactive: boolean) => {
@@ -436,23 +463,90 @@ describe('xAxis : graduations dessinées et plan recalculé', () => {
       const step = axis.getTimeAxisStep()!;
       return `${step.count} ${step.unit}`;
     };
-    expect(stepAt(11.7, false)).toBe('2 year');
-    expect(stepAt(11.5, false)).toBe('1 year');
-    // Geste : parti de 11,5 ans, la poignée tremble de part et d'autre du seuil.
-    expect(stepAt(11.5, true)).toBe('1 year');
-    expect(stepAt(11.7, true)).toBe('1 year');
-    expect(stepAt(11.5, true)).toBe('1 year');
-    expect(stepAt(11.7, true)).toBe('1 year');
-    // Relâchement sur la même plage : le plan sans mémoire diffère, il faut redessiner.
-    axis.setVisibleTimeRange({ start, end: yearsLater(11.7) });
-    expect(axis.consumeTimeRangeSettle()).toBe(true);
+    // Sans geste, le pas bascule entre 13,9 et 14,1 ans (650 px / 14 libellés).
+    expect(stepAt(14.1, false)).toBe('2 year');
+    expect(stepAt(13.9, false)).toBe('1 year');
+    // Geste : parti de 13,9 ans, la poignée tremble de part et d'autre du seuil.
+    expect(stepAt(13.9, true)).toBe('1 year');
+    expect(stepAt(14.1, true)).toBe('1 year');
+    expect(stepAt(13.9, true)).toBe('1 year');
+    expect(stepAt(14.1, true)).toBe('1 year');
+    // Relâchement sur la même plage : pas de saut, l'axe reste celui du geste.
+    axis.setVisibleTimeRange({ start, end: yearsLater(14.1) });
+    snapshot(axis);
+    expect(axis.getTimeAxisStep()).toMatchObject({ unit: 'year', count: 1 });
+    // Tout autre réglage (champ, « Élargir », rechargement) recalcule sans mémoire.
+    axis.setVisibleTimeRange({ start, end: yearsLater(14.2) });
     snapshot(axis);
     expect(axis.getTimeAxisStep()).toMatchObject({ unit: 'year', count: 2 });
+    // Loin de la bande de maintien, le pas suit la durée même pendant un geste.
+    expect(stepAt(13.9, true)).toBe('2 year');
+    expect(stepAt(9, true)).toBe('1 year');
     expect(axis.consumeTimeRangeSettle()).toBe(false);
-    // Relâchement loin de tout seuil : rien à redessiner.
-    stepAt(5, true);
-    axis.setVisibleTimeRange({ start, end: yearsLater(5) });
+  });
+
+  it('poignée lâchée sur un pas maintenu trop large : l’axe est rejoué une fois, sans mémoire', () => {
+    // Chronomètre : les libellés sont larges (`1s 250ms`), le maintien peut
+    // garder un pas qui ne tient plus 4,5 fois dans la plage.
+    const startMs = Date.parse('2026-03-26T08:00:00Z');
+    const chronometer = (): xAxis => {
+      const made = makeAxis();
+      made.setData({
+        id: 12,
+        name: 'Chronomètre inventé',
+        mode: ObservationModeEnum.Chronometer,
+        readings: [
+          { type: ReadingTypeEnum.START, dateTime: new Date(startMs), name: 'start' },
+          { type: ReadingTypeEnum.DATA, dateTime: new Date(startMs + 500), name: 'A' },
+          { type: ReadingTypeEnum.STOP, dateTime: new Date(startMs + 3000), name: 'stop' },
+        ],
+      } as IObservation);
+      return made;
+    };
+    const axis = chronometer();
+    const reference = chronometer();
+    const show = (target: xAxis, spanMs: number, interactive: boolean) => {
+      target.setVisibleTimeRange({ start: new Date(startMs + 1000), end: new Date(startMs + 1000 + spanMs) }, { interactive });
+      snapshot(target);
+      return target.getTimeAxisStep()!;
+    };
+    // Resserre la plage poignée tenue jusqu'à un pas maintenu trop large,
+    // alors que le plan sans mémoire (axe de référence) est plus fin.
+    let heldSpan = 0;
+    let held = show(axis, 2000, true);
+    for (let spanMs = 2000; spanMs >= 100; spanMs -= 10) {
+      held = show(axis, spanMs, true);
+      if (spanMs / held.approxMs < 4.5 && show(reference, spanMs, false).approxMs < held.approxMs) {
+        heldSpan = spanMs;
+        break;
+      }
+    }
+    expect(heldSpan).toBeGreaterThan(0);
+    expect(heldSpan / held.approxMs).toBeLessThan(4.5);
+    // Relâchement sur la même plage : un dessin est demandé, le pas devient plus fin.
+    axis.setVisibleTimeRange({ start: new Date(startMs + 1000), end: new Date(startMs + 1000 + heldSpan) });
+    expect(axis.consumeTimeRangeSettle()).toBe(true);
     expect(axis.consumeTimeRangeSettle()).toBe(false);
+    snapshot(axis);
+    expect(axis.getTimeAxisStep()!.approxMs).toBeLessThan(held.approxMs);
+  });
+
+  it('marge basse stable : passer des années aux jours puis aux heures ne change pas la place réservée', () => {
+    const axis = makeAxis({ timeZone: 'Europe/Paris' });
+    axis.setData(session('2046-03-26T08:00:00Z'));
+    const margins = new Set<number>();
+    for (const end of ['2046-03-26T08:00:00Z', '2028-03-26T08:00:00Z', '2026-05-26T08:00:00Z',
+      '2026-03-30T08:00:00Z', '2026-03-26T12:00:00Z', '2026-03-26T08:10:00Z', '2026-03-26T08:00:20Z']) {
+      axis.setVisibleTimeRange({ start: '2026-03-26T08:00:00Z', end });
+      snapshot(axis);
+      expect(axis.getStableBottomMargin()).toBeGreaterThanOrEqual(axis.getRequiredBottomMargin());
+      margins.add(axis.getStableBottomMargin());
+    }
+    expect([...margins]).toHaveLength(1);
+    // Libellés plus longs qu'une date (format complet) : la marge suit.
+    axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', timeDisplayFormat: TimeDisplayFormatEnum.Full });
+    expect(axis.getStableBottomMargin()).toBeGreaterThan([...margins][0]!);
+    expect(axis.getStableBottomMargin()).toBe(axis.getRequiredBottomMargin());
   });
 
   it('chronique tout juste démarrée (durée nulle) : l’origine reste libellée', () => {
@@ -529,6 +623,8 @@ describe('xAxis : chroniques anciennes', () => {
     axis.setData(old('0025-03-01T12:00:00Z', ['0500-07-14T12:00:00Z'], '2024-06-01T12:00:00Z'));
     expect(axis.getTickLabels()).toEqual(['200', '400', '600', '800', '1000', '1200', '1400', '1600', '1800', '2000']);
     axis.setVisibleTimeRange({ start: '0500-07-01T00:00:00Z', end: '0500-08-15T00:00:00Z' });
-    expect(axis.getTickLabels()).toEqual(['11/07/0500', '21/07/0500', '01/08/0500', '11/08/0500']);
+    expect(axis.getTickLabels()).toEqual(['06/07', '11/07', '16/07', '21/07', '26/07', '01/08', '06/08', '11/08']);
+    snapshot(axis);
+    expect(axis.getLabelDescriptors().find((d) => d.kind === 'format-mention')?.text).toBe('0500');
   });
 });

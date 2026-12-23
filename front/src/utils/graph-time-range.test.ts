@@ -2,6 +2,7 @@ import {
   TIME_RANGE_SLIDER_RESOLUTION,
   clampVisibleRange,
   formatRangeBoundary,
+  needsMillisecondBoundaries,
   nextTrackWindow,
   parseRangeBoundary,
   rangeBoundaryPlaceholderKey,
@@ -141,6 +142,19 @@ describe('graph-time-range', () => {
       expect(parseRangeBoundary('5/3/2024 08:30:00', 'start', calendar)).toBe(Date.parse('2024-03-05T07:30:00.000Z'));
       expect(parseRangeBoundary('13/2024', 'start', calendar)).toBeNull();
       expect(parseRangeBoundary('1789', 'start', calendar)).toBe(Date.parse('1788-12-31T23:50:39.000Z'));
+    });
+
+    it('affiche et relit les millisecondes sur une plage courte', () => {
+      const options = { ...calendar, milliseconds: true };
+      const instant = Date.parse('2024-03-05T07:30:03.250Z');
+      expect(formatRangeBoundary(instant, options)).toBe('05/03/2024 08:30:03.250');
+      expect(parseRangeBoundary('05/03/2024 08:30:03.250', 'start', options)).toBe(instant);
+      // La saisie à la milliseconde est lue même quand l'affichage est à la seconde.
+      expect(parseRangeBoundary('05/03/2024 08:30:03.250', 'end', calendar)).toBe(instant);
+      expect(rangeBoundaryPlaceholderKey(options)).toBe('dateTimeMs');
+      expect(needsMillisecondBoundaries({ startMs: 0, endMs: 59_999 })).toBe(true);
+      expect(needsMillisecondBoundaries({ startMs: 0, endMs: 60_000 })).toBe(false);
+      expect(needsMillisecondBoundaries(null)).toBe(false);
     });
 
     it('refuse une saisie invalide', () => {

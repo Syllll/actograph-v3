@@ -144,4 +144,45 @@ describe('StatisticsService : groupes et fin explicite', () => {
     }).getGeneralStatistics(1);
     expect(stats.totalDuration).toBe(5 * MIN);
   });
+
+  it("un STOP clôt l'état : la session suivante ne le reprend pas", async () => {
+    // Session 1 : Ville de 1 à 3 ; session 2 (6 à 10) : Ville seulement à 8.
+    const stats = await serviceFor({
+      id: 1,
+      meta: {},
+      protocol: { items: JSON.stringify(items) },
+      readings: [
+        { type: ReadingTypeEnum.START, dateTime: at(0) },
+        { type: ReadingTypeEnum.DATA, dateTime: at(1), name: 'Ville' },
+        { type: ReadingTypeEnum.STOP, dateTime: at(3) },
+        { type: ReadingTypeEnum.START, dateTime: at(6) },
+        { type: ReadingTypeEnum.DATA, dateTime: at(8), name: 'Ville' },
+        { type: ReadingTypeEnum.STOP, dateTime: at(10) },
+      ],
+    }).getGeneralStatistics(1);
+    expect(stats.categories[1].totalDuration).toBe(4 * MIN);
+    // Durée totale inchangée : du premier START au dernier STOP.
+    expect(stats.totalDuration).toBe(10 * MIN);
+  });
+
+  it('la plage visible du graphe (meta.graphTimeRange) ne change pas les statistiques', async () => {
+    const base = {
+      id: 1,
+      protocol: { items: JSON.stringify(items) },
+      readings,
+    };
+    const full = await serviceFor({ ...base, meta: {} }).getGeneralStatistics(
+      1,
+    );
+    const zoomed = await serviceFor({
+      ...base,
+      meta: {
+        graphTimeRange: {
+          start: at(2).toISOString(),
+          end: at(3).toISOString(),
+        },
+      },
+    }).getGeneralStatistics(1);
+    expect(zoomed).toEqual(full);
+  });
 });

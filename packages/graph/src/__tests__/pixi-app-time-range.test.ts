@@ -18,15 +18,15 @@ type Range = { start: Date; end: Date } | null;
 function fakeXAxis(settle: { pending: boolean } = { pending: false }) {
   let range: Range = null;
   return {
-    setVisibleTimeRange: jest.fn((next: { start: string; end: string } | null) => {
-      range = next ? { start: new Date(next.start), end: new Date(next.end) } : null;
-      return range;
-    }),
-    /** Fin d'un geste : le plan sans mémoire diffère-t-il de l'axe dessiné ? */
+    /** Fin d'un geste : le pas maintenu laissait-il trop peu de libellés ? */
     consumeTimeRangeSettle: jest.fn(() => {
       const pending = settle.pending;
       settle.pending = false;
       return pending;
+    }),
+    setVisibleTimeRange: jest.fn((next: { start: string; end: string } | null) => {
+      range = next ? { start: new Date(next.start), end: new Date(next.end) } : null;
+      return range;
     }),
     getVisibleTimeRange: () => range,
     getDataTimeBounds: () => ({ start: new Date('2024-01-01T00:00:00Z'), end: new Date('2024-12-31T00:00:00Z') }),
@@ -67,7 +67,7 @@ describe('PixiApp time range API', () => {
     expect(app.getDataTimeBounds()?.start.toISOString()).toBe('2024-01-01T00:00:00.000Z');
   });
 
-  it('pendant un geste, passe le drapeau à l’axe ; à la fin, redessine seulement si le pas doit changer', async () => {
+  it('pendant un geste, passe le drapeau à l’axe ; au relâchement, redessine seulement un axe trop pauvre', async () => {
     const app = new PixiApp();
     const settle = { pending: false };
     const xAxis = fakeXAxis(settle);
@@ -80,12 +80,12 @@ describe('PixiApp time range API', () => {
     expect(xAxis.consumeTimeRangeSettle).not.toHaveBeenCalled();
     expect(draw).toHaveBeenCalledTimes(1);
 
-    // Relâchement sur la même plage, pas inchangé : aucun dessin de plus.
+    // Relâchement sur la même plage : l'axe reste celui du geste, aucun dessin de plus.
     await app.setTimeRange(range);
     expect(xAxis.setVisibleTimeRange).toHaveBeenLastCalledWith(range, { interactive: false });
     expect(draw).toHaveBeenCalledTimes(1);
 
-    // Relâchement sur la même plage, le pas gardé pendant le geste doit changer : un dessin.
+    // Relâchement sur la même plage, pas maintenu trop large pour elle : un dessin.
     settle.pending = true;
     await app.setTimeRange(range);
     expect(draw).toHaveBeenCalledTimes(2);

@@ -79,7 +79,11 @@ export default defineComponent({
     timeKind: { type: String as PropType<RangeTimeKind>, default: 'calendar' },
     timeZone: { type: String, required: true },
     durationOrigin: { type: Date as PropType<Date | null>, default: null },
-    formatDuration: { type: Function as PropType<(ms: number) => string>, required: true },
+    /** Durée d'une plage ; `range` permet une différence civile entre ses deux dates. */
+    formatDuration: {
+      type: Function as PropType<(ms: number, range?: { start: Date; end: Date }) => string>,
+      required: true,
+    },
     /** Couleur d'un observable (pastille), facultative. */
     colorOf: {
       type: Function as PropType<(categoryId: string, observableName: string) => string | null | undefined>,
@@ -110,7 +114,9 @@ export default defineComponent({
             color: props.colorOf?.(range.categoryId, range.observableName) ?? null,
             start: formatRangeTime(range.start, options.value),
             end: range.end ? formatRangeTime(range.end, options.value) : '',
-            duration: duration === null ? '' : props.formatDuration(duration),
+            duration: duration === null || !range.end
+              ? ''
+              : props.formatDuration(duration, { start: range.start, end: range.end }),
           };
         });
     });

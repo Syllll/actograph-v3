@@ -60,12 +60,21 @@ it('shows the marker on the first authoritative paint before the world is flagge
   expect(internal.selectedReadingMarker.moveTo).toHaveBeenCalledWith(150, 20);
 });
 
-it('reserves screen pixels for labels only for the mini graph, shared by fit and pan clamps', () => {
+it('reserves screen pixels under the X axis for its labels, shared by fit and pan clamps', () => {
   const { engine } = setup();
   const inner = engine as unknown as { getCanvasSize(): { width: number; height: number } };
-  Object.assign(engine, { xAxis: { getRequiredBottomMargin: () => 90 } });
+  // Analyse : la place stable des libellés sous l'axe, moins le vide que le
+  // monde garde déjà (12 px) ; la largeur reste entière.
+  Object.assign(engine, { xAxis: { getRequiredBottomMargin: () => 90, getStableBottomMargin: () => 78 } });
+  expect(inner.getCanvasSize()).toEqual({ width: 500, height: 234 });
+  // Canevas très bas : jamais plus de 45 % de la hauteur.
+  Object.assign(engine, { xAxis: { getRequiredBottomMargin: () => 90, getStableBottomMargin: () => 400 } });
+  expect(inner.getCanvasSize()).toEqual({ width: 500, height: 165 });
+  // Sans graduations (aucune donnée) : rien à réserver.
+  Object.assign(engine, { xAxis: { getRequiredBottomMargin: () => 0, getStableBottomMargin: () => 0 } });
   expect(inner.getCanvasSize()).toEqual({ width: 500, height: 300 });
-  Object.assign(engine, { reserveAxisLabelSpace: true });
+  // Mini-graphe : marge des libellés affichés, en largeur comme en hauteur.
+  Object.assign(engine, { reserveAxisLabelSpace: true, xAxis: { getRequiredBottomMargin: () => 90 } });
   expect(inner.getCanvasSize()).toEqual({ width: 410, height: 210 });
 });
 

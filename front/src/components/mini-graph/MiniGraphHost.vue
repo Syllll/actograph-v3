@@ -131,8 +131,14 @@ export default defineComponent({
       refresh();
       timer = setInterval(() => { if (currentTime() !== lastTime) refresh(); }, 250);
     }, { immediate: true, flush: 'sync' });
-    watch(() => [observation.sharedState.currentObservation, observation.readings.sharedState.currentReadings,
-      observation.protocol.sharedState.currentProtocol], refresh, { deep: true });
+    // Surveillance en profondeur seulement quand la vue mini est affichée : ce
+    // composant est toujours monté, et parcourir tous les relevés à chaque
+    // changement de la chronique (plage de temps du graphe d'analyse, réglage
+    // enregistré) figeait l'écran sur une grosse chronique.
+    watch(() => (visible.value
+      ? [observation.sharedState.currentObservation, observation.readings.sharedState.currentReadings,
+        observation.protocol.sharedState.currentProtocol]
+      : null), refresh, { deep: true });
     watch(() => observation.readings.sharedState.selectedReading, () => {
       if (!visible.value || !snapshot.value) return;
       snapshot.value = { ...snapshot.value, selectedTime: selectedTime() };

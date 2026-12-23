@@ -87,6 +87,13 @@ import { defineComponent, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useStatistics } from 'src/composables/use-statistics';
 import { buildGroupStatisticsRows } from 'src/composables/use-statistics/group-statistics.utils';
+import {
+  buildGeneralMetricRows,
+  formatCategorySummaryDuration,
+} from 'src/composables/use-statistics/statistics-export.utils';
+import { resolveCategoryIsContinuous } from 'src/composables/use-statistics/conditional-observable-options.utils';
+import { useObservation } from 'src/composables/use-observation';
+import { protocolService } from '@services/observations/protocol.service';
 import { DCard, DCardSection } from '@lib-improba/components';
 
 export default defineComponent({
@@ -94,6 +101,15 @@ export default defineComponent({
   setup() {
     const { t } = useI18n();
     const statistics = useStatistics();
+    const observation = useObservation();
+
+    /** Une catégorie ponctuelle n'a pas de durée : « — » plutôt que « 0 j ». */
+    const categoryIsContinuous = (categoryId: string): boolean => {
+      const protocol = observation.protocol?.sharedState?.currentProtocol;
+      return protocol
+        ? resolveCategoryIsContinuous(protocolService.parseProtocolItems(protocol), categoryId)
+        : true;
+    };
 
     const tableColumns = computed(() => [
       {
@@ -128,38 +144,14 @@ export default defineComponent({
         label: t('statisticsUi.colTotalDuration'),
         field: 'totalDuration',
         align: 'right' as const,
-        format: (val: number) => statistics.methods.formatDuration(val),
+        format: (val: number, row: { categoryId: string; totalDuration: number }) =>
+          formatCategorySummaryDuration(row, statistics.methods.formatDuration, t, categoryIsContinuous),
       },
     ]);
 
     const tableRows = computed(() => {
       const stats = statistics.sharedState.generalStatistics;
-      if (!stats) {
-        return [];
-      }
-
-      return [
-        {
-          label: t('statisticsUi.metricTotalObservationDuration'),
-          value: statistics.methods.formatDuration(stats.totalDuration),
-        },
-        {
-          label: t('statisticsUi.metricObservationDurationExclPauses'),
-          value: statistics.methods.formatDuration(stats.observationDuration),
-        },
-        {
-          label: t('statisticsUi.metricTotalReadings'),
-          value: stats.totalReadings.toString(),
-        },
-        {
-          label: t('statisticsUi.metricPauseCount'),
-          value: stats.pauseCount.toString(),
-        },
-        {
-          label: t('statisticsUi.metricTotalPauseDuration'),
-          value: statistics.methods.formatDuration(stats.pauseDuration),
-        },
-      ];
+      return stats ? buildGeneralMetricRows(stats, t, statistics.methods.formatDuration) : [];
     });
 
     const categoryRows = computed(() => {
