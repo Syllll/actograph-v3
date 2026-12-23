@@ -49,6 +49,12 @@ export interface TimeAxisPlan {
   ticks: TimeAxisTick[];
   /** Ce que les libellés ne disent pas (année des jours, date des heures, minute des millisecondes). */
   contextLabel: string | null;
+  /**
+   * Le pas vient du maintien pendant un geste (`previousStep`) et laisse trop
+   * peu d'intervalles dans la plage : à rejouer sans mémoire à la fin du
+   * geste. Un pas maintenu qui respecte la densité visée reste affiché.
+   */
+  heldOutsideTarget: boolean;
 }
 
 export interface TimeAxisPlanInput {
@@ -678,26 +684,35 @@ function comfortableStepIndex(input: TimeAxisPlanInput, ladder: readonly TimeAxi
  * le reste). Ne dépend que de la durée, de la longueur de l'axe et du style
  * des libellés, jamais du début de la plage. Pendant un geste
  * (`previousStep`), le pas précédent est gardé tant qu'il reste dans la bande
- * de maintien.
+ * de maintien ; `heldOutsideTarget` dit alors s'il sort de la densité visée.
  */
-function chooseStepIndex(input: TimeAxisPlanInput, ladder: readonly TimeAxisStep[]): number {
+function chooseStepIndex(
+  input: TimeAxisPlanInput,
+  ladder: readonly TimeAxisStep[],
+): { index: number; heldOutsideTarget: boolean } {
   const spanMs = input.endMs - input.startMs;
   const minStepMs = input.minStepMs ?? 0;
   let index = comfortableStepIndex(input, ladder, 1);
+  let heldOutsideTarget = false;
   const previous = input.previousStep;
   if (previous) {
     const previousIndex = ladder.findIndex((step) => step.unit === previous.unit && step.count === previous.count);
     if (previousIndex >= 0 && previousIndex !== index && previous.approxMs >= minStepMs) {
       const finest = comfortableStepIndex(input, ladder, STEP_HYSTERESIS_RATIO);
       const coarsest = comfortableStepIndex(input, ladder, 1 / STEP_HYSTERESIS_RATIO);
-      if (previousIndex >= finest && previousIndex <= coarsest) index = previousIndex;
+      if (previousIndex >= finest && previousIndex <= coarsest) {
+        index = previousIndex;
+        // Maintenu, mais trop peu d'intervalles pour la densité visée. Du côté
+        // serré, la bande de maintien borne déjà l'écart : rien à rejouer.
+        heldOutsideTarget = spanMs / ladder[index]!.approxMs < TIME_AXIS_MIN_INTERVALS;
+      }
     }
   }
   for (let finer = 0; finer < 4 && index > 0 && spanMs / ladder[index]!.approxMs < 2 &&
     ladder[index - 1]!.approxMs >= minStepMs; finer++) {
     index -= 1;
   }
-  return index;
+  return { index, heldOutsideTarget };
 }
 
 /** Pas retenu pour une plage (voir `chooseStepIndex`), `null` pour une plage ou un axe invalides. */
@@ -705,7 +720,7 @@ export function chooseTimeAxisStep(rawInput: TimeAxisPlanInput): TimeAxisStep | 
   const input = withIntegerBounds(rawInput);
   if (!isValidInput(input)) return null;
   const ladder = timeAxisLadder(input.mode, input.endMs - input.startMs);
-  return ladder[chooseStepIndex(input, ladder)] ?? null;
+  return ladder[chooseStepIndex(input, ladder).index] ?? null;
 }
 
 /** Graduation unique au début de la plage, quand aucun instant rond n'y tombe. */
@@ -727,12 +742,15 @@ export function planTimeAxis(rawInput: TimeAxisPlanInput): TimeAxisPlan | null {
 
   let step: TimeAxisStep;
   let raw: RawTick[];
+  let heldOutsideTarget = false;
   if (input.endMs === input.startMs) {
     step = makeStep('second', 1);
     raw = [startTick(input)];
   } else {
     const ladder = timeAxisLadder(input.mode, input.endMs - input.startMs);
-    step = ladder[chooseStepIndex(input, ladder)]!;
+    const choice = chooseStepIndex(input, ladder);
+    step = ladder[choice.index]!;
+    heldOutsideTarget = choice.heldOutsideTarget;
     raw = rawTicks(step, input);
   }
   // Aucun instant rond dans la plage : le début sert de repère. En durée,
@@ -760,6 +778,7 @@ export function planTimeAxis(rawInput: TimeAxisPlanInput): TimeAxisPlan | null {
   return {
     step,
     ticks,
+    heldOutsideTarget,
     // Un jour qui commence pile à la fin de la plage n'en fait pas partie.
     contextLabel: needsContext
       ? timeAxisContextLabel(

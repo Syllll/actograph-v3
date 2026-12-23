@@ -482,6 +482,53 @@ describe('xAxis : graduations dessinées et plan recalculé', () => {
     // Loin de la bande de maintien, le pas suit la durée même pendant un geste.
     expect(stepAt(13.9, true)).toBe('2 year');
     expect(stepAt(9, true)).toBe('1 year');
+    expect(axis.consumeTimeRangeSettle()).toBe(false);
+  });
+
+  it('poignée lâchée sur un pas maintenu trop large : l’axe est rejoué une fois, sans mémoire', () => {
+    // Chronomètre : les libellés sont larges (`1s 250ms`), le maintien peut
+    // garder un pas qui ne tient plus 4,5 fois dans la plage.
+    const startMs = Date.parse('2026-03-26T08:00:00Z');
+    const chronometer = (): xAxis => {
+      const made = makeAxis();
+      made.setData({
+        id: 12,
+        name: 'Chronomètre inventé',
+        mode: ObservationModeEnum.Chronometer,
+        readings: [
+          { type: ReadingTypeEnum.START, dateTime: new Date(startMs), name: 'start' },
+          { type: ReadingTypeEnum.DATA, dateTime: new Date(startMs + 500), name: 'A' },
+          { type: ReadingTypeEnum.STOP, dateTime: new Date(startMs + 3000), name: 'stop' },
+        ],
+      } as IObservation);
+      return made;
+    };
+    const axis = chronometer();
+    const reference = chronometer();
+    const show = (target: xAxis, spanMs: number, interactive: boolean) => {
+      target.setVisibleTimeRange({ start: new Date(startMs + 1000), end: new Date(startMs + 1000 + spanMs) }, { interactive });
+      snapshot(target);
+      return target.getTimeAxisStep()!;
+    };
+    // Resserre la plage poignée tenue jusqu'à un pas maintenu trop large,
+    // alors que le plan sans mémoire (axe de référence) est plus fin.
+    let heldSpan = 0;
+    let held = show(axis, 2000, true);
+    for (let spanMs = 2000; spanMs >= 100; spanMs -= 10) {
+      held = show(axis, spanMs, true);
+      if (spanMs / held.approxMs < 4.5 && show(reference, spanMs, false).approxMs < held.approxMs) {
+        heldSpan = spanMs;
+        break;
+      }
+    }
+    expect(heldSpan).toBeGreaterThan(0);
+    expect(heldSpan / held.approxMs).toBeLessThan(4.5);
+    // Relâchement sur la même plage : un dessin est demandé, le pas devient plus fin.
+    axis.setVisibleTimeRange({ start: new Date(startMs + 1000), end: new Date(startMs + 1000 + heldSpan) });
+    expect(axis.consumeTimeRangeSettle()).toBe(true);
+    expect(axis.consumeTimeRangeSettle()).toBe(false);
+    snapshot(axis);
+    expect(axis.getTimeAxisStep()!.approxMs).toBeLessThan(held.approxMs);
   });
 
   it('marge basse stable : passer des années aux jours puis aux heures ne change pas la place réservée', () => {

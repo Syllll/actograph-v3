@@ -15,9 +15,15 @@ import { PixiApp } from '../pixi-app';
 
 type Range = { start: Date; end: Date } | null;
 
-function fakeXAxis() {
+function fakeXAxis(settle: { pending: boolean } = { pending: false }) {
   let range: Range = null;
   return {
+    /** Fin d'un geste : le pas maintenu laissait-il trop peu de libellés ? */
+    consumeTimeRangeSettle: jest.fn(() => {
+      const pending = settle.pending;
+      settle.pending = false;
+      return pending;
+    }),
     setVisibleTimeRange: jest.fn((next: { start: string; end: string } | null) => {
       range = next ? { start: new Date(next.start), end: new Date(next.end) } : null;
       return range;
@@ -61,21 +67,28 @@ describe('PixiApp time range API', () => {
     expect(app.getDataTimeBounds()?.start.toISOString()).toBe('2024-01-01T00:00:00.000Z');
   });
 
-  it('pendant un geste, passe le drapeau à l’axe ; un relâchement sur la même plage ne redessine pas', async () => {
+  it('pendant un geste, passe le drapeau à l’axe ; au relâchement, redessine seulement un axe trop pauvre', async () => {
     const app = new PixiApp();
-    const xAxis = fakeXAxis();
+    const settle = { pending: false };
+    const xAxis = fakeXAxis(settle);
     const draw = jest.spyOn(app, 'draw').mockResolvedValue(undefined);
     Object.assign(app, { xAxis, isInitialized: true, lastObservation: {} });
     const range = { start: '2024-02-01T00:00:00Z', end: '2024-03-01T00:00:00Z' };
 
     await app.setTimeRange(range, { interactive: true });
     expect(xAxis.setVisibleTimeRange).toHaveBeenLastCalledWith(range, { interactive: true });
+    expect(xAxis.consumeTimeRangeSettle).not.toHaveBeenCalled();
     expect(draw).toHaveBeenCalledTimes(1);
 
     // Relâchement sur la même plage : l'axe reste celui du geste, aucun dessin de plus.
     await app.setTimeRange(range);
     expect(xAxis.setVisibleTimeRange).toHaveBeenLastCalledWith(range, { interactive: false });
     expect(draw).toHaveBeenCalledTimes(1);
+
+    // Relâchement sur la même plage, pas maintenu trop large pour elle : un dessin.
+    settle.pending = true;
+    await app.setTimeRange(range);
+    expect(draw).toHaveBeenCalledTimes(2);
   });
 
   it('does not redraw when asked not to', async () => {

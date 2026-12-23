@@ -1963,7 +1963,8 @@ export class PixiApp {
    * Émet `timeRange` avec la plage effective quand elle change.
    * `interactive` : la plage est en cours de réglage (poignée tenue) ; l'axe
    * garde alors son pas tant qu'il reste acceptable. Au relâchement sur la
-   * même plage il reste tel quel ; tout autre réglage le recalcule sans mémoire.
+   * même plage il reste tel quel s'il respecte la densité visée, sinon il est
+   * redessiné une fois ; tout autre réglage le recalcule sans mémoire.
    * @returns la plage effective, après le redessin
    */
   public setTimeRange(
@@ -1979,7 +1980,10 @@ export class PixiApp {
       interactive: options?.interactive === true,
     });
     const changed = this.emitTimeRangeIfChanged(previous);
-    if (!changed || options?.redraw === false || !this.isInitialized || !this.lastObservation) {
+    // Fin d'un geste sur la même plage : redessiner seulement si le pas gardé
+    // pendant le glissement laissait trop peu de libellés.
+    const settled = options?.interactive !== true && this.xAxis.consumeTimeRangeSettle();
+    if ((!changed && !settled) || options?.redraw === false || !this.isInitialized || !this.lastObservation) {
       return Promise.resolve(effective);
     }
     return this.draw().then(() => this.getTimeRange());

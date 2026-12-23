@@ -125,6 +125,10 @@ export class xAxis extends BaseGroup {
   private rangeInteractive = false;
   /** Format fixe d'heure remplacé par les libellés de l'échelle (pas au-delà de sa période). */
   private fixedFormatFallback = false;
+  /** Le pas affiché vient du maintien pendant le geste et laisse trop peu de libellés. */
+  private heldOutsideTarget = false;
+  /** Un geste vient de finir sur un pas à rejouer : un dessin reste à demander. */
+  private settlePending = false;
   /**
    * Graduations de la dernière scène dessinée, avec leur position. Les
    * libellés affichés viennent d'elles, pas du plan : un plan recalculé entre
@@ -260,6 +264,8 @@ export class xAxis extends BaseGroup {
     this.drawnMention = null;
     this.rangeInteractive = false;
     this.fixedFormatFallback = false;
+    this.heldOutsideTarget = false;
+    this.settlePending = false;
     this.axisStart = null;
     this.axisEnd = null;
     this.strokeCommit.clear();
@@ -374,10 +380,30 @@ export class xAxis extends BaseGroup {
       const same = next?.startMs === this.visibleTimeRange?.startMs && next?.endMs === this.visibleTimeRange?.endMs;
       this.visibleTimeRange = next;
       // Relâchement sur la plage déjà affichée : l'axe reste tel qu'on vient
-      // de le voir, sans saut de pas. Tout autre réglage le recalcule.
-      if (!(gestureEnds && same)) this.ticksDirty = true;
+      // de le voir, sans saut de pas, sauf si le pas maintenu pendant le geste
+      // laisse trop peu de libellés : il est alors rejoué une fois, sans
+      // mémoire. Tout autre réglage recalcule l'axe.
+      if (gestureEnds && same) {
+        if (this.heldOutsideTarget && !this.ticksDirty) {
+          this.ticksDirty = true;
+          this.settlePending = true;
+        }
+      } else {
+        this.ticksDirty = true;
+      }
     }
     return this.getVisibleTimeRange();
+  }
+
+  /**
+   * À appeler après la fin d'un geste (plage non interactive) : dit s'il faut
+   * redessiner alors que la plage n'a pas bougé, parce que le pas maintenu
+   * pendant le geste laissait trop peu de libellés.
+   */
+  public consumeTimeRangeSettle(): boolean {
+    const pending = this.settlePending;
+    this.settlePending = false;
+    return pending;
   }
 
   /** Plage visible effective, ou `null` quand toute la chronique est affichée. */
@@ -658,6 +684,7 @@ export class xAxis extends BaseGroup {
     this.timeAxisStep = null;
     this.contextLabel = null;
     this.fixedFormatFallback = false;
+    this.heldOutsideTarget = false;
 
     const timeZone = this.graphRenderOptions.timeZone;
     const calendarUnit = this.getCalendarTickUnit();
@@ -722,6 +749,7 @@ export class xAxis extends BaseGroup {
     }
     this.timeAxisStep = plan.step;
     this.contextLabel = plan.contextLabel;
+    this.heldOutsideTarget = plan.heldOutsideTarget;
     this.ticks = plan.ticks.map((tick) => ({
       dateTime: new Date(tick.timeMs),
       label: tick.label,
