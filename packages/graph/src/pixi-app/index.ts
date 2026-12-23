@@ -239,6 +239,9 @@ export class PixiApp {
   /** La vue (zoom caméra, déplacement) a été changée à la main depuis le dernier cadrage. */
   private viewMoved = false;
 
+  /** Noms des traits verticaux affichés même sans étiquettes de frise (option d'écran, faux par défaut). */
+  private verticalLineLabelsAlways = false;
+
   /** Place verticale d'un graphe moins haut que le canevas : centré (défaut) ou en haut. */
   private verticalAlign: VerticalAlign = 'center';
 
@@ -1396,14 +1399,17 @@ export class PixiApp {
    */
   private syncFriezeLabelOverlay(recreate = false): void {
     if (!this.friezeLabelOverlay) return;
-    const mode = this.graphRenderOptions.graphFriezeLabels ?? 'off';
+    const friezeMode = this.graphRenderOptions.graphFriezeLabels ?? 'off';
+    // Noms des traits verticaux gardés quand les étiquettes de frise sont éteintes (option d'écran).
+    const linesOnly = friezeMode === 'off' && this.verticalLineLabelsAlways;
+    const mode = linesOnly ? 'auto' : friezeMode;
     if (mode === 'off' || !this.graphEngine) {
       this.friezeLabelOverlay.sync([], { mode: 'off', fontSize: 12, recreate });
       return;
     }
     const ctx = this.graphEngine.buildContext();
     const candidates = [
-      ...collectFriezeLabelCandidates(ctx),
+      ...(linesOnly ? [] : collectFriezeLabelCandidates(ctx)),
       ...collectVerticalLineLabelCandidates(ctx),
     ];
     this.friezeLabelOverlay.sync(candidates, {
@@ -2310,6 +2316,17 @@ export class PixiApp {
     if (!this.isInteractive || !this.isInitialized || !this.lastObservation) return;
     this.needsInitialFit = true;
     void this.draw().catch(() => undefined);
+  }
+
+  /**
+   * Noms des traits verticaux (événements) affichés même quand les
+   * étiquettes de frise (`graphFriezeLabels`) sont éteintes. Option
+   * d'écran, faux par défaut.
+   */
+  public setVerticalLineLabelsAlways(enabled: boolean): void {
+    if (this.verticalLineLabelsAlways === enabled) return;
+    this.verticalLineLabelsAlways = enabled;
+    if (this.isInitialized && this.hasCommittedWorld) this.syncFriezeLabelOverlay();
   }
 
   /** Molette : la plage de temps resserrée ou élargie autour du pointeur. */
