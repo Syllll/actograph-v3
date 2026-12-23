@@ -58,6 +58,12 @@ const LABEL_CONFIG = {
   COLOR: 'black',
 } as const;
 
+/**
+ * Marge à gauche de l'axe Y quand ses libellés ne sont pas dessinés : de quoi
+ * loger les graduations et le début des libellés inclinés de l'axe X.
+ */
+export const HIDDEN_LABELS_AXIS_OFFSET_X = 48;
+
 const ARROW_CONFIG = {
   SIZE: 10,
 } as const;
@@ -172,6 +178,8 @@ export class YAxis extends BaseGroup {
   private categoryGroups: CategoryGroupMeta[] = [];
   /** Étiquettes des frises : en `auto`, l'écart au-dessus d'une frise loge une étiquette déportée. */
   private friezeLabels: GraphFriezeLabelMode = 'off';
+  /** Libellés non dessinés (l'hôte les affiche) : marge minimale à gauche de l'axe. */
+  private labelsHidden = false;
   private groupTitles: IGroupTitle[] = [];
 
   public setFontSize(value: number | undefined): void {
@@ -186,10 +194,24 @@ export class YAxis extends BaseGroup {
     friezeHeight?: number;
     categoryGroups?: readonly CategoryGroupMeta[] | null;
     friezeLabels?: GraphFriezeLabelMode;
+    hideLabels?: boolean;
   }): void {
     this.friezeHeight = normalizeGraphFriezeHeight(options.friezeHeight);
     this.categoryGroups = normalizeCategoryGroups(options.categoryGroups);
     this.friezeLabels = normalizeGraphFriezeLabels(options.friezeLabels);
+    this.labelsHidden = options.hideLabels === true;
+  }
+
+  /**
+   * Libellés masqués ou non, sans toucher aux autres options (l'export les
+   * rétablit le temps de la capture). Effet au prochain dessin.
+   */
+  public setLabelsHidden(hidden: boolean): void {
+    this.labelsHidden = hidden;
+  }
+
+  public areLabelsHidden(): boolean {
+    return this.labelsHidden;
   }
 
   /**
@@ -464,6 +486,7 @@ export class YAxis extends BaseGroup {
    * on larger viewports.
    */
   private computeAxisOffsetX(ticks: ITick[], groupTitles: IGroupTitle[] = []): number {
+    if (this.labelsHidden) return HIDDEN_LABELS_AXIS_OFFSET_X;
     const screenWidth = this.app.screen.width;
     const measuredTickWidth = ticks.reduce((max, tick) => Math.max(max,
       measureAxisTextWidth(tick.label, this.fontSize, LABEL_CONFIG.FONT_FAMILY,
@@ -557,7 +580,7 @@ export class YAxis extends BaseGroup {
   }
 
   public getLabelDescriptors(): AxisLabelDescriptor[] {
-    if (!this.axisStart) {
+    if (!this.axisStart || this.labelsHidden) {
       return [];
     }
 

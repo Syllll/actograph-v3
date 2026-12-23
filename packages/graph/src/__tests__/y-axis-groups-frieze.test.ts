@@ -27,7 +27,7 @@ jest.mock('pixi.js', () => {
 
 import { Application } from 'pixi.js';
 import { DisplayModeEnum, ProtocolItemActionEnum, ProtocolItemTypeEnum, type IProtocolItem } from '@actograph/core';
-import { YAxis, buildCategoryBlocks } from '../pixi-app/axis/y-axis';
+import { YAxis, buildCategoryBlocks, HIDDEN_LABELS_AXIS_OFFSET_X } from '../pixi-app/axis/y-axis';
 
 function observable(name: string, meta?: Record<string, unknown>): IProtocolItem {
   return { id: `obs-${name}`, name, type: ProtocolItemTypeEnum.Observable, meta };
@@ -239,5 +239,36 @@ describe('YAxis : écart graduation-libellé sous étirement', () => {
     expect(gapOnScreen(1)).toBeCloseTo(8);
     expect(gapOnScreen(3)).toBeCloseTo(8);
     expect(gapOnScreen(0.5)).toBeCloseTo(8);
+  });
+});
+
+describe('YAxis : libellés masqués (hideYAxisLabels)', () => {
+  it('par défaut, libellés dessinés et marge mesurée (rendu inchangé)', () => {
+    const { axis, start } = layout(protocolItems({ a: 'Emploi' }));
+    expect(axis.areLabelsHidden()).toBe(false);
+    expect(start!.x).toBeGreaterThan(HIDDEN_LABELS_AXIS_OFFSET_X);
+    expect(axis.getLabelDescriptors().map((d) => d.kind)).toEqual(
+      expect.arrayContaining(['y-tick', 'y-group-title']));
+  });
+
+  it('masqués : aucun libellé, marge réduite, mêmes lignes à la même hauteur', () => {
+    const shown = layout(protocolItems({ a: 'Emploi' }));
+    const hidden = layout(protocolItems({ a: 'Emploi' }), { hideLabels: true });
+    expect(hidden.axis.getLabelDescriptors()).toEqual([]);
+    expect(hidden.start!.x).toBe(HIDDEN_LABELS_AXIS_OFFSET_X);
+    expect(hidden.rows.map((row) => row.pos)).toEqual(shown.rows.map((row) => row.pos));
+    expect(hidden.titles).toEqual(shown.titles);
+  });
+
+  it('setLabelsHidden bascule sans toucher aux autres options', () => {
+    const { axis } = layout(protocolItems({ a: 'Emploi' }), { hideLabels: true, friezeHeight: 26 });
+    axis.setLabelsHidden(false);
+    axis.beginPaint();
+    axis.draw();
+    axis.commitPaint();
+    expect(axis.getLabelDescriptors().length).toBeGreaterThan(0);
+    const frieze = (axis as unknown as { ticks: Array<{ friezeHeight?: number }> }).ticks
+      .find((tick) => tick.friezeHeight !== undefined);
+    expect(frieze?.friezeHeight).toBe(26);
   });
 });

@@ -60,6 +60,12 @@ export interface PlotHit {
   range: PlotHitRange | null;
 }
 
+/** Position d'un clic sur le tracé, en coordonnées client du navigateur. */
+export interface PlotClickPointer {
+  clientX: number;
+  clientY: number;
+}
+
 export type PlotHitContext = Pick<
   GraphContext,
   | 'readingsPerCategory'

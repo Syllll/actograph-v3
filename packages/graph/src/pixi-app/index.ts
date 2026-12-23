@@ -54,7 +54,7 @@ import {
   GRAPH_CANVAS_CURSOR_PLOT_ACTION,
 } from '../utils/graph-cursor.constants';
 import { PlotClickTracker } from '../utils/plot-click.utils';
-import { hitTestPlot, type PlotHit } from '../utils/plot-hit-test.utils';
+import { hitTestPlot, type PlotClickPointer, type PlotHit } from '../utils/plot-hit-test.utils';
 import {
   canPaintPartial,
   canPaintResizePresent,
@@ -207,7 +207,8 @@ export class PixiApp {
 
   /**
    * Émetteur d'événements : `zoom`, `timeRange`, `drawErrors`, `drawError`,
-   * et `plotClick` (charge utile `PlotHit`) sur un clic simple dans le tracé
+   * et `plotClick` (charges utiles `PlotHit` puis `PlotClickPointer`, la
+   * position du clic dans la fenêtre) sur un clic simple dans le tracé
    * (ni fin de glissement, ni pinch). `plotClick` est toujours émis ; sans
    * écouteur il n'a aucun effet.
    */
@@ -905,6 +906,7 @@ export class PixiApp {
       friezeHeight: this.graphRenderOptions.graphFriezeHeight,
       categoryGroups: this.graphRenderOptions.categoryGroups,
       friezeLabels: this.graphRenderOptions.graphFriezeLabels,
+      hideLabels: this.graphRenderOptions.hideYAxisLabels,
     });
     this.yAxis.setData(graphObservation);
     this.xAxis.setGraphRenderOptions(this.graphRenderOptions);
@@ -980,6 +982,7 @@ export class PixiApp {
       friezeHeight: this.graphRenderOptions.graphFriezeHeight,
       categoryGroups: this.graphRenderOptions.categoryGroups,
       friezeLabels: this.graphRenderOptions.graphFriezeLabels,
+      hideLabels: this.graphRenderOptions.hideYAxisLabels,
     });
     // Unité ou origine d'axe : l'axe X recalcule ses bornes et peut changer la
     // plage visible effective (bornée aux données).
@@ -1994,7 +1997,8 @@ export class PixiApp {
   private emitPlotClickAt(clientX: number, clientY: number): void {
     const hit = this.hitTestAtClient(clientX, clientY);
     if (hit) {
-      this.events.emit('plotClick', hit);
+      const pointer: PlotClickPointer = { clientX, clientY };
+      this.events.emit('plotClick', hit, pointer);
     }
   }
 
@@ -2080,6 +2084,24 @@ export class PixiApp {
       }
       return () => {
         this.xAxis?.setTimeRangeSuspended(false);
+      };
+    };
+  }
+
+  /**
+   * Scène d'export : plage de temps (voir `prepareExportTimeRange`) et
+   * libellés de l'axe Y, toujours dessinés dans une image même quand l'écran
+   * les masque (`hideYAxisLabels`).
+   */
+  private prepareExportScene(mode: 'visible' | 'full' | undefined): PrepareExportScene | undefined {
+    const timeRange = this.prepareExportTimeRange(mode);
+    if (!this.yAxis?.areLabelsHidden()) return timeRange;
+    return () => {
+      const restoreTimeRange = timeRange?.() ?? null;
+      this.yAxis.setLabelsHidden(false);
+      return () => {
+        this.yAxis?.setLabelsHidden(true);
+        restoreTimeRange?.();
       };
     };
   }
@@ -2254,7 +2276,7 @@ export class PixiApp {
   ): Promise<string | null> {
     const snapshot = { ...options };
     return this.queueExport(() => this.exportPipeline.exportAsImage(
-      format, quality, snapshot, this.prepareExportTimeRange(snapshot.timeRange),
+      format, quality, snapshot, this.prepareExportScene(snapshot.timeRange),
     ));
   }
 
@@ -2270,7 +2292,7 @@ export class PixiApp {
           new Set([this.hoverLayer.container]), { x: bounds.minX, y: bounds.minY },
         );
       },
-      this.prepareExportTimeRange(snapshot.timeRange),
+      this.prepareExportScene(snapshot.timeRange),
     ));
   }
 
