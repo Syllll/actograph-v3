@@ -460,7 +460,7 @@ describe('xAxis : graduations dessinées et plan recalculé', () => {
     axis.setData(session('2046-03-26T08:00:00Z'));
     const margins = new Set<number>();
     for (const end of ['2046-03-26T08:00:00Z', '2028-03-26T08:00:00Z', '2026-05-26T08:00:00Z',
-      '2026-03-30T08:00:00Z', '2026-03-26T12:00:00Z', '2026-03-26T08:10:00Z']) {
+      '2026-03-30T08:00:00Z', '2026-03-26T12:00:00Z', '2026-03-26T08:10:00Z', '2026-03-26T08:00:20Z']) {
       axis.setVisibleTimeRange({ start: '2026-03-26T08:00:00Z', end });
       snapshot(axis);
       expect(axis.getStableBottomMargin()).toBeGreaterThanOrEqual(axis.getRequiredBottomMargin());

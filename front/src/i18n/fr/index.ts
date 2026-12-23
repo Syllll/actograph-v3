@@ -685,6 +685,7 @@ export default {
       placeholder: {
         date: 'JJ/MM/AAAA',
         dateTime: 'JJ/MM/AAAA hh:mn:sec',
+        dateTimeMs: 'JJ/MM/AAAA hh:mn:sec.ms',
         duration: '000j hh:mn:sec.ms',
       },
     },

@@ -152,6 +152,27 @@ describe('TimeRangeSlider', () => {
     expect(wrapper.find('[data-test="time-range-end-error"]').exists()).toBe(false);
   });
 
+  it('plage de moins d’une minute : champs et bulles à la milliseconde, saisie à la milliseconde acceptée', async () => {
+    const start = DATA.startMs + 3 * DAY + 5 * 3_600_000;
+    const wrapper = mountSlider({
+      modelValue: { startMs: start + 250, endMs: start + 1750 },
+      'onUpdate:modelValue': (modelValue: { startMs: number; endMs: number } | null) => wrapper.setProps({ modelValue }),
+    });
+    const from = wrapper.find('[data-test="time-range-start"]');
+    const to = wrapper.find('[data-test="time-range-end"]');
+    expect((from.element as HTMLInputElement).value).toBe('04/01/2024 05:00:00.250');
+    expect((to.element as HTMLInputElement).value).toBe('04/01/2024 05:00:01.750');
+    expect(wrapper.findComponent({ name: 'TimeRangeTrack' }).props('startLabel')).toBe('04/01/2024 05:00:00.250');
+    await to.trigger('focus');
+    await to.setValue('04/01/2024 05:00:00.900');
+    await to.trigger('blur');
+    expect(wrapper.emitted('change')!.at(-1)![0]).toEqual({ startMs: start + 250, endMs: start + 900 });
+    // Plage plus longue : retour à la seconde.
+    await wrapper.setProps({ modelValue: { startMs: start, endMs: start + 3_600_000 } });
+    await nextTick();
+    expect((from.element as HTMLInputElement).value).toBe('04/01/2024 05:00:00');
+  });
+
   it('« Élargir » triple la plage autour de son centre, puis revient à toute la chronique', async () => {
     const wrapper = mountSlider({
       modelValue: { startMs: DATA.startMs + 4 * DAY, endMs: DATA.startMs + 5 * DAY },

@@ -45,8 +45,9 @@ import {
   type TimeRangeMs,
 } from '../../utils/time-range.utils';
 
-/** Libellé le plus long de l'échelle adaptative courante : il fixe la marge basse stable. */
-const STABLE_MARGIN_LABEL = '00/00/0000';
+/** Formes courantes de l'échelle adaptative : elles fixent la marge basse stable. */
+const STABLE_MARGIN_DATE_LABEL = '00/00/0000';
+const STABLE_MARGIN_TIME_LABEL = '00:00:00';
 /** Écart entre le bas des libellés de graduation et la mention de l'axe, en px écran. */
 const MENTION_GAP_PX = 3;
 
@@ -477,21 +478,23 @@ export class xAxis extends BaseGroup {
 
   /**
    * Place à garder sous l'axe pour ses libellés, stable pendant le zoom : celle
-   * des libellés affichés, et au moins celle d'une date complète
-   * (`00/00/0000`) tant que l'échelle adaptative est en service. Passer des
-   * années aux jours puis aux heures ne fait donc pas bouger le cadrage du
-   * graphe ; seuls des libellés plus longs (millisecondes, format complet)
-   * demandent davantage.
+   * des libellés affichés, et au moins celle des formes courantes de
+   * l'échelle adaptative, une date complète (`00/00/0000`) ou une heure à la
+   * seconde suivie de la mention de date. Passer des années aux jours, aux
+   * heures puis aux secondes ne fait donc pas bouger le cadrage du graphe ;
+   * seuls des libellés plus longs (millisecondes, format complet) demandent
+   * davantage.
    */
   public getStableBottomMargin(): number {
     const margin = this.getRequiredBottomMargin();
     if (margin === 0 || this.calendarTicksActive) return margin;
     if (this.observation?.mode === ObservationModeEnum.Chronometer) return margin;
-    const dateExtent = this.labelsExtentPx(
-      [{ label: STABLE_MARGIN_LABEL, labelWidth: this.measureLabelWidth(STABLE_MARGIN_LABEL) }],
-      this.getLabelAngle().angleDeg,
-    );
-    return Math.max(margin, Math.ceil(AXIS_LABEL_OFFSET + dateExtent + 8));
+    const angleDeg = this.getLabelAngle().angleDeg;
+    const extentOf = (label: string) =>
+      this.labelsExtentPx([{ label, labelWidth: this.measureLabelWidth(label) }], angleDeg);
+    const mention = MENTION_GAP_PX + this.styleOptions.formatMention.fontSize * 1.2;
+    const envelope = Math.max(extentOf(STABLE_MARGIN_DATE_LABEL), extentOf(STABLE_MARGIN_TIME_LABEL) + mention);
+    return Math.max(margin, Math.ceil(AXIS_LABEL_OFFSET + envelope + 8));
   }
 
   /**

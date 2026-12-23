@@ -105,6 +105,7 @@ import {
   formatRangeBoundary,
   rangeBoundaryPlaceholderKey,
   mergedRangeBubbleLabel,
+  needsMillisecondBoundaries,
   nextTrackWindow,
   widenVisibleRange,
   rangeToSliderPositions,
@@ -186,6 +187,8 @@ export default defineComponent({
       mode: props.mode,
       timeZone: props.timeZone,
       dateOnly: props.dateOnly,
+      // Plage de moins d'une minute : bornes à la milliseconde, champs et bulles.
+      milliseconds: needsMillisecondBoundaries(shownRange.value),
     }));
 
     const isDisabled = computed(
@@ -412,7 +415,8 @@ export default defineComponent({
 }
 
 .time-range-field {
-  width: 176px;
+  // Assez large pour une borne à la milliseconde : 12/03/2024 14:05:30.250.
+  width: 200px;
 }
 
 .time-range-field-error {
@@ -455,7 +459,7 @@ export default defineComponent({
   }
 
   .time-range-field-wrapper {
-    flex: 0 1 176px;
+    flex: 0 1 200px;
     min-width: 0;
   }
 

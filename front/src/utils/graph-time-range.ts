@@ -35,6 +35,20 @@ export interface TimeRangeFieldOptions {
   timeZone?: string;
   /** Saisie et affichage en dates seules (format d'affichage « date »). */
   dateOnly?: boolean;
+  /** Bornes affichées à la milliseconde (plage courte : voir `needsMillisecondBoundaries`). */
+  milliseconds?: boolean;
+}
+
+/** Sous cette durée de plage, deux bornes à la seconde ne se distinguent plus assez. */
+const MILLISECOND_BOUNDARIES_BELOW_MS = 60 * 1000;
+
+/**
+ * Vrai quand les bornes d'une plage doivent s'afficher à la milliseconde :
+ * plage de moins d'une minute, pour que « Du » et « Au » restent distincts et
+ * exacts quand on zoome jusqu'aux millisecondes.
+ */
+export function needsMillisecondBoundaries(range: TimeBoundsMs | null | undefined): boolean {
+  return hasWidth(range) && range.endMs - range.startMs < MILLISECOND_BOUNDARIES_BELOW_MS;
 }
 
 function hasWidth(bounds: TimeBoundsMs | null | undefined): bounds is TimeBoundsMs {
@@ -157,6 +171,7 @@ export function widenVisibleRange(
 
 const CALENDAR_DATE_ONLY_FORMAT = 'DD/MM/YYYY';
 const CALENDAR_FORMAT = 'DD/MM/YYYY HH:mm:ss';
+const CALENDAR_MS_FORMAT = 'DD/MM/YYYY HH:mm:ss.SSS';
 
 /** Texte d'un champ « Du » / « Au ». */
 export function formatRangeBoundary(ms: number, options: TimeRangeFieldOptions): string {
@@ -167,16 +182,19 @@ export function formatRangeBoundary(ms: number, options: TimeRangeFieldOptions):
   return formatCalendarDateTime(
     new Date(ms),
     options.timeZone,
-    options.dateOnly ? CALENDAR_DATE_ONLY_FORMAT : CALENDAR_FORMAT,
+    options.dateOnly
+      ? CALENDAR_DATE_ONLY_FORMAT
+      : options.milliseconds ? CALENDAR_MS_FORMAT : CALENDAR_FORMAT,
   );
 }
 
 /** Format attendu (clé i18n `graphUi.timeRange.placeholder.*`). */
 export function rangeBoundaryPlaceholderKey(
   options: TimeRangeFieldOptions,
-): 'duration' | 'date' | 'dateTime' {
+): 'duration' | 'date' | 'dateTime' | 'dateTimeMs' {
   if (options.mode === 'chronometer') return 'duration';
-  return options.dateOnly ? 'date' : 'dateTime';
+  if (options.dateOnly) return 'date';
+  return options.milliseconds ? 'dateTimeMs' : 'dateTime';
 }
 
 /**
