@@ -45,6 +45,8 @@ import {
   type TimeRangeMs,
 } from '../../utils/time-range.utils';
 
+/** Libellé le plus long de l'échelle adaptative courante : il fixe la marge basse stable. */
+const STABLE_MARGIN_LABEL = '00/00/0000';
 /** Écart entre le bas des libellés de graduation et la mention de l'axe, en px écran. */
 const MENTION_GAP_PX = 3;
 
@@ -471,6 +473,25 @@ export class xAxis extends BaseGroup {
     const safetyPadding = 8;
 
     return Math.ceil(labelOffsetFromAxis + extent + safetyPadding);
+  }
+
+  /**
+   * Place à garder sous l'axe pour ses libellés, stable pendant le zoom : celle
+   * des libellés affichés, et au moins celle d'une date complète
+   * (`00/00/0000`) tant que l'échelle adaptative est en service. Passer des
+   * années aux jours puis aux heures ne fait donc pas bouger le cadrage du
+   * graphe ; seuls des libellés plus longs (millisecondes, format complet)
+   * demandent davantage.
+   */
+  public getStableBottomMargin(): number {
+    const margin = this.getRequiredBottomMargin();
+    if (margin === 0 || this.calendarTicksActive) return margin;
+    if (this.observation?.mode === ObservationModeEnum.Chronometer) return margin;
+    const dateExtent = this.labelsExtentPx(
+      [{ label: STABLE_MARGIN_LABEL, labelWidth: this.measureLabelWidth(STABLE_MARGIN_LABEL) }],
+      this.getLabelAngle().angleDeg,
+    );
+    return Math.max(margin, Math.ceil(AXIS_LABEL_OFFSET + dateExtent + 8));
   }
 
   /**

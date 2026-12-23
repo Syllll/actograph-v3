@@ -52,6 +52,7 @@ import {
 } from '../utils/continuous-segments.utils';
 import { createMockGraphContext } from './test-helpers/mock-graph-context';
 import * as safeGraphicsUtils from '../utils/safe-graphics.utils';
+import { spyOnRects } from './test-helpers/rect-calls';
 import type { ProtocolItem } from '../utils/protocol.utils';
 
 const END = 'Fin · Poste';
@@ -122,21 +123,21 @@ describe('iterContinuousDataPairs et fin explicite', () => {
 
 describe('couches et fin explicite', () => {
   it('frise : pas de zone entre la fin et l\'état suivant', () => {
-    const spy = jest.spyOn(safeGraphicsUtils, 'safeRect');
+    const spy = spyOnRects();
     new FriezeLayer({} as Application, patternStore)
       .prepare(ctx(categoryWith([...states, endObservable]), DisplayModeEnum.Frieze));
     expect(spy.mock.calls.map((call) => [call[1], call[3]])).toEqual([[10, 40], [100, 100]]);
   });
 
   it('frise : sans observable de fin, le relevé « Fin » reste un état ordinaire', () => {
-    const spy = jest.spyOn(safeGraphicsUtils, 'safeRect');
+    const spy = spyOnRects();
     new FriezeLayer({} as Application, patternStore)
       .prepare(ctx(categoryWith(states), DisplayModeEnum.Frieze));
     expect(spy.mock.calls.map((call) => [call[1], call[3]])).toEqual([[10, 40], [50, 50], [100, 100]]);
   });
 
   it('arrière-plan : pas de zone après la fin', () => {
-    const spy = jest.spyOn(safeGraphicsUtils, 'safeRect');
+    const spy = spyOnRects();
     new BackgroundLayer({} as Application, patternStore)
       .prepare(ctx(categoryWith([...states, endObservable]), DisplayModeEnum.Background));
     expect(spy.mock.calls.map((call) => [call[1], call[3]])).toEqual([[10, 40], [100, 100]]);
@@ -213,7 +214,7 @@ describe('fin et nouvel état le même jour, saisis dans les deux ordres', () =>
     const category = categoryWith([...states, endObservable]);
     for (const [Layer, mode] of [[FriezeLayer, DisplayModeEnum.Frieze], [SeriesLayer, DisplayModeEnum.Normal]] as const) {
       const draw = (endFirst: boolean) => {
-        const rect = jest.spyOn(safeGraphicsUtils, 'safeRect');
+        const rect = spyOnRects();
         const line = jest.spyOn(safeGraphicsUtils.SafeStrokeBatch.prototype, 'addLine');
         new Layer({} as Application, patternStore).prepare(ctx(category, mode, merged(endFirst, END)));
         const calls = [...rect.mock.calls.map((call) => call.slice(1, 5)), ...line.mock.calls.map((call) => call.slice(0, 4))];

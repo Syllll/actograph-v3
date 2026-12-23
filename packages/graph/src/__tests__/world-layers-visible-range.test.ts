@@ -45,6 +45,7 @@ import type { ProtocolItem } from '../utils/protocol.utils';
 import type { VisibleXBounds } from '../utils/visible-x-bounds.utils';
 import { clipXSpan, isPastVisibleTimeEnd, isXVisible } from '../utils/visible-x-bounds.utils';
 import * as safeGraphicsUtils from '../utils/safe-graphics.utils';
+import { spyOnRects, type RectSpy } from './test-helpers/rect-calls';
 import * as pauseOverlayUtils from '../utils/pause-overlay.utils';
 
 const patternStore = { createTilingSprite: jest.fn(), release: jest.fn() } as never;
@@ -87,8 +88,8 @@ function ctxFor(mode: DisplayModeEnum, visible: VisibleXBounds | null) {
   });
 }
 
-function rectXs(spy: jest.SpyInstance): Array<[number, number]> {
-  return spy.mock.calls.map((call) => [call[1] as number, call[3] as number]);
+function rectXs(spy: RectSpy): Array<[number, number]> {
+  return spy.mock.calls.map((call) => [call[1], call[3]]);
 }
 
 afterEach(() => jest.restoreAllMocks());
@@ -117,19 +118,19 @@ describe('visible-x-bounds utils', () => {
 
 describe('couches du monde et plage visible', () => {
   it('frise : géométrie strictement identique sans plage', () => {
-    const spy = jest.spyOn(safeGraphicsUtils, 'safeRect');
+    const spy = spyOnRects();
     new FriezeLayer({} as Application, patternStore).prepare(ctxFor(DisplayModeEnum.Frieze, null));
     expect(rectXs(spy)).toEqual([[-1e7, 300 + 1e7], [300, 1e7 - 300]]);
   });
 
   it('frise : segments tronqués aux bornes de la plage', () => {
-    const spy = jest.spyOn(safeGraphicsUtils, 'safeRect');
+    const spy = spyOnRects();
     new FriezeLayer({} as Application, patternStore).prepare(ctxFor(DisplayModeEnum.Frieze, VISIBLE));
     expect(rectXs(spy)).toEqual([[100, 200], [300, 400]]);
   });
 
   it('arrière-plan : identique sans plage, tronqué avec', () => {
-    const spy = jest.spyOn(safeGraphicsUtils, 'safeRect');
+    const spy = spyOnRects();
     new BackgroundLayer({} as Application, patternStore)
       .prepare(ctxFor(DisplayModeEnum.Background, null));
     expect(rectXs(spy)).toEqual([[-1e7, 300 + 1e7], [300, 1e7 - 300]]);
@@ -140,7 +141,7 @@ describe('couches du monde et plage visible', () => {
   });
 
   it('segment entièrement hors plage : ignoré', () => {
-    const spy = jest.spyOn(safeGraphicsUtils, 'safeRect');
+    const spy = spyOnRects();
     new FriezeLayer({} as Application, patternStore)
       .prepare(ctxFor(DisplayModeEnum.Frieze, { left: 400, right: 500 }));
     expect(rectXs(spy)).toEqual([[400, 100]]);

@@ -95,6 +95,9 @@ interface IPixiAppInitOptions {
  * @see mobile/src/components/app/canvas/DCanvas.vue
  * @see mobile/src/pages/graph/Index.vue
  */
+/** Vide que le monde garde sous l'axe X, à compter dans la place des libellés (px écran, au pire). */
+const WORLD_SPACE_BELOW_AXIS_PX = 12;
+
 export class PixiApp {
   private app: Application;
   private viewport!: Container;
@@ -1453,11 +1456,20 @@ export class PixiApp {
     if (this.usesAxisLabelBounds()) return { width, height };
     // Labels remain in screen pixels when the world shrinks. Fit AND pan clamps
     // use the same inner rectangle, leaving real pixel space below/right.
-    const margin = this.reserveAxisLabelSpace ? this.xAxis.getRequiredBottomMargin() : 0;
-    return {
-      width: Math.max(1, width - Math.min(width * 0.25, margin)),
-      height: Math.max(1, height - Math.min(height * 0.45, margin)),
-    };
+    if (this.reserveAxisLabelSpace) {
+      const margin = this.xAxis.getRequiredBottomMargin();
+      return {
+        width: Math.max(1, width - Math.min(width * 0.25, margin)),
+        height: Math.max(1, height - Math.min(height * 0.45, margin)),
+      };
+    }
+    // Sous l'axe X, les libellés (et la mention de date) ne font pas partie du
+    // monde : sans place réservée, un protocole haut les poussait hors du
+    // canevas. La marge est stable pendant le zoom, pour que le cadrage ne
+    // bouge pas quand l'axe change d'échelle. Le monde garde déjà un peu de
+    // vide sous l'axe (`YAxis.getRequiredHeight`).
+    const below = Math.max(0, this.xAxis.getStableBottomMargin() - WORLD_SPACE_BELOW_AXIS_PX);
+    return { width, height: Math.max(1, height - Math.min(height * 0.45, below)) };
   }
 
   /**

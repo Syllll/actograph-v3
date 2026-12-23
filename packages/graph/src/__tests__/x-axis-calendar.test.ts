@@ -455,6 +455,24 @@ describe('xAxis : graduations dessinées et plan recalculé', () => {
     expect(axis.consumeTimeRangeSettle()).toBe(false);
   });
 
+  it('marge basse stable : passer des années aux jours puis aux heures ne change pas la place réservée', () => {
+    const axis = makeAxis({ timeZone: 'Europe/Paris' });
+    axis.setData(session('2046-03-26T08:00:00Z'));
+    const margins = new Set<number>();
+    for (const end of ['2046-03-26T08:00:00Z', '2028-03-26T08:00:00Z', '2026-05-26T08:00:00Z',
+      '2026-03-30T08:00:00Z', '2026-03-26T12:00:00Z', '2026-03-26T08:10:00Z']) {
+      axis.setVisibleTimeRange({ start: '2026-03-26T08:00:00Z', end });
+      snapshot(axis);
+      expect(axis.getStableBottomMargin()).toBeGreaterThanOrEqual(axis.getRequiredBottomMargin());
+      margins.add(axis.getStableBottomMargin());
+    }
+    expect([...margins]).toHaveLength(1);
+    // Libellés plus longs qu'une date (format complet) : la marge suit.
+    axis.setGraphRenderOptions({ timeZone: 'Europe/Paris', timeDisplayFormat: TimeDisplayFormatEnum.Full });
+    expect(axis.getStableBottomMargin()).toBeGreaterThan([...margins][0]!);
+    expect(axis.getStableBottomMargin()).toBe(axis.getRequiredBottomMargin());
+  });
+
   it('chronique tout juste démarrée (durée nulle) : l’origine reste libellée', () => {
     const axis = makeAxis({ timeZone: 'Europe/Paris' });
     axis.setData({ ...session(), readings: session().readings!.slice(0, 1) } as IObservation);

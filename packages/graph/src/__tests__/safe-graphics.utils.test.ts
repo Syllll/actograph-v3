@@ -163,3 +163,26 @@ describe('safe-graphics.utils', () => {
     });
   });
 });
+
+describe('safeRectBatch', () => {
+  const { safeRectBatch } = jest.requireActual('../utils/safe-graphics.utils') as typeof import('../utils/safe-graphics.utils');
+  const makeGraphics = () => ({ rect: jest.fn(), fill: jest.fn(), stroke: jest.fn(), moveTo: jest.fn(), lineTo: jest.fn() });
+
+  it('trace tous les rectangles puis un seul remplissage et un seul contour', () => {
+    const g = makeGraphics();
+    const drawn = safeRectBatch(g as never, [0, 10, 5, 20, 5, 10, 7, 20], { fill: { color: '#112233' }, stroke: { color: '#969696', width: 1 } });
+    expect(drawn).toBe(2);
+    expect(g.rect.mock.calls).toEqual([[0, 10, 5, 20], [5, 10, 7, 20]]);
+    expect(g.fill).toHaveBeenCalledTimes(1);
+    expect(g.stroke).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignore les rectangles invalides ; sans rectangle valide, ni remplissage ni contour', () => {
+    const g = makeGraphics();
+    expect(safeRectBatch(g as never, [0, 0, 0, 10, NaN, 0, 5, 5, 0, 0, 5, -1], { fill: { color: '#112233' } })).toBe(0);
+    expect(g.rect).not.toHaveBeenCalled();
+    expect(g.fill).not.toHaveBeenCalled();
+    expect(safeRectBatch(g as never, [0, 0, 0, 10, 2, 2, 3, 3], { fill: { color: '#112233' } })).toBe(1);
+    expect(g.rect.mock.calls).toEqual([[2, 2, 3, 3]]);
+  });
+});

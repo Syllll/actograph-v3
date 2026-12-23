@@ -78,6 +78,41 @@ export function safeRect(
 }
 
 /**
+ * Plusieurs rectangles de même style en un seul remplissage et un seul
+ * contour : `rects` est une suite plate de quadruplets x, y, largeur, hauteur.
+ * Le rendu est celui de `safeRect` appelé pour chacun, sans une instruction
+ * de dessin par rectangle (des milliers d'états dans une frise). Les
+ * rectangles invalides sont ignorés.
+ * @returns le nombre de rectangles tracés
+ */
+export function safeRectBatch(
+  g: SafeGraphics,
+  rects: readonly number[],
+  options?: SafeRectOptions,
+): number {
+  let drawn = 0;
+  for (let index = 0; index + 3 < rects.length; index += 4) {
+    const x = rects[index]!;
+    const y = rects[index + 1]!;
+    const w = rects[index + 2]!;
+    const h = rects[index + 3]!;
+    if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(w) || !isFiniteNumber(h) || w <= 0 || h <= 0) {
+      continue;
+    }
+    g.rect(x, y, w, h);
+    drawn += 1;
+  }
+  if (drawn === 0) return 0;
+  if (options?.fill !== undefined && g.fill) {
+    g.fill(options.fill);
+  }
+  if (options?.stroke !== undefined && g.stroke) {
+    g.stroke(options.stroke);
+  }
+  return drawn;
+}
+
+/**
  * Draws an ellipse when center and radii are finite and radii are positive.
  * Returns false on invalid geometry (no-op).
  */
