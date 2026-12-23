@@ -37,3 +37,10 @@ it('reads the frieze label mode, off by default', () => {
   expect(graphRenderOptionsFromMeta({ graphFriezeLabels: 'auto' })).toMatchObject({ graphFriezeLabels: 'auto' });
   expect(graphRenderOptionsFromMeta({ graphFriezeLabels: 'partout' })).toMatchObject({ graphFriezeLabels: 'off' });
 });
+
+describe('graphRenderOptionsFromMeta : options d’écran', () => {
+  it('ne pose pas hideYAxisLabels, réglé par l’écran qui monte le graphe', () => {
+    expect(graphRenderOptionsFromMeta({ hideYAxisLabels: true })).not.toHaveProperty('hideYAxisLabels');
+    expect(graphRenderOptionsFromMeta({})).not.toHaveProperty('hideYAxisLabels');
+  });
+});
