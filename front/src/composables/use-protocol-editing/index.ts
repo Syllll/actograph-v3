@@ -70,6 +70,11 @@ export interface ProtocolEditingOptions {
    * d'un groupe), pendant que le verrou de l'opération est encore posé.
    */
   onChanged?: (change: ProtocolEditingChange) => Promise<void> | void;
+  /**
+   * Notifier les ajouts réussis (« Catégorie ajoutée », « Observable
+   * ajouté »). Vrai par défaut ; les erreurs sont toujours notifiées.
+   */
+  notifySuccess?: boolean;
 }
 
 /** Saisie d'une nouvelle catégorie. */
@@ -105,6 +110,9 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
   const changed = async (change: ProtocolEditingChange = {}) => {
     await options.onChanged?.(change);
   };
+  const notifySuccess = (message: string) => {
+    if (options.notifySuccess !== false) $q.notify({ type: 'positive', message });
+  };
 
   /** Opérations en cours (protection contre les doubles clics). */
   const busy = reactive({
@@ -112,6 +120,7 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
     movingObservable: false,
     duplicatingCategory: false,
     savingGroups: false,
+    addingCategory: false,
   });
 
   // Groupes dans l'ordre d'affichage, alignés sur les catégories présentes
@@ -343,10 +352,11 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
    */
   const addCategory = async (input: NewCategoryInput): Promise<boolean> => {
     const protocolId = currentProtocol()?.id;
-    if (!protocolId || !protocol?.methods) {
+    if (!protocolId || !protocol?.methods || busy.addingCategory) {
       return false;
     }
 
+    busy.addingCategory = true;
     try {
       const meta = buildNewCategoryMeta(input, defaultExplicitEnd.value);
       await protocol.methods.addCategory({
@@ -362,10 +372,7 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
       // Un nouveau groupe est ajouté à la fin de la liste des groupes
       if (meta?.group) void categoryGroups.syncCategoryGroupsWithProtocol();
 
-      $q.notify({
-        type: 'positive',
-        message: t('protocolUi.categoryAdded'),
-      });
+      notifySuccess(t('protocolUi.categoryAdded'));
       return true;
     } catch (error) {
       console.error('Failed to add category inline:', error);
@@ -374,6 +381,8 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
         message: t('protocolUi.errAddCategoryFailed'),
       });
       return false;
+    } finally {
+      busy.addingCategory = false;
     }
   };
 
@@ -412,10 +421,7 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
         type: ProtocolItemTypeEnum.Observable,
       });
 
-      $q.notify({
-        type: 'positive',
-        message: t('protocolUi.observableAdded'),
-      });
+      notifySuccess(t('protocolUi.observableAdded'));
       return true;
     } catch (error) {
       console.error('Failed to add observable inline:', error);
@@ -579,12 +585,12 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
    * Renomme un groupe dans tout le protocole (route dédiée). `value` est
    * nettoyé ; un nom vide ou inchangé ne fait rien.
    */
-  const renameGroup = async (name: string, value: string) => {
+  const renameGroup = async (name: string, value: string): Promise<boolean> => {
     const to = value.trim();
     const currentObservation = observation.sharedState.currentObservation;
     const protocolId = currentProtocol()?.id;
-    if (!to || to === name || !protocolId || !currentObservation) {
-      return;
+    if (!to || to === name || !protocolId || !currentObservation || !canRenameGroup()) {
+      return false;
     }
     busy.savingGroups = true;
     try {
@@ -596,18 +602,57 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
         to,
       });
       // Une autre chronique a pu être ouverte pendant l'appel.
-      if (observation.sharedState.currentObservation?.id !== currentObservation.id) return;
+      if (observation.sharedState.currentObservation?.id !== currentObservation.id) return false;
       // L'API a déjà enregistré la liste : mise à jour locale seulement
       categoryGroups.setLocalCategoryGroups(
         normalizeCategoryGroups(result?.categoryGroups)
       );
       await protocol.methods.loadProtocol(currentObservation);
       await changed();
+      return true;
     } catch (error) {
       console.error('Failed to rename category group:', error);
       $q.notify({ type: 'negative', message: t('protocolUi.groups.renameError') });
+      return false;
     } finally {
       busy.savingGroups = false;
+    }
+  };
+
+  /**
+   * Retire un groupe : ses catégories restent, sans groupe. Vrai si toutes
+   * ont été écrites.
+   */
+  const ungroupCategories = async (name: string): Promise<boolean> => {
+    if (!canRenameGroup()) return false;
+    const members = categories().filter((category) => getCategoryGroup(category) === name);
+    let done = true;
+    for (const member of members) {
+      done = (await updateCategory(member.id, { group: null })) && done;
+    }
+    return done;
+  };
+
+  /**
+   * Supprime une catégorie et ses relevés, comme la fenêtre de suppression
+   * de la page Protocole (même route, mêmes notifications, protocole par
+   * défaut recréé s'il devient vide). Vrai si supprimée.
+   */
+  const removeCategory = async (categoryId: string): Promise<boolean> => {
+    if (!protocol?.methods || typeof protocol.methods.removeItem !== 'function') return false;
+    try {
+      const result = await protocol.methods.removeItem(categoryId);
+      notifySuccess(t('protocolUi.categoryRemoved'));
+      if (result?.defaultTemplateCreated) {
+        $q.notify({ type: 'info', message: t('protocolUi.defaultTemplateCreated'), timeout: 5000 });
+      }
+      void categoryGroups.syncCategoryGroupsWithProtocol();
+      await changed();
+      return true;
+    } catch (error) {
+      console.error('Failed to remove category:', error);
+      $q.notify({ type: 'negative', message: t('protocolUi.categoryRemoveFailed') });
+      return false;
     }
   };
 
@@ -643,6 +688,8 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
     setGroupShowTitle,
     canRenameGroup,
     renameGroup,
+    ungroupCategories,
+    removeCategory,
     syncCategoryGroupsWithProtocol,
   };
 };
