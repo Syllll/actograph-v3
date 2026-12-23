@@ -312,7 +312,10 @@ export class StatisticsService {
     return {
       conditions: request.conditionGroups,
       targetCategory: targetCategoryStats,
-      filteredDuration,
+      // Pauses exclues : la durée filtrée est celle qui sert de base aux
+      // pourcentages, sans le temps de pause de la fenêtre.
+      filteredDuration:
+        targetCategoryStats.observationDuration ?? filteredDuration,
     };
   }
 }

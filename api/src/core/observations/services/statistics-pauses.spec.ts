@@ -65,6 +65,7 @@ async function summary(service: StatisticsService, includePauses?: boolean) {
     generalBase: general.observationDuration,
     categoryBase: category.observationDuration,
     conditionalBase: conditional.targetCategory.observationDuration,
+    filteredDuration: conditional.filteredDuration,
     a: category.observables[0].onDuration,
     aShare: Math.round(category.observables[0].onPercentage),
     aShareConditional: Math.round(
@@ -78,6 +79,7 @@ const COUNTED = {
   generalBase: 10 * MIN,
   categoryBase: 10 * MIN,
   conditionalBase: 10 * MIN,
+  filteredDuration: 10 * MIN,
   a: 4 * MIN,
   aShare: 40,
   aShareConditional: 40,
@@ -87,6 +89,7 @@ const EXCLUDED = {
   generalBase: 9 * MIN,
   categoryBase: 9 * MIN,
   conditionalBase: 9 * MIN,
+  filteredDuration: 9 * MIN,
   a: 3 * MIN,
   aShare: 33,
   aShareConditional: 33,

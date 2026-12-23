@@ -45,7 +45,7 @@ Chaque chronique a un réglage **Compter les pauses**, dans la barre de la page 
 | Durée de référence des pourcentages | Toute la durée, du début à la fin | La durée sans les pauses |
 | Occurrences, événements ponctuels | Inchangés | Inchangés |
 
-Le même choix vaut pour la vue globale, la vue par catégorie, le mode avancé, les camemberts et l'export : les pourcentages d'un camembert sont ceux du tableau et de l'export. Le camembert n'a pas de part « Pause » ; une ligne sous le diagramme rappelle la durée des pauses et si elle est comptée ou exclue. La vue globale garde les lignes « Durée d'observation (sans pauses) », « Nombre de pauses » et « Durée totale des pauses », suivies de la ligne « Pauses » qui dit ce qu'elles deviennent. Les feuilles d'export par catégorie se terminent par la même information.
+Le même choix vaut pour la vue globale, la vue par catégorie, le mode avancé, les camemberts et l'export : les pourcentages d'un camembert sont ceux du tableau et de l'export. Le camembert n'a pas de part « Pause » ; une ligne sous le diagramme rappelle la durée des pauses et si elle est comptée ou exclue. La vue globale garde les lignes « Durée d'observation (sans pauses) », « Nombre de pauses » et « Durée totale des pauses », suivies de la ligne « Pauses » qui dit ce qu'elles deviennent. Les feuilles d'export par catégorie se terminent par la même information. En mode avancé, la « durée lorsque les conditions sont valides » suit le réglage : pauses exclues, elle ne compte pas le temps de pause de la fenêtre filtrée.
 
 Exemple : dix minutes d'observation, l'état A de 10:01 à 10:05 avec une pause de 10:03 à 10:04. Pauses comptées, A dure 4 minutes, soit 40 % de 10 minutes. Pauses exclues, A dure 3 minutes, soit 33 % de 9 minutes.
 

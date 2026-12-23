@@ -198,8 +198,10 @@ export default defineComponent({
 
     onMounted(loadGeneralStatisticsIfPossible);
 
+    // Une clé, pas un tableau : un tableau neuf à chaque lecture déclencherait
+    // la remise à zéro à tout changement de la chronique (un réglage enregistré).
     watch(
-      () => [observation.sharedState.currentObservation?.id, endMissing.value],
+      () => `${observation.sharedState.currentObservation?.id ?? ''}|${endMissing.value}`,
       () => {
         // La fin a changé : les calculs gardés portent sur l'ancienne durée.
         statistics.sharedState.categoryStatistics = null;

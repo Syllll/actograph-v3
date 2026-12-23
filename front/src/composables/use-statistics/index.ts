@@ -201,6 +201,9 @@ export const useStatistics = () => {
       const current = observation.sharedState.currentObservation;
       if (!current?.id || counted === pausesCounted.value) return;
       const pausesInStatistics: PausesInStatistics = counted ? 'counted' : 'excluded';
+      // Ce qui est affiché maintenant, relevé avant tout changement d'état.
+      const shownCategoryId = sharedState.categoryStatistics ? sharedState.lastCategoryId : null;
+      const shownConditionalRequest = sharedState.conditionalStatistics ? sharedState.lastConditionalRequest : null;
       observation.sharedState.currentObservation = {
         ...current, meta: { ...(current.meta ?? {}), pausesInStatistics },
       } as typeof observation.sharedState.currentObservation;
@@ -216,12 +219,8 @@ export const useStatistics = () => {
       });
       // Le calcul reçoit le choix en paramètre : il n'attend pas l'enregistrement.
       await methods.loadGeneralStatistics();
-      if (sharedState.lastCategoryId && sharedState.categoryStatistics) {
-        await methods.loadCategoryStatistics(sharedState.lastCategoryId);
-      }
-      if (sharedState.lastConditionalRequest && sharedState.conditionalStatistics) {
-        await methods.loadConditionalStatistics(sharedState.lastConditionalRequest);
-      }
+      if (shownCategoryId) await methods.loadCategoryStatistics(shownCategoryId);
+      if (shownConditionalRequest) await methods.loadConditionalStatistics(shownConditionalRequest);
     },
 
     /**
