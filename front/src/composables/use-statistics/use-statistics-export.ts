@@ -41,6 +41,14 @@ export const useStatisticsExport = (getActiveTab: () => StatisticsExportTab) => 
     return resolveCategoryIsContinuous(items, stats.targetCategory.categoryId);
   });
 
+  /** Vue globale : une catégorie ponctuelle n'a pas de durée (« — »), comme à l'écran. */
+  const categoryIsContinuous = (categoryId: string): boolean => {
+    const protocol = observation.protocol?.sharedState?.currentProtocol;
+    return protocol
+      ? resolveCategoryIsContinuous(protocolService.parseProtocolItems(protocol), categoryId)
+      : true;
+  };
+
   const worksheetsForExport = computed(() =>
     markProvisionalStatisticsWorksheets(buildStatisticsWorksheets({
       activeTab: getActiveTab(),
@@ -51,6 +59,7 @@ export const useStatisticsExport = (getActiveTab: () => StatisticsExportTab) => 
       t,
       formatDuration: statistics.methods.formatDuration,
       generalBreakdown: statistics.sharedState.generalBreakdown,
+      categoryIsContinuous,
     }), hasMissingStopReading(observation.readings.sharedState.currentReadings)
       ? t('statisticsUi.missingStopWarning') : null, t),
   );

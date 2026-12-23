@@ -3,6 +3,32 @@ import { IReading, IProtocolItem, IPeriod, IObservableStatistics, ICategoryStati
 import { calculatePausePeriods, calculatePauseOverlap } from './period-calculator';
 import { isStateEndObservable } from '../utils/observation-graph-meta';
 import { sortCategoryReadingsByTime } from '../utils/reading-order';
+import { getGraphDisplayTimeBounds } from '../utils/reading-graph-scope';
+
+/**
+ * Relevés qui délimitent les états d'une catégorie continue : ses relevés DATA
+ * (hors commentaires `#…`) et les STOP. Comme dans le graphe
+ * (`iterContinuousDataPairs`), un STOP clôt l'état en cours ; la session
+ * suivante ne le reprend pas : rien n'est « on » avant le prochain relevé de
+ * la catégorie. À instant égal, l'ordre reçu est gardé (relevés triés par
+ * `compareReadingsByTime`), la fin explicite passant avant l'état.
+ */
+export function selectCategoryBoundaryReadings(
+  readings: IReading[],
+  categoryObservableNames: string[],
+  stateEndName: string | null,
+): IReading[] {
+  return sortCategoryReadingsByTime(
+    filterOutComments(readings).filter(
+      (r) =>
+        r.type === ReadingTypeEnum.STOP ||
+        (r.type === ReadingTypeEnum.DATA &&
+          (categoryObservableNames.length === 0 ||
+            categoryObservableNames.includes(r.name || ''))),
+    ),
+    stateEndName,
+  );
+}
 
 /**
  * Observables d'une catégorie vus par les statistiques :
@@ -58,21 +84,17 @@ export function calculateContinuousObservableDurations(
   let currentStart: Date | null = null;
   let currentObservable: string | null = null;
 
-  // Filter readings to only include DATA readings for observables in this category
-  // Exclude comments (readings with name starting with "#")
-  const relevantReadings = sortCategoryReadingsByTime(
-    filterOutComments(readings).filter(
-      (r) =>
-        r.type === ReadingTypeEnum.DATA &&
-        categoryObservableNames.includes(r.name || ''),
-    ),
+  // Relevés de la catégorie (hors commentaires) et STOP : un STOP clôt l'état.
+  const relevantReadings = selectCategoryBoundaryReadings(
+    readings,
+    categoryObservableNames.length === 0 ? [observableName] : categoryObservableNames,
     stateEndName,
   );
 
   // Process readings chronologically
   for (const reading of relevantReadings) {
     const readingTime = reading.dateTime;
-    const readingName = reading.name || '';
+    const readingName = reading.type === ReadingTypeEnum.DATA ? reading.name || '' : '';
 
     // If we were tracking THIS observable, end its period when any new reading appears
     if (currentStart && currentObservable === observableName) {
@@ -160,11 +182,16 @@ export function calculateDiscreteObservableCount(
 
 /**
  * Find periods where an observable was in a specific state
- * For continuous categories: observable is "on" from when it appears until another observable of the same category appears
- * 
+ * For continuous categories: observable is "on" from when it appears until
+ * another observable of the same category appears, or a STOP (as in the graph).
+ * A state still open at the end lasts until `observationEnd` (the end of the
+ * chronicle: last STOP, or last reading when no STOP closes it), as in the
+ * general statistics.
+ *
  * @param readings - All readings from the observation
  * @param observableName - Name of the observable to find periods for
  * @param categoryObservableNames - Names of all observables in the same category (to know when our observable stops)
+ * @param observationEnd - End of the chronicle; defaults to the graph bounds of `readings`
  */
 export function findObservablePeriods(
   readings: IReading[],
@@ -172,17 +199,14 @@ export function findObservablePeriods(
   categoryObservableNames: string[] = [],
   /** Fin explicite : à instant égal, elle passe avant l'état (`compareStateEndFirst`). */
   stateEndName: string | null = null,
+  observationEnd: Date | null = null,
 ): IPeriod[] {
   const periods: IPeriod[] = [];
 
-  // Filter readings to only include DATA readings for observables in this category
-  // Exclude comments (readings with name starting with "#")
-  const relevantReadings = sortCategoryReadingsByTime(
-    filterOutComments(readings).filter(
-      (r) =>
-        r.type === ReadingTypeEnum.DATA &&
-        (categoryObservableNames.length === 0 || categoryObservableNames.includes(r.name || '')),
-    ),
+  // Relevés de la catégorie (hors commentaires) et STOP : un STOP clôt l'état.
+  const relevantReadings = selectCategoryBoundaryReadings(
+    readings,
+    categoryObservableNames,
     stateEndName,
   );
 
@@ -191,7 +215,7 @@ export function findObservablePeriods(
 
   for (const reading of relevantReadings) {
     const readingTime = reading.dateTime;
-    const readingName = reading.name || '';
+    const readingName = reading.type === ReadingTypeEnum.DATA ? reading.name || '' : '';
 
     // If we were tracking our observable, end its period when another reading appears
     if (currentStart && currentObservable === observableName) {
@@ -210,17 +234,14 @@ export function findObservablePeriods(
     }
   }
 
-  // Handle case where observable is still "on" at the end
-  // We need to find the observation end time
-  const stopReading = [...readings]
-    .sort((a, b) => a.dateTime.getTime() - b.dateTime.getTime())
-    .reverse()
-    .find((r) => r.type === ReadingTypeEnum.STOP);
-  if (currentStart && currentObservable === observableName && stopReading) {
-    periods.push({
-      start: currentStart,
-      end: stopReading.dateTime,
-    });
+  // Still "on" at the end: the state lasts until the end of the chronicle.
+  if (currentStart && currentObservable === observableName) {
+    const endMs = observationEnd
+      ? observationEnd.getTime()
+      : getGraphDisplayTimeBounds(readings)?.endMs ?? currentStart.getTime();
+    if (endMs > currentStart.getTime()) {
+      periods.push({ start: currentStart, end: new Date(endMs) });
+    }
   }
 
   return periods;
