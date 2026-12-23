@@ -6,7 +6,7 @@ describe('buildManualChronicleMeta', () => {
     expect(buildManualChronicleMeta()).toEqual({ entryMode: 'manual', endRequired: true });
   });
 
-  it('modèle Parcours : options générales, sans nom de modèle', () => {
+  it('modèle Parcours : options générales et écran Atelier, sans nom de modèle', () => {
     expect(buildManualChronicleMeta('parcours')).toEqual({
       entryMode: 'manual',
       endRequired: true,
@@ -15,6 +15,7 @@ describe('buildManualChronicleMeta', () => {
       graphFriezeHeight: 26,
       readingsView: 'ranges',
       newCategoryDefaults: { explicitEnd: true, displayMode: 'frieze' },
+      interface: 'parcours',
     });
   });
 });

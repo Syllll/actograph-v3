@@ -131,6 +131,7 @@ describe('dedicated manual chronicle creation', () => {
         readingsView: 'ranges',
         endRequired: true,
         newCategoryDefaults: { explicitEnd: true, displayMode: 'frieze' },
+        interface: 'parcours',
       },
     });
   });
