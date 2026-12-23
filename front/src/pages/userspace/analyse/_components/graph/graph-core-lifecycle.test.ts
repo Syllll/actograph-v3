@@ -37,7 +37,10 @@ class MockPixiApp {
   isEngineReady() { return this.initialized && !this.destroyed; }
   async settleInitialLayoutFit() { /* rien */ }
   async waitForIdle() { /* rien */ }
-  setGraphRenderOptions() { /* rien */ }
+  setGraphRenderOptions() {
+    // Comme le moteur réel : un moteur créé mais pas initialisé n'a pas d'axes.
+    if (!this.initialized) throw new TypeError("Cannot read properties of undefined (reading 'setFontSize')");
+  }
   setTimeRange() { return Promise.resolve(); }
   setData() { /* rien */ }
   async setAxisStretch() { /* rien */ }
@@ -145,4 +148,26 @@ it('page Graphe puis cœur seul sur un autre écran : un moteur à la fois, nett
   expect(second.destroyed).toBe(true);
   expect(shared.pixiApp).toBeNull();
   expect(first.listenerCount()).toBe(0);
+});
+
+it('écran suivant créé avant le démontage du précédent : réglages gardés pour le moteur prêt, état partagé au nouveau', async () => {
+  const shared = useGraph().sharedState;
+  const page = mount(GraphPage, { global });
+  await flushPromises();
+  const first = mockInstances[0];
+  expect(shared.ready).toBe(true);
+  // Le second écran est monté pendant que le premier, prêt, l'est encore.
+  const other = mount(OtherScreen, { global });
+  const second = mockInstances[1];
+  expect(shared.pixiApp).toBe(second);
+  expect(shared.ready).toBe(false);
+  page.unmount();
+  expect(first.destroyed).toBe(true);
+  expect(shared.pixiApp).toBe(second);
+  await flushPromises();
+  expect(second.initialized).toBe(true);
+  expect(shared.ready).toBe(true);
+  other.unmount();
+  await flushPromises();
+  expect(shared.pixiApp).toBeNull();
 });
