@@ -529,6 +529,14 @@ export default {
     fullInterfaceTooltip: 'Back to the Protocol, Observation and Graph pages',
     placeholder: 'The Workshop will soon be available here.',
   },
+  rangePanel: {
+    title: 'Range',
+    label: 'Label',
+    newLabel: 'New label: it will be added to this row.',
+    color: 'Label color',
+    end: 'End',
+    endHint: 'Empty end: the range stays ongoing until the next one.',
+  },
   rangesUi: {
     viewReadings: 'Readings',
     viewRanges: 'Ranges',

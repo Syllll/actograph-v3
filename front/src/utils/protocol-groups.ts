@@ -310,3 +310,26 @@ export function locateObservable(
   }
   return null;
 }
+
+/** Observable visible d'une catégorie, par son nom (sans l'observable de fin). */
+export function findObservableInCategory<TChild extends ItemLike>(
+  categories: readonly (ItemLike & { children?: readonly TChild[] | null })[] | null | undefined,
+  categoryId: string,
+  name: string,
+): TChild | null {
+  const category = (categories ?? []).find((item) => item.id === categoryId);
+  return visibleObservables(category?.children).find((child) => child.name === name) ?? null;
+}
+
+/**
+ * Nom proposé pour un nouvel élément : `base`, sinon `base 2`, `base 3`…
+ * le premier qui n'est pas déjà pris (comparaison sans casse ni espaces).
+ */
+export function nextAvailableName(base: string, taken: readonly (string | null | undefined)[]): string {
+  const used = new Set(taken.map((name) => (name ?? '').trim().toLocaleLowerCase()));
+  if (!used.has(base.trim().toLocaleLowerCase())) return base;
+  for (let index = 2; ; index += 1) {
+    const candidate = `${base} ${index}`;
+    if (!used.has(candidate.toLocaleLowerCase())) return candidate;
+  }
+}

@@ -535,6 +535,14 @@ export default {
     fullInterfaceTooltip: 'Revenir aux pages Protocole, Observation et Graphe',
     placeholder: 'L\'Atelier sera bientôt disponible ici.',
   },
+  rangePanel: {
+    title: 'Plage',
+    label: 'Intitulé',
+    newLabel: 'Nouvel intitulé : il sera ajouté à cette ligne.',
+    color: 'Couleur de l\'intitulé',
+    end: 'Fin',
+    endHint: 'Fin vide : la plage reste en cours jusqu\'à la suivante.',
+  },
   rangesUi: {
     viewReadings: 'Relevés',
     viewRanges: 'Plages',

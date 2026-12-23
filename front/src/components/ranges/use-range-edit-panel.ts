@@ -1,0 +1,117 @@
+/**
+ * Panneau d'édition de plage ancré au geste (`RangeEditPanel.vue`) : état du
+ * panneau et présentation (`RangeEditingPresenter`) à fournir à
+ * `useRangeEditing`, par option ou par `provide(RANGE_EDITING_PRESENTER, …)`.
+ *
+ * L'enchaînement reste celui de `useRangeEditing` (plan, fin explicite,
+ * ajustement, écriture groupée) : le panneau en montre chaque étape au même
+ * endroit au lieu d'ouvrir des dialogues. Il accepte un intitulé nouveau :
+ * l'observable est créé (`useProtocolEditing().addObservable`) avant de
+ * répondre, puis la couleur choisie est écrite (`useGraphPalette`).
+ */
+import { reactive, readonly, toRaw } from 'vue';
+import type { RangeAdjustment } from '@actograph/core';
+import type {
+  RangeAdjustmentRequest,
+  RangeConfirmRequest,
+  RangeEditAnchor,
+  RangeEditingPresenter,
+  RangeEditorRequest,
+} from 'src/composables/use-range-editing';
+import type { RangeEditDialogResult } from 'src/pages/userspace/observation/_components/readings-side/range-edit-types';
+import { useProtocolEditing } from 'src/composables/use-protocol-editing';
+import { useGraphPalette } from 'src/composables/use-graph-palette';
+import { useObservation } from 'src/composables/use-observation';
+import { findObservableInCategory } from 'src/utils/protocol-groups';
+
+/** Réponse de l'étape d'édition : la plage voulue et, s'il y a lieu, la couleur. */
+export type RangePanelEditAnswer =
+  | (Extract<RangeEditDialogResult, { action: 'save' }> & { color?: string | null })
+  | Extract<RangeEditDialogResult, { action: 'delete' }>;
+
+export type RangePanelView =
+  | { kind: 'edit'; request: RangeEditorRequest }
+  | { kind: 'adjust'; request: RangeAdjustmentRequest }
+  | { kind: 'confirm'; request: RangeConfirmRequest }
+  | { kind: 'busy' };
+
+export interface RangeEditPanelState {
+  view: RangePanelView | null;
+  anchor: RangeEditAnchor | null;
+}
+
+export const useRangeEditPanel = () => {
+  const protocolEditing = useProtocolEditing();
+  const palette = useGraphPalette();
+  const observation = useObservation();
+
+  const state = reactive<RangeEditPanelState>({ view: null, anchor: null });
+  let settle: ((value: unknown) => void) | null = null;
+
+  const ask = <T>(view: RangePanelView): Promise<T> => new Promise<T>((resolve) => {
+    settle?.(null);
+    state.view = view;
+    settle = (value) => resolve(value as T);
+  });
+
+  const answer = (value: unknown) => {
+    const resolve = settle;
+    settle = null;
+    // Entre deux étapes, le panneau reste en place, inactif.
+    state.view = { kind: 'busy' };
+    // Valeur lue à travers l'état du panneau : on rend l'objet d'origine.
+    resolve?.(value && typeof value === 'object' ? toRaw(value) : value);
+  };
+
+  const observableId = (categoryId: string, name: string): string | null => {
+    const items = observation.protocol.sharedState.currentProtocol?._items ?? [];
+    return findObservableInCategory(items, categoryId, name)?.id ?? null;
+  };
+
+  /** Crée l'intitulé s'il est nouveau et écrit la couleur ; faux si rien ne peut suivre. */
+  const prepareSave = async (
+    request: RangeEditorRequest,
+    result: Extract<RangePanelEditAnswer, { action: 'save' }>,
+  ): Promise<boolean> => {
+    const { categoryId, observableName } = result.edit;
+    const category = request.categories.find((entry) => entry.categoryId === categoryId);
+    if (!category) return false;
+    if (!category.observableNames.includes(observableName)) {
+      if (!(await protocolEditing.addObservable(categoryId, { name: observableName }))) return false;
+    }
+    if (result.color) {
+      const id = observableId(categoryId, observableName);
+      if (id) await palette.setObservableColor(id, result.color);
+    }
+    return true;
+  };
+
+  const presenter: RangeEditingPresenter = {
+    createsObservables: true,
+    editRange: async (request) => {
+      state.anchor = request.anchor ?? state.anchor;
+      const result = await ask<RangePanelEditAnswer | null>({ kind: 'edit', request });
+      if (!result) return null;
+      if (result.action === 'delete') return result;
+      if (!(await prepareSave(request, result))) return null;
+      return { action: 'save', edit: result.edit };
+    },
+    chooseAdjustment: (request) => ask<RangeAdjustment | null>({ kind: 'adjust', request }),
+    confirm: async (request) => (await ask<boolean | null>({ kind: 'confirm', request })) === true,
+    close: () => {
+      settle?.(null);
+      settle = null;
+      state.view = null;
+    },
+  };
+
+  return {
+    state: readonly(state) as Readonly<RangeEditPanelState>,
+    presenter,
+    /** Réponse de l'étape affichée (`null` : annuler). */
+    answer,
+    cancel: () => answer(null),
+  };
+};
+
+export type RangeEditPanelController = ReturnType<typeof useRangeEditPanel>;

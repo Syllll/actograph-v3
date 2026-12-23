@@ -114,6 +114,8 @@
       "**/src/composables/use-chronicle-actions/**/*.test.ts",
       "**/src/composables/use-chronicle-interface/**/*.test.ts",
       "**/src/composables/use-protocol-editing/**/*.test.ts",
+      "**/src/components/ranges/**/*.test.ts",
+      "**/src/pages/userspace/atelier/**/*.test.ts",
       "**/src/pages/userspace/protocol/**/*.test.ts",
       "**/src/pages/userspace/analyse/_components/graph/**/*.test.ts"
     ],

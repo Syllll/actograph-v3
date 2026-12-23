@@ -16,6 +16,8 @@ import {
   orderCategoriesForDisplay,
   setCategoryGroupShowTitle,
   visibleObservables,
+  findObservableInCategory,
+  nextAvailableName,
 } from './protocol-groups';
 
 // Jeux de données inventés.
@@ -217,5 +219,24 @@ describe('drawerCategorySections', () => {
     const items = [cat('a'), cat('b')];
     expect(drawerCategorySections(items, [])).toEqual([{ group: null, categories: items }]);
     expect(drawerCategorySections([], [])).toEqual([]);
+  });
+});
+
+describe('findObservableInCategory', () => {
+  const items = [
+    { id: 'a', type: 'category', children: [{ id: 'x', name: 'X' }, { id: 'e', name: 'Fin', meta: { role: 'stateEnd' } }] },
+    { id: 'b', type: 'category', children: [{ id: 'y', name: 'X' }] },
+  ];
+  it('trouve l’observable visible de la bonne catégorie', () => {
+    expect(findObservableInCategory(items, 'b', 'X')?.id).toBe('y');
+    expect(findObservableInCategory(items, 'a', 'Fin')).toBeNull();
+    expect(findObservableInCategory(items, 'z', 'X')).toBeNull();
+  });
+});
+
+describe('nextAvailableName', () => {
+  it('propose le nom, sinon le premier numéro libre', () => {
+    expect(nextAvailableName('Ligne', [])).toBe('Ligne');
+    expect(nextAvailableName('Ligne', ['ligne ', 'Ligne 2'])).toBe('Ligne 3');
   });
 });
