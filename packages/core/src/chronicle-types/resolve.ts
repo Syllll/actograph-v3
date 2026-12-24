@@ -10,11 +10,8 @@
  */
 import { ObservationModeEnum } from '../enums';
 import {
-  CHRONICLE_INTERFACE_META_KEY,
-  normalizeChronicleInterface,
-} from '../utils/chronicle-interface';
-import {
   CHRONICLE_INTERFACE_IDS,
+  CHRONICLE_INTERFACE_META_KEY,
   CHRONICLE_TYPES,
   CHRONICLE_TYPE_META_KEY,
   getChronicleTypeDefinition,
@@ -91,12 +88,18 @@ function deduceChronicleType(facts: ChronicleFacts): ChronicleTypeId {
 }
 
 /**
- * Type déclaré, sans vérifier les faits. Les versions 3.1.12 et 3.1.13
- * n'écrivaient que `meta.interface === 'parcours'`, qui vaut déclaration.
+ * Les versions 3.1.12 et 3.1.13 n'écrivaient que `meta.interface === 'parcours'` :
+ * cette valeur déclare le type Parcours et préfère l'Atelier.
  */
+function hasLegacyParcoursInterface(meta: Readonly<Record<string, unknown>>): boolean {
+  return meta[CHRONICLE_INTERFACE_META_KEY] === 'parcours';
+}
+
+/** Type déclaré, sans vérifier les faits. */
 function readDeclaredChronicleType(meta: Readonly<Record<string, unknown>>): ChronicleTypeId | null {
   const declared = meta[CHRONICLE_TYPE_META_KEY];
-  return isChronicleTypeId(declared) ? declared : normalizeChronicleInterface(meta);
+  if (isChronicleTypeId(declared)) return declared;
+  return hasLegacyParcoursInterface(meta) ? 'parcours' : null;
 }
 
 export function resolveChronicleType(
@@ -130,7 +133,7 @@ export function chronicleOffersInterface(
 function readPreferredInterface(
   meta: Readonly<Record<string, unknown>>,
 ): ChronicleInterfaceId | undefined {
-  if (normalizeChronicleInterface(meta)) return 'atelier';
+  if (hasLegacyParcoursInterface(meta)) return 'atelier';
   return CHRONICLE_INTERFACE_IDS.find((id) => id === meta[CHRONICLE_INTERFACE_META_KEY]);
 }
 

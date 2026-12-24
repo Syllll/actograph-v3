@@ -8,9 +8,9 @@
  * `blockers` et `effects` sont des codes que l'interface traduit.
  */
 import type { ObservationModeEnum } from '../enums';
-import { CHRONICLE_INTERFACE_META_KEY } from '../utils/chronicle-interface';
 import { CHRONICLE_TIME_BASIS_MODES } from './creation';
 import {
+  CHRONICLE_INTERFACE_META_KEY,
   CHRONICLE_TYPE_META_KEY,
   getChronicleTypeDefinition,
   type ChronicleInterfaceId,
@@ -38,8 +38,6 @@ export const CHRONICLE_CONVERSION_BLOCKERS = [
   'entryWhileRecording',
   /** Joindre une vidéo : l'enregistrement a déjà démarré. */
   'videoRecordingStarted',
-  /** Joindre une vidéo : la chronique a des relevés. */
-  'videoHasReadings',
   /** Une vidéo jointe ne se retire pas. */
   'videoCannotBeRemoved',
 ] as const;
@@ -163,6 +161,10 @@ function entryChange(
   };
 }
 
+/**
+ * Des relevés n'empêchent pas de joindre une vidéo : ils ne comptent que si la
+ * base de temps change aussi (voir `timeBasisChange`).
+ */
 function videoChange(
   before: ChronicleFacts,
   after: ChronicleFacts,
@@ -173,7 +175,6 @@ function videoChange(
   return {
     blockers: activeBlockers([
       ['videoRecordingStarted', context.recordingStarted || context.recording],
-      ['videoHasReadings', context.hasReadings],
     ]),
     effects: ['videoAttached'],
   };

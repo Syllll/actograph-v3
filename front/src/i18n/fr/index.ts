@@ -123,6 +123,33 @@ export default {
     loadExample: 'Découvrir avec l\'exemple intégré',
     fallbackName: 'Chronique {id}',
   },
+  chronicleTypes: {
+    direct: {
+      label: 'En direct',
+      longLabel: 'Observation en direct',
+      description: 'Temps réel, dates et heures. Idéal pour l\'observation in situ',
+    },
+    chronometer: {
+      label: 'Chronomètre',
+      longLabel: 'Observation au chronomètre',
+      description: 'Temps écoulé depuis le départ, sans vidéo',
+    },
+    video: {
+      label: 'Vidéo',
+      longLabel: 'Observation sur une vidéo',
+      description: 'Analyse d\'une vidéo enregistrée, durées synchronisées à la lecture',
+    },
+    manual: {
+      label: 'Saisie manuelle',
+      longLabel: 'Saisie manuelle',
+      description: 'Saisir des relevés à partir de notes, sans lancer d\'enregistrement',
+    },
+    parcours: {
+      label: 'Parcours',
+      longLabel: 'Parcours',
+      description: 'Frise sur plusieurs années, dates sans heures',
+    },
+  },
   chronicleActions: {
     menuLabel: 'Actions de la chronique « {name} »',
     deleteMenu: 'Supprimer la chronique…',

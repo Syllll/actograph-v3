@@ -22,6 +22,8 @@ export type ObservationMetaPatch = Record<string, unknown>;
 type PersistBucket = {
   chain: Promise<void>;
   pending: ObservationMetaPatch | null;
+  /** Exclusive tasks waiting or running. */
+  exclusive: number;
 };
 
 /**
@@ -39,7 +41,7 @@ export function createObservationMetaPersistQueue() {
     const key = bucketKey(observationId);
     let bucket = buckets.get(key);
     if (!bucket) {
-      bucket = { chain: Promise.resolve(), pending: null };
+      bucket = { chain: Promise.resolve(), pending: null, exclusive: 0 };
       buckets.set(key, bucket);
     }
     return bucket;
@@ -56,6 +58,23 @@ export function createObservationMetaPersistQueue() {
     },
     hasPending(observationId: string | number): boolean {
       return buckets.get(bucketKey(observationId))?.pending != null;
+    },
+    /** True while a `runExclusive` task is waiting or running. */
+    isExclusive(observationId: string | number): boolean {
+      return (buckets.get(bucketKey(observationId))?.exclusive ?? 0) > 0;
+    },
+    /**
+     * Runs a request that writes more than `meta` alone (a chronicle type
+     * change also writes `mode` and `videoPath`) in turn with the patches:
+     * after those already waiting, before those scheduled while it runs.
+     * Resolves or rejects like the task; a failure does not stop the queue.
+     */
+    runExclusive<T>(observationId: string | number, task: () => Promise<T>): Promise<T> {
+      const bucket = getBucket(observationId);
+      bucket.exclusive += 1;
+      const run = bucket.chain.then(task).finally(() => { bucket.exclusive -= 1; });
+      bucket.chain = run.then(() => undefined, () => undefined);
+      return run;
     },
     schedule(
       observationId: string | number,

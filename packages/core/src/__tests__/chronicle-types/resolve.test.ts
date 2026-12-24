@@ -113,6 +113,12 @@ describe('chroniques des versions 3.1.12 et 3.1.13', () => {
     expect(resolveChronicleInterface(observation)).toBe('full');
   });
 
+  it('seule la valeur exacte vaut déclaration', () => {
+    for (const value of ['', 'Parcours', 'atelier', 1, { name: 'parcours' }]) {
+      expect(resolveChronicleType({ mode: 'calendar', meta: { entryMode: 'manual', interface: value } })).toBe('manual');
+    }
+  });
+
   it('un type déclaré l’emporte sur l’ancienne clé', () => {
     const observation = { mode: 'calendar', meta: { ...legacy, chronicleType: 'manual' } };
     expect(resolveChronicleType(observation)).toBe('manual');

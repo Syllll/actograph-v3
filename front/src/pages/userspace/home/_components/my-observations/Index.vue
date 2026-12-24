@@ -137,7 +137,7 @@ export default defineComponent({
       async loadObservation(id: number) {
         if (deletingObservationIds.size) return;
         await observation.methods.loadObservation(id);
-        // Une chronique dont l'écran est l'Atelier s'y ouvre (choix fait par la navigation).
+        // Une chronique dont l'interface a sa propre page d'arrivée s'y ouvre (choix fait par la navigation).
         if (observation.sharedState.currentObservation?.id === id) await chronicleNav.openPreferredScreen();
       },
 

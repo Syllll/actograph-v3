@@ -18,13 +18,16 @@ Route `user_atelier`, page `front/src/pages/userspace/atelier/Index.vue`.
 
 Chroniques qui ne s'y prêtent pas, sans condition sur la préférence : au chronomètre, les champs et la réglette sont en durées ; enregistrée en direct, ni plage ni événement ne s'écrit (règle de `usePlotEditingAvailability`, appliquée dans `useRangeEditing` et `useEventEditing`), les entrées correspondantes sont masquées et une ligne « Les relevés de cette chronique s'enregistrent dans la page Observation » ouvre l'interface complète sur cette page ; en lecture seule, colonne et barre ne sont pas modifiables.
 
-## La règle de la préférence
+## Type, interface et navigation
 
-`observation.meta.interface` vaut `parcours` ou est absente (écrite `null` au retour). Elle choisit l'écran, rien d'autre.
+Le **type** de la chronique (`packages/core/src/chronicle-types/`) dit quelles **interfaces** elle propose : `atelier` et `full` pour un Parcours, `full` seule pour les autres. `observation.meta.interface` retient l'interface choisie ; sans effet si le type ne la propose pas. Elle choisit l'écran et le menu, rien d'autre.
 
-1. **Elle n'est lue que par la navigation** : `front/src/composables/use-chronicle-interface/` (lecture et bascule), `use-chronicle-navigation`, `use-chronicle-actions`, `platform/observation-session.ts`, le routeur et les boutons de `components/chronicle-interface/`. Test : `chronicle-interface-guard.test.ts`.
-2. **La bascule est possible sur toute chronique**, dans les deux sens : entrée « Atelier » du menu (en tête, à la taille des autres), bouton « Interface complète ». Seule la clé `interface` est écrite ; `meta` et protocole restent identiques (test d'aller-retour dans `chronicle-interface.test.ts`). Si l'enregistrement échoue, l'état local est rétabli et une notification le dit.
-3. **Arriver sur une page vaut choix de l'écran** (`use-chronicle-navigation`) : la route de l'Atelier écrit `parcours`, une page qu'il remplace (Protocole, Observation, Graphe) efface la préférence. Le bouton Précédent du navigateur, un lien d'un bandeau ou une adresse tapée gardent ainsi menu et page en accord. Depuis « Mes chroniques », une chronique dont l'écran est l'Atelier s'y ouvre (`openPreferredScreen`).
+1. **Seul core connaît les clés de `meta`.** Le front interroge `resolveChronicleInterface`, `chronicleOffersInterface` et `chronicleInterfaceMetaPatch` ; les pages de chaque interface sont dans `CHRONICLE_INTERFACE_ROUTES` (`front/src/composables/use-chronicle-interface/routes.ts`). L'interface n'est lue que par la navigation. Test : `front/src/chronicle-types/chronicle-type-guard.test.ts`.
+2. **La bascule est réversible et ne change pas le type** : entrée « Atelier » en tête du menu d'un Parcours en interface complète, bouton « Interface complète » dans l'Atelier. Seule la clé `interface` est écrite (avec le type, pour un Parcours des versions 3.1.12 et 3.1.13 qui ne le déclare pas encore). Si l'enregistrement échoue, l'état local est rétabli et une notification le dit.
+3. **Arriver sur une page vaut choix de l'interface** (`use-chronicle-navigation`), entre celles que le type propose : le bouton Précédent ou une adresse tapée gardent menu et page en accord. Une page d'une interface que le type ne propose pas (l'Atelier pour une observation) renvoie à la page habituelle, sans rien écrire ; de même si la chronique est ouverte ou convertie depuis cette page. Depuis « Mes chroniques », une chronique dont l'interface est l'Atelier s'y ouvre (`openPreferredScreen`).
+
+Ouvrir l'Atelier à un autre type : ajouter `'atelier'` à ses `interfaces` dans `CHRONICLE_TYPES`. Menu, bascule et redirections suivent.
+
 4. **L'Atelier n'appelle que des briques partagées** : test `front/src/pages/userspace/atelier/atelier-guard.test.ts` (liste blanche des imports, aucune lecture de la préférence).
 
 ## L'étendre sans condition dans les briques

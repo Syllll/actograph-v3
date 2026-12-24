@@ -123,6 +123,33 @@ export default {
     loadExample: 'Try the built-in example',
     fallbackName: 'Chronicle {id}',
   },
+  chronicleTypes: {
+    direct: {
+      label: 'Live',
+      longLabel: 'Live observation',
+      description: 'Real time, dates and times. Ideal for in-situ observation',
+    },
+    chronometer: {
+      label: 'Stopwatch',
+      longLabel: 'Stopwatch observation',
+      description: 'Time elapsed since the start, without video',
+    },
+    video: {
+      label: 'Video',
+      longLabel: 'Video observation',
+      description: 'Analysis of a recorded video, durations synced to playback',
+    },
+    manual: {
+      label: 'Manual entry',
+      longLabel: 'Manual entry',
+      description: 'Enter readings from notes, without starting a recording',
+    },
+    parcours: {
+      label: 'Pathway',
+      longLabel: 'Pathway',
+      description: 'Timeline over several years, dates without times',
+    },
+  },
   chronicleActions: {
     menuLabel: 'Actions for chronicle “{name}”',
     deleteMenu: 'Delete chronicle…',

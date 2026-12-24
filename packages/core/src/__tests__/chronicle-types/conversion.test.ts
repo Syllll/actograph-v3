@@ -43,7 +43,6 @@ const TIME = 'timeBasisHasReadings';
 const TIME_VIDEO = 'timeBasisHasVideo';
 const ENTRY = 'entryWhileRecording';
 const V_START = 'videoRecordingStarted';
-const V_READ = 'videoHasReadings';
 const V_OUT = 'videoCannotBeRemoved';
 
 /** Lignes : type de départ (`manual` en dates) ; colonnes : cibles, dans l'ordre du registre. */
@@ -58,21 +57,21 @@ const EMPTY_TABLE: Table = {
 };
 
 const READINGS_TABLE: Table = {
-  direct: [SAME, TIME, `${TIME} ${V_READ}`, OK, OK],
-  chronometer: [TIME, SAME, V_READ, OK, TIME],
+  direct: [SAME, TIME, TIME, OK, OK],
+  chronometer: [TIME, SAME, FILE, OK, TIME],
   video: [`${TIME} ${TIME_VIDEO} ${V_OUT}`, V_OUT, SAME, OK, `${TIME} ${TIME_VIDEO} ${V_OUT}`],
-  manual: [OK, TIME, `${TIME} ${V_READ}`, SAME, OK],
-  parcours: [OK, TIME, `${TIME} ${V_READ}`, OK, SAME],
+  manual: [OK, TIME, TIME, SAME, OK],
+  parcours: [OK, TIME, TIME, OK, SAME],
 };
 
 // Une saisie manuelle ne s'enregistre pas en direct ; les deux dernières
 // lignes vérifient seulement que chaque axe s'applique sans exception.
 const RECORDING_TABLE: Table = {
-  direct: [SAME, TIME, `${TIME} ${V_START} ${V_READ}`, ENTRY, ENTRY],
-  chronometer: [TIME, SAME, `${V_START} ${V_READ}`, ENTRY, `${TIME} ${ENTRY}`],
+  direct: [SAME, TIME, `${TIME} ${V_START}`, ENTRY, ENTRY],
+  chronometer: [TIME, SAME, V_START, ENTRY, `${TIME} ${ENTRY}`],
   video: [`${TIME} ${TIME_VIDEO} ${V_OUT}`, V_OUT, SAME, ENTRY, `${TIME} ${TIME_VIDEO} ${ENTRY} ${V_OUT}`],
-  manual: [ENTRY, `${TIME} ${ENTRY}`, `${TIME} ${ENTRY} ${V_START} ${V_READ}`, SAME, OK],
-  parcours: [ENTRY, `${TIME} ${ENTRY}`, `${TIME} ${ENTRY} ${V_START} ${V_READ}`, OK, SAME],
+  manual: [ENTRY, `${TIME} ${ENTRY}`, `${TIME} ${ENTRY} ${V_START}`, SAME, OK],
+  parcours: [ENTRY, `${TIME} ${ENTRY}`, `${TIME} ${ENTRY} ${V_START}`, OK, SAME],
 };
 
 const STARTED_TABLE: Table = {
@@ -223,6 +222,16 @@ describe('PATCH et effets', () => {
       videoPath: VIDEO,
       meta: { chronicleType: 'video', interface: null, entryMode: null },
     });
+  });
+
+  it('des relevés n’empêchent pas de joindre une vidéo si la base de temps ne change pas', () => {
+    const context = { ...WITH_READINGS, videoPath: VIDEO };
+    expect(planChronicleConversion(sample('chronometer'), 'video', context).patch).toEqual({
+      videoPath: VIDEO,
+      meta: { chronicleType: 'video', interface: null, entryMode: null },
+    });
+    expect(planChronicleConversion(sample('manual', 'chronometer'), 'video', context).allowed).toBe(true);
+    expect(planChronicleConversion(sample('direct'), 'video', context).blockers).toEqual(['timeBasisHasReadings']);
   });
 
   it('une vidéo déjà jointe suit la chronique, même avec des relevés', () => {

@@ -150,11 +150,11 @@ export const useChronicleActions = () => {
 
       await nextTick();
       await new Promise(resolve => setTimeout(resolve, 100));
-      // Une chronique créée avec l'écran Atelier (modèle Parcours) s'y ouvre ;
-      // sinon la page habituelle.
+      // La chronique s'ouvre dans l'interface de son type si celle-ci a sa
+      // propre page d'arrivée ; sinon la page habituelle.
       await router.push({
         name: resolveCreationRouteName(
-          { mode: diagRes.mode, meta: diagRes.meta },
+          { mode: diagRes.mode, videoPath: diagRes.videoPath, meta: diagRes.meta },
           diagRes.meta?.entryMode === 'manual' && !diagRes.sourceObservationId
             ? 'user_protocol'
             : 'user_observation',

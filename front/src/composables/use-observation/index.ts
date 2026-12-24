@@ -386,6 +386,8 @@ export const useObservation = (options?: { init?: boolean }) => {
       description?: string;
       videoPath?: string;
       mode?: ObservationModeEnum;
+      /** Fusionné clé par clé par l'API. */
+      meta?: Record<string, unknown>;
     }) => {
       const revision = observationLoadRevision;
       if (isWeb && !windowSync.canEdit(id)) throw new Error('Read-only observation');

@@ -217,3 +217,44 @@ describe('createObservationMetaPersistQueue', () => {
     expect(calls).toEqual([{ graphXStretch: 3 }]);
   });
 });
+
+describe('runExclusive', () => {
+  const deferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => { resolve = done; });
+    return { promise, resolve };
+  };
+
+  it('runs after waiting patches and before those scheduled while it runs', async () => {
+    const queue = createObservationMetaPersistQueue();
+    const log: unknown[] = [];
+    const persist = async (_id: string | number, patch: Record<string, unknown>) => { log.push(patch); };
+    const gate = deferred();
+    void queue.schedule(1, { a: 1 }, persist);
+    expect(queue.isExclusive(1)).toBe(false);
+    const run = queue.runExclusive(1, async () => {
+      log.push('start');
+      await gate.promise;
+      log.push('end');
+      return 'result';
+    });
+    expect(queue.isExclusive(1)).toBe(true);
+    expect(queue.isExclusive(2)).toBe(false);
+    await new Promise((done) => setTimeout(done));
+    void queue.schedule(1, { b: 2 }, persist);
+    gate.resolve();
+    expect(await run).toBe('result');
+    expect(queue.isExclusive(1)).toBe(false);
+    await queue.whenIdle(1);
+    expect(log).toEqual([{ a: 1 }, 'start', 'end', { b: 2 }]);
+  });
+
+  it('a failure reaches the caller and does not stop the queue', async () => {
+    const queue = createObservationMetaPersistQueue();
+    await expect(queue.runExclusive(1, async () => { throw new Error('network'); })).rejects.toThrow('network');
+    expect(queue.isExclusive(1)).toBe(false);
+    const persist = jest.fn(async () => undefined);
+    await queue.schedule(1, { a: 1 }, persist);
+    expect(persist).toHaveBeenCalledTimes(1);
+  });
+});
