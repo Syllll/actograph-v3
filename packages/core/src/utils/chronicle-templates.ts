@@ -3,32 +3,11 @@
  * sans logique de rendu. Celles de la chronique elle-même dépendent de son
  * type (voir `chronicle-types/`).
  */
-import { buildChronicleCreation } from '../chronicle-types/creation';
-import type { ChronicleTypeId } from '../chronicle-types/registry';
 import { ProtocolItemActionEnum } from '../enums';
 import type { IGraphPreferences } from '../types/protocol.types';
 import { collectProtocolColors, nextDistinctPaletteColor } from './graph-palettes';
 import { normalizeProtocolItemAction } from './graph-preferences';
 import { isStateEndObservable, normalizeNewCategoryDefaults } from './observation-graph-meta';
-
-/**
- * Modèles d'une chronique en saisie manuelle.
- * @deprecated Utiliser `ChronicleTypeId`.
- */
-export type ChronicleTemplate = 'classic' | 'parcours';
-
-const TEMPLATE_TYPES: Readonly<Record<ChronicleTemplate, ChronicleTypeId>> = {
-  classic: 'manual',
-  parcours: 'parcours',
-};
-
-/**
- * `meta` d'une nouvelle chronique en saisie manuelle.
- * @deprecated Utiliser `buildChronicleCreation`, qui donne aussi `mode`.
- */
-export function buildManualChronicleMeta(template: ChronicleTemplate = 'classic'): Record<string, unknown> {
-  return buildChronicleCreation(TEMPLATE_TYPES[template]).meta;
-}
 
 /**
  * Valeurs à poser sur une nouvelle catégorie : celles de

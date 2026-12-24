@@ -1,29 +1,9 @@
 import { DisplayModeEnum, ProtocolItemActionEnum } from '../../enums';
-import { buildManualChronicleMeta, getNewCategoryDefaults, getNewItemColor } from '../../utils/chronicle-templates';
-
-describe('buildManualChronicleMeta', () => {
-  it('chronique classique : saisie manuelle et fin d’axe seulement', () => {
-    expect(buildManualChronicleMeta()).toEqual({
-      chronicleType: 'manual', entryMode: 'manual', endRequired: true,
-    });
-  });
-
-  it('modèle Parcours : type déclaré et options générales, sans interface', () => {
-    expect(buildManualChronicleMeta('parcours')).toEqual({
-      chronicleType: 'parcours',
-      entryMode: 'manual',
-      endRequired: true,
-      timeDisplayFormat: 'dateOnly',
-      graphFriezeLabels: 'auto',
-      graphFriezeHeight: 26,
-      readingsView: 'ranges',
-      newCategoryDefaults: { explicitEnd: true, displayMode: 'frieze' },
-    });
-  });
-});
+import { buildChronicleCreation } from '../../chronicle-types/creation';
+import { getNewCategoryDefaults, getNewItemColor } from '../../utils/chronicle-templates';
 
 describe('getNewCategoryDefaults', () => {
-  const parcours = buildManualChronicleMeta('parcours');
+  const parcours = buildChronicleCreation('parcours').meta;
 
   it('pose les réglages de la chronique sur une catégorie continue', () => {
     expect(getNewCategoryDefaults(parcours, { meta: { group: 'Emploi' } })).toEqual({

@@ -81,7 +81,7 @@ Ces réglages sont conservés dans les métadonnées de la chronique, partagés 
 
 ## Options générales du graphe
 
-Chaque option ci-dessous est utilisable dans toute chronique, désactivée par défaut, et lue par un normaliseur de `packages/core` (`observation-graph-meta.ts`) qui renvoie la valeur historique quand la clé est absente ou invalide. Une chronique qui n'en active aucune garde le rendu de `main`, à l'exception de l'axe du temps, dont les graduations et les libellés suivent désormais la durée visible dans toute chronique (voir [Calcul des graduations adaptatives](#calcul-des-graduations-adaptatives)) ; le test `axes-default-render.test.ts` fixe les positions et longueurs des graduations des deux axes, avec et sans étirement. Le [modèle Parcours](features/parcours.md) se contente d'en écrire quelques-unes à la création.
+Chaque option ci-dessous est utilisable dans toute chronique, désactivée par défaut, et lue par un normaliseur de `packages/core` (`observation-graph-meta.ts`) qui renvoie la valeur historique quand la clé est absente ou invalide. Une chronique qui n'en active aucune garde le rendu de `main`, à l'exception de l'axe du temps, dont les graduations et les libellés suivent désormais la durée visible dans toute chronique (voir [Calcul des graduations adaptatives](#calcul-des-graduations-adaptatives)) ; le test `axes-default-render.test.ts` fixe les positions et longueurs des graduations des deux axes, avec et sans étirement. Le [type Parcours](features/parcours.md) se contente d'en écrire quelques-unes à la création.
 
 ### Plage de temps visible
 

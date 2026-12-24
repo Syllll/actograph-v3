@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { chooseChronicleType, login, removeFixtureProfile } = require('./helpers.cjs');
+const { chooseChronicleType, convertChronicleType, login, removeFixtureProfile } = require('./helpers.cjs');
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 test.afterEach(removeFixtureProfile);
@@ -102,8 +102,7 @@ test('saisie tactile au chronomètre et export par le menu', async ({ page }) =>
   await expect(page.getByText('Geste', { exact: true }).first()).toBeVisible();
   await expectMobileLayout(page);
   await button(nav, 'Observation').tap();
-  await page.getByText('Chronomètre', { exact: true }).first().tap();
-  await button(dialog, 'Changer').tap();
+  await convertChronicleType(page, 'chronometer', { gesture: 'tap' });
   await button(page, 'Démarrer').tap();
   await button(page, 'Geste').tap();
   await button(page, 'Terminer').tap();

@@ -103,15 +103,22 @@ describe('puce du type de chronique', () => {
     expect(wrapper.emitted('change-type')).toHaveLength(3);
     expect(handler).toHaveBeenCalledTimes(3);
 
+    // Sans gestionnaire (fenêtre détachée), la puce redevient une simple étiquette.
     unregister();
-    await chip.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('.q-chip').attributes('role')).toBeUndefined();
+    expect(wrapper.html()).not.toContain('mdi-chevron-down');
+    await wrapper.find('.q-chip').trigger('click');
     expect(handler).toHaveBeenCalledTimes(3);
+    expect(wrapper.emitted('change-type')).toHaveLength(3);
   });
 
   it('la puce d’identité montre la chronique ouverte, cliquable', () => {
+    const unregister = registerChronicleTypeChangeHandler(jest.fn());
     mockSharedState.currentObservation = { mode: 'calendar' };
     const wrapper = mountChip({}, OpenChronicleChip);
     expect(wrapper.text()).toContain('chronicleTypes.direct.label');
     expect(wrapper.find('.q-chip').attributes('role')).toBe('button');
+    unregister();
   });
 });

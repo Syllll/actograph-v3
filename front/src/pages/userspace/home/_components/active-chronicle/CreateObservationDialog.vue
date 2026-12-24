@@ -170,7 +170,7 @@ import {
   watch,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useDialogPluginComponent, useQuasar } from 'quasar';
+import { useDialogPluginComponent } from 'quasar';
 import { DDialogCard } from '@lib-improba/components';
 import { ObservationModeEnum } from '@services/observations/interface';
 import { observationService } from '@services/observations/index.service';
@@ -187,6 +187,7 @@ import {
   CHRONICLE_TYPE_PRESENTATION,
   type ChronicleCreationField,
 } from 'src/chronicle-types/presentation';
+import { discardVideoFile, useVideoFilePicker, videoFileName } from 'src/composables/use-video-file-picker';
 
 /** Les deux énumérations ont les mêmes valeurs, mais TypeScript les distingue. */
 const FRONT_MODES: Readonly<Record<CoreObservationModeEnum, ObservationModeEnum>> = {
@@ -199,7 +200,7 @@ export default defineComponent({
   emits: [...useDialogPluginComponent.emits],
   components: { DDialogCard },
   setup() {
-    const $q = useQuasar();
+    const { pickVideoFile } = useVideoFilePicker();
     const { t, locale } = useI18n();
     const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } =
       useDialogPluginComponent();
@@ -240,14 +241,14 @@ export default defineComponent({
     onUnmounted(() => {
       isMounted.value = false;
       if (!state.creating && state.videoPath) {
-        window.api?.discardMediaFile?.(state.videoPath);
+        discardVideoFile(state.videoPath);
       }
     });
 
     watch(
       () => state.videoPath,
       (path, previous) => {
-        if (previous && previous !== path) window.api?.discardMediaFile?.(previous);
+        if (previous !== path) discardVideoFile(previous);
       },
     );
 
@@ -322,34 +323,13 @@ export default defineComponent({
       },
 
       selectVideoFile: async () => {
-        if (!window.api || !window.api.showOpenDialog) {
-          $q.notify({ type: 'negative', message: t('dialogs.createObservation.electronUnavailable') });
-          return;
-        }
-        try {
-          const dialogResult = await window.api.showOpenDialog({
-            purpose: 'video',
-            filters: [
-              { name: t('dialogs.createObservation.videoFiles'), extensions: ['mp4', 'webm', 'ogg', 'mov', 'avi'] },
-              { name: t('dialogs.createObservation.allFiles'), extensions: ['*'] },
-            ],
-          });
-          if (dialogResult.canceled || !dialogResult.filePaths || dialogResult.filePaths.length === 0) return;
-          if (window.api.discardMediaFile && (!isMounted.value || !hasField('video'))) {
-            window.api.discardMediaFile(dialogResult.filePaths[0]);
-            return;
-          }
-          state.videoPath = dialogResult.filePaths[0];
-        } catch (error: any) {
-          $q.notify({ type: 'negative', message: t('dialogs.createObservation.videoSelectError'), caption: error.message });
-        }
+        const path = await pickVideoFile();
+        if (!path) return;
+        if (!isMounted.value || !hasField('video')) discardVideoFile(path);
+        else state.videoPath = path;
       },
 
-      getVideoFileName: (path: string | null): string => {
-        if (!path) return '';
-        const parts = path.split(/[/\\]/);
-        return parts[parts.length - 1] || path;
-      },
+      getVideoFileName: videoFileName,
 
       onOKClick: () => {
         if (!methods.isValid || state.creating) return;

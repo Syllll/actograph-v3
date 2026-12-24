@@ -35,7 +35,18 @@ async function chooseChronicleType(page, label, gesture = 'click') {
   await expect(field).toContainText(label);
 }
 
-module.exports = { origin, site, credentials, login, chooseChronicleType };
+// Convertit la chronique ouverte par sa puce (par défaut celle de la barre de session).
+async function convertChronicleType(page, typeId, {
+  chip = page.locator('.observation-session-bar .chronicle-type-chip'), gesture = 'click',
+} = {}) {
+  await chip[gesture]();
+  const dialog = page.getByTestId('convert-type-dialog');
+  await dialog.getByTestId('convert-type-' + typeId)[gesture]();
+  await dialog.getByTestId('convert-type-confirm')[gesture]();
+  await expect(dialog).toHaveCount(0);
+}
+
+module.exports = { origin, site, credentials, login, chooseChronicleType, convertChronicleType };
 
 // Use only for the specs which keep the same synthetic identity until teardown.
 // Repeated runs should not consume the 50-chronicle quota of a local fixture.

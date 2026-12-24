@@ -11,6 +11,7 @@ import { useChronicleType } from './use-chronicle-type';
 
 const mockCanEdit = jest.fn((_id?: number | null) => true);
 const mockUpdate = jest.fn();
+const mockEnsureManualStart = jest.fn();
 const mockState = reactive({
   sharedState: {
     currentObservation: null as Record<string, any> | null,
@@ -20,7 +21,10 @@ const mockState = reactive({
     elapsedTime: 0,
   },
   readings: { sharedState: { currentReadings: [] as unknown[] } },
-  methods: { updateObservation: (id: number, data: Record<string, unknown>) => mockUpdate(id, data) },
+  methods: {
+    updateObservation: (id: number, data: Record<string, unknown>) => mockUpdate(id, data),
+    ensureManualStart: () => mockEnsureManualStart(),
+  },
 });
 
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockState }));
@@ -97,6 +101,17 @@ describe('convertTo', () => {
   it('n’envoie ni mode ni vidéo s’ils ne changent pas', async () => {
     await useChronicleType().convertTo('manual');
     expect(Object.keys(mockUpdate.mock.calls[0][1])).toEqual(['meta']);
+  });
+
+  it('complète une saisie manuelle après la conversion, sur la même chronique seulement', async () => {
+    await useChronicleType().convertTo('manual');
+    expect(mockEnsureManualStart).toHaveBeenCalledTimes(1);
+    expect(mockUpdate.mock.invocationCallOrder[0]).toBeLessThan(mockEnsureManualStart.mock.invocationCallOrder[0]);
+
+    mockState.sharedState.currentObservation = direct();
+    mockUpdate.mockImplementationOnce(async () => { mockState.sharedState.currentObservation = direct(8); });
+    await useChronicleType().convertTo('manual');
+    expect(mockEnsureManualStart).toHaveBeenCalledTimes(1);
   });
 
   it('refuse sans rien envoyer : règle, fichier manquant, sans chronique, chronique non modifiable', async () => {

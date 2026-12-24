@@ -311,6 +311,29 @@
                   <q-item
                     clickable
                     v-ripple
+                    data-testid="change-type"
+                    :aria-label="
+                      computedState.isMiniRail.value ? $t('chronicleTypes.change') : undefined
+                    "
+                    @click="requestChronicleTypeChange"
+                  >
+                    <q-item-section avatar>
+                      <q-icon name="mdi-swap-horizontal" size="sm" />
+                    </q-item-section>
+                    <q-item-section>{{ $t('chronicleTypes.change') }}</q-item-section>
+                    <q-tooltip
+                      v-if="computedState.isMiniRail.value"
+                      anchor="center right"
+                      self="center left"
+                      :offset="[8, 0]"
+                    >
+                      {{ $t('chronicleTypes.change') }}
+                    </q-tooltip>
+                  </q-item>
+
+                  <q-item
+                    clickable
+                    v-ripple
                     :aria-label="
                       computedState.isMiniRail.value ? $t('chronicle.export') : undefined
                     "
@@ -604,6 +627,7 @@ import MobileNavigation from './MobileNavigation.vue';
 import { compactWorkspace, useDrawer } from 'src/composables/use-drawer';
 import { useRouter } from 'vue-router';
 import { useObservation } from 'src/composables/use-observation';
+import { requestChronicleTypeChange } from 'src/chronicle-types/type-change-request';
 import { useChronicleType } from 'src/chronicle-types/use-chronicle-type';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 import { createDialog } from '@lib-improba/utils/dialog.utils';
@@ -844,6 +868,7 @@ export default defineComponent({
 
     return {
       chronicleType,
+      requestChronicleTypeChange,
       compactWorkspace, cloudEnabled, isWeb, isDesktopTest,
       methods,
       computedState,

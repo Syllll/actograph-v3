@@ -95,11 +95,12 @@ export const useChronicleType = () => {
           ...(videoPath !== undefined ? { videoPath } : {}),
           meta,
         });
-        return { status: 'done', plan };
       } catch (error) {
         console.error('Failed to convert chronicle type:', error);
         return { status: 'error', plan, error };
       }
+      if (sharedState.currentObservation?.id === id && editable.value) await observation.methods.ensureManualStart();
+      return { status: 'done', plan };
     });
   };
 

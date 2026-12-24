@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { chooseChronicleType, login, origin } = require('./helpers.cjs');
+const { chooseChronicleType, convertChronicleType, login, origin } = require('./helpers.cjs');
 
 test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et bascule aller-retour', async ({ page }) => {
   const unexpected = [];
@@ -83,6 +83,57 @@ test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et
   })).json();
   expect(readings.results.some(reading => reading.name === 'Infirmière'
     && reading.dateTime.startsWith('2012-01-01'))).toBeTruthy();
+  expect(unexpected).toEqual([]);
+  const cleanup = await page.request.delete(origin + '/api/users/current', { headers });
+  expect(cleanup.status()).toBe(204);
+});
+
+test('Changer de type : une saisie manuelle devient un Parcours par la puce, puis redevient une saisie manuelle', async ({ page }) => {
+  const unexpected = [];
+  page.on('pageerror', error => unexpected.push(error.message));
+  const dialog = page.getByRole('dialog');
+  const drawer = page.locator('.q-drawer');
+  const chip = drawer.locator('.chronicle-type-chip');
+  const name = 'Notes à convertir ' + Date.now();
+  await login(page, 732);
+
+  await drawer.getByText('Nouvelle chronique', { exact: true }).click();
+  await chooseChronicleType(page, 'Saisie manuelle');
+  // Le premier champ de texte modifiable : les menus déroulants n'en sont pas.
+  await dialog.locator('input[type=text]:not([readonly])').first().fill(name);
+  await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
+  await expect(page).toHaveURL(/#\/userspace\/protocol/);
+  await expect(chip).toContainText('Saisie manuelle');
+
+  // Le Début posé à la création date la chronique : les durées ne sont plus possibles.
+  await chip.click();
+  const convert = page.getByTestId('convert-type-dialog');
+  await expect(convert.getByTestId('convert-type-chronometer')).toHaveAttribute('aria-disabled', 'true');
+  await expect(convert.getByTestId('convert-type-chronometer')).toContainText('Impossible');
+  await expect(convert.getByTestId('convert-type-confirm')).toBeDisabled();
+  await convert.getByTestId('convert-type-parcours').click();
+  await expect(convert.getByTestId('convert-type-effects')).toContainText('Atelier');
+  await convert.getByTestId('convert-type-confirm').click();
+  await expect(convert).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/userspace\/atelier/);
+  await expect(page.locator('[data-test=atelier-empty]')).toBeVisible();
+  await expect(chip).toContainText('Parcours');
+
+  const token = await page.evaluate(() => localStorage.getItem('token'));
+  const headers = { Authorization: 'Bearer ' + token };
+  const saved = async () => {
+    const observations = await (await page.request.get(origin + '/api/observations', { headers })).json();
+    return observations.find(observation => observation.name === name);
+  };
+  expect((await saved()).meta.chronicleType).toBe('parcours');
+
+  // Retour : l'Atelier laisse la place à l'interface complète.
+  await convertChronicleType(page, 'manual', { chip });
+  await expect(page).toHaveURL(/#\/userspace\/observation/);
+  await expect(chip).toContainText('Saisie manuelle');
+  await expect(drawer.getByText('Atelier', { exact: true })).toHaveCount(0);
+  expect((await saved()).meta.chronicleType).toBe('manual');
+
   expect(unexpected).toEqual([]);
   const cleanup = await page.request.delete(origin + '/api/users/current', { headers });
   expect(cleanup.status()).toBe(204);

@@ -37,9 +37,7 @@
         v-model:search="search"
         :match-count="filteredReadings.length"
         :prepare="() => readingsTableRef?.prepareForAdd() ?? false"
-        :can-activate-chronometer-mode="canActivateChronometerMode"
         @add-comment="handleAddComment"
-        @activate-chronometer-mode="handleActivateChronometerMode"
         @auto-correct-readings="handleAutoCorrectReadings"
         @replace-all="handleReplaceAll"
       />
@@ -69,7 +67,7 @@
 
 <script lang="ts">
 import { defineComponent, ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
-import { IReading, ReadingTypeEnum, ObservationModeEnum } from '@services/observations/interface';
+import { IReading, ReadingTypeEnum } from '@services/observations/interface';
 import ReadingsToolbar from './ReadingsToolbar.vue';
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
 import { unmatchedReadings, ambiguousReadings } from 'src/utils/unmatched-readings';
@@ -122,22 +120,6 @@ export default defineComponent({
     const hasInvalidTimestamps = ref(false);
     const contentRef = ref<HTMLElement | null>(null);
     let contentResizeObserver: ResizeObserver | null = null;
-
-    // Check if chronometer mode can be activated
-    // Conditions:
-    // 1. Observation mode is not Calendar (must be null or Chronometer)
-    // 2. Observation has not been started (no reading of type START)
-    const canActivateChronometerMode = computed(() => {
-      const currentMode = observation.sharedState.currentObservation?.mode;
-      const hasStartReading = sharedState.currentReadings.some(
-        (reading: IReading) => reading.type === ReadingTypeEnum.START
-      );
-      
-      // Can activate if:
-      // - Mode is not Calendar (null or Chronometer)
-      // - No START reading exists (observation not started)
-      return currentMode !== ObservationModeEnum.Calendar && !hasStartReading;
-    });
 
     // Filtered readings based on search query
     // This computed property filters the current readings by name, id, or description
@@ -372,66 +354,6 @@ export default defineComponent({
       await methods.synchronizeReadings();
     };
 
-    // Handler for activating chronometer mode
-    const handleActivateChronometerMode = async () => {
-      // Double check conditions
-      if (!canActivateChronometerMode.value) {
-        $q.notify({
-          type: 'negative',
-          message: t('observation.chronometerBlocked'),
-          caption: t('observation.chronometerBlockedCaption'),
-        });
-        return;
-      }
-      
-      // Confirm action
-      const confirmed = await new Promise<boolean>((resolve) => {
-        Dialog.create({
-          component: ReadingsConfirmDialog,
-          componentProps: {
-            title: t('observation.activateChronometerTitle'),
-            message: t('observation.activateChronometerMessage'),
-            okLabel: t('observation.activateChronometerOk'),
-            destructive: false,
-          },
-        })
-          .onOk(() => resolve(true))
-          .onCancel(() => resolve(false))
-          .onDismiss(() => resolve(false));
-      });
-
-      if (!confirmed) return;
-      
-      // Update observation mode
-      const observationId = observation.sharedState.currentObservation?.id;
-      if (!observationId) {
-        $q.notify({
-          type: 'negative',
-          message: t('observation.errorShort'),
-          caption: t('observation.observationNotFoundCaption'),
-        });
-        return;
-      }
-      
-      try {
-        await observation.methods.updateObservation(observationId, {
-          mode: ObservationModeEnum.Chronometer,
-        });
-        
-        $q.notify({
-          type: 'positive',
-          message: t('observation.chronometerActivated'),
-          caption: t('observation.chronometerActivatedCaption'),
-        });
-      } catch (error: any) {
-        $q.notify({
-          type: 'negative',
-          message: t('observation.chronometerActivateError'),
-          caption: error.message || t('observation.unknownErrorCaption'),
-        });
-      }
-    };
-
     const hasReadingsAfterLastStop = computed(() =>
       detectReadingsAfterLastStop(sharedState.currentReadings)
     );
@@ -571,7 +493,6 @@ export default defineComponent({
       showUnmatched,
       contentRef,
       filteredReadings,
-      canActivateChronometerMode,
       hasReadingsAfterLastStop,
       hasReadings,
       handleAddReading,
@@ -579,7 +500,6 @@ export default defineComponent({
       handleRemoveReading,
       handleClearAllWithConfirm,
       handleReplaceAll,
-      handleActivateChronometerMode,
       handleAutoCorrectReadings,
     };
   },

@@ -409,6 +409,19 @@ export const useObservation = (options?: { init?: boolean }) => {
       return response;
     },
 
+    /**
+     * Une saisie manuelle sans relevé reçoit son Début, au chargement comme
+     * après un changement de type : il borne le graphe et les statistiques.
+     */
+    ensureManualStart: async (): Promise<void> => {
+      const current = sharedState.currentObservation;
+      if (!windowSync.isOwner || current?.meta?.entryMode !== 'manual'
+        || readings.sharedState.currentReadings.length > 0) return;
+      await readings.methods.addStartReading();
+      const start = readings.sharedState.currentReadings[0];
+      if (start && sharedState.currentObservation?.id === current.id) readings.methods.selectReading(start);
+    },
+
     closeObservation: async (): Promise<boolean> => {
       const currentId = sharedState.currentObservation?.id;
       if (isWeb && currentId && windowSync.isOwner && !isObservationMutationBlocked(currentId)) {
@@ -472,12 +485,7 @@ export const useObservation = (options?: { init?: boolean }) => {
             windowSync.setObservationId(observation.id);
           }
           sharedState.currentObservation = observation;
-          if (windowSync.isOwner && observation.meta?.entryMode === 'manual'
-            && readings.sharedState.currentReadings.length === 0) {
-            await readings.methods.addStartReading();
-            if (!shouldApply()) return;
-            readings.methods.selectReading(readings.sharedState.currentReadings[0]);
-          }
+          await methods.ensureManualStart();
         } finally {
           if (revision === observationLoadRevision
             && !isObservationMutationBlocked(sharedState.currentObservation?.id)) {

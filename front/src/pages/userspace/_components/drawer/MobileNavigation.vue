@@ -96,6 +96,7 @@ import { computed, defineComponent, ref, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
 import type { ChronicleNavStep } from 'src/composables/use-chronicle-navigation';
+import { requestChronicleTypeChange } from 'src/chronicle-types/type-change-request';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 
 export default defineComponent({
@@ -117,6 +118,7 @@ export default defineComponent({
       return step.label;
     };
     const fileItems = computed(() => [
+      { label: t('chronicleTypes.change'), icon: 'mdi-swap-horizontal', run: requestChronicleTypeChange },
       { label: t('chronicle.export'), icon: 'mdi-download', run: actions.exportObservation },
       { label: t('chronicle.saveAs'), icon: 'mdi-content-duplicate', run: actions.saveAsObservation },
       { label: t('chronicle.merge'), icon: 'merge_type', run: actions.mergeObservations },

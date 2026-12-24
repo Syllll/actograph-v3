@@ -106,18 +106,6 @@
         >
           <q-tooltip>{{ $t('readingsUi.autoCorrectTooltip') }}</q-tooltip>
         </q-btn>
-
-        <q-btn
-          v-if="canActivateChronometerMode"
-          color="primary"
-          icon="timer"
-          :label="$t('readingsUi.chronometerModeButton')"
-          @click="$emit('activate-chronometer-mode')"
-          flat
-          dense
-        >
-          <q-tooltip>{{ $t('readingsUi.chronometerModeButtonTooltip') }}</q-tooltip>
-        </q-btn>
       </div>
     </div>
   </div>
@@ -142,16 +130,11 @@ export default defineComponent({
       type: Number,
       default: 0,
     },
-    canActivateChronometerMode: {
-      type: Boolean,
-      default: false,
-    },
   },
   
   emits: [
     'update:search',
     'add-comment',
-    'activate-chronometer-mode',
     'auto-correct-readings',
     'replace-all',
   ],

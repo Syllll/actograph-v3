@@ -4,7 +4,9 @@
  * 2. personne ne compare un identifiant de type ou d'interface : on interroge
  *    les registres (core, `src/chronicle-types/`, `use-chronicle-interface/`) ;
  * 3. l'interface n'est lue que par la navigation ;
- * 4. l'écran Atelier, le moteur du graphe et les statistiques n'en savent rien.
+ * 4. l'écran Atelier, le moteur du graphe et les statistiques n'en savent rien ;
+ * 5. seul `convertTo` écrit un fait dont dépend le type, et un seul endroit
+ *    ouvre le dialogue de conversion.
  */
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { join, relative, sep } from 'path';
@@ -101,6 +103,17 @@ const INTERFACE_READERS = [
   /^components\/chronicle-interface\/[^/]+\.vue$/,
 ];
 
+/** Écriture d'un fait (base de temps, vidéo, saisie) dans une chronique existante. */
+const FACT_WRITE = /\b(updateObservation|observationService\.update)\([^;]*?\b(mode|videoPath|entryMode)\b\s*[:,}]/;
+const FACT_WRITERS = [
+  // La seule porte.
+  'chronicle-types/use-chronicle-type.ts',
+  // Remplace le fichier d'une chronique qui a déjà une vidéo.
+  'pages/userspace/observation/_components/VideoPlayer.vue',
+  // Copie du fichier vidéo d'une chronique dupliquée.
+  'services/observations/export.service.ts',
+];
+
 describe('garde des types de chronique', () => {
   it('trouve les fichiers à vérifier', () => {
     expect(front.map((file) => file.path)).toEqual(expect.arrayContaining([
@@ -117,6 +130,17 @@ describe('garde des types de chronique', () => {
       .filter((file) => !file.path.startsWith('chronicle-types/') && !COMPARISON_EXCEPTIONS.includes(file.path))
       .flatMap((file) => comparisons(file.text).map((match) => `${file.path}: ${match}`));
     expect(found).toEqual([]);
+  });
+
+  it('une seule porte : seul convertTo écrit les faits dont dépend le type', () => {
+    expect(matching(front, [FACT_WRITE]).sort()).toEqual([...FACT_WRITERS].sort());
+    expect(FACT_WRITE.test("updateObservation(id, {\n  mode: 'x' })")).toBe(true);
+    expect(FACT_WRITE.test('updateObservation(id, { name: value })')).toBe(false);
+  });
+
+  it('le dialogue de conversion est branché à un seul endroit', () => {
+    expect(matching(front, [/registerChronicleTypeChangeHandler\((?!next)/])).toEqual(['chronicle-types/use-type-change-dialog.ts']);
+    expect(matching(front, [/^\s*useChronicleTypeChangeDialog\(\);/m])).toEqual(['pages/userspace/Index.vue']);
   });
 
   it('chaque exception sert encore (sinon la retirer)', () => {

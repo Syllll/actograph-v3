@@ -12,19 +12,21 @@ Le menu trois points de chaque ligne, dans la liste récente comme dans la liste
 
 ## Créer ou ouvrir une chronique
 
-La création propose quatre entrées :
+La création propose un menu **Type de chronique** à cinq entrées (voir [types de chronique](features/types-de-chronique.md)) :
 
-- **Calendrier** : événements horodatés en date et heure réelles.
-- **Chronomètre** : événements exprimés en durées relatives.
-- **Vidéo** : chronomètre lié au temps d'une vidéo locale sélectionnée.
+- **Observation en direct** : événements horodatés en date et heure réelles.
+- **Observation au chronomètre** : événements exprimés en durées relatives.
+- **Observation sur une vidéo** : chronomètre lié au temps d'une vidéo locale sélectionnée.
 - **Saisie manuelle** : saisie depuis des notes d'observation, avec dates/heures
   réelles ou durées relatives. Choisir un protocole nouveau ou à copier. Un
   protocole nouveau mène à son éditeur ; après copie, la page Observation
   s'ouvre directement. Aucun enregistrement ne démarre.
+- **[Parcours](features/parcours.md)** : frise sur plusieurs années ; seul le nom
+  est demandé et la chronique s'ouvre dans l'[Atelier](features/atelier.md).
 
 Saisir le nom et, si utile, une description. Le protocole peut être vide ou copié depuis une chronique existante ; les sélecteurs de copie affichent les sources contenant au moins une catégorie. Une chronique ouverte mène à la page Observation. Sans protocole utilisable, cette page propose de créer ou importer un protocole avant d'enregistrer.
 
-Le changement Calendrier/Chronomètre demande confirmation. Il est disponible avant le démarrage, sans relevés et sans vidéo attachée. Dès qu'il existe des relevés ou une vidéo, le changement est refusé. La vidéo reste un mode chronomètre avec `videoPath`, pas une troisième valeur d'`ObservationModeEnum`.
+La puce du type de la chronique ouverte permet d'en changer. Le passage entre dates et durées est refusé dès qu'il existe des relevés ou une vidéo, et une vidéo ne s'ajoute qu'avant le démarrage et ne se retire pas ; les autres conditions sont dans [Conversions](features/types-de-chronique.md#conversions). La vidéo reste un mode chronomètre avec `videoPath`, pas une troisième valeur d'`ObservationModeEnum`.
 
 ## Préparer le protocole
 
@@ -87,4 +89,4 @@ Le cloud permet d'envoyer et de récupérer des chroniques après connexion avec
 
 ## Repères pour maintenir ce guide
 
-Les sources principales sont `use-chronicle-actions`, `use-chronicle-navigation`, `CreateObservationDialog`, `ObservationSessionBar`, `ModeToggle`, les composants `readings-side`, le tiroir et les composables d'autosave/cloud dans `front/src/`. Les captures des revues de septembre sont des preuves historiques, pas une référence visuelle de toutes les évolutions suivantes.
+Les sources principales sont `use-chronicle-actions`, `use-chronicle-navigation`, `CreateObservationDialog`, `ObservationSessionBar`, `ConvertChronicleDialog`, les composants `readings-side`, le tiroir et les composables d'autosave/cloud dans `front/src/`. Les captures des revues de septembre sont des preuves historiques, pas une référence visuelle de toutes les évolutions suivantes.

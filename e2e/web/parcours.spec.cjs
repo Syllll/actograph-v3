@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { login, origin } = require('./helpers.cjs');
+const { convertChronicleType, login, origin } = require('./helpers.cjs');
 
 test('construit un protocole, enregistre au chronomètre, affiche et exporte les résultats', async ({ page }) => {
   const unexpected = [];
@@ -26,8 +26,7 @@ test('construit un protocole, enregistre au chronomètre, affiche et exporte les
   await button('Valider la ligne').click();
   await expect(text('Geste').first()).toBeVisible();
   await button("Aller à l'observation").click();
-  await text('Chronomètre').first().click();
-  await dialog.getByRole('button', { name: 'Changer', exact: true }).click();
+  await convertChronicleType(page, 'chronometer');
   await button('Démarrer').click();
   const readingSaved = page.waitForResponse(r => r.url().endsWith('/observations/readings')
     && r.request().method() === 'POST' && r.request().postData().includes('Geste'));

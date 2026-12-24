@@ -7,8 +7,8 @@
     :size="size"
     :color="presentation.color"
     :text-color="presentation.textColor"
-    :clickable="clickable"
-    :role="clickable ? 'button' : iconOnly ? 'img' : undefined"
+    :clickable="canChange"
+    :role="canChange ? 'button' : iconOnly ? 'img' : undefined"
     :aria-label="ariaLabel"
     @click="onClick"
     @keydown.space="onSpace"
@@ -20,7 +20,7 @@
       aria-hidden="true"
     />
     <span v-if="!iconOnly" class="chronicle-type-chip__label">{{ label }}</span>
-    <q-icon v-if="clickable" name="mdi-chevron-down" class="q-ml-xs" aria-hidden="true" />
+    <q-icon v-if="canChange" name="mdi-chevron-down" class="q-ml-xs" aria-hidden="true" />
     <q-tooltip v-if="tooltip">{{ tooltip }}</q-tooltip>
   </q-chip>
 </template>
@@ -36,7 +36,7 @@ import { useI18n } from 'vue-i18n';
 import { resolveChronicleType, type ChronicleObservationLike } from '@actograph/core';
 import { useObservation } from 'src/composables/use-observation';
 import { CHRONICLE_TYPE_PRESENTATION } from 'src/chronicle-types/presentation';
-import { requestChronicleTypeChange } from 'src/chronicle-types/type-change-request';
+import { chronicleTypeChangeAvailable, requestChronicleTypeChange } from 'src/chronicle-types/type-change-request';
 
 export default defineComponent({
   name: 'ChronicleTypeChip',
@@ -56,7 +56,10 @@ export default defineComponent({
       type: Boolean,
       default: false,
     },
-    /** Propose de changer le type : à réserver à la chronique ouverte. */
+    /**
+     * Propose de changer le type : à réserver à la chronique ouverte. Sans
+     * effet dans une fenêtre détachée, qui n'a pas le dialogue de conversion.
+     */
     clickable: {
       type: Boolean,
       default: false,
@@ -68,6 +71,7 @@ export default defineComponent({
   setup(props, { emit }) {
     const { t } = useI18n();
     const { sharedState } = useObservation();
+    const canChange = computed(() => props.clickable && chronicleTypeChangeAvailable.value);
 
     const presentation = computed(() => {
       const observation = props.observation ?? sharedState.currentObservation;
@@ -79,19 +83,19 @@ export default defineComponent({
     const tooltip = computed(() => {
       const parts = [
         props.iconOnly ? label.value : '',
-        props.clickable ? t('chronicleTypes.change') : '',
+        canChange.value ? t('chronicleTypes.change') : '',
       ];
       return parts.filter(Boolean).join(' · ');
     });
 
     /** Le nom accessible contient toujours le libellé du type. */
     const ariaLabel = computed(() => {
-      if (props.clickable) return `${label.value} · ${t('chronicleTypes.change')}`;
+      if (canChange.value) return `${label.value} · ${t('chronicleTypes.change')}`;
       return props.iconOnly ? label.value : undefined;
     });
 
     const onClick = (event?: Event) => {
-      if (!props.clickable) return;
+      if (!canChange.value) return;
       // La puce peut être posée dans un élément lui-même cliquable.
       event?.stopPropagation();
       emit('change-type');
@@ -100,12 +104,13 @@ export default defineComponent({
 
     // `q-chip` gère la touche Entrée ; un bouton répond aussi à Espace.
     const onSpace = (event: KeyboardEvent) => {
-      if (!props.clickable) return;
+      if (!canChange.value) return;
       event.preventDefault();
       onClick(event);
     };
 
     return {
+      canChange,
       presentation,
       label,
       tooltip,
