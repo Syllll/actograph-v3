@@ -27,21 +27,6 @@ import { endpointFilePath } from '../desktop/endpoint-file';
 import { findLocalUserId } from '../desktop/local-user';
 import { McpEntitlement } from './entitlement';
 
-/** À verser dans `contracts/settings-api.ts`. */
-export interface SettingsView extends McpSettingsView {
-  desktop?: NonNullable<McpSettingsView['desktop']> & {
-    /** Chemin à donner au pont (`ACTOGRAPH_MCP_ENDPOINT_FILE`). */
-    endpointFile: string;
-    /** Null : aucune clé n'a encore été créée. */
-    key: { createdAt: number; lastUsedAt: number | null } | null;
-  };
-}
-
-/** À verser dans `contracts/settings-api.ts`. */
-export interface DesktopKeyResponse extends McpDesktopKeyResponse {
-  endpointFile: string;
-}
-
 /** Activation de la fonction, par utilisateur. */
 @Injectable()
 export class McpSettingsService {
@@ -56,7 +41,7 @@ export class McpSettingsService {
     return this.db.read(findLocalUserId);
   }
 
-  async view(id: UserId): Promise<SettingsView> {
+  async view(id: UserId): Promise<McpSettingsView> {
     const userId = toUserId(id);
     const { settings, entitlement, key } = await this.db.read(
       async (manager) => ({
@@ -141,7 +126,7 @@ export class McpSettingsService {
   }
 
   /** La clé n'existe en clair que dans cette réponse. */
-  async createDesktopKey(id: UserId): Promise<DesktopKeyResponse> {
+  async createDesktopKey(id: UserId): Promise<McpDesktopKeyResponse> {
     const userId = toUserId(id);
     const key = await this.write(userId, async (manager) => {
       await this.assertEntitled(manager, userId);

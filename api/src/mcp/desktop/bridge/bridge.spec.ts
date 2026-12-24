@@ -1,4 +1,5 @@
 import {
+  addLicense,
   chooseAccess,
   DesktopHarness,
   endpointFile,
@@ -134,7 +135,8 @@ describe('MCP desktop bridge', () => {
 
   beforeAll(async () => {
     h = await startDesktopHarness();
-    process.env.MCP_ENTITLEMENT = 'all';
+    await addLicense(h);
+    await chooseAccess('license');
     await h.addChronicle('alice', { name: 'Marche à pied' });
   });
   beforeEach(async () => {
@@ -243,14 +245,13 @@ describe('MCP desktop bridge', () => {
       keys.push(next.key);
       key = next.key;
     });
-    delete process.env.MCP_ENTITLEMENT;
     try {
       await chooseAccess('student');
       expect((await open().list()).error.message).toContain(
         'the key is no longer valid',
       );
     } finally {
-      process.env.MCP_ENTITLEMENT = 'all';
+      await chooseAccess('license');
     }
   });
 

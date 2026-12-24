@@ -21,13 +21,16 @@ export interface Entitlement {
 @Injectable()
 export class McpEntitlement {
   /**
-   * `MCP_ENTITLEMENT=all` ouvre à tous, étudiants compris. Toute autre valeur,
-   * faute de frappe comprise, garde la règle stricte. Le canal de test refuse
-   * les licences professionnelles : sans exception, rien n'y serait essayable.
+   * Web : `MCP_ENTITLEMENT=all` ouvre à tous, étudiants compris. Toute autre
+   * valeur, faute de frappe comprise, garde la règle stricte.
+   *
+   * Bureau : la variable est ignorée, car chacun peut en poser une sur son
+   * poste. Seul le canal de test est exempté : il refuse les licences
+   * professionnelles, rien n'y serait essayable.
    */
   async check(manager: EntityManager, userId: UserId): Promise<Entitlement> {
     toUserId(userId);
-    if (process.env.MCP_ENTITLEMENT === 'all') {
+    if (isWebMode() && process.env.MCP_ENTITLEMENT === 'all') {
       return { entitled: true, reason: 'open' };
     }
     if (isDesktopTest()) return { entitled: true, reason: 'test-channel' };

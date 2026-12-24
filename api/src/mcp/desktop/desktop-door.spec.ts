@@ -1,4 +1,5 @@
 import {
+  addLicense,
   callDoor,
   chooseAccess,
   DesktopHarness,
@@ -95,7 +96,8 @@ describe('MCP desktop door', () => {
         .mockImplementation((...args) => void logged.push(args.join(' ')));
     }
     h = await startDesktopHarness();
-    process.env.MCP_ENTITLEMENT = 'all';
+    await addLicense(h);
+    await chooseAccess('license');
   });
   beforeEach(async () => {
     await h.settings.disable(h.users.alice);
@@ -237,12 +239,11 @@ describe('MCP desktop door', () => {
     });
 
     it('checks the entitlement on each request', async () => {
-      delete process.env.MCP_ENTITLEMENT;
       try {
         await chooseAccess('student');
         expect((await callDoor(port(), key)).status).toBe(401);
       } finally {
-        process.env.MCP_ENTITLEMENT = 'all';
+        await chooseAccess('license');
       }
       expect((await callDoor(port(), key)).status).toBe(200);
     });

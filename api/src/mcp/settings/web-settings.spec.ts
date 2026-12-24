@@ -3,12 +3,14 @@ delete process.env.DEV_ELECTRON;
 delete process.env.MCP_ENTITLEMENT;
 process.env.MCP_PUBLIC_URL = 'https://actograph.example';
 
+import { Observation } from '../../core/observations/entities/observation.entity';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import { OAuthGrant } from '../db/entities/oauth-grant.entity';
 import { OAuthToken } from '../db/entities/oauth-token.entity';
 import { McpDb } from '../db/mcp-db';
 import { DesktopDoor } from '../desktop/desktop-door';
 import { DESKTOP_PROVIDERS } from '../desktop/providers';
+import { ChronicleWriter } from '../domain/write/chronicle-writer';
 import { McpHarness, startMcpHarness } from '../test/mcp-harness';
 import { McpAdminController } from './mcp-admin.controller';
 import { SETTINGS_CONTROLLERS } from './providers';
@@ -158,6 +160,53 @@ describe('MCP settings (web)', () => {
     await expect(
       db.write([], (manager) => db.assertEnabled(manager, ctx)),
     ).rejects.toMatchObject({ code: 'MCP_DISABLED' });
+  });
+
+  it('opens to all accounts with one server setting', async () => {
+    const check = async () => {
+      const view = await settings.view(h.users.alice);
+      return [view.entitled, view.entitlementReason];
+    };
+    try {
+      process.env.MCP_ENTITLEMENT = 'ALL ';
+      expect(await check()).toEqual([false, 'unknown']);
+      process.env.MCP_ENTITLEMENT = 'all';
+      expect(await check()).toEqual([true, 'open']);
+    } finally {
+      delete process.env.MCP_ENTITLEMENT;
+    }
+  });
+
+  it('keeps what the AI did private to each account', async () => {
+    const epoch = await h.enable('alice');
+    await h.enable('bob');
+    const id = await h.addChronicle('alice', { name: 'Marche' });
+    const { interventionId } = await h.module
+      .get(ChronicleWriter)
+      .modify(
+        h.context('alice', { door: 'web', epoch }),
+        { tool: 'edit_chronicle', chronicleId: id, summary: 'Renamed' },
+        async (manager) => {
+          await manager.update(Observation, { id }, { name: 'AI' });
+          return null;
+        },
+      );
+    const bob = { user: { id: h.users.bob as number } };
+    const since = { since: 0 };
+    expect((await controller.activity(session(), since)).items).toHaveLength(1);
+    expect((await controller.activity(bob, since)).items).toEqual([]);
+    expect((await controller.activity(bob, {})).lastId).toBe(0);
+    expect(await controller.interventions(bob, {})).toEqual([]);
+    expect(await controller.interventions(bob, { chronicleId: id })).toEqual(
+      [],
+    );
+    await expect(
+      controller.undo(bob, interventionId, {}),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(await controller.undo(session(), interventionId, {})).toMatchObject({
+      observationId: id,
+      observationName: 'Marche',
+    });
   });
 
   it('has no desktop key', async () => {

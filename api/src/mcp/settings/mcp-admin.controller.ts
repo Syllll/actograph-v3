@@ -6,7 +6,10 @@ import {
   Header,
   HttpCode,
   NotFoundException,
+  Param,
+  ParseIntPipe,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -14,19 +17,65 @@ import { JwtAuthGuard } from '@users/guards/jwt-auth.guard';
 import { UserRolesGuard } from '@users/guards/user-roles.guard';
 import { Roles } from '@users/utils/roles.decorator';
 import { allMainUsers } from '@users/utils/user-role.enum';
-import { Equals } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  Equals,
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  Max,
+  Min,
+} from 'class-validator';
 import { isWebMode } from 'config/mode';
 import { toUserId, UserId } from '../contracts/context';
-import type { McpEnableRequest } from '../contracts/settings-api';
-import {
-  DesktopKeyResponse,
-  McpSettingsService,
-  SettingsView,
-} from './settings.service';
+import type {
+  McpActivityResponse,
+  McpDesktopKeyResponse,
+  McpEnableRequest,
+  McpInterventionView,
+  McpSettingsView,
+  McpUndoRequest,
+  McpUndoResponse,
+} from '../contracts/settings-api';
+import { McpActivityService } from './activity.service';
+import { McpSettingsService } from './settings.service';
 
 export class EnableMcpDto implements McpEnableRequest {
   @Equals(true)
   acceptedWarning!: true;
+}
+
+const MAX_ID = 2 ** 31 - 1;
+
+export class McpActivityQuery {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_ID)
+  since?: number;
+}
+
+export class McpInterventionsQuery {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_ID)
+  chronicleId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
+}
+
+export class UndoInterventionDto implements McpUndoRequest {
+  @IsOptional()
+  @IsBoolean()
+  includeLater?: boolean;
 }
 
 /** Compte de la session, posé par `JwtAuthGuard`. */
@@ -39,10 +88,13 @@ interface SessionRequest {
 @UseGuards(JwtAuthGuard, UserRolesGuard)
 @Roles(...allMainUsers)
 export class McpAdminController {
-  constructor(private readonly settings: McpSettingsService) {}
+  constructor(
+    private readonly settings: McpSettingsService,
+    private readonly journal: McpActivityService,
+  ) {}
 
   @Get('settings')
-  async view(@Req() req: SessionRequest): Promise<SettingsView> {
+  async view(@Req() req: SessionRequest): Promise<McpSettingsView> {
     return this.settings.view(await this.owner(req));
   }
 
@@ -51,7 +103,7 @@ export class McpAdminController {
   async enable(
     @Req() req: SessionRequest,
     @Body() body: EnableMcpDto,
-  ): Promise<SettingsView> {
+  ): Promise<McpSettingsView> {
     const userId = await this.owner(req);
     await this.settings.enable(userId, body);
     return this.settings.view(userId);
@@ -59,7 +111,7 @@ export class McpAdminController {
 
   @Post('disable')
   @HttpCode(200)
-  async disable(@Req() req: SessionRequest): Promise<SettingsView> {
+  async disable(@Req() req: SessionRequest): Promise<McpSettingsView> {
     const userId = await this.owner(req);
     await this.settings.disable(userId);
     return this.settings.view(userId);
@@ -68,18 +120,48 @@ export class McpAdminController {
   @Post('desktop-key')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  async desktopKey(@Req() req: SessionRequest): Promise<DesktopKeyResponse> {
+  async desktopKey(@Req() req: SessionRequest): Promise<McpDesktopKeyResponse> {
     if (isWebMode()) throw new NotFoundException();
     return this.settings.createDesktopKey(await this.owner(req));
   }
 
   @Post('visit')
   @HttpCode(200)
-  async visit(@Req() req: SessionRequest): Promise<SettingsView> {
+  async visit(@Req() req: SessionRequest): Promise<McpSettingsView> {
     if (!isWebMode()) throw new NotFoundException();
     const userId = await this.owner(req);
     await this.settings.recordWebVisit(userId, req.user.professionalUntil);
     return this.settings.view(userId);
+  }
+
+  /** Interrogée toutes les 5 secondes par l'interface, fonction activée. */
+  @Get('activity')
+  async activity(
+    @Req() req: SessionRequest,
+    @Query() { since }: McpActivityQuery,
+  ): Promise<McpActivityResponse> {
+    return this.journal.activity(await this.owner(req), since);
+  }
+
+  @Get('interventions')
+  async interventions(
+    @Req() req: SessionRequest,
+    @Query() { chronicleId, limit }: McpInterventionsQuery,
+  ): Promise<McpInterventionView[]> {
+    return this.journal.interventions(await this.owner(req), {
+      chronicleId,
+      limit,
+    });
+  }
+
+  @Post('interventions/:id/undo')
+  @HttpCode(200)
+  async undo(
+    @Req() req: SessionRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: UndoInterventionDto,
+  ): Promise<McpUndoResponse> {
+    return this.journal.undo(await this.owner(req), id, body);
   }
 
   /** La porte du bureau sert le compte local, et lui seul la règle. */

@@ -14,12 +14,15 @@ import { UserRoleEnum } from '@users/utils/user-role.enum';
 import * as passport from 'passport';
 import request = require('supertest');
 import { McpConfirmation } from '../db/entities/mcp-confirmation.entity';
+import { Observation } from '@core/observations/entities/observation.entity';
 import { McpDesktopKey } from '../db/entities/mcp-desktop-key.entity';
 import { McpFile } from '../db/entities/mcp-file.entity';
+import { McpIntervention } from '../db/entities/mcp-intervention.entity';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import { OAuthGrant } from '../db/entities/oauth-grant.entity';
 import { OAuthToken } from '../db/entities/oauth-token.entity';
 import { McpDb } from '../db/mcp-db';
+import { ChronicleWriter } from '../domain/write/chronicle-writer';
 import { localUsername } from '../desktop/local-user';
 import { McpEntitlement } from './entitlement';
 
@@ -36,6 +39,20 @@ describe('MCP settings (desktop)', () => {
       .read((manager) =>
         h.module.get(McpEntitlement).check(manager, h.users.alice),
       );
+
+  const becomeProfessional = async () => {
+    await addLicense(h);
+    await chooseAccess('license');
+  };
+  const onTestChannel = async (work: () => Promise<void>) => {
+    const { argv } = process;
+    process.argv = ['', '', '--subprocess', '1', '', '', 'test'];
+    try {
+      await work();
+    } finally {
+      process.argv = argv;
+    }
+  };
 
   beforeAll(async () => {
     h = await startDesktopHarness();
@@ -113,29 +130,21 @@ describe('MCP settings (desktop)', () => {
       expect(await check()).toEqual(refused);
     });
 
-    it('opens to all with one setting, and to the test channel', async () => {
+    it('opens to the test channel, never through the environment', async () => {
       process.env.MCP_ENTITLEMENT = 'all';
-      expect(await check()).toEqual({ entitled: true, reason: 'open' });
-      process.env.MCP_ENTITLEMENT = 'ALL ';
       expect(await check()).toEqual(refused);
-      delete process.env.MCP_ENTITLEMENT;
-      const { argv } = process;
-      process.argv = ['', '', '--subprocess', '1', '', '', 'test'];
-      try {
+      await onTestChannel(async () => {
+        delete process.env.MCP_ENTITLEMENT;
         expect(await check()).toEqual({
           entitled: true,
           reason: 'test-channel',
         });
-      } finally {
-        process.argv = argv;
-      }
+      });
     });
   });
 
   describe('activation', () => {
-    beforeEach(() => {
-      process.env.MCP_ENTITLEMENT = 'all';
-    });
+    beforeEach(becomeProfessional);
 
     it('changes epoch at each transition, and only then', async () => {
       const { alice } = h.users;
@@ -260,9 +269,7 @@ describe('MCP settings (desktop)', () => {
       await app.init();
       http = request(app.getHttpServer());
     });
-    beforeEach(() => {
-      process.env.MCP_ENTITLEMENT = 'all';
-    });
+    beforeEach(becomeProfessional);
     afterAll(() => passport.unuse('jwt-user'));
 
     const post = (path: string, user: number = h.users.alice) =>
@@ -275,7 +282,7 @@ describe('MCP settings (desktop)', () => {
       expect(off.body).toEqual({
         enabled: false,
         entitled: true,
-        entitlementReason: 'open',
+        entitlementReason: 'professional',
         door: 'desktop',
         enabledAt: null,
         desktop: { listening: false, endpointFile, key: null },
@@ -335,6 +342,186 @@ describe('MCP settings (desktop)', () => {
       await post('desktop-key', bob).expect(403);
       expect(await row('bob')).toBeNull();
       await post('visit').expect(404);
+    });
+
+    describe('what the AI did', () => {
+      const get = (path: string, user: number = h.users.alice) =>
+        http.get(`/mcp-admin/${path}`).set('x-user', String(user));
+      const undo = (id: number, body: object = {}, user?: number) =>
+        post(`interventions/${id}/undo`, user).send(body);
+      let chronicle: number;
+      let other: number;
+
+      /** Une écriture faite par l'IA, par le même chemin que ses outils. */
+      const write = async (name: string, id = chronicle) => {
+        const { epoch } = await h.db.manager.findOneByOrFail(McpSettings, {
+          userId: h.users.alice,
+        });
+        const written = await h.module.get(ChronicleWriter).modify(
+          h.context('alice', { epoch }),
+          {
+            tool: 'edit_chronicle',
+            chronicleId: id,
+            summary: `Named ${name}`,
+          },
+          async (manager) => {
+            await manager.update(Observation, { id }, { name });
+            return { result: null };
+          },
+        );
+        return written.interventionId as number;
+      };
+      const nameOf = async (id: number) =>
+        (await h.db.manager.findOneBy(Observation, { id }))?.name;
+
+      beforeEach(async () => {
+        await h.db.manager.clear(McpIntervention);
+        chronicle = await h.addChronicle('alice', { name: 'Marche' });
+        other = await h.addChronicle('alice', { name: 'Course' });
+      });
+
+      it('answers nothing before any activation', async () => {
+        await get('activity').expect(200).expect({ items: [], lastId: 0 });
+        await get('activity?since=7')
+          .expect(200)
+          .expect({ items: [], lastId: 7 });
+        await get('interventions').expect(200).expect([]);
+        expect(await row()).toBeNull();
+      });
+
+      it('lists only what came after the starting point', async () => {
+        await post('enable').send(accept).expect(200);
+        const before = await write('A');
+        const start = await get('activity').expect(200);
+        expect(start.body).toEqual({ items: [], lastId: before });
+        const first = await write('B');
+        const second = await write('C', other);
+        const { body } = await get(`activity?since=${before}`).expect(200);
+        expect(body.lastId).toBe(second);
+        expect(body.items).toEqual([
+          {
+            observationId: chronicle,
+            interventionId: first,
+            kind: 'modify',
+            tool: 'edit_chronicle',
+            clientName: 'Test client',
+            summary: 'Named B',
+            at: expect.any(Number),
+            confirmed: false,
+          },
+          expect.objectContaining({ observationId: other }),
+        ]);
+        await get(`activity?since=${second}`).expect({
+          items: [],
+          lastId: second,
+        });
+      });
+
+      it('says which changes were confirmed', async () => {
+        await post('enable').send(accept).expect(200);
+        const id = await write('A');
+        const { createdAt } = await h.db.manager.findOneByOrFail(
+          McpIntervention,
+          { id },
+        );
+        const confirmed = async () =>
+          (await get('activity?since=0')).body.items[0].confirmed;
+        expect(await confirmed()).toBe(false);
+        const ticket = {
+          hash: 'x',
+          userId: h.users.alice,
+          epoch: 1,
+          clientId: 'c',
+          tool: 'edit_chronicle',
+          targetsHash: 't',
+          expiresAt: createdAt + DAY,
+        };
+        await h.db.manager.insert(McpConfirmation, ticket);
+        expect(await confirmed()).toBe(false);
+        for (const [elapsed, expected] of [
+          [-60_000, false],
+          [-3, true],
+          [3, true],
+        ] as const) {
+          await h.db.manager.update(
+            McpConfirmation,
+            { hash: 'x' },
+            { usedAt: createdAt + elapsed },
+          );
+          expect(await confirmed()).toBe(expected);
+        }
+      });
+
+      it('lets the user undo, even once the feature is off', async () => {
+        await post('enable').send(accept).expect(200);
+        const first = await write('A');
+        const second = await write('B');
+        await write('C', other);
+        const list = await get(
+          `interventions?chronicleId=${chronicle}&limit=1`,
+        ).expect(200);
+        expect(list.body).toEqual([
+          expect.objectContaining({
+            id: second,
+            observationName: 'B',
+            canUndo: true,
+          }),
+        ]);
+        await post('disable').expect(200);
+        await get('activity?since=0').expect({ items: [], lastId: 0 });
+        expect((await get('interventions').expect(200)).body).toHaveLength(3);
+
+        const later = await undo(first).expect(409);
+        expect(later.body.code).toBe('LATER_INTERVENTIONS');
+        expect(await nameOf(chronicle)).toBe('B');
+        await h.db.manager.update(
+          Observation,
+          { id: chronicle },
+          { description: 'by hand' },
+        );
+        const done = await undo(first, { includeLater: true }).expect(200);
+        expect(done.body).toEqual({
+          interventionId: expect.any(Number),
+          observationId: chronicle,
+          observationName: 'Marche',
+          state: 'active',
+          overwroteManualWork: expect.any(Boolean),
+          reverted: [second, first].map((id) =>
+            expect.objectContaining({ id, summary: expect.any(String) }),
+          ),
+        });
+        expect(await nameOf(chronicle)).toBe('Marche');
+        expect(await nameOf(other)).toBe('C');
+        expect((await undo(first).expect(409)).body.code).toBe(
+          'ALREADY_UNDONE',
+        );
+        await undo(999999).expect(404);
+      });
+
+      it('answers the local account only, and refuses bad input', async () => {
+        const { bob } = h.users;
+        await post('enable').send(accept).expect(200);
+        const id = await write('A');
+        await http.get('/mcp-admin/activity').expect(401);
+        await http.get('/mcp-admin/interventions').expect(401);
+        await http.post(`/mcp-admin/interventions/${id}/undo`).expect(401);
+        await get('activity', bob).expect(403);
+        await get('interventions', bob).expect(403);
+        await undo(id, {}, bob).expect(403);
+        for (const path of [
+          'activity?since=-1',
+          'activity?since=abc',
+          'activity?since=1.5',
+          'interventions?chronicleId=0',
+          'interventions?limit=201',
+          'interventions?userId=2',
+        ]) {
+          await get(path).expect(400);
+        }
+        await undo(id, { includeLater: 'yes' }).expect(400);
+        await post('interventions/abc/undo').send({}).expect(400);
+        expect(await nameOf(chronicle)).toBe('A');
+      });
     });
   });
 });
