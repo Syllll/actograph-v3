@@ -26,7 +26,28 @@ async function login(page, id, { acknowledge = true } = {}) {
   await expect(page.getByText('Se déconnecter', { exact: true }).or(page.locator('.mobile-nav'))).toBeVisible();
 }
 
-module.exports = { origin, site, credentials, login };
+// Dialogue de création : choisit une option du menu « Type de chronique » par son libellé long.
+async function chooseChronicleType(page, label, gesture = 'click') {
+  // Sur téléphone, le menu s'ouvre dans un second dialogue qui répète le champ : on garde celui du formulaire.
+  const field = page.getByRole('dialog').locator('.q-field', { has: page.locator('[data-testid=creation-type]') }).first();
+  await field[gesture]();
+  // Le nom accessible d'une option réunit le libellé et sa description.
+  await page.getByRole('option', { name: new RegExp('^\\s*' + label) })[gesture]();
+  await expect(field).toContainText(label);
+}
+
+// Convertit la chronique ouverte par sa puce (par défaut celle de la barre de session).
+async function convertChronicleType(page, typeId, {
+  chip = page.locator('.observation-session-bar .chronicle-type-chip'), gesture = 'click',
+} = {}) {
+  await chip[gesture]();
+  const dialog = page.getByTestId('convert-type-dialog');
+  await dialog.getByTestId('convert-type-' + typeId)[gesture]();
+  await dialog.getByTestId('convert-type-confirm')[gesture]();
+  await expect(dialog).toHaveCount(0);
+}
+
+module.exports = { origin, site, credentials, login, chooseChronicleType, convertChronicleType };
 
 // Use only for the specs which keep the same synthetic identity until teardown.
 // Repeated runs should not consume the 50-chronicle quota of a local fixture.

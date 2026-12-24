@@ -5,6 +5,7 @@
  * événements (`useEventEditing`).
  */
 import { computed } from 'vue';
+import { isManualEntry } from '@actograph/core';
 import { useObservation } from 'src/composables/use-observation';
 import { useWindowSync } from 'src/composables/use-window-sync';
 import { isWeb } from 'src/platform/runtime';
@@ -26,7 +27,7 @@ export const usePlotEditingAvailability = () => {
   const block = computed<PlotEditingBlock>(() => {
     const current = observation.sharedState.currentObservation;
     if (!current?.id) return 'none';
-    if (current.meta?.entryMode !== 'manual') return 'live';
+    if (!isManualEntry(current)) return 'live';
     if (observation.sharedState.readOnlyObservation) return 'locked';
     if (isObservationMutationBlocked(current.id)) return 'locked';
     return !isWeb || windowSync.canEdit(current.id) ? null : 'locked';

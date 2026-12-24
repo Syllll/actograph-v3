@@ -23,7 +23,6 @@ jest.mock('./observation-session-actions', () => ({
   handleRecPauseClick: () => mockRecPause(), confirmAndCompleteObservationStop: () => mockTerminate(),
   isProtocolMissing: () => false, hasAnyStopReading: () => false, isSessionStarted: () => false,
 }));
-jest.mock('./ModeToggle.vue', () => ({ name: 'ModeToggle', render: () => null }));
 jest.mock('./ImportProtocolDialog.vue', () => ({ render: () => null }));
 jest.mock('@lib-improba/utils/dialog.utils', () => ({ createDialog: jest.fn() }));
 jest.mock('@lib-improba/components/app/scroll-areas', () => ({
@@ -59,7 +58,7 @@ const wrappers: VueWrapper[] = [];
 const slotStub = { template: '<div><slot /></div>' };
 const global = {
   mocks: { $t: (key: string) => key },
-  stubs: { QBtn: slotStub, QIcon: slotStub, QTooltip: true, QSpace: true, QSeparator: true, RouterLink: slotStub },
+  stubs: { QBtn: slotStub, QChip: slotStub, QIcon: slotStub, QTooltip: true, QSpace: true, QSeparator: true, RouterLink: slotStub },
 };
 const mountComponent = (component: any) => {
   const wrapper = mount(component, { global });
@@ -70,20 +69,29 @@ beforeEach(() => { Object.defineProperty(window, 'CSS', { configurable: true, va
 afterEach(() => { for (const wrapper of wrappers.splice(0)) wrapper.unmount(); });
 
 describe('manual entry session interface', () => {
-  it.each(['calendar', 'chronometer'])('hides live controls, clock and mode switch for manual %s entries', async (mode) => {
+  it.each(['calendar', 'chronometer'])('hides live controls and clock for manual %s entries', async (mode) => {
     mockObservation = makeObservation(true, mode);
     const setIntervalSpy = jest.spyOn(window, 'setInterval');
     const wrapper = mountComponent(ObservationSessionBar);
-    expect(wrapper.find('[role="status"]').text()).toContain('observation.manualEntryLabel');
+    // La puce porte seule le nom du type.
+    expect(wrapper.find('.manual-entry-notice').text()).toContain('chronicleTypes.manual.label');
+    // La puce est un bouton : elle reste hors de la zone annoncée.
+    expect(wrapper.find('[role="status"]').text()).toBe('observation.manualEntryHint');
     expect(wrapper.find('.timer-chip-wrapper').exists()).toBe(false);
     expect(wrapper.find('.observation-toolbar-host').exists()).toBe(false);
-    expect(wrapper.findComponent({ name: 'ModeToggle' }).exists()).toBe(false);
     expect(setIntervalSpy).not.toHaveBeenCalled();
     await (wrapper.vm as any).methods.onRecPauseClick();
     await (wrapper.vm as any).methods.onTerminerClick();
     expect(mockRecPause).not.toHaveBeenCalled();
     expect(mockTerminate).not.toHaveBeenCalled();
     setIntervalSpy.mockRestore();
+  });
+
+  it('un Parcours ouvert dans l’interface complète s’annonce comme « Parcours »', () => {
+    Object.assign(mockObservation.sharedState.currentObservation, { meta: { entryMode: 'manual', chronicleType: 'parcours' } });
+    const text = mountComponent(ObservationSessionBar).find('.manual-entry-notice').text();
+    expect(text).toContain('chronicleTypes.parcours.label');
+    expect(text).not.toContain('chronicleTypes.manual.label');
   });
 
   it('retains the live toolbar for observations without manual metadata', () => {

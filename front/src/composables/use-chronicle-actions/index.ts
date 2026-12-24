@@ -1,4 +1,5 @@
 import { nextTick } from 'vue';
+import { isManualEntry } from '@actograph/core';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -150,12 +151,12 @@ export const useChronicleActions = () => {
 
       await nextTick();
       await new Promise(resolve => setTimeout(resolve, 100));
-      // Une chronique créée avec l'écran Atelier (modèle Parcours) s'y ouvre ;
-      // sinon la page habituelle.
+      // La chronique s'ouvre dans l'interface de son type si celle-ci a sa
+      // propre page d'arrivée ; sinon la page habituelle.
       await router.push({
         name: resolveCreationRouteName(
-          { mode: diagRes.mode, meta: diagRes.meta },
-          diagRes.meta?.entryMode === 'manual' && !diagRes.sourceObservationId
+          { mode: diagRes.mode, videoPath: diagRes.videoPath, meta: diagRes.meta },
+          isManualEntry(diagRes) && !diagRes.sourceObservationId
             ? 'user_protocol'
             : 'user_observation',
         ),

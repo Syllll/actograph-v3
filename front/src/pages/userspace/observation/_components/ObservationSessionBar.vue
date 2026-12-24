@@ -1,13 +1,12 @@
 <template>
   <div class="observation-session-bar">
-    <div v-if="isManualEntry" class="manual-entry-notice" role="status">
+    <div v-if="isManualEntry" class="manual-entry-notice">
       <div class="row items-center q-gutter-xs">
-        <q-icon name="edit_note" size="18px" />
-        <strong>{{ $t('observation.manualEntryLabel') }}</strong>
+        <chronicle-type-chip size="md" clickable class="q-my-none" />
         <q-space />
         <MiniGraphToggle />
       </div>
-      <div class="text-caption">{{ $t('observation.manualEntryHint') }}</div>
+      <div class="text-caption" role="status">{{ $t('observation.manualEntryHint') }}</div>
     </div>
     <div v-else class="observation-toolbar-row">
       <span class="observation-toolbar-host">
@@ -45,12 +44,7 @@
         </q-tooltip>
       </span>
 
-      <ModeToggle
-        v-if="canChangeMode"
-        :current-mode="currentMode"
-        :can-change-mode="canChangeMode"
-        :disabled="attachInProgress"
-      />
+      <chronicle-type-chip size="md" clickable class="q-ma-none" />
 
       <div
         v-if="sessionStatusChip"
@@ -95,13 +89,13 @@ import { defineComponent, computed, ref, watch, onUnmounted } from 'vue';
 import { date as qDate } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
-import { ReadingTypeEnum } from '@services/observations/interface';
 import {
   formatCalendarDateTime,
   getObservationTimeZone,
+  isManualEntry as isManualObservation,
 } from '@actograph/core';
-import ModeToggle from './ModeToggle.vue';
 import MiniGraphToggle from 'src/components/mini-graph/MiniGraphToggle.vue';
+import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 import {
   confirmAndCompleteObservationStop,
   handleRecPauseClick,
@@ -112,8 +106,8 @@ export default defineComponent({
   name: 'ObservationSessionBar',
 
   components: {
-    ModeToggle,
     MiniGraphToggle,
+    ChronicleTypeChip,
   },
 
   props: {
@@ -131,7 +125,7 @@ export default defineComponent({
     let clockIntervalId: number | null = null;
 
     const isManualEntry = computed(() =>
-      observation.sharedState.currentObservation?.meta?.entryMode === 'manual',
+      isManualObservation(observation.sharedState.currentObservation),
     );
 
     watch(isManualEntry, (manual) => {
@@ -155,13 +149,6 @@ export default defineComponent({
 
     const currentMode = computed(() => {
       return observation.sharedState.currentObservation?.mode || null;
-    });
-
-    const canChangeMode = computed(() => {
-      const hasStartReading = observation.readings.sharedState.currentReadings.some(
-        (reading) => reading.type === ReadingTypeEnum.START,
-      );
-      return !hasStartReading;
     });
 
     // Saved START/STOP rows and video seeks are historical data. A runtime
@@ -256,7 +243,6 @@ export default defineComponent({
       observation,
       isManualEntry,
       currentMode,
-      canChangeMode,
       isObservationActive,
       isPausedState,
       sessionStatusChip,

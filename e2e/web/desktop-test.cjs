@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { _electron: electron } = require('playwright');
 const expect = require('@playwright/test').expect.configure({ timeout: 10000 });
+const { convertChronicleType } = require('./helpers.cjs');
 
 async function startDisplay(env) {
   const xvfb = spawn(process.env.ACTOGRAPH_XVFB || 'Xvfb', [
@@ -54,8 +55,7 @@ async function createRecordedChronicle(page, chronicle) {
   await expect(page.getByText(chronicle.observable, { exact: true }).first()).toBeVisible();
 
   await button("Aller à l'observation").click();
-  await page.getByText('Chronomètre', { exact: true }).first().click();
-  await dialog.getByRole('button', { name: 'Changer', exact: true }).click();
+  await convertChronicleType(page, 'chronometer');
   await button('Démarrer').click();
   const [reading] = await Promise.all([
     page.waitForResponse((response) =>

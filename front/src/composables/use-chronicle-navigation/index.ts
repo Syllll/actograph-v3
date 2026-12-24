@@ -2,9 +2,12 @@ import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
+import type { ChronicleInterfaceId } from '@actograph/core';
 import {
-  ATELIER_REPLACED_ROUTE_NAMES,
   ATELIER_ROUTE_NAME,
+  interfaceOfRoute,
+  resolveHomeRouteName,
+  resolveOpeningRouteName,
   useChronicleInterface,
 } from 'src/composables/use-chronicle-interface';
 
@@ -28,15 +31,15 @@ export interface ChronicleNavStep {
  * Used by both the drawer side-menu and the ActiveChronicle card
  * so the routes, disabled states and tooltips are always consistent.
  *
- * Seul endroit du menu qui tient compte de l'écran préféré de la chronique
- * (`useChronicleInterface`) : avec l'Atelier, le menu présente « Atelier » et
- * « Statistiques » ; sinon une entrée « Atelier » en tête pour une chronique
- * éligible, puis les étapes habituelles.
+ * Le menu suit les interfaces du type de la chronique
+ * (`useChronicleInterface`) : les étapes de l'interface courante, puis
+ * « Statistiques », précédées d'une entrée vers l'Atelier si le type le
+ * propose et qu'il n'est pas l'interface courante.
  *
- * Arriver sur une page vaut choix de l'écran (bouton Précédent du
- * navigateur, adresse tapée) : l'Atelier écrit la préférence `parcours`, une
- * page de l'interface complète qu'il remplace l'efface. Menu et page
- * concordent ainsi toujours.
+ * Arriver sur une page vaut choix de l'interface (bouton Précédent du
+ * navigateur, adresse tapée) si le type la propose ; sinon la chronique
+ * revient à sa page habituelle et rien n'est écrit. Menu et page concordent
+ * ainsi toujours.
  */
 export const useChronicleNavigation = () => {
   const router = useRouter();
@@ -56,14 +59,24 @@ export const useChronicleNavigation = () => {
     () => router.currentRoute.value?.name,
     (name) => {
       if (observation.sharedState.loading || !observation.sharedState.currentObservation) return;
-      const preference = chronicleInterface.chronicleInterface.value;
-      if (name === ATELIER_ROUTE_NAME && preference !== 'parcours') {
-        chronicleInterface.writeChronicleInterface('parcours');
-      } else if (preference === 'parcours' && typeof name === 'string' && ATELIER_REPLACED_ROUTE_NAMES.includes(name)) {
-        chronicleInterface.writeChronicleInterface(null);
-      }
+      const pageInterface = interfaceOfRoute(name);
+      // Sans effet si c'est l'interface courante ou si le type ne la propose pas.
+      if (pageInterface) chronicleInterface.writeChronicleInterface(pageInterface);
     },
   );
+
+  // Page d'une interface que le type ne propose pas : adresse tapée, bouton
+  // Précédent, mais aussi chronique ouverte ou convertie depuis cette page.
+  const redirectRouteName = computed<string | null>(() => {
+    const current = observation.sharedState.currentObservation;
+    if (observation.sharedState.loading || !current) return null;
+    const pageInterface = interfaceOfRoute(router.currentRoute.value?.name);
+    if (!pageInterface || chronicleInterface.offersInterface(pageInterface)) return null;
+    return resolveHomeRouteName(current);
+  });
+  watch(redirectRouteName, (name) => {
+    if (name) void router.replace({ name });
+  });
 
   const steps = computed<ChronicleNavStep[]>(() => {
     void locale.value;
@@ -91,19 +104,7 @@ export const useChronicleNavigation = () => {
       disabled: !hasObservation.value,
       tooltip: !hasObservation.value ? noChronicle : '',
     };
-    if (chronicleInterface.chronicleInterface.value === 'parcours') {
-      return [atelier, statistics];
-    }
-    const extra: ChronicleNavStep[] = chronicleInterface.canUseAtelier.value
-      ? [{
-        ...atelier,
-        secondary: true,
-        tooltip: t('chronicle.atelierTooltip'),
-        run: () => chronicleInterface.setChronicleInterface('parcours'),
-      }]
-      : [];
-    return [
-      ...extra,
+    const full: ChronicleNavStep[] = [
       {
         key: 'protocol',
         label: t('chronicle.navProtocol'),
@@ -135,6 +136,22 @@ export const useChronicleNavigation = () => {
             ? noReadings
             : '',
       },
+    ];
+    const interfaceSteps: Record<ChronicleInterfaceId, ChronicleNavStep[]> = { atelier: [atelier], full };
+    // Entrées de bascule du menu ; le retour à l'interface complète se fait
+    // par les boutons de l'Atelier (`FullInterfaceButton`).
+    const switchSteps: Record<ChronicleInterfaceId, ChronicleNavStep[]> = {
+      atelier: [{
+        ...atelier,
+        secondary: true,
+        tooltip: t('chronicle.atelierTooltip'),
+        run: () => chronicleInterface.setChronicleInterface('atelier'),
+      }],
+      full: [],
+    };
+    return [
+      ...chronicleInterface.switchableInterfaces.value.flatMap((id) => switchSteps[id]),
+      ...interfaceSteps[chronicleInterface.chronicleInterface.value],
       statistics,
     ];
   });
@@ -149,13 +166,15 @@ export const useChronicleNavigation = () => {
   };
 
   /**
-   * Après l'ouverture d'une chronique depuis une liste : l'Atelier si c'est
-   * son écran ; sinon rien ne change (la page en cours reste affichée).
+   * Après l'ouverture d'une chronique depuis une liste : la page d'arrivée de
+   * son interface si elle en a une (l'Atelier) ; sinon rien ne change (la page
+   * en cours reste affichée).
    */
   const openPreferredScreen = async (): Promise<void> => {
-    if (chronicleInterface.chronicleInterface.value !== 'parcours') return;
-    if (router.currentRoute.value?.name === ATELIER_ROUTE_NAME) return;
-    await router.push({ name: ATELIER_ROUTE_NAME });
+    const current = observation.sharedState.currentObservation;
+    const name = current && resolveOpeningRouteName(current);
+    if (!name || router.currentRoute.value?.name === name) return;
+    await router.push({ name });
   };
 
   return {

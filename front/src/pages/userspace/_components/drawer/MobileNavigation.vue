@@ -58,7 +58,11 @@
       <q-list>
         <template v-if="chronicle">
           <q-separator />
-          <div class="sheet-chronicle text-weight-medium q-px-md q-py-sm">{{ chronicle }}</div>
+          <div class="sheet-chronicle text-weight-medium q-px-md q-py-sm">
+            <div>{{ chronicle }}</div>
+            <!-- Le menu se ferme avant de laisser la place au changement de type. -->
+            <chronicle-type-chip size="md" clickable class="q-mx-none q-mb-none" @change-type="open = false" />
+          </div>
           <q-item v-for="item in fileItems" :key="item.label" clickable v-close-popup @click="item.run()">
             <q-item-section avatar><q-icon :name="item.icon" /></q-item-section>
             <q-item-section>{{ item.label }}</q-item-section>
@@ -92,8 +96,11 @@ import { computed, defineComponent, ref, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
 import type { ChronicleNavStep } from 'src/composables/use-chronicle-navigation';
+import { requestChronicleTypeChange } from 'src/chronicle-types/type-change-request';
+import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 
 export default defineComponent({
+  components: { ChronicleTypeChip },
   props: {
     account: String,
     access: String,
@@ -111,6 +118,7 @@ export default defineComponent({
       return step.label;
     };
     const fileItems = computed(() => [
+      { label: t('chronicleTypes.change'), icon: 'mdi-swap-horizontal', run: requestChronicleTypeChange },
       { label: t('chronicle.export'), icon: 'mdi-download', run: actions.exportObservation },
       { label: t('chronicle.saveAs'), icon: 'mdi-content-duplicate', run: actions.saveAsObservation },
       { label: t('chronicle.merge'), icon: 'merge_type', run: actions.mergeObservations },

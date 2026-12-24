@@ -16,9 +16,8 @@ import { defineComponent } from 'vue';
 import { useChronicleInterface } from 'src/composables/use-chronicle-interface';
 
 /**
- * Bascule vers l'interface complète : retire la préférence d'écran de la
- * chronique et ouvre la page `target` (par défaut, voir
- * `setChronicleInterface`).
+ * Bascule vers l'interface complète, sans changer le type de la chronique, et
+ * ouvre la page `target` (par défaut, voir `setChronicleInterface`).
  */
 export default defineComponent({
   name: 'FullInterfaceButton',
@@ -32,7 +31,7 @@ export default defineComponent({
   },
   setup(props) {
     const chronicleInterface = useChronicleInterface();
-    const switchToFull = () => chronicleInterface.setChronicleInterface(null, props.target);
+    const switchToFull = () => chronicleInterface.setChronicleInterface('full', props.target);
     return { switchToFull };
   },
 });

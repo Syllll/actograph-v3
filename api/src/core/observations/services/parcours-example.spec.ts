@@ -7,6 +7,8 @@ import {
   ObservationType,
   readingsToRanges,
   ReadingTypeEnum,
+  resolveChronicleInterface,
+  resolveChronicleType,
   type IProtocolItem,
   type IReading,
 } from '@actograph/core';
@@ -80,7 +82,12 @@ describe("chronique d'exemple Parcours", () => {
       where: { id: copy.id, user: { id: owner.id } },
       relations: ['readings', 'protocol'],
     });
+    // Un vrai Parcours, ouvert dans son interface par défaut.
+    expect(resolveChronicleType(saved)).toBe('parcours');
+    expect(resolveChronicleInterface(saved)).toBe('atelier');
+    expect(saved.meta).not.toHaveProperty('interface');
     expect(saved.meta).toMatchObject({
+      chronicleType: 'parcours',
       entryMode: 'manual',
       timeZone: 'Europe/Paris',
       timeDisplayFormat: 'dateOnly',

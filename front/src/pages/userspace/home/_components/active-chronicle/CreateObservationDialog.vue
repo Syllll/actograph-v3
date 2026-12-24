@@ -11,25 +11,13 @@
       @submit="onOKClick"
     >
       <div class="column q-gutter-md">
-        <q-option-group
-          v-model="state.kind"
-          data-testid="creation-kind"
-          :options="kindOptions"
-          :aria-label="$t('dialogs.createObservation.kindLabel')"
-          color="primary"
-        />
-
-        <div v-if="state.kind === 'chronicle'" class="column q-gutter-xs">
-          <div class="text-body2">
-            {{ $t('dialogs.createObservation.observationTypeLabel') }}
-          </div>
-          <div v-if="state.creationEntry !== 'manual'" class="text-caption text-neutral-high">
-            {{ $t('dialogs.createObservation.modeHint') }}
-          </div>
+        <div class="column q-gutter-xs">
+          <div class="text-body2">{{ $t('dialogs.createObservation.typeLabel') }}</div>
           <q-select
-            v-model="state.creationEntry"
-            data-testid="creation-entry"
-            :options="creationEntryOptions"
+            v-model="state.typeId"
+            data-testid="creation-type"
+            :aria-label="$t('dialogs.createObservation.typeLabel')"
+            :options="typeOptions"
             option-label="label"
             option-value="value"
             emit-value
@@ -38,8 +26,17 @@
             dense
             hide-bottom-space
           >
+            <template v-slot:selected-item="scope">
+              <div class="row items-center no-wrap q-gutter-x-sm">
+                <q-avatar size="24px" :icon="scope.opt.icon" :color="scope.opt.color" :text-color="scope.opt.textColor" />
+                <span>{{ scope.opt.label }}</span>
+              </div>
+            </template>
             <template v-slot:option="scope">
               <q-item v-bind="scope.itemProps">
+                <q-item-section avatar>
+                  <q-avatar size="34px" :icon="scope.opt.icon" :color="scope.opt.color" :text-color="scope.opt.textColor" />
+                </q-item-section>
                 <q-item-section>
                   <q-item-label>{{ scope.opt.label }}</q-item-label>
                   <q-item-label caption>{{ scope.opt.description }}</q-item-label>
@@ -47,20 +44,15 @@
               </q-item>
             </template>
           </q-select>
+          <div class="text-caption text-neutral-high" data-testid="creation-type-hint">
+            {{ $t(presentation.descriptionKey) }}. {{ $t('dialogs.createObservation.typeChangeHint') }}
+          </div>
         </div>
 
-        <div
-          v-if="state.kind === 'parcours'"
-          class="text-caption text-neutral-high"
-          data-testid="parcours-hint"
-        >
-          {{ $t('dialogs.createObservation.manualTemplateParcoursHint') }}
-        </div>
-
-        <div v-if="state.kind === 'chronicle' && state.creationEntry === 'manual'" class="column q-gutter-xs">
+        <div v-if="hasField('timeBasis')" class="column q-gutter-xs">
           <div class="text-body2">{{ $t('dialogs.createObservation.manualTimeBasisLabel') }}</div>
           <q-select
-            v-model="state.manualMode"
+            v-model="state.timeBasis"
             data-testid="manual-time-basis"
             :aria-label="$t('dialogs.createObservation.manualTimeBasisLabel')"
             :options="manualTimeBasisOptions"
@@ -73,7 +65,7 @@
           <div class="text-caption text-neutral-high">{{ $t('dialogs.createObservation.manualTimeBasisHint') }}</div>
         </div>
 
-        <div v-if="state.kind === 'chronicle' && state.creationEntry === 'video'" class="column q-gutter-sm">
+        <div v-if="hasField('video')" class="column q-gutter-sm">
           <q-btn
             v-if="!state.videoPath"
             color="primary"
@@ -108,7 +100,7 @@
             :rules="[validateName]"
           />
         </div>
-        <div v-if="state.kind === 'chronicle'" class="column q-gutter-xs">
+        <div v-if="hasField('description')" class="column q-gutter-xs">
           <div class="text-body2">
             {{ $t('dialogs.createObservation.descriptionPlaceholder') }}
           </div>
@@ -122,15 +114,15 @@
           />
         </div>
 
-        <div v-if="state.kind === 'chronicle'" class="column q-gutter-xs">
+        <div v-if="hasField('protocol')" class="column q-gutter-xs">
           <div class="text-body2">
-            {{ $t(state.creationEntry === 'manual' ? 'dialogs.createObservation.protocolChoiceLabel' : 'dialogs.createObservation.protocolLabel') }}
+            {{ $t(manualEntry ? 'dialogs.createObservation.protocolChoiceLabel' : 'dialogs.createObservation.protocolLabel') }}
           </div>
-          <div v-if="state.creationEntry !== 'manual' || state.protocolChoice === 'copy'" class="text-caption text-neutral-high">
+          <div v-if="copiesProtocol" class="text-caption text-neutral-high">
             {{ $t('dialogs.createObservation.sourceHint') }}
           </div>
           <q-option-group
-            v-if="state.creationEntry === 'manual'"
+            v-if="manualEntry"
             v-model="state.protocolChoice"
             data-testid="manual-protocol-choice"
             :options="protocolChoiceOptions"
@@ -138,11 +130,11 @@
             color="primary"
           />
           <q-select
-            v-if="state.creationEntry !== 'manual' || state.protocolChoice === 'copy'"
+            v-if="copiesProtocol"
             v-model="state.sourceObservationId"
             data-testid="protocol-source"
             :aria-label="$t('dialogs.createObservation.protocolSourceLabel')"
-            :placeholder="state.creationEntry === 'manual' ? $t('dialogs.createObservation.protocolCopyRequired') : undefined"
+            :placeholder="manualEntry ? $t('dialogs.createObservation.protocolCopyRequired') : undefined"
             :options="protocolOptions"
             option-label="label"
             option-value="value"
@@ -178,21 +170,37 @@ import {
   watch,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useDialogPluginComponent, useQuasar } from 'quasar';
+import { useDialogPluginComponent } from 'quasar';
 import { DDialogCard } from '@lib-improba/components';
 import { ObservationModeEnum } from '@services/observations/interface';
 import { observationService } from '@services/observations/index.service';
 import { protocolHasAtLeastOneCategory } from '@services/observations/protocol.service';
-import { buildManualChronicleMeta, type ChronicleTemplate } from '@actograph/core';
+import {
+  buildChronicleCreation,
+  isManualEntry,
+  ObservationModeEnum as CoreObservationModeEnum,
+  type ChronicleTimeBasis,
+  type ChronicleTypeId,
+} from '@actograph/core';
+import {
+  CHRONICLE_TYPE_ORDER,
+  CHRONICLE_TYPE_PRESENTATION,
+  type ChronicleCreationField,
+} from 'src/chronicle-types/presentation';
+import { discardVideoFile, useVideoFilePicker, videoFileName } from 'src/composables/use-video-file-picker';
 
-type CreationEntry = 'direct' | 'chronometer' | 'video' | 'manual';
+/** Les deux énumérations ont les mêmes valeurs, mais TypeScript les distingue. */
+const FRONT_MODES: Readonly<Record<CoreObservationModeEnum, ObservationModeEnum>> = {
+  [CoreObservationModeEnum.Calendar]: ObservationModeEnum.Calendar,
+  [CoreObservationModeEnum.Chronometer]: ObservationModeEnum.Chronometer,
+};
 
 export default defineComponent({
   name: 'CreateObservationDialog',
   emits: [...useDialogPluginComponent.emits],
   components: { DDialogCard },
   setup() {
-    const $q = useQuasar();
+    const { pickVideoFile } = useVideoFilePicker();
     const { t, locale } = useI18n();
     const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } =
       useDialogPluginComponent();
@@ -200,12 +208,10 @@ export default defineComponent({
     const isMounted = ref(true);
 
     const state = reactive({
-      /** En tête du dialogue : chronique d'observation ou Parcours (nom seul). */
-      kind: 'chronicle' as 'chronicle' | 'parcours',
+      typeId: 'direct' as ChronicleTypeId,
       name: '',
       description: '',
-      creationEntry: 'direct' as CreationEntry,
-      manualMode: ObservationModeEnum.Calendar,
+      timeBasis: 'calendar' as ChronicleTimeBasis,
       protocolChoice: 'new' as 'new' | 'copy',
       videoPath: null as string | null,
       sourceObservationId: null as number | null,
@@ -235,30 +241,36 @@ export default defineComponent({
     onUnmounted(() => {
       isMounted.value = false;
       if (!state.creating && state.videoPath) {
-        window.api?.discardMediaFile?.(state.videoPath);
+        discardVideoFile(state.videoPath);
       }
     });
 
     watch(
       () => state.videoPath,
       (path, previous) => {
-        if (previous && previous !== path) window.api?.discardMediaFile?.(previous);
+        if (previous !== path) discardVideoFile(previous);
       },
     );
 
+    // Le dialogue suit le registre : les champs affichés sont ceux du type choisi.
+    const presentation = computed(() => CHRONICLE_TYPE_PRESENTATION[state.typeId]);
+    const hasField = (field: ChronicleCreationField) => presentation.value.creationFields.includes(field);
+    /** En saisie manuelle, le protocole se crée ou se copie ; sinon la copie est facultative. */
+    const manualEntry = computed(() => isManualEntry(buildChronicleCreation(state.typeId)));
+    const copiesProtocol = computed(() =>
+      hasField('protocol') && (!manualEntry.value || state.protocolChoice === 'copy'));
+
     watch(
-      () => state.creationEntry,
-      (entry, previous) => {
-        if (previous === 'video' && entry !== 'video') {
-          state.videoPath = null;
-        }
-      }
+      () => hasField('video'),
+      (hasVideo) => {
+        if (!hasVideo) state.videoPath = null;
+      },
     );
 
     const protocolOptions = computed(() => {
       void locale.value;
       return [
-        ...(state.creationEntry === 'manual' ? [] : [
+        ...(manualEntry.value ? [] : [
           { label: t('dialogs.createObservation.protocolNone'), value: null as number | null },
         ]),
         ...state.observations.map((obs) => ({
@@ -269,13 +281,8 @@ export default defineComponent({
     });
 
     const manualTimeBasisOptions = computed(() => [
-      { label: t('dialogs.createObservation.manualCalendar'), value: ObservationModeEnum.Calendar },
-      { label: t('dialogs.createObservation.manualChronometer'), value: ObservationModeEnum.Chronometer },
-    ]);
-
-    const kindOptions = computed(() => [
-      { label: t('dialogs.createObservation.kindChronicle'), value: 'chronicle' },
-      { label: t('dialogs.createObservation.manualTemplateParcours'), value: 'parcours' },
+      { label: t('dialogs.createObservation.manualCalendar'), value: 'calendar' as ChronicleTimeBasis },
+      { label: t('dialogs.createObservation.manualChronometer'), value: 'chronometer' as ChronicleTimeBasis },
     ]);
 
     const protocolChoiceOptions = computed(() => [
@@ -283,30 +290,12 @@ export default defineComponent({
       { label: t('dialogs.createObservation.protocolCopy'), value: 'copy', disable: state.observationsLoading || state.observations.length === 0 },
     ]);
 
-    const creationEntryOptions = computed(() => {
+    const typeOptions = computed(() => {
       void locale.value;
-      return [
-        {
-          label: t('dialogs.createObservation.typeManual'),
-          value: 'manual' as CreationEntry,
-          description: t('dialogs.createObservation.typeManualDesc'),
-        },
-        {
-          label: t('dialogs.createObservation.typeDirect'),
-          value: 'direct' as CreationEntry,
-          description: t('dialogs.createObservation.typeDirectDesc'),
-        },
-        {
-          label: t('dialogs.createObservation.typeChronometer'),
-          value: 'chronometer' as CreationEntry,
-          description: t('dialogs.createObservation.typeChronometerDesc'),
-        },
-        {
-          label: t('dialogs.createObservation.typeVideo'),
-          value: 'video' as CreationEntry,
-          description: t('dialogs.createObservation.typeVideoDesc'),
-        },
-      ];
+      return CHRONICLE_TYPE_ORDER.map((id) => {
+        const { icon, color, textColor, longLabelKey, descriptionKey } = CHRONICLE_TYPE_PRESENTATION[id];
+        return { value: id, icon, color, textColor, label: t(longLabelKey), description: t(descriptionKey) };
+      });
     });
 
     const validateName = (val: string | null | undefined): boolean | string =>
@@ -326,57 +315,26 @@ export default defineComponent({
     const methods = {
       get isValid(): boolean {
         if (!state.name || state.name.trim().length === 0) return false;
-        if (state.kind === 'parcours') return true;
-        if (state.creationEntry === 'video' && !state.videoPath) return false;
-        if (state.creationEntry === 'manual' && state.protocolChoice === 'copy'
+        if (hasField('video') && !state.videoPath) return false;
+        // La copie choisie explicitement exige une chronique source disponible.
+        if (manualEntry.value && copiesProtocol.value
           && (state.observationsLoading || !state.observations.some((obs) => obs.id === state.sourceObservationId))) return false;
         return true;
       },
 
       selectVideoFile: async () => {
-        if (!window.api || !window.api.showOpenDialog) {
-          $q.notify({ type: 'negative', message: t('dialogs.createObservation.electronUnavailable') });
-          return;
-        }
-        try {
-          const dialogResult = await window.api.showOpenDialog({
-            purpose: 'video',
-            filters: [
-              { name: t('dialogs.createObservation.videoFiles'), extensions: ['mp4', 'webm', 'ogg', 'mov', 'avi'] },
-              { name: t('dialogs.createObservation.allFiles'), extensions: ['*'] },
-            ],
-          });
-          if (dialogResult.canceled || !dialogResult.filePaths || dialogResult.filePaths.length === 0) return;
-          if (window.api.discardMediaFile && (!isMounted.value || state.creationEntry !== 'video')) {
-            window.api.discardMediaFile(dialogResult.filePaths[0]);
-            return;
-          }
-          state.videoPath = dialogResult.filePaths[0];
-        } catch (error: any) {
-          $q.notify({ type: 'negative', message: t('dialogs.createObservation.videoSelectError'), caption: error.message });
-        }
+        const path = await pickVideoFile();
+        if (!path) return;
+        if (!isMounted.value || !hasField('video')) discardVideoFile(path);
+        else state.videoPath = path;
       },
 
-      getVideoFileName: (path: string | null): string => {
-        if (!path) return '';
-        const parts = path.split(/[/\\]/);
-        return parts[parts.length - 1] || path;
-      },
+      getVideoFileName: videoFileName,
 
       onOKClick: () => {
         if (!methods.isValid || state.creating) return;
 
-        const parcours = state.kind === 'parcours';
-        const template: ChronicleTemplate = parcours ? 'parcours' : 'classic';
-        const finalMode =
-          parcours
-            ? ObservationModeEnum.Calendar
-            : state.creationEntry === 'manual'
-            ? state.manualMode
-            : state.creationEntry === 'direct'
-            ? ObservationModeEnum.Calendar
-            : ObservationModeEnum.Chronometer;
-
+        const { mode, meta } = buildChronicleCreation(state.typeId, { timeBasis: state.timeBasis });
         const dialogResult: {
           name: string;
           description?: string;
@@ -386,24 +344,18 @@ export default defineComponent({
           meta?: Record<string, unknown>;
         } = {
           name: state.name.trim(),
-          description: state.description.trim() || undefined,
-          mode: finalMode,
+          description: (hasField('description') && state.description.trim()) || undefined,
+          mode: FRONT_MODES[mode],
+          // Le type et ses options de départ, toutes modifiables ensuite.
+          meta,
         };
 
-        if (parcours || state.creationEntry === 'manual') {
-          // Le modèle écrit des options générales, toutes modifiables ensuite.
-          dialogResult.meta = buildManualChronicleMeta(template);
-        }
-
-        if (!parcours && state.sourceObservationId !== null
-          && (state.creationEntry !== 'manual' || state.protocolChoice === 'copy')) {
+        if (copiesProtocol.value && state.sourceObservationId !== null) {
           dialogResult.sourceObservationId = state.sourceObservationId;
         }
 
-        if (!parcours && state.creationEntry === 'video') {
-          if (state.videoPath && typeof state.videoPath === 'string' && state.videoPath.trim() !== '') {
-            dialogResult.videoPath = state.videoPath;
-          }
+        if (hasField('video') && state.videoPath?.trim()) {
+          dialogResult.videoPath = state.videoPath;
         }
 
         state.creating = true;
@@ -414,9 +366,12 @@ export default defineComponent({
     return {
       dialogRef,
       state,
-      creationEntryOptions,
+      typeOptions,
+      presentation,
+      hasField,
+      manualEntry,
+      copiesProtocol,
       manualTimeBasisOptions,
-      kindOptions,
       protocolChoiceOptions,
       protocolOptions,
       methods,

@@ -66,7 +66,7 @@ test('recherche sur petit écran, conserve le filtre après une panne et ouvre a
   await expect(dialog.getByText('1 chronique', { exact: true })).toBeVisible();
   await expect(match).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
-  await expect(dialog.getByRole('columnheader', { name: 'Mode' })).toBeVisible();
+  await expect(dialog.getByRole('columnheader', { name: 'Type' })).toBeVisible();
   await match.press('Enter');
   await expect(page.locator('.active-chronicle .text-h5')).toHaveText(name);
 });

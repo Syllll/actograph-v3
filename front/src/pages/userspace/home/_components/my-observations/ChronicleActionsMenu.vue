@@ -10,6 +10,10 @@
   >
     <q-menu @click.stop>
       <q-list dense>
+        <q-item v-if="isOpenChronicle" clickable v-close-popup data-testid="change-type" @click.stop="requestChronicleTypeChange">
+          <q-item-section avatar><q-icon name="mdi-swap-horizontal" /></q-item-section>
+          <q-item-section>{{ $t('chronicleTypes.change') }}</q-item-section>
+        </q-item>
         <q-item clickable v-close-popup @click.stop="actions.deleteObservation(observation)">
           <q-item-section avatar><q-icon name="delete_outline" color="negative" /></q-item-section>
           <q-item-section>{{ $t('chronicleActions.deleteMenu') }}</q-item-section>
@@ -20,8 +24,10 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, PropType } from 'vue';
+import { computed, defineComponent, PropType } from 'vue';
 import type { IObservation } from '@services/observations/interface';
+import { requestChronicleTypeChange } from 'src/chronicle-types/type-change-request';
+import { useObservation } from 'src/composables/use-observation';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
 
 export default defineComponent({
@@ -29,8 +35,11 @@ export default defineComponent({
   props: {
     observation: { type: Object as PropType<Pick<IObservation, 'id' | 'name'>>, required: true },
   },
-  setup() {
-    return { actions: useChronicleActions() };
+  setup(props) {
+    const { sharedState } = useObservation();
+    // La conversion porte sur la chronique ouverte, dont l'état est chargé.
+    const isOpenChronicle = computed(() => sharedState.currentObservation?.id === props.observation.id);
+    return { actions: useChronicleActions(), isOpenChronicle, requestChronicleTypeChange };
   },
 });
 </script>

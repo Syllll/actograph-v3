@@ -186,6 +186,7 @@ import { defineComponent, reactive, ref, computed, onMounted, onUnmounted } from
 import { isWeb } from 'src/platform/runtime';
 import { openPanelWindow } from '@utils/panel-window';
 import { useQuasar } from 'quasar';
+import { isManualEntry } from '@actograph/core';
 import { serviceT } from 'src/i18n/service-translate';
 import ButtonsSideIndex from './_components/buttons-side/Index.vue';
 import ReadingsSideIndex from './_components/readings-side/Index.vue';
@@ -216,13 +217,13 @@ export default defineComponent({
     // videoPath orphelin (import / bascule de mode) ne doit pas ouvrir une zone vide.
     const hasVideo = computed(() => {
       return observation.isChronometerMode.value
-        && observation.sharedState.currentObservation?.meta?.entryMode !== 'manual'
+        && !isManualEntry(observation.sharedState.currentObservation)
         && !!observation.sharedState.currentObservation?.videoPath;
     });
 
     const showAttachVideoToolbar = computed(() => {
       return observation.isChronometerMode.value
-        && observation.sharedState.currentObservation?.meta?.entryMode !== 'manual'
+        && !isManualEntry(observation.sharedState.currentObservation)
         && !observation.sharedState.currentObservation?.videoPath;
     });
 

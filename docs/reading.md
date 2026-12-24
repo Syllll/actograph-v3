@@ -20,7 +20,7 @@ Les objets locaux utilisent `Date` ; `readingService.createMany` et `updateMany`
 - **Chronomètre** : `dateTime = CHRONOMETER_T0 + durée`, t0 étant le 9 février 1989 à 00:00:00 UTC.
 - **Vidéo** : mode chronomètre avec `dateTime = t0 + video.currentTime`, y compris avant le premier démarrage.
 
-L'interface affiche des dates/heures en calendrier et des durées en chronomètre. Le changement de mode reste possible après création seulement si la chronique n'a pas démarré, ne contient pas de relevés et n'a pas de vidéo attachée. Voir [parcours bureau](desktop.md).
+L'interface affiche des dates/heures en calendrier et des durées en chronomètre. Le passage de l'un à l'autre se fait par un changement de type, seulement si la chronique ne contient pas de relevés (le Début posé automatiquement en saisie manuelle ne compte pas) et n'a pas de vidéo attachée. Voir [types de chronique](features/types-de-chronique.md#conversions).
 
 ### Dates seules
 

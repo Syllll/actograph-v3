@@ -17,5 +17,4 @@ export * from './observation-time-zone';
 export * from './observation-graph-meta';
 export * from './state-ranges';
 export * from './chronicle-templates';
-export * from './chronicle-interface';
 export * from './graph-palettes';

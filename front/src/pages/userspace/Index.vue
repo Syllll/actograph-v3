@@ -32,6 +32,7 @@
 import { defineComponent } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useObservationSession } from 'src/platform/observation-session';
+import { useChronicleTypeChangeDialog } from 'src/chronicle-types/use-type-change-dialog';
 import { useObservation } from 'src/composables/use-observation';
 import { isWeb } from 'src/platform/runtime';
 import ReadOnlyObservation from './observation/ReadOnlyObservation.vue';
@@ -43,6 +44,10 @@ export default defineComponent({
   components: { StandardLayout, Drawer, MiniGraphHost, ReadOnlyObservation },
   setup() {
     const route = useRoute();
+    // Seul branchement du changement de type : cette mise en page vit autant que
+    // la session, sur toutes les pages et dans les deux versions. Les fenêtres
+    // détachées (`/popup/…`) ne la montent pas : la puce n'y est pas cliquable.
+    useChronicleTypeChangeDialog();
     if (!isWeb) return { route, isWeb, resume: null };
 
     const router = useRouter();

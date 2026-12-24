@@ -27,6 +27,7 @@ import {
   findReadingsBeforeStart,
   getObservationTimeZone,
   getReadingRef,
+  isManualEntry,
   type IAutoCorrectAction,
   type IReading as ICoreReading,
   type RangeOperation,
@@ -581,7 +582,7 @@ export const useReadings = (options: {
       // Les boutons peuvent fournir l'heure du dernier tick, déjà périmée
       // après suspension de l'onglet. Les dates explicites et la vidéo priment.
       const current = observationSharedState.currentObservation;
-      if (isWeb && observationSharedState.isPlaying && current?.meta?.entryMode !== 'manual'
+      if (isWeb && observationSharedState.isPlaying && !isManualEntry(current)
         && !(current?.mode === 'chronometer' && current.videoPath)
         && !('id' in options) && !options.dateTime) {
         updateTimeFromSource?.();
@@ -630,7 +631,7 @@ export const useReadings = (options: {
           ?? sharedState.currentReadings[sharedState.currentReadings.length - 1];
       // Never silently copy another row if a local source disappeared meanwhile.
       if (explicitSource && !source) throw new RangeError('Reading source is no longer available');
-      const followsManualBoundary = observationSharedState.currentObservation?.meta?.entryMode === 'manual'
+      const followsManualBoundary = isManualEntry(observationSharedState.currentObservation)
         && source && source.type !== ReadingTypeEnum.DATA;
       const reading = source
         ? methods.addReading({

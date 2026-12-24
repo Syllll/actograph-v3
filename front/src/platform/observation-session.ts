@@ -51,7 +51,7 @@ export function useObservationSession(
   loadObservation: Observation['methods']['loadObservation'],
   home: () => void,
   seek: (seconds: number) => void,
-  /** Remplace la page restaurée quand l'écran préféré de la chronique en demande une autre. */
+  /** Remplace la page restaurée quand elle n'appartient pas à l'interface de la chronique. */
   redirect?: (routeName: string) => void,
 ) {
   const phase = ref<'ready' | 'loading' | 'failed'>('ready');

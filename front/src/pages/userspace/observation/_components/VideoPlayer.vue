@@ -132,6 +132,8 @@
 
 <script lang="ts">
 import { defineComponent, reactive, ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { useAttachVideo } from 'src/chronicle-types/use-attach-video';
+import { discardVideoFile, useVideoFilePicker } from 'src/composables/use-video-file-picker';
 import { useObservation } from 'src/composables/use-observation';
 import { useWindowSync } from 'src/composables/use-window-sync';
 import { IReading, ObservationModeEnum, ReadingTypeEnum } from '@services/observations/interface';
@@ -149,6 +151,8 @@ export default defineComponent({
     const $q = useQuasar();
     const { t } = useI18n();
     const observation = useObservation();
+    const { attachVideo } = useAttachVideo();
+    const { pickVideoFile } = useVideoFilePicker();
     const windowSync = useWindowSync();
     const { sharedState: readingsState, methods: readingsMethods } = observation.readings;
     const videoRef = ref<HTMLVideoElement | null>(null);
@@ -394,106 +398,48 @@ export default defineComponent({
       selectVideoFile: async () => {
         if (videoSelectInProgress) return;
 
-        const selectedObservationId = observation.sharedState.currentObservation?.id;
-        const hasExistingVideo = !!observation.sharedState.currentObservation?.videoPath;
-        const isPlaying = observation.sharedState.isPlaying;
-        const elapsed = observation.sharedState.elapsedTime;
-
-        // Première attache : interdit si le chrono a déjà tourné (bascule usesVideoTime → currentTime 0).
-        if (!hasExistingVideo && (isPlaying || elapsed > 0)) {
-          $q.notify({
-            type: 'warning',
-            message: t('observation.attachVideoBlocked'),
-            caption: t('observation.attachVideoBlockedCaption'),
-          });
+        // Première vidéo : la chronique change de type, avec les règles de conversion.
+        if (!observation.sharedState.currentObservation?.videoPath) {
+          pendingSeekSeconds = null;
+          await attachVideo((busy) => { videoSelectInProgress = busy; });
           return;
         }
 
         // Remplacement : pause obligatoire ; on restaurera elapsed via seek au chargement.
-        if (hasExistingVideo && isPlaying) {
+        const refuseWhilePlaying = () => {
+          if (!observation.sharedState.isPlaying) return false;
           $q.notify({
             type: 'warning',
             message: t('observation.attachVideoBlocked'),
             caption: t('observation.replaceVideoPauseCaption'),
           });
-          return;
-        }
+          return true;
+        };
+        if (refuseWhilePlaying()) return;
 
-        // Check if Electron API is available
-        if (!window.api || !window.api.showOpenDialog) {
-          $q.notify({
-            type: 'negative',
-            message: t('dialogs.createObservation.electronUnavailable'),
-          });
-          return;
-        }
-
-        let selectedPath: string | undefined;
+        const observationId = observation.sharedState.currentObservation.id;
+        const filePath = await pickVideoFile();
+        if (!filePath) return;
         try {
-          const dialogResult = await window.api.showOpenDialog({
-            purpose: 'video',
-            filters: [
-              { name: t('dialogs.createObservation.videoFiles'), extensions: ['mp4', 'webm', 'ogg', 'mov', 'avi'] },
-              { name: t('dialogs.createObservation.allFiles'), extensions: ['*'] },
-            ],
-          });
-
-          if (dialogResult.canceled || !dialogResult.filePaths || dialogResult.filePaths.length === 0) {
-            return;
-          }
-          selectedPath = dialogResult.filePaths[0];
-          if (isWeb && selectedObservationId !== observation.sharedState.currentObservation?.id) return;
-
+          const current = observation.sharedState.currentObservation;
+          if (!current || current.id !== observationId) return;
           // Re-vérifier après le dialog (Play possible pendant la sélection).
-          if (!hasExistingVideo && (
-            observation.sharedState.isPlaying
-            || observation.sharedState.elapsedTime > 0
-          )) {
-            $q.notify({
-              type: 'warning',
-              message: t('observation.attachVideoBlocked'),
-              caption: t('observation.attachVideoBlockedCaption'),
-            });
-            return;
-          }
-          if (hasExistingVideo && observation.sharedState.isPlaying) {
-            $q.notify({
-              type: 'warning',
-              message: t('observation.attachVideoBlocked'),
-              caption: t('observation.replaceVideoPauseCaption'),
-            });
-            return;
-          }
+          if (refuseWhilePlaying()) return;
 
-          const filePath = selectedPath;
-          const observationId = observation.sharedState.currentObservation?.id;
-          if (!observationId) return;
-
-          const previousPath = observation.sharedState.currentObservation?.videoPath;
           const elapsedAfterDialog = observation.sharedState.elapsedTime;
-          if (hasExistingVideo && elapsedAfterDialog > 0) {
-            pendingSeekSeconds = elapsedAfterDialog;
-          } else {
-            pendingSeekSeconds = null;
-          }
+          pendingSeekSeconds = elapsedAfterDialog > 0 ? elapsedAfterDialog : null;
 
           videoSelectInProgress = true;
-          try {
-            if (previousPath === filePath) {
-              // Même chemin : forcer un rechargement (fichier corrigé sur disque).
-              state.currentVideoPath = null;
-              videoSrc.value = '';
-              await loadVideoFile(filePath);
-            } else {
-              await observation.methods.updateObservation(observationId, {
-                videoPath: filePath,
-              });
-            }
-          } finally {
-            videoSelectInProgress = false;
+          if (current.videoPath === filePath) {
+            // Même chemin : forcer un rechargement (fichier corrigé sur disque).
+            state.currentVideoPath = null;
+            videoSrc.value = '';
+            await loadVideoFile(filePath);
+          } else {
+            // Le type ne change pas : seul le fichier est remplacé.
+            await observation.methods.updateObservation(observationId, { videoPath: filePath });
           }
         } catch (error: any) {
-          videoSelectInProgress = false;
           pendingSeekSeconds = null;
           $q.notify({
             type: 'negative',
@@ -501,7 +447,8 @@ export default defineComponent({
             caption: error.message,
           });
         } finally {
-          if (selectedPath) window.api?.discardMediaFile?.(selectedPath);
+          videoSelectInProgress = false;
+          discardVideoFile(filePath);
         }
       },
 

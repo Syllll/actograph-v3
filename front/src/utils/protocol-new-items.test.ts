@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { reactive } from 'vue';
-import { buildManualChronicleMeta } from '@actograph/core';
+import { buildChronicleCreation } from '@actograph/core';
 import { useProtocol } from '../composables/use-observation/use-protocol';
 import { protocolService, ProtocolItemActionEnum, ProtocolItemTypeEnum } from '@services/observations/protocol.service';
 
@@ -13,7 +13,7 @@ jest.mock('@services/observations/protocol.service', () => ({
   },
 }));
 
-const PARCOURS = buildManualChronicleMeta('parcours');
+const PARCOURS = buildChronicleCreation('parcours').meta;
 
 const setup = (meta: Record<string, unknown> | null) => {
   const shared = reactive({ currentObservation: { id: 9, name: 'Chronique inventée', meta } });

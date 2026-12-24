@@ -36,7 +36,7 @@ import { useObservation } from 'src/composables/use-observation';
 import { useChronicleStart } from 'src/composables/use-chronicle-start';
 import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
 import { tabularExchangeService, type ExchangePreview } from '@services/observations/tabular-exchange.service';
-import { ObservationModeEnum, type TabularExchangeDocument } from '@actograph/core';
+import { isManualEntry, ObservationModeEnum, type TabularExchangeDocument } from '@actograph/core';
 import { createChronicleGeneration } from 'src/utils/chronicle-generation';
 import { isWeb } from 'src/platform/runtime';
 
@@ -69,7 +69,7 @@ export default defineComponent({
       document.value = null;
       previewObservationId = undefined;
     }, { flush: 'sync' });
-    const recording = computed(() => observation.sharedState.currentObservation?.meta?.entryMode !== 'manual' && (observation.sharedState.isPlaying || observation.sharedState.startTime != null));
+    const recording = computed(() => !isManualEntry(observation.sharedState.currentObservation) && (observation.sharedState.isPlaying || observation.sharedState.startTime != null));
     const empty = computed(() => props.kind === 'readings' ? !observation.readings.sharedState.currentReadings.length : !observation.protocol.sharedState.currentProtocol?._items?.length);
     const modeOptions = computed(() => [{ label: t('exchange.add'), value: 'add' }, { label: t('exchange.replace'), value: 'replace' }]);
     const fail = (error: unknown) => {

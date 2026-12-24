@@ -21,6 +21,11 @@ const SHARED = [
   // Composables partagés, sauf la préférence d'écran (règle 2).
   /^src\/composables\/(?!use-chronicle-interface)[\w-]+(\/[\w-]+)?$/,
   /^src\/components\/[\w-]+\/[\w-]+(\.vue)?$/,
+  // Briques qui lisent seules la chronique ouverte : la page les affiche sans
+  // rien leur passer ni rien en savoir (bouton « Interface complète » et puce
+  // d'identité de la chronique).
+  /^src\/components\/chronicle-interface\/FullInterfaceButton\.vue$/,
+  /^src\/components\/chronicle-identity\/OpenChronicleChip\.vue$/,
   /^src\/utils\/[\w-]+$/,
   // Cœur du graphe et ses réglages, partagés avec la page Graphe.
   /^src\/pages\/userspace\/analyse\/_components\/graph\/(GraphCore\.vue|use-graph-settings|use-graph-plot-editing)$/,

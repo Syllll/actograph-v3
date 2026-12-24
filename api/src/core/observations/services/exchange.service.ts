@@ -11,6 +11,7 @@ import {
   type ExchangeDiagnostic,
   type ProtocolExchangeDocument,
   type ReadingExchangeDocument,
+  isManualEntry,
 } from '@actograph/core';
 import {
   ChronicV1Parser,
@@ -299,10 +300,7 @@ export class ExchangeService {
     let existing = readings.length;
     let incoming = 0;
     let added = 0;
-    if (
-      observation.meta?.entryMode !== 'manual' &&
-      isRecordingActiveFromReadings(readings)
-    )
+    if (!isManualEntry(observation) && isRecordingActiveFromReadings(readings))
       diagnostics.push({
         severity: 'error',
         code: 'EXCHANGE_RECORDING_ACTIVE',

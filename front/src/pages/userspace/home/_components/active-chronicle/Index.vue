@@ -43,14 +43,10 @@
             {{ $t('activeChronicle.modifiedPrefix') }}
             {{ methods.formatRelativeDate(observation.sharedState.currentObservation.updatedAt) }}
           </span>
-          <q-chip
-            v-if="observation.sharedState.currentObservation.mode"
-            dense
-            size="sm"
-            :label="methods.formatMode(observation.sharedState.currentObservation.mode)"
-            :color="observation.sharedState.currentObservation.mode === 'chronometer' ? 'blue-2' : 'amber-2'"
-            :text-color="observation.sharedState.currentObservation.mode === 'chronometer' ? 'blue-9' : 'amber-9'"
-          />
+          <!-- Le <span> garde l'espacement de la gouttière : la marge propre à q-chip l'écraserait. -->
+          <span>
+            <chronicle-type-chip clickable class="q-ma-none" />
+          </span>
         </div>
         <div v-if="!compactWorkspace" class="row q-gutter-sm q-mt-md">
           <q-btn
@@ -82,9 +78,11 @@ import { useObservation } from 'src/composables/use-observation';
 import { useChronicleNavigation } from 'src/composables/use-chronicle-navigation';
 import { ProtocolItemTypeEnum } from '@services/observations/interface';
 import { relativeDay } from '@lib-improba/utils/date-format.utils';
+import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 
 export default defineComponent({
   name: 'ActiveChronicle',
+  components: { ChronicleTypeChip },
   setup() {
     const observation = useObservation();
     const chronicleNav = useChronicleNavigation();
@@ -134,13 +132,6 @@ export default defineComponent({
     });
 
     const methods = {
-      formatMode(mode: string | null | undefined): string {
-        void locale.value;
-        if (mode === 'chronometer') return t('activeChronicle.modeChronometer');
-        if (mode === 'calendar') return t('activeChronicle.modeCalendar');
-        return '';
-      },
-
       formatRelativeDate(dateString: string | Date | undefined): string {
         if (!dateString) return '';
         return relativeDay(typeof dateString === 'string' ? dateString : dateString.toISOString());

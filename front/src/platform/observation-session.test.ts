@@ -137,7 +137,7 @@ it('does not seek a video when another tab owns the chronicle', async () => {
   expect(seek).not.toHaveBeenCalled();
 });
 
-describe('écran préféré de la chronique (Atelier)', () => {
+describe('interface de la chronique (Atelier)', () => {
   const redirect = jest.fn();
   const openWith = (page: string) => {
     scope.stop();
@@ -147,7 +147,7 @@ describe('écran préféré de la chronique (Atelier)', () => {
   const withMeta = (meta: Record<string, unknown>) => ({ ...observation, mode: 'calendar', meta }) as IObservation;
 
   it.each(['user_analyse', 'user_protocol', 'user_statistics', 'user_observation'])(
-    'sans la clé, %s est restaurée telle quelle', async (page) => {
+    'type sans Atelier : %s est restaurée telle quelle', async (page) => {
       load.mockImplementationOnce(async () => { state.currentObservation = withMeta({ entryMode: 'manual' }); });
       reload();
       openWith(page);
@@ -156,8 +156,8 @@ describe('écran préféré de la chronique (Atelier)', () => {
       expect(redirect).not.toHaveBeenCalled();
     });
 
-  it("avec la clé, une étape remplacée rouvre l'Atelier ; l'Atelier est restauré", async () => {
-    const parcours = withMeta({ entryMode: 'manual', interface: 'parcours' });
+  it("Parcours : une étape de l'interface complète rouvre l'Atelier ; l'Atelier est restauré", async () => {
+    const parcours = { ...withMeta({ entryMode: 'manual', chronicleType: 'parcours' }), videoPath: null };
     load.mockImplementation(async () => { state.currentObservation = parcours; });
     reload();
     openWith('user_protocol');
@@ -170,5 +170,13 @@ describe('écran préféré de la chronique (Atelier)', () => {
     expect(load).toHaveBeenCalledTimes(2);
     expect(redirect).not.toHaveBeenCalled();
     load.mockImplementation(async (_id: number) => { state.currentObservation = observation; });
+  });
+
+  it("type sans Atelier : l'Atelier restauré laisse place à la page habituelle", async () => {
+    load.mockImplementationOnce(async () => { state.currentObservation = withMeta({ entryMode: 'manual' }); });
+    reload();
+    openWith('user_atelier');
+    await Promise.resolve();
+    expect(redirect).toHaveBeenCalledWith('user_observation');
   });
 });

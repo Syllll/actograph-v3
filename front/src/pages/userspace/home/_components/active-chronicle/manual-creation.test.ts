@@ -6,7 +6,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, ref, type App } from 'vue';
 import { Quasar } from 'quasar';
 import CreateObservationDialog from './CreateObservationDialog.vue';
-import { ObservationModeEnum } from '@services/observations/interface';
+import { CHRONICLE_TYPE_ORDER } from 'src/chronicle-types/presentation';
 
 const mockDialogOK = jest.fn();
 const mockFindObservations = jest.fn();
@@ -26,7 +26,7 @@ jest.mock('@services/observations/protocol.service', () => ({ protocolHasAtLeast
 
 let wrapper: VueWrapper;
 const vm = () => wrapper.vm as unknown as {
-  state: { kind: string; creationEntry: string; name: string; description: string; manualMode: ObservationModeEnum; protocolChoice: string; sourceObservationId: number | null; videoPath: string | null };
+  state: { typeId: string; name: string; description: string; timeBasis: string; protocolChoice: string; sourceObservationId: number | null; videoPath: string | null };
   methods: { isValid: boolean; onOKClick: () => void };
 };
 const mountDialog = async () => {
@@ -36,6 +36,20 @@ const mountDialog = async () => {
   await flushPromises();
   vm().state.name = '  Notes de la journée  ';
 };
+const choose = async (values: Partial<ReturnType<typeof vm>['state']>) => {
+  Object.assign(vm().state, values);
+  await flushPromises();
+};
+/** Champs propres au type actuellement affichés. */
+const shownFields = () => ({
+  timeBasis: wrapper.find('[data-testid="manual-time-basis"]').exists(),
+  video: wrapper.text().includes('dialogs.createObservation.selectVideo'),
+  description: wrapper.find('textarea').exists(),
+  protocolChoice: wrapper.find('[data-testid="manual-protocol-choice"]').exists(),
+  protocolSource: wrapper.find('[data-testid="protocol-source"]').exists(),
+});
+const none = { timeBasis: false, video: false, description: false, protocolChoice: false, protocolSource: false };
+const live = { ...none, description: true, protocolSource: true };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -43,32 +57,75 @@ beforeEach(() => {
 });
 afterEach(() => wrapper?.unmount());
 
-describe('dedicated manual chronicle creation', () => {
-  it('offers manual entry with calendar dates and an explicit new protocol choice', async () => {
+describe('création d’une chronique par type', () => {
+  it('propose les cinq types dans un seul menu, « En direct » présélectionné', async () => {
     await mountDialog();
-    const entry = wrapper.findAllComponents({ name: 'QSelect' })[0];
-    expect(entry.props('options')).toEqual(expect.arrayContaining([expect.objectContaining({ value: 'manual' })]));
-    vm().state.creationEntry = 'manual';
-    await flushPromises();
-    expect(wrapper.find('[data-testid="manual-time-basis"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="manual-protocol-choice"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="protocol-source"]').exists()).toBe(false);
-    vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith({ name: 'Notes de la journée', description: undefined, mode: 'calendar', meta: { entryMode: 'manual', endRequired: true } });
+    const select = wrapper.findAllComponents({ name: 'QSelect' })[0];
+    expect((select.props('options') as { value: string }[]).map((option) => option.value)).toEqual(CHRONICLE_TYPE_ORDER);
+    expect(select.props('modelValue')).toBe('direct');
+    expect(wrapper.find('[data-testid="creation-type-hint"]').text())
+      .toBe('chronicleTypes.direct.description. dialogs.createObservation.typeChangeHint');
   });
 
-  it('creates a manual relative-time chronicle with an existing protocol', async () => {
+  it.each([
+    ['direct', live, 'calendar', { chronicleType: 'direct' }],
+    ['chronometer', live, 'chronometer', { chronicleType: 'chronometer' }],
+    ['video', { ...live, video: true }, 'chronometer', { chronicleType: 'video' }],
+    ['manual', { ...none, timeBasis: true, description: true, protocolChoice: true }, 'calendar',
+      { chronicleType: 'manual', entryMode: 'manual', endRequired: true }],
+    ['parcours', none, 'calendar', {
+      chronicleType: 'parcours',
+      entryMode: 'manual',
+      endRequired: true,
+      timeDisplayFormat: 'dateOnly',
+      graphFriezeLabels: 'auto',
+      graphFriezeHeight: 26,
+      readingsView: 'ranges',
+      newCategoryDefaults: { explicitEnd: true, displayMode: 'frieze' },
+    }],
+  ])('%s : champs affichés, mode et meta', async (typeId, fields, mode, meta) => {
     await mountDialog();
-    Object.assign(vm().state, { creationEntry: 'manual', manualMode: ObservationModeEnum.Chronometer, protocolChoice: 'copy', sourceObservationId: 7 });
-    await flushPromises();
+    await choose({ typeId });
+    expect(shownFields()).toEqual(fields);
+    if (fields.video) await choose({ videoPath: '/tmp/movie.mp4' });
+    vm().methods.onOKClick();
+    expect(mockDialogOK).toHaveBeenCalledWith({
+      name: 'Notes de la journée',
+      description: undefined,
+      mode,
+      meta,
+      ...(fields.video ? { videoPath: '/tmp/movie.mp4' } : {}),
+    });
+  });
+
+  it('exige un fichier pour une observation sur une vidéo', async () => {
+    await mountDialog();
+    await choose({ typeId: 'video' });
+    expect(vm().methods.isValid).toBe(false);
+  });
+
+  it('n’envoie que le nom d’un Parcours, même après des saisies pour un autre type', async () => {
+    await mountDialog();
+    await choose({ typeId: 'manual', description: 'Notes', timeBasis: 'chronometer', protocolChoice: 'copy', sourceObservationId: 7 });
+    await choose({ typeId: 'parcours' });
+    vm().methods.onOKClick();
+    const result = mockDialogOK.mock.calls[0][0];
+    expect(result.mode).toBe('calendar');
+    expect(result.description).toBeUndefined();
+    expect(result).not.toHaveProperty('sourceObservationId');
+  });
+
+  it('saisie manuelle en durées avec un protocole copié', async () => {
+    await mountDialog();
+    await choose({ typeId: 'manual', timeBasis: 'chronometer', protocolChoice: 'copy', sourceObservationId: 7 });
     expect(wrapper.findAllComponents({ name: 'QSelect' })[2].props('options')).toEqual([{ label: 'Ancien protocole', value: 7 }]);
     vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'chronometer', sourceObservationId: 7, meta: { entryMode: 'manual', endRequired: true } }));
+    expect(mockDialogOK).toHaveBeenCalledWith(expect.objectContaining({ mode: 'chronometer', sourceObservationId: 7 }));
   });
 
   it.each([null, 8, 999])('requires a valid available protocol before copying, source %p', async (sourceObservationId) => {
     await mountDialog();
-    Object.assign(vm().state, { creationEntry: 'manual', protocolChoice: 'copy', sourceObservationId });
+    await choose({ typeId: 'manual', protocolChoice: 'copy', sourceObservationId });
     expect(vm().methods.isValid).toBe(false);
     vm().methods.onOKClick();
     expect(mockDialogOK).not.toHaveBeenCalled();
@@ -76,69 +133,35 @@ describe('dedicated manual chronicle creation', () => {
 
   it('ignores the previous source when new protocol is chosen', async () => {
     await mountDialog();
-    Object.assign(vm().state, { creationEntry: 'manual', protocolChoice: 'new', sourceObservationId: 7 });
+    await choose({ typeId: 'manual', protocolChoice: 'new', sourceObservationId: 7 });
     vm().methods.onOKClick();
     expect(mockDialogOK.mock.calls[0][0]).not.toHaveProperty('sourceObservationId');
   });
 
-  it.each([['direct', 'calendar'], ['chronometer', 'chronometer']])('keeps the existing %s creation payload', async (entry, mode) => {
+  it('propose la copie facultative aux autres types, avec « Aucun »', async () => {
     await mountDialog();
-    vm().state.creationEntry = entry;
+    await choose({ sourceObservationId: 7 });
+    expect(wrapper.findAllComponents({ name: 'QSelect' })[1].props('options')).toEqual([
+      { label: 'dialogs.createObservation.protocolNone', value: null },
+      { label: 'Ancien protocole', value: 7 },
+    ]);
     vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith({ name: 'Notes de la journée', description: undefined, mode });
+    expect(mockDialogOK.mock.calls[0][0].sourceObservationId).toBe(7);
   });
 
-  it('clears video on switching to manual and cannot submit twice', async () => {
+  it('abandonne la vidéo en changeant de type et ne s’envoie qu’une fois', async () => {
+    const discardMediaFile = jest.fn();
+    window.api = { discardMediaFile } as unknown as typeof window.api;
     await mountDialog();
-    vm().state.creationEntry = 'video';
-    vm().state.videoPath = '/tmp/movie.mp4';
-    await flushPromises();
-    vm().state.creationEntry = 'manual';
-    await flushPromises();
+    await choose({ typeId: 'video' });
+    await choose({ videoPath: '/tmp/movie.mp4' });
+    await choose({ typeId: 'manual' });
     expect(vm().state.videoPath).toBe(null);
+    expect(discardMediaFile).toHaveBeenCalledWith('/tmp/movie.mp4');
     vm().methods.onOKClick();
     vm().methods.onOKClick();
     expect(mockDialogOK).toHaveBeenCalledTimes(1);
     expect(mockDialogOK.mock.calls[0][0]).not.toHaveProperty('videoPath');
-  });
-
-  it('puts the choice first: Parcours keeps only the name', async () => {
-    await mountDialog();
-    expect(wrapper.find('[data-testid="creation-kind"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="creation-entry"]').exists()).toBe(true);
-    vm().state.kind = 'parcours';
-    await flushPromises();
-    expect(wrapper.find('[data-testid="creation-entry"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="manual-time-basis"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="manual-protocol-choice"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="parcours-hint"]').text()).toBe('dialogs.createObservation.manualTemplateParcoursHint');
-  });
-
-  it('creates a Parcours chronicle in calendar mode with the preset meta', async () => {
-    await mountDialog();
-    Object.assign(vm().state, { kind: 'parcours', creationEntry: 'manual', manualMode: ObservationModeEnum.Chronometer, protocolChoice: 'copy', sourceObservationId: 7 });
-    vm().methods.onOKClick();
-    expect(mockDialogOK).toHaveBeenCalledWith({
-      name: 'Notes de la journée',
-      description: undefined,
-      mode: 'calendar',
-      meta: {
-        entryMode: 'manual',
-        timeDisplayFormat: 'dateOnly',
-        graphFriezeLabels: 'auto',
-        graphFriezeHeight: 26,
-        readingsView: 'ranges',
-        endRequired: true,
-        newCategoryDefaults: { explicitEnd: true, displayMode: 'frieze' },
-        interface: 'parcours',
-      },
-    });
-  });
-
-  it('an observation chronicle in manual entry keeps the classic template', async () => {
-    await mountDialog();
-    Object.assign(vm().state, { creationEntry: 'manual' });
-    vm().methods.onOKClick();
-    expect(mockDialogOK.mock.calls[0][0].meta).not.toHaveProperty('interface');
+    delete (window as { api?: unknown }).api;
   });
 });

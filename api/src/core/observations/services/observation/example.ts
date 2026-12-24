@@ -10,7 +10,7 @@ import {
   ReadingTypeEnum,
   ProtocolItemActionEnum,
   DisplayModeEnum,
-  buildManualChronicleMeta,
+  buildChronicleCreation,
 } from '@actograph/core';
 import { EntityManager, IsNull } from 'typeorm';
 import { NotFoundException } from '@nestjs/common';
@@ -51,7 +51,7 @@ export class Example {
     },
     {
       key: Example.PARCOURS_EXAMPLE_KEY,
-      version: 'v0.0.1',
+      version: 'v0.0.2',
       create: (manager) => this.createParcoursExampleObservation(manager),
       rebaseReadingsOnCopy: false,
     },
@@ -564,16 +564,18 @@ export class Example {
     const repository =
       manager?.getRepository(Observation) ?? this.observationRepository;
     const groups = ['Emploi', 'Formation', 'Lieu de vie'];
+    // Un vrai Parcours : type déclaré, interface par défaut du type.
+    const { mode, meta } = buildChronicleCreation('parcours');
     const observation = await repository.save(
       repository.create({
         name: 'Exemple Parcours',
         description:
-          'Exemple de parcours professionnel fictif sur quinze ans. v0.0.1',
+          'Exemple de parcours professionnel fictif sur quinze ans. v0.0.2',
         type: ObservationType.Example,
         exampleKey: Example.PARCOURS_EXAMPLE_KEY,
-        mode: ObservationModeEnum.Calendar,
+        mode,
         meta: {
-          ...buildManualChronicleMeta('parcours'),
+          ...meta,
           timeZone: 'Europe/Paris',
           categoryGroups: groups.map((name) => ({ name, showTitle: true })),
         },

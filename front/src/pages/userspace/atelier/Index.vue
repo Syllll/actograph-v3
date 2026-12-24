@@ -16,7 +16,8 @@
           @keydown.enter="blurTarget"
           @keydown.esc="cancelRename"
         />
-        <full-interface-button />
+        <open-chronicle-chip />
+        <full-interface-button class="q-ml-sm" />
       </div>
 
       <template v-if="hasChronicle">
@@ -87,6 +88,7 @@ import { useGraphSettings } from 'src/pages/userspace/analyse/_components/graph/
 import { usePlotEditingAvailability } from 'src/pages/userspace/analyse/_components/graph/use-graph-plot-editing';
 import GraphCore from 'src/pages/userspace/analyse/_components/graph/GraphCore.vue';
 import FullInterfaceButton from 'src/components/chronicle-interface/FullInterfaceButton.vue';
+import OpenChronicleChip from 'src/components/chronicle-identity/OpenChronicleChip.vue';
 import RangeEditPanel from 'src/components/ranges/RangeEditPanel.vue';
 import { useRangeEditPanel } from 'src/components/ranges/use-range-edit-panel';
 import AtelierRowsColumn from './_components/AtelierRowsColumn.vue';
@@ -108,6 +110,7 @@ export default defineComponent({
   components: {
     GraphCore,
     FullInterfaceButton,
+    OpenChronicleChip,
     RangeEditPanel,
     AtelierRowsColumn,
     AtelierDisplayBar,

@@ -1,40 +1,13 @@
 /**
- * Valeurs de départ d'une chronique et de ses nouveaux éléments : fonctions
- * pures, sans logique de rendu.
- *
- * Un modèle ne sert qu'à la création : il écrit des options générales dans
- * `observation.meta`, toutes modifiables ensuite. Son nom n'est pas enregistré.
+ * Valeurs de départ des nouveaux éléments d'une chronique : fonctions pures,
+ * sans logique de rendu. Celles de la chronique elle-même dépendent de son
+ * type (voir `chronicle-types/`).
  */
-import { DisplayModeEnum, ProtocolItemActionEnum, TimeDisplayFormatEnum } from '../enums';
+import { ProtocolItemActionEnum } from '../enums';
 import type { IGraphPreferences } from '../types/protocol.types';
 import { collectProtocolColors, nextDistinctPaletteColor } from './graph-palettes';
 import { normalizeProtocolItemAction } from './graph-preferences';
 import { isStateEndObservable, normalizeNewCategoryDefaults } from './observation-graph-meta';
-import { CHRONICLE_INTERFACE_META_KEY } from './chronicle-interface';
-
-/** Modèles proposés à la création d'une chronique en saisie manuelle. */
-export type ChronicleTemplate = 'classic' | 'parcours';
-
-/**
- * `meta` d'une nouvelle chronique en saisie manuelle. `endRequired` y est
- * écrit explicitement : la clé absente laisse les chroniques existantes
- * telles quelles. « Parcours » convient à un récit sur plusieurs années ; il
- * ouvre aussi la chronique dans l'Atelier (`meta.interface`), ce qui ne change
- * que l'écran d'arrivée.
- */
-export function buildManualChronicleMeta(template: ChronicleTemplate = 'classic'): Record<string, unknown> {
-  const manual = { entryMode: 'manual', endRequired: true };
-  if (template !== 'parcours') return manual;
-  return {
-    ...manual,
-    timeDisplayFormat: TimeDisplayFormatEnum.DateOnly,
-    graphFriezeLabels: 'auto',
-    graphFriezeHeight: 26,
-    readingsView: 'ranges',
-    newCategoryDefaults: { explicitEnd: true, displayMode: DisplayModeEnum.Frieze },
-    [CHRONICLE_INTERFACE_META_KEY]: 'parcours',
-  };
-}
 
 /**
  * Valeurs à poser sur une nouvelle catégorie : celles de

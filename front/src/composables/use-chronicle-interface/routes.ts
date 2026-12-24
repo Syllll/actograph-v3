@@ -1,66 +1,79 @@
 /**
- * Lecture pure de l'écran préféré d'une chronique (`observation.meta.interface`)
- * et pages qui en découlent. Voir `index.ts` pour les règles d'usage.
+ * Pages de chaque interface de travail (Atelier, interface complète). Les
+ * interfaces qu'une chronique propose viennent de son type (`@actograph/core`) ;
+ * ce registre dit seulement quelles pages leur correspondent. Le reste de la
+ * navigation l'interroge et ne compare jamais un identifiant d'interface.
  */
-import { normalizeChronicleInterface, type ChronicleInterface } from '@actograph/core';
-
-export type { ChronicleInterface };
+import {
+  CHRONICLE_INTERFACE_IDS,
+  resolveChronicleInterface,
+  type ChronicleInterfaceId,
+  type ChronicleObservationLike,
+} from '@actograph/core';
 
 /** Route de l'Atelier. */
 export const ATELIER_ROUTE_NAME = 'user_atelier';
 
-/** Étapes de l'interface complète que l'Atelier remplace dans le menu. */
-export const ATELIER_REPLACED_ROUTE_NAMES: readonly string[] = [
-  'user_protocol',
-  'user_observation',
-  'user_analyse',
-];
+interface ChronicleInterfaceRoutes {
+  /** Pages propres à l'interface ; les autres (accueil, statistiques) sont communes. */
+  readonly pages: readonly string[];
+  /** Page habituelle, quand une page d'une autre interface est demandée. */
+  readonly home: string;
+  /** Vrai si ouvrir ou créer une chronique mène directement à `home`. */
+  readonly opensOnHome: boolean;
+  /** Page ouverte par la bascule vers cette interface. */
+  readonly switchTarget: (hasReadings: boolean) => string;
+}
 
-type ObservationLike = {
-  mode?: string | null;
-  meta?: unknown;
-} | null | undefined;
+export const CHRONICLE_INTERFACE_ROUTES: Readonly<Record<ChronicleInterfaceId, ChronicleInterfaceRoutes>> = {
+  atelier: {
+    pages: [ATELIER_ROUTE_NAME],
+    home: ATELIER_ROUTE_NAME,
+    opensOnHome: true,
+    switchTarget: () => ATELIER_ROUTE_NAME,
+  },
+  full: {
+    pages: ['user_protocol', 'user_observation', 'user_analyse'],
+    home: 'user_observation',
+    opensOnHome: false,
+    switchTarget: (hasReadings) => (hasReadings ? 'user_analyse' : 'user_protocol'),
+  },
+};
 
-/**
- * L'Atelier peut afficher toute chronique (saisie manuelle ou en direct,
- * calendrier ou chronomètre) : il s'appuie sur ce que les briques savent déjà
- * faire de chacune. Seule l'absence de chronique l'exclut ici ; la lecture
- * seule est traitée par `canUseAtelier`.
- */
-export function isAtelierEligible(observation: ObservationLike): boolean {
-  return !!observation;
+type ObservationLike = ChronicleObservationLike | null | undefined;
+
+/** Interface à laquelle appartient une page, `null` pour une page commune. */
+export function interfaceOfRoute(name: unknown): ChronicleInterfaceId | null {
+  return CHRONICLE_INTERFACE_IDS.find((id) =>
+    (CHRONICLE_INTERFACE_ROUTES[id].pages as readonly unknown[]).includes(name)) ?? null;
+}
+
+/** Page habituelle de la chronique, dans son interface courante. */
+export function resolveHomeRouteName(observation: ObservationLike): string {
+  return CHRONICLE_INTERFACE_ROUTES[resolveChronicleInterface(observation)].home;
 }
 
 /**
- * Préférence effective : celle de `meta.interface` pour une chronique
- * éligible, `null` (interface complète) sinon.
+ * Page à ouvrir pour une chronique choisie ou créée : celle de son interface
+ * si elle s'ouvre directement, sinon `null` (l'appelant garde sa page).
  */
-export function resolveChronicleInterface(observation: ObservationLike): ChronicleInterface | null {
-  return isAtelierEligible(observation) ? normalizeChronicleInterface(observation?.meta) : null;
+export function resolveOpeningRouteName(observation: ObservationLike): string | null {
+  const { opensOnHome, home } = CHRONICLE_INTERFACE_ROUTES[resolveChronicleInterface(observation)];
+  return opensOnHome ? home : null;
+}
+
+/** Page ouverte après la création : celle de l'interface du type, sinon `fallback`. */
+export function resolveCreationRouteName(created: ChronicleObservationLike, fallback: string): string {
+  return resolveOpeningRouteName(created) ?? fallback;
 }
 
 /**
- * Page ouverte après la création d'une chronique : l'Atelier quand le `meta`
- * de création pose la préférence pour une chronique éligible, sinon la page
- * habituelle (`fallback`), inchangée.
- */
-export function resolveCreationRouteName(
-  created: { mode?: string | null; meta?: unknown },
-  fallback: string,
-): string {
-  return resolveChronicleInterface(created) === 'parcours' ? ATELIER_ROUTE_NAME : fallback;
-}
-
-/**
- * Page à afficher après une restauration web : la page de l'adresse, sauf
- * une étape remplacée par l'Atelier (chronique Parcours) ou l'Atelier pour
- * une chronique sans la préférence (son tableau de bord habituel,
- * Observation).
+ * Page à afficher après une restauration web : la page de l'adresse, sauf si
+ * elle appartient à une autre interface que celle de la chronique.
  */
 export function resolveRestoredRouteName(page: string, observation: ObservationLike): string {
-  const preference = resolveChronicleInterface(observation);
-  if (preference === 'parcours' && ATELIER_REPLACED_ROUTE_NAMES.includes(page)) return ATELIER_ROUTE_NAME;
-  if (preference === null && page === ATELIER_ROUTE_NAME) return 'user_observation';
-  return page;
+  const pageInterface = interfaceOfRoute(page);
+  return pageInterface === null || pageInterface === resolveChronicleInterface(observation)
+    ? page
+    : resolveHomeRouteName(observation);
 }
-
