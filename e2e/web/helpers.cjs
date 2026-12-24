@@ -28,7 +28,8 @@ async function login(page, id, { acknowledge = true } = {}) {
 
 // Dialogue de création : choisit une option du menu « Type de chronique » par son libellé long.
 async function chooseChronicleType(page, label, gesture = 'click') {
-  const field = page.getByRole('dialog').locator('.q-field', { has: page.locator('[data-testid=creation-type]') });
+  // Sur téléphone, le menu s'ouvre dans un second dialogue qui répète le champ : on garde celui du formulaire.
+  const field = page.getByRole('dialog').locator('.q-field', { has: page.locator('[data-testid=creation-type]') }).first();
   await field[gesture]();
   // Le nom accessible d'une option réunit le libellé et sa description.
   await page.getByRole('option', { name: new RegExp('^\\s*' + label) })[gesture]();
