@@ -13,9 +13,8 @@ describe('normalizeChronicleInterface', () => {
     }
   });
 
-  it('le modèle Parcours écrit la préférence, le modèle classique non', () => {
-    expect(normalizeChronicleInterface(buildManualChronicleMeta('parcours'))).toBe('parcours');
-    expect(normalizeChronicleInterface(buildManualChronicleMeta('classic'))).toBeNull();
-    expect(buildManualChronicleMeta()).not.toHaveProperty('interface');
+  it('aucun modèle n’écrit la préférence', () => {
+    expect(buildManualChronicleMeta('parcours')).not.toHaveProperty('interface');
+    expect(buildManualChronicleMeta('classic')).not.toHaveProperty('interface');
   });
 });

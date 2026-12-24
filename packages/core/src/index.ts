@@ -22,6 +22,9 @@ export * from './import/index';
 // Export validation
 export * from './validation/index';
 
+// Export chronicle types (registry, resolution, creation, conversion)
+export * from './chronicle-types/index';
+
 // Export utils
 export * from './utils/index';
 
