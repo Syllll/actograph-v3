@@ -160,7 +160,7 @@ Le site [actograph.io](https://actograph.io/fr/), l'espace client et le cloud so
 L'installeur est le même pour tous. Au premier lancement, on choisit « étudiant·e » ou « professionnel·le ».
 
 - **Étudiant·e : gratuit**, sans clé, pour un usage académique non commercial. [Télécharger](https://actograph.io/fr/get).
-- **Usage professionnel : une licence par utilisateur**, annuelle ou permanente. [Voir les tarifs et demander un devis](https://actograph.io/fr/pricing).
+- **Tout autre usage : une licence par utilisateur**, annuelle ou permanente. Cela comprend l'enseignement et la recherche, avec un tarif Éducation. [Voir les tarifs et demander un devis](https://actograph.io/fr/pricing).
 
 | | Accès étudiant | Licence professionnelle |
 |---|---|---|

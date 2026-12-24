@@ -54,7 +54,7 @@ Durée, nombre d'occurrences et part du temps de chaque observable. Le mode avan
 |---|---|---|
 | **Étudiant·e** | **Rien à payer, aucune clé.** Toutes les fonctionnalités, pour un usage académique non commercial. Un filigrane « Accès étudiant » apparaît sur le graphe. | [**Télécharger gratuitement**](https://actograph.io/fr/get) |
 | **Professionnel·le** | **Une licence par utilisateur**, annuelle (Support, 200 € HT par an) ou permanente (Ultimate, 950 € HT). | [**Choisir une licence**](https://actograph.io/fr/pricing) |
-| **École, université** | Tarif Ultimate Éducation, 650 € HT par utilisateur. Pour l'enseignement et la recherche académique non commerciaux dans un établissement public, voir la [licence](LICENSE), § 1. | [**Demander un devis**](https://actograph.io/fr/store/ultimate-education?profile=pro) |
+| **École, université** | **Une licence par utilisateur** pour l'enseignement et la recherche, au tarif Ultimate Éducation : 650 € HT, usage permanent. Les étudiants inscrits gardent leur accès gratuit. | [**Demander un devis**](https://actograph.io/fr/store/ultimate-education?profile=pro) |
 | **Équipe, entreprise** | Ultimate Entreprise, avec un prix dégressif selon le nombre d'utilisateurs. | [**Demander un devis**](https://actograph.io/fr/store/enterprise) |
 
 L'installeur est le même pour tous : au premier lancement, vous choisissez « étudiant·e » ou « professionnel·le ». Pour un usage professionnel, vous saisissez alors la clé reçue après l'achat.
@@ -105,4 +105,4 @@ Le [guide de développement](docs/developpement.md) couvre la configuration, la 
 
 ## Licence
 
-ActoGraph v3 appartient à SymAlgo Technologies. Son usage est régi par la [licence du dépôt](LICENSE) : gratuit pour les étudiants dans un cadre académique non commercial, avec une licence commerciale par utilisateur pour les usages professionnels.
+ActoGraph v3 appartient à SymAlgo Technologies. Son usage est régi par la [licence du dépôt](LICENSE) : gratuit pour les étudiants dans un cadre académique non commercial, avec une licence commerciale par utilisateur pour tous les autres usages, enseignement et recherche compris.
