@@ -105,11 +105,11 @@ test('Changer de type : une saisie manuelle devient un Parcours par la puce, pui
   await expect(page).toHaveURL(/#\/userspace\/protocol/);
   await expect(chip).toContainText('Saisie manuelle');
 
-  // Le Début posé à la création date la chronique : les durées ne sont plus possibles.
+  // Le Début posé automatiquement ne compte pas comme un relevé : les durées restent possibles.
   await chip.click();
   const convert = page.getByTestId('convert-type-dialog');
-  await expect(convert.getByTestId('convert-type-chronometer')).toHaveAttribute('aria-disabled', 'true');
-  await expect(convert.getByTestId('convert-type-chronometer')).toContainText('Impossible');
+  await expect(convert.getByTestId('convert-type-chronometer')).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(convert.getByTestId('convert-type-chronometer')).not.toContainText('Impossible');
   await expect(convert.getByTestId('convert-type-confirm')).toBeDisabled();
   await convert.getByTestId('convert-type-parcours').click();
   await expect(convert.getByTestId('convert-type-effects')).toContainText('Atelier');

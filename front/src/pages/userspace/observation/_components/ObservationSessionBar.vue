@@ -1,12 +1,12 @@
 <template>
   <div class="observation-session-bar">
-    <div v-if="isManualEntry" class="manual-entry-notice" role="status">
+    <div v-if="isManualEntry" class="manual-entry-notice">
       <div class="row items-center q-gutter-xs">
         <chronicle-type-chip size="md" clickable class="q-my-none" />
         <q-space />
         <MiniGraphToggle />
       </div>
-      <div class="text-caption">{{ $t('observation.manualEntryHint') }}</div>
+      <div class="text-caption" role="status">{{ $t('observation.manualEntryHint') }}</div>
     </div>
     <div v-else class="observation-toolbar-row">
       <span class="observation-toolbar-host">

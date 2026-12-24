@@ -56,6 +56,12 @@ const COMPARISONS = [
   new RegExp(`([\\w$.?!()\\[\\]]+)\\s*[!=]==?\\s*${ID}`, 'g'),
   new RegExp(`${ID}\\s*[!=]==?\\s*([\\w$.?!]+)`, 'g'),
 ];
+/**
+ * Appartenance à une liste littérale : `['manual', 'parcours'].includes(type)`,
+ * `new Set(['manual']).has(type)`.
+ */
+const MEMBERSHIP = new RegExp(
+  `\\[[^\\[\\]]*${ID}[^\\[\\]]*\\][^;,]{0,40}?\\.\\s*(includes|indexOf|has)\\(`, 'g');
 const SWITCH_CASE = new RegExp(`\\bcase\\s+${ID}\\s*:`);
 
 /**
@@ -83,7 +89,7 @@ function comparisons(text: string): string[] {
   const compared = found
     .filter(({ operand, id }) => !OTHER_NOTIONS.some((notion) => notion.operand.test(operand) && notion.ids.includes(id)))
     .map(({ match }) => match);
-  return [...compared, ...(text.match(SWITCH_CASE) ?? []).slice(0, 1)];
+  return [...compared, ...(text.match(MEMBERSHIP) ?? []), ...(text.match(SWITCH_CASE) ?? []).slice(0, 1)];
 }
 
 /** Toute mention du type ou de l'interface. */
@@ -94,7 +100,17 @@ const MENTIONS = [
   /[cC]hronicleType/,
   /CHRONICLE_(TYPE|INTERFACE)/,
   /[cC]hronicleInterface/,
+  /\bchronicle-identity\b/,
 ];
+
+/**
+ * Seule brique liée au type que l'Atelier peut afficher : elle lit elle-même la
+ * chronique ouverte et ne reçoit ni ne rend rien, l'écran ignore donc toujours
+ * le type. Nommée ici plutôt qu'acceptée grâce à son nom de dossier : tout
+ * autre fichier de `chronicle-identity/` est refusé.
+ */
+const ATELIER_TYPE_BRICK = 'src/components/chronicle-identity/OpenChronicleChip.vue';
+const withoutTypeBrick = (text: string) => text.split(`'${ATELIER_TYPE_BRICK}'`).join("''");
 
 /** Seuls fichiers qui peuvent importer `use-chronicle-interface`. */
 const INTERFACE_READERS = [
@@ -163,13 +179,19 @@ describe('garde des types de chronique', () => {
   });
 
   it.each([
-    ['écran Atelier', join(frontSrc, 'pages', 'userspace', 'atelier')],
     ['moteur du graphe', join(repoRoot, 'packages', 'graph', 'src')],
     ['statistiques', join(repoRoot, 'packages', 'core', 'src', 'statistics')],
   ])('%s : aucune mention du type ni de l’interface', (_label, dir) => {
     const files = sourceFiles(dir);
     expect(files.length).toBeGreaterThan(0);
     expect(matching(files, MENTIONS)).toEqual([]);
+  });
+
+  it('écran Atelier : aucune mention du type ni de l’interface, sauf la puce d’identité', () => {
+    const files = sourceFiles(join(frontSrc, 'pages', 'userspace', 'atelier'));
+    // L'exception sert encore (sinon la retirer).
+    expect(files.some((file) => withoutTypeBrick(file.text) !== file.text)).toBe(true);
+    expect(matching(files.map((file) => ({ ...file, text: withoutTypeBrick(file.text) })), MENTIONS)).toEqual([]);
   });
 });
 
@@ -210,6 +232,12 @@ describe('les motifs détectent une infraction', () => {
     "current !== 'full'",
     "mode === 'parcours'",
     "switch (type) { case 'video': break; }",
+    "['manual', 'parcours'].includes(type)",
+    "[\n  'parcours',\n].includes(type.value)",
+    "(['direct', 'video'] as string[]).includes(type)",
+    "['atelier'].indexOf(current) >= 0",
+    "new Set(['manual', 'parcours']).has(type)",
+    'new Set<string>(["parcours"]).has(type)',
   ])('comparaison : %s', (text) => expect(comparisons(text)).toHaveLength(1));
 
   it.each([
@@ -220,11 +248,18 @@ describe('les motifs détectent une infraction', () => {
     "purpose === 'video'",
     "componentName === 'video'",
     "const target = 'parcours';",
+    "['start', 'stop'].includes(reading.type)",
+    "const ids = ['manual', 'parcours']; other.includes(x)",
+    'interfaces.includes(interfaceId)',
   ])('accepté : %s', (text) => expect(comparisons(text)).toEqual([]));
 
   it('mentions', () => {
     expect(detects(MENTIONS, "import { useChronicleType } from 'src/chronicle-types/use-chronicle-type';")).toBe(true);
     expect(detects(MENTIONS, "import { useChronicleInterface } from 'src/composables/use-chronicle-interface';")).toBe(true);
+    const chip = `import OpenChronicleChip from '${ATELIER_TYPE_BRICK}';`;
+    expect(detects(MENTIONS, chip)).toBe(true);
+    expect(detects(MENTIONS, withoutTypeBrick(chip))).toBe(false);
+    expect(detects(MENTIONS, withoutTypeBrick("import X from 'src/components/chronicle-identity/Autre.vue';"))).toBe(true);
     // Le bouton de bascule reste une brique que l'Atelier peut afficher.
     expect(detects(MENTIONS, "import X from 'src/components/chronicle-interface/FullInterfaceButton.vue';")).toBe(false);
   });

@@ -6,13 +6,15 @@
 import { computed } from 'vue';
 import {
   ObservationModeEnum as CoreObservationModeEnum,
+  getReadingRef,
+  hasOnlyAutomaticStart,
   planChronicleConversion,
   resolveChronicleType,
   type ChronicleConversionContext,
   type ChronicleConversionPlan,
   type ChronicleTypeId,
 } from '@actograph/core';
-import { ObservationModeEnum } from '@services/observations/interface';
+import { ObservationModeEnum, type IReading } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
 import { useObservationEditable } from 'src/composables/use-observation-editable';
 import { observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
@@ -49,6 +51,20 @@ export const useChronicleType = () => {
   const presentation = computed<ChronicleTypePresentation | null>(() =>
     type.value ? CHRONICLE_TYPE_PRESENTATION[type.value] : null);
 
+  /** Le Début posé par `ensureManualStart`, s'il est le seul relevé d'une saisie manuelle. */
+  const automaticStart = (): IReading | null => {
+    const { currentReadings } = observation.readings.sharedState;
+    return hasOnlyAutomaticStart(sharedState.currentObservation, currentReadings) ? currentReadings[0] : null;
+  };
+
+  /** Remet le Début supprimé quand la conversion n'a finalement pas lieu. */
+  const restoreAutomaticStart = ({ name, description, type: readingType, dateTime }: IReading) => {
+    const { methods } = observation.readings;
+    methods.selectReading(methods.addReading({
+      name: name ?? undefined, description: description ?? undefined, type: readingType, dateTime,
+    }));
+  };
+
   /** Ce que donnerait la conversion, sans rien écrire (`null` sans chronique). */
   const planConversion = (
     target: ChronicleTypeId,
@@ -57,7 +73,7 @@ export const useChronicleType = () => {
     if (!sharedState.currentObservation) return null;
     return planChronicleConversion(sharedState.currentObservation, target, {
       ...options,
-      hasReadings: observation.readings.sharedState.currentReadings.length > 0,
+      hasReadings: observation.readings.sharedState.currentReadings.length > 0 && !automaticStart(),
       // Une pause garde `startTime` : la session est toujours en cours.
       recording: sharedState.isPlaying || sharedState.startTime != null,
       recordingStarted: sharedState.isPlaying || sharedState.elapsedTime > 0,
@@ -74,6 +90,12 @@ export const useChronicleType = () => {
    * pas remplacer le nouveau. `schedule` ne convient pas : il n'envoie que
    * `meta` et peut réunir ce morceau à d'autres. Le plan est refait à ce
    * moment, l'état ayant pu changer pendant l'attente.
+   *
+   * Un Début automatique qui ne vaut plus (`dropsAutomaticStart`) est supprimé
+   * avant le PATCH, par le lot habituel des relevés : rien n'est modifié
+   * localement si l'API refuse, et les autres fenêtres reçoivent le résultat.
+   * Sans cette suppression, pas de conversion ; si c'est le PATCH qui échoue,
+   * le Début est remis.
    */
   const convertTo = async (
     target: ChronicleTypeId,
@@ -86,9 +108,32 @@ export const useChronicleType = () => {
     return observationGraphMetaPersistQueue.runExclusive(id, async (): Promise<ChronicleConversionResult> => {
       // Une autre chronique a été ouverte pendant l'attente.
       if (sharedState.currentObservation?.id !== id) return { status: 'refused', plan: requested };
-      const plan = planConversion(target, options);
+      const isStillOpen = () => sharedState.currentObservation?.id === id;
+      let plan = planConversion(target, options);
       if (!plan?.patch || !editable.value) return { status: 'refused', plan };
-      const { mode, videoPath, meta } = plan.patch;
+
+      const removedStart = plan.dropsAutomaticStart ? automaticStart() : null;
+      if (removedStart) {
+        try {
+          await observation.readings.methods.applyRangeOperations([
+            { type: 'delete', readingId: getReadingRef(removedStart) },
+          ]);
+        } catch (error) {
+          console.error('Failed to remove the automatic start:', error);
+          return { status: 'error', plan, error };
+        }
+        // Chronique fermée entre-temps : son Début sera reposé à la prochaine ouverture.
+        if (!isStillOpen()) return { status: 'refused', plan };
+        // Un relevé a pu arriver d'une autre fenêtre.
+        const current = planConversion(target, options);
+        if (!current?.patch || !editable.value) {
+          if (editable.value) restoreAutomaticStart(removedStart);
+          return { status: 'refused', plan: current };
+        }
+        plan = current;
+      }
+
+      const { mode, videoPath, meta } = plan.patch as NonNullable<ChronicleConversionPlan['patch']>;
       try {
         await observation.methods.updateObservation(id, {
           ...(mode !== undefined ? { mode: FRONT_MODES[mode] } : {}),
@@ -97,9 +142,10 @@ export const useChronicleType = () => {
         });
       } catch (error) {
         console.error('Failed to convert chronicle type:', error);
+        if (removedStart && isStillOpen() && editable.value) restoreAutomaticStart(removedStart);
         return { status: 'error', plan, error };
       }
-      if (sharedState.currentObservation?.id === id && editable.value) await observation.methods.ensureManualStart();
+      if (isStillOpen() && editable.value) await observation.methods.ensureManualStart();
       return { status: 'done', plan };
     });
   };

@@ -16,6 +16,7 @@ import {
   CONVERSION_BLOCKER_TEXT_KEYS,
   CONVERSION_EFFECT_TEXT_KEYS,
   CONVERSION_LOCKED_TEXT_KEY,
+  CONVERSION_NO_EFFECT_TEXT_KEY,
 } from 'src/chronicle-types/conversion-texts';
 import { observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
 import ConvertChronicleDialog from './ConvertChronicleDialog.vue';
@@ -86,7 +87,7 @@ const mountDialog = () => {
 };
 const testId = (id: string) => wrapper.find(`[data-testid="${id}"]`);
 const option = (id: ChronicleTypeId) => testId(`convert-type-${id}`);
-const isEnabled = (id: ChronicleTypeId) => !option(id).classes().includes('disabled');
+const isEnabled = (id: ChronicleTypeId) => option(id).attributes('aria-disabled') !== 'true';
 const confirm = () => testId('convert-type-confirm');
 const openAs = (type: ChronicleTypeId, readings = 0, creation = {}) => {
   mockState.sharedState.currentObservation = { id: 7, name: 'Notes', ...buildChronicleCreation(type, creation) };
@@ -127,7 +128,8 @@ describe('textes de conversion', () => {
     expect(Object.keys(CONVERSION_BLOCKER_TEXT_KEYS).sort()).toEqual([...CHRONICLE_CONVERSION_BLOCKERS].sort());
     expect(Object.keys(CONVERSION_EFFECT_TEXT_KEYS).sort()).toEqual([...CHRONICLE_CONVERSION_EFFECTS].sort());
     const keys = [
-      ...Object.values(CONVERSION_BLOCKER_TEXT_KEYS), ...Object.values(CONVERSION_EFFECT_TEXT_KEYS), CONVERSION_LOCKED_TEXT_KEY,
+      ...Object.values(CONVERSION_BLOCKER_TEXT_KEYS), ...Object.values(CONVERSION_EFFECT_TEXT_KEYS),
+      CONVERSION_LOCKED_TEXT_KEY, CONVERSION_NO_EFFECT_TEXT_KEY,
       ...['title', 'currentType', 'choose', 'submit', 'success', 'error', 'refused', 'videoRequired', 'keptTitle',
         'kept.protocol', 'kept.readings', 'kept.graph', 'changesTitle', 'reversible', 'irreversible']
         .map((key) => `chronicleTypes.convert.${key}`),
@@ -183,7 +185,9 @@ describe('cibles proposées', () => {
     mockCanEdit.mockReturnValue(false);
     openAs('direct');
     expect(testId('convert-type-locked').text()).toBe(CONVERSION_LOCKED_TEXT_KEY);
-    expect(wrapper.findAll('[role="radio"]').every((item) => item.classes().includes('disabled'))).toBe(true);
+    expect(wrapper.findAll('[role="radio"]').every((item) => item.attributes('aria-disabled') === 'true')).toBe(true);
+    // La liste reste atteignable au clavier.
+    expect(wrapper.findAll('[role="radio"][tabindex="0"]')).toHaveLength(1);
     expect(wrapper.text()).not.toContain('blockers.');
   });
 
@@ -193,8 +197,17 @@ describe('cibles proposées', () => {
       .toEqual(['convert-type-direct']);
     await option('direct').trigger('keyup', { keyCode: 13 });
     expect(option('direct').attributes('aria-checked')).toBe('true');
-    // Les types impossibles sont sautés.
+    // Un type impossible est mis au point, pour lire sa raison, sans être sélectionné.
     await option('direct').trigger('keydown', { key: 'ArrowDown' });
+    await flushPromises();
+    expect(document.activeElement).toBe(option('chronometer').element);
+    expect(option('chronometer').attributes('tabindex')).toBe('0');
+    expect(option('chronometer').text()).toContain('blockers.timeBasisHasReadings');
+    await option('chronometer').trigger('keyup', { keyCode: 13 });
+    expect(option('chronometer').attributes('aria-checked')).toBe('false');
+    expect(option('direct').attributes('aria-checked')).toBe('true');
+    await option('chronometer').trigger('keydown', { key: 'ArrowDown' });
+    await option('video').trigger('keydown', { key: 'ArrowDown' });
     await flushPromises();
     expect(option('manual').attributes('aria-checked')).toBe('true');
     expect(document.activeElement).toBe(option('manual').element);
@@ -204,6 +217,25 @@ describe('cibles proposées', () => {
 });
 
 describe('ce que la conversion garde et change', () => {
+  it('la zone annoncée existe avant le choix, puis reçoit le plan', async () => {
+    openAs('direct', 1);
+    const live = testId('convert-type-live').element;
+    expect(live.getAttribute('aria-live')).toBe('polite');
+    expect(live.textContent).toBe('');
+    await option('manual').trigger('click');
+    expect(testId('convert-type-live').element).toBe(live);
+    expect(live.textContent).toContain('effects.entryToManual');
+  });
+
+  it('un Parcours déjà en interface complète n’annonce pas de changement d’écran', async () => {
+    openAs('parcours', 1);
+    mockState.sharedState.currentObservation!.meta.interface = 'full';
+    await flushPromises();
+    await option('manual').trigger('click');
+    expect(testId('convert-type-effects').text()).not.toContain('effects.');
+    expect(testId('convert-type-effects').text()).toContain(CONVERSION_NO_EFFECT_TEXT_KEY);
+  });
+
   it('les effets du plan, et ce qui est conservé', async () => {
     openAs('direct', 1);
     await option('parcours').trigger('click');

@@ -26,7 +26,7 @@ La création propose un menu **Type de chronique** à cinq entrées (voir [types
 
 Saisir le nom et, si utile, une description. Le protocole peut être vide ou copié depuis une chronique existante ; les sélecteurs de copie affichent les sources contenant au moins une catégorie. Une chronique ouverte mène à la page Observation. Sans protocole utilisable, cette page propose de créer ou importer un protocole avant d'enregistrer.
 
-La puce du type de la chronique ouverte permet d'en changer. Le passage entre dates et durées est refusé dès qu'il existe des relevés ou une vidéo, et une vidéo ne s'ajoute qu'avant le démarrage et ne se retire pas ; les autres conditions sont dans [Conversions](features/types-de-chronique.md#conversions). La vidéo reste un mode chronomètre avec `videoPath`, pas une troisième valeur d'`ObservationModeEnum`.
+La puce du type de la chronique ouverte permet d'en changer. Le passage entre dates et durées est refusé dès qu'il existe des relevés (hors Début posé automatiquement en saisie manuelle) ou une vidéo, et une vidéo ne s'ajoute qu'avant le démarrage et ne se retire pas ; les autres conditions sont dans [Conversions](features/types-de-chronique.md#conversions). La vidéo reste un mode chronomètre avec `videoPath`, pas une troisième valeur d'`ObservationModeEnum`.
 
 ## Préparer le protocole
 

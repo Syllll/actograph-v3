@@ -5,6 +5,7 @@ import {
   chronicleInterfaceMetaPatch,
   chronicleInterfaces,
   chronicleOffersInterface,
+  hasOnlyAutomaticStart,
   isManualEntry,
   readChronicleFacts,
   resolveChronicleInterface,
@@ -32,6 +33,26 @@ describe('readChronicleFacts', () => {
     }
   });
 
+  it('une vidéo ne compte qu’en durées, comme à l’écran', () => {
+    for (const mode of ['calendar', null, undefined]) {
+      expect(readChronicleFacts({ mode, videoPath: VIDEO }).video).toBe(false);
+    }
+    // Un Parcours garde son type malgré un fichier resté là.
+    const { mode, meta } = buildChronicleCreation('parcours');
+    expect(resolveChronicleType({ mode, meta, videoPath: VIDEO })).toBe('parcours');
+  });
+
+  it('hasOnlyAutomaticStart : un Début seul, en saisie manuelle', () => {
+    const manual = { meta: { entryMode: 'manual' } };
+    const start = { type: 'start' };
+    expect(hasOnlyAutomaticStart(manual, [start])).toBe(true);
+    expect(hasOnlyAutomaticStart({ meta: {} }, [start])).toBe(false);
+    expect(hasOnlyAutomaticStart(null, [start])).toBe(false);
+    for (const readings of [[], [{ type: 'data' }], [{}], [start, start], [start, { type: 'data' }]]) {
+      expect(hasOnlyAutomaticStart(manual, readings)).toBe(false);
+    }
+  });
+
   it('isManualEntry ne reconnaît que la valeur exacte', () => {
     expect(isManualEntry({ meta: { entryMode: 'manual' } })).toBe(true);
     for (const observation of [null, undefined, {}, { meta: { entryMode: null } }, { meta: { entryMode: 'live' } },
@@ -48,8 +69,8 @@ describe('resolveChronicleType', () => {
     [undefined, 'live', null, 'direct'],
     ['chronometer', 'live', null, 'chronometer'],
     ['chronometer', 'live', VIDEO, 'video'],
-    ['calendar', 'live', VIDEO, 'video'],
-    [null, 'live', VIDEO, 'video'],
+    ['calendar', 'live', VIDEO, 'direct'],
+    [null, 'live', VIDEO, 'direct'],
     ['calendar', 'manual', null, 'manual'],
     [null, 'manual', null, 'manual'],
     ['chronometer', 'manual', null, 'manual'],
@@ -75,7 +96,8 @@ describe('resolveChronicleType', () => {
     ['video', 'chronometer', undefined, null, 'chronometer'],
     ['manual', 'calendar', undefined, null, 'direct'],
     ['parcours', 'chronometer', 'manual', null, 'manual'],
-    ['parcours', 'calendar', 'manual', VIDEO, 'manual'],
+    ['parcours', 'chronometer', 'manual', VIDEO, 'manual'],
+    ['video', 'calendar', undefined, VIDEO, 'direct'],
     ['parcours', 'calendar', undefined, null, 'direct'],
   ])('type %s déclaré, contredit par les faits (%s, %s, %s) → %s', (chronicleType, mode, entryMode, videoPath, expected) => {
     expect(resolveChronicleType({ mode, videoPath, meta: { chronicleType, entryMode } })).toBe(expected);
@@ -106,7 +128,7 @@ describe('chroniques des versions 3.1.12 et 3.1.13', () => {
   it.each([
     ['en direct', { mode: 'calendar', meta: { interface: 'parcours' } }, 'direct'],
     ['en durées', { mode: 'chronometer', meta: legacy }, 'manual'],
-    ['avec une vidéo', { mode: 'calendar', videoPath: VIDEO, meta: legacy }, 'manual'],
+    ['en durées avec une vidéo', { mode: 'chronometer', videoPath: VIDEO, meta: legacy }, 'manual'],
     ['préférence retirée', { mode: 'calendar', meta: { entryMode: 'manual', interface: null } }, 'manual'],
   ])('%s : type déduit, interface complète', (_label, observation, expected) => {
     expect(resolveChronicleType(observation)).toBe(expected);

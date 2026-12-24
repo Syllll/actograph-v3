@@ -25,7 +25,11 @@ export const CONVERSION_EFFECT_TEXT_KEYS: Readonly<Record<ChronicleConversionEff
   timeBasisToChronometer: 'chronicleTypes.convert.effects.timeBasisToChronometer',
   timeBasisToCalendar: 'chronicleTypes.convert.effects.timeBasisToCalendar',
   videoAttached: 'chronicleTypes.convert.effects.videoAttached',
+  videoHidden: 'chronicleTypes.convert.effects.videoHidden',
 };
+
+/** Aucun effet : seul le type change (Parcours déjà en interface complète → Saisie manuelle). */
+export const CONVERSION_NO_EFFECT_TEXT_KEY = 'chronicleTypes.convert.noEffect';
 
 /** La chronique ouverte n'est pas modifiable dans cette fenêtre. */
 export const CONVERSION_LOCKED_TEXT_KEY = 'chronicleTypes.convert.locked';

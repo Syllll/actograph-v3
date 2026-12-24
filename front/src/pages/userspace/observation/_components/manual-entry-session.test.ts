@@ -74,8 +74,9 @@ describe('manual entry session interface', () => {
     const setIntervalSpy = jest.spyOn(window, 'setInterval');
     const wrapper = mountComponent(ObservationSessionBar);
     // La puce porte seule le nom du type.
-    expect(wrapper.find('[role="status"]').text()).toContain('chronicleTypes.manual.label');
-    expect(wrapper.find('[role="status"]').text()).toContain('observation.manualEntryHint');
+    expect(wrapper.find('.manual-entry-notice').text()).toContain('chronicleTypes.manual.label');
+    // La puce est un bouton : elle reste hors de la zone annoncée.
+    expect(wrapper.find('[role="status"]').text()).toBe('observation.manualEntryHint');
     expect(wrapper.find('.timer-chip-wrapper').exists()).toBe(false);
     expect(wrapper.find('.observation-toolbar-host').exists()).toBe(false);
     expect(setIntervalSpy).not.toHaveBeenCalled();
@@ -88,7 +89,7 @@ describe('manual entry session interface', () => {
 
   it('un Parcours ouvert dans l’interface complète s’annonce comme « Parcours »', () => {
     Object.assign(mockObservation.sharedState.currentObservation, { meta: { entryMode: 'manual', chronicleType: 'parcours' } });
-    const text = mountComponent(ObservationSessionBar).find('[role="status"]').text();
+    const text = mountComponent(ObservationSessionBar).find('.manual-entry-notice').text();
     expect(text).toContain('chronicleTypes.parcours.label');
     expect(text).not.toContain('chronicleTypes.manual.label');
   });

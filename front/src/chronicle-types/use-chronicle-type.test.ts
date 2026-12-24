@@ -79,6 +79,19 @@ describe('planConversion', () => {
     expect(planConversion('video')?.blockers).toEqual(['videoRecordingStarted']);
   });
 
+  it('le Début automatique d’une saisie manuelle ne compte pas comme un relevé', () => {
+    mockState.sharedState.currentObservation = { id: 7, ...buildChronicleCreation('manual') };
+    mockState.readings.sharedState.currentReadings = [{ type: 'start' }];
+    const { planConversion } = useChronicleType();
+    expect(planConversion('chronometer')?.allowed).toBe(true);
+    mockState.readings.sharedState.currentReadings = [{ type: 'start' }, { type: 'data' }];
+    expect(planConversion('chronometer')?.blockers).toEqual(['timeBasisHasReadings']);
+    // En direct, un Début a bien été enregistré.
+    mockState.sharedState.currentObservation = direct();
+    mockState.readings.sharedState.currentReadings = [{ type: 'start' }];
+    expect(planConversion('chronometer')?.blockers).toEqual(['timeBasisHasReadings']);
+  });
+
   it('sans chronique : aucun plan', () => {
     mockState.sharedState.currentObservation = null;
     expect(useChronicleType().planConversion('manual')).toBeNull();

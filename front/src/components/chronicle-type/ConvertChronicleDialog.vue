@@ -40,13 +40,16 @@
             v-for="row in rows"
             :key="row.id"
             clickable
-            :disable="!row.allowed || state.converting"
+            :class="{ 'convert-dialog__option--refused': !row.allowed }"
+            :disable="state.converting"
+            :aria-disabled="!row.allowed || state.converting ? 'true' : undefined"
             :active="state.target === row.id"
             active-class="convert-dialog__option--selected"
             :tabindex="row.id === tabbableId ? 0 : -1"
             role="radio"
             :aria-checked="state.target === row.id ? 'true' : 'false'"
             :data-testid="`convert-type-${row.id}`"
+            @focus="state.focused = row.id"
             @click="select(row)"
           >
             <q-item-section avatar>
@@ -101,8 +104,11 @@
               {{ $t('chronicleTypes.convert.videoRequired') }}
             </span>
           </div>
+        </template>
 
-          <div class="convert-dialog__plan" aria-live="polite">
+        <!-- Toujours présent : une zone créée avec son contenu ne serait pas annoncée. -->
+        <div class="convert-dialog__live" aria-live="polite" data-testid="convert-type-live">
+          <div v-if="selectedPlan?.allowed" class="convert-dialog__plan">
             <div class="row q-col-gutter-md">
               <div class="col-12 col-sm-6" data-testid="convert-type-kept">
                 <div class="text-weight-medium q-mb-xs">
@@ -125,7 +131,7 @@
                 : 'chronicleTypes.convert.irreversible') }}
             </div>
           </div>
-        </template>
+        </div>
 
         <div
           v-if="state.refusalKey"
@@ -171,6 +177,7 @@ import {
 import {
   CONVERSION_EFFECT_TEXT_KEYS,
   CONVERSION_LOCKED_TEXT_KEY,
+  CONVERSION_NO_EFFECT_TEXT_KEY,
   conversionRefusalTextKey,
 } from 'src/chronicle-types/conversion-texts';
 import { CHRONICLE_TYPE_ORDER, CHRONICLE_TYPE_PRESENTATION } from 'src/chronicle-types/presentation';
@@ -211,6 +218,8 @@ export default defineComponent({
 
     const state = reactive({
       target: null as ChronicleTypeId | null,
+      /** Dernière option mise au point, possible ou non. */
+      focused: null as ChronicleTypeId | null,
       /** La base actuelle, sauf autre choix explicite. */
       timeBasis: currentTimeBasis(),
       videoPath: null as string | null,
@@ -233,10 +242,9 @@ export default defineComponent({
       }));
     type Row = (typeof rows.value)[number];
 
-    const allowedRows = computed(() => rows.value.filter((row) => row.allowed));
     /** Un seul arrêt de tabulation pour la liste, comme des boutons radio. */
-    const tabbableId = computed(() =>
-      (allowedRows.value.find((row) => row.id === state.target) ?? allowedRows.value[0])?.id);
+    const tabbableId = computed(() => state.focused ?? state.target
+      ?? (rows.value.find((row) => row.allowed) ?? rows.value[0])?.id);
 
     const options = computed(() => ({ timeBasis: state.timeBasis, videoPath: state.videoPath }));
     const selectedPlan = computed(() =>
@@ -257,7 +265,9 @@ export default defineComponent({
       && !!planConversion(state.target, { timeBasis: state.timeBasis })?.needsVideoFile);
 
     const effectTextKeys = computed(() =>
-      selectedPlan.value?.effects.map((effect) => CONVERSION_EFFECT_TEXT_KEYS[effect]) ?? []);
+      selectedPlan.value?.effects.length
+        ? selectedPlan.value.effects.map((effect) => CONVERSION_EFFECT_TEXT_KEYS[effect])
+        : [CONVERSION_NO_EFFECT_TEXT_KEY]);
     const canSubmit = computed(() => !!selectedPlan.value?.patch && !state.converting);
 
     const setVideo = (path: string | null) => {
@@ -273,13 +283,17 @@ export default defineComponent({
       state.timeBasis = currentTimeBasis();
     };
 
-    /** Flèches : sélectionne et met au point l'option possible suivante ou précédente. */
+    /**
+     * Flèches : met au point l'option suivante ou précédente, et la sélectionne
+     * si elle est possible. Une option refusée est atteinte sans être
+     * sélectionnée, pour que sa raison soit lue.
+     */
     const moveSelection = async (step: 1 | -1) => {
-      const candidates = allowedRows.value;
+      const candidates = rows.value;
       if (!candidates.length || state.converting) return;
-      const index = candidates.findIndex((row) => row.id === state.target);
-      const from = index < 0 && step < 0 ? 0 : index;
+      const from = Math.max(0, candidates.findIndex((row) => row.id === tabbableId.value));
       const next = candidates[(from + step + candidates.length) % candidates.length];
+      state.focused = next.id;
       select(next);
       await nextTick();
       (listRef.value?.$el as HTMLElement | undefined)
@@ -368,6 +382,16 @@ export default defineComponent({
 .convert-dialog__option--selected {
   color: inherit;
   background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+// Refusée mais atteignable au clavier : même aspect qu'un élément désactivé.
+.convert-dialog__option--refused {
+  opacity: 0.6;
+  cursor: not-allowed !important;
+}
+
+.convert-dialog__live:empty {
+  margin-top: 0;
 }
 
 .convert-dialog__reason {

@@ -8,7 +8,7 @@
  *
  * Le paramètre `registry` sert aux tests ; l'app utilise toujours `CHRONICLE_TYPES`.
  */
-import { ObservationModeEnum } from '../enums';
+import { ObservationModeEnum, ReadingTypeEnum } from '../enums';
 import {
   CHRONICLE_INTERFACE_IDS,
   CHRONICLE_INTERFACE_META_KEY,
@@ -34,7 +34,7 @@ export interface ChronicleObservationLike {
 export interface ChronicleFacts {
   timeBasis: ChronicleTimeBasis;
   entry: ChronicleEntry;
-  /** Vrai si une vidéo est jointe. */
+  /** Vrai si une vidéo est jointe et que l'app s'en sert (voir `readChronicleFacts`). */
   video: boolean;
 }
 
@@ -57,14 +57,30 @@ export function isManualEntry(observation: { meta?: unknown } | null | undefined
   return readChronicleMeta(observation).entryMode === 'manual';
 }
 
-/** Lit les faits ; un `mode` nul ou absent (vieilles chroniques) vaut dates. */
+/**
+ * Vrai si le seul relevé d'une saisie manuelle est son Début. L'app le pose à
+ * l'ouverture et le reposera : il ne compte pas comme un relevé saisi.
+ */
+export function hasOnlyAutomaticStart(
+  observation: { meta?: unknown } | null | undefined,
+  readings: ReadonlyArray<{ type?: string | null }>,
+): boolean {
+  return isManualEntry(observation) && readings.length === 1 && readings[0].type === ReadingTypeEnum.START;
+}
+
+/**
+ * Lit les faits ; un `mode` nul ou absent (vieilles chroniques) vaut dates.
+ * Une vidéo ne compte qu'en durées, comme à l'écran : en dates, un `videoPath`
+ * resté là (import, ancienne bascule de mode) est sans effet.
+ */
 export function readChronicleFacts(
   observation: ChronicleObservationLike | null | undefined,
 ): ChronicleFacts {
+  const timeBasis = observation?.mode === ObservationModeEnum.Chronometer ? 'chronometer' : 'calendar';
   return {
-    timeBasis: observation?.mode === ObservationModeEnum.Chronometer ? 'chronometer' : 'calendar',
+    timeBasis,
     entry: isManualEntry(observation) ? 'manual' : 'live',
-    video: isVideoFilePath(observation?.videoPath),
+    video: timeBasis === 'chronometer' && isVideoFilePath(observation?.videoPath),
   };
 }
 
