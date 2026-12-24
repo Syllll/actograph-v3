@@ -69,7 +69,7 @@ Prix relevés en décembre 2026 ; la [page des tarifs](https://actograph.io/fr/p
 2. Lancez l'application et choisissez votre accès.
 3. Ouvrez l'exemple « Faire le café » pour découvrir le logiciel en quelques minutes.
 
-Les installeurs sont aussi dans les [GitHub Releases](https://github.com/Syllll/actograph-v3/releases/latest). Pour relever sur le terrain, il existe une application mobile, disponible sur [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile) et, selon le pays, sur l'App Store.
+Les installeurs sont aussi dans les [GitHub Releases](https://github.com/Syllll/actograph-v3/releases/latest). Pour relever sur le terrain, il existe une application mobile, disponible sur [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile) et sur l'[App Store](https://apps.apple.com/fr/app/id1320016064).
 
 ## En préparation : Parcours
 
