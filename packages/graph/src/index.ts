@@ -86,3 +86,17 @@ export { PlotClickTracker, PLOT_CLICK_MAX_MOVE_PX } from './utils/plot-click.uti
 
 // Disposition des lignes en pixels écran (`PixiApp.getRowLayout()`, événement `layout`)
 export type { GraphRowLayout, GraphRowExtent } from './types/row-layout';
+
+// Outils du graphe : Consulter, Ajuster, Annoter.
+export type {
+  GraphToolId,
+  AnnotationToolKind,
+  AdjustTargets,
+  AdjustOptions,
+  AdjustTapEvent,
+  AdjustDropEvent,
+  AdjustDensityEvent,
+  AnnotationTapEvent,
+  AnnotationCreateEvent,
+  AnnotationChangeEvent,
+} from './interaction/types';

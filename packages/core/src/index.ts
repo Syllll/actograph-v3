@@ -34,3 +34,8 @@ export { convertMobileObservation } from './utils/mobile-compat';
 
 // Shared CSV and spreadsheet exchange contracts.
 export * from "./exchange/index";
+
+// Annotations du graphe, ajustement des relevés sur le graphe, relevés d'origine.
+export * from './annotations/index';
+export * from './graph-adjust/index';
+export * from './original-readings/index';

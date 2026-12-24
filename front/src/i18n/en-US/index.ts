@@ -1,11 +1,15 @@
 // This is just an example,
 // so you can safely delete all default props below
 
+import graphAnnotations from './graph-annotations';
+import graphTools from './graph-tools';
 import observationTabs from './observation-tabs';
 import web from './student';
 
 export default {
   desktopTestNotice: 'Test version',
+  graphAnnotations,
+  graphTools,
   observationTabs,
   web,
   miniGraph: {
