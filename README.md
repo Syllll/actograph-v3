@@ -54,7 +54,7 @@ Durée, nombre d'occurrences et part du temps de chaque observable. Le mode avan
 |---|---|---|
 | **Étudiant·e** | **Rien à payer, aucune clé.** Toutes les fonctionnalités, pour un usage académique non commercial. Un filigrane « Accès étudiant » apparaît sur le graphe. | [**Télécharger gratuitement**](https://actograph.io/fr/get) |
 | **Professionnel·le** | **Une licence par utilisateur**, annuelle (Support, 200 € HT par an) ou permanente (Ultimate, 950 € HT). | [**Choisir une licence**](https://actograph.io/fr/pricing) |
-| **École, université** | **Une licence par utilisateur** pour l'enseignement et la recherche, au tarif Ultimate Éducation : 650 € HT, usage permanent. Une salle informatique équipée par l'école demande aussi une licence. Les étudiants inscrits gardent leur accès gratuit sur leur propre poste. | [**Demander un devis**](https://actograph.io/fr/store/ultimate-education?profile=pro) |
+| **École, université** | **Une licence par utilisateur** pour l'enseignement et la recherche, au tarif Ultimate Éducation : 650 € HT, usage permanent. Dans une salle informatique équipée par l'école, il faut une licence par poste. Les étudiants inscrits gardent leur accès gratuit sur leur propre poste. | [**Demander un devis**](https://actograph.io/fr/store/ultimate-education?profile=pro) |
 | **Équipe, entreprise** | Ultimate Entreprise, avec un prix dégressif selon le nombre d'utilisateurs. | [**Demander un devis**](https://actograph.io/fr/store/enterprise) |
 
 L'installeur est le même pour tous : au premier lancement, vous choisissez « étudiant·e » ou « professionnel·le ». Pour un usage professionnel, vous saisissez alors la clé reçue après l'achat.
