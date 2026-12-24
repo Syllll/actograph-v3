@@ -107,7 +107,12 @@ const kitchenIn = list => Number(list.find(entry => entry.endsWith(' data Cuisin
 async function chooseAdjust(page) {
   await page.getByTestId('graph-tool-adjust').click();
   await expect(page.getByTestId('adjust-consent-dialog')).toBeVisible();
+  // L'accord enregistré redessine le graphe : un geste commencé avant serait perdu.
+  const saved = page.waitForResponse(response =>
+    response.request().method() === 'PATCH' && response.url().includes('/observations/') && response.ok());
   await page.getByTestId('adjust-consent-accept').click();
+  await saved;
+  await expect(page.getByTestId('adjust-consent-dialog')).toHaveCount(0);
   await expect(page.getByTestId('adjust-hint')).toBeVisible();
 }
 
