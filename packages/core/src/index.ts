@@ -39,3 +39,6 @@ export * from "./exchange/index";
 export * from './annotations/index';
 export * from './graph-adjust/index';
 export * from './original-readings/index';
+
+// Historique des versions (changelog) : format, validation, sélection.
+export * from './changelog/index';

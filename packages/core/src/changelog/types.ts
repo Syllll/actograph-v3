@@ -1,0 +1,51 @@
+/**
+ * Historique des versions (changelog) d'ActoGraph.
+ *
+ * Une entrée décrit UNE version, en français et en anglais, pour des
+ * utilisateurs non techniques. Les entrées vivent dans `changelog/X.Y.Z.json`
+ * à la racine du dépôt ; elles sont embarquées dans l'application et publiées
+ * dans un flux public que l'application lit avant d'installer une mise à jour.
+ */
+
+/** `test` : version réservée à ActoGraph Test. `stable` : version diffusée à tous. */
+export type ChangelogChannel = 'stable' | 'test';
+
+export const CHANGELOG_LANGUAGES = ['fr', 'en'] as const;
+export type ChangelogLanguage = (typeof CHANGELOG_LANGUAGES)[number];
+
+/** Rubriques du détail, dans leur ordre d'affichage. */
+export const CHANGELOG_DETAIL_KINDS = ['added', 'improved', 'fixed'] as const;
+export type ChangelogDetailKind = (typeof CHANGELOG_DETAIL_KINDS)[number];
+
+export interface ChangelogText {
+  /** Titre court de la version, sans numéro ni point final. */
+  title: string;
+  /** Les grandes nouveautés, une phrase par élément. Jamais vide. */
+  summary: string[];
+  /** Le détail, par rubrique. Une rubrique absente ou vide n'est pas affichée. */
+  details: Partial<Record<ChangelogDetailKind, string[]>>;
+}
+
+export interface ChangelogEntry extends Record<ChangelogLanguage, ChangelogText> {
+  /** Numéro `X.Y.Z`, identique au nom du fichier. */
+  version: string;
+  /** Date de publication, `AAAA-MM-JJ`. */
+  date: string;
+  channel: ChangelogChannel;
+}
+
+/** Flux public : toutes les entrées, de la plus récente à la plus ancienne. */
+export interface ChangelogFeed {
+  schema: 1;
+  entries: ChangelogEntry[];
+}
+
+/** Bornes communes aux fichiers du dépôt et au flux lu sur le réseau. */
+export const CHANGELOG_LIMITS = {
+  titleLength: 80,
+  summaryItems: 6,
+  summaryItemLength: 240,
+  detailItems: 30,
+  detailItemLength: 320,
+  entries: 500,
+} as const;
