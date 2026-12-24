@@ -1,0 +1,31 @@
+{
+  "version": "3.0.190",
+  "date": "2026-10-21",
+  "channel": "stable",
+  "fr": {
+    "title": "Le mini-graphe pendant l’observation",
+    "summary": [
+      "Gardez le graphe sous les yeux pendant la saisie grâce au mini-graphe de la page Observation."
+    ],
+    "details": {
+      "added": [
+        "Bouton « Mini-graphe » dans la page Observation : il affiche la chronique complète, qui se met à jour à chaque relevé ajouté ou corrigé.",
+        "Le mini-graphe se déplace, se redimensionne et peut s’ouvrir dans une fenêtre séparée.",
+        "Un repère indique sur le mini-graphe l’instant du relevé sélectionné dans la liste."
+      ]
+    }
+  },
+  "en": {
+    "title": "The mini graph during observation",
+    "summary": [
+      "Keep the graph in view while you enter readings, with the mini graph on the Observation page."
+    ],
+    "details": {
+      "added": [
+        "“Mini graph” button on the Observation page: it shows the complete chronicle, updated with every reading you add or correct.",
+        "The mini graph can be moved, resized and opened in a separate window.",
+        "A marker on the mini graph shows the moment of the reading selected in the list."
+      ]
+    }
+  }
+}

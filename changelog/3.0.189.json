@@ -1,0 +1,47 @@
+{
+  "version": "3.0.189",
+  "date": "2026-10-21",
+  "channel": "stable",
+  "fr": {
+    "title": "Export SVG et fin d’observation confirmée",
+    "summary": [
+      "Exportez le graphe et sa légende en SVG, un format d’image qui s’agrandit sans perte et reste modifiable.",
+      "ActoGraph vous prévient quand il manque un relevé Fin, car les statistiques sont alors provisoires."
+    ],
+    "details": {
+      "added": [
+        "Format SVG pour le graphe, la légende ou les deux ensemble. Les textes restent modifiables dans un logiciel de dessin.",
+        "Avertissement « Séquence non terminée » sur les statistiques sans relevé Fin, repris dans les fichiers exportés."
+      ],
+      "improved": [
+        "Une chronique en saisie manuelle s’ouvre avec un relevé Début déjà créé : il vous reste à régler sa date.",
+        "La correction automatique vous demande de confirmer l’heure réelle de fin au lieu de la fixer elle-même.",
+        "Le panneau des relevés peut être élargi davantage."
+      ],
+      "fixed": [
+        "La correction automatique et la fusion de chroniques s’arrêtent et vous préviennent quand une date est invalide, au lieu de continuer avec elle."
+      ]
+    }
+  },
+  "en": {
+    "title": "SVG export and confirmed end of observation",
+    "summary": [
+      "Export the graph and its legend as SVG, an image format that scales without loss and stays editable.",
+      "ActoGraph warns you when the End reading is missing, because the statistics are then provisional."
+    ],
+    "details": {
+      "added": [
+        "SVG format for the graph, the legend or both together. Text stays editable in drawing software.",
+        "“Unfinished sequence” warning on statistics without an End reading, also included in exported files."
+      ],
+      "improved": [
+        "A manual entry chronicle opens with a Start reading already created: you only have to set its date.",
+        "Automatic correction asks you to confirm the actual end time instead of setting it on its own.",
+        "The readings panel can be made wider."
+      ],
+      "fixed": [
+        "Automatic correction and chronicle merging stop and warn you when a date is invalid, instead of carrying on with it."
+      ]
+    }
+  }
+}

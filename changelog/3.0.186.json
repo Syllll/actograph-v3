@@ -1,0 +1,27 @@
+{
+  "version": "3.0.186",
+  "date": "2026-10-13",
+  "channel": "stable",
+  "fr": {
+    "title": "Activation des licences Ultimate Éducation",
+    "summary": [
+      "Les anciennes licences « Ultimate Éducation » peuvent de nouveau être activées et donnent accès à la version Ultimate."
+    ],
+    "details": {
+      "fixed": [
+        "L’activation d’une ancienne licence « Ultimate Éducation » n’est plus refusée."
+      ]
+    }
+  },
+  "en": {
+    "title": "Activation of Ultimate Education licenses",
+    "summary": [
+      "Older “Ultimate Education” licenses can be activated again and give access to the Ultimate version."
+    ],
+    "details": {
+      "fixed": [
+        "Activating an older “Ultimate Education” license is no longer refused."
+      ]
+    }
+  }
+}

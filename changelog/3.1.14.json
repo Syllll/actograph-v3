@@ -1,0 +1,41 @@
+{
+  "version": "3.1.14",
+  "date": "2026-12-24",
+  "channel": "test",
+  "fr": {
+    "title": "Des types de chronique clairs et modifiables",
+    "summary": [
+      "Choisissez le type de votre chronique dans un seul menu : en direct, chronomètre, vidéo, saisie manuelle ou Parcours.",
+      "Changez le type d’une chronique existante. ActoGraph annonce ce qui va changer et ce qui est conservé."
+    ],
+    "details": {
+      "added": [
+        "Une puce de couleur indique le type de la chronique à l’accueil, dans les listes, dans le menu, dans l’Atelier et sur la page Observation.",
+        "« Changer de type », depuis la puce ou le menu de la chronique ouverte. Les relevés, le protocole et les couleurs du graphe sont conservés.",
+        "Quand un changement de type n’est pas possible, par exemple pendant un enregistrement, ActoGraph explique pourquoi."
+      ],
+      "improved": [
+        "Parcours est maintenant un type de chronique à part entière. L’Atelier lui est réservé : les autres chroniques s’ouvrent dans l’interface complète.",
+        "Le changement de type remplace l’ancienne bascule entre calendrier et chronomètre."
+      ]
+    }
+  },
+  "en": {
+    "title": "Clear chronicle types you can change",
+    "summary": [
+      "Choose your chronicle type from a single menu: live, stopwatch, video, manual entry or Pathway.",
+      "Change the type of an existing chronicle. ActoGraph tells you what will change and what is kept."
+    ],
+    "details": {
+      "added": [
+        "A colored chip shows the chronicle type on the home page, in the lists, in the menu, in the Workshop and on the Observation page.",
+        "“Change type”, from the chip or the menu of the open chronicle. Readings, protocol and graph colors are kept.",
+        "When a type change is not possible, for example while recording, ActoGraph explains why."
+      ],
+      "improved": [
+        "Pathway is now a chronicle type in its own right. The Workshop is reserved for it: other chronicles open in the full interface.",
+        "Changing the type replaces the former switch between calendar and chronometer."
+      ]
+    }
+  }
+}

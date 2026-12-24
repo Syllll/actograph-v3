@@ -1,0 +1,41 @@
+{
+  "version": "3.1.6",
+  "date": "2026-12-21",
+  "channel": "test",
+  "fr": {
+    "title": "ActoGraph Test, à côté de la version officielle",
+    "summary": [
+      "Essayez la prochaine version d’ActoGraph dans une application à part, sans toucher aux chroniques de votre version officielle."
+    ],
+    "details": {
+      "added": [
+        "ActoGraph Test a ses propres chroniques et ses propres préférences. Un bandeau orange rappelle dans chaque fenêtre qu’il s’agit d’une version de test."
+      ],
+      "improved": [
+        "La liste des chroniques distingue une liste vide d’un chargement qui a échoué. Le bouton « Réessayer » garde votre recherche."
+      ],
+      "fixed": [
+        "Les relevés placés au même instant suivent le même ordre dans la liste, sur le graphe et dans les exports.",
+        "Les relevés situés entre la fin d’une session et le début de la suivante sont maintenant signalés, comme ceux qui suivent la dernière fin."
+      ]
+    }
+  },
+  "en": {
+    "title": "ActoGraph Test, alongside the official version",
+    "summary": [
+      "Try the next version of ActoGraph in a separate application, without touching the chronicles of your official version."
+    ],
+    "details": {
+      "added": [
+        "ActoGraph Test has its own chronicles and preferences. An orange banner in every window reminds you that this is a test version."
+      ],
+      "improved": [
+        "The chronicle list tells an empty list from a failed loading. The “Retry” button keeps your search."
+      ],
+      "fixed": [
+        "Readings placed at the same moment follow the same order in the list, on the graph and in exports.",
+        "Readings located between the end of one session and the start of the next are now flagged, like those after the last end."
+      ]
+    }
+  }
+}
