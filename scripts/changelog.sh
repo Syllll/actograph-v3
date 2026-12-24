@@ -7,6 +7,8 @@
 # bash scripts/changelog.sh notes 3.1.16
 # The rules mirror packages/core/src/changelog/validate.ts: an entry accepted
 # here must never be dropped by the application that reads the public feed.
+# The feed holds every stable entry, but only the latest test entries: an
+# application needs what follows its own version, and the site shows stable ones.
 
 if [ -z "$BASH_VERSION" ]; then
     echo "This script must be run with bash, not sh" >&2
@@ -18,16 +20,37 @@ set -euo pipefail
 scriptDir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Tests point this to a temporary directory.
 changelogDir=${CHANGELOG_DIR:-$scriptDir/../changelog}
+# Test entries kept in the feed, most recent versions first.
+feedTestEntries=30
+# Installed applications stop reading the feed beyond 512 KiB
+# (front/src-electron/changelog-feed.ts): fail here, well before that.
+# Tests lower this limit.
+feedMaxBytes=${CHANGELOG_FEED_MAX_BYTES:-$((400 * 1024))}
 
 # Input: every JSON value of the file, slurped. Output: one problem per line.
 # shellcheck disable=SC2016
 problemsFilter='
+# Code points, compared as numbers to match JavaScript whatever the regex engine.
+def in_range($first; $last): . >= $first and . <= $last;
+# What String.prototype.trim() removes.
+def is_space:
+  in_range(9; 13) or in_range(8192; 8202) or
+  IN(32, 160, 5760, 8232, 8233, 8239, 8287, 12288, 65279);
+# C0 and C1 controls, line separators, bidirectional embeddings and isolates.
+def is_forbidden:
+  . < 32 or in_range(127; 159) or in_range(8232; 8238) or in_range(8294; 8297);
+# String.length in JavaScript: UTF-16 code units.
+def utf16_length: map(if . > 65535 then 2 else 1 end) | add;
 def line($path; $max):
   if type != "string" then "\($path) must be a string"
-  elif . == "" or test("\\A\\s|\\s\\z") then "\($path) must not be empty or padded"
-  elif length > $max then "\($path) must not exceed \($max) characters"
-  elif test("[\\x00-\\x1f\\x7f]") then "\($path) must be a single line of plain text"
-  else empty end;
+  else explode |
+    if . == [] or (first | is_space) or (last | is_space) then "\($path) must not be empty or padded"
+    # jq reads broken UTF-8 as U+FFFD, not always as many as JavaScript does.
+    elif any(.[]; . == 65533) then "\($path) must be valid UTF-8 text"
+    elif utf16_length > $max then "\($path) must not exceed \($max) characters"
+    elif any(.[]; is_forbidden) then "\($path) must be a single line of plain text"
+    else empty end
+  end;
 def lines($path; $items; $max):
   if type != "array" then "\($path) must be a list"
   else
@@ -85,6 +108,11 @@ check_entry() {
         echo "Create changelog/$version.json with \"channel\": \"$channel\" (format: changelog/README.md)." >&2
         return 1
     fi
+    # jq skips a byte order mark, JSON.parse in the application build does not.
+    if [[ $(head -c 3 "$file" | od -An -tx1 | tr -d ' \n') = efbbbf ]]; then
+        echo "changelog/$version.json starts with a byte order mark (BOM). Save it as UTF-8 without BOM." >&2
+        return 1
+    fi
     if ! problems=$(jq -rs --arg version "$version" "$problemsFilter" "$file"); then
         echo "changelog/$version.json could not be read as JSON. Fix its syntax (format: changelog/README.md)." >&2
         return 1
@@ -122,7 +150,7 @@ check_tag() {
 }
 
 write_feed() {
-    local output="$1" file failed=false
+    local output="$1" file feed bytes failed=false
     local -a files
     shopt -s nullglob
     files=("$changelogDir"/*.json)
@@ -134,16 +162,33 @@ write_feed() {
         check_entry "$(basename "$file" .json)" || failed=true
     done
     [[ "$failed" = false ]] || return 1
-    jq -s '{schema: 1, entries: (sort_by(.version | split(".") | map(tonumber)) | reverse)}' \
-        "${files[@]}" > "$output"
+    feed=$(jq -cs --argjson testEntries "$feedTestEntries" '
+def by_version: sort_by(.version | split(".") | map(tonumber)) | reverse;
+{schema: 1, entries: (
+  map(select(.channel == "stable")) +
+  (map(select(.channel == "test")) | by_version | .[:$testEntries])
+  | by_version)}' "${files[@]}") || return 1
+    bytes=$(printf '%s\n' "$feed" | wc -c)
+    if (( bytes > feedMaxBytes )); then
+        echo "The changelog feed is too large: $((bytes)) bytes, limit $feedMaxBytes." >&2
+        echo "Applications would ignore it. Shorten old entries or lower feedTestEntries in scripts/changelog.sh." >&2
+        return 1
+    fi
+    printf '%s\n' "$feed" > "$output"
 }
 
 write_notes() {
     check_entry "$1" || return 1
     # Entries are plain text: escape what GitHub would read as Markdown or HTML.
+    # GitHub finds @name and #123 after rendering, where a backslash is already
+    # gone: only an invisible zero-width space keeps them from becoming links.
     jq -r '
-def plain: gsub("(?<c>[\\\\`*_<>\\[\\]])"; "\\\(.c)");
-def bullets: map("- " + plain) | join("\n");
+def plain:
+  gsub("(?<c>[\\\\`*_<>\\[\\]#])"; "\\\(.c)") |
+  gsub("(?<c>(?<![A-Za-z0-9_])@(?=[A-Za-z0-9])|#(?=[0-9]))"; "\(.c)&#8203;");
+# A leading "+ ", "- " or "1. " would open a nested list.
+def item: plain | sub("^(?<n>[0-9]*)(?<c>[-+]|(?<=[0-9])[.)])"; "\(.n)\\\(.c)");
+def bullets: map("- " + item) | join("\n");
 def section($title): if length > 0 then "### \($title)\n\n\(bullets)" else empty end;
 def text($added; $improved; $fixed):
   [ "## \(.title | plain)",

@@ -18,11 +18,12 @@ const entry = (version, channel = 'test') => ({
   en: { title: 'Title', summary: ['A sentence.'], details: { added: ['An addition.'] } },
 });
 const write = (dir, value, name = value.version) =>
-  fs.writeFileSync(path.join(dir, `${name}.json`), typeof value === 'string' ? value : JSON.stringify(value));
+  fs.writeFileSync(path.join(dir, `${name}.json`), typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value));
 // Run from another directory on purpose: the script must not depend on it.
-const run = (dir, ...args) => spawnSync('bash', [script, ...args], {
-  encoding: 'utf8', cwd: os.tmpdir(), env: { ...process.env, CHANGELOG_DIR: dir },
+const runWith = (env, ...args) => spawnSync('bash', [script, ...args], {
+  encoding: 'utf8', cwd: os.tmpdir(), env: { ...process.env, ...env },
 });
+const run = (dir, ...args) => runWith({ CHANGELOG_DIR: dir }, ...args);
 const accept = (dir, ...args) => {
   const result = run(dir, ...args);
   assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
@@ -83,7 +84,10 @@ test('check refuses every kind of invalid entry', t => {
     ['{', /could not be read as JSON/],
     ['', /one JSON object/],
     ['[]', /one JSON object/],
+    ['\ufeff' + JSON.stringify(entry('3.1.16')), /byte order mark/],
     [JSON.stringify(entry('3.1.16')).repeat(2), /one JSON object/],
+    [Buffer.from(JSON.stringify(entry('3.1.16')).replace('Une phrase', 'Une phras\xe9'), 'latin1'),
+      /fr\.summary\[0\] must be valid UTF-8/],
   ]) {
     write(dir, text, '3.1.16');
     refuse(dir, message, 'check', '3.1.16');
@@ -111,6 +115,40 @@ test('length limits are those of the core package', t => {
   fill(0, 1);
   for (const field of ['summary', 'details\\.fixed'])
     refuse(dir, new RegExp(`fr\\.${field} must not exceed \\d+ items`), 'check', '3.1.16');
+
+  // JavaScript counts an emoji as two.
+  const value = entry('3.1.16');
+  value.fr.title = 'a'.repeat(limit('titleLength') - 2) + '😀';
+  write(dir, value);
+  accept(dir, 'check', '3.1.16');
+  value.fr.title = 'a'.repeat(limit('titleLength') - 1) + '😀';
+  write(dir, value);
+  refuse(dir, /fr\.title must not exceed/, 'check', '3.1.16');
+});
+
+// Same characters as in packages/core/src/__tests__/changelog/validate.test.ts.
+test('check refuses the same characters as the core package', t => {
+  const dir = tempDir(t);
+  const title = text => {
+    const value = entry('3.1.16');
+    value.fr.title = text;
+    write(dir, value);
+  };
+  for (const code of [0x00, 0x1f, 0x7f, 0x80, 0x85, 0x9f, 0x2028, 0x2029, 0x202a, 0x202e, 0x2066, 0x2069]) {
+    title(`a${String.fromCharCode(code)}b`);
+    refuse(dir, /fr\.title must be a single line/, 'check', '3.1.16');
+  }
+  for (const code of [0xa0, 0x2027, 0x202f, 0x2065, 0x206a, 0xfeff]) {
+    title(`a${String.fromCharCode(code)}b`);
+    accept(dir, 'check', '3.1.16');
+  }
+  for (const code of [0x09, 0x20, 0xa0, 0x1680, 0x2000, 0x200a, 0x2028, 0x202f, 0x205f, 0x3000, 0xfeff]) {
+    const space = String.fromCharCode(code);
+    for (const text of [`${space}a`, `a${space}`]) {
+      title(text);
+      refuse(dir, /fr\.title must not be empty or padded/, 'check', '3.1.16');
+    }
+  }
 });
 
 test('check-tag requires what each destination needs', t => {
@@ -157,6 +195,48 @@ test('feed sorts versions numerically and refuses any invalid file', t => {
   assert.equal(fs.existsSync(output), false);
 });
 
+test('feed keeps every stable entry and the 30 latest test entries', t => {
+  const dir = tempDir(t);
+  const output = path.join(tempDir(t), 'changelog.json');
+  const stable = ['3.2.0', '3.1.20', '3.0.1'];
+  for (const version of stable) write(dir, entry(version, 'stable'));
+  const tests = Array.from({ length: 36 }, (_, patch) => `3.1.${patch}`).filter(v => v !== '3.1.20');
+  for (const version of tests) write(dir, entry(version));
+  assert.equal(tests.length, 35);
+  accept(dir, 'feed', output);
+  const text = fs.readFileSync(output, 'utf8');
+  const feed = JSON.parse(text);
+  // 3.1.0 to 3.1.4 are the five oldest test entries.
+  const latest = Array.from({ length: 31 }, (_, i) => `3.1.${35 - i}`);
+  assert.deepEqual(feed.entries.map(e => e.version), ['3.2.0', ...latest, '3.0.1']);
+  assert.equal(text, JSON.stringify(feed) + '\n');
+});
+
+test('feed fails instead of publishing more than applications can read', t => {
+  const dir = tempDir(t);
+  const output = path.join(tempDir(t), 'changelog.json');
+  write(dir, entry('3.1.16'));
+  accept(dir, 'feed', output);
+  const size = fs.statSync(output).size;
+  const feed = max => runWith({ CHANGELOG_DIR: dir, CHANGELOG_FEED_MAX_BYTES: String(max) }, 'feed', output);
+  fs.rmSync(output);
+  const result = feed(size - 1);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, new RegExp(`feed is too large: ${size} bytes, limit ${size - 1}`));
+  assert.equal(fs.existsSync(output), false);
+  assert.equal(feed(size).status, 0);
+
+  // The real limit: 150 stable entries of about 3 KB each.
+  fs.rmSync(output);
+  for (let patch = 0; patch < 150; patch++) {
+    const value = entry(`3.2.${patch}`, 'stable');
+    value.fr.details.added = Array(10).fill('a'.repeat(300));
+    write(dir, value);
+  }
+  refuse(dir, /feed is too large: \d+ bytes, limit 409600/, 'feed', output);
+  assert.equal(fs.existsSync(output), false);
+});
+
 test('notes render French then English and escape markup', t => {
   const dir = tempDir(t);
   const value = entry('3.1.16', 'stable');
@@ -187,6 +267,31 @@ test('notes render French then English and escape markup', t => {
 - Faster.
 `);
   refuse(dir, /No changelog/, 'notes', '3.1.17');
+});
+
+test('notes neutralise leading list markers, mentions and references', t => {
+  const dir = tempDir(t);
+  const value = entry('3.1.16', 'stable');
+  const zwsp = '&#8203;';
+  const cases = [
+    ['+ button on every row', '\\+ button on every row'],
+    ['- 5 °C', '\\- 5 °C'],
+    ['# Titre', '\\# Titre'],
+    ['1. Un', '1\\. Un'],
+    ['12) Deux', '12\\) Deux'],
+    ['Merci à @nom, voir #123', `Merci à @${zwsp}nom, voir \\#${zwsp}123`],
+    ['@nom et (@autre)', `@${zwsp}nom et (@${zwsp}autre)`],
+    // Left alone: nothing here is a list, a mention or a reference.
+    ['Bouton + et moins - ; 3 axes, 2.5 fois', 'Bouton + et moins - ; 3 axes, 2.5 fois'],
+    ['Écrire à aide@exemple.fr', 'Écrire à aide@exemple.fr'],
+  ];
+  value.fr.title = 'Merci @nom';
+  value.fr.details = { added: cases.map(([text]) => text) };
+  write(dir, value);
+  const lines = accept(dir, 'notes', '3.1.16').split('\n');
+  assert.equal(lines[0], `## Merci @${zwsp}nom`);
+  const start = lines.indexOf('### Nouveautés') + 2;
+  assert.deepEqual(lines.slice(start, start + cases.length), cases.map(([, expected]) => `- ${expected}`));
 });
 
 // A throwaway repository with a local remote: publish.sh can really push there.
@@ -238,6 +343,21 @@ test('publish.sh refuses an explicit tag without its committed changelog', t => 
   const result = box.publish('v1.0.1_desktop-test', '--push');
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(box.remoteTags(), ['v1.0.1_desktop-test']);
+});
+
+test('publish.sh ignores the draft of another version', t => {
+  const box = sandbox(t);
+  box.write(entry('1.0.1'));
+  box.commit();
+  box.write(entry('1.0.2'));
+  let result = box.publish('v1.0.1_desktop-test', '--push');
+  assert.equal(result.status, 0, result.stderr);
+  result = box.publish('preprod');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(box.remoteTags().sort(), ['preprod-v1.0.1', 'v1.0.1_desktop-test']);
+  assert.match(box.git('status', '--porcelain'), /^\?\? changelog\/1\.0\.2\.json$/);
+  assert.match(box.publish('v1.0.2_desktop-test', '--push').stderr,
+    /Commit the changelog entry changelog\/1\.0\.2\.json/);
 });
 
 test('publish.sh checks the incremented version before changing anything', t => {

@@ -7,6 +7,8 @@ import {
 import { isDesktopTest } from 'src/platform/runtime';
 
 let bundled: ChangelogEntry[] | undefined;
+/** Nouveautés déjà lues, par version proposée : rouvrir la fenêtre ne relit pas le flux. */
+const notesByVersion = new Map<string, ChangelogEntry[]>();
 
 function parseJson(text: unknown): unknown {
   if (typeof text !== 'string') return undefined;
@@ -44,12 +46,18 @@ export default {
 
   /** Ce qu'apporte la mise à jour vers `offeredVersion`. Ne lève jamais d'erreur. */
   updateNotes: async (offeredVersion: string): Promise<ChangelogEntry[]> => {
+    const known = notesByVersion.get(offeredVersion);
+    if (known) return known;
+    const feed = await feedEntries();
     // En cas de doublon, la première entrée l'emporte : le flux passe avant les entrées embarquées.
-    const entries = parseChangelogEntries([...await feedEntries(), ...bundledEntries()]);
-    return changelogForUpdate(entries, {
+    const entries = parseChangelogEntries([...feed, ...bundledEntries()]);
+    const notes = changelogForUpdate(entries, {
       installedVersion: process.env.APP_VERSION ?? '',
       offeredVersion,
       includeTest: isDesktopTest,
     });
+    // Flux indisponible, ou pas encore à jour pour cette version : la prochaine ouverture réessaie.
+    if (feed.some(({ version }) => version === offeredVersion)) notesByVersion.set(offeredVersion, notes);
+    return notes;
   },
 };

@@ -950,6 +950,7 @@ export default {
     currentVersion: 'You are using version {version}.',
     testVersion: 'Test version',
     showDetails: 'Show details',
+    showDetailsOf: 'Show details of version {version}',
     added: 'New',
     improved: 'Improvements',
     fixed: 'Fixes',

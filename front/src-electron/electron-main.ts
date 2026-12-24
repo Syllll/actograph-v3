@@ -768,9 +768,10 @@ handleIpc('get-update-state', () => {
 
 // `net.fetch` suit le proxy du système. ActoGraph Test coupe le réseau de
 // Chromium (voir `host-resolver-rules`) : il passe par Node, comme ses mises à jour.
-handleIpc('get-changelog-feed', () =>
-  fetchChangelogFeed((url, init) => isDesktopTest ? fetch(url, init) : net.fetch(url, init))
-);
+handleIpc('get-changelog-feed', () => {
+  assertUpdatesEnabled();
+  return fetchChangelogFeed((url, init) => isDesktopTest ? fetch(url, init) : net.fetch(url, init));
+});
 
 handleIpc('install-update', async (event, arg) => {
   assertUpdatesEnabled();

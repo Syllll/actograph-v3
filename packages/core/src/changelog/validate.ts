@@ -10,11 +10,16 @@ const ENTRY_KEYS = ['version', 'date', 'channel', ...CHANGELOG_LANGUAGES];
 const TEXT_KEYS = ['title', 'summary', 'details'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Vrai si le texte contient un retour à la ligne ou un autre caractère de contrôle. */
+/**
+ * Vrai si le texte contient un caractère de contrôle (C0, C1), un séparateur de
+ * ligne ou un contrôle bidirectionnel, qui réordonnerait le texte à l'affichage.
+ * Mêmes règles que `is_forbidden` dans `scripts/changelog.sh`.
+ */
 function hasControlCharacter(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
-    if (code < 0x20 || code === 0x7f) return true;
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f) ||
+      (code >= 0x2028 && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069)) return true;
   }
   return false;
 }
@@ -115,16 +120,18 @@ export function validateChangelogEntry(
  * Lit des entrées venues d'une source non sûre (fichiers embarqués, flux
  * réseau) : accepte une liste ou un flux `{ entries }`, écarte sans bruit ce
  * qui est invalide ou en double, et rend les entrées de la plus récente à la
- * plus ancienne. Ne lève jamais d'erreur.
+ * plus ancienne, plafonnées aux plus récentes. Ne lève jamais d'erreur.
  */
 export function parseChangelogEntries(value: unknown): ChangelogEntry[] {
   const candidates = Array.isArray(value) ? value : isRecord(value) ? value.entries : undefined;
   if (!Array.isArray(candidates)) return [];
   const byVersion = new Map<string, ChangelogEntry>();
-  for (const candidate of candidates.slice(0, CHANGELOG_LIMITS.entries)) {
+  for (const candidate of candidates) {
     if (validateChangelogEntry(candidate).length > 0) continue;
     const entry = candidate as ChangelogEntry;
     if (!byVersion.has(entry.version)) byVersion.set(entry.version, entry);
   }
-  return [...byVersion.values()].sort((a, b) => compareChangelogVersions(b.version, a.version));
+  return [...byVersion.values()]
+    .sort((a, b) => compareChangelogVersions(b.version, a.version))
+    .slice(0, CHANGELOG_LIMITS.entries);
 }

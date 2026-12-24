@@ -18,6 +18,7 @@
       switch-toggle-side
       :default-opened="detailsOpen"
       :label="$t('changelog.showDetails')"
+      :toggle-aria-label="$t('changelog.showDetailsOf', { version: entry.version })"
       header-class="changelog-entry__toggle"
     >
       <section v-for="section in sections" :key="section.kind" class="changelog-entry__section">

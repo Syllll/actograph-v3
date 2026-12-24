@@ -60,6 +60,30 @@ describe('nouveautés d’une mise à jour', () => {
     expect(notes.map(({ fr }) => fr.title)).toEqual(['du flux', '3.1.15']);
   });
 
+  it('ne relit pas le flux pour une version déjà lue ; une autre version le relit', async () => {
+    invoke.mockResolvedValue(feed(entry('3.1.17'), entry('3.1.16'), entry('3.1.15')));
+    const service = load({});
+    expect(versions(await service.updateNotes('3.1.16'))).toEqual(['3.1.16', '3.1.15']);
+    expect(versions(await service.updateNotes('3.1.16'))).toEqual(['3.1.16', '3.1.15']);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(versions(await service.updateNotes('3.1.17'))).toEqual(['3.1.17', '3.1.16', '3.1.15']);
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['canal en erreur', () => Promise.reject(new Error('IPC'))],
+    ['flux indisponible', () => Promise.resolve(null)],
+    ['contenu invalide', () => Promise.resolve('<html>404</html>')],
+    ['flux sans la version proposée', () => Promise.resolve(feed(entry('3.1.15')))],
+  ])('%s : la lecture suivante réessaie', async (_case, answer) => {
+    invoke.mockImplementationOnce(answer).mockResolvedValue(feed(entry('3.1.16', 'stable', 'du flux')));
+    // Même quand les entrées embarquées suffisent à répondre.
+    const service = load({ bundled: JSON.stringify([entry('3.1.16', 'stable', 'embarquée')]) });
+    expect((await service.updateNotes('3.1.16'))[0].fr.title).toBe('embarquée');
+    expect((await service.updateNotes('3.1.16'))[0].fr.title).toBe('du flux');
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
   it('écarte seulement les entrées invalides du flux', async () => {
     invoke.mockResolvedValue(feed({ version: '3.1.16' }, entry('3.1.15')));
     expect(versions(await load({}).updateNotes('3.1.16'))).toEqual(['3.1.15']);

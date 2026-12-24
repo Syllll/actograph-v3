@@ -200,6 +200,7 @@ async function main() {
         ['ready-to-check-updates'],
         ['download-update'],
         ['install-update'],
+        ['get-changelog-feed'],
       ];
       return Promise.all(calls.map(async ([channel, data]) => {
         try {

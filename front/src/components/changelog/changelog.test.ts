@@ -7,6 +7,8 @@ import { nextTick, ref } from 'vue';
 import type { ChangelogEntry as Entry } from '@actograph/core';
 import { useAvailableUpdate } from 'src/composables/use-available-update';
 import changelogService from '@services/changelog/index.service';
+import fr from 'src/i18n/fr';
+import enUS from 'src/i18n/en-US';
 import ChangelogEntry from './ChangelogEntry.vue';
 import SoftwareVersion from './SoftwareVersion.vue';
 import UpdateNotes from './UpdateNotes.vue';
@@ -72,6 +74,17 @@ describe('une version', () => {
     expect(wrapper.find('.changelog-entry__toggle').attributes('aria-expanded')).toBe('true');
   });
 
+  it('nomme chaque volet avec sa version, sans changer le libellé visible', () => {
+    const toggle = mountIt(ChangelogEntry, { entry: entry('3.1.14') }).find('.changelog-entry__toggle');
+    expect(toggle.attributes('aria-label')).toBe('changelog.showDetailsOf 3.1.14');
+    expect(toggle.find('.q-item__label').text()).toBe('changelog.showDetails');
+    for (const { changelog } of [fr, enUS]) {
+      expect(changelog.showDetailsOf).toContain('{version}');
+      // Le nom accessible reprend le libellé visible (WCAG 2.5.3).
+      expect(changelog.showDetailsOf.startsWith(changelog.showDetails)).toBe(true);
+    }
+  });
+
   it('suit la langue ; pas de volet sans détail ; pastille de test', async () => {
     const wrapper = mountIt(ChangelogEntry, { entry: entry('3.1.15', { channel: 'test' }) });
     mockLocale.value = 'en-US';
@@ -89,11 +102,15 @@ describe('nouveautés de la mise à jour', () => {
     jest.spyOn(changelogService, 'updateNotes')
       .mockReturnValue(new Promise((done) => { resolve = done; }));
     const wrapper = mountIt(UpdateNotes, { version: '3.1.16' });
-    expect(wrapper.text()).toContain('changelog.notesLoading');
+    const live = wrapper.find('[aria-live="polite"]');
+    expect(live.text()).toBe('changelog.notesLoading');
     resolve([entry('3.1.16'), entry('3.1.15')]);
     await flushPromises();
     expect(changelogService.updateNotes).toHaveBeenCalledWith('3.1.16');
     expect(wrapper.findAll('article')).toHaveLength(2);
+    // La liste n'est pas annoncée d'un bloc par les lecteurs d'écran.
+    expect(live.text()).toBe('');
+    expect(wrapper.find('[aria-live] article').exists()).toBe(false);
     expect(wrapper.findAll('article')[0].text()).toContain('3.1.16');
     expect(wrapper.findAll('[aria-expanded="true"]')).toHaveLength(0);
   });
@@ -102,7 +119,8 @@ describe('nouveautés de la mise à jour', () => {
     jest.spyOn(changelogService, 'updateNotes').mockResolvedValue([]);
     const wrapper = mountIt(UpdateNotes, { version: '3.1.16' });
     await flushPromises();
-    expect(wrapper.text()).toBe('changelog.notesEmpty');
+    expect(wrapper.find('[aria-live="polite"]').text()).toBe('changelog.notesEmpty');
+    expect(wrapper.find('[role=region]').exists()).toBe(false);
   });
 });
 

@@ -39,6 +39,32 @@ describe('validateChangelogEntry', () => {
     expect(validateChangelogEntry(value)).toEqual([expect.stringContaining(problem)]);
   });
 
+  it('compte les longueurs en unités UTF-16', () => {
+    const title = (letters: number) => `${'a'.repeat(letters)}😀`;
+    expect(validateChangelogEntry(withFr({ title: title(CHANGELOG_LIMITS.titleLength - 2) }))).toEqual([]);
+    expect(validateChangelogEntry(withFr({ title: title(CHANGELOG_LIMITS.titleLength - 1) })))
+      .toEqual([expect.stringContaining('fr.title must not exceed')]);
+  });
+
+  // Mêmes caractères que dans scripts/changelog.test.cjs.
+  it.each([0x00, 0x1f, 0x7f, 0x80, 0x85, 0x9f, 0x2028, 0x2029, 0x202a, 0x202e, 0x2066, 0x2069])(
+    'refuse le caractère de contrôle %i au milieu d’un texte', (code) => {
+      expect(validateChangelogEntry(withFr({ title: `a${String.fromCharCode(code)}b` })))
+        .toEqual(['fr.title must be a single line of plain text']);
+    });
+
+  it.each([0xa0, 0x2027, 0x202f, 0x2065, 0x206a, 0xfeff])(
+    'accepte le caractère %i au milieu d’un texte', (code) => {
+      expect(validateChangelogEntry(withFr({ title: `a${String.fromCharCode(code)}b` }))).toEqual([]);
+    });
+
+  it.each([0x09, 0x20, 0xa0, 0x1680, 0x2000, 0x200a, 0x2028, 0x202f, 0x205f, 0x3000, 0xfeff])(
+    'refuse l’espace %i en bord de texte', (code) => {
+      const space = String.fromCharCode(code);
+      for (const title of [`${space}a`, `a${space}`])
+        expect(validateChangelogEntry(withFr({ title }))).toEqual(['fr.title must not be empty or padded']);
+    });
+
   it('ne refuse les champs inconnus qu’en mode strict', () => {
     const value = { ...withFr({ note: 'a', details: { removed: ['a'] } }), extra: true };
     expect(validateChangelogEntry(value)).toEqual([]);
@@ -62,6 +88,15 @@ describe('parseChangelogEntries', () => {
   it('écarte les entrées invalides et garde la première en cas de doublon', () => {
     const duplicate = { ...base, date: '2020-01-01' };
     expect(parseChangelogEntries([null, { ...base, version: 'x' }, base, duplicate])).toEqual([base]);
+  });
+
+  it('garde les plus récentes au-delà du plafond, même en ordre croissant', () => {
+    const count = CHANGELOG_LIMITS.entries + 20;
+    const ascending = Array.from({ length: count }, (_, patch) => changelogEntry(`3.1.${patch}`));
+    const kept = versions([...Array(10).fill(null), ...ascending]);
+    expect(kept).toHaveLength(CHANGELOG_LIMITS.entries);
+    expect(kept[0]).toBe(`3.1.${count - 1}`);
+    expect(kept[kept.length - 1]).toBe('3.1.20');
   });
 
   it.each([null, undefined, 'texte', 3, {}, { entries: {} }])('rend une liste vide pour %j', (value) => {

@@ -7,7 +7,8 @@
     @update:model-value="$emit('update:triggerOpen', $event)"
   >
     <div class="q-px-sm">
-      <!-- Masquées, pas démontées : revenir au téléchargement après une erreur ne les relit pas. -->
+      <!-- Masquées, pas démontées : les volets ouverts le restent après une erreur. À la fermeture
+           de la fenêtre, tout est démonté ; le service évite alors de relire le flux. -->
       <UpdateNotes v-show="!['installing', 'error'].includes(state.phase)" :version="version" />
       <div v-if="state.phase === 'ready'" class="column items-center text-center q-py-md">
         <q-icon name="mdi-check-circle-outline" color="positive" size="48px" class="q-mb-sm" />

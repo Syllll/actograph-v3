@@ -956,6 +956,7 @@ export default {
     currentVersion: 'Vous utilisez la version {version}.',
     testVersion: 'Version de test',
     showDetails: 'Voir le détail',
+    showDetailsOf: 'Voir le détail de la version {version}',
     added: 'Nouveautés',
     improved: 'Améliorations',
     fixed: 'Corrections',

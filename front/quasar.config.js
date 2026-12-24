@@ -26,12 +26,6 @@ const testDesktop = {
 // Required to parse .env file
 require('dotenv').config();
 
-// La CI réécrit package.json pour les builds bureau, pas pour le build web :
-// celui-ci reçoit son numéro par ACTOGRAPH_APP_VERSION.
-const version = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(process.env.ACTOGRAPH_APP_VERSION ?? '')
-  ? process.env.ACTOGRAPH_APP_VERSION
-  : JSON.parse(packageJson).version || 0;
-
 /**
  * Historique des versions embarqué : les fichiers ../changelog/X.Y.Z.json, en
  * une chaîne JSON. Il passe par une variable d'environnement comme les autres
@@ -105,6 +99,14 @@ const sassOptions = {
 };
 
 module.exports = configure(function (ctx) {
+  // La CI réécrit package.json pour les builds bureau, pas pour le build web :
+  // lui seul reçoit son numéro par ACTOGRAPH_APP_VERSION. Le bureau l'ignore,
+  // pour toujours afficher le même numéro que `app.getVersion()`.
+  const webVersion = ctx.mode.spa ? process.env.ACTOGRAPH_APP_VERSION ?? '' : '';
+  const version = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(webVersion)
+    ? webVersion
+    : JSON.parse(packageJson).version || 0;
+
   if (desktopChannel !== 'prod' && desktopChannel !== 'test') {
     throw new Error('ACTOGRAPH_DESKTOP_CHANNEL must be prod or test');
   }

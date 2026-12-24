@@ -24,9 +24,10 @@ fi
 set -e
 
 # CI only sees committed entries: a forgotten one would burn the pushed tag.
+# Drafts of other versions do not matter. Usage: require_committed_changelog X.Y.Z
 require_committed_changelog() {
-    if [ -n "$(git status --porcelain -- changelog)" ]; then
-        echo "Commit the changelog/ changes before publishing." >&2
+    if [ -n "$(git status --porcelain -- "changelog/$1.json")" ]; then
+        echo "Commit the changelog entry changelog/$1.json before publishing." >&2
         exit 1
     fi
 }
@@ -62,7 +63,10 @@ if [[ "$1" == v* || "$1" == test || "${2:-}" == web ]]; then
     echo "$tag at $(git rev-parse --short HEAD)"
     [[ "$mode" == --push ]] || exit 0
     git diff --quiet HEAD -- || { echo "Commit tracked changes before tagging." >&2; exit 1; }
-    require_committed_changelog
+    # shellcheck source=release-tag.sh
+    source scripts/release-tag.sh
+    parse_release_tag "$tag"
+    require_committed_changelog "$RELEASE_VERSION"
     if git show-ref --verify --quiet "refs/tags/$tag"; then
         echo "Tag $tag already exists" >&2
         exit 1
@@ -268,7 +272,7 @@ if [ "$target" = "desktop" ] || [ "$target" = "desktop-mobile" ]; then
     changelogChannel=stable
     [ "$deployType" = "prod" ] || changelogChannel=test
     bash "$scriptFolderPath/changelog.sh" check "$newVersion" "$changelogChannel"
-    (cd "$repoRoot" && require_committed_changelog)
+    (cd "$repoRoot" && require_committed_changelog "$newVersion")
 fi
 
 if [ "$target" != "desktop" ]; then

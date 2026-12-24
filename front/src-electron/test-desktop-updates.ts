@@ -7,6 +7,8 @@ import { Transform } from 'stream';
 
 // This transport is deliberately independent of Chromium and the stable GitHub provider.
 // No server-controlled URLs, redirects, proxy fallback or credentials in the renderer.
+// Release notes are the one other host reached for updates: `changelog-feed.ts` reads a fixed
+// GitHub Pages URL, read-only and unsigned, but only displayed, validated and size-limited.
 const origin = 'https://test-web-api.actograph.io/desktop-test/';
 const targets: Record<string, string> = require('./test-targets.json');
 

@@ -34,7 +34,11 @@ export interface ChangelogEntry extends Record<ChangelogLanguage, ChangelogText>
   channel: ChangelogChannel;
 }
 
-/** Flux public : toutes les entrées, de la plus récente à la plus ancienne. */
+/**
+ * Flux public, de la plus récente à la plus ancienne : toutes les entrées
+ * stables, mais seulement les dernières entrées de test
+ * (voir `scripts/changelog.sh feed`).
+ */
 export interface ChangelogFeed {
   schema: 1;
   entries: ChangelogEntry[];
@@ -42,6 +46,7 @@ export interface ChangelogFeed {
 
 /** Bornes communes aux fichiers du dépôt et au flux lu sur le réseau. */
 export const CHANGELOG_LIMITS = {
+  // Longueurs en unités UTF-16, comme `String.length` : un emoji compte pour 2.
   titleLength: 80,
   summaryItems: 6,
   summaryItemLength: 240,

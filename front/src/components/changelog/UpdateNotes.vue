@@ -1,11 +1,17 @@
 <template>
-  <div class="update-notes" aria-live="polite" :aria-busy="state.loading">
-    <div v-if="state.loading" class="row items-center text-body2 text-neutral-high q-gutter-x-sm">
-      <q-spinner size="1.25em" />
-      <span>{{ $t('changelog.notesLoading') }}</span>
+  <div class="update-notes">
+    <!-- Seuls les messages sont annoncés : la liste, longue, se lit à la demande. -->
+    <div aria-live="polite">
+      <div v-if="state.loading" class="row items-center text-body2 text-neutral-high q-gutter-x-sm">
+        <q-spinner size="1.25em" />
+        <span>{{ $t('changelog.notesLoading') }}</span>
+      </div>
+      <p v-else-if="!state.entries.length" class="text-body2 text-neutral-high q-mb-none">
+        {{ $t('changelog.notesEmpty') }}
+      </p>
     </div>
     <div
-      v-else-if="state.entries.length"
+      v-if="!state.loading && state.entries.length"
       class="update-notes__list"
       tabindex="0"
       role="region"
@@ -13,9 +19,6 @@
     >
       <ChangelogEntry v-for="entry in state.entries" :key="entry.version" :entry="entry" />
     </div>
-    <p v-else class="text-body2 text-neutral-high q-mb-none">
-      {{ $t('changelog.notesEmpty') }}
-    </p>
   </div>
 </template>
 
