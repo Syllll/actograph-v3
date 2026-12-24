@@ -4,6 +4,7 @@ exports[`graphe : montage et restauration des réglages rendu inchangé (barre, 
 "
 <div class="fit column graph-shell">
   <div class="graph-header row items-center justify-end q-pa-sm">
+    <div class="stub-GraphToolsBar graph-header__tools"></div>
     <div class="zoom-controls row items-center q-gutter-sm"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-grey-8 q-btn--actionable q-focusable q-hoverable q-btn--dense" tabindex="0" type="button"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">add</i></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-grey-8 q-btn--actionable q-focusable q-hoverable q-btn--dense" tabindex="0" type="button"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">remove</i></span></button>
       <hr class="q-separator q-separator--vertical" aria-orientation="vertical"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-grey-8 q-btn--actionable q-focusable q-hoverable q-btn--dense" tabindex="0" type="button"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">restart_alt</i></span></button>
       <hr class="q-separator q-separator--vertical" aria-orientation="vertical"><label class="q-field row no-wrap items-start q-field--outlined q-select q-field--auto-height q-select--without-input q-select--without-chips q-select--single q-field--float q-field--labeled q-field--dense" style="min-width: 190px;" for="f_ID">
@@ -34,12 +35,13 @@ exports[`graphe : montage et restauration des réglages rendu inchangé (barre, 
       </button>
     </div>
   </div>
-  <div class="graph-plot-hint text-caption text-grey-7 q-px-sm q-pt-xs" data-test="graph-plot-edit-hint"><i class="q-icon mdi mdi-cursor-default-click-outline q-mr-xs" style="font-size: 18px;" aria-hidden="true" role="presentation"> </i> graphUi.plotEditHint</div>
+  <div class="stub-AdjustHintBar"></div>
   <div class="stub-UnmatchedReadingsBanner q-mx-sm q-mb-xs"></div>
   <div class="stub-MissingEndBanner graph-scope-warning q-mx-sm q-mb-xs"></div>
   <div class="canvas-container relative-position"><canvas class="d-canvas-stub fit"></canvas>
     <div class="stub-StudentWatermark"></div>
   </div>
   <div class="stub-TimeRangeSlider"></div>
+  <div class="stub-EventPanelHost" controller="[object Object]"></div>
 </div>"
 `;

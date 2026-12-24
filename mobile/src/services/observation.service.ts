@@ -13,7 +13,12 @@ import {
   type ReadingType,
 } from '@database/repositories/reading.repository';
 import { computeNextDuplicateName } from '@utils/chronicle-name';
-import { getLocalTimeZone } from '@actograph/core';
+import {
+  ANNOTATIONS_META_KEY,
+  getLocalTimeZone,
+  ORIGINAL_READINGS_META_KEY,
+  READINGS_ADJUSTMENT_META_KEY,
+} from '@actograph/core';
 
 export interface IObservationFull {
   observation: IObservationEntity;
@@ -237,12 +242,19 @@ class ObservationService {
       allObservations.map((obs) => obs.name)
     );
 
+    // Ce qui tient aux relevés ne suit pas une copie qui n'en a pas : annotations,
+    // accord d'ajustement et relevés d'origine de la séance précédente.
+    const meta: Record<string, unknown> = { ...source.observation.meta, timeZone: getLocalTimeZone() };
+    for (const key of [ANNOTATIONS_META_KEY, READINGS_ADJUSTMENT_META_KEY, ORIGINAL_READINGS_META_KEY]) {
+      delete meta[key];
+    }
+
     const newObservation = await observationRepository.createWithProtocol({
       name: newName,
       description: source.observation.description,
       type: source.observation.type,
       mode: source.observation.mode,
-      meta: { ...source.observation.meta, timeZone: getLocalTimeZone() },
+      meta,
     });
 
     try {

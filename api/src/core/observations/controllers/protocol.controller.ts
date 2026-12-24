@@ -20,6 +20,7 @@ import { allMainUsers, UserRoleEnum } from '@users/utils/user-role.enum';
 import { Roles } from '@users/utils/roles.decorator';
 import { BaseController } from '@utils/controllers/base.controller';
 import { ObservationService } from '../services/observation/index.service';
+import { WithListObservation } from '../services/observation/list-meta';
 import { ProtocolService } from '../services/protocol/index.service';
 import { ReadingService } from '../services/reading.service';
 import { ActivityGraphService } from '../services/activity-graph.service';
@@ -486,7 +487,7 @@ export class ProtocolController extends BaseController {
     relations: string[] = [],
     @Query('searchString', new DefaultValuePipe('*'), ParseFilterPipe)
     searchString: string,
-  ): Promise<IPaginationOutput<Protocol>> {
+  ): Promise<IPaginationOutput<WithListObservation<Protocol>>> {
     const user = req.user;
     const results = await this.protocolService.find.findAndPaginateWithOptions(
       {

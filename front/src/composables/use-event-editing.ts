@@ -1,32 +1,32 @@
 /**
- * Événements ponctuels : catégories discrètes dessinées en trait vertical sur
+ * Événements ponctuels (catégories discrètes) : lignes en trait vertical sur
  * tout le graphe, ajout, correction et suppression d'un événement daté. Un
  * intitulé nouveau crée l'observable (`useProtocolEditing().addObservable`),
- * puis le relevé est écrit par l'écriture groupée des relevés
- * (`applyRangeOperations`), comme une plage. Une date avant le début propose
+ * puis le relevé est écrit par `useReadingsBatch`, comme une plage : une
+ * action de l'historique du graphe. Une date avant le début propose
  * de reculer le début. Rien n'est écrit sur une chronique dont l'édition
- * n'est pas disponible (`usePlotEditingAvailability` : en direct, lecture
- * seule, opération en cours).
+ * n'est pas disponible (`usePlotEditingAvailability`).
  */
 import { computed } from 'vue';
-import { Notify } from 'quasar';
-import { useI18n } from 'vue-i18n';
 import {
   DisplayModeEnum,
   getEffectiveDisplayMode,
   getReadingRef,
   ProtocolItemActionEnum,
   ReadingTypeEnum,
+  summarizeBatch,
   type IProtocolItem,
-  type RangeOperation,
+  type ReadingBatchOperation,
 } from '@actograph/core';
 import { useObservation } from 'src/composables/use-observation';
 import { useProtocolEditing } from 'src/composables/use-protocol-editing';
 import { useChronicleStart, type ChronicleStartOptions } from 'src/composables/use-chronicle-start';
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
+import { useReadingsBatch, type CommitResult } from 'src/composables/graph-tools/use-readings-batch';
+import { currentReadingRef } from 'src/utils/reading-ref';
 import { visibleObservables } from 'src/utils/protocol-groups';
 
-/** Ligne d'événements : catégorie discrète en trait vertical. */
+/** Ligne d'événements : catégorie discrète. */
 export interface EventLine {
   categoryId: string;
   categoryName: string;
@@ -56,32 +56,42 @@ export interface EventEditingOptions {
 }
 
 export const useEventEditing = (options: EventEditingOptions = {}) => {
-  const { t } = useI18n();
   const observation = useObservation();
   const protocolEditing = useProtocolEditing({ notifySuccess: options.notifySuccess });
   const { proposeStartMove } = useChronicleStart({ confirm: options.confirmStartMove });
   const availability = usePlotEditingAvailability();
+  const { commit, withStartMove } = useReadingsBatch();
 
   const categories = computed(() =>
     (observation.protocol.sharedState.currentProtocol?._items ?? []) as IProtocolItem[]);
 
-  /** Catégories ponctuelles dessinées en trait vertical, dans l'ordre du protocole. */
-  const eventLines = computed<EventLine[]>(() => categories.value
-    .filter((category) => category.type === 'category'
-      && category.action === ProtocolItemActionEnum.Discrete
-      && getEffectiveDisplayMode(category) === DisplayModeEnum.VerticalLine)
-    .map((category) => ({
-      categoryId: category.id,
-      categoryName: category.name,
-      observableNames: visibleObservables(category.children).map((child) => child.name),
-    })));
+  const discreteCategories = computed(() => categories.value
+    .filter((category) => category.type === 'category' && category.action === ProtocolItemActionEnum.Discrete));
+  const toLine = (category: IProtocolItem): EventLine => ({
+    categoryId: category.id,
+    categoryName: category.name,
+    observableNames: visibleObservables(category.children).map((child) => child.name),
+  });
+
+  /** Toutes les catégories ponctuelles, dans l'ordre du protocole : leurs événements se corrigent depuis le graphe. */
+  const discreteLines = computed<EventLine[]>(() => discreteCategories.value.map(toLine));
+  /** Celles qui sont dessinées en trait vertical : les lignes d'événements de l'Atelier. */
+  const eventLines = computed<EventLine[]>(() => discreteCategories.value
+    .filter((category) => getEffectiveDisplayMode(category) === DisplayModeEnum.VerticalLine)
+    .map(toLine));
 
   const readings = () => (observation.readings.sharedState.currentReadings ?? []) as unknown as
     Array<{ id?: number | null; tempId?: string | null; type?: string; name?: string | null; dateTime: Date | string }>;
 
+  /** Événement posé désigné par la référence de son relevé, même s'il a été enregistré depuis. */
+  const findEvent = (readingRef: string): EventEntry | undefined => {
+    const ref = currentReadingRef(readings(), readingRef);
+    return discreteLines.value.flatMap((line) => eventsOf(line.categoryId)).find((event) => event.readingRef === ref);
+  };
+
   /** Événements posés d'une ligne, dans l'ordre des dates. */
   const eventsOf = (categoryId: string): EventEntry[] => {
-    const line = eventLines.value.find((entry) => entry.categoryId === categoryId);
+    const line = discreteLines.value.find((entry) => entry.categoryId === categoryId);
     if (!line) return [];
     const names = new Set(line.observableNames);
     return readings()
@@ -96,30 +106,6 @@ export const useEventEditing = (options: EventEditingOptions = {}) => {
       .sort((a, b) => a.date.getTime() - b.date.getTime());
   };
 
-  /**
-   * Événement d'une ligne désigné sur le graphe (intitulé et instant, avec
-   * l'identifiant du relevé quand il est connu).
-   */
-  const findEvent = (target: {
-    categoryId: string;
-    observableName: string;
-    timeMs: number;
-    readingId?: number | null;
-    readingTempId?: string | null;
-  }): EventEntry | null => {
-    const events = eventsOf(target.categoryId);
-    if (target.readingId != null) {
-      const byId = events.find((event) => event.readingRef === `id:${target.readingId}`);
-      if (byId) return byId;
-    }
-    if (target.readingTempId) {
-      const byTemp = events.find((event) => event.readingRef === `tmp:${target.readingTempId}`);
-      if (byTemp) return byTemp;
-    }
-    return events.find((event) => event.name === target.observableName
-      && event.date.getTime() === target.timeMs) ?? null;
-  };
-
   /** Crée une ligne d'événements en trait vertical sur tout le graphe. */
   const addEventLine = (name: string): Promise<boolean> => {
     if (!availability.enabled.value) return Promise.resolve(false);
@@ -130,70 +116,76 @@ export const useEventEditing = (options: EventEditingOptions = {}) => {
     });
   };
 
-  /** Crée l'intitulé dans la ligne s'il est nouveau ; faux si impossible. */
+  /** Crée l'intitulé dans la ligne s'il est nouveau ; faux si impossible, ou si la chronique a changé. */
   const ensureName = async (line: EventLine, name: string): Promise<boolean> => {
     if (line.observableNames.includes(name)) return true;
-    return protocolEditing.addObservable(line.categoryId, { name });
+    const id = observation.sharedState.currentObservation?.id;
+    return (await protocolEditing.addObservable(line.categoryId, { name }))
+      && observation.sharedState.currentObservation?.id === id;
   };
 
-  const write = async (operations: RangeOperation[]): Promise<boolean> => {
-    try {
-      await observation.readings.methods.applyRangeOperations(operations);
-      return true;
-    } catch (error) {
-      console.error('Event write failed:', error);
-      Notify.create({ type: 'negative', message: t('rangesUi.saveFailed') });
-      return false;
-    }
-  };
+  /** Écrit un relevé, en une action ; le graphe montre le résultat, l'échec est notifié. */
+  const write = (
+    code: 'event-add' | 'event-update' | 'event-delete',
+    planned: ReadingBatchOperation,
+    observable: string,
+  ): Promise<CommitResult> => commit(() => {
+    const operation = planned.type === 'create'
+      ? planned
+      : { ...planned, readingId: currentReadingRef(readings(), planned.readingId) };
+    return { operations: [operation], summary: summarizeBatch(code, [operation], { observable }), silent: true };
+  });
 
   /** Ajoute un événement ; crée son intitulé s'il est nouveau. Vrai si écrit. */
   const addEvent = async (event: NewEvent): Promise<boolean> => {
     if (!availability.enabled.value) return false;
-    const line = eventLines.value.find((entry) => entry.categoryId === event.categoryId);
+    const line = discreteLines.value.find((entry) => entry.categoryId === event.categoryId);
     const name = event.name.trim();
     if (!line || !name || !Number.isFinite(event.date.getTime())) return false;
     if (!(await ensureName(line, name))) return false;
-    if (!(await write([{ type: 'create', categoryId: line.categoryId, role: 'state', name, dateTime: event.date }]))) {
-      return false;
-    }
-    await proposeStartMove(event.date);
+    const operation: ReadingBatchOperation = {
+      type: 'create', key: 'event', reading: { type: ReadingTypeEnum.DATA, name, dateTime: event.date },
+    };
+    const { ok, entryId } = await write('event-add', operation, name);
+    if (!ok) return false;
+    await proposeStartMove(event.date, (move) => withStartMove(entryId, move));
     return true;
   };
 
   /** Corrige l'intitulé ou la date d'un événement posé. Vrai si écrit (ou rien à changer). */
   const updateEvent = async (readingRef: string, next: { name: string; date: Date }): Promise<boolean> => {
     if (!availability.enabled.value) return false;
-    const current = eventLines.value.flatMap((line) => eventsOf(line.categoryId))
-      .find((event) => event.readingRef === readingRef);
-    const line = current ? eventLines.value.find((entry) => entry.categoryId === current.categoryId) : null;
+    const current = findEvent(readingRef);
+    const line = current ? discreteLines.value.find((entry) => entry.categoryId === current.categoryId) : null;
     const name = next.name.trim();
     if (!current || !line || !name || !Number.isFinite(next.date.getTime())) return false;
     const sameName = name === current.name;
     const sameDate = next.date.getTime() === current.date.getTime();
     if (sameName && sameDate) return true;
     if (!(await ensureName(line, name))) return false;
-    const operation: RangeOperation = {
+    const operation: ReadingBatchOperation = {
       type: 'update',
       readingId: readingRef,
-      ...(sameName ? {} : { name }),
-      ...(sameDate ? {} : { dateTime: next.date }),
+      patch: { ...(sameName ? {} : { name }), ...(sameDate ? {} : { dateTime: next.date }) },
     };
-    if (!(await write([operation]))) return false;
-    if (!sameDate) await proposeStartMove(next.date);
+    const { ok, entryId } = await write('event-update', operation, name);
+    if (!ok) return false;
+    if (!sameDate) await proposeStartMove(next.date, (move) => withStartMove(entryId, move));
     return true;
   };
 
   /** Supprime un événement posé (l'intitulé reste dans la ligne). Vrai si écrit. */
   const deleteEvent = async (readingRef: string): Promise<boolean> => {
     if (!availability.enabled.value) return false;
-    return write([{ type: 'delete', readingId: readingRef }]);
+    const observable = findEvent(readingRef)?.name ?? '';
+    return (await write('event-delete', { type: 'delete', readingId: readingRef }, observable)).ok;
   };
 
   return {
-    /** Écriture possible (saisie manuelle, ni lecture seule ni opération en cours). */
+    /** Écriture possible (`usePlotEditingAvailability`). */
     available: availability.enabled,
     eventLines,
+    discreteLines,
     eventsOf,
     findEvent,
     addEventLine,

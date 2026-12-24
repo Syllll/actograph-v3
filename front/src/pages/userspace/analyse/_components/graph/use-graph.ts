@@ -87,6 +87,9 @@ let redrawGeneration = 0;
  */
 let scheduledRedrawSuppressionCount = 0;
 
+/** Appelés juste avant `setData` : ce qui dépend des relevés arrive avec le même dessin. */
+const beforeRedraw = new Set<() => void>();
+
 const clearScheduledRedraw = (): void => {
   if (scheduledRedrawId !== null) {
     clearTimeout(scheduledRedrawId);
@@ -166,6 +169,7 @@ export const useGraph = (options?: {
       // Plage visible appliquée avant setData : le moteur la borne aux données.
       void pixiApp.setTimeRange(toRangeInput(sharedState.timeRange), { redraw: false });
 
+      beforeRedraw.forEach((prepare) => prepare());
       pixiApp.setData({
         ...(obs as ICoreObservation),
         readings: normalizedReadings,
@@ -501,6 +505,11 @@ export const useGraph = (options?: {
     setGraphOptions,
     setAxisStretch,
     setTimeRange,
+    /** Exécute `prepare` juste avant chaque redessin complet ; rend le débranchement. */
+    onBeforeRedraw: (prepare: () => void): (() => void) => {
+      beforeRedraw.add(prepare);
+      return () => { beforeRedraw.delete(prepare); };
+    },
     /** Redessin complet immédiat (setData + draw). */
     requestRedraw,
     /** Redessin complet coalescé (50 ms). */

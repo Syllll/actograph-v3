@@ -217,3 +217,17 @@ export function parseCalendarDateAtNoonInTimeZone(dateText: string, timeZone: st
   if (!/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) return null;
   return parseCalendarDateTimeInTimeZone(`${trimmed} 12:00:00.000`, timeZone);
 }
+
+/**
+ * Même heure, `days` jours civils plus tard (ou plus tôt) dans ce fuseau ; sans
+ * fuseau, celui de l'appareil. Si cette heure n'existe pas ce jour-là, le décalage
+ * est de 24 heures par jour.
+ */
+export function shiftCivilDays(ms: number, days: number, timeZone?: string): number {
+  if (days === 0) return ms;
+  const zone = timeZone ?? getLocalTimeZone();
+  const parts = getCalendarDateParts(new Date(ms), zone);
+  const target = new Date(utcMsFromCivil({ ...parts, day: parts.day + days }));
+  const wallText = Number.isFinite(target.getTime()) ? target.toISOString().slice(0, -1) : '';
+  return parseCalendarDateTimeInTimeZone(wallText, zone)?.getTime() ?? ms + days * 24 * 3_600_000;
+}

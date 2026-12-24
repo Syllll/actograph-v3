@@ -13,6 +13,7 @@ import {
   ObservationModeEnum,
   compareReadingsByTime,
   autoCorrectReadings,
+  ORIGINAL_READINGS_META_KEY,
   ProtocolItemTypeEnum,
   ProtocolItemActionEnum,
   ReadingTypeEnum,
@@ -45,6 +46,7 @@ import {
   lockObservationOwner,
 } from '../observation-quota';
 import { mergeProtocolItems } from './merge-protocol-items';
+import { mergeAnnotationsMeta } from './merge-annotations';
 
 interface CreateObservationOptions {
   userId: number;
@@ -137,9 +139,17 @@ export class ObservationService extends BaseService<
           if (mergeMeta && updateData.meta !== undefined) {
             // Patch against the latest committed values under the write lock.
             const current = await manager.findOneBy(Observation, { id });
+            const original = current?.meta?.[ORIGINAL_READINGS_META_KEY];
             changes = {
               ...updateData,
-              meta: { ...(current?.meta ?? {}), ...updateData.meta },
+              meta: {
+                ...(current?.meta ?? {}),
+                ...updateData.meta,
+                // La copie d'origine s'écrit une fois : elle n'est jamais remplacée.
+                ...(original != null
+                  ? { [ORIGINAL_READINGS_META_KEY]: original }
+                  : {}),
+              },
             };
           }
           const result = await manager.update(
@@ -633,9 +643,18 @@ export class ObservationService extends BaseService<
           true,
         );
 
-        const items = mergeProtocolItems(
-          this.parseProtocolItems(left.protocol),
-          this.parseProtocolItems(right.protocol),
+        const leftItems = this.parseProtocolItems(left.protocol);
+        const rightItems = this.parseProtocolItems(right.protocol);
+        const { items, leftIds, rightIds } = mergeProtocolItems(
+          leftItems,
+          rightItems,
+        );
+        const meta = mergeAnnotationsMeta(
+          [
+            { meta: left.meta, items: leftItems, itemIds: leftIds },
+            { meta: right.meta, items: rightItems, itemIds: rightIds },
+          ],
+          items,
         );
         const observation = await manager.save(
           Observation,
@@ -644,6 +663,7 @@ export class ObservationService extends BaseService<
             name: options.name,
             description: options.description,
             type: ObservationType.Normal,
+            meta,
           }),
         );
         await manager.save(

@@ -1,0 +1,32 @@
+/** Annotations du graphe : outil Annoter, éditeur, exports (clé `graphAnnotations`). */
+export default {
+  editorTitleNote: 'Note',
+  editorTitleZone: 'Zone',
+  textLabel: 'Texte',
+  textPlaceholderNote: 'Votre note',
+  textPlaceholderZone: 'Libellé de la zone',
+  showLabel: 'Affichage de la note',
+  showAlways: 'Bulle',
+  showHover: 'Infobulle',
+  showHoverHint: 'Une pastille sur le graphe ; le texte apparaît au survol ou au toucher.',
+  delete: 'Supprimer',
+  close: 'Fermer',
+  readOnly: 'Cette chronique est en lecture seule : les annotations ne sont pas modifiables.',
+  newerVersion: 'Ces annotations viennent d’une version plus récente d’ActoGraph : elles ne sont pas modifiables ici.',
+  limitReached: 'Une chronique contient au plus {max} annotations.',
+  writeFailed: 'L’annotation n’a pas pu être enregistrée.',
+  includeInExport: 'Avec les annotations',
+  table: {
+    columns: {
+      at: 'Instant',
+      to: 'Fin',
+      kind: 'Sorte',
+      category: 'Catégorie',
+      observable: 'Observable',
+      text: 'Texte',
+      show: 'Affichage',
+    },
+    kinds: { note: 'Note', zone: 'Zone' },
+    shows: { always: 'Bulle', hover: 'Infobulle' },
+  },
+};

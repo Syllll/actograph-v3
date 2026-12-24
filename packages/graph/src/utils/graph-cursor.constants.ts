@@ -10,6 +10,3 @@ export const GRAPH_CANVAS_CURSOR_IDLE =
 
 /** Cursor while panning the graph viewport. */
 export const GRAPH_CANVAS_CURSOR_PANNING = 'grabbing';
-
-/** Cursor over a clickable plot row when the host enabled plot interaction. */
-export const GRAPH_CANVAS_CURSOR_PLOT_ACTION = 'pointer';

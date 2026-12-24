@@ -8,7 +8,6 @@ const mockAddCategory = jest.fn(async () => true);
 const mockAddObservable = jest.fn(async () => true);
 const mockApply = jest.fn(async (_operations: unknown) => undefined);
 const mockProposeStartMove = jest.fn(async () => undefined);
-const mockNotify = jest.fn();
 const mockReadings = [
   { id: 1, type: 'start', name: 'Début', dateTime: new Date('2000-01-01T10:00:00.000Z') },
   { id: 5, type: 'data', name: 'Naissance', dateTime: new Date('2001-03-01T10:00:00.000Z') },
@@ -22,14 +21,22 @@ const mockProtocol = {
       graphPreferences: { displayMode: 'verticalLine' }, children: [] },
   ],
 };
-jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-jest.mock('quasar', () => ({ Notify: { create: (options: unknown) => mockNotify(options) } }));
+jest.mock('src/composables/graph-tools/use-readings-batch', () => ({
+  summarizeBatch: (code: string) => ({ code }),
+  useReadingsBatch: () => ({
+    commit: async (plan: () => { operations: unknown[] }) => {
+      await mockApply(plan().operations);
+      return { ok: true, entryId: 'action' };
+    },
+    withStartMove: jest.fn(),
+  }),
+}));
 jest.mock('src/composables/use-observation', () => ({
   useObservation: () => ({
+    sharedState: { currentObservation: { id: 1 } },
     protocol: { sharedState: { currentProtocol: mockProtocol } },
     readings: {
       sharedState: { currentReadings: mockReadings },
-      methods: { applyRangeOperations: (operations: unknown) => mockApply(operations) },
     },
   }),
 }));
@@ -57,6 +64,12 @@ describe('useEventEditing', () => {
     ]);
   });
 
+  it('catégorie ponctuelle sans trait vertical : pas une ligne d’événements, mais ses événements s’éditent', async () => {
+    const editing = useEventEditing();
+    expect(editing.discreteLines.value.map((line) => line.categoryId)).toEqual(['evt', 'disc']);
+    await expect(editing.addEvent({ categoryId: 'disc', name: 'Coup', date })).resolves.toBe(true);
+  });
+
   it('crée une ligne d’événements discrète en trait vertical', async () => {
     await useEventEditing().addEventLine('Événements');
     expect(mockAddCategory).toHaveBeenCalledWith({
@@ -67,8 +80,10 @@ describe('useEventEditing', () => {
   it('intitulé connu : écrit le relevé et propose de reculer le début', async () => {
     await expect(useEventEditing().addEvent({ categoryId: 'evt', name: ' Naissance ', date })).resolves.toBe(true);
     expect(mockAddObservable).not.toHaveBeenCalled();
-    expect(mockApply).toHaveBeenCalledWith([{ type: 'create', categoryId: 'evt', role: 'state', name: 'Naissance', dateTime: date }]);
-    expect(mockProposeStartMove).toHaveBeenCalledWith(date);
+    expect(mockApply).toHaveBeenCalledWith([
+      { type: 'create', key: 'event', reading: { type: 'data', name: 'Naissance', dateTime: date } },
+    ]);
+    expect(mockProposeStartMove).toHaveBeenCalledWith(date, expect.any(Function));
   });
 
   it('intitulé nouveau : crée l’observable d’abord ; refus : rien n’est écrit', async () => {
@@ -82,7 +97,7 @@ describe('useEventEditing', () => {
 
   it('ligne inconnue, intitulé vide ou date invalide : rien', async () => {
     const editing = useEventEditing();
-    await expect(editing.addEvent({ categoryId: 'disc', name: 'x', date })).resolves.toBe(false);
+    await expect(editing.addEvent({ categoryId: 'inconnue', name: 'x', date })).resolves.toBe(false);
     await expect(editing.addEvent({ categoryId: 'evt', name: ' ', date })).resolves.toBe(false);
     await expect(editing.addEvent({ categoryId: 'evt', name: 'x', date: new Date('nope') })).resolves.toBe(false);
     expect(mockApply).not.toHaveBeenCalled();
@@ -93,13 +108,12 @@ describe('useEventEditing', () => {
     expect(editing.eventsOf('evt')).toEqual([
       { readingRef: 'id:5', categoryId: 'evt', name: 'Naissance', date: new Date('2001-03-01T10:00:00.000Z') },
     ]);
-    expect(editing.findEvent({ categoryId: 'evt', observableName: 'Naissance', timeMs: 0, readingId: 5 })?.readingRef).toBe('id:5');
     await expect(editing.updateEvent('id:5', { name: 'Naissance', date })).resolves.toBe(true);
-    expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', dateTime: date }]);
-    expect(mockProposeStartMove).toHaveBeenCalledWith(date);
+    expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', patch: { dateTime: date } }]);
+    expect(mockProposeStartMove).toHaveBeenCalledWith(date, expect.any(Function));
     await expect(editing.updateEvent('id:5', { name: 'Baptême', date: new Date('2001-03-01T10:00:00.000Z') })).resolves.toBe(true);
     expect(mockAddObservable).toHaveBeenCalledWith('evt', { name: 'Baptême' });
-    expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', name: 'Baptême' }]);
+    expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', patch: { name: 'Baptême' } }]);
     await expect(editing.deleteEvent('id:5')).resolves.toBe(true);
     expect(mockApply).toHaveBeenLastCalledWith([{ type: 'delete', readingId: 'id:5' }]);
   });

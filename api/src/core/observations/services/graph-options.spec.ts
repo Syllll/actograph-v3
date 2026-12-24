@@ -423,5 +423,25 @@ describe('options générales du graphe (DTO et persistance)', () => {
         },
       });
     });
+
+    it('ne remplace jamais la copie des relevés d’origine', async () => {
+      const { observation } = await createChronicle();
+      const patch = async (meta: Record<string, unknown>) =>
+        (
+          await observations.update(
+            observation.id,
+            { meta },
+            { mergeMeta: true },
+          )
+        ).meta;
+      const original = { v: 1, readings: '{}' };
+      await patch({ originalReadings: null });
+      await patch({ originalReadings: original });
+      for (const other of [{ v: 1, readings: 'autre' }, null]) {
+        expect(
+          await patch({ originalReadings: other, autre: other }),
+        ).toMatchObject({ originalReadings: original, autre: other });
+      }
+    });
   });
 });

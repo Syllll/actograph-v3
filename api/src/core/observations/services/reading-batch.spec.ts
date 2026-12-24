@@ -8,7 +8,11 @@ import { Reading } from '../entities/reading.entity';
 import { ReadingRepository } from '../repositories/reading.repository';
 import { ObservationService } from './observation/index.service';
 import { ReadingService } from './reading.service';
-import { BatchReadingsDto } from '../controllers/reading.controller';
+import {
+  BatchReadingsDto,
+  CreateReadingsDto,
+  UpdateReadingsDto,
+} from '../controllers/reading.controller';
 
 /** Même configuration que `main.ts` : les champs inconnus sont refusés. */
 const pipe = new ValidationPipe({
@@ -160,6 +164,56 @@ describe('lot de relevés transactionnel (édition de plages)', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
     }
     expect(await activeNames()).toEqual(before);
+  });
+
+  it('accepte Début, Fin et pauses sans nom, et exige celui d’un relevé de données', async () => {
+    const bodyWith = (
+      metatype: typeof BatchReadingsDto | typeof CreateReadingsDto,
+      type: ReadingTypeEnum,
+      name?: string | null,
+    ) => {
+      const reading = { name, type, dateTime: at(1).toISOString() };
+      const rows =
+        metatype === BatchReadingsDto
+          ? { create: [reading], update: [{ ...reading, id: 2 }] }
+          : { readings: [{ ...reading }] };
+      return pipe.transform(
+        { observationId, ...rows },
+        { type: 'body', metatype },
+      );
+    };
+    for (const metatype of [
+      BatchReadingsDto,
+      CreateReadingsDto,
+      UpdateReadingsDto,
+    ]) {
+      for (const type of Object.values(ReadingTypeEnum)) {
+        for (const name of ['', null, undefined]) {
+          const result = expect(bodyWith(metatype, type, name));
+          if (type === ReadingTypeEnum.DATA) await result.rejects.toBeDefined();
+          else await result.resolves.toBeDefined();
+        }
+        await expect(bodyWith(metatype, type, 'Nom')).resolves.toBeDefined();
+      }
+    }
+  });
+
+  it('crée, modifie et écrit en lot une Fin sans nom', async () => {
+    const stop = { type: ReadingTypeEnum.STOP, dateTime: at(9) };
+    const [unnamed] = await readings.createMany([{ ...stop, observationId }]);
+    const [updated] = await readings.updateMany(
+      [{ ...stop, id: unnamed.id, name: '', dateTime: at(10) }],
+      observationId,
+    );
+    expect(updated).toMatchObject({ name: '', dateTime: at(10) });
+    const { created } = await readings.applyBatch({
+      observationId,
+      deleteIds: [unnamed.id],
+      update: [],
+      create: [{ ...stop, name: null }],
+    });
+    expect(created).toMatchObject([{ name: null }]);
+    expect(await activeNames()).toEqual([[null, at(9).toISOString()]]);
   });
 
   it('valide le corps de la route et refuse les champs inconnus', async () => {

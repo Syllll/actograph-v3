@@ -84,13 +84,11 @@ import { computed, defineComponent, nextTick, onUnmounted, reactive, ref, watch,
 import { useI18n } from 'vue-i18n';
 import type { RangeAdjustment } from '@actograph/core';
 import RangeEditPanelForm from './RangeEditPanelForm.vue';
+import { anchoredPosition, fittedWidth } from 'src/utils/anchored-position';
 import { describeRangeAdjustment } from './range-adjustment-text';
 import type { RangeEditPanelController } from './use-range-edit-panel';
 
-/** Largeur du panneau (px) et marge au bord de la fenêtre. */
 const PANEL_WIDTH = 380;
-const MARGIN = 8;
-const OFFSET = 12;
 
 /**
  * Panneau flottant d'édition de plage, posé près du geste qui l'a ouvert
@@ -119,19 +117,10 @@ export default defineComponent({
 
     const position = computed(() => {
       const anchor = props.controller.state.anchor;
-      const width = Math.min(PANEL_WIDTH, viewport.width - 2 * MARGIN);
-      const x = anchor ? anchor.clientX + OFFSET : (viewport.width - width) / 2;
-      const y = anchor ? anchor.clientY + OFFSET : viewport.height / 3;
-      const maxLeft = viewport.width - width - MARGIN;
-      // Pas la place à droite du geste : à gauche.
-      const left = x > maxLeft && anchor ? anchor.clientX - OFFSET - width : x;
-      const maxTop = viewport.height - size.height - MARGIN;
-      const top = y > maxTop && anchor ? Math.max(MARGIN, anchor.clientY - OFFSET - size.height) : y;
-      return {
-        width: `${width}px`,
-        left: `${Math.round(Math.max(MARGIN, Math.min(left, maxLeft)))}px`,
-        top: `${Math.round(Math.max(MARGIN, Math.min(top, maxTop)))}px`,
-      };
+      const width = fittedWidth(PANEL_WIDTH, viewport);
+      const { left, top } = anchoredPosition(
+        anchor && { x: anchor.clientX, y: anchor.clientY }, { width, height: size.height }, viewport);
+      return { width: `${width}px`, left: `${left}px`, top: `${top}px` };
     });
 
     const measure = () => {

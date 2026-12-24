@@ -13,10 +13,14 @@ export interface GraphImageExportOptions {
   /** Only PNG can have a transparent global background. Data fills are preserved. */
   transparentBackground?: boolean;
   timeRange?: GraphExportTimeRangeMode;
+  /** Faux : image sans les annotations. Vrai par défaut : elles sont exportées si elles sont affichées. */
+  annotations?: boolean;
 }
 
 export interface GraphSvgExportOptions {
   timeRange?: GraphExportTimeRangeMode;
+  /** Faux : image sans les annotations. Vrai par défaut : elles sont exportées si elles sont affichées. */
+  annotations?: boolean;
 }
 
 /**

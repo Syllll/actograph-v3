@@ -36,7 +36,7 @@ import { useObservation } from 'src/composables/use-observation';
 import { useChronicleStart } from 'src/composables/use-chronicle-start';
 import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
 import { tabularExchangeService, type ExchangePreview } from '@services/observations/tabular-exchange.service';
-import { isManualEntry, ObservationModeEnum, type TabularExchangeDocument } from '@actograph/core';
+import { isManualEntry, ObservationModeEnum, readAnnotations, type TabularExchangeDocument } from '@actograph/core';
 import { createChronicleGeneration } from 'src/utils/chronicle-generation';
 import { isWeb } from 'src/platform/runtime';
 
@@ -51,6 +51,21 @@ export default defineComponent({
     const observation = useObservation();
     const { proposeStartMoveAfterImport, countBeforeStart } = useChronicleStart();
     const { t } = useI18n();
+    /** Annotations de la chronique ouverte, pour la feuille Excel du même nom. */
+    const annotationSheet = () => ({
+      state: readAnnotations(observation.sharedState.currentObservation?.meta),
+      columns: {
+        at: t('graphAnnotations.table.columns.at'),
+        to: t('graphAnnotations.table.columns.to'),
+        kind: t('graphAnnotations.table.columns.kind'),
+        category: t('graphAnnotations.table.columns.category'),
+        observable: t('graphAnnotations.table.columns.observable'),
+        text: t('graphAnnotations.table.columns.text'),
+        show: t('graphAnnotations.table.columns.show'),
+      },
+      kinds: { note: t('graphAnnotations.table.kinds.note'), zone: t('graphAnnotations.table.kinds.zone') },
+      shows: { always: t('graphAnnotations.table.shows.always'), hover: t('graphAnnotations.table.shows.hover') },
+    });
     const $q = useQuasar();
     const opened = ref(false);
     const legacy = ref(false);
@@ -133,7 +148,7 @@ export default defineComponent({
       if (!id) return;
       const capturedGeneration = generation.capture();
       busy.value = true;
-      try { await synchronize(); if (!generation.isCurrent(capturedGeneration)) throw new Error(t('exchange.stale')); await tabularExchangeService.save(id, props.kind, format); } catch (error) { fail(error); } finally { busy.value = false; }
+      try { await synchronize(); if (!generation.isCurrent(capturedGeneration)) throw new Error(t('exchange.stale')); await tabularExchangeService.save(id, props.kind, format, annotationSheet()); } catch (error) { fail(error); } finally { busy.value = false; }
     };
     const execute = async () => {
       const current = observation.sharedState.currentObservation;

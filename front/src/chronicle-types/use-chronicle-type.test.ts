@@ -23,7 +23,7 @@ const mockState = reactive({
   readings: { sharedState: { currentReadings: [] as unknown[] } },
   methods: {
     updateObservation: (id: number, data: Record<string, unknown>) => mockUpdate(id, data),
-    ensureManualStart: () => mockEnsureManualStart(),
+    ensureManualStart: (at?: Date) => mockEnsureManualStart(at),
   },
 });
 
@@ -175,5 +175,34 @@ describe('convertTo', () => {
     waiting(() => { mockState.sharedState.currentObservation = direct(8); });
     expect((await convertTo('chronometer')).status).toBe('refused');
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('annotations et base de temps', () => {
+  const zero = Date.parse('1989-02-09T00:00:00.000Z');
+  const annotated = (at: number) => ({
+    annotations: { v: 1, visible: true, items: [{ id: 'a_1', kind: 'zone', at, to: at + 5000, text: 'Accueil' }] },
+  });
+  const sentItems = () => mockUpdate.mock.calls[0][1].meta.annotations.items;
+
+  it('vers des durées, les ancrages sont rapportés à l’origine des durées', async () => {
+    const at = Date.parse('2026-12-24T10:00:00.000Z');
+    mockState.sharedState.currentObservation = { ...direct(), meta: annotated(at) };
+    expect((await useChronicleType().convertTo('chronometer')).status).toBe('done');
+    expect(sentItems()).toEqual([{ id: 'a_1', kind: 'zone', at: zero, to: zero + 5000, text: 'Accueil' }]);
+  });
+
+  it('vers des dates, ils partent de l’instant de la conversion', async () => {
+    mockState.sharedState.currentObservation = { ...chronometer(), meta: annotated(zero + 2000) };
+    expect((await useChronicleType().convertTo('direct', { timeBasis: 'calendar' })).status).toBe('done');
+    // Le Début automatique est posé au même instant, même après une écriture lente.
+    const now: Date = mockEnsureManualStart.mock.calls[0][0];
+    expect(sentItems()[0].at).toBe(now.getTime() + 2000);
+  });
+
+  it('même base de temps : les annotations ne sont pas réécrites', async () => {
+    mockState.sharedState.currentObservation = { ...direct(), meta: annotated(1000) };
+    await useChronicleType().convertTo('manual');
+    expect(mockUpdate.mock.calls[0][1].meta).not.toHaveProperty('annotations');
   });
 });

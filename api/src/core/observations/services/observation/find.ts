@@ -8,6 +8,7 @@ import {
   OperatorEnum,
 } from '@utils/repositories/base.repositories';
 import { ObservationService } from './index.service';
+import { ObservationListItem, toListObservation } from './list-meta';
 import { ObservationRepository } from '@core/observations/repositories/obsavation.repository';
 
 export class Find {
@@ -66,14 +67,15 @@ export class Find {
     return candidate;
   }
 
-  async findAllForUser(userId: number): Promise<Observation[]> {
-    return this.observationRepository.find({
+  async findAllForUser(userId: number): Promise<ObservationListItem[]> {
+    const observations = await this.observationRepository.find({
       where: {
         user: { id: userId },
       },
       // Protocol JSON is needed by protocol-copy pickers (create / import).
       relations: ['protocol'],
     });
+    return observations.map(toListObservation);
   }
 
   async findAndPaginateWithOptions(
@@ -84,7 +86,7 @@ export class Find {
       searchString?: string;
       observationId?: number;
     },
-  ): Promise<IPaginationOutput<Observation>> {
+  ): Promise<IPaginationOutput<ObservationListItem>> {
     const relations = [
       ...(paginationOptions.relations || []),
       ...(searchOptions?.includes || []),
@@ -129,10 +131,11 @@ export class Find {
       }
     }
 
-    return this.observationService.findAndPaginate({
+    const page = await this.observationService.findAndPaginate({
       ...paginationOptions,
       relations,
       conditions,
     });
+    return { ...page, results: page.results.map(toListObservation) };
   }
 }

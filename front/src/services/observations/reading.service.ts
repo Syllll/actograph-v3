@@ -124,6 +124,7 @@ export const readingService = {
         type: ReadingTypeEnum;
         dateTime: Date;
         tempId: string;
+        sortOrder?: number;
       }[];
       update: {
         id: number;
@@ -131,6 +132,7 @@ export const readingService = {
         description?: string | null;
         type: ReadingTypeEnum;
         dateTime: Date;
+        sortOrder?: number;
       }[];
       delete: number[];
     }

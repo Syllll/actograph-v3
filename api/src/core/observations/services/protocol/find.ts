@@ -10,6 +10,7 @@ import {
 } from '@utils/repositories/base.repositories';
 import { NotFoundException } from '@nestjs/common';
 import { isWebMode } from 'config/mode';
+import { toListItem, WithListObservation } from '../observation/list-meta';
 
 export class Find {
   constructor(
@@ -47,7 +48,7 @@ export class Find {
       userId?: number;
       observationId?: number;
     },
-  ): Promise<IPaginationOutput<Protocol>> {
+  ): Promise<IPaginationOutput<WithListObservation<Protocol>>> {
     const relations = [
       ...(paginationOptions.relations || []),
       ...(searchOptions?.includes || []),
@@ -96,10 +97,11 @@ export class Find {
       }
     }
 
-    return this.protocolService.findAndPaginate({
+    const page = await this.protocolService.findAndPaginate({
       ...paginationOptions,
       relations,
       conditions,
     });
+    return { ...page, results: page.results.map(toListItem) };
   }
 }

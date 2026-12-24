@@ -36,6 +36,10 @@ export interface ChronicleStartOptions {
   confirm?: (question: ChronicleStartQuestion) => Promise<boolean>;
 }
 
+/** Exécute le recul du Début, par exemple à son tour parmi les écritures du graphe. */
+export type StartMoveRunner = (move: () => void) => void | Promise<void>;
+const runNow: StartMoveRunner = (move) => move();
+
 const confirmWithDialog = (question: ChronicleStartQuestion): Promise<boolean> => {
   const { destructive: _destructive, ...componentProps } = question;
   return confirmDialog({ component: ReadingsConfirmDialog, componentProps });
@@ -49,12 +53,15 @@ export const useChronicleStart = (startOptions: ChronicleStartOptions = {}) => {
   const readingsBeforeStart = () => findReadingsBeforeStart(
     observation.readings.sharedState.currentReadings as unknown as ICoreReading[]);
 
-  /** À appeler après la saisie d'une date : ne demande rien si elle suit le Début. */
-  const proposeStartMove = async (entered: Date): Promise<void> => {
+  /**
+   * À appeler après la saisie d'une date : ne demande rien si elle suit le
+   * Début. `run` exécute le recul une fois accepté, au moment qu'il choisit.
+   */
+  const proposeStartMove = async (entered: Date, run: StartMoveRunner = runNow): Promise<void> => {
     if (!isManualEntry(observation.sharedState.currentObservation)) return;
     const before = readingsBeforeStart();
     if (!before || entered.getTime() >= new Date(before.start.dateTime).getTime()) return;
-    await askStartMove('readingsUi.moveStartMessage');
+    await askStartMove('readingsUi.moveStartMessage', run);
   };
 
   /** Nombre de relevés DATA qui précèdent le Début. */
@@ -79,7 +86,7 @@ export const useChronicleStart = (startOptions: ChronicleStartOptions = {}) => {
     await askStartMove('readingsUi.moveStartImported');
   };
 
-  const askStartMove = async (messageKey: string): Promise<void> => {
+  const askStartMove = async (messageKey: string, run: StartMoveRunner = runNow): Promise<void> => {
     const current = observation.sharedState.currentObservation;
     const before = readingsBeforeStart();
     if (asking || !current || !before) return;
@@ -110,10 +117,12 @@ export const useChronicleStart = (startOptions: ChronicleStartOptions = {}) => {
         asking = false;
       }
     }
-    // Relevés relus : ils ont pu changer pendant la question.
-    const latest = readingsBeforeStart();
-    if (observation.sharedState.currentObservation?.id !== current.id || !latest) return;
-    observation.readings.methods.moveStartTo(latest.earliest);
+    await run(() => {
+      // Relevés relus : ils ont pu changer pendant la question.
+      const latest = readingsBeforeStart();
+      if (observation.sharedState.currentObservation?.id !== current.id || !latest) return;
+      observation.readings.methods.moveStartTo(latest.earliest);
+    });
   };
 
   return { proposeStartMove, proposeStartMoveAfterImport, countBeforeStart };

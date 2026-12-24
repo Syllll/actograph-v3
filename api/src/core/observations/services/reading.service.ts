@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { BaseService } from '@utils/services/base.service';
 import { readingsForCopy } from './reading-copy';
+import { toListItem, WithListObservation } from './observation/list-meta';
 import { ReadingRepository } from '../repositories/reading.repository';
 import { Reading } from '../entities/reading.entity';
 import { ReadingTypeEnum } from '@actograph/core';
@@ -28,7 +29,8 @@ import {
 
 type ReadingCreateInput = {
   tempId?: string | null;
-  name: string;
+  /** Absent ou vide : seulement pour Début, Fin et les pauses. */
+  name?: string | null;
   description?: string | null;
   observationId: number;
   type: ReadingTypeEnum;
@@ -39,7 +41,7 @@ type ReadingCreateInput = {
 type ReadingUpdateInput = {
   id?: number;
   tempId?: string | null;
-  name?: string;
+  name?: string | null;
   description?: string | null;
   type?: ReadingTypeEnum;
   dateTime?: Date;
@@ -64,7 +66,7 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       searchString?: string;
       observationId?: number;
     },
-  ): Promise<IPaginationOutput<Reading>> {
+  ): Promise<IPaginationOutput<WithListObservation<Reading>>> {
     const relations = [
       ...(paginationOptions.relations || []),
       ...(searchOptions?.includes || []),
@@ -100,11 +102,12 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       }
     }
 
-    return this.findAndPaginate({
+    const page = await this.findAndPaginate({
       ...paginationOptions,
       relations,
       conditions,
     });
+    return { ...page, results: page.results.map(toListItem) };
   }
 
   public async create(options: {
@@ -137,15 +140,7 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
 
   // Create several readings at once
   public async createMany(
-    readings: {
-      tempId?: string | null;
-      name: string;
-      description?: string | null;
-      observationId: number;
-      type: ReadingTypeEnum;
-      dateTime: Date;
-      sortOrder?: number | null;
-    }[],
+    readings: ReadingCreateInput[],
     manager?: EntityManager,
   ) {
     const observationIds = readings.map(({ observationId }) => observationId);

@@ -1,11 +1,15 @@
 // This is just an example,
 // so you can safely delete all default props below
 
+import graphAnnotations from './graph-annotations';
+import graphTools from './graph-tools';
 import observationTabs from './observation-tabs';
 import web from './student';
 
 export default {
   desktopTestNotice: 'Version de test',
+  graphAnnotations,
+  graphTools,
   observationTabs,
   web,
   miniGraph: {
@@ -592,7 +596,7 @@ export default {
     eventLineName: 'Événements',
     addEvent: 'Ajouter un événement',
     addEventIn: 'Événement ({line})',
-    liveHint: 'Les relevés de cette chronique s\'enregistrent dans la page Observation.',
+    recordingHint: 'Un enregistrement est en cours : les relevés se saisissent dans la page Observation.',
     openObservation: 'Ouvrir la page Observation',
     emptyTitle: 'Votre parcours commence ici',
     emptyStep1: 'Ajoutez une grande catégorie, puis ses lignes : Poste, Employeur, Logement…',
@@ -672,6 +676,7 @@ export default {
     explicitEndOk: 'Activer',
     noContinuousCategory: 'Le protocole n\'a aucune catégorie continue avec des observables.',
     saveFailed: 'La plage n\'a pas pu être enregistrée. Rien n\'a été modifié.',
+    changedMeanwhile: 'La plage a changé entre-temps : rien n\'a été modifié. Recommencez.',
     'error_unknown-category': 'Catégorie introuvable.',
     'error_unknown-range': 'Cette plage n\'existe plus.',
     'error_unknown-observable': 'Cet observable n\'appartient pas à la catégorie.',
@@ -829,7 +834,6 @@ export default {
     friezeLabelsInside: 'Dans le bandeau seulement',
     friezeLabelColumn: 'Étiquette',
     friezeLabelTooltip: 'Afficher le nom de cet observable dans sa frise',
-    plotEditHint: 'Cliquez sur une plage pour la modifier, sur une ligne vide pour en ajouter une.',
     axisUnitLabel: 'Graduations',
     axisUnitAuto: 'Automatiques',
     axisUnitYear: 'Année',

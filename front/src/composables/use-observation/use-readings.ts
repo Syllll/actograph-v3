@@ -28,9 +28,11 @@ import {
   getObservationTimeZone,
   getReadingRef,
   isManualEntry,
+  rangeOperationsToBatch,
   type IAutoCorrectAction,
   type IReading as ICoreReading,
   type RangeOperation,
+  type ReadingBatchOperation,
 } from '@actograph/core';
 import {
   localizeAutoCorrectAction,
@@ -175,6 +177,52 @@ const readingDateTimeMs = (reading: IReading): number => {
 
 const sortReadingsByDateTime = (readings: IReading[]): IReading[] =>
   [...readings].sort((a, b) => readingDateTimeMs(a) - readingDateTimeMs(b));
+
+/** À instant égal, Début passe avant les autres relevés et Fin après. */
+const boundaryRank = (reading: IReading): number => {
+  if (reading.type === ReadingTypeEnum.START) return 0;
+  return reading.type === ReadingTypeEnum.STOP ? 2 : 1;
+};
+
+/**
+ * Remet à leur place, parmi les relevés du même instant, ceux dont l'ordre est
+ * donné (`positions`, par identifiant ou `tempId`) : un relevé supprimé puis
+ * recréé retrouve son rang. Les autres gardent leur ordre.
+ */
+const placeAmongSimultaneous = (
+  readings: IReading[],
+  positions: ReadonlyMap<number | string, number>,
+): IReading[] => {
+  if (positions.size === 0) return readings;
+  const positionOf = (reading: IReading) =>
+    positions.get(reading.id ?? '') ?? positions.get(reading.tempId ?? '');
+  const placed = readings
+    .flatMap((reading) => {
+      const position = positionOf(reading);
+      return position === undefined ? [] : [{ reading, position }];
+    })
+    .sort((a, b) => boundaryRank(a.reading) - boundaryRank(b.reading) || a.position - b.position);
+  const placedByMs = new Map<number, typeof placed>();
+  for (const entry of placed) {
+    const ms = readingDateTimeMs(entry.reading);
+    placedByMs.set(ms, [...(placedByMs.get(ms) ?? []), entry]);
+  }
+  const result: IReading[] = [];
+  const others = sortReadingsByDateTime(readings.filter((reading) => positionOf(reading) === undefined));
+  for (const reading of others) {
+    const waiting = placedByMs.get(readingDateTimeMs(reading)) ?? [];
+    while (waiting.length > 0) {
+      const [{ reading: candidate, position }] = waiting;
+      const rank = boundaryRank(candidate) - boundaryRank(reading);
+      if (rank > 0 || (rank === 0 && position > (reading.sortOrder ?? Number.MAX_SAFE_INTEGER))) break;
+      result.push(candidate);
+      waiting.shift();
+    }
+    result.push(reading);
+  }
+  // Le tri par instant qui suit est stable : le reste peut être mis à la fin.
+  return [...result, ...[...placedByMs.values()].flat().map(({ reading }) => reading)];
+};
 
 export const useReadings = (options: {
   sharedStateFromObservation: any,
@@ -498,6 +546,12 @@ export const useReadings = (options: {
       }
     },
     
+    /** Enregistre les saisies locales en attente : ensuite, chaque relevé a son identifiant. */
+    settleReadings: async (): Promise<void> => {
+      await methods.synchronizeReadings();
+      await waitForPendingReadingSynchronization();
+    },
+
     /**
      * Creates a new reading object with the specified properties
      *
@@ -686,20 +740,23 @@ export const useReadings = (options: {
     },
 
     /**
-     * Applique les opérations d'un plan de plage (`planRangeEdit`,
-     * `planRangeDelete`) en un seul lot transactionnel côté API, puis reflète
-     * le résultat dans les relevés chargés. Les écritures locales en attente
-     * sont d'abord synchronisées : le lot ne désigne que des relevés persistés.
-     * En cas d'erreur, rien n'est écrit ni modifié localement.
+     * Applique un lot d'opérations de tout type en une seule transaction côté
+     * API, puis reflète le résultat dans les relevés chargés. Les écritures
+     * locales en attente sont d'abord synchronisées : le lot ne désigne que
+     * des relevés persistés. En cas d'erreur, rien n'est écrit ni modifié
+     * localement. Rend la référence (`getReadingRef`) de chaque relevé créé,
+     * par clé de création.
      */
-    applyRangeOperations: async (operations: RangeOperation[]): Promise<void> => {
+    applyReadingsBatch: async (
+      operations: readonly ReadingBatchOperation[],
+    ): Promise<{ createdRefs: Record<string, string> }> => {
       requireWritable();
-      if (operations.length === 0) return;
+      if (operations.length === 0) return { createdRefs: {} };
       const observationId = observationSharedState.currentObservation?.id;
       if (!observationId) throw new Error('No observation loaded');
       if (isObservationMutationBlocked(observationId)) throw new Error('Read-only observation');
-      await methods.synchronizeReadings();
-      await waitForPendingReadingSynchronization();
+      await methods.settleReadings();
+      if (observationSharedState.currentObservation?.id !== observationId) throw new Error('Observation closed');
 
       const byRef = new Map<string, IReading>();
       sharedState.currentReadings.forEach((reading, index) => {
@@ -713,25 +770,53 @@ export const useReadings = (options: {
         return reading as IReading & { id: number };
       };
 
-      const create = operations.flatMap((operation) => operation.type === 'create'
-        ? [{ name: operation.name, type: ReadingTypeEnum.DATA, dateTime: operation.dateTime, tempId: uuidv4(), description: '' }]
-        : []);
+      /** Place voulue parmi les relevés du même instant, par identifiant ou `tempId`. */
+      const positions = new Map<number | string, number>();
+      const tempIdByKey = new Map<string, string>();
+      const create = operations.flatMap((operation) => {
+        if (operation.type !== 'create') return [];
+        const { name, type, dateTime, description, sortOrder } = operation.reading;
+        const tempId = uuidv4();
+        tempIdByKey.set(operation.key, tempId);
+        if (sortOrder != null) positions.set(tempId, sortOrder);
+        return [{
+          name: name ?? '',
+          type: type as ReadingTypeEnum,
+          dateTime,
+          tempId,
+          description: description ?? '',
+          ...(sortOrder != null ? { sortOrder } : {}),
+        }];
+      });
       const update = operations.flatMap((operation) => {
         if (operation.type !== 'update') return [];
         const reading = persisted(operation.readingId);
+        const { name, dateTime, description, sortOrder } = operation.patch;
+        if (sortOrder != null) positions.set(reading.id, sortOrder);
         return [{
           id: reading.id,
-          name: operation.name ?? reading.name ?? '',
-          description: reading.description,
+          name: name ?? reading.name ?? '',
+          // Une description retirée s'écrit vide : absente, elle ne serait pas modifiée.
+          description: description === undefined ? reading.description : description ?? '',
           type: reading.type,
-          dateTime: operation.dateTime ?? new Date(reading.dateTime),
+          dateTime: dateTime ?? new Date(reading.dateTime),
+          ...(sortOrder != null ? { sortOrder } : {}),
         }];
       });
       const deleteIds = operations.flatMap((operation) =>
         operation.type === 'delete' ? [persisted(operation.readingId).id] : []);
 
       const result = await readingService.applyBatch({ observationId, create, update, delete: deleteIds });
-      if (observationSharedState.currentObservation?.id !== observationId) return;
+
+      const createdByTempId = new Map(result.created.map((reading) => [reading.tempId, reading]));
+      const createdRefs: Record<string, string> = {};
+      let createdIndex = 0;
+      for (const [key, tempId] of tempIdByKey) {
+        const reading = createdByTempId.get(tempId) ?? result.created[createdIndex];
+        createdIndex += 1;
+        if (reading) createdRefs[key] = getReadingRef(reading);
+      }
+      if (observationSharedState.currentObservation?.id !== observationId) return { createdRefs };
 
       const hydrate = (reading: IReading): IReading => ({
         ...reading,
@@ -741,21 +826,39 @@ export const useReadings = (options: {
       });
       const deleted = new Set(result.deletedIds);
       const updatedById = new Map(result.updated.map((reading) => [reading.id, hydrate(reading)]));
-      sharedState.currentReadings = [
+      const next = [
         ...sharedState.currentReadings
           .filter((reading) => reading.id == null || !deleted.has(reading.id))
           .map((reading) => {
             const updated = reading.id != null ? updatedById.get(reading.id) : undefined;
-            return updated ? { ...reading, name: updated.name, dateTime: updated.dateTime, updatedAt: updated.updatedAt } : reading;
+            return updated
+              ? {
+                ...reading,
+                name: updated.name,
+                description: updated.description,
+                dateTime: updated.dateTime,
+                updatedAt: updated.updatedAt,
+              }
+              : reading;
           }),
         ...result.created.map(hydrate),
       ];
+      sharedState.currentReadings = placeAmongSimultaneous(next, positions);
       removeInitialReadingsByIds(result.deletedIds);
       upsertInitialReadings([...updatedById.values(), ...result.created.map(hydrate)]);
       if (sharedState.selectedReading?.id != null && deleted.has(sharedState.selectedReading.id)) {
         sharedState.selectedReading = null;
       }
       applyChronologicalOrder();
+      return { createdRefs };
+    },
+
+    /**
+     * Applique les opérations d'un plan de plage (`planRangeEdit`,
+     * `planRangeDelete`) par `applyReadingsBatch`.
+     */
+    applyRangeOperations: async (operations: RangeOperation[]): Promise<void> => {
+      await methods.applyReadingsBatch(rangeOperationsToBatch(operations));
     },
 
     removeAllReadings: () => {
@@ -941,7 +1044,8 @@ export const useReadings = (options: {
       }
     },
 
-    addStartReading: async () => {
+    /** `at` : instant du Début d'une chronique en dates ; maintenant par défaut. */
+    addStartReading: async (at?: Date) => {
       const isChronometerMode = observationSharedState.currentObservation?.mode === 'chronometer';
 
       if (isChronometerMode) {
@@ -957,7 +1061,7 @@ export const useReadings = (options: {
         methods.addReading({
           name: t('readings.defaultChronicleStart'),
           type: ReadingTypeEnum.START,
-          currentDate: observationSharedState.currentDate || new Date(),
+          currentDate: at ?? (observationSharedState.currentDate || new Date()),
           elapsedTime: observationSharedState.elapsedTime || 0,
         });
       }

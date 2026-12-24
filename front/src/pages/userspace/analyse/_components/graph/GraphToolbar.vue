@@ -1,6 +1,7 @@
 <template>
   <!-- Header avec contrôles de zoom -->
   <div class="graph-header row items-center justify-end q-pa-sm">
+    <graph-tools-bar class="graph-header__tools" />
     <div class="zoom-controls row items-center q-gutter-sm">
       <q-btn
         flat
@@ -264,6 +265,13 @@
               />
             </template>
             <q-checkbox
+              v-if="exportSelection.content !== 'legend' && hasAnnotations"
+              v-model="exportWithAnnotations"
+              :label="$t('graphAnnotations.includeInExport')"
+              data-testid="export-with-annotations"
+              dense class="full-width q-mb-md"
+            />
+            <q-checkbox
               v-if="exportSelection.format === 'png'"
               v-model="exportSelection.transparentBackground"
               :label="$t('graphUi.transparentBackground')"
@@ -289,14 +297,16 @@
 
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue';
+import GraphToolsBar from 'src/components/graph-tools/GraphToolsBar.vue';
 import type { GraphSettings } from './use-graph-settings';
 
 /**
- * Barre d'outils du graphe d'analyse : zoom, format du temps, unité de l'axe,
- * menu Axes, export. Pilote les réglages reçus (`useGraphSettings`).
+ * Barre d'outils du graphe d'analyse : outils (`GraphToolsBar`), zoom, format
+ * du temps, unité de l'axe, menu Axes, export. Pilote les réglages reçus (`useGraphSettings`).
  */
 export default defineComponent({
   name: 'GraphToolbar',
+  components: { GraphToolsBar },
   props: {
     settings: { type: Object as PropType<GraphSettings>, required: true },
   },
@@ -310,8 +320,13 @@ export default defineComponent({
 <style scoped lang="scss">
 .graph-header {
   flex-shrink: 0;
+  gap: 8px;
   background-color: rgba(255, 255, 255, 0.95);
   border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.graph-header__tools {
+  margin-right: auto;
 }
 
 .zoom-controls {

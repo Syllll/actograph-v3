@@ -34,6 +34,13 @@ export type ChronicleEntry = 'live' | 'manual';
 /** Place de la vidéo dans un type : exigée, exclue, ou indifférente. */
 export type ChronicleVideoRule = 'required' | 'forbidden' | 'any';
 
+/**
+ * Ajustement des relevés sur le graphe : `guarded` protège une observation
+ * enregistrée (avertissement, copie d'origine), `free` laisse modifier
+ * directement des relevés déjà écrits à la main.
+ */
+export type ChronicleGraphEditing = 'guarded' | 'free';
+
 export interface ChronicleTypeDefinition {
   readonly id: ChronicleTypeId;
   /** Base de temps exigée ; `'any'` : dates ou durées, au choix. */
@@ -42,6 +49,7 @@ export interface ChronicleTypeDefinition {
   readonly video: ChronicleVideoRule;
   /** Interfaces proposées, au moins une ; la première est celle par défaut. */
   readonly interfaces: readonly [ChronicleInterfaceId, ...ChronicleInterfaceId[]];
+  readonly graphEditing: ChronicleGraphEditing;
   /** Vrai si les faits seuls ne suffisent pas à reconnaître le type : il doit être déclaré. */
   readonly mustBeDeclared: boolean;
   /** Valeurs de départ d'une nouvelle chronique. */
@@ -71,6 +79,7 @@ export const CHRONICLE_TYPES: ChronicleTypeRegistry = {
     entry: 'live',
     video: 'forbidden',
     interfaces: ['full'],
+    graphEditing: 'guarded',
     mustBeDeclared: false,
     creation: { timeBasis: 'calendar', meta: noMeta },
     conversionMeta: noMeta,
@@ -81,6 +90,7 @@ export const CHRONICLE_TYPES: ChronicleTypeRegistry = {
     entry: 'live',
     video: 'forbidden',
     interfaces: ['full'],
+    graphEditing: 'guarded',
     mustBeDeclared: false,
     creation: { timeBasis: 'chronometer', meta: noMeta },
     conversionMeta: noMeta,
@@ -91,6 +101,7 @@ export const CHRONICLE_TYPES: ChronicleTypeRegistry = {
     entry: 'live',
     video: 'required',
     interfaces: ['full'],
+    graphEditing: 'guarded',
     mustBeDeclared: false,
     creation: { timeBasis: 'chronometer', meta: noMeta },
     conversionMeta: noMeta,
@@ -101,6 +112,7 @@ export const CHRONICLE_TYPES: ChronicleTypeRegistry = {
     entry: 'manual',
     video: 'any',
     interfaces: ['full'],
+    graphEditing: 'free',
     mustBeDeclared: false,
     // `endRequired` est écrit explicitement : la clé absente laisse les
     // chroniques plus anciennes telles quelles.
@@ -113,6 +125,7 @@ export const CHRONICLE_TYPES: ChronicleTypeRegistry = {
     entry: 'manual',
     video: 'forbidden',
     interfaces: ['atelier', 'full'],
+    graphEditing: 'free',
     mustBeDeclared: true,
     creation: {
       timeBasis: 'calendar',

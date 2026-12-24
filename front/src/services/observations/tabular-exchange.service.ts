@@ -1,8 +1,10 @@
 import { api } from 'src/../lib-improba/boot/axios';
 import httpUtils from '@services/utils/http.utils';
 import ExcelJS from 'exceljs';
-import { exchangeDocumentToTable, parseExchangeTable, parseDelimitedText, serializeDelimitedText, isLegacyReadingsText, parseLegacyReadingsText, ObservationModeEnum } from '@actograph/core';
-import type { TabularExchangeDocument, ExchangeDiagnostic } from '@actograph/core';
+import { exchangeDocumentToTable, parseExchangeTable, parseDelimitedText, serializeDelimitedText, isLegacyReadingsText, parseLegacyReadingsText, ObservationModeEnum, annotationsToTable, ANNOTATION_TABLE_COLUMNS, EXCHANGE_CHRONOMETER_ZERO_MS } from '@actograph/core';
+import type { TabularExchangeDocument, ExchangeDiagnostic, AnnotationsState, AnnotationKind, AnnotationShow } from '@actograph/core';
+import frAnnotations from 'src/i18n/fr/graph-annotations';
+import enAnnotations from 'src/i18n/en-US/graph-annotations';
 
 type Kind = 'readings' | 'protocol';
 type Mode = 'add' | 'replace';
@@ -12,6 +14,40 @@ export interface ExchangePreview {
   diagnostics: (ExchangeDiagnostic & { severity: 'error' | 'warning' })[];
   canApply: boolean;
 }
+/** Nom de la feuille auxiliaire des annotations, le même dans toutes les langues. */
+const ANNOTATION_SHEET_NAME = 'Annotations';
+
+/** Annotations à joindre au classeur, avec les libellés de la langue affichée. */
+export interface AnnotationSheet {
+  state: AnnotationsState;
+  columns: Record<(typeof ANNOTATION_TABLE_COLUMNS)[number], string>;
+  kinds: Record<AnnotationKind, string>;
+  shows: Record<AnnotationShow, string>;
+}
+
+/** Instants écrits comme ceux des relevés : millisecondes en durées, date ISO sinon. */
+function annotationRows(annotations: AnnotationSheet, mode: ObservationModeEnum): string[][] {
+  const [, ...rows] = annotationsToTable(annotations.state, {
+    formatTime: (ms) => mode === ObservationModeEnum.Chronometer
+      ? String(ms - EXCHANGE_CHRONOMETER_ZERO_MS)
+      : new Date(ms).toISOString(),
+  });
+  const column = (name: (typeof ANNOTATION_TABLE_COLUMNS)[number]) => ANNOTATION_TABLE_COLUMNS.indexOf(name);
+  for (const row of rows) {
+    row[column('kind')] = annotations.kinds[row[column('kind')] as AnnotationKind];
+    const show = row[column('show')] as AnnotationShow | '';
+    if (show) row[column('show')] = annotations.shows[show];
+  }
+  return [ANNOTATION_TABLE_COLUMNS.map((name) => annotations.columns[name]), ...rows];
+}
+
+/** Feuille ajoutée par l'export (nom et en-têtes) : ignorée à l'import. */
+function isAuxiliarySheet(sheet: ExcelJS.Worksheet): boolean {
+  if (sheet.name !== ANNOTATION_SHEET_NAME) return false;
+  return [frAnnotations, enAnnotations].some(({ table }) =>
+    ANNOTATION_TABLE_COLUMNS.every((name, index) => sheet.getRow(1).getCell(index + 1).value === table.columns[name]));
+}
+
 const url = (id: number) => `${httpUtils.apiUrl()}/observations/${id}/exchange`;
 const decode = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 const encode = (value: Uint8Array) => {
@@ -44,7 +80,8 @@ export const tabularExchangeService = {
     if (xlsx) {
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(decode(result.data) as any);
-      const sheetName = workbook.worksheets.length > 1 ? await chooseSheet(workbook.worksheets.map((sheet) => sheet.name)) : workbook.worksheets[0]?.name;
+      const candidates = workbook.worksheets.filter((sheet) => !isAuxiliarySheet(sheet));
+      const sheetName = candidates.length > 1 ? await chooseSheet(candidates.map((sheet) => sheet.name)) : candidates[0]?.name;
       if (sheetName === null) return null;
       const sheet = sheetName ? workbook.getWorksheet(sheetName) : undefined;
       if (!sheet) throw new Error('Empty workbook');
@@ -61,7 +98,7 @@ export const tabularExchangeService = {
     } else table = parseDelimitedText(result.data);
     return { document: parseExchangeTable(table, kind, mode), legacy: false };
   },
-  async save(id: number, kind: Kind, format: 'csv' | 'xlsx'): Promise<boolean> {
+  async save(id: number, kind: Kind, format: 'csv' | 'xlsx', annotations?: AnnotationSheet): Promise<boolean> {
     if (!window.api) throw new Error('Electron required');
     const snapshot = (await api().get(url(id))).data;
     const table = exchangeDocumentToTable(snapshot[kind]);
@@ -74,6 +111,12 @@ export const tabularExchangeService = {
       table.forEach((row) => sheet.addRow(row));
       sheet.views = [{ state: 'frozen', ySplit: 2 }];
       sheet.columns.forEach((column) => { column.width = 24; });
+      if (kind === 'readings' && annotations?.state.items.length) {
+        const extra = workbook.addWorksheet(ANNOTATION_SHEET_NAME);
+        annotationRows(annotations, snapshot[kind].mode).forEach((row) => extra.addRow(row));
+        extra.views = [{ state: 'frozen', ySplit: 1 }];
+        extra.columns.forEach((column) => { column.width = 24; });
+      }
       const buffer = await workbook.xlsx.writeBuffer();
       data = encode(new Uint8Array(buffer));
     } else data = serializeDelimitedText(table);

@@ -48,7 +48,11 @@ class MockPixiApp {
   getDataTimeBounds() { return null; }
   getTimeRange() { return null; }
   getZoomLevel() { return 1; }
-  setPlotInteraction() { /* rien */ }
+  setTool = jest.fn();
+  setAnnotations = jest.fn();
+  setGhostReadings = jest.fn();
+  setAdjustOptions = jest.fn();
+  setAdjustTargets = jest.fn();
   destroy() { this.destroyed = true; this.listeners.clear(); }
 }
 
@@ -66,7 +70,6 @@ const mockObservation = reactive({
   readings: { sharedState: { currentReadings: [] as Item[] } },
 });
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
-jest.mock('./use-graph-plot-editing', () => ({ useGraphPlotEditing: () => ({ enabled: { value: false } }) }));
 jest.mock('../graph-customization-drawer/use-graph-customization', () => ({ useGraphCustomization: () => ({}) }));
 jest.mock('@services/observations/index.service', () => ({ observationService: { update: jest.fn(async () => ({})) } }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref('fr') }) }));
@@ -77,6 +80,13 @@ function mockStub(name: string) {
   return vue.defineComponent({ name, props: ['modelValue', 'dataBounds', 'mode', 'timeZone', 'dateOnly', 'disable', 'analysis'],
     setup: () => () => vue.h('div') });
 }
+jest.mock('src/components/graph-tools/GraphToolsBar.vue', () => mockStub('GraphToolsBar'));
+jest.mock('src/components/graph-tools/AdjustHintBar.vue', () => mockStub('AdjustHintBar'));
+jest.mock('src/components/ranges/EventPanelHost.vue', () => mockStub('EventPanelHost'));
+jest.mock('src/composables/graph-tools/use-adjust-consent', () => ({
+  useAdjustConsent: () => ({ request: jest.fn(), asking: ref(false) }),
+}));
+jest.mock('src/components/graph-tools/AnnotationEditor.vue', () => mockStub('AnnotationEditor'));
 jest.mock('./TimeRangeSlider.vue', () => mockStub('TimeRangeSlider'));
 jest.mock('@components/student-watermark/Index.vue', () => mockStub('StudentWatermark'));
 jest.mock('src/pages/userspace/_components/UnmatchedReadingsBanner.vue', () => mockStub('UnmatchedReadingsBanner'));
@@ -123,6 +133,13 @@ it('page Graphe puis cœur seul sur un autre écran : un moteur à la fois, nett
   expect(shared.pixiApp).toBe(first);
   expect(shared.ready).toBe(true);
   expect(first.listeners.get('zoom')?.size).toBe(1);
+  // Outils branchés une fois le moteur prêt.
+  expect(first.setTool).toHaveBeenCalledWith('view', { annotationKind: 'note' });
+  expect(first.setAnnotations).toHaveBeenCalled();
+  expect(first.setGhostReadings).toHaveBeenCalledWith(null);
+  // Hors de l'outil Ajuster, aucune cible.
+  expect(first.setAdjustOptions).toHaveBeenCalledTimes(1);
+  expect(first.setAdjustTargets).toHaveBeenLastCalledWith(null);
 
   page.unmount();
   await flushPromises();

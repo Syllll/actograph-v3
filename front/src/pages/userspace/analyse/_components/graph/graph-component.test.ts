@@ -65,6 +65,7 @@ const mockGraph = {
   setAxisStretch: jest.fn(),
   setTimeRange: jest.fn(),
   clearScheduledRedraw: jest.fn(),
+  onBeforeRedraw: jest.fn(() => () => undefined),
 };
 
 // Le moteur n'est jamais créé ici : seules les fonctions pures du paquet sont chargées.
@@ -79,7 +80,6 @@ jest.mock('./use-graph', () => ({
     return mockGraph;
   },
 }));
-jest.mock('./use-graph-plot-editing', () => ({ useGraphPlotEditing: () => ({ enabled: { value: false } }) }));
 jest.mock('../graph-customization-drawer/use-graph-customization', () => ({ useGraphCustomization: () => ({}) }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('@services/observations/index.service', () => ({
@@ -96,6 +96,12 @@ function mockStub(name: string) {
   return vue.defineComponent({ name, props: ['modelValue', 'dataBounds', 'mode', 'timeZone', 'dateOnly', 'disable', 'analysis'],
     setup: () => () => vue.h('div', { class: `stub-${name}` }) });
 }
+jest.mock('src/components/graph-tools/GraphToolsBar.vue', () => mockStub('GraphToolsBar'));
+jest.mock('src/components/graph-tools/AdjustHintBar.vue', () => mockStub('AdjustHintBar'));
+jest.mock('src/components/ranges/EventPanelHost.vue', () => mockStub('EventPanelHost'));
+jest.mock('src/composables/graph-tools/use-graph-tools-attachment', () => ({
+  useGraphToolsAttachment: () => ({ eventPanel: {} }),
+}));
 jest.mock('./TimeRangeSlider.vue', () => mockStub('TimeRangeSlider'));
 jest.mock('@components/student-watermark/Index.vue', () => mockStub('StudentWatermark'));
 jest.mock('src/pages/userspace/_components/UnmatchedReadingsBanner.vue', () => mockStub('UnmatchedReadingsBanner'));

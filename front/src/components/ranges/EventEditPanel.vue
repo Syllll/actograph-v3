@@ -86,10 +86,10 @@ import { useI18n } from 'vue-i18n';
 import type { EventLine, NewEvent } from 'src/composables/use-event-editing';
 import type { RangeEditAnchor } from 'src/composables/use-range-editing';
 import type { RangeTimeKind } from 'src/pages/userspace/observation/_components/readings-side/range-time-text';
+import { anchoredPosition, fittedWidth } from 'src/utils/anchored-position';
 import { useRangeTimeFields } from './use-range-time-fields';
 
 const PANEL_WIDTH = 300;
-const MARGIN = 8;
 const PANEL_HEIGHT_ESTIMATE = 230;
 
 /**
@@ -147,17 +147,14 @@ export default defineComponent({
     const isValid = computed(() => !!props.line && state.label.trim() !== '' && !labelError.value && !!times.start.value);
 
     const position = computed(() => {
-      const width = Math.min(PANEL_WIDTH, window.innerWidth - 2 * MARGIN);
-      const x = props.anchor ? props.anchor.clientX : (window.innerWidth - width) / 2;
-      const y = props.anchor ? props.anchor.clientY + MARGIN : window.innerHeight / 3;
-      const top = y + PANEL_HEIGHT_ESTIMATE > window.innerHeight - MARGIN && props.anchor
-        ? props.anchor.clientY - MARGIN - PANEL_HEIGHT_ESTIMATE
-        : y;
-      return {
-        width: `${width}px`,
-        left: `${Math.round(Math.max(MARGIN, Math.min(x, window.innerWidth - width - MARGIN)))}px`,
-        top: `${Math.round(Math.max(MARGIN, top))}px`,
-      };
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      const width = fittedWidth(PANEL_WIDTH, viewport);
+      const { left, top } = anchoredPosition(
+        props.anchor && { x: props.anchor.clientX, y: props.anchor.clientY },
+        { width, height: PANEL_HEIGHT_ESTIMATE },
+        viewport,
+      );
+      return { width: `${width}px`, left: `${left}px`, top: `${top}px` };
     });
 
     const onSave = () => {

@@ -37,6 +37,12 @@ describe('registre des types de chronique', () => {
     }
   });
 
+  it('protège les chroniques enregistrées, laisse libres celles écrites à la main', () => {
+    expect(CHRONICLE_TYPE_IDS.map((id) => [id, CHRONICLE_TYPES[id].graphEditing])).toEqual([
+      ['direct', 'guarded'], ['chronometer', 'guarded'], ['video', 'guarded'], ['manual', 'free'], ['parcours', 'free'],
+    ]);
+  });
+
   it('reconnaît un identifiant de type', () => {
     expect(isChronicleTypeId('video')).toBe(true);
     for (const value of ['Video', '', 'constructor', null, 1, {}]) {

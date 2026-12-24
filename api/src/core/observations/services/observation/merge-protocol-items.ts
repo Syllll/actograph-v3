@@ -107,11 +107,33 @@ function prepareSource(items: ProtocolItem[]) {
   return { mergedItems, resolveSupport, comparable };
 }
 
+export interface MergedProtocol {
+  items: ProtocolItem[];
+  /** Merged ID of every category and observable, by its ID in each source. */
+  leftIds: Map<string, string>;
+  rightIds: Map<string, string>;
+}
+
+/** A repeated source ID designates its first item, as in any lookup by ID. */
+function idsBySource(
+  items: ProtocolItem[],
+  mergedItems: ReadonlyMap<ProtocolItem, ProtocolItem>,
+): Map<string, string> {
+  const ids = new Map<string, string>();
+  const visit = (item: ProtocolItem): void => {
+    const merged = mergedItems.get(item);
+    if (merged && !ids.has(item.id)) ids.set(item.id, merged.id);
+    item.children?.forEach(visit);
+  };
+  items.forEach(visit);
+  return ids;
+}
+
 /** Merge by exact reading name and preserve ambiguity already shared by the sources. */
 export function mergeProtocolItems(
   left: ProtocolItem[],
   right: ProtocolItem[],
-): ProtocolItem[] {
+): MergedProtocol {
   const first = prepareSource(left);
   const second = prepareSource(right);
 
@@ -275,5 +297,9 @@ export function mergeProtocolItems(
         delete preferences.supportCategoryName;
     }
   }
-  return merged;
+  return {
+    items: merged,
+    leftIds: idsBySource(left, first.mergedItems),
+    rightIds: idsBySource(right, second.mergedItems),
+  };
 }

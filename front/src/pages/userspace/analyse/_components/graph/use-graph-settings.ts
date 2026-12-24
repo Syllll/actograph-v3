@@ -32,6 +32,7 @@ import {
   normalizeGraphFriezeLabels,
   normalizeGraphTimeRange,
   ObservationModeEnum,
+  readAnnotations,
   type GraphAxisUnit,
   type GraphFriezeLabelMode,
   serializeGraphTimeRange,
@@ -55,6 +56,7 @@ import { readPngTransparentBackground, persistPngTransparentBackground } from 's
 import { buildGraphLegendCanvas, combineGraphLegendCanvas } from 'src/utils/graph-raster-export';
 import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
 import { axisOriginFromDisplay, axisOriginToDisplay } from 'src/utils/axis-origin-field';
+import { annotationsDisplayed } from 'src/utils/annotations-visibility';
 
 export const useGraphSettings = () => {
   const $q = useQuasar();
@@ -169,6 +171,41 @@ export const useGraphSettings = () => {
   const graph = useGraph();
 
   const persistGraphMetaQueue = observationGraphMetaPersistQueue;
+
+  // « Avec les annotations » : case cochée si elles sont affichées, tant que
+  // l'utilisateur n'a pas choisi ; absente sans annotation.
+  const annotationsState = computed(() =>
+    readAnnotations(observation.sharedState.currentObservation?.meta));
+  const hasAnnotations = computed(() => annotationsState.value.items.length > 0);
+  const annotationsShown = computed(() => annotationsDisplayed(
+    observation.sharedState.currentObservation?.id, annotationsState.value.visible));
+  const annotationsChoice = ref<boolean | null>(null);
+  watch([() => observation.sharedState.currentObservation?.id, annotationsShown], () => {
+    annotationsChoice.value = null;
+  });
+  const exportWithAnnotations = computed({
+    get: () => annotationsChoice.value ?? annotationsShown.value,
+    set: (value: boolean) => { annotationsChoice.value = value; },
+  });
+
+  /**
+   * Capture du graphe avec ou sans annotations. Demandées alors qu'elles sont
+   * masquées, elles sont affichées le temps de la capture.
+   */
+  const captureGraph = async <T>(
+    pixiApp: NonNullable<typeof graph.sharedState.pixiApp>,
+    capture: (options: { annotations?: boolean }) => Promise<T>,
+  ): Promise<T> => {
+    if (!hasAnnotations.value) return capture({});
+    const annotations = exportWithAnnotations.value;
+    const reveal = annotations && !annotationsShown.value;
+    if (reveal) pixiApp.setAnnotationsVisible(true);
+    try {
+      return await capture({ annotations });
+    } finally {
+      if (reveal) pixiApp.setAnnotationsVisible(annotationsShown.value);
+    }
+  };
 
   // La plage visible change à chaque geste, voire à chaque touche : son
   // enregistrement attend une pause, pour ne pas inonder le serveur.
@@ -437,13 +474,14 @@ export const useGraphSettings = () => {
     // droite). Le graphe est capturé en PNG (sans pertes) comme source quel
     // que soit le format final, pour éviter d'empiler les artefacts JPEG.
     buildCombinedCanvas: async (transparent = false): Promise<HTMLCanvasElement | null> => {
-      if (!graph.sharedState.pixiApp) {
+      const pixiApp = graph.sharedState.pixiApp;
+      if (!pixiApp) {
         $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
         return null;
       }
-      const graphDataUrl = await graph.sharedState.pixiApp.exportAsImage('png', 0.92, {
-        transparentBackground: transparent, timeRange: exportSelection.timeRange,
-      });
+      const graphDataUrl = await captureGraph(pixiApp, (options) => pixiApp.exportAsImage('png', 0.92, {
+        transparentBackground: transparent, timeRange: exportSelection.timeRange, ...options,
+      }));
       if (!graphDataUrl) {
         $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
         return null;
@@ -483,9 +521,10 @@ export const useGraphSettings = () => {
       if (format === 'svg') {
         let document: SvgDocument | null = null;
         if (content !== 'legend') {
-          document = await graph.sharedState.pixiApp?.exportAsSvg({
-            timeRange: exportSelection.timeRange,
-          }) ?? null;
+          const pixiApp = graph.sharedState.pixiApp;
+          document = pixiApp ? await captureGraph(pixiApp, (options) => pixiApp.exportAsSvg({
+            timeRange: exportSelection.timeRange, ...options,
+          })) : null;
           if (!document) {
             $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
             return;
@@ -504,13 +543,14 @@ export const useGraphSettings = () => {
 
       let dataUrl: string | null = null;
       if (content === 'graph') {
-        if (!graph.sharedState.pixiApp) {
+        const pixiApp = graph.sharedState.pixiApp;
+        if (!pixiApp) {
           $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
           return;
         }
-        dataUrl = await graph.sharedState.pixiApp.exportAsImage(format, 0.92, {
-          transparentBackground: transparent, timeRange: exportSelection.timeRange,
-        });
+        dataUrl = await captureGraph(pixiApp, (options) => pixiApp.exportAsImage(format, 0.92, {
+          transparentBackground: transparent, timeRange: exportSelection.timeRange, ...options,
+        }));
         if (!dataUrl) {
           $q.notify({ type: 'warning', message: t('graphUi.exportNotReady') });
           return;
@@ -811,6 +851,8 @@ export const useGraphSettings = () => {
     state,
     exportSelection,
     exportFormatOptions,
+    hasAnnotations,
+    exportWithAnnotations,
     timeDisplayFormat,
     timeFormatOptions,
     axisStretch,

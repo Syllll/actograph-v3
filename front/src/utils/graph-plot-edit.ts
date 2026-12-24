@@ -1,6 +1,6 @@
 /**
  * Édition d'un état depuis le graphe d'analyse : traduit un clic du moteur
- * (`plotClick`) en ouverture de l'éditeur de plage. Pur, sans Vue ni Pixi.
+ * (outil Ajuster) en ouverture de l'éditeur de plage. Pur, sans Vue ni Pixi.
  */
 import {
   formatCalendarDateTime,

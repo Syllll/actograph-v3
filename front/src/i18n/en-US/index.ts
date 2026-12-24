@@ -1,11 +1,15 @@
 // This is just an example,
 // so you can safely delete all default props below
 
+import graphAnnotations from './graph-annotations';
+import graphTools from './graph-tools';
 import observationTabs from './observation-tabs';
 import web from './student';
 
 export default {
   desktopTestNotice: 'Test version',
+  graphAnnotations,
+  graphTools,
   observationTabs,
   web,
   miniGraph: {
@@ -587,7 +591,7 @@ export default {
     eventLineName: 'Events',
     addEvent: 'Add an event',
     addEventIn: 'Event ({line})',
-    liveHint: 'Readings of this chronicle are recorded on the Observation page.',
+    recordingHint: 'A recording is in progress: readings are entered on the Observation page.',
     openObservation: 'Open the Observation page',
     emptyTitle: 'Your path starts here',
     emptyStep1: 'Add a main category, then its rows: Job, Employer, Housing…',
@@ -667,6 +671,7 @@ export default {
     explicitEndOk: 'Enable',
     noContinuousCategory: 'The protocol has no continuous category with observables.',
     saveFailed: 'The range could not be saved. Nothing was changed.',
+    changedMeanwhile: 'The range has changed in the meantime: nothing was changed. Please try again.',
     'error_unknown-category': 'Category not found.',
     'error_unknown-range': 'This range no longer exists.',
     'error_unknown-observable': 'This observable does not belong to the category.',
@@ -823,7 +828,6 @@ export default {
     friezeLabelsInside: 'Inside the band only',
     friezeLabelColumn: 'Label',
     friezeLabelTooltip: 'Show the name of this observable in its frieze',
-    plotEditHint: 'Click a range to edit it, or an empty row to add one.',
     axisUnitLabel: 'Ticks',
     axisUnitAuto: 'Automatic',
     axisUnitYear: 'Year',

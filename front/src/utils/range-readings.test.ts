@@ -61,19 +61,53 @@ const plan = () => {
   return result.adjustment.operations;
 };
 
+/** API simulée : tout est accepté, les créations sont numérotées à partir de 50. */
+const acceptBatch = () => api.applyBatch.mockImplementation(async (payload) => ({
+  created: payload.create.map((reading, index) => ({
+    ...reading, id: 50 + index, description: reading.description ?? undefined,
+    dateTime: reading.dateTime.toISOString() as unknown as Date,
+  })),
+  updated: payload.update.map((reading) => ({
+    ...reading, description: reading.description ?? undefined,
+    dateTime: reading.dateTime.toISOString() as unknown as Date,
+  })),
+  deletedIds: payload.delete,
+}));
+
+describe('applyReadingsBatch', () => {
+  it('écrit tout type de relevé et rend la référence de chaque création', async () => {
+    acceptBatch();
+    const { createdRefs } = await methods.applyReadingsBatch([
+      { type: 'create', key: 'pause', reading: { type: ReadingTypeEnum.PAUSE_START, name: 'Pause', dateTime: day(3) } },
+      { type: 'update', readingId: 'id:1', patch: { dateTime: day(2), description: null } },
+      { type: 'delete', readingId: 'id:2' },
+    ] as Parameters<typeof methods.applyReadingsBatch>[0]);
+    expect(createdRefs).toEqual({ pause: 'id:50' });
+    const payload = api.applyBatch.mock.calls[0][0];
+    expect(payload.create[0]).toMatchObject({ type: ReadingTypeEnum.PAUSE_START, name: 'Pause' });
+    expect(payload.update[0]).toMatchObject({ id: 1, name: 'Cheffe', description: '' });
+    expect(sharedState.currentReadings.map(({ id }) => id)).toEqual([1, 50]);
+  });
+
+  it('un relevé recréé retrouve son rang parmi ceux du même instant', async () => {
+    acceptBatch();
+    await load([row(1, 'Cheffe', day(1)), { ...row(2, 'Adjointe', day(1)), sortOrder: 2 }]);
+    await methods.applyReadingsBatch([{
+      type: 'create', key: 'a', reading: { type: ReadingTypeEnum.DATA, name: 'Revenu', dateTime: day(1), sortOrder: 1 },
+    }] as Parameters<typeof methods.applyReadingsBatch>[0]);
+    expect(sharedState.currentReadings.map(({ name }) => name).indexOf('Revenu'))
+      .toBeLessThan(sharedState.currentReadings.map(({ name }) => name).indexOf('Adjointe'));
+  });
+
+  it('un lot vide n’appelle pas l’API', async () => {
+    expect(await methods.applyReadingsBatch([])).toEqual({ createdRefs: {} });
+    expect(api.applyBatch).not.toHaveBeenCalled();
+  });
+});
+
 describe('applyRangeOperations', () => {
   it('envoie un seul lot et reflète le résultat dans les relevés chargés', async () => {
-    api.applyBatch.mockImplementation(async (payload) => ({
-      created: payload.create.map((reading, index) => ({
-        ...reading, id: 50 + index, description: reading.description ?? undefined,
-        dateTime: reading.dateTime.toISOString() as unknown as Date,
-      })),
-      updated: payload.update.map((reading) => ({
-        ...reading, description: reading.description ?? undefined,
-        dateTime: reading.dateTime.toISOString() as unknown as Date,
-      })),
-      deletedIds: payload.delete,
-    }));
+    acceptBatch();
     await methods.applyRangeOperations(plan());
     expect(api.applyBatch).toHaveBeenCalledTimes(1);
     const payload = api.applyBatch.mock.calls[0][0];

@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  * @jest-environment-options {"customExportConditions":["node","node-addons"]}
  */
-import { defineComponent, h, provide } from 'vue';
+import { defineComponent, h, provide, reactive } from 'vue';
 import { mount } from '@vue/test-utils';
 import {
   dialogRangeEditingPresenter,
@@ -19,7 +19,10 @@ const mockApply = jest.fn(async (_operations: unknown[]) => undefined);
 const mockAskDialog = jest.fn();
 const mockConfirmDialog = jest.fn();
 const mockNotify = jest.fn();
-const mockProposeStartMove = jest.fn(async () => undefined);
+/** Ce qui se passe pendant que l'écriture attend son tour. */
+const mockBeforeWrite = jest.fn();
+const mockWithStartMove = jest.fn();
+const mockProposeStartMove = jest.fn(async (_date: Date, _run: (move: () => void) => void) => undefined);
 
 const mockObservation = {
   sharedState: { currentObservation: { id: 1, mode: 'calendar', meta: { entryMode: 'manual' } } },
@@ -41,18 +44,29 @@ const mockObservation = {
     methods: { editProtocolItem: jest.fn() },
   },
   readings: {
-    sharedState: {
+    sharedState: reactive({
       currentReadings: [
         { id: 1, type: 'data', name: 'A', dateTime: at(0) },
         { id: 2, type: 'data', name: 'B', dateTime: at(10) },
       ],
-    },
-    methods: { applyRangeOperations: (operations: unknown[]) => mockApply(operations) },
+    }),
   },
 };
 
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('quasar', () => ({ Notify: { create: (options: unknown) => mockNotify(options) } }));
+jest.mock('src/composables/graph-tools/use-readings-batch', () => ({
+  summarizeBatch: (code: string) => ({ code }),
+  useReadingsBatch: () => ({
+    commit: async (plan: () => { operations: unknown[] } | null) => {
+      mockBeforeWrite();
+      const action = plan();
+      if (action?.operations.length) await mockApply(action.operations);
+      return { ok: !!action, entryId: action ? 'action' : null };
+    },
+    withStartMove: (...args: unknown[]) => mockWithStartMove(...args),
+  }),
+}));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 const mockAddObservable = jest.fn(async (_categoryId: string, _input: { name: string }) => true);
 const mockSetColor = jest.fn(async (_id: string, _color: string) => true);
@@ -64,7 +78,7 @@ jest.mock('src/composables/use-observable-color', () => ({
   useObservableColor: () => ({ setObservableColor: mockSetColor }),
 }));
 jest.mock('src/composables/use-plot-editing-availability', () => ({
-  usePlotEditingAvailability: () => ({ enabled: mockAvailable, block: { value: mockAvailable.value ? null : 'live' } }),
+  usePlotEditingAvailability: () => ({ enabled: mockAvailable, block: { value: mockAvailable.value ? null : 'recording' } }),
 }));
 jest.mock('src/composables/use-chronicle-start', () => ({
   useChronicleStart: () => ({ proposeStartMove: mockProposeStartMove }),
@@ -232,6 +246,53 @@ describe('useRangeEditing : rien n’est écrit avant l’accord', () => {
     expect(editRange).toHaveBeenCalledTimes(2);
     expect(editRange.mock.calls[1][0].initial).toEqual(expect.objectContaining({ observableName: 'Nouveau', start: at(20) }));
     expect(mockApply).not.toHaveBeenCalled();
+  });
+});
+
+describe('useRangeEditing : plan refait au moment d’écrire', () => {
+  const readings = mockObservation.readings.sharedState;
+  const initial = readings.currentReadings;
+  afterEach(() => { readings.currentReadings = initial; });
+  const overlap = { categoryId: 'poste', observableName: 'B', start: at(5), end: at(12) };
+
+  it('un relevé ajouté pendant l’attente : le plan sans conflit n’est plus valable', async () => {
+    mockBeforeWrite.mockImplementationOnce(() => {
+      readings.currentReadings = [...initial, { id: 3, type: 'data', name: 'B', dateTime: at(20) }];
+    });
+    expect(await useRangeEditing().submitEdit({ categoryId: 'poste', observableName: 'A', start: at(20), end: null })).toBe(false);
+    expect(mockApply).not.toHaveBeenCalled();
+    expect(mockNotify).toHaveBeenCalledWith({ type: 'warning', message: 'rangesUi.changedMeanwhile' });
+  });
+
+  it('ajustement accepté qui n’est plus le bon : rien n’est écrit', async () => {
+    mockBeforeWrite.mockImplementationOnce(() => {
+      readings.currentReadings = [initial[0], { ...initial[1], dateTime: at(8) }];
+    });
+    const presenter = fakePresenter({ chooseAdjustment: jest.fn(async (request) => request.adjustment) });
+    expect(await useRangeEditing({ presenter }).submitEdit(overlap)).toBe(false);
+    expect(mockApply).not.toHaveBeenCalled();
+    expect(mockNotify).toHaveBeenCalledWith({ type: 'warning', message: 'rangesUi.changedMeanwhile' });
+  });
+
+  it('chronique changée pendant la question : rien n’est écrit', async () => {
+    const { currentObservation } = mockObservation.sharedState;
+    const presenter = fakePresenter({
+      chooseAdjustment: jest.fn(async (request) => {
+        mockObservation.sharedState.currentObservation = { ...currentObservation, id: 2 };
+        return request.adjustment;
+      }),
+    });
+    expect(await useRangeEditing({ presenter }).submitEdit(overlap)).toBe(false);
+    mockObservation.sharedState.currentObservation = currentObservation;
+    expect(mockApply).not.toHaveBeenCalled();
+  });
+
+  it('le recul du Début est rattaché à l’action créée par cette plage', async () => {
+    await useRangeEditing().submitEdit({ categoryId: 'poste', observableName: 'A', start: at(20), end: null });
+    const run = mockProposeStartMove.mock.calls[0][1];
+    const move = () => undefined;
+    run(move);
+    expect(mockWithStartMove).toHaveBeenCalledWith('action', move);
   });
 });
 

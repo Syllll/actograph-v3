@@ -1,0 +1,59 @@
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"customExportConditions":["node","node-addons"]}
+ */
+import { flushPromises, mount } from '@vue/test-utils';
+
+/** Vrais composants Quasar dans leur version navigateur (voir chronicle-type-chip.test.ts). */
+Object.assign(window, { Vue: jest.requireActual('vue') });
+jest.requireActual('../../../node_modules/quasar/dist/quasar.umd.js');
+const { Quasar } = window as unknown as { Quasar: any };
+jest.mock('quasar', () => (window as unknown as { Quasar: unknown }).Quasar);
+const { QDialog, QCard, QCardSection, QCardActions, QInput, QRadio, QBtn } = Quasar;
+// Chargé après Quasar : un `import` passerait avant.
+const { default: AnnotationEditor } = jest.requireActual('./AnnotationEditor.vue');
+
+const dialog = (wrapper: ReturnType<typeof mount>) =>
+  (wrapper.vm as unknown as { dialogRef: { show(): void; hide(): void } }).dialogRef;
+const open = async (props: Record<string, unknown> = {}) => {
+  const wrapper = mount(AnnotationEditor, {
+    props: { kind: 'note', text: 'Avant', client: { x: 10, y: 10 }, ...props },
+    global: {
+      plugins: [[Quasar, { components: { QDialog, QCard, QCardSection, QCardActions, QInput, QRadio, QBtn } }]],
+      mocks: { $t: (key: string) => key },
+    },
+    attachTo: document.body,
+  });
+  dialog(wrapper).show();
+  await flushPromises();
+  return wrapper;
+};
+const find = <T extends Element>(testId: string) =>
+  document.body.querySelector<HTMLElement>(`[data-testid="${testId}"]`) as unknown as T;
+
+afterEach(() => { document.body.innerHTML = ''; });
+
+it('toute fermeture rend la saisie, une seule fois', async () => {
+  const wrapper = await open();
+  const field = document.body.querySelector('textarea') as HTMLTextAreaElement;
+  field.value = 'Après';
+  field.dispatchEvent(new Event('input'));
+  dialog(wrapper).hide();
+  await flushPromises();
+  expect(wrapper.emitted('ok')).toEqual([[{ text: 'Après', show: 'always', deleted: false }]]);
+});
+
+it('Ctrl+Entrée valide, « Supprimer » le signale', async () => {
+  const first = await open();
+  (document.body.querySelector('textarea') as HTMLTextAreaElement)
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, ctrlKey: true, bubbles: true }));
+  await flushPromises();
+  expect(first.emitted('ok')).toHaveLength(1);
+  document.body.innerHTML = '';
+
+  const second = await open({ kind: 'zone' });
+  expect(find('annotation-show-hover')).toBeNull();
+  find<HTMLButtonElement>('annotation-delete').click();
+  await flushPromises();
+  expect(second.emitted('ok')).toEqual([[{ text: 'Avant', show: 'always', deleted: true }]]);
+});
