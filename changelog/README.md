@@ -42,7 +42,7 @@ Ces fichiers servent à quatre endroits :
 | `summary` | Les grandes nouveautés : 1 à 6 phrases, 240 caractères au plus chacune. C’est ce qu’on lit d’abord. |
 | `details` | Le détail, rangé en `added` (nouveautés), `improved` (améliorations) et `fixed` (corrections). Chaque rubrique est facultative ; 30 éléments de 320 caractères au plus. |
 
-Chaque texte est une ligne de texte brut : pas de retour à la ligne, pas de Markdown, pas de HTML. Aucun autre champ n’est accepté. Le format est défini et vérifié dans [`packages/core/src/changelog`](../packages/core/src/changelog).
+Chaque texte est une ligne de texte brut : pas de retour à la ligne, pas de Markdown, pas de HTML. Le fichier est en UTF-8 sans BOM ; un emoji compte pour deux caractères. Aucun autre champ n’est accepté. Le format est défini et vérifié dans [`packages/core/src/changelog`](../packages/core/src/changelog).
 
 ## Versions de test et versions stables
 

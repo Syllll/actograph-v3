@@ -166,6 +166,18 @@ Détails : [statistiques](statistics.md).
 
 Français ou anglais, thème clair ou sombre. Le bureau vérifie les mises à jour et propose de les installer.
 
+### Mises à jour, versions et aide 🧪
+
+- Quand le bureau détecte une mise à jour, sa fenêtre s'ouvre directement, sans question préalable. Elle donne le numéro proposé et ce que la version apporte, avant tout téléchargement.
+- Le détail (nouveautés, améliorations, corrections) se déplie avec « Voir le détail ».
+- « Plus tard » ferme la fenêtre ; un rappel à l'accueil permet de la rouvrir.
+- « Historique des versions », en bas du Centre d'aide de l'accueil et dans Aide, onglet « À propos », liste les versions jusqu'à celle que l'on utilise. Il se lit hors ligne.
+- Le numéro de la version utilisée est affiché à l'accueil, sur le bureau comme sur le web.
+- ActoGraph Test montre aussi les versions de test ; les autres applications ne montrent que les versions stables.
+- Une page « Historique des versions » est en préparation sur actograph.io.
+
+Détails : [historique des versions](features/historique-des-versions.md).
+
 ## Les applications
 
 | Application | Pour qui, pour quoi | État au 24 décembre 2026 |
@@ -201,6 +213,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 | Relevés | Édition, recherche, correction automatique, CSV et Excel | Vue Plages, début à reculer, fin exigée en saisie manuelle |
 | Graphe | Zoom, lignes, frises, arrière-plans, motifs, mini-graphe, PNG, JPEG, SVG | Réglette de période, axe adaptatif, graduations calendaires, traits verticaux, étiquettes de frise, palettes, Ajuster, Annoter, relevés d'origine, Atelier |
 | Statistiques | Globales, par catégorie, mode avancé, exports ; pauses toujours exclues des durées | Pauses au choix (comptées par défaut), statistiques par groupe |
+| Mises à jour et aide | Proposition d'installation par une question, sans le contenu de la version | Nouveautés avant téléchargement, historique des versions, rappel, version à l'accueil |
 
 À la publication d'une version officielle, retirer ici les marques 🧪 devenues inutiles et mettre à jour les numéros de version.
 
@@ -211,5 +224,6 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 - **Ajuster** 🧪 ne déplace ni le début, ni la fin, ni les pauses, et ne s'applique pas aux catégories en arrière-plan. Deux événements placés au même instant se corrigent dans la liste des relevés.
 - **L'Atelier** 🧪 est à l'étroit sur un écran de téléphone.
 - **Les dates** vont de l'an 1 à l'an 9999.
+- **Les nouveautés d'une mise à jour** 🧪 demandent un accès à Internet. Sans lui, la fenêtre indique que le détail n'est pas disponible et l'installation reste proposée.
 - **Le cloud** transporte des chroniques sur demande. Il ne synchronise pas les postes en continu.
 - **Le mobile** ne connaît pas les types de chronique et n'affiche pas les traits verticaux ; il conserve ces réglages. 🧪 Il affiche les annotations, sans pouvoir les modifier.
