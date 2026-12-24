@@ -1,4 +1,11 @@
 import type { McpToolDefinition } from '../../contracts/tool';
+import { deleteChroniclesTool } from './delete-chronicles.tool';
+import { historyTool } from './history.tool';
+import { undoTool } from './undo.tool';
 
-/** Outils d'écriture. */
-export const WRITE_TOOLS: readonly McpToolDefinition[] = [];
+/** Outils d'écriture, et l'historique qui permet de les annuler. */
+export const WRITE_TOOLS: readonly McpToolDefinition[] = [
+  deleteChroniclesTool,
+  historyTool,
+  undoTool,
+];

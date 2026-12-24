@@ -1,4 +1,17 @@
 import type { Provider } from '@nestjs/common';
+import { ChronicleWriter } from './chronicle-writer';
+import { Confirmations } from './confirmations';
+import { InterventionHistory } from './intervention-history';
+import { Interventions } from './interventions';
+import { Restorer } from './restorer';
+import { Undoer } from './undoer';
 
 /** Fournisseurs Nest du domaine d'écriture, ajoutés au module MCP. */
-export const WRITE_PROVIDERS: Provider[] = [];
+export const WRITE_PROVIDERS: Provider[] = [
+  Interventions,
+  Confirmations,
+  Restorer,
+  ChronicleWriter,
+  Undoer,
+  InterventionHistory,
+];

@@ -12,6 +12,31 @@ export interface McpToolDeps {
   write: WriteServices;
 }
 
+/**
+ * Contexte d'un appel d'outil : celui de la porte, plus l'accord que
+ * l'utilisateur vient de donner sur une carte affichée par son client.
+ */
+export interface McpCallContext extends McpContext {
+  confirmation?: { ticket: string };
+}
+
+/**
+ * Lancée par le domaine (`Confirmations.guard`) quand une action critique
+ * attend un accord. Le serveur la change en carte, puis rappelle l'outil avec
+ * `ctx.confirmation` ; sans carte possible, il rend `sayToUser` et le ticket à
+ * l'IA. Un outil la laisse passer.
+ */
+export class ConfirmationRequired extends Error {
+  constructor(
+    readonly ticket: string,
+    /** Phrase complète, noms déjà nettoyés. */
+    readonly sayToUser: string,
+  ) {
+    super('Confirmation required');
+    this.name = 'ConfirmationRequired';
+  }
+}
+
 export interface McpToolImage {
   /** Base64, sans préfixe `data:`. */
   data: string;
@@ -53,7 +78,7 @@ export interface McpToolDefinition<Input = any> {
   kind: 'read' | 'write';
   /** `input` a déjà été validé contre `inputSchema`. */
   handler(
-    ctx: McpContext,
+    ctx: McpCallContext,
     input: Input,
     deps: McpToolDeps,
   ): Promise<McpToolOutput>;

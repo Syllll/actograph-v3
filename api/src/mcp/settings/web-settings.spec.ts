@@ -1,0 +1,168 @@
+// Avant tout import : la liste des contrôleurs se décide au chargement.
+delete process.env.DEV_ELECTRON;
+delete process.env.MCP_ENTITLEMENT;
+process.env.MCP_PUBLIC_URL = 'https://actograph.example';
+
+import { McpSettings } from '../db/entities/mcp-settings.entity';
+import { OAuthGrant } from '../db/entities/oauth-grant.entity';
+import { OAuthToken } from '../db/entities/oauth-token.entity';
+import { McpDb } from '../db/mcp-db';
+import { DesktopDoor } from '../desktop/desktop-door';
+import { DESKTOP_PROVIDERS } from '../desktop/providers';
+import { McpHarness, startMcpHarness } from '../test/mcp-harness';
+import { McpAdminController } from './mcp-admin.controller';
+import { SETTINGS_CONTROLLERS } from './providers';
+import { McpSettingsService } from './settings.service';
+
+const accept = { acceptedWarning: true } as const;
+const DAY = 86_400_000;
+
+describe('MCP settings (web)', () => {
+  let h: McpHarness;
+  let settings: McpSettingsService;
+  let controller: McpAdminController;
+  const session = (professionalUntil?: number | null) => ({
+    user: { id: h.users.alice as number, professionalUntil },
+  });
+  const row = () =>
+    h.db.manager.findOneBy(McpSettings, { userId: h.users.alice });
+
+  beforeAll(async () => {
+    h = await startMcpHarness();
+    settings = h.module.get(McpSettingsService);
+    controller = h.module.get(McpAdminController);
+  });
+  beforeEach(() => h.db.manager.delete(McpSettings, { userId: h.users.alice }));
+  afterAll(async () => {
+    delete process.env.MCP_PUBLIC_URL;
+    await h?.stop();
+  });
+
+  it('exists only with a public address, and never opens a local door', () => {
+    expect(SETTINGS_CONTROLLERS).toEqual([McpAdminController]);
+    expect(DESKTOP_PROVIDERS).toEqual([]);
+    expect(() => h.module.get(DesktopDoor)).toThrow();
+    delete process.env.MCP_PUBLIC_URL;
+    jest.isolateModules(() => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      expect(require('./providers').SETTINGS_CONTROLLERS).toEqual([]);
+    });
+  });
+
+  it('follows the status seen at the last visit', async () => {
+    const reason = async () =>
+      (await settings.view(h.users.alice)).entitlementReason;
+    expect(await reason()).toBe('unknown');
+    // Site injoignable : rien n'est écrit, rien n'est déduit.
+    await controller.visit(session(undefined));
+    expect(await row()).toBeNull();
+    await expect(settings.enable(h.users.alice, accept)).rejects.toMatchObject({
+      status: 403,
+    });
+
+    const view = await controller.visit(session(Date.now() + DAY));
+    expect(view).toMatchObject({
+      door: 'web',
+      enabled: false,
+      entitled: true,
+      entitlementReason: 'professional',
+    });
+    expect(view).not.toHaveProperty('desktop');
+    expect(await controller.enable(session(), accept)).toMatchObject({
+      enabled: true,
+      entitled: true,
+    });
+
+    await controller.visit(session(undefined));
+    expect(await reason()).toBe('professional');
+    await controller.visit(session(null));
+    expect(await reason()).toBe('not-professional');
+    // Le constat ne touche pas à l'activation.
+    expect(await row()).toMatchObject({ enabled: true, epoch: 1 });
+    await controller.visit(session(Date.now() - 1));
+    expect(await reason()).toBe('not-professional');
+  });
+
+  it('ends seven days after the last visit, or as configured', async () => {
+    const seen = async (days: number) => {
+      await h.db.manager.save(McpSettings, {
+        userId: h.users.alice,
+        verifiedAt: Date.now() - days * DAY,
+        verifiedProfessional: true,
+      });
+      return (await settings.view(h.users.alice)).entitled;
+    };
+    expect(await seen(6.9)).toBe(true);
+    expect(await seen(7.1)).toBe(false);
+    process.env.MCP_WEB_MAX_IDLE_DAYS = '2';
+    try {
+      expect(await seen(1.9)).toBe(true);
+      expect(await seen(2.1)).toBe(false);
+    } finally {
+      delete process.env.MCP_WEB_MAX_IDLE_DAYS;
+    }
+  });
+
+  it('revokes connected applications, after any write in progress', async () => {
+    const { alice } = h.users;
+    await controller.visit(session(Date.now() + DAY));
+    await controller.enable(session(), accept);
+    const now = Date.now();
+    await h.db.manager.insert(OAuthGrant, {
+      id: 'g',
+      userId: alice,
+      epoch: 1,
+      clientId: 'c',
+      redirectUri: 'r',
+      scope: 's',
+      resource: 'r',
+      codeHash: 'g',
+      codeChallenge: 'c',
+      codeExpiresAt: now,
+      createdAt: now,
+      expiresAt: now,
+    });
+    await h.db.manager.insert(OAuthToken, {
+      hash: 't',
+      grantId: 'g',
+      kind: 'access',
+      expiresAt: now,
+    });
+
+    const db = h.module.get(McpDb);
+    const ctx = h.context('alice', { door: 'web', epoch: 1 });
+    const order: string[] = [];
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => (started = resolve));
+    const write = db.write([], async (manager) => {
+      await db.assertEnabled(manager, ctx);
+      started();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      order.push('write');
+    });
+    await running;
+    const view = await controller.disable(session());
+    order.push('disabled');
+    await write;
+    expect(order).toEqual(['write', 'disabled']);
+
+    expect(view).toMatchObject({ enabled: false, entitled: true });
+    expect(await row()).toMatchObject({ enabled: false, epoch: 2 });
+    expect(await h.db.manager.count(OAuthToken)).toBe(0);
+    expect(
+      await h.db.manager.findOneByOrFail(OAuthGrant, { id: 'g' }),
+    ).toMatchObject({
+      revokedAt: expect.any(Number),
+      revokeReason: 'disabled',
+    });
+    await expect(
+      db.write([], (manager) => db.assertEnabled(manager, ctx)),
+    ).rejects.toMatchObject({ code: 'MCP_DISABLED' });
+  });
+
+  it('has no desktop key', async () => {
+    await expect(controller.desktopKey(session())).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+});

@@ -1,0 +1,80 @@
+import {
+  formatChronicleId,
+  formatInterventionId,
+  parseChronicleId,
+} from '../../contracts/ids';
+import type { McpToolDefinition } from '../../contracts/tool';
+
+interface Input {
+  chronicleId?: string;
+  limit?: number;
+}
+
+export const historyTool: McpToolDefinition<Input> = {
+  name: 'history',
+  title: 'History of AI changes',
+  description:
+    'Lists the changes made to the chronicles by AI assistants ("interventions"), most recent first, and the chronicles that AI assistants moved to the trash ("corbeille"). Use it before undo, to find what can be undone. It does not show what the user changed or deleted by hand in ActoGraph. Kept for 30 days.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      chronicleId: {
+        type: 'string',
+        description: 'Keep only this chronicle. All chronicles by default.',
+      },
+      limit: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 100,
+        default: 20,
+        description: 'Maximum number of interventions to return.',
+      },
+    },
+    additionalProperties: false,
+  },
+  annotations: {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  kind: 'read',
+  async handler(ctx, input, { write }) {
+    const { door, userId } = ctx;
+    const { interventions, trash } = await write.history.forAssistant(userId, {
+      chronicleId:
+        input.chronicleId === undefined
+          ? undefined
+          : parseChronicleId(door, input.chronicleId),
+      limit: input.limit ?? 20,
+    });
+    return {
+      structured: {
+        interventions: interventions.map(({ plan, ...row }) => ({
+          id: formatInterventionId(door, row.id),
+          chronicleId: formatChronicleId(door, row.observationId),
+          chronicleName: row.chronicleName,
+          at: new Date(row.createdAt).toISOString(),
+          by: row.clientName,
+          tool: row.tool,
+          kind: row.kind,
+          summary: row.summary,
+          status: row.status,
+          canUndo: plan !== null,
+          ...(plan && {
+            undoNeedsConfirmation: plan.needsConfirmation,
+            undoAlsoReverts: plan.later.map(({ id }) =>
+              formatInterventionId(door, id),
+            ),
+          }),
+        })),
+        trash: trash.map((chronicle) => ({
+          chronicleId: formatChronicleId(door, chronicle.chronicleId),
+          name: chronicle.name,
+          deletedAt: chronicle.deletedAt.toISOString(),
+          interventionId: formatInterventionId(door, chronicle.interventionId),
+        })),
+      },
+    };
+  },
+};

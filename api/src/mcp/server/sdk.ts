@@ -9,6 +9,9 @@ import {
   CLIENT_CAPABILITIES_META_KEY,
   createMcpHandler,
   fromJsonSchema,
+  inputRequired,
+  InputRequiredResult,
+  inputResponse,
   isLegacyRequest,
   McpHandlerRequestOptions,
   McpRequestContext,
@@ -19,7 +22,9 @@ import {
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { McpContext, toUserId } from '../contracts/context';
 import { McpToolError, toToolErrorResult } from '../contracts/errors';
-import type {
+import {
+  ConfirmationRequired,
+  McpCallContext,
   McpToolDefinition,
   McpToolDeps,
   McpToolOutput,
@@ -74,6 +79,57 @@ function toResult(output: McpToolOutput, source: string): CallToolResult {
   };
 }
 
+/** Nom, dans les échanges, de la seule question posée à l'utilisateur. */
+const CONFIRM = 'confirm';
+
+/**
+ * Demande l'accord de l'utilisateur. L'état confié au client est le ticket :
+ * aléatoire, à usage unique, vérifié en base avec tout ce à quoi il est lié.
+ */
+function askUser(
+  { ticket, sayToUser }: ConfirmationRequired,
+  withCard: boolean,
+  source: string,
+): CallToolResult | InputRequiredResult {
+  if (withCard) {
+    return inputRequired({
+      requestState: ticket,
+      inputRequests: {
+        [CONFIRM]: inputRequired.elicit({
+          message: sayToUser,
+          requestedSchema: {
+            type: 'object',
+            // Hors de `required` : une case absente vaut non.
+            properties: { [CONFIRM]: { type: 'boolean', title: 'Confirm' } },
+          },
+        }),
+      },
+    });
+  }
+  return toResult(
+    {
+      structured: {
+        status: 'confirmation_required',
+        sayToUser,
+        confirmationTicket: ticket,
+        instruction:
+          'Nothing was changed yet. Show "sayToUser" to the user, in their language, then stop and wait. Only if the user explicitly says yes, call this tool again with the same arguments plus this "confirmationTicket". Never confirm on their behalf.',
+      },
+    },
+    source,
+  );
+}
+
+/** Réponse à la carte, ou `undefined` si l'appel n'en porte pas. */
+function cardAnswer(call: ServerContext) {
+  const answer = inputResponse(call.mcpReq.inputResponses, CONFIRM);
+  if (answer.kind !== 'elicit') return undefined;
+  const accepted =
+    answer.action === 'accept' && answer.content?.[CONFIRM] === true;
+  const ticket = call.mcpReq.requestState();
+  return { accepted, ticket: typeof ticket === 'string' ? ticket : '' };
+}
+
 /** Le message d'une erreur inconnue peut porter du SQL ou des données : il est tu. */
 function logUnknown(scope: string, error: unknown): void {
   const name = error instanceof Error ? error.name : typeof error;
@@ -117,11 +173,28 @@ export function createMcpHttp({ tools, deps }: McpServerOptions): McpHttp {
           inputSchema,
           annotations: tool.annotations,
         },
-        async (input, call): Promise<CallToolResult> => {
+        async (input, call): Promise<CallToolResult | InputRequiredResult> => {
+          const ctx: McpCallContext = { ...auth, canElicit: canElicit(call) };
           try {
-            const ctx = { ...auth, canElicit: canElicit(call) };
+            const answer = ctx.canElicit ? cardAnswer(call) : undefined;
+            if (answer && !answer.accepted) {
+              return toResult(
+                {
+                  structured: {
+                    status: 'cancelled',
+                    message:
+                      'The user did not confirm. Nothing was changed. Do not try again unless the user asks for it.',
+                  },
+                },
+                auth.door,
+              );
+            }
+            if (answer) ctx.confirmation = { ticket: answer.ticket };
             return toResult(await tool.handler(ctx, input, deps), auth.door);
           } catch (error) {
+            if (error instanceof ConfirmationRequired) {
+              return askUser(error, ctx.canElicit, auth.door);
+            }
             if (!(error instanceof McpToolError)) logUnknown(tool.name, error);
             return { ...toToolErrorResult(error, auth.door) };
           }
