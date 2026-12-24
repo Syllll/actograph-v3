@@ -1,8 +1,10 @@
 /**
  * Texte d'une action (`AdjustSummary`) : message affiché après l'écriture et
  * libellé dans la liste des actions. Les instants ont le format des champs
- * « Du / Au » de la réglette du graphe.
+ * « Du / Au » de la réglette du graphe, sans ce qui ne varie pas : la date d'une
+ * chronique d'un seul jour, les jours d'une durée de moins de 24 heures.
  */
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getLocalTimeZone, getObservationTimeZone, TimeDisplayFormatEnum, type AdjustSummary } from '@actograph/core';
 import { useObservation } from 'src/composables/use-observation';
@@ -14,14 +16,30 @@ export function useAdjustSummaryText() {
   const { t, te } = useI18n();
   const observation = useObservation();
 
+  const timeZone = () =>
+    getObservationTimeZone(observation.sharedState.currentObservation?.meta) ?? getLocalTimeZone();
+  const dayOf = (ms: number) => formatRangeBoundary(ms, { mode: 'calendar', timeZone: timeZone(), dateOnly: true });
+
+  /** Jour de tous les relevés, `null` s'ils en couvrent plusieurs. */
+  const singleDay = computed<string | null>(() => {
+    const instants = (observation.readings?.sharedState?.currentReadings ?? [])
+      .map((reading) => new Date(reading.dateTime).getTime())
+      .filter(Number.isFinite);
+    if (instants.length === 0) return null;
+    const first = dayOf(instants.reduce((a, b) => Math.min(a, b)));
+    return first === dayOf(instants.reduce((a, b) => Math.max(a, b))) ? first : null;
+  });
+
   const formatInstant = (ms: number): string => {
-    const current = observation.sharedState.currentObservation;
-    return formatRangeBoundary(ms, {
-      mode: observation.isChronometerMode.value ? 'chronometer' : 'calendar',
-      timeZone: getObservationTimeZone(current?.meta) ?? getLocalTimeZone(),
-      dateOnly: current?.meta?.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly,
-      milliseconds: ms % 1000 !== 0,
+    if (observation.isChronometerMode.value) {
+      return formatRangeBoundary(ms, { mode: 'chronometer' }).replace(/^0+j /, '').replace(/\.000$/, '');
+    }
+    const dateOnly = observation.sharedState.currentObservation?.meta?.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly;
+    const text = formatRangeBoundary(ms, {
+      mode: 'calendar', timeZone: timeZone(), dateOnly, milliseconds: ms % 1000 !== 0,
     });
+    const day = singleDay.value;
+    return !dateOnly && day !== null && text.startsWith(`${day} `) ? text.slice(day.length + 1) : text;
   };
 
   /** Ce qui a été fait : « « Salon » supprimé ». */

@@ -91,6 +91,16 @@ describe('PixiApp : Ajuster et infobulles', () => {
     expect(events.plotClick).not.toHaveBeenCalled();
   });
 
+  it('donne les cibles à l’écran en coordonnées client, rien hors de l’outil', async () => {
+    const { engine, handle } = await setup('adjust');
+    const target = engine.getAdjustScreenTargets().find(({ id }) => id === 'id:4');
+    expect(target).toMatchObject({ kind: 'mark', categoryId: 'traits', offered: true });
+    expect(target!.x).toBeCloseTo(handle.x);
+    expect(target!.y).toBeCloseTo(handle.y);
+    engine.setTool('view');
+    expect(engine.getAdjustScreenTargets()).toEqual([]);
+  });
+
   it('au doigt, le graphe reste immobile pendant l’appui, puis la cible suit', async () => {
     const { fire, events, position, handle } = await setup('adjust');
     jest.useFakeTimers({ doNotFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });

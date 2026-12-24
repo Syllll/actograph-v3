@@ -1,17 +1,20 @@
 /**
  * Branche les outils du graphe sur le moteur du composant qui l'appelle :
- * outil courant, annotations, tracé d'origine et raccourcis de l'historique.
+ * outil courant, ajustements, annotations, tracé d'origine et raccourcis de
+ * l'historique.
  * Débranché quand le moteur change et au démontage.
  */
 import { onBeforeUnmount, watch } from 'vue';
 import type { PixiApp } from '@actograph/graph';
+import { useGraphAdjusting, type GraphAdjustingOptions } from './use-graph-adjusting';
 import { useGraphAnnotations } from './use-graph-annotations';
 import { useGraphTools } from './use-graph-tools';
 import { useHistoryShortcuts } from './use-history-shortcuts';
 import { useOriginalReadings } from './use-original-readings';
 
-export function useGraphToolsAttachment(getReadyPixiApp: () => PixiApp | null): void {
-  const attachable = [useGraphTools(), useGraphAnnotations(), useOriginalReadings()];
+export function useGraphToolsAttachment(getReadyPixiApp: () => PixiApp | null, options: GraphAdjustingOptions) {
+  const adjusting = useGraphAdjusting(options);
+  const attachable = [useGraphTools(), adjusting, useGraphAnnotations(), useOriginalReadings()];
   useHistoryShortcuts();
 
   let detach: Array<() => void> = [];
@@ -28,4 +31,9 @@ export function useGraphToolsAttachment(getReadyPixiApp: () => PixiApp | null): 
     stopWatching();
     detachAll();
   });
+
+  return {
+    /** Panneau d'un événement, à afficher par le composant (`EventPanelHost`). */
+    eventPanel: adjusting.eventPanel,
+  };
 }

@@ -85,6 +85,7 @@ import {
 import { ToolController } from '../interaction/ToolController';
 import type {
   AdjustOptions,
+  AdjustScreenTarget,
   AdjustTargets,
   AnnotationToolKind,
   GraphToolHost,
@@ -2278,7 +2279,8 @@ export class PixiApp {
     return this.xAxis.getDateTimeFromPos(this.plot.toLocal({ x, y: 0 }).x).getTime();
   }
 
-  private getMsPerPixel(): number | null {
+  /** Durée d'un pixel à l'écran, zoom compris ; `null` sans échelle de temps. */
+  public getMsPerPixel(): number | null {
     const origin = this.timeToScreenX(0);
     // Mesuré sur un jour : les instants sont arrondis à la milliseconde.
     const spanMs = 86_400_000;
@@ -2393,6 +2395,15 @@ export class PixiApp {
     if (!tools) return;
     tools.adjust.clearPreview();
     this.presentToolChange(() => undefined);
+  }
+
+  /** Cibles d'Ajuster en coordonnées client de la fenêtre ; vide hors de l'outil. */
+  public getAdjustScreenTargets(): AdjustScreenTarget[] {
+    const canvas = this.viewCanvas;
+    if (!canvas || !this.tools) return [];
+    const { left, top } = canvas.getBoundingClientRect();
+    return this.tools.adjust.getScreenTargets()
+      .map((target) => ({ ...target, x: target.x + left, y: target.y + top }));
   }
 
   /**

@@ -35,6 +35,18 @@ export interface AdjustOptions {
   formatTime?: (ms: number) => string;
 }
 
+/** Une cible à l'écran : le milieu de la poignée ou du cercle, ou celui du corps visible d'un segment. */
+export interface AdjustScreenTarget {
+  kind: 'mark' | 'segment';
+  id: string;
+  categoryId: string;
+  observableName: string;
+  x: number;
+  y: number;
+  /** Se saisit : ni trop proche d'une autre, ni immobile. */
+  offered: boolean;
+}
+
 /** Pointeur, en pixels écran relatifs au coin haut gauche du canevas (pixels CSS, repère d'`overlayRoot`). */
 export interface ToolPointer {
   pointerId: number;

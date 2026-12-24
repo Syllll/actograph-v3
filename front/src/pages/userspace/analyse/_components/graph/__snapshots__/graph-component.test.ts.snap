@@ -35,12 +35,13 @@ exports[`graphe : montage et restauration des réglages rendu inchangé (barre, 
       </button>
     </div>
   </div>
-  <div class="graph-plot-hint text-caption text-grey-7 q-px-sm q-pt-xs" data-test="graph-plot-edit-hint"><i class="q-icon mdi mdi-cursor-default-click-outline q-mr-xs" style="font-size: 18px;" aria-hidden="true" role="presentation"> </i> graphUi.plotEditHint</div>
+  <div class="stub-AdjustHintBar"></div>
   <div class="stub-UnmatchedReadingsBanner q-mx-sm q-mb-xs"></div>
   <div class="stub-MissingEndBanner graph-scope-warning q-mx-sm q-mb-xs"></div>
   <div class="canvas-container relative-position"><canvas class="d-canvas-stub fit"></canvas>
     <div class="stub-StudentWatermark"></div>
   </div>
   <div class="stub-TimeRangeSlider"></div>
+  <div class="stub-EventPanelHost" controller="[object Object]"></div>
 </div>"
 `;

@@ -52,6 +52,8 @@ class MockPixiApp {
   setTool = jest.fn();
   setAnnotations = jest.fn();
   setGhostReadings = jest.fn();
+  setAdjustOptions = jest.fn();
+  setAdjustTargets = jest.fn();
   destroy() { this.destroyed = true; this.listeners.clear(); }
 }
 
@@ -69,7 +71,6 @@ const mockObservation = reactive({
   readings: { sharedState: { currentReadings: [] as Item[] } },
 });
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
-jest.mock('./use-graph-plot-editing', () => ({ useGraphPlotEditing: () => ({ enabled: { value: false } }) }));
 jest.mock('../graph-customization-drawer/use-graph-customization', () => ({ useGraphCustomization: () => ({}) }));
 jest.mock('@services/observations/index.service', () => ({ observationService: { update: jest.fn(async () => ({})) } }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref('fr') }) }));
@@ -81,6 +82,8 @@ function mockStub(name: string) {
     setup: () => () => vue.h('div') });
 }
 jest.mock('src/components/graph-tools/GraphToolsBar.vue', () => mockStub('GraphToolsBar'));
+jest.mock('src/components/graph-tools/AdjustHintBar.vue', () => mockStub('AdjustHintBar'));
+jest.mock('src/components/ranges/EventPanelHost.vue', () => mockStub('EventPanelHost'));
 jest.mock('src/composables/graph-tools/use-adjust-consent', () => ({
   useAdjustConsent: () => ({ request: jest.fn(), asking: ref(false) }),
 }));
@@ -135,6 +138,9 @@ it('page Graphe puis cœur seul sur un autre écran : un moteur à la fois, nett
   expect(first.setTool).toHaveBeenCalledWith('view', { annotationKind: 'note' });
   expect(first.setAnnotations).toHaveBeenCalled();
   expect(first.setGhostReadings).toHaveBeenCalledWith(null);
+  // Hors de l'outil Ajuster, aucune cible.
+  expect(first.setAdjustOptions).toHaveBeenCalledTimes(1);
+  expect(first.setAdjustTargets).toHaveBeenLastCalledWith(null);
 
   page.unmount();
   await flushPromises();

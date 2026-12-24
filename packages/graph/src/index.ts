@@ -93,6 +93,7 @@ export type {
   AnnotationToolKind,
   AdjustTargets,
   AdjustOptions,
+  AdjustScreenTarget,
   AdjustTapEvent,
   AdjustDropEvent,
   AdjustDensityEvent,

@@ -9,6 +9,7 @@ import {
   rangeToSliderPositions,
   sliderPositionsToRange,
   widenVisibleRange,
+  zoomedVisibleRange,
 } from './graph-time-range';
 import { CHRONOMETER_T0 } from './chronometer.constants';
 
@@ -17,6 +18,22 @@ const DATA = {
   endMs: Date.parse('2024-01-11T00:00:00.000Z'),
 };
 const DAY = 24 * 60 * 60 * 1000;
+
+describe('zoomedVisibleRange (« Agrandir ici »)', () => {
+  const data = { startMs: 0, endMs: 1000 };
+
+  it('centre la plage sur l’instant et la garde dans la chronique', () => {
+    expect(zoomedVisibleRange(data, data, 500, 200)).toEqual({ startMs: 400, endMs: 600 });
+    expect(zoomedVisibleRange(null, data, 990, 200)).toEqual({ startMs: 800, endMs: 1000 });
+    expect(zoomedVisibleRange(null, data, 0, 200)).toEqual({ startMs: 0, endMs: 200 });
+  });
+
+  it('ne rend rien quand il n’y a plus à agrandir', () => {
+    expect(zoomedVisibleRange({ startMs: 495, endMs: 505 }, data, 500, 2)).toBeNull();
+    expect(zoomedVisibleRange(data, data, 500, 1000)).toBeNull();
+    expect(zoomedVisibleRange(data, null, 500, 10)).toBeNull();
+  });
+});
 
 describe('graph-time-range', () => {
   it('borne la plage et revient à null pour tout afficher', () => {

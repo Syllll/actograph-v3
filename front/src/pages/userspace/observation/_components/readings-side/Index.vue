@@ -85,10 +85,10 @@ import AddCommentDialog from './AddCommentDialog.vue';
 import ReadingsConfirmDialog from './ReadingsConfirmDialog.vue';
 import StateRangesTable from './StateRangesTable.vue';
 import { useRangeEditing } from 'src/composables/use-range-editing';
-import { normalizeReadingsView, TimeDisplayFormatEnum, scopeReadingsForStatistics, type ReadingsView, type IReading as ICoreReading } from '@actograph/core';
+import { normalizeReadingsView, type ReadingsView } from '@actograph/core';
 import { observationService } from '@services/observations/index.service';
 import { mergeMetaIfSameObservation, observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
-import { createRangeDurationFormatter } from 'src/composables/use-statistics/statistics-duration.utils';
+import { useRangeDuration } from 'src/composables/use-range-duration';
 
 export default defineComponent({
   name: 'ReadingsSideIndex',
@@ -392,31 +392,7 @@ export default defineComponent({
       });
     };
 
-    /** Durées des plages : différence civile (années, mois, jours) dans le fuseau de la chronique. */
-    const formatRangeDuration = computed(() => {
-      const { observationStart, observationEnd } =
-        scopeReadingsForStatistics(sharedState.currentReadings as unknown as ICoreReading[]);
-      const span = observationStart && observationEnd ? observationEnd.getTime() - observationStart.getTime() : 0;
-      return createRangeDurationFormatter({
-        observedDurationMs: span,
-        units: {
-          year: t('statisticsUi.durationUnitYear'),
-          years: t('statisticsUi.durationUnitYears'),
-          month: t('statisticsUi.durationUnitMonth'),
-          day: t('statisticsUi.durationUnitDay'),
-          lessThanOneDay: t('statisticsUi.durationLessThanOneDay'),
-        },
-        shortUnits: {
-          day: t('statisticsUi.durationUnitDay'),
-          hour: t('statisticsUi.durationUnitHour'),
-          minute: t('statisticsUi.durationUnitMinute'),
-          second: t('statisticsUi.durationUnitSecond'),
-        },
-        dateOnly: observation.sharedState.currentObservation?.meta?.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly,
-        calendar: rangeEditing.timeKind.value !== 'duration',
-        timeZone: rangeEditing.timeZone.value,
-      });
-    });
+    const { formatRangeDuration } = useRangeDuration();
 
     let lastEmittedContentWidth = 0;
     let measureRafId = 0;

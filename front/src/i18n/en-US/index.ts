@@ -827,7 +827,6 @@ export default {
     friezeLabelsInside: 'Inside the band only',
     friezeLabelColumn: 'Label',
     friezeLabelTooltip: 'Show the name of this observable in its frieze',
-    plotEditHint: 'Click a range to edit it, or an empty row to add one.',
     axisUnitLabel: 'Ticks',
     axisUnitAuto: 'Automatic',
     axisUnitYear: 'Year',

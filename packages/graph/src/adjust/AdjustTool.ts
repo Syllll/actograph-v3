@@ -15,6 +15,7 @@ import {
   type AdjustDensityEvent,
   type AdjustDropEvent,
   type AdjustOptions,
+  type AdjustScreenTarget,
   type AdjustTapEvent,
   type AdjustTargets,
   type GraphTool,
@@ -137,6 +138,22 @@ export class AdjustTool implements GraphTool {
     this.frozen = null;
     this.overlay.clearPreview();
     this.refresh();
+  }
+
+  /** Cibles à l'écran (pixels du canevas), pour les essais automatisés et le diagnostic. */
+  public getScreenTargets(): AdjustScreenTarget[] {
+    if (!this.active) return [];
+    const { marks, disabled, segments } = this.scene;
+    return [
+      ...marks.map(({ mark, x, y }): AdjustScreenTarget => ({
+        kind: 'mark', id: mark.id, categoryId: mark.categoryId, observableName: mark.observableName, x, y,
+        offered: !disabled.has(mark.id) && isMarkMovable(mark),
+      })),
+      ...segments.map(({ segment, left, right, y, offered }): AdjustScreenTarget => ({
+        kind: 'segment', id: segment.id, categoryId: segment.categoryId, observableName: segment.observableName,
+        x: (left + right) / 2, y, offered,
+      })),
+    ];
   }
 
   public activate(): void {

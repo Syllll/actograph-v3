@@ -51,7 +51,7 @@
               :focus-group="focusGroup"
             >
               <template #footer>
-                <atelier-events ref="eventsRef" :read-only="readOnly" />
+                <atelier-events :read-only="readOnly" />
               </template>
             </atelier-rows-column>
           </div>
@@ -60,7 +60,6 @@
               :settings="settings"
               hide-category-labels
               wheel-zooms-time
-              plot-hint-when-empty
               align-top
               event-labels-always
             />
@@ -81,12 +80,11 @@ import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, provid
 import { useRouter } from 'vue-router';
 import { Notify } from 'quasar';
 import { useI18n } from 'vue-i18n';
-import type { GraphRowLayout, PixiApp, PlotClickPointer, VerticalLineHit } from '@actograph/graph';
+import type { GraphRowLayout, PixiApp } from '@actograph/graph';
 import { useObservation } from 'src/composables/use-observation';
-import { RANGE_EDITING_PRESENTER, type RangeEditAnchor } from 'src/composables/use-range-editing';
-import { useGraphTools } from 'src/composables/graph-tools/use-graph-tools';
+import { RANGE_EDITING_PRESENTER } from 'src/composables/use-range-editing';
 import { useGraphSettings } from 'src/pages/userspace/analyse/_components/graph/use-graph-settings';
-import { usePlotEditingAvailability } from 'src/pages/userspace/analyse/_components/graph/use-graph-plot-editing';
+import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
 import GraphCore from 'src/pages/userspace/analyse/_components/graph/GraphCore.vue';
 import FullInterfaceButton from 'src/components/chronicle-interface/FullInterfaceButton.vue';
 import OpenChronicleChip from 'src/components/chronicle-identity/OpenChronicleChip.vue';
@@ -101,8 +99,8 @@ import AtelierRowGuides from './_components/AtelierRowGuides.vue';
 /**
  * Atelier : un autre écran sur les mêmes briques que l'interface complète.
  * Le graphe (`GraphCore`, noms des catégories affichés par la colonne) est la
- * surface de saisie : le clic ouvre l'éditeur de plage ancré
- * (`RangeEditPanel`, fourni à `useRangeEditing` par `provide`). La colonne
+ * surface de saisie : avec l'outil Ajuster, un clic ouvre l'éditeur de plage
+ * ancré (`RangeEditPanel`, fourni à `useRangeEditing` par `provide`). La colonne
  * des lignes suit la disposition du moteur (`getRowLayout`, événement
  * `layout`). Aucun calcul ni format ici.
  */
@@ -172,21 +170,11 @@ export default defineComponent({
       measureFrame();
     };
 
-    // Clic sur un événement (trait ou nom) avec l'outil Ajuster : son petit panneau.
-    const { tool } = useGraphTools();
-    const eventsRef = ref<{ openEvent: (hit: VerticalLineHit, anchor: RangeEditAnchor | null) => void } | null>(null);
-    const onEventClick = (hit: VerticalLineHit, pointer?: PlotClickPointer) => {
-      if (tool.value !== 'adjust') return;
-      eventsRef.value?.openEvent(hit, pointer ? { clientX: pointer.clientX, clientY: pointer.clientY } : null);
-    };
-
     const pixiApp = computed(() => settings.graph.sharedState.pixiApp as PixiApp | null);
     watch(pixiApp, (app, previous) => {
       previous?.events.off('layout', onLayout);
-      previous?.events.off('eventClick', onEventClick);
       layout.value = app?.getRowLayout() ?? null;
       app?.events.on('layout', onLayout);
-      app?.events.on('eventClick', onEventClick);
     }, { immediate: true });
 
     /** Groupe créé depuis l'état vide : la colonne met son titre en saisie. */
@@ -226,7 +214,6 @@ export default defineComponent({
     onBeforeUnmount(() => {
       resizeObserver?.disconnect();
       pixiApp.value?.events.off('layout', onLayout);
-      pixiApp.value?.events.off('eventClick', onEventClick);
       panel.presenter.close?.();
     });
 
@@ -243,7 +230,6 @@ export default defineComponent({
       canvasEl,
       layout,
       frame,
-      eventsRef,
       focusGroup,
       nameDraft,
       renameChronicle,

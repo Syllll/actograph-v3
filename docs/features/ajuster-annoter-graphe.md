@@ -54,12 +54,21 @@ Les constantes sont dans `packages/graph/src/interaction/types.ts`.
 | Glisser un segment à l'horizontale | Déplacé en entier ; un seul bout s'il n'y en a qu'un de déplaçable | 2 (ou 1) modifiés |
 | Glisser un segment à la verticale (traits) | Il change d'observable | 1 modifié, doublons voisins supprimés |
 | Glisser un événement ponctuel | Il se déplace | 1 modifié |
-| Toucher un segment, type gardé | Menu : Remplacer par, À partir d'ici, Supprimer cet état, Dates exactes | selon le choix |
+| Toucher un segment ou sa poignée, type gardé | Menu : Remplacer par, À partir de cet instant passer à (absent sur une poignée), Supprimer cet état, Dates exactes | selon le choix |
 | Toucher un segment, type libre | L'éditeur de l'écran | selon la saisie |
 | Toucher une ligne ou un bandeau vide | Gardé : menu « Ajouter ici ». Libre : éditeur en création | 1 créé |
-| Toucher un événement ponctuel | Menu : Supprimer, Date exacte | 1 supprimé |
+| Toucher un événement ponctuel, ou son trait vertical | Gardé : menu Supprimer, Date exacte. Libre : panneau d'événement | selon le choix |
+| Toucher un point désactivé (gris) | Menu « Agrandir ici », pour tous les types | aucun |
 
 **Bornes d'un déplacement** : strictement entre le relevé précédent et le suivant de la même catégorie (1 ms au moins), dans la séance, jamais dans une pause. **Accrochage** : jour civil si la chronique est en dates seules, sinon le plus grand pas rond inférieur à la durée d'un pixel, avec un aimant à 6 px sur les relevés des autres catégories. Règles pures : `snapAdjustTime` et `planAdjust` (`@actograph/core`).
+
+**Menu d'un toucher** (`AdjustSegmentMenu.vue`) : près du point touché, en bas d'écran sous 600 px. Il n'écrit rien, il rend un choix. Il ne propose que les observables pour lesquels `planAdjust` accepte l'action ; sans aucun choix possible (hors séance, pendant une pause), la raison est affichée à la place. Il reste inerte 350 ms après l'ouverture : un double toucher ne choisit rien. Fermer sans choisir ne change rien. « Dates exactes » ouvre l'éditeur de l'écran. L'instant proposé suit l'accrochage du glisser.
+
+**« Agrandir ici »** divise la période visible par `DENSE_ZOOM_FACTOR` autour du point, par le même chemin que la réglette de temps (les champs « Du / Au » suivent), et remet la loupe à zéro. Deux points au même instant exact peuvent rester trop proches quel que soit l'agrandissement : le menu propose alors aussi leurs dates exactes.
+
+**Bandeau** (`AdjustHintBar.vue`), dans l'outil Ajuster seulement : les gestes, dits pour la souris ou pour le doigt (`$q.platform.has.touch`) et selon la politique (menu ou éditeur), puis « N changements trop rapprochés : agrandissez pour les ajuster. » s'il y en a.
+
+**Refus.** Un geste refusé n'écrit rien : l'aperçu est effacé et un message court en donne la raison (`graphTools.refused.*`, une par motif de `planAdjust`).
 
 Après chaque action, un message dit ce qui a été écrit, avec « Annuler ». Une annotation posée exactement sur le changement ou l'événement déplacé le suit dans la même action ; une annotation d'un segment qui change d'observable change de ligne.
 
@@ -114,6 +123,8 @@ Les règles sont dans `@actograph/core` (pures, Jest), la géométrie et les ges
 | Moteur | `interaction/` (contrôleur, prise en main, zones de saisie), `adjust/`, `annotations/`, `ghost/` ; voir [moteur de graphe](../graph-engine-v2.md#outils-du-graphe) |
 | Front | `composables/graph-tools/` (`use-graph-tools`, `use-graph-history`, `use-readings-batch`, `use-adjust-consent`, `use-original-readings`, `use-graph-annotations`, `meta-patch`), `components/graph-tools/` |
 
+`use-graph-tools-attachment` branche chaque partie sur le moteur prêt de `GraphCore`, donc de la même façon sur la page Graphe et dans l'Atelier. `use-graph-adjusting` donne les cibles et l'accrochage, puis traite `adjustDrop` (plan, puis `commit`), `adjustTap` (menu ou éditeur) et `adjustDensity`. Les cibles ne sont redonnées que si elles ont changé, juste avant un redessin complet (`onBeforeRedraw` de `use-graph`) : les redonner annule un geste en cours. L'aperçu d'un glisser reste jusqu'au redessin ; si rien n'est écrit, `clearAdjustPreview()` l'efface. Les événements s'éditent dans `EventEditPanel`, piloté par `use-event-panel` et affiché par `EventPanelHost` (un seul panneau ouvert à la fois).
+
 `use-graph-annotations` ne copie pas l'état : il le lit dans `observation.meta.annotations`, pousse `resolveAnnotationsForGraph` vers le moteur à chaque changement et traite `annotationCreate`, `annotationTap` et `annotationChange` (ignorés hors de l'outil Annoter). Annuler réécrit `meta.annotations`, et le graphe suit.
 
 ## Relevés d'origine
@@ -134,6 +145,10 @@ Une pile d'actions par chronique ouverte, en mémoire et propre à la fenêtre, 
 ## Mobile
 
 Le mobile dessine avec le même `PixiApp` et appelle `setAnnotations(..., { interactive: false })` : annotations affichées si `visible`, infobulles en bulles, rien à modifier. `meta` est conservé à l'import, à l'enregistrement et à l'export. La copie « nouvelle séance » (sans relevés) ne reprend ni les annotations, ni l'accord d'ajustement, ni les relevés d'origine.
+
+## Essais de bout en bout
+
+`e2e/web/ajuster-annoter.spec.cjs` ajuste à la souris, annule, rétablit, revient aux relevés d'origine, annote, recharge, exporte et réimporte. Le canevas ne donnant pas ses cibles au navigateur, un crochet les expose, seulement si la page a posé `window.__ACTOGRAPH_E2E__ = true` avant le montage du graphe : `window.__ACTOGRAPH_ADJUST_TARGETS__()` rend les poignées et les centres des segments (`{ kind, id, categoryId, observableName, x, y, offered }`, en coordonnées de la fenêtre ; `offered` est faux pour un point désactivé). Lecture seule, retiré au débranchement.
 
 ## Limites connues
 

@@ -1,12 +1,5 @@
 <template>
-  <div
-    v-if="plotEditingEnabled && (!plotHintWhenEmpty || !hasRanges)"
-    class="graph-plot-hint text-caption text-grey-7 q-px-sm q-pt-xs"
-    data-test="graph-plot-edit-hint"
-  >
-    <q-icon name="mdi-cursor-default-click-outline" size="xs" class="q-mr-xs" />
-    {{ $t('graphUi.plotEditHint') }}
-  </div>
+  <adjust-hint-bar />
 
   <unmatched-readings-banner analysis class="q-mx-sm q-mb-xs" />
   <readings-after-last-stop-banner
@@ -74,26 +67,29 @@
     @change="methods.setTimeRange"
     @show-all="fitView"
   />
+
+  <event-panel-host :controller="eventPanel" />
 </template>
 
 <script lang="ts">
 import { computed, defineComponent, onUnmounted, ref, watch, type PropType } from 'vue';
 import type { PixiApp } from '@actograph/graph';
 import { useGraph } from './use-graph';
-import { useGraphPlotEditing } from './use-graph-plot-editing';
 import { useGraphToolsAttachment } from 'src/composables/graph-tools/use-graph-tools-attachment';
 import type { GraphSettings } from './use-graph-settings';
 import { useObservation } from 'src/composables/use-observation';
-import { hasReadingsAfterLastStop as detectReadingsAfterLastStop, ReadingTypeEnum } from '@actograph/core';
+import { hasReadingsAfterLastStop as detectReadingsAfterLastStop } from '@actograph/core';
 import StudentWatermark from '@components/student-watermark/Index.vue';
 import TimeRangeSlider from './TimeRangeSlider.vue';
+import AdjustHintBar from 'src/components/graph-tools/AdjustHintBar.vue';
+import EventPanelHost from 'src/components/ranges/EventPanelHost.vue';
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
 import MissingEndBanner from 'src/pages/userspace/_components/MissingEndBanner.vue';
 import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/ReadingsAfterLastStopBanner.vue';
 
 /**
  * Cœur du graphe d'analyse : canevas PixiJS (créé au montage, détruit au
- * démontage par `useGraph`), réglette de temps, clic d'édition du tracé,
+ * démontage par `useGraph`), réglette de temps, outils du graphe,
  * bandeaux d'avertissement et d'erreur de dessin. Les réglages (plage
  * visible, format, axes…) et leur persistance viennent de `settings`
  * (`useGraphSettings`), créés par l'écran qui monte le graphe.
@@ -104,6 +100,8 @@ import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/Reading
 export default defineComponent({
   name: 'GraphCore',
   components: {
+    AdjustHintBar,
+    EventPanelHost,
     StudentWatermark,
     TimeRangeSlider,
     MissingEndBanner,
@@ -124,8 +122,6 @@ export default defineComponent({
      * par défaut (zoom caméra).
      */
     wheelZoomsTime: { type: Boolean, default: false },
-    /** L'invite « Cliquez sur une plage… » disparaît dès qu'une plage existe. Faux par défaut. */
-    plotHintWhenEmpty: { type: Boolean, default: false },
     /** Graphe moins haut que sa zone : ancré en haut au lieu d'être centré. Faux par défaut. */
     alignTop: { type: Boolean, default: false },
     /** Noms des événements (traits verticaux) gardés quand les étiquettes de frise sont éteintes. Faux par défaut. */
@@ -183,14 +179,16 @@ export default defineComponent({
     };
 
     // Outils (Consulter, Ajuster, Annoter), annotations et tracé d'origine.
-    useGraphToolsAttachment(() => (graph.sharedState.ready ? pixiApp.value : null));
-
-    // Outil Ajuster : un clic sur le tracé modifie ou ajoute une plage.
-    const plotEditing = useGraphPlotEditing(() => graph.sharedState.pixiApp);
+    const { eventPanel } = useGraphToolsAttachment(() => (graph.sharedState.ready ? pixiApp.value : null), {
+      onBeforeRedraw: graph.onBeforeRedraw,
+      timeRange: {
+        shown: () => graph.sharedState.effectiveTimeRange,
+        data: () => graph.sharedState.dataTimeBounds,
+        set: (range) => props.settings.methods.setTimeRange(range),
+      },
+    });
 
     const observation = useObservation();
-    const hasRanges = computed(() => (observation.readings?.sharedState?.currentReadings ?? [])
-      .some((reading) => reading.type === ReadingTypeEnum.DATA));
     const hasReadingsAfterLastStop = computed(() => {
       const readings = observation.readings?.sharedState?.currentReadings ?? [];
       const normalized = readings.map((reading) => ({
@@ -205,21 +203,16 @@ export default defineComponent({
       ...props.settings,
       graph,
       canvasRef,
-      plotEditingEnabled: plotEditing.enabled,
+      eventPanel,
       hasReadingsAfterLastStop,
       viewMoved,
       fitView,
-      hasRanges,
     };
   },
 });
 </script>
 
 <style scoped lang="scss">
-.graph-plot-hint {
-  flex-shrink: 0;
-}
-
 .graph-scope-warning {
   flex-shrink: 0;
   background-color: #fff8e1;

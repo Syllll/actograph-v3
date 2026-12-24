@@ -833,7 +833,6 @@ export default {
     friezeLabelsInside: 'Dans le bandeau seulement',
     friezeLabelColumn: 'Étiquette',
     friezeLabelTooltip: 'Afficher le nom de cet observable dans sa frise',
-    plotEditHint: 'Cliquez sur une plage pour la modifier, sur une ligne vide pour en ajouter une.',
     axisUnitLabel: 'Graduations',
     axisUnitAuto: 'Automatiques',
     axisUnitYear: 'Année',

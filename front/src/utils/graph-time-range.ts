@@ -172,6 +172,27 @@ export function widenVisibleRange(
   return clampVisibleRange({ startMs, endMs: Math.round(startMs + span) }, data);
 }
 
+/** Plage la plus courte que « Agrandir ici » demande. */
+const ZOOM_MIN_SPAN_MS = 10;
+
+/**
+ * Plage de largeur `spanMs` autour d'un instant, ramenée dans la chronique.
+ * `null` si elle ne resserre pas `shown` : il n'y a plus rien à agrandir.
+ */
+export function zoomedVisibleRange(
+  shown: TimeBoundsMs | null | undefined,
+  data: TimeBoundsMs | null | undefined,
+  atMs: number,
+  spanMs: number,
+): TimeBoundsMs | null {
+  if (!hasWidth(data) || !Number.isFinite(atMs)) return null;
+  const current = clampVisibleRange(shown, data) ?? data;
+  const span = Math.round(Math.max(spanMs, ZOOM_MIN_SPAN_MS));
+  if (!(span < current.endMs - current.startMs)) return null;
+  const startMs = Math.round(Math.max(data.startMs, Math.min(data.endMs - span, atMs - span / 2)));
+  return clampVisibleRange({ startMs, endMs: startMs + span }, data);
+}
+
 const CALENDAR_DATE_ONLY_FORMAT = 'DD/MM/YYYY';
 const CALENDAR_FORMAT = 'DD/MM/YYYY HH:mm:ss';
 const CALENDAR_MS_FORMAT = 'DD/MM/YYYY HH:mm:ss.SSS';

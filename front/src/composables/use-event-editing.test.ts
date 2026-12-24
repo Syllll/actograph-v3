@@ -60,6 +60,12 @@ describe('useEventEditing', () => {
     ]);
   });
 
+  it('catégorie ponctuelle sans trait vertical : pas une ligne d’événements, mais ses événements s’éditent', async () => {
+    const editing = useEventEditing();
+    expect(editing.discreteLines.value.map((line) => line.categoryId)).toEqual(['evt', 'disc']);
+    await expect(editing.addEvent({ categoryId: 'disc', name: 'Coup', date })).resolves.toBe(true);
+  });
+
   it('crée une ligne d’événements discrète en trait vertical', async () => {
     await useEventEditing().addEventLine('Événements');
     expect(mockAddCategory).toHaveBeenCalledWith({
@@ -87,7 +93,7 @@ describe('useEventEditing', () => {
 
   it('ligne inconnue, intitulé vide ou date invalide : rien', async () => {
     const editing = useEventEditing();
-    await expect(editing.addEvent({ categoryId: 'disc', name: 'x', date })).resolves.toBe(false);
+    await expect(editing.addEvent({ categoryId: 'inconnue', name: 'x', date })).resolves.toBe(false);
     await expect(editing.addEvent({ categoryId: 'evt', name: ' ', date })).resolves.toBe(false);
     await expect(editing.addEvent({ categoryId: 'evt', name: 'x', date: new Date('nope') })).resolves.toBe(false);
     expect(mockApply).not.toHaveBeenCalled();
@@ -98,7 +104,6 @@ describe('useEventEditing', () => {
     expect(editing.eventsOf('evt')).toEqual([
       { readingRef: 'id:5', categoryId: 'evt', name: 'Naissance', date: new Date('2001-03-01T10:00:00.000Z') },
     ]);
-    expect(editing.findEvent({ categoryId: 'evt', observableName: 'Naissance', timeMs: 0, readingId: 5 })?.readingRef).toBe('id:5');
     await expect(editing.updateEvent('id:5', { name: 'Naissance', date })).resolves.toBe(true);
     expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', patch: { dateTime: date } }]);
     expect(mockProposeStartMove).toHaveBeenCalledWith(date);

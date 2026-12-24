@@ -28,7 +28,7 @@ const SHARED = [
   /^src\/components\/chronicle-identity\/OpenChronicleChip\.vue$/,
   /^src\/utils\/[\w-]+$/,
   // Cœur du graphe et ses réglages, partagés avec la page Graphe.
-  /^src\/pages\/userspace\/analyse\/_components\/graph\/(GraphCore\.vue|use-graph-settings|use-graph-plot-editing)$/,
+  /^src\/pages\/userspace\/analyse\/_components\/graph\/(GraphCore\.vue|use-graph-settings)$/,
   // Confirmation de suppression d'une catégorie, partagée avec la page Protocole.
   /^src\/pages\/userspace\/protocol\/_components\/RemoveCategoryModal\.vue$/,
   // Sous-composants de l'Atelier.
