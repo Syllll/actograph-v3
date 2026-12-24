@@ -934,15 +934,9 @@ export default {
       'Échec sur « {name} » : {applied} couleur(s) sur {total} appliquée(s), les suivantes n\'ont pas été écrites.',
   },
   appRoot: {
-    testUpdateAvailable: 'ActoGraph Test {version} est disponible. Voir la mise à jour ?',
-    updateAvailableTitle: 'Mise à jour disponible',
-    updateAvailableMessage:
-      'Une mise à jour est disponible. Souhaitez-vous l\'installer ?',
     restoreSuccess: 'Restauration réussie',
     restoreSuccessCaption: 'L\'observation « {name} » a été restaurée',
     restoreError: 'Erreur lors de la restauration',
-    updateCancel: 'Non',
-    updateOk: 'Oui',
     autosaveRestoreNamePrefix: 'Restauration auto — {name}',
     noAutosaveFiles: 'Aucun fichier d\'autosauvegarde à restaurer.',
     autosaveOlderTitle: 'Sauvegardes plus anciennes',
@@ -955,8 +949,24 @@ export default {
     autosaveUpToDateWithOlder:
       'La chronique ouverte est déjà à jour. Vous pouvez toutefois parcourir {count} sauvegarde(s) plus ancienne(s).',
   },
+  changelog: {
+    history: 'Historique des versions',
+    historyEmpty: 'L’historique de cette version n’est pas encore disponible.',
+    version: 'Version {version}',
+    currentVersion: 'Vous utilisez la version {version}.',
+    testVersion: 'Version de test',
+    showDetails: 'Voir le détail',
+    added: 'Nouveautés',
+    improved: 'Améliorations',
+    fixed: 'Corrections',
+    notes: 'Nouveautés de la mise à jour',
+    notesLoading: 'Lecture des nouveautés…',
+    notesEmpty: 'Le détail de cette version n’est pas encore disponible.',
+    updateAvailable: 'Mise à jour disponible : version {version}',
+  },
   updateModal: {
-    title: 'Mise à jour disponible',
+    title: 'Version {version} disponible',
+    titleTest: 'ActoGraph Test {version} est disponible',
     openLogs: 'Afficher les journaux',
     retry: 'Réessayer',
     restartInstall: 'Redémarrer et installer',
@@ -964,8 +974,7 @@ export default {
     installing: 'Installation de la mise à jour et redémarrage en cours…',
     preparationTimeout: 'La préparation de la mise à jour prend trop de temps. Vous pouvez continuer à utiliser ActoGraph, puis le fermer complètement et le relancer pour réessayer.',
     installationTimeout: 'Le redémarrage n’a pas abouti. Fermez complètement ActoGraph, puis relancez-le.',
-    downloading: 'Une mise à jour est disponible. Téléchargement en cours…',
-    readyToDownload: 'Une mise à jour est prête à être téléchargée.',
+    downloading: 'Téléchargement en cours…',
     downloadedBody:
       'Mise à jour téléchargée. Veuillez redémarrer l\'application pour l\'installer.',
     errorIntro:

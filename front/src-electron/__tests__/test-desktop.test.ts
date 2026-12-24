@@ -80,6 +80,11 @@ test('Test takes its own lock and rejects updates with an updater override prese
       url: 'https://actograph.io/api/auth-tokens', method: 'GET',
     })).resolves.toMatchObject({ status: 200 });
     expect(outbound).toHaveBeenCalledTimes(1);
+    // Chromium n'a pas de réseau dans ActoGraph Test : le flux passe par Node.
+    outbound.mockResolvedValueOnce(new Response('{"schema":1,"entries":[]}'));
+    await expect(handlers.get('get-changelog-feed')?.(sender)).resolves.toBe('{"schema":1,"entries":[]}');
+    expect(() => handlers.get('get-changelog-feed')?.({ senderFrame: { url: 'https://example.invalid/' } }))
+      .toThrow('Untrusted IPC sender');
     await expect(handlers.get('get-actograph-folder')?.(sender)).resolves.toBe(
       path.join(root, 'Documents', 'Actograph')
     );

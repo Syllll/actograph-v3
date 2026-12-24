@@ -14,7 +14,6 @@ const { execFileSync, spawn } = require('child_process');
 const fs = require('fs-extra');
 
 const packageJson = fs.readFileSync('./package.json');
-const version = JSON.parse(packageJson).version || 0;
 const appname = JSON.parse(packageJson).name;
 const desktopChannel = process.env.ACTOGRAPH_DESKTOP_CHANNEL ?? 'prod';
 const testDesktop = {
@@ -26,6 +25,37 @@ const testDesktop = {
 
 // Required to parse .env file
 require('dotenv').config();
+
+// La CI réécrit package.json pour les builds bureau, pas pour le build web :
+// celui-ci reçoit son numéro par ACTOGRAPH_APP_VERSION.
+const version = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(process.env.ACTOGRAPH_APP_VERSION ?? '')
+  ? process.env.ACTOGRAPH_APP_VERSION
+  : JSON.parse(packageJson).version || 0;
+
+/**
+ * Historique des versions embarqué : les fichiers ../changelog/X.Y.Z.json, en
+ * une chaîne JSON. Il passe par une variable d'environnement comme les autres
+ * constantes de build : pas de dépendance à `import.meta`, donc testable sous
+ * Jest. Un dossier absent ou un fichier illisible arrête le build, plutôt que
+ * de livrer un historique vide sans le dire.
+ */
+function readChangelog() {
+  const directory = path.resolve(__dirname, '../changelog');
+  if (!fs.existsSync(directory)) {
+    throw new Error(`Changelog directory not found: ${directory}`);
+  }
+  const entries = fs
+    .readdirSync(directory)
+    .filter((name) => /^\d+\.\d+\.\d+\.json$/.test(name))
+    .map((name) => {
+      try {
+        return JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8'));
+      } catch (error) {
+        throw new Error(`Invalid changelog file changelog/${name}: ${error.message}`);
+      }
+    });
+  return JSON.stringify(entries);
+}
 
 const MAC_CERT_AVAILABLE = Boolean(
   process.env.CSC_IDENTITY?.trim() ||
@@ -226,6 +256,7 @@ module.exports = configure(function (ctx) {
         // dev
         API_URL: isDesktopTest ? '' : process.env.API_URL,
         APP_VERSION: version,
+        CHANGELOG: readChangelog(),
         APP_NAME: isDesktopTest ? testDesktop.packageName : appname,
         ACTOGRAPH_TEST_UPDATES: testUpdates ? '1' : '0',
         ACTOGRAPH_TEST_PUBLIC_KEY: testUpdates

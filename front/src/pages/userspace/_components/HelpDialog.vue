@@ -66,7 +66,10 @@
         </q-tab-panel>
         <q-tab-panel name="about">
           <div class="column q-gutter-md q-pa-sm">
-            <div class="text-body1">{{ appVersion }}</div>
+            <div>
+              <div class="text-body1">{{ appVersion }}</div>
+              <VersionHistoryLink />
+            </div>
             <code v-if="buildSha" class="text-caption">{{ buildSha }}</code>
             <q-separator />
             <div class="text-subtitle2 text-weight-medium">{{ $t('help.shortcuts') }}</div>
@@ -88,10 +91,11 @@ import { siteUrl } from 'src/platform/site';
 import { useI18n } from 'vue-i18n';
 import { DDialogCard } from '@lib-improba/components';
 import { isDesktopTest } from 'src/platform/runtime';
+import VersionHistoryLink from '@components/changelog/VersionHistoryLink.vue';
 
 export default defineComponent({
   name: 'HelpDialog',
-  components: { DDialogCard },
+  components: { DDialogCard, VersionHistoryLink },
   emits: [...useDialogPluginComponent.emits],
   setup() {
     const { dialogRef, onDialogHide, onDialogCancel } = useDialogPluginComponent();

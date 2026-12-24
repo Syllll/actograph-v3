@@ -47,7 +47,7 @@ async function main() {
     await page.waitForURL(/#\/userspace\/home$/);
     if (!reader) {
       await page.getByText('ActoGraph Test ' + target.version, { exact: false }).first().waitFor();
-      await page.getByRole('button', { name: /^(Non|No)$/i }).click();
+      await page.getByRole('button', { name: /^(Plus tard|Later)$/i }).click();
     }
     await createRecordedChronicle(page, chronicle);
     await assertChronicleAnalysis(page, chronicle);
@@ -62,8 +62,6 @@ async function main() {
     const connection = await update.evaluate(() => window.api.getBackendConnection());
     await update.getByText('ActoGraph Test ' + target.version, { exact: false }).first().waitFor();
     console.log('Version notice displayed.');
-    await update.getByRole('button', { name: /^(Oui|Yes)$/i }).click();
-    console.log('Version notice accepted.');
     await update.getByRole('button', { name: /Télécharger la mise à jour|Download update/i }).click();
     await expect.poll(async () => {
       const state = await update.evaluate(() => window.api.invoke('get-update-state'));

@@ -161,6 +161,7 @@
         </div>
       </div>
     </component>
+    <SoftwareVersion class="col-auto" />
   </div>
 </template>
 
@@ -171,9 +172,11 @@ import { isWeb } from 'src/platform/runtime';
 import { siteUrl } from 'src/platform/site';
 import { useI18n } from 'vue-i18n';
 import { defineComponent } from 'vue';
+import SoftwareVersion from '@components/changelog/SoftwareVersion.vue';
 
 export default defineComponent({
   name: 'FirstSteps',
+  components: { SoftwareVersion },
   emits: ['load-named-example'],
   setup() {
     const { locale } = useI18n();
