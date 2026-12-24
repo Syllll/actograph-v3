@@ -1,5 +1,8 @@
 # The build context is the monorepo. Only include the web build inputs.
 *
+!changelog/
+changelog/*
+!changelog/*.json
 !packages/
 !packages/core/**
 !packages/graph/**

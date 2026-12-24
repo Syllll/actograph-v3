@@ -1,0 +1,63 @@
+{
+  "version": "3.1.8",
+  "date": "2026-12-22",
+  "channel": "test",
+  "fr": {
+    "title": "Les parcours et l’axe du temps adaptatif",
+    "summary": [
+      "Racontez un parcours sur plusieurs années (emplois, formations, lieux de vie) avec le nouveau modèle Parcours, en frises datées.",
+      "Choisissez la période affichée avec la réglette sous le graphe. L’axe du temps s’adapte, de la milliseconde aux siècles.",
+      "En saisie manuelle, travaillez par plages, avec un début et une fin, dans la liste ou directement sur le graphe.",
+      "Rangez vos catégories dans des groupes et appliquez une palette de couleurs en une fois."
+    ],
+    "details": {
+      "added": [
+        "Modèle « Parcours » à la création d’une saisie manuelle, et chronique d’exemple « Exemple Parcours » à l’accueil.",
+        "Réglette de période : deux poignées, des champs « Du » et « Au » et un bouton « Tout afficher ». L’export peut se limiter à la plage visible.",
+        "Graduations au choix pour les chroniques en dates : automatiques, année, mois, semaine ou jour. L’axe peut aussi commencer avant le premier relevé.",
+        "Vue « Plages » dans les relevés d’une saisie manuelle. En cas de chevauchement, ActoGraph montre ce qui va changer avant de l’appliquer.",
+        "Option « Fin explicite » d’une catégorie : un état peut se terminer sans qu’un autre commence.",
+        "Groupes de catégories, avec leur titre sur le graphe et des statistiques par groupe.",
+        "Affichage « Trait vertical » pour les catégories ponctuelles : chaque événement traverse tout le graphe, un groupe ou une catégorie.",
+        "Noms des états écrits dans les frises, et hauteur des frises réglable.",
+        "Quatre palettes de couleurs, dont deux adaptées au daltonisme, à appliquer à tout le graphe, à un groupe ou à une catégorie.",
+        "Le cloud est disponible dans ActoGraph Test, avec le même compte et les mêmes chroniques que dans la version officielle."
+      ],
+      "improved": [
+        "Quand une date saisie ou importée précède le début de la chronique, ActoGraph propose de reculer ce début.",
+        "Une nouvelle catégorie ou un nouvel observable reçoit une couleur encore libre.",
+        "Les relevés peuvent se saisir en dates seules, sans heure, y compris pour des dates très anciennes.",
+        "ActoGraph Test enregistre les fichiers de chroniques dans le même dossier que la version officielle."
+      ]
+    }
+  },
+  "en": {
+    "title": "Pathways and the adaptive time axis",
+    "summary": [
+      "Tell the story of a pathway over several years (jobs, training, places lived) with the new Pathway template, as dated friezes.",
+      "Choose the displayed period with the slider below the graph. The time axis adapts, from milliseconds to centuries.",
+      "In manual entry, work with ranges that have a start and an end, in the list or directly on the graph.",
+      "Sort your categories into groups and apply a color palette in one go."
+    ],
+    "details": {
+      "added": [
+        "“Pathway” template when creating a manual entry chronicle, and a “Pathway example” chronicle on the home page.",
+        "Period slider: two handles, “From” and “To” fields and a “Show all” button. The export can be limited to the visible range.",
+        "Choice of ticks for chronicles in dates: automatic, year, month, week or day. The axis can also start before the first reading.",
+        "“Ranges” view in the readings of a manual entry chronicle. If ranges overlap, ActoGraph shows what will change before applying it.",
+        "“Explicit end” option for a category: a state can end without another one starting.",
+        "Groups of categories, with their title on the graph and statistics by group.",
+        "“Vertical line” display for event-based categories: each event runs across the whole graph, a group or a category.",
+        "Names of the states written in the friezes, and adjustable frieze height.",
+        "Four color palettes, two of them color-blind safe, to apply to the whole graph, a group or a category.",
+        "The cloud is available in ActoGraph Test, with the same account and chronicles as in the official version."
+      ],
+      "improved": [
+        "When a date you enter or import is before the start of the chronicle, ActoGraph offers to move the start back.",
+        "A new category or observable gets a color that is not used yet.",
+        "Readings can be entered as dates only, without a time, including very old dates.",
+        "ActoGraph Test saves chronicle files in the same folder as the official version."
+      ]
+    }
+  }
+}

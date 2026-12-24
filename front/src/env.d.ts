@@ -10,6 +10,8 @@ declare namespace NodeJS {
     NODE_ENV: string;
     VUE_ROUTER_MODE: 'hash' | 'history' | 'abstract' | undefined;
     VUE_ROUTER_BASE: string | undefined;
+    /** Tableau JSON des fichiers `changelog/X.Y.Z.json`, posé par `quasar.config.js`. */
+    CHANGELOG?: string;
     SITE_URL?: string;
     SITE_API_URL?: string;
     WEB_PRIVACY_NOTICE_FR?: string;

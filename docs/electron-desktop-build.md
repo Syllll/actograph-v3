@@ -300,7 +300,7 @@ DB_NAME=actograph.sqlite
 
 ### Workflow : `.github/workflows/publish.yml`
 
-Le workflow part sur les tags `prod-v*` et `preprod-v*`. Un job `parse` lit le tag. Un tag sans suffixe, ou suffixé `-desktop`, ne lance que le bureau. `-mobile` lance Android et iOS ; `-android` et `-ios` sélectionnent une seule plateforme mobile. `-desktop-mobile` lance le bureau et les deux plateformes mobiles. `preprod` publie la release GitHub en prerelease. Le détail Android est dans [deployment.md](deployment.md).
+Le workflow part sur les tags `vX.Y.Z_cible…` (voir [deployment.md](deployment.md#lire-un-tag)), `desktop-v*-test` et sur les anciens `prod-v*` et `preprod-v*`, décrits ici. Un job `parse` lit le tag. Un tag sans suffixe, ou suffixé `-desktop`, ne lance que le bureau. `-mobile` lance Android et iOS ; `-android` et `-ios` sélectionnent une seule plateforme mobile. `-desktop-mobile` lance le bureau et les deux plateformes mobiles. `preprod` publie la release GitHub en prerelease. Le job `parse` refuse un tag bureau ou web sans [entrée de changelog](deployment.md#changelog-obligatoire). Le détail Android est dans [deployment.md](deployment.md).
 
 Le job bureau, lancé seulement si le tag contient le bureau, build pour 3 plateformes en parallèle (4 runners) :
 
@@ -338,11 +338,11 @@ Le job bureau, lancé seulement si le tag contient le bureau, build pour 3 plate
 2. Normalisation des fichiers YAML macOS (`latest-mac.yml` → `latest-mac-arm64.yml` / `latest-mac-x64.yml`)
 3. Préparation du bundle release (copie des fichiers dans `artifacts/release/`)
 4. Merge des YAML macOS en un seul `latest-mac.yml` contenant les deux architectures
-5. Création de la release GitHub avec tous les assets
+5. Création de la release GitHub avec tous les assets ; son texte vient de `changelog/X.Y.Z.json`
 
 ### Auto-update (electron-updater)
 
-L'application utilise `electron-updater` avec le provider GitHub pour la mise à jour automatique.
+L'application utilise `electron-updater` avec le provider GitHub pour la mise à jour automatique. Rien n'est téléchargé sans action de l'utilisateur : la fenêtre de mise à jour présente d'abord les nouveautés, lues dans le [flux public](features/historique-des-versions.md#le-trajet-des-données). Le build embarque aussi les fichiers `changelog/` et s'arrête si le dossier manque ou si l'un d'eux n'est pas un JSON lisible.
 
 Le fichier `latest-mac.yml` mergé contient les entrées pour les deux architectures :
 

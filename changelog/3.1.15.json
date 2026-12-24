@@ -1,0 +1,43 @@
+{
+  "version": "3.1.15",
+  "date": "2026-12-24",
+  "channel": "test",
+  "fr": {
+    "title": "Ajuster et annoter sur le graphe",
+    "summary": [
+      "Corrigez un relevé directement sur le graphe avec le nouvel outil Ajuster : déplacez un changement, un événement ou le bord d’une plage.",
+      "Ajoutez des annotations sur le graphe, puis affichez-les ou masquez-les quand vous voulez."
+    ],
+    "details": {
+      "added": [
+        "Outil Ajuster sur la page Graphe et dans l’Atelier. À la souris, faites glisser ; au doigt, maintenez l’appui une seconde puis déplacez.",
+        "Chaque ajustement peut être annulé ou rétabli, un par un, ou tous d’un coup depuis la liste des actions.",
+        "Pour une observation en direct, au chronomètre ou sur vidéo, ActoGraph garde les relevés d’origine. Le bouton « Rétablir les relevés d’origine » permet d’y revenir.",
+        "Annotations en bulle ou en infobulle, accrochées à un instant du graphe. Une annotation posée sur un changement le suit quand vous l’ajustez.",
+        "Les annotations sont enregistrées avec la chronique et exportées dans une feuille « Annotations » du fichier Excel."
+      ],
+      "improved": [
+        "Quand des points sont trop serrés pour être saisis sans erreur, ActoGraph propose d’agrandir la période affichée au lieu de risquer une modification involontaire."
+      ]
+    }
+  },
+  "en": {
+    "title": "Adjust and annotate on the graph",
+    "summary": [
+      "Fix a reading directly on the graph with the new Adjust tool: move a change, an event or the edge of a range.",
+      "Add annotations on the graph, then show or hide them whenever you like."
+    ],
+    "details": {
+      "added": [
+        "Adjust tool on the Graph page and in the Workshop. With a mouse, drag; with a finger, press and hold for one second, then move.",
+        "Each adjustment can be undone or redone, one at a time, or all at once from the list of actions.",
+        "For a live, stopwatch or video observation, ActoGraph keeps the original readings. The “Restore original readings” button brings them back.",
+        "Annotations shown as a bubble or a tooltip, attached to a moment on the graph. An annotation placed on a change follows it when you adjust it.",
+        "Annotations are saved with the chronicle and exported to an “Annotations” sheet in the Excel file."
+      ],
+      "improved": [
+        "When points are too close together to be picked safely, ActoGraph offers to enlarge the displayed period rather than risk an unintended change."
+      ]
+    }
+  }
+}

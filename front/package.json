@@ -121,7 +121,9 @@
       "**/src/pages/userspace/protocol/**/*.test.ts",
       "**/src/pages/userspace/analyse/_components/graph/**/*.test.ts",
       "**/src/chronicle-types/**/*.test.ts",
-      "**/src/components/chronicle-type/**/*.test.ts"
+      "**/src/components/chronicle-type/**/*.test.ts",
+      "**/src/components/changelog/**/*.test.ts",
+      "**/src/services/changelog/**/*.test.ts"
     ],
     "transform": {
       "^.+\\.vue$": "@vue/vue3-jest",

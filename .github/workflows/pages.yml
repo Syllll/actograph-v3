@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'docs/github-pages/**'
+      - 'changelog/**'
+      - 'scripts/changelog.sh'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -31,6 +33,10 @@ jobs:
         run: |
           mkdir -p _site
           cp -r docs/github-pages/. _site/
+
+      # Read by the desktop updater and by the version history on actograph.io.
+      - name: Generate the public changelog feed
+        run: bash scripts/changelog.sh feed _site/changelog.json
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -1,0 +1,49 @@
+{
+  "version": "3.1.9",
+  "date": "2026-12-22",
+  "channel": "test",
+  "fr": {
+    "title": "Une réglette plus précise et une fin à indiquer",
+    "summary": [
+      "La réglette du graphe se manipule plus facilement, à la souris comme au doigt.",
+      "En saisie manuelle, indiquez la fin de la chronique pour obtenir des statistiques justes."
+    ],
+    "details": {
+      "added": [
+        "Bouton « Élargir la plage » pour revenir en arrière d’un cran après un zoom.",
+        "Bouton « Ajouter la fin » sur le graphe et dans les statistiques, quand il manque le relevé Fin d’une saisie manuelle."
+      ],
+      "improved": [
+        "Dans une nouvelle saisie manuelle sans relevé Fin, le graphe s’arrête au dernier relevé et les statistiques attendent la fin, au lieu d’aller jusqu’à aujourd’hui.",
+        "Les champs « Du » et « Au » acceptent une année ou un mois seuls.",
+        "L’axe du temps reste stable pendant que vous déplacez une poignée. La touche Échap annule le geste."
+      ],
+      "fixed": [
+        "Quand une observation reprend après une pause, l’état en cours n’est plus ajouté à l’heure du début.",
+        "Les poignées de la réglette ne se croisent plus, et un simple clic ne change plus la période."
+      ]
+    }
+  },
+  "en": {
+    "title": "A more precise slider and an end to set",
+    "summary": [
+      "The graph slider is easier to handle, with a mouse or a finger.",
+      "In manual entry, set the end of the chronicle to get accurate statistics."
+    ],
+    "details": {
+      "added": [
+        "“Widen the range” button to step back one level after zooming in.",
+        "“Add the end” button on the graph and in the statistics, when the End reading of a manual entry chronicle is missing."
+      ],
+      "improved": [
+        "In a new manual entry chronicle without an End reading, the graph stops at the last reading and the statistics wait for the end, instead of running to today.",
+        "The “From” and “To” fields accept a year or a month alone.",
+        "The time axis stays stable while you move a handle. The Escape key cancels the move."
+      ],
+      "fixed": [
+        "When an observation resumes after a pause, the current state is no longer added at the start time.",
+        "The slider handles no longer cross, and a simple click no longer changes the period."
+      ]
+    }
+  }
+}

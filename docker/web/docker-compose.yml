@@ -64,6 +64,7 @@ services:
       context: ../..
       dockerfile: docker/web/Dockerfile.front
       args:
+        APP_VERSION: ${WEB_VERSION:-}
         API_URL: ${WEB_ORIGIN:?required}/api
         SITE_URL: ${SITE_URL:?required}
         SITE_API_URL: ${SITE_API_URL:?required}

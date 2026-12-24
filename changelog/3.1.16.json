@@ -1,0 +1,41 @@
+{
+  "version": "3.1.16",
+  "date": "2026-12-24",
+  "channel": "test",
+  "fr": {
+    "title": "L’historique des versions",
+    "summary": [
+      "Quand une mise à jour est proposée, ActoGraph vous montre ce qu’elle apporte avant que vous la téléchargiez.",
+      "Retrouvez les nouveautés de chaque version dans le nouvel « Historique des versions »."
+    ],
+    "details": {
+      "added": [
+        "La fenêtre de mise à jour présente d’abord les grandes nouveautés. « Voir le détail » déplie la suite : nouveautés, améliorations et corrections.",
+        "Lien « Historique des versions » à l’accueil, en bas du Centre d’aide, et dans Aide, onglet « À propos ».",
+        "Si vous remettez une mise à jour à plus tard, un rappel à l’accueil permet de la retrouver."
+      ],
+      "improved": [
+        "La fenêtre de mise à jour s’ouvre directement, sans question préalable, et indique le numéro de la version proposée.",
+        "Le numéro de la version que vous utilisez est affiché à l’accueil."
+      ]
+    }
+  },
+  "en": {
+    "title": "Version history",
+    "summary": [
+      "When an update is offered, ActoGraph shows you what it brings before you download it.",
+      "Find what’s new in each version in the new “Version history”."
+    ],
+    "details": {
+      "added": [
+        "The update window shows the main new features first. “Show details” unfolds the rest: new features, improvements and fixes.",
+        "“Version history” link on the home page, at the bottom of the Help center, and in Help, “About” tab.",
+        "If you postpone an update, a reminder on the home page lets you find it again."
+      ],
+      "improved": [
+        "The update window opens directly, without a preliminary question, and states the number of the version offered.",
+        "The number of the version you are using is shown on the home page."
+      ]
+    }
+  }
+}

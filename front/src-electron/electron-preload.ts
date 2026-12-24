@@ -11,6 +11,7 @@ const validChannels = [
   'update-download-progress',
   'update-state',
   'get-update-state',
+  'get-changelog-feed',
   'open-external',
   'show-item-in-folder',
   'show-save-dialog',

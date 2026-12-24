@@ -60,6 +60,11 @@ jobs:
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
 
+      # Every build and deployment needs this job: nothing ships without its changelog.
+      - name: Require the changelog of this version
+        shell: bash
+        run: bash scripts/changelog.sh check-tag "$GITHUB_REF_NAME"
+
   deploy-web:
     needs: parse
     if: needs.parse.outputs.web == 'true'
@@ -788,6 +793,22 @@ jobs:
     permissions:
       contents: write
     steps:
+      # In its own directory, away from artifacts/.
+      - name: Checkout the changelog
+        uses: actions/checkout@v4
+        with:
+          path: source
+          persist-credentials: false
+          sparse-checkout: |
+            changelog
+            scripts
+
+      - name: Write release notes from the changelog
+        shell: bash
+        env:
+          VERSION: ${{ needs.parse.outputs.version }}
+        run: bash source/scripts/changelog.sh notes "$VERSION" > "$RUNNER_TEMP/release-notes.md"
+
       - name: Download electron artifacts
         if: needs.build-and-upload.result == 'success'
         uses: actions/download-artifact@v4
@@ -954,6 +975,7 @@ jobs:
         with:
           name: actograph-v3 v${{ needs.parse.outputs.version }} (${{ needs.parse.outputs.targets }})
           tag_name: ${{ github.ref_name }}
+          body_path: ${{ runner.temp }}/release-notes.md
           files: artifacts/release/*
           draft: false
           prerelease: ${{ needs.parse.outputs.prerelease == 'true' }}

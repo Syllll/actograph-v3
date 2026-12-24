@@ -1,0 +1,47 @@
+{
+  "version": "3.1.2",
+  "date": "2026-11-17",
+  "channel": "stable",
+  "fr": {
+    "title": "Import et export en CSV et Excel",
+    "summary": [
+      "Importez et exportez les relevés et le protocole de la chronique ouverte, en CSV ou en Excel.",
+      "Reprenez vos données d’ActoGraph 1 : relevés d’un fichier texte ou protocole d’une sauvegarde.",
+      "Vérifiez les données dans un aperçu avant de les ajouter ou de remplacer les vôtres."
+    ],
+    "details": {
+      "added": [
+        "Boutons « Importer » et « Exporter » pour les relevés et pour le protocole, aux formats CSV et Excel.",
+        "Import des relevés exportés en texte (.txt) par ActoGraph 1, et du protocole seul depuis une sauvegarde .chronic.",
+        "L’aperçu indique ce qui sera ajouté ou supprimé, et signale les erreurs avec leur numéro de ligne.",
+        "Avant tout remplacement, ActoGraph crée une sauvegarde de la chronique, que vous retrouvez parmi vos chroniques.",
+        "Un avertissement signale les relevés sans correspondance avec le protocole, et permet de n’afficher qu’eux dans la liste."
+      ],
+      "improved": [
+        "L’import garde les noms, les temps à la milliseconde, les doublons et l’ordre des relevés simultanés. Rien n’est corrigé à votre place.",
+        "Importer un protocole ne modifie jamais les relevés et conserve les réglages graphiques des éléments déjà présents."
+      ]
+    }
+  },
+  "en": {
+    "title": "CSV and Excel import and export",
+    "summary": [
+      "Import and export the readings and the protocol of the open chronicle, as CSV or Excel.",
+      "Bring in your ActoGraph 1 data: readings from a text file or the protocol from a backup.",
+      "Check the data in a preview before adding it or replacing yours."
+    ],
+    "details": {
+      "added": [
+        "“Import” and “Export” buttons for the readings and for the protocol, in CSV and Excel formats.",
+        "Import of readings exported as text (.txt) by ActoGraph 1, and of the protocol alone from a .chronic backup.",
+        "The preview shows what will be added or removed, and points out errors with their line number.",
+        "Before any replacement, ActoGraph creates a backup of the chronicle, which you will find among your chronicles.",
+        "A warning points out readings that do not match the protocol, and lets you show only those in the list."
+      ],
+      "improved": [
+        "The import keeps names, times to the millisecond, duplicates and the order of simultaneous readings. Nothing is corrected for you.",
+        "Importing a protocol never changes the readings and keeps the graph settings of items already there."
+      ]
+    }
+  }
+}

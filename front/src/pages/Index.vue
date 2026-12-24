@@ -1,17 +1,21 @@
 <template>
   <router-view />
-  <UpdateModal v-if="updatesEnabled" v-model:trigger-open="state.showUpdateModal" />
+  <UpdateModal
+    v-if="updatesEnabled"
+    v-model:trigger-open="availableUpdate.sharedState.showModal"
+    :version="availableUpdate.sharedState.version"
+  />
 </template>
 
 <script lang="ts">
-import { defineComponent, onMounted, reactive, provide, onUnmounted } from 'vue';
+import { defineComponent, onMounted, provide, onUnmounted } from 'vue';
 import { useQuasar } from 'quasar';
 import UpdateModal from '@components/update-modal/Index.vue';
 import AutosaveFilePicker from '@components/autosave-file-picker/Index.vue';
 import systemService from '@services/system/index.service';
-import { createDialog } from '@lib-improba/utils/dialog.utils';
 import { useObservation } from 'src/composables/use-observation';
 import { useAutosave } from 'src/composables/use-autosave';
+import { useAvailableUpdate } from 'src/composables/use-available-update';
 import { autosaveService } from '@services/observations/autosave.service';
 import { importService } from '@services/observations/import.service';
 import { observationService } from '@services/observations/index.service';
@@ -36,9 +40,7 @@ export default defineComponent({
     // Initialize autosave
     const autosave = useAutosave();
 
-    const state = reactive({
-      showUpdateModal: false,
-    });
+    const availableUpdate = useAvailableUpdate();
 
     onMounted(async () => {
       // Cleanup old autosave files on startup
@@ -91,22 +93,7 @@ export default defineComponent({
 
       // Setup update checking (Electron only)
       if (updatesEnabled && window.api) {
-        systemService.onUpdateAvailable(async ({ version }) => {
-          const dialogResponse = await createDialog({
-            title: t('appRoot.updateAvailableTitle'),
-            message: isDesktopTest
-              ? t('appRoot.testUpdateAvailable', { version })
-              : t('appRoot.updateAvailableMessage'),
-            cancel: t('appRoot.updateCancel'),
-            ok: t('appRoot.updateOk'),
-            persistent: true,
-          });
-          if (!dialogResponse) {
-            // Return and do nothing if the user clicks on cancel
-            return;
-          }
-          state.showUpdateModal = true;
-        });
+        systemService.onUpdateAvailable(({ version }) => availableUpdate.methods.propose(version));
 
         void systemService.readyToCheckUpdates().catch((error) => {
           console.error('Error while checking for updates', error);
@@ -344,7 +331,7 @@ export default defineComponent({
     provide('autosaveRestore', methods.showAutosaveRestore);
 
     return {
-      state,
+      availableUpdate,
       observation,
       methods,
       updatesEnabled,

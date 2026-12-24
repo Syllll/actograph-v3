@@ -81,6 +81,8 @@ Les installeurs sont aussi dans les [GitHub Releases](https://github.com/Syllll/
 
 ![Un parcours professionnel fictif de 2009 à 2024, en frises de couleur](docs/images/parcours.png)
 
+**Savoir ce qui change.** Avant de télécharger une mise à jour, lisez ce qu'elle apporte, et retrouvez l'[historique des versions](changelog/) dans l'application.
+
 <sub>Ces nouveautés sont en test, pas encore dans la version officielle. La page produit indique [ce qui est disponible et ce qui est en test](docs/product.md#ce-qui-est-disponible-ce-qui-est-en-test).</sub>
 
 ## Documentation

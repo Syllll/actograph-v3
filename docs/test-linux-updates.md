@@ -2,9 +2,11 @@
 
 Le raccourci **ActoGraph Test** utilise `~/Applications/ActoGraph-Test-x86_64.AppImage` et le mode d’extraction intégré, compatible avec les postes sans montage FUSE. Conserver ce nom de fichier. La version 3.1.3, les exécutables décompressés et les paquets construits sans option de mise à jour restent hors ligne.
 
-Au lancement, le processus principal vérifie le canal privé. Le testeur accepte d’abord de voir la mise à jour, puis choisit de la télécharger et de redémarrer. Fermer sans installer conserve la version en cours. Les chroniques et la session restent dans le profil ActoGraph Test. En cas de problème réseau, l’application reste utilisable et réessaie au lancement suivant. Consulter `Logs/main.log` dans le profil pour le diagnostic.
+Au lancement, le processus principal vérifie le canal privé. Si une version plus récente existe, la fenêtre de mise à jour s’ouvre avec [ses nouveautés](features/historique-des-versions.md). Le testeur choisit de la télécharger, puis de redémarrer. « Plus tard » ou fermer sans installer conserve la version en cours. Les chroniques et la session restent dans le profil ActoGraph Test. En cas de problème réseau, l’application reste utilisable et réessaie au lancement suivant. Consulter `Logs/main.log` dans le profil pour le diagnostic.
 
 ## Publier une version
+
+Commencer par écrire et commiter sur `main` l’[entrée de changelog](deployment.md#changelog-obligatoire) `changelog/X.Y.Z.json` de la version, puis la vérifier avec `bash scripts/changelog.sh check X.Y.Z test`. La construction et la publication manuelles ci-dessous ne la contrôlent pas.
 
 Utiliser une copie de travail propre du commit à distribuer. Dans cette copie seulement, aligner `front/package.json` et `api/package.json` sur une version numérique strictement croissante du canal Test. La production garde sa numérotation. Les scripts se lancent depuis la racine du dépôt.
 

@@ -10,6 +10,10 @@ Au lancement, Electron attend l'API locale et connecte automatiquement le compte
 
 Le menu trois points de chaque ligne, dans la liste récente comme dans la liste complète, permet de supprimer une chronique après confirmation de son nom. Les fichiers exportés et les copies cloud sont conservés. Une session en cours ou en pause doit être terminée avant la suppression. Pour la chronique ouverte, les écritures en cours sont attendues avant sa fermeture.
 
+## Mettre à jour et lire les nouveautés
+
+Quand une mise à jour est détectée, la fenêtre de mise à jour s'ouvre avec ce que la version apporte, puis **Télécharger la mise à jour** ou **Plus tard**. Après « Plus tard », un rappel à l'accueil la rouvre. L'**Historique des versions** est en bas du Centre d'aide de l'accueil et dans Aide, onglet « À propos ». Voir [historique des versions](features/historique-des-versions.md).
+
 ## Créer ou ouvrir une chronique
 
 La création propose un menu **Type de chronique** à cinq entrées (voir [types de chronique](features/types-de-chronique.md)) :
