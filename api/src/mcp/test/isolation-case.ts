@@ -18,7 +18,10 @@ export interface BobFixture {
  */
 export interface IsolationCase {
   /** Prépare ce dont le cas a besoin (intervention, ticket, fichier de Bob…). */
-  setup?(h: McpHarness, bob: BobFixture): Promise<Record<string, unknown> | void>;
+  setup?(
+    h: McpHarness,
+    bob: BobFixture,
+  ): Promise<Record<string, unknown> | void>;
   calls(
     bob: BobFixture,
     extra: Record<string, unknown>,
