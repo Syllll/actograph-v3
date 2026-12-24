@@ -103,12 +103,24 @@ describe('AnnotateTool : prise en main', () => {
     expect(host.takeGesture).not.toHaveBeenCalled();
     hold();
     expect(host.takeGesture).toHaveBeenCalledWith(1);
-    expect(ring()!.visible).toBe(false);
+    expect(ring()!.visible).toBe(true);
     tool.onPointerMove(pointer(300, 150, 'touch'));
+    expect([ring()!.x, ring()!.y]).toEqual([300, 150]);
     tool.onPointerUp(pointer(300, 150, 'touch'));
+    expect(ring()!.visible).toBe(false);
     expect(host.emit).toHaveBeenCalledWith('annotationChange', {
       id: 'n', patch: { offset: { dx: 100, dy: 50 } },
     });
+  });
+
+  it('au doigt, ni le tremblement de l’appui ni celui du relâchement ne déplacent la bulle', () => {
+    const { tool, host, hold } = setup([note()]);
+    tool.onPointerDown(pointer(...BUBBLE, 'touch'));
+    expect(host.holdGesture).toHaveBeenCalledWith(1);
+    tool.onPointerMove(pointer(288, 164, 'touch'));
+    hold();
+    tool.onPointerUp(pointer(290, 162, 'touch'));
+    expect(host.emit).not.toHaveBeenCalled();
   });
 
   it('abandonne si le doigt bouge avant la fin de l’appui', () => {

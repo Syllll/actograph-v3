@@ -591,7 +591,7 @@ export default {
     eventLineName: 'Events',
     addEvent: 'Add an event',
     addEventIn: 'Event ({line})',
-    liveHint: 'Readings of this chronicle are recorded on the Observation page.',
+    recordingHint: 'A recording is in progress: readings are entered on the Observation page.',
     openObservation: 'Open the Observation page',
     emptyTitle: 'Your path starts here',
     emptyStep1: 'Add a main category, then its rows: Job, Employer, Housing…',

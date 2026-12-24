@@ -96,6 +96,8 @@ function mockStub(name: string) {
   return vue.defineComponent({ name, props: ['modelValue', 'dataBounds', 'mode', 'timeZone', 'dateOnly', 'disable', 'analysis'],
     setup: () => () => vue.h('div', { class: `stub-${name}` }) });
 }
+jest.mock('src/components/graph-tools/GraphToolsBar.vue', () => mockStub('GraphToolsBar'));
+jest.mock('src/composables/graph-tools/use-graph-tools-attachment', () => ({ useGraphToolsAttachment: () => undefined }));
 jest.mock('./TimeRangeSlider.vue', () => mockStub('TimeRangeSlider'));
 jest.mock('@components/student-watermark/Index.vue', () => mockStub('StudentWatermark'));
 jest.mock('src/pages/userspace/_components/UnmatchedReadingsBanner.vue', () => mockStub('UnmatchedReadingsBanner'));

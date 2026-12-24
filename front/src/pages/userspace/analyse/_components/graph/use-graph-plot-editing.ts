@@ -1,24 +1,25 @@
 /**
- * Édition des états depuis le graphe d'analyse (chroniques en saisie
- * manuelle, hors lecture seule). Un clic sur un état ouvre l'éditeur de plage
- * en modification, un clic sur une zone vide d'une ligne continue l'ouvre en
+ * Édition des états depuis le graphe d'analyse, avec l'outil Ajuster et quand
+ * l'écriture est possible (`usePlotEditingAvailability`). Un clic sur un état
+ * ouvre l'éditeur de plage en modification, un clic sur une zone vide d'une ligne continue l'ouvre en
  * création. Tout passe par `useRangeEditing` (conflits, fin explicite,
  * écriture groupée) ; les relevés mis à jour redessinent le graphe par le
  * chemin habituel de `useGraph`, qui garde la plage visible et le zoom.
  * La position du clic est transmise à l'éditeur (`anchor`) : la présentation
  * fournie par l'écran (voir `RANGE_EDITING_PRESENTER`) peut s'y ancrer.
  */
-import { onUnmounted, watch } from 'vue';
+import { computed, onUnmounted, watch } from 'vue';
 import type { PixiApp, PlotClickPointer, PlotHit } from '@actograph/graph';
 import { useRangeEditing } from 'src/composables/use-range-editing';
-import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
+import { useGraphTools } from 'src/composables/graph-tools/use-graph-tools';
 import { resolvePlotEditTarget } from 'src/utils/graph-plot-edit';
 
 export { usePlotEditingAvailability, type PlotEditingBlock } from 'src/composables/use-plot-editing-availability';
 
 export const useGraphPlotEditing = (getPixiApp: () => PixiApp | null) => {
   const rangeEditing = useRangeEditing();
-  const { enabled } = usePlotEditingAvailability();
+  const { tool, availability } = useGraphTools();
+  const enabled = computed(() => tool.value === 'adjust' && availability.enabled.value);
 
   let editing = false;
 

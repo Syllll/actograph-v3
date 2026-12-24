@@ -26,7 +26,7 @@ export interface ToolControllerDeps {
  */
 export class ToolController {
   private activeId: GraphToolId = 'view';
-  private gesture: { pointerId: number; held: boolean } | null = null;
+  private gesture: { pointerId: number; held: boolean; suspended: boolean } | null = null;
   private removeGestureListeners: (() => void) | null = null;
 
   constructor(
@@ -61,13 +61,28 @@ export class ToolController {
     return this.gesture?.held ?? false;
   }
 
+  /** Vrai pendant un appui maintenu : le graphe ne suit pas encore le pointeur. */
+  public isPanSuspended(): boolean {
+    return this.gesture?.suspended ?? false;
+  }
+
+  /** Voir `GraphToolHost.holdGesture`. */
+  public holdGesture(pointerId: number): void {
+    if (this.gesture?.pointerId === pointerId) this.gesture.suspended = true;
+  }
+
+  /** Voir `GraphToolHost.releaseHold`. */
+  public releaseHold(pointerId: number): void {
+    if (this.gesture?.pointerId === pointerId) this.gesture.suspended = false;
+  }
+
   /** Appui. Vrai si l'outil prend le geste. */
   public pointerDown(evt: ToolPointerEvent): boolean {
     // Second doigt, ou autre pointeur : le geste redevient celui du graphe.
     this.cancelGesture();
     const tool = this.activeTool;
     if (!tool || evt.isPrimary === false || evt.button > 0) return false;
-    this.gesture = { pointerId: evt.pointerId, held: false };
+    this.gesture = { pointerId: evt.pointerId, held: false, suspended: false };
     this.listenForInterruption(evt.pointerId);
     if (tool.onPointerDown(this.toToolPointer(evt))) this.takeGesture(evt.pointerId);
     return this.isHeld();

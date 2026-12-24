@@ -1,0 +1,143 @@
+# Ajuster les relevés et annoter sur le graphe
+
+Référence pour développer sur les trois outils du graphe, les mêmes sur la page Graphe et dans l'Atelier. Décisions et contexte : [plan du 24 décembre 2026](../plans/20261224-ajuster-annoter-graphe.md).
+
+## Les trois outils
+
+| Outil | Ce qu'il fait |
+|---|---|
+| **Consulter** | Le graphe habituel : survol, déplacement, zoom. |
+| **Ajuster** | Déplace un changement d'état, un segment ou un événement ponctuel, change l'observable d'un segment, en ajoute ou en supprime. Chaque geste écrit dans les relevés : graphe, statistiques et exports suivent. |
+| **Annoter** | Pose des bulles avec flèche et des zones. |
+
+L'outil courant est un état partagé par chronique ouverte (`use-graph-tools.ts`), remis à sa valeur par défaut à chaque changement de chronique : Consulter pour un type « gardé », Ajuster pour un type « libre ».
+
+La politique vient du registre des types (`graphEditing` dans `packages/core/src/chronicle-types/registry.ts`, lue par `resolveGraphEditingPolicy`), jamais d'un test sur l'identifiant du type :
+
+| `graphEditing` | Types | Avertissement et copie d'origine | Toucher un segment | Outil par défaut |
+|---|---|---|---|---|
+| `guarded` | En direct, Chronomètre, Vidéo | oui | menu | Consulter |
+| `free` | Saisie manuelle, Parcours | non | éditeur de l'écran | Ajuster |
+
+Blocages (`usePlotEditingAvailability`) : `none` (pas de chronique, ou pas de relevé de début), `locked` (lecture seule ou opération en cours), `recording` (session d'enregistrement ouverte : le minuteur écrit dans les mêmes relevés), `consent` (type gardé, avertissement pas encore accepté), `null`. Annoter n'est bloqué que par `locked`.
+
+**Avertissement.** Choisir Ajuster sur un type gardé sans acceptation ouvre un dialogue : ajuster, ajuster une copie de la chronique, ou ne rien changer. L'acceptation est écrite dans `meta.readingsAdjustment`.
+
+## Gestes et constantes
+
+Les constantes sont dans `packages/graph/src/interaction/types.ts`.
+
+| Constante | Valeur | Rôle |
+|---|---|---|
+| `GRAB_HOLD_MS` | 1000 | Appui maintenu au doigt et au stylet |
+| `GRAB_HOLD_TOLERANCE_PX` | 12 | Tremblement toléré pendant l'appui |
+| `GRAB_MOUSE_THRESHOLD_PX` | 4 | Seuil de glisser à la souris (pas d'attente) |
+| `GRAB_RADIUS_TOUCH_PX` / `GRAB_RADIUS_MOUSE_PX` | 22 / 4,5 | Demi-largeur réservée à une cible |
+| `GRAB_STILL_TOUCH_PX` / `GRAB_STILL_MOUSE_PX` | 4 / 1 | Retour au point de prise : rien n'est écrit |
+| `GRAB_DIRECTION_PX` | 8 | Un segment pris part à l'horizontale ou à la verticale |
+| `GRAB_SEGMENT_MIN_TOUCH_PX` / `GRAB_SEGMENT_MIN_MOUSE_PX` | 20 / 8 | Largeur libre pour saisir le corps d'un segment |
+| `DENSE_ZOOM_FACTOR` | 4 | « Agrandir ici » |
+| `ANNOTATION_HIT_RADIUS_*` | 10 / 22 | Portée dans l'outil Annoter (souris / doigt) |
+| `TOOLTIP_HIT_RADIUS_*` | 8 / 14 | Portée d'une pastille d'infobulle hors d'Annoter |
+
+**Prendre la main** (Ajuster et Annoter). Au doigt, l'appui maintenu remplit un anneau qui dépasse du doigt ; plein, il passe au vert, l'appareil vibre s'il le permet, la cible suit le doigt. Bouger avant la fin : le graphe se déplace, rien n'est modifié. Deux doigts : toujours zoom ou déplacement, et un second doigt pendant un glisser l'annule. À la souris, le survol montre la cible, et appuyer puis glisser la déplace. Lâcher vaut une action. Échap, ou revenir au départ, n'écrit rien. Un toucher court n'écrit jamais dans les relevés.
+
+### Règles d'Ajuster
+
+**Cibles** : une poignée par changement d'état et par fin explicite, un cercle par événement ponctuel. Un segment est le corps d'un état entre deux changements. Début, Fin et pauses ne sont pas des cibles. Les catégories en arrière-plan n'ont pas de cibles ; en traits verticaux, les poignées seulement.
+
+**Zones jamais superposées.** À chaque dessin et à chaque zoom, deux cibles dont les zones se toucheraient sont désactivées toutes les deux (grises). Un toucher propose « Agrandir ici » et un bandeau donne le nombre de points désactivés. La molette et le pincement ne changent pas.
+
+| Geste | Résultat | Relevés écrits |
+|---|---|---|
+| Glisser une poignée | Le changement se déplace, borné par ses voisins | 1 modifié |
+| Glisser un segment à l'horizontale | Déplacé en entier ; un seul bout s'il n'y en a qu'un de déplaçable | 2 (ou 1) modifiés |
+| Glisser un segment à la verticale (traits) | Il change d'observable | 1 modifié, doublons voisins supprimés |
+| Glisser un événement ponctuel | Il se déplace | 1 modifié |
+| Toucher un segment, type gardé | Menu : Remplacer par, À partir d'ici, Supprimer cet état, Dates exactes | selon le choix |
+| Toucher un segment, type libre | L'éditeur de l'écran | selon la saisie |
+| Toucher une ligne ou un bandeau vide | Gardé : menu « Ajouter ici ». Libre : éditeur en création | 1 créé |
+| Toucher un événement ponctuel | Menu : Supprimer, Date exacte | 1 supprimé |
+
+**Bornes d'un déplacement** : strictement entre le relevé précédent et le suivant de la même catégorie (1 ms au moins), dans la séance, jamais dans une pause. **Accrochage** : jour civil si la chronique est en dates seules, sinon le plus grand pas rond inférieur à la durée d'un pixel, avec un aimant à 6 px sur les relevés des autres catégories. Règles pures : `snapAdjustTime` et `planAdjust` (`@actograph/core`).
+
+Après chaque action, un message dit ce qui a été écrit, avec « Annuler ». Une annotation posée exactement sur le changement ou l'événement déplacé le suit dans la même action ; une annotation d'un segment qui change d'observable change de ligne.
+
+## Annoter
+
+- Deux sortes : **note** (bulle reliée à un point par une flèche) et **zone** (intervalle teinté avec un libellé). Texte brut, 500 caractères (`ANNOTATION_TEXT_MAX_LENGTH`), 500 annotations par chronique (`ANNOTATIONS_MAX_ITEMS`).
+- Note en **bulle** (par défaut) ou en **infobulle** : une pastille, le texte au survol ou au toucher, dans les trois outils. À l'export et sur mobile, elle est dessinée comme une bulle.
+- Sous-outil « Bulle » : toucher un point vide pose la note. « Zone » : prendre la main puis glisser (largeur minimale `ZONE_MIN_WIDTH_PX`, 6 px). L'éditeur (`AnnotationEditor.vue`) s'ouvre près du point, en bas d'écran en fenêtre étroite. Toute fermeture (bouton, Échap, clic à côté, Ctrl+Entrée) valide.
+- **Sans texte, pas d'annotation** : une création fermée vide n'est pas écrite ; vider le texte d'une annotation existante la supprime (annulable).
+- On déplace la bulle (décalage), la pointe (nouvel ancrage) et les bords d'une zone avec la même prise en main que dans Ajuster.
+- Une note neuve est décalée de 56 px au-dessus de sa pointe.
+- Dans Consulter et Ajuster, les annotations sont affichées et ne se modifient pas. L'interrupteur les affiche ou les masque ; choisir Annoter les affiche. Sur une chronique en lecture seule, ce choix reste local à la session.
+
+**Ancrage.** Un instant, plus une ligne (catégorie et, si possible, observable) ou, à défaut, une hauteur relative. La position verticale suit le mode d'affichage du moment : ligne de l'observable, bandeau, haut de la zone, haut du trait. Catégorie masquée ou supprimée : l'annotation n'est pas affichée et reste dans le fichier. La ligne est désignée par identifiant **et** par nom : `.jchronic` retire les identifiants, `reconcileAnnotationRows` les retrouve par le nom et met à jour les noms après un renommage.
+
+## Format de `meta`
+
+L'API fusionne `meta` au premier niveau : chaque clé est toujours réécrite en entier, par la file `observationGraphMetaPersistQueue` (`applyObservationMetaPatch`).
+
+```jsonc
+"annotations": {
+  "v": 1,
+  "visible": true,
+  "items": [
+    { "id": "a_k3f9x2", "kind": "note", "at": 1798120000000,
+      "row": { "categoryId": "12", "category": "Lieu", "observableId": "31", "observable": "Salon" },
+      "text": "Pause au salon", "show": "always", "offset": { "dx": 0, "dy": -56 } },
+    { "id": "a_p0q1r7", "kind": "zone", "at": 1798120000000, "to": 1798120600000,
+      "row": { "categoryId": "12", "category": "Lieu" }, "text": "Préparation" },
+    { "id": "a_z8", "kind": "note", "at": 1798120000000, "y": 0.4, "text": "Sans ligne" }
+  ]
+},
+"readingsAdjustment": { "v": 1, "acceptedAt": "2026-12-24T14:42:00.000Z" },
+"originalReadings": {
+  "v": 1, "frozenAt": "2026-12-24T14:42:10.000Z", "count": 214,
+  "readings": "{\"names\":[...],\"rows\":[[type, index du nom, ms, description, ordre], ...]}"
+}
+```
+
+- `at`, `to` : millisecondes dans le repère des relevés. `offset` : décalage du centre de la bulle par rapport à la pointe, en pixels écran.
+- Lecture tolérante : champs et sortes inconnus sont conservés à l'écriture ; `v` supérieur à 1 met les annotations en lecture seule. Les valeurs par défaut (`show`, `offset`) ne sont pas écrites à la lecture ; `resolveAnnotationsForGraph` les applique.
+- Les listes de chroniques de l'API retirent `meta.originalReadings` ; l'ouverture d'une chronique la renvoie.
+- La fusion de chroniques reprend les annotations des sources (`mergeAnnotations`), pas l'accord ni les relevés d'origine.
+
+## Architecture
+
+Les règles sont dans `@actograph/core` (pures, Jest), la géométrie et les gestes dans `@actograph/graph`, l'orchestration dans le front. Le moteur ne connaît ni les types de chronique ni les règles d'édition : il reçoit des cibles avec leurs bornes et rend des intentions.
+
+| Couche | Fichiers |
+|---|---|
+| Core | `annotations/`, `graph-adjust/` (modèle, plan, accrochage, historique), `original-readings/` |
+| Moteur | `interaction/` (contrôleur, prise en main, zones de saisie), `adjust/`, `annotations/`, `ghost/` ; voir [moteur de graphe](../graph-engine-v2.md#outils-du-graphe) |
+| Front | `composables/graph-tools/` (`use-graph-tools`, `use-graph-history`, `use-readings-batch`, `use-adjust-consent`, `use-original-readings`, `use-graph-annotations`, `meta-patch`), `components/graph-tools/` |
+
+`use-graph-annotations` ne copie pas l'état : il le lit dans `observation.meta.annotations`, pousse `resolveAnnotationsForGraph` vers le moteur à chaque changement et traite `annotationCreate`, `annotationTap` et `annotationChange` (ignorés hors de l'outil Annoter). Annuler réécrit `meta.annotations`, et le graphe suit.
+
+## Relevés d'origine
+
+Pour un type gardé, juste avant le premier ajustement écrit, tous les relevés sont copiés dans `meta.originalReadings`. Si cette écriture échoue, l'ajustement n'est pas écrit. La copie n'est jamais mise à jour ensuite, et elle ne sert qu'à « Voir » (interrupteur « Avant ajustement » en pointillé, dialogue en lecture seule avec les différences) et à « Rétablir ». Rétablir est un lot transactionnel : les relevés absents de la copie sont supprimés (ceux saisis dans le tableau depuis aussi, la confirmation les compte), les absents sont recréés, les autres ne bougent pas. La comparaison porte sur le contenu (type, nom, instant, description), les identifiants changeant au passage par un fichier.
+
+## Historique
+
+Une pile d'actions par chronique ouverte, en mémoire et propre à la fenêtre, 100 au plus (`HISTORY_LIMIT`). Une action : un geste d'ajustement, une création, modification ou suppression d'annotation, un « Rétablir les relevés d'origine ». Annuler et rétablir (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y, hors champ de saisie), revenir à une action, « Tout annuler ». Avant chaque pas, l'état attendu est comparé à l'état courant ; s'il a changé ailleurs, l'action est refusée et la pile vidée. Masquer les annotations n'est pas une action.
+
+## Exports et conversion
+
+- **PNG, JPEG, SVG** : case « Avec les annotations », cochée si elles sont affichées, absente s'il n'y en a pas. Cochée alors qu'elles sont masquées, elles sont affichées le temps de la capture. Les calques d'outil (poignées, aperçu, tracé d'origine) ne sont jamais exportés.
+- **Excel** (export des relevés) : feuille « Annotations » (Instant, Fin, Sorte, Catégorie, Observable, Texte, Affichage), titres dans la langue affichée, instants au format des relevés du fichier (millisecondes en durées, date ISO sinon). Le CSV ne change pas. À l'import, cette feuille (reconnue à son nom et à ses titres, en français ou en anglais) est ignorée sans question.
+- **`.jchronic`**, sauvegarde automatique, cloud, duplication : `meta` passe tel quel.
+- **Dates ↔ durées** (`useChronicleType().convertTo`) : les annotations sont décalées par `shiftAnnotations`, dans la même requête. Vers des durées, l'origine est le Début automatique retiré, à défaut la première annotation ; vers des dates, l'instant de la conversion. Une chronique qui a des relevés ne se convertit toujours pas.
+
+## Mobile
+
+Le mobile dessine avec le même `PixiApp` et appelle `setAnnotations(..., { interactive: false })` : annotations affichées si `visible`, infobulles en bulles, rien à modifier. `meta` est conservé à l'import, à l'enregistrement et à l'export. La copie « nouvelle séance » (sans relevés) ne reprend ni les annotations, ni l'accord d'ajustement, ni les relevés d'origine.
+
+## Limites connues
+
+- Pas de dessin à main levée ; pas de déplacement de Début, Fin ou des pauses sur le graphe ; pas d'ajustement des catégories en arrière-plan.
+- Pas de création d'annotations sur mobile.
+- L'historique ne survit pas à la fermeture de la chronique.
+- La conversion dates ↔ durées d'une chronique avec relevés reste refusée.

@@ -397,6 +397,31 @@ test('duplicating for a new session resets origin timezone to the current device
   expect(await observationService.getReadings(duplicate.id)).toEqual([]);
 });
 
+test('annotations and original readings survive save, export and import, not a new session', async () => {
+  const observation = await sample();
+  const kept = {
+    annotations: {
+      v: 1,
+      visible: false,
+      items: [{ id: 'a_1', kind: 'note', at: 1798120000000, text: 'Pause', row: { category: 'Posture' }, future: 1 }],
+    },
+    readingsAdjustment: { v: 1, acceptedAt: '2026-12-24T14:42:00.000Z' },
+    originalReadings: { v: 1, frozenAt: '2026-12-24T14:42:10.000Z', count: 0, readings: '{"names":[],"rows":[]}' },
+  };
+  await observationService.updateMeta(observation.id, kept);
+  await observationService.updateMeta(observation.id, { uiScale: 1.2 });
+  const exported = await exportService.exportToJchronic(observation.id);
+  expect(JSON.parse(exported.content).observation.meta).toMatchObject(kept);
+  const imported = await importService.importJchronic(exported.content, 'annotee.jchronic');
+  expect((await observationService.getById(imported.observationId)).observation.meta).toMatchObject(kept);
+
+  const duplicate = await observationService.duplicateWithoutReadings(observation.id);
+  expect(duplicate.meta.annotations).toBeUndefined();
+  expect(duplicate.meta.readingsAdjustment).toBeUndefined();
+  expect(duplicate.meta.originalReadings).toBeUndefined();
+  expect(duplicate.meta.uiScale).toBe(1.2);
+});
+
 test('chronicle clock and date formatter use the chronicle origin timezone', async () => {
   const observation = await sample();
   await observationService.updateMeta(observation.id, { timeZone: 'Asia/Tokyo' });

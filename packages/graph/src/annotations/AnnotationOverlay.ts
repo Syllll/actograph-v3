@@ -39,8 +39,6 @@ interface AnnotationView {
   text: Text;
 }
 
-/** Cadre du canevas, quand l'hôte le donne. */
-
 /**
  * Calque écran des annotations (bulles avec flèche, zones, pastilles), dans
  * `overlayRoot`. Dessiné avec `Graphics` et `Text` seulement, pour l'export SVG.
@@ -99,6 +97,10 @@ export class AnnotationOverlay {
     this.redraw();
   }
 
+  public getOpened(): string | null {
+    return this.openedId;
+  }
+
   public setHighlighted(id: string | null): void {
     if (id === this.highlightedId) return;
     this.highlightedId = id;
@@ -129,6 +131,16 @@ export class AnnotationOverlay {
 
   public hitTest(x: number, y: number, radius: number): AnnotationHit | null {
     return hitTestAnnotations(this.layouts.filter((l) => l.id !== DRAFT_ID), x, y, radius);
+  }
+
+  /** Annotation dont la pastille d'infobulle est sous le point, celle du dessus d'abord. */
+  public hitTestPin(x: number, y: number, radius: number): string | null {
+    for (let i = this.layouts.length - 1; i >= 0; i--) {
+      const layout = this.layouts[i]!;
+      if (layout.kind === 'note' && layout.pin
+        && Math.hypot(x - layout.tip.x, y - layout.tip.y) <= radius) return layout.id;
+    }
+    return null;
   }
 
   /** Après un dessin de scène. `recreate` libère les textes (textures GPU périmées). */

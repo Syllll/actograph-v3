@@ -56,6 +56,22 @@ export interface RowAnchor {
   displayMode: DisplayModeEnum;
 }
 
+/** Rectangle en pixels écran. */
+export interface ScreenRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Aspect d'un observable tel que le graphe le dessine. */
+export interface SeriesStyle {
+  /** Épaisseur du trait d'un état, ou diamètre du point d'un événement, en pixels écran. */
+  width: number;
+  /** Faux : le bandeau de frise porte un motif. */
+  solid: boolean;
+}
+
 /** Ce que `PixiApp` offre aux outils et aux calques d'outil. Tout est en pixels écran. */
 export interface GraphToolHost {
   /** Racine écran : un calque d'outil y ajoute son conteneur. */
@@ -66,6 +82,11 @@ export interface GraphToolHost {
   getContext(): GraphContext | null;
   /** Zone du tracé et lignes, `null` sans scène. */
   getRowLayout(): GraphRowLayout | null;
+  /**
+   * Partie du tracé où un relevé est visible : zone du tracé, coupée à la
+   * période affichée et au canevas. `null` sans scène ou si rien n'est visible.
+   */
+  getPlotArea(): ScreenRect | null;
   /** Taille du canevas en pixels écran. */
   getCanvasSize(): { width: number; height: number };
   timeToX(ms: number): number | null;
@@ -76,18 +97,37 @@ export interface GraphToolHost {
   hitTestPlot(x: number, y: number): PlotHit | null;
   /** Couleur de dessin d'un observable (ou de la catégorie). */
   getSeriesColor(categoryId: string, observableName?: string | null): string;
+  getSeriesStyle(categoryId: string, observableName: string): SeriesStyle;
+  /** Instant jusqu'où un état encore ouvert est dessiné, `null` s'il ne l'est pas. */
+  getOpenStateEndMs(): number | null;
+  /** Texte d'un instant, dans le format de l'axe. */
+  formatTime(ms: number): string;
   getBackgroundColor(): string;
   getFontSize(): number;
   /** Demande une image (une seule par trame, sans reconstruire la scène). */
   requestRender(): void;
   emit(event: string, payload: unknown): void;
   setCursor(cursor: string | null): void;
+  /** Une cible est en surbrillance : le repère de survol se tait pour ne pas la cacher. */
+  setHoverSuppressed(suppressed: boolean): void;
   /**
    * L'outil prend le geste en cours après coup (fin d'un appui maintenu) :
    * le déplacement du graphe déjà commencé s'arrête, le pointeur est capturé,
    * et la suite du geste ne va qu'à l'outil. Faux si ce pointeur n'est plus actif.
    */
   takeGesture(pointerId: number): boolean;
+  /**
+   * Appui maintenu en cours : le graphe ne suit plus ce pointeur, pour ne pas
+   * glisser sous un doigt qui tremble. Cesse à `releaseHold` ou à la fin du geste.
+   */
+  holdGesture(pointerId: number): void;
+  /** Appui abandonné : le graphe suit de nouveau le pointeur. */
+  releaseHold(pointerId: number): void;
+  /**
+   * Toucher : ouvre ou ferme l'infobulle d'annotation dont la pastille est sous
+   * le pointeur. Vrai s'il y en a une ; le toucher ne vise alors rien d'autre.
+   */
+  toggleTooltip(pointer: ToolPointer): boolean;
 }
 
 /**
@@ -129,33 +169,26 @@ export interface GraphTool {
 export interface AdjustTapEvent {
   target: {
     kind: 'segment' | 'mark' | 'row' | 'dense' | 'none';
-    /** Segment ou marque. */
+    /** Marque (`mark`, `dense`) ou segment. */
     id?: string;
     categoryId?: string;
     observableName?: string;
+    /** Instant de la marque (`mark`, `dense`), sinon du point touché. */
     timeMs: number;
-    /** Groupe dense : intervalle à afficher pour séparer ses cibles. */
-    clusterRange?: { startMs: number; endMs: number };
   };
   client: { x: number; y: number };
   pointerType: ToolPointer['pointerType'];
 }
 
-export interface AdjustDropEvent {
-  gesture: 'move-mark' | 'move-segment' | 'change-row' | 'passage';
-  /** Marque ou segment. */
-  id?: string;
-  categoryId: string;
-  /** `change-row` et `passage` : observable de la ligne d'arrivée. */
-  observableName?: string;
-  toMs?: number;
-  deltaMs?: number;
-  startMs?: number;
-  endMs?: number;
-}
+/** Fin d'un glisser qui a changé quelque chose : une action à écrire. */
+export type AdjustDropEvent =
+  | { gesture: 'move-mark'; id: string; categoryId: string; toMs: number }
+  | { gesture: 'move-segment'; id: string; categoryId: string; deltaMs: number }
+  /** `observableName` : observable de la ligne d'arrivée. */
+  | { gesture: 'change-row'; id: string; categoryId: string; observableName: string };
 
 export interface AdjustDensityEvent {
-  /** Groupes de cibles trop rapprochées pour être offertes. */
+  /** Nombre de cibles désactivées parce que trop rapprochées. */
   denseGroups: number;
   /** Cibles offertes. */
   offered: number;
@@ -200,8 +233,22 @@ export const GRAB_MOUSE_THRESHOLD_PX = 4;
 /** Demi-largeur réservée à une cible : deux cibles plus proches sont désactivées toutes les deux. */
 export const GRAB_RADIUS_TOUCH_PX = 22;
 export const GRAB_RADIUS_MOUSE_PX = 4.5;
+/**
+ * Autour du point de prise, la cible revient à sa position de départ : ni le
+ * tremblement d'un doigt qui se relève, ni un retour au départ n'écrivent rien.
+ */
+export const GRAB_STILL_TOUCH_PX = 4;
+export const GRAB_STILL_MOUSE_PX = 1;
+/** Au-delà, un segment pris part à l'horizontale ou à la verticale, pour tout le geste. */
+export const GRAB_DIRECTION_PX = 8;
 /** Largeur libre minimale du corps d'un segment pour qu'il se saisisse. */
 export const GRAB_SEGMENT_MIN_TOUCH_PX = 20;
 export const GRAB_SEGMENT_MIN_MOUSE_PX = 8;
 /** « Agrandir ici » : la période affichée est divisée par ce facteur autour du point touché. */
 export const DENSE_ZOOM_FACTOR = 4;
+/** Portée de la bulle, de la pointe et des bords d'une annotation dans l'outil Annoter. */
+export const ANNOTATION_HIT_RADIUS_MOUSE_PX = 10;
+export const ANNOTATION_HIT_RADIUS_TOUCH_PX = 22;
+/** Portée d'une pastille d'infobulle hors de l'outil Annoter : sans gêner les cibles voisines. */
+export const TOOLTIP_HIT_RADIUS_MOUSE_PX = 8;
+export const TOOLTIP_HIT_RADIUS_TOUCH_PX = 14;

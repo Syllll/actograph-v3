@@ -55,6 +55,7 @@ jest.mock('src/composables/use-event-editing', () => ({
 }));
 jest.mock('src/composables/use-graph-palette', () => ({ useGraphPalette: () => mockPalette }));
 jest.mock('src/pages/userspace/protocol/_components/RemoveCategoryModal.vue', () => ({ name: 'RemoveCategoryModal', render: () => null }));
+jest.mock('src/components/graph-tools/GraphToolsBar.vue', () => ({ name: 'GraphToolsBar', render: () => null }));
 jest.mock('src/components/chronicle-interface/FullInterfaceButton.vue', () => ({
   name: 'FullInterfaceButton', props: ['target', 'label', 'icon'], render: () => null,
 }));
@@ -211,6 +212,7 @@ describe('AtelierDisplayBar', () => {
   it('trois crans de hauteur, étiquettes, palette, export PNG du graphe', async () => {
     const s = settings();
     const wrapper = mountWith(AtelierDisplayBar, { settings: s });
+    expect(wrapper.findComponent({ name: 'GraphToolsBar' }).exists()).toBe(true);
     const buttons = wrapper.findAll('[data-test=atelier-height] button');
     expect(buttons.map((button) => button.text())).toEqual(['atelierUi.heightSmall', 'atelierUi.heightMedium', 'atelierUi.heightLarge']);
     await buttons[0].trigger('click');

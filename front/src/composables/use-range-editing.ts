@@ -6,8 +6,9 @@
  * écrit avant l'accord de l'utilisatrice : l'intitulé nouveau et sa couleur,
  * demandés par l'éditeur (`RangeSaveIntent`), sont écrits juste avant les
  * relevés. Un seul enchaînement à la fois ; aucun sur une chronique dont
- * l'édition n'est pas disponible (`usePlotEditingAvailability` : en direct,
- * lecture seule, opération en cours).
+ * l'édition n'est pas disponible (`usePlotEditingAvailability`). L'écriture
+ * passe par `useReadingsBatch` : une plage enregistrée est une action de
+ * l'historique du graphe.
  *
  * La présentation (éditeur, aperçu de l'ajustement, confirmations) est
  * fournie par un `RangeEditingPresenter` : par défaut les dialogues
@@ -24,6 +25,7 @@ import {
   getReadingRef,
   planRangeDelete,
   planRangeEdit,
+  rangeOperationsToBatch,
   readingsToRanges,
   TimeDisplayFormatEnum,
   type IProtocolItem,
@@ -31,6 +33,7 @@ import {
   type RangeAdjustment,
   type RangeEdit,
   type RangeEditPlan,
+  type RangeOperation,
   type StateRange,
   type StateRanges,
 } from '@actograph/core';
@@ -39,6 +42,7 @@ import { useChronicleStart } from 'src/composables/use-chronicle-start';
 import { useProtocolEditing } from 'src/composables/use-protocol-editing';
 import { useObservableColor } from 'src/composables/use-observable-color';
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
+import { summarizeBatch, useReadingsBatch } from 'src/composables/graph-tools/use-readings-batch';
 import { askDialog, confirmDialog } from 'src/utils/dialog-promise';
 import { ProtocolItemTypeEnum } from '@services/observations/protocol.service';
 import RangeEditDialog from 'src/pages/userspace/observation/_components/readings-side/RangeEditDialog.vue';
@@ -151,6 +155,7 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
   const protocolEditing = inComponent ? useProtocolEditing({ notifySuccess: false }) : null;
   const palette = inComponent ? useObservableColor() : null;
   const availability = usePlotEditingAvailability();
+  const { commit, withStartMove } = useReadingsBatch();
   const confirm = (request: RangeConfirmRequest) => presenter.confirm(request);
   const { t } = useI18n();
   const observation = useObservation();
@@ -260,19 +265,27 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
     return true;
   };
 
+  /** Écrit les relevés d'un plan, en une action ; l'éditeur montre le résultat, l'échec est notifié. */
+  const writeOperations = (code: 'range-save' | 'range-delete', operations: RangeOperation[], observable: string) => {
+    const batch = rangeOperationsToBatch(operations);
+    // Rien à écrire (plage inchangée) : déjà dans l'état voulu.
+    if (batch.length === 0) return Promise.resolve(true);
+    return commit({ operations: batch, summary: summarizeBatch(code, batch, { observable }), silent: true });
+  };
+
   /**
    * Applique un plan : direct sans conflit, après accord sinon. `beforeWrite`
    * (intention de l'éditeur) s'exécute après l'accord, juste avant les relevés.
    */
   const applyPlan = async (
     plan: RangeEditPlan,
+    write: (operations: RangeOperation[]) => Promise<boolean>,
     beforeWrite?: () => Promise<boolean>,
     edit: RangeEdit | null = null,
   ): Promise<boolean> => {
     if (plan.ok) {
       if (beforeWrite && !(await beforeWrite())) return false;
-      await observation.readings.methods.applyRangeOperations(plan.operations);
-      return true;
+      return write(plan.operations);
     }
     if (plan.kind === 'error') {
       Notify.create({ type: 'warning', message: t(`rangesUi.error_${plan.error.code}`) });
@@ -286,8 +299,7 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
     });
     if (!chosen) return false;
     if (beforeWrite && !(await beforeWrite())) return false;
-    await observation.readings.methods.applyRangeOperations(chosen.operations);
-    return true;
+    return write(chosen.operations);
   };
 
   /**
@@ -313,8 +325,9 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
         plan = planRangeEdit(rangesFor(edit, intent), edit);
       }
       const hasIntent = !!intent.createObservable || !!intent.observableColor;
-      if (!(await applyPlan(plan, hasIntent ? beforeWrite : undefined, edit))) return intentFailed ? 'intent-failed' : 'failed';
-      await proposeStartMove(edit.start);
+      const write = (operations: RangeOperation[]) => writeOperations('range-save', operations, edit.observableName);
+      if (!(await applyPlan(plan, write, hasIntent ? beforeWrite : undefined, edit))) return intentFailed ? 'intent-failed' : 'failed';
+      await withStartMove(() => proposeStartMove(edit.start));
       return 'written';
     } catch (error) {
       notifyError(error);
@@ -323,9 +336,7 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
   };
 
   /** « Rennes (du 01/01/2010 au 31/12/2012) sera supprimée. », ou la phrase générale. */
-  const describeDeleted = (rangeId: string): string => {
-    const range = stateRanges.value.categories.flatMap((category) => category.ranges)
-      .find((candidate) => candidate.id === rangeId);
+  const describeDeleted = (range: StateRange | undefined): string => {
     if (!range) return t('rangesUi.deleteMessage');
     const options = { kind: timeKind.value, timeZone: timeZone.value, durationOrigin: durationOrigin.value };
     const period = range.end && range.endKind === 'explicit'
@@ -338,16 +349,19 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
     if (!availability.enabled.value) return false;
     try {
       const plan = planRangeDelete(stateRanges.value, rangeId);
+      const range = stateRanges.value.categories.flatMap((category) => category.ranges)
+        .find((candidate) => candidate.id === rangeId);
       if (plan.ok) {
         const confirmed = await confirm({
           title: t('rangesUi.deleteTitle'),
-          message: describeDeleted(rangeId),
+          message: describeDeleted(range),
           okLabel: t('rangesUi.delete'),
           destructive: true,
         });
         if (!confirmed) return false;
       }
-      return await applyPlan(plan);
+      return await applyPlan(plan, (operations) =>
+        writeOperations('range-delete', operations, range?.observableName ?? ''));
     } catch (error) {
       notifyError(error);
       return false;
@@ -440,7 +454,7 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
   }, openOptions);
 
   return {
-    /** Édition possible (saisie manuelle, ni lecture seule ni opération en cours). */
+    /** Édition possible (`usePlotEditingAvailability`). */
     available: availability.enabled,
     stateRanges,
     categoryOptions,

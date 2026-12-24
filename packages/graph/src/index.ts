@@ -100,3 +100,4 @@ export type {
   AnnotationCreateEvent,
   AnnotationChangeEvent,
 } from './interaction/types';
+export { DENSE_ZOOM_FACTOR } from './interaction/types';

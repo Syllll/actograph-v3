@@ -1,11 +1,13 @@
 import type { ResolvedAnnotation } from '@actograph/core';
-import { HoldRing } from '../interaction/hold-ring';
+import { HoldFeedback, type FrameOptions } from '../interaction/hold-feedback';
 import { HoldToGrab, type HoldToGrabOptions } from '../interaction/hold-to-grab';
 import {
+  ANNOTATION_HIT_RADIUS_MOUSE_PX,
+  ANNOTATION_HIT_RADIUS_TOUCH_PX,
   GRAB_HOLD_TOLERANCE_PX,
   GRAB_MOUSE_THRESHOLD_PX,
-  GRAB_RADIUS_MOUSE_PX,
-  GRAB_RADIUS_TOUCH_PX,
+  GRAB_STILL_MOUSE_PX,
+  GRAB_STILL_TOUCH_PX,
   type AnnotationChangeEvent,
   type AnnotationCreateEvent,
   type AnnotationToolKind,
@@ -18,14 +20,8 @@ import type { Point, Rect } from './annotation-layout';
 
 /** Largeur minimale d'une zone, en pixels écran. */
 export const ZONE_MIN_WIDTH_PX = 6;
-/** En deçà, le geste est revenu à son point de départ. */
-const STILL_PX = 1;
-const VIBRATION_MS = 15;
 
-export interface AnnotateToolOptions extends HoldToGrabOptions {
-  requestFrame?: (callback: () => void) => unknown;
-  cancelFrame?: (handle: unknown) => void;
-}
+export type AnnotateToolOptions = HoldToGrabOptions & FrameOptions;
 
 /** Position d'origine d'une partie saisie. */
 interface DragOrigin {
@@ -38,6 +34,7 @@ interface DragOrigin {
 }
 
 interface Gesture {
+  /** Point d'appui, puis point de prise au doigt : le tremblement de l'appui ne compte pas. */
   down: ToolPointer;
   hit: AnnotationHit | null;
   /** Le pointeur a trop bougé pour un toucher. */
@@ -64,13 +61,10 @@ export class AnnotateTool implements GraphTool {
 
   private kind: AnnotationToolKind = 'note';
   private gesture: Gesture | null = null;
-  private frame: unknown = null;
   /** Infobulle ouverte par le survol. */
   private openedId: string | null = null;
   private readonly grab: HoldToGrab;
-  private readonly ring = new HoldRing();
-  private readonly requestFrame: (callback: () => void) => unknown;
-  private readonly cancelFrame: (handle: unknown) => void;
+  private readonly feedback: HoldFeedback;
 
   constructor(
     protected readonly host: GraphToolHost,
@@ -78,14 +72,7 @@ export class AnnotateTool implements GraphTool {
     options: AnnotateToolOptions = {},
   ) {
     this.grab = new HoldToGrab(options);
-    this.requestFrame = options.requestFrame ?? ((callback) =>
-      typeof requestAnimationFrame === 'function'
-        ? requestAnimationFrame(callback)
-        : setTimeout(callback, 16));
-    this.cancelFrame = options.cancelFrame ?? ((handle) => {
-      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(handle as number);
-      else clearTimeout(handle as ReturnType<typeof setTimeout>);
-    });
+    this.feedback = new HoldFeedback(host, options);
   }
 
   public setKind(kind: AnnotationToolKind): void {
@@ -98,7 +85,7 @@ export class AnnotateTool implements GraphTool {
   public deactivate(): void {
     this.gesture = null;
     this.grab.cancel();
-    this.hideRing();
+    this.feedback.stop();
     this.overlay.setPreview(null);
     this.overlay.setDraft(null);
     this.overlay.setHighlighted(null);
@@ -115,7 +102,8 @@ export class AnnotateTool implements GraphTool {
     this.onPointerCancel();
     if (pointer.button !== 0) return false;
 
-    const radius = pointer.pointerType === 'mouse' ? GRAB_RADIUS_MOUSE_PX : GRAB_RADIUS_TOUCH_PX;
+    const radius = pointer.pointerType === 'mouse'
+      ? ANNOTATION_HIT_RADIUS_MOUSE_PX : ANNOTATION_HIT_RADIUS_TOUCH_PX;
     const hit = this.overlay.hitTest(pointer.x, pointer.y, radius);
     const plot = this.host.getRowLayout()?.plot;
     const onPlot = !!plot && inRect(plot, pointer.x, pointer.y);
@@ -127,13 +115,11 @@ export class AnnotateTool implements GraphTool {
 
     this.grab.start(pointer, {
       onGrab: (current) => this.take(current),
-      onAbort: () => this.hideRing(),
+      onAbort: () => this.feedback.stop(),
     });
     if (!HoldToGrab.needsHold(pointer)) return true;
 
-    this.ring.show(pointer.x, pointer.y);
-    this.host.overlayRoot.addChild(this.ring.container);
-    this.animateRing();
+    this.feedback.start(pointer, () => this.grab.progress());
     return false;
   }
 
@@ -146,7 +132,9 @@ export class AnnotateTool implements GraphTool {
         gesture.moved = true;
       }
     }
-    if (this.grab.move(pointer) === 'grabbed') this.drag(pointer);
+    if (this.grab.move(pointer) !== 'grabbed') return;
+    this.feedback.moveTo(pointer.x, pointer.y);
+    this.drag(pointer);
   }
 
   public onPointerUp(pointer: ToolPointer): void {
@@ -155,7 +143,7 @@ export class AnnotateTool implements GraphTool {
     if (gesture.grabbed) this.drag(pointer);
     this.gesture = null;
     this.grab.end();
-    this.hideRing();
+    this.feedback.stop();
 
     if (gesture.grabbed) this.drop(gesture, pointer);
     else if (!gesture.moved) this.tap(gesture, pointer);
@@ -165,7 +153,7 @@ export class AnnotateTool implements GraphTool {
     const gesture = this.gesture;
     this.gesture = null;
     this.grab.cancel();
-    this.hideRing();
+    this.feedback.stop();
     // Sans prise en cours, l'aperçu d'un glisser déjà relâché reste en place.
     if (!gesture?.grabbed) return;
     this.overlay.setPreview(null);
@@ -182,7 +170,7 @@ export class AnnotateTool implements GraphTool {
       this.host.setCursor(null);
       return;
     }
-    const hit = this.overlay.hitTest(pointer.x, pointer.y, GRAB_RADIUS_MOUSE_PX);
+    const hit = this.overlay.hitTest(pointer.x, pointer.y, ANNOTATION_HIT_RADIUS_MOUSE_PX);
     this.overlay.setHighlighted(hit?.id ?? null);
     if (hit) {
       this.openedId = hit.id;
@@ -202,8 +190,7 @@ export class AnnotateTool implements GraphTool {
   public destroy(): void {
     this.gesture = null;
     this.grab.cancel();
-    this.hideRing();
-    this.ring.destroy();
+    this.feedback.destroy();
   }
 
   /** L'infobulle survolée reste ouverte tant que le pointeur va de la pastille à la bulle. */
@@ -211,7 +198,7 @@ export class AnnotateTool implements GraphTool {
     const layout = this.openedId ? this.overlay.getLayout(this.openedId) : null;
     if (layout?.kind === 'note' && layout.bubble) {
       const { tip, bubble } = layout;
-      const margin = GRAB_RADIUS_MOUSE_PX;
+      const margin = ANNOTATION_HIT_RADIUS_MOUSE_PX;
       const corridor = {
         left: Math.min(tip.x, bubble.left) - margin,
         top: Math.min(tip.y, bubble.top) - margin,
@@ -224,37 +211,19 @@ export class AnnotateTool implements GraphTool {
     this.overlay.setOpened(null);
   }
 
-  private animateRing(): void {
-    const step = (): void => {
-      this.frame = null;
-      if (this.grab.phase !== 'holding') return;
-      this.ring.setProgress(this.grab.progress());
-      this.host.requestRender();
-      this.frame = this.requestFrame(step);
-    };
-    step();
-  }
-
-  private hideRing(): void {
-    if (this.frame !== null) this.cancelFrame(this.frame);
-    this.frame = null;
-    if (!this.ring.container.visible) return;
-    this.ring.hide();
-    this.host.requestRender();
-  }
-
   /** La cible est prise : la suite du geste appartient à l'outil. */
   private take(pointer: ToolPointer): void {
     const gesture = this.gesture;
     if (!gesture) return;
-    this.hideRing();
     if (HoldToGrab.needsHold(pointer)) {
       if (!this.host.takeGesture(pointer.pointerId)) {
         this.gesture = null;
         this.grab.cancel();
+        this.feedback.stop();
         return;
       }
-      if (typeof navigator !== 'undefined') navigator.vibrate?.(VIBRATION_MS);
+      this.feedback.grab(pointer);
+      gesture.down = pointer;
     }
     gesture.grabbed = true;
 
@@ -321,8 +290,9 @@ export class AnnotateTool implements GraphTool {
     const { item, part } = origin;
     const plot = this.host.getRowLayout()?.plot;
     if (!plot) return null;
-    const stillX = Math.abs(dx) < STILL_PX;
-    const still = stillX && Math.abs(dy) < STILL_PX;
+    const tolerance = down.pointerType === 'mouse' ? GRAB_STILL_MOUSE_PX : GRAB_STILL_TOUCH_PX;
+    const stillX = Math.abs(dx) <= tolerance;
+    const still = stillX && Math.abs(dy) <= tolerance;
 
     if (part === 'bubble') {
       if (still || !origin.offset) return null;

@@ -117,6 +117,24 @@ describe('ToolController', () => {
     expect(controller.takeGesture(1)).toBe(false);
   });
 
+  it('appui maintenu : le graphe ne suit plus ce pointeur, jusqu’à l’abandon ou la fin du geste', () => {
+    const { controller } = setup();
+    controller.setTool('adjust');
+    controller.holdGesture(1);
+    expect(controller.isPanSuspended()).toBe(false);
+    controller.pointerDown(pointer());
+    controller.holdGesture(9);
+    expect(controller.isPanSuspended()).toBe(false);
+    controller.holdGesture(1);
+    expect(controller.isPanSuspended()).toBe(true);
+    expect(controller.isHeld()).toBe(false);
+    controller.releaseHold(1);
+    expect(controller.isPanSuspended()).toBe(false);
+    controller.holdGesture(1);
+    controller.pointerUp(pointer());
+    expect(controller.isPanSuspended()).toBe(false);
+  });
+
   it('garde le geste si le navigateur refuse la capture', () => {
     const { controller, canvas } = setup();
     controller.setTool('adjust');

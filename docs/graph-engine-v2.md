@@ -205,6 +205,41 @@ Les layers **ne se référencent pas** entre eux (fin du couplage `DataArea → 
 
 ---
 
+## Outils du graphe
+
+Ajuster et Annoter s'ajoutent au moteur sans toucher au rendu des données. Règles d'usage : [ajuster et annoter](features/ajuster-annoter-graphe.md).
+
+### Contrôleur et outils
+
+- `interaction/ToolController.ts` voit les pointeurs avant le déplacement du graphe. Un outil (`GraphTool`) prend le geste tout de suite (souris sur une cible) ou plus tard (`takeGesture`, après l'appui maintenu) ; les deux chemins de déplacement (Pointer et Touch Events) sont alors neutralisés jusqu'au relâchement. Pendant l'appui, `holdGesture` immobilise le graphe. Second doigt, Échap ou perte du pointeur annulent. En `view`, le contrôleur ne suit rien : le comportement d'origine est inchangé.
+- Outils : `adjust/AdjustTool.ts`, `annotations/AnnotateTool.ts`. Modules purs : `hold-to-grab.ts`, `grab-zones.ts` (deux zones offertes ne se touchent jamais). Retour visuel de l'appui : `hold-feedback.ts`, `hold-ring.ts`.
+- `annotations/annotation-tooltips.ts` ouvre les infobulles dans Consulter et Ajuster.
+
+### Calques écran
+
+Dans `overlayRoot`, de bas en haut : tracé d'origine (`ghost/`), libellés de frise et d'axes, annotations, calque des outils (poignées, aperçu), survol. Un calque se refait à `sync()` après un dessin de scène et à `syncPositions()` à chaque reprojection. Pendant un glisser, seul l'aperçu est redessiné : ni `setData` ni `draw`. Il reste affiché jusqu'au dessin qui suit l'écriture (`clearAdjustPreview`, ou `setAnnotations` pour une annotation). À l'export, les calques d'outil et le tracé d'origine sont masqués ; les annotations sont incluses sauf `annotations: false`, infobulles en bulles.
+
+### Hôte
+
+`GraphToolHost` (`interaction/types.ts`) est tout ce que les outils voient du graphe, en pixels écran : lignes (`getRowAnchor`, `getRowLayout`), conversions temps ↔ abscisse, couleurs, rendu à la demande, prise et maintien du geste, émission d'événements.
+
+### API et événements de `PixiApp`
+
+`setTool(tool, { annotationKind })`, `getTool()`, `setAdjustTargets`, `setAdjustOptions`, `clearAdjustPreview`, `setAnnotations(items, { visible, interactive })`, `setAnnotationsVisible`, `setGhostReadings`, et l'option `annotations` de `exportAsImage` et `exportAsSvg`. Les réglages valent avant `init()` et survivent à `setData`.
+
+| Événement | Contenu |
+|---|---|
+| `adjustTap` | cible touchée (segment, marque, ligne, groupe dense), position |
+| `adjustDrop` | `move-mark`, `move-segment` ou `change-row` |
+| `adjustDensity` | nombre de cibles désactivées et offertes |
+| `annotationTap` | `id`, position |
+| `annotationCreate` | sorte, instant(s), ligne ou hauteur relative, position |
+| `annotationChange` | `id`, champs déplacés |
+
+Le moteur importe les types de `@actograph/core`, pas les règles d'édition.
+
+---
+
 ## Hors scope — rappel futur (ne pas implémenter)
 
 Ces idées guident juste l’extensibilité du design ; **aucune story / aucun module** pour elles dans les phases 1–4 :

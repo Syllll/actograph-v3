@@ -36,6 +36,8 @@ import {
   type IMobileReading,
   getObservationTimeZone,
   isEndRequired,
+  readAnnotations,
+  resolveAnnotationsForGraph,
 } from '@actograph/core';
 import { convertMobileObservation } from '@actograph/core/utils/mobile-compat';
 import { useChronicle } from '../use-chronicle';
@@ -131,6 +133,13 @@ export function useGraph(options: UseGraphOptions) {
         drawOpenStates: isEndRequired(chronicle.sharedState.currentChronicle.meta),
       }, { redraw: false });
       pixiAppInstance.setData(observation);
+      // Annotations affichées, sans modification sur mobile : les infobulles
+      // sont dessinées en bulles.
+      const annotations = readAnnotations(observation.meta);
+      pixiAppInstance.setAnnotations(
+        resolveAnnotationsForGraph(annotations, observation.protocol?.items ?? []),
+        { visible: annotations.visible, interactive: false },
+      );
       await pixiAppInstance.draw();
       sharedState.error = null;
     } catch (error) {
@@ -374,11 +383,12 @@ export function useGraph(options: UseGraphOptions) {
     { deep: true }
   );
 
-  // Refresh the graph when the timezone or the End requirement changes.
+  // Refresh the graph when the timezone, the End requirement or the annotations change.
   watch(
     () => [
       chronicle.sharedState.currentChronicle?.meta?.timeZone,
       chronicle.sharedState.currentChronicle?.meta?.endRequired,
+      chronicle.sharedState.currentChronicle?.meta?.annotations,
     ],
     () => {
       if (sharedState.ready && pixiAppInstance) {

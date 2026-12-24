@@ -8,7 +8,6 @@ const mockAddCategory = jest.fn(async () => true);
 const mockAddObservable = jest.fn(async () => true);
 const mockApply = jest.fn(async (_operations: unknown) => undefined);
 const mockProposeStartMove = jest.fn(async () => undefined);
-const mockNotify = jest.fn();
 const mockReadings = [
   { id: 1, type: 'start', name: 'Début', dateTime: new Date('2000-01-01T10:00:00.000Z') },
   { id: 5, type: 'data', name: 'Naissance', dateTime: new Date('2001-03-01T10:00:00.000Z') },
@@ -22,14 +21,18 @@ const mockProtocol = {
       graphPreferences: { displayMode: 'verticalLine' }, children: [] },
   ],
 };
-jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-jest.mock('quasar', () => ({ Notify: { create: (options: unknown) => mockNotify(options) } }));
+jest.mock('src/composables/graph-tools/use-readings-batch', () => ({
+  summarizeBatch: (code: string) => ({ code }),
+  useReadingsBatch: () => ({
+    commit: async ({ operations }: { operations: unknown[] }) => { await mockApply(operations); return true; },
+    withStartMove: (task: () => Promise<void>) => task(),
+  }),
+}));
 jest.mock('src/composables/use-observation', () => ({
   useObservation: () => ({
     protocol: { sharedState: { currentProtocol: mockProtocol } },
     readings: {
       sharedState: { currentReadings: mockReadings },
-      methods: { applyRangeOperations: (operations: unknown) => mockApply(operations) },
     },
   }),
 }));
@@ -67,7 +70,9 @@ describe('useEventEditing', () => {
   it('intitulé connu : écrit le relevé et propose de reculer le début', async () => {
     await expect(useEventEditing().addEvent({ categoryId: 'evt', name: ' Naissance ', date })).resolves.toBe(true);
     expect(mockAddObservable).not.toHaveBeenCalled();
-    expect(mockApply).toHaveBeenCalledWith([{ type: 'create', categoryId: 'evt', role: 'state', name: 'Naissance', dateTime: date }]);
+    expect(mockApply).toHaveBeenCalledWith([
+      { type: 'create', key: 'event', reading: { type: 'data', name: 'Naissance', dateTime: date } },
+    ]);
     expect(mockProposeStartMove).toHaveBeenCalledWith(date);
   });
 
@@ -95,11 +100,11 @@ describe('useEventEditing', () => {
     ]);
     expect(editing.findEvent({ categoryId: 'evt', observableName: 'Naissance', timeMs: 0, readingId: 5 })?.readingRef).toBe('id:5');
     await expect(editing.updateEvent('id:5', { name: 'Naissance', date })).resolves.toBe(true);
-    expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', dateTime: date }]);
+    expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', patch: { dateTime: date } }]);
     expect(mockProposeStartMove).toHaveBeenCalledWith(date);
     await expect(editing.updateEvent('id:5', { name: 'Baptême', date: new Date('2001-03-01T10:00:00.000Z') })).resolves.toBe(true);
     expect(mockAddObservable).toHaveBeenCalledWith('evt', { name: 'Baptême' });
-    expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', name: 'Baptême' }]);
+    expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', patch: { name: 'Baptême' } }]);
     await expect(editing.deleteEvent('id:5')).resolves.toBe(true);
     expect(mockApply).toHaveBeenLastCalledWith([{ type: 'delete', readingId: 'id:5' }]);
   });

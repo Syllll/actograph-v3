@@ -1,0 +1,371 @@
+/**
+ * Annotations du graphe côté front : état lu dans `observation.meta`,
+ * affichage dans le moteur, écriture, historique et éditeur.
+ *
+ * L'état n'est pas copié : annuler ou rétablir réécrit `meta.annotations` et
+ * le graphe suit. Seule exception : une annotation en cours de création n'est
+ * écrite qu'à la fermeture de l'éditeur, et seulement si elle a un texte.
+ */
+import { computed, effectScope, shallowRef, watch } from 'vue';
+import { Dialog, Notify, type DialogChainObject } from 'quasar';
+import { useI18n } from 'vue-i18n';
+import {
+  addAnnotation,
+  ANNOTATIONS_MAX_ITEMS,
+  ANNOTATIONS_META_KEY,
+  readAnnotations,
+  reconcileAnnotationRows,
+  removeAnnotation,
+  resolveAnnotationsForGraph,
+  updateAnnotation,
+  writeAnnotations,
+  type AnnotationItem,
+  type AnnotationRow,
+  type AnnotationsError,
+  type AnnotationsResult,
+  type AnnotationsState,
+  type IProtocolItem,
+} from '@actograph/core';
+import type { PixiApp } from '@actograph/graph';
+import { useObservation } from 'src/composables/use-observation';
+import { useObservationEditable } from 'src/composables/use-observation-editable';
+import { annotationsDisplayed, setLocalAnnotationsVisibility } from 'src/utils/annotations-visibility';
+import AnnotationEditor, { type AnnotationEditorResult } from '@components/graph-tools/AnnotationEditor.vue';
+import { applyObservationMetaPatch, bindObservationMeta } from './meta-patch';
+import { pushHistoryEntry, runGraphWrite } from './use-graph-history';
+import { useGraphTools } from './use-graph-tools';
+
+type CreateEvent = {
+  kind: 'note' | 'zone';
+  atMs: number;
+  toMs?: number;
+  categoryId?: string;
+  observableName?: string;
+  yRatio?: number;
+  client: { x: number; y: number };
+};
+type TapEvent = { id: string; client: { x: number; y: number } };
+type ChangeEvent = {
+  id: string;
+  patch: {
+    atMs?: number;
+    toMs?: number;
+    categoryId?: string | null;
+    observableName?: string | null;
+    yRatio?: number;
+    offset?: { dx: number; dy: number };
+  };
+};
+type ActionCode = 'annotation-add' | 'annotation-edit' | 'annotation-move' | 'annotation-delete';
+
+/** Bulle posée au-dessus de la pointe, pour ne pas la couvrir. */
+const DEFAULT_NOTE_OFFSET = { dx: 0, dy: -56 };
+const HISTORY_TEXT_LENGTH = 40;
+
+/** Annotation en cours de création : affichée, pas encore écrite. */
+const draft = shallowRef<{ observationId: number; item: AnnotationItem } | null>(null);
+/** Un seul éditeur ouvert à la fois. */
+let editor: DialogChainObject | null = null;
+
+function findRowItems(
+  protocol: readonly IProtocolItem[],
+  categoryId: string,
+): IProtocolItem | undefined {
+  for (const item of protocol) {
+    if (item.id === categoryId) return item;
+    const nested = item.children && findRowItems(item.children, categoryId);
+    if (nested) return nested;
+  }
+  return undefined;
+}
+
+/** Ligne désignée par identifiant et par nom, `undefined` si la catégorie est inconnue. */
+function rowFor(
+  protocol: readonly IProtocolItem[],
+  categoryId: string,
+  observableName?: string | null,
+): AnnotationRow | undefined {
+  const category = findRowItems(protocol, categoryId);
+  if (!category) return undefined;
+  const row: AnnotationRow = { categoryId: category.id, category: category.name };
+  if (observableName) {
+    const observable = category.children?.find((child) => child.name === observableName);
+    row.observable = observableName;
+    if (observable) row.observableId = observable.id;
+  }
+  return row;
+}
+
+const historyText = (text: string): string =>
+  text.length > HISTORY_TEXT_LENGTH ? `${text.slice(0, HISTORY_TEXT_LENGTH - 1)}…` : text;
+
+export function useGraphAnnotations() {
+  const observation = useObservation();
+  const editable = useObservationEditable();
+  const tools = useGraphTools();
+  // Lie `meta-patch` à la chronique, hors d'un `setup` il ne le pourrait pas.
+  bindObservationMeta(observation);
+  const { t } = useI18n();
+
+  const currentId = (): number | null => observation.sharedState.currentObservation?.id ?? null;
+  const meta = () => observation.sharedState.currentObservation?.meta as Record<string, unknown> | null | undefined;
+  const protocol = (): IProtocolItem[] =>
+    (observation.protocol.sharedState.currentProtocol?._items ?? []) as unknown as IProtocolItem[];
+
+  const state = computed<AnnotationsState>(() => readAnnotations(meta()));
+  const readOnly = computed(() => !editable.value || state.value.readOnly);
+  const visible = computed(() => annotationsDisplayed(currentId(), state.value.visible));
+  const count = computed(() => state.value.items.length);
+
+  const notify = (message: string) => {
+    Notify.create({ type: 'warning', message });
+  };
+  const notifyReadOnly = () => {
+    notify(t(state.value.readOnly ? 'graphAnnotations.newerVersion' : 'graphAnnotations.readOnly'));
+  };
+  const notifyError = (error: AnnotationsError) => {
+    if (error === 'limit-reached') notify(t('graphAnnotations.limitReached', { max: ANNOTATIONS_MAX_ITEMS }));
+    else if (error === 'read-only') notifyReadOnly();
+  };
+
+  /**
+   * Écrit un changement, à son tour parmi les écritures du graphe, puis
+   * l'inscrit dans l'historique si `code` est donné : une annulation demandée
+   * pendant l'écriture attend l'entrée. `change` part de l'état du moment et
+   * rend `null` s'il n'y a rien à écrire. L'affichage (`setVisible`) et la
+   * réconciliation ne sont pas des actions.
+   */
+  const commit = (
+    change: () => AnnotationsState | null,
+    code?: ActionCode,
+    text = '',
+  ): Promise<void> => {
+    const id = currentId();
+    return runGraphWrite(async () => {
+      if (id === null || currentId() !== id) return;
+      const next = change();
+      if (!next) return;
+      const before = meta()?.[ANNOTATIONS_META_KEY];
+      const after = writeAnnotations(next);
+      try {
+        await applyObservationMetaPatch({ [ANNOTATIONS_META_KEY]: after });
+      } catch (error) {
+        console.error('Failed to save annotations:', error);
+        Notify.create({ type: 'negative', message: t('graphAnnotations.writeFailed') });
+        return;
+      }
+      if (!code || currentId() !== id) return;
+      pushHistoryEntry({
+        label: { code, counts: { created: 0, updated: 0, deleted: 0 }, params: { text: historyText(text) } },
+        meta: { before: { [ANNOTATIONS_META_KEY]: before }, after: { [ANNOTATIONS_META_KEY]: after } },
+      });
+    });
+  };
+
+  /** État obtenu, ou `null` avec le message qui dit le refus. */
+  const accepted = (result: AnnotationsResult): AnnotationsState | null => {
+    if (result.ok) return result.state;
+    notifyError(result.error);
+    return null;
+  };
+
+  const setVisible = async (next: boolean): Promise<void> => {
+    const id = currentId();
+    if (id === null) return;
+    if (readOnly.value) {
+      setLocalAnnotationsVisibility({ observationId: id, visible: next });
+      return;
+    }
+    setLocalAnnotationsVisibility(null);
+    await commit(() => (state.value.visible === next ? null : { ...state.value, visible: next }));
+  };
+
+  const openEditor = (
+    item: AnnotationItem,
+    client: { x: number; y: number },
+    onClose: (result: AnnotationEditorResult) => void,
+  ) => {
+    const id = currentId();
+    const dialog = Dialog.create({
+      component: AnnotationEditor,
+      componentProps: { kind: item.kind, text: item.text, display: item.show ?? 'always', client },
+    });
+    editor = dialog;
+    dialog.onOk((result: AnnotationEditorResult) => {
+      // Chronique fermée ou remplacée entre-temps : rien n'est écrit.
+      if (currentId() === id) onClose(result);
+    }).onDismiss(() => {
+      if (editor === dialog) editor = null;
+    });
+  };
+
+  const finishCreation = (result: AnnotationEditorResult) => {
+    const pending = draft.value;
+    const text = result.text.trim();
+    if (!pending || result.deleted || !text) {
+      draft.value = null;
+      return;
+    }
+    void commit(() => {
+      draft.value = null;
+      return accepted(addAnnotation(state.value, {
+        ...pending.item,
+        text,
+        ...(pending.item.kind === 'note' ? { show: result.show } : {}),
+      }));
+    }, 'annotation-add', text);
+  };
+
+  const create = (event: CreateEvent) => {
+    const id = currentId();
+    if (id === null) return;
+    const row = event.categoryId
+      ? rowFor(protocol(), event.categoryId, event.observableName)
+      : undefined;
+    const added = addAnnotation(state.value, {
+      kind: event.kind,
+      at: event.atMs,
+      ...(event.toMs !== undefined ? { to: event.toMs } : {}),
+      ...(row ? { row } : {}),
+      ...(!row && event.yRatio !== undefined ? { y: event.yRatio } : {}),
+      text: '',
+      ...(event.kind === 'note' ? { offset: { ...DEFAULT_NOTE_OFFSET } } : {}),
+    });
+    if (!added.ok) {
+      notifyError(added.error);
+      return;
+    }
+    const item = added.state.items[added.state.items.length - 1];
+    draft.value = { observationId: id, item };
+    openEditor(item, event.client, finishCreation);
+  };
+
+  const remove = (id: string) => {
+    const item = state.value.items.find((entry) => entry.id === id);
+    if (!item) return;
+    void commit(() => {
+      const removed = removeAnnotation(state.value, id);
+      return removed.ok ? removed.state : null;
+    }, 'annotation-delete', item.text);
+  };
+
+  const finishEdit = (id: string, result: AnnotationEditorResult) => {
+    // Supprimée ailleurs pendant la saisie (autre fenêtre) : rien à faire.
+    const item = state.value.items.find((entry) => entry.id === id);
+    if (!item) return;
+    const text = result.text.trim();
+    // Comme à la création : sans texte, pas d'annotation.
+    if (result.deleted || !text) {
+      remove(id);
+      return;
+    }
+    const patch: Partial<AnnotationItem> = {};
+    if (text !== item.text) patch.text = text;
+    if (item.kind === 'note' && result.show !== (item.show ?? 'always')) patch.show = result.show;
+    if (!Object.keys(patch).length) return;
+    void commit(() => accepted(updateAnnotation(state.value, id, patch)), 'annotation-edit', text);
+  };
+
+  const change = ({ id, patch }: ChangeEvent): Promise<void> | undefined => {
+    const item = state.value.items.find((entry) => entry.id === id);
+    if (!item) return undefined;
+    const next: Partial<AnnotationItem> = {};
+    if (patch.atMs !== undefined) next.at = patch.atMs;
+    if (patch.toMs !== undefined) next.to = patch.toMs;
+    if (patch.offset) next.offset = patch.offset;
+    if (patch.categoryId) {
+      const row = rowFor(protocol(), patch.categoryId, patch.observableName);
+      if (row) {
+        next.row = row;
+        next.y = undefined;
+      }
+    } else if (patch.categoryId === null) {
+      next.row = undefined;
+      next.y = patch.yRatio;
+    }
+    return commit(() => accepted(updateAnnotation(state.value, id, next)), 'annotation-move', item.text);
+  };
+
+  /** Branche un graphe prêt ; rend la fonction de débranchement. */
+  const attach = (pixiApp: PixiApp): (() => void) => {
+    const push = () => {
+      const pending = draft.value;
+      const current = state.value;
+      const shown = pending && pending.observationId === currentId()
+        ? { ...current, items: [...current.items, pending.item] }
+        : current;
+      pixiApp.setAnnotations(resolveAnnotationsForGraph(shown, protocol()), { visible: visible.value });
+    };
+
+    const reconcile = () => {
+      if (observation.sharedState.loading || currentId() === null || readOnly.value) return;
+      void commit(() => {
+        const result = reconcileAnnotationRows(state.value, protocol());
+        return result.changed ? result.state : null;
+      });
+    };
+
+    /**
+     * Les gestes ne comptent qu'avec l'outil Annoter. Le moteur garde
+     * l'ébauche ou l'aperçu jusqu'au prochain envoi : il a toujours lieu,
+     * même quand rien n'est écrit.
+     */
+    const handle = (action: () => Promise<void> | void) => {
+      let writing: Promise<void> | void = undefined;
+      if (tools.tool.value === 'annotate' && !editor) {
+        if (readOnly.value) notifyReadOnly();
+        else writing = action();
+      }
+      // Pendant une écriture, l'aperçu reste en place jusqu'à son résultat.
+      if (writing) void writing.finally(push);
+      else push();
+    };
+    const onCreate = (event: CreateEvent) => handle(() => create(event));
+    const onTap = (event: TapEvent) => handle(() => {
+      const item = state.value.items.find((entry) => entry.id === event.id);
+      if (item) openEditor(item, event.client, (result) => finishEdit(item.id, result));
+    });
+    const onChange = (event: ChangeEvent) => handle(() => change(event));
+
+    pixiApp.events.on('annotationCreate', onCreate);
+    pixiApp.events.on('annotationTap', onTap);
+    pixiApp.events.on('annotationChange', onChange);
+
+    const scope = effectScope(true);
+    scope.run(() => {
+      // Changement de chronique : l'éditeur ne la concerne plus.
+      watch(currentId, () => {
+        draft.value = null;
+        editor?.hide();
+      });
+      // Ouverture de la chronique et changement de protocole.
+      watch(
+        [currentId, () => observation.sharedState.loading, () => JSON.stringify(
+          protocol().map((category) => [category.id, category.name,
+            category.children?.map((child) => [child.id, child.name])]),
+        )],
+        reconcile,
+        { immediate: true },
+      );
+      watch([state, visible, draft], push, { immediate: true });
+      watch(
+        () => observation.protocol.sharedState.currentProtocol,
+        push,
+        { deep: true },
+      );
+      // Choisir Annoter affiche les annotations.
+      watch(tools.tool, (tool) => {
+        if (tool === 'annotate' && !visible.value) void setVisible(true);
+      });
+    });
+
+    return () => {
+      scope.stop();
+      pixiApp.events.off('annotationCreate', onCreate);
+      pixiApp.events.off('annotationTap', onTap);
+      pixiApp.events.off('annotationChange', onChange);
+    };
+  };
+
+  return { state, visible, readOnly, count, setVisible, attach };
+}

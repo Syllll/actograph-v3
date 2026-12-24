@@ -15,6 +15,7 @@ export function fakeHost(overrides: Partial<GraphToolHost> = {}) {
     isInteractive: () => true,
     getContext: () => null,
     getRowLayout: () => ({ plot: { left: 100, right: 500, top: 50, bottom: 350 }, rows: [] }),
+    getPlotArea: () => ({ left: 100, right: 500, top: 50, bottom: 350 }),
     getCanvasSize: () => ({ width: 500, height: 350 }),
     timeToX: (ms: number) => 100 + ms / 10,
     xToTime: (x: number) => (x - 100) * 10,
@@ -26,12 +27,19 @@ export function fakeHost(overrides: Partial<GraphToolHost> = {}) {
         ? { categoryId: 'cat', continuous: true, observableName: 'On', timeMs: (x - 100) * 10, range: null }
         : null),
     getSeriesColor: () => '#000000',
+    getSeriesStyle: () => ({ width: 2, solid: true }),
+    getOpenStateEndMs: (): number | null => null,
+    formatTime: (ms: number) => `${ms} ms`,
     getBackgroundColor: () => '#ffffff',
     getFontSize: () => 10,
     requestRender: jest.fn(),
     emit: jest.fn(),
     setCursor: jest.fn(),
+    setHoverSuppressed: jest.fn(),
     takeGesture: jest.fn(() => true),
+    holdGesture: jest.fn(),
+    releaseHold: jest.fn(),
+    toggleTooltip: jest.fn(() => false),
   };
   return Object.assign(host, overrides);
 }

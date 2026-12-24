@@ -128,9 +128,13 @@ Une catégorie continue avec `meta.explicitEnd = true` possède un observable r�
 
 Le START fixe le début de l'axe X dans toute chronique. Le STOP en fixe la fin ; sans STOP, l'axe s'arrête au dernier relevé, jamais à l'heure courante. Dans une chronique manuelle qui attend son relevé Fin (`meta.endRequired`), l'option de rendu `drawOpenStates` trace les états en cours jusqu'à ce dernier relevé (`buildOpenStateEndReading`) ; ailleurs, un état sans fin n'est pas dessiné, comme avant. Le mobile reçoit la même option. La vue mini d'une observation en direct suit une autre règle : `buildMiniGraphObservation` lui ajoute un STOP temporaire à l'heure courante, elle avance donc sans avertissement. En saisie manuelle, elle s'arrête au dernier relevé.
 
+### Outils et annotations
+
+Le graphe a trois outils : Consulter, Ajuster (déplacer, remplacer, ajouter, supprimer des états et des événements, avec historique et relevés d'origine) et Annoter (bulles et zones, enregistrées dans `meta.annotations`, exportées en image et en feuille Excel, affichées sur mobile). Gestes, format des données, architecture et limites : [ajuster et annoter](features/ajuster-annoter-graphe.md).
+
 ### Édition depuis le graphique
 
-En saisie manuelle, un clic sur un état, ou sur une zone vide d'une ligne, ouvre l'éditeur de plage (catégorie, observable existant ou nouveau, début, fin facultative). Un conflit avec une plage voisine ouvre un dialogue d'ajustement qui montre l'avant et l'après ; rien n'est écrit avant l'accord, et l'écriture passe par la route groupée des relevés. Le contrat du moteur (`plotClick`, `hitTestPlot`) est décrit plus haut.
+Pour un type « libre » (saisie manuelle, Parcours), un clic sur un état, ou sur une zone vide d'une ligne, ouvre l'éditeur de plage (catégorie, observable existant ou nouveau, début, fin facultative). Un conflit avec une plage voisine ouvre un dialogue d'ajustement qui montre l'avant et l'après ; rien n'est écrit avant l'accord, et l'écriture passe par la route groupée des relevés. Le contrat du moteur (`plotClick`, `hitTestPlot`) est décrit plus haut.
 
 ## Classe PixiApp
 

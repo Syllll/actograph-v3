@@ -81,6 +81,7 @@ import { computed, defineComponent, onUnmounted, ref, watch, type PropType } fro
 import type { PixiApp } from '@actograph/graph';
 import { useGraph } from './use-graph';
 import { useGraphPlotEditing } from './use-graph-plot-editing';
+import { useGraphToolsAttachment } from 'src/composables/graph-tools/use-graph-tools-attachment';
 import type { GraphSettings } from './use-graph-settings';
 import { useObservation } from 'src/composables/use-observation';
 import { hasReadingsAfterLastStop as detectReadingsAfterLastStop, ReadingTypeEnum } from '@actograph/core';
@@ -181,7 +182,10 @@ export default defineComponent({
       if (viewMoved.value) void pixiApp.value?.fitView?.();
     };
 
-    // Saisie manuelle : un clic sur le tracé modifie ou ajoute une plage.
+    // Outils (Consulter, Ajuster, Annoter), annotations et tracé d'origine.
+    useGraphToolsAttachment(() => (graph.sharedState.ready ? pixiApp.value : null));
+
+    // Outil Ajuster : un clic sur le tracé modifie ou ajoute une plage.
     const plotEditing = useGraphPlotEditing(() => graph.sharedState.pixiApp);
 
     const observation = useObservation();

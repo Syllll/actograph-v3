@@ -300,7 +300,8 @@ export class HoverLayer extends BaseLayer {
     this.container.destroy(PIXI_DESTROY_OWNED);
   }
 
-  private formatHoverTimeLabel(dateTime: Date): string {
+  /** Texte d'un instant dans le format de l'axe, à la précision de la période affichée. */
+  public formatHoverTimeLabel(dateTime: Date): string {
     const timeDisplayFormat =
       this.graphRenderOptions.timeDisplayFormat ?? TimeDisplayFormatEnum.Auto;
     const isChronometer = this.observation?.mode === ObservationModeEnum.Chronometer;

@@ -596,7 +596,7 @@ export default {
     eventLineName: 'Événements',
     addEvent: 'Ajouter un événement',
     addEventIn: 'Événement ({line})',
-    liveHint: 'Les relevés de cette chronique s\'enregistrent dans la page Observation.',
+    recordingHint: 'Un enregistrement est en cours : les relevés se saisissent dans la page Observation.',
     openObservation: 'Ouvrir la page Observation',
     emptyTitle: 'Votre parcours commence ici',
     emptyStep1: 'Ajoutez une grande catégorie, puis ses lignes : Poste, Employeur, Logement…',

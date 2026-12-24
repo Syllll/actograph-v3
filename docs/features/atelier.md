@@ -18,6 +18,10 @@ Route `user_atelier`, page `front/src/pages/userspace/atelier/Index.vue`.
 
 Un Parcours est toujours en dates et en saisie manuelle : les deux premiers cas qui suivent ne se présentent pas aujourd'hui, mais l'écran les traite, sans condition sur le type, pour le jour où un autre type proposerait l'Atelier. Au chronomètre, les champs et la réglette sont en durées ; enregistrée en direct, ni plage ni événement ne s'écrit (règle de `usePlotEditingAvailability`, appliquée dans `useRangeEditing` et `useEventEditing`), les entrées correspondantes sont masquées et une ligne « Les relevés de cette chronique s'enregistrent dans la page Observation » ouvre l'interface complète sur cette page ; en lecture seule, colonne et barre ne sont pas modifiables.
 
+## Outils du graphe
+
+Les outils Consulter, Ajuster et Annoter de la page Graphe valent aussi dans l'Atelier, avec la même barre, le même historique et les mêmes règles : [ajuster et annoter](ajuster-annoter-graphe.md). Un Parcours est un type « libre » : Ajuster est l'outil par défaut, sans avertissement ni relevés d'origine, et un toucher sur une plage ouvre le panneau de plage ou d'événement de l'Atelier, comme avant.
+
 ## Type, interface et navigation
 
 Le **type** de la chronique ([types de chronique](types-de-chronique.md)) dit quelles **interfaces** elle propose : `atelier` et `full` pour un Parcours, `full` seule pour les autres. `observation.meta.interface` retient l'interface choisie ; sans effet si le type ne la propose pas. Elle choisit l'écran et le menu, rien d'autre.

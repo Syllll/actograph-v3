@@ -24,12 +24,12 @@
         <atelier-display-bar v-if="hasCategories" :settings="settings" :read-only="readOnly" />
 
         <div
-          v-if="availability.block.value === 'live'"
+          v-if="availability.block.value === 'recording'"
           class="atelier-hint row items-center no-wrap q-px-md text-caption text-grey-8"
-          data-test="atelier-live-hint"
+          data-test="atelier-recording-hint"
         >
           <q-icon name="mdi-information-outline" class="q-mr-xs" />
-          <span class="col">{{ $t('atelierUi.liveHint') }}</span>
+          <span class="col">{{ $t('atelierUi.recordingHint') }}</span>
           <full-interface-button
             target="user_observation"
             :label="$t('atelierUi.openObservation')"
@@ -84,6 +84,7 @@ import { useI18n } from 'vue-i18n';
 import type { GraphRowLayout, PixiApp, PlotClickPointer, VerticalLineHit } from '@actograph/graph';
 import { useObservation } from 'src/composables/use-observation';
 import { RANGE_EDITING_PRESENTER, type RangeEditAnchor } from 'src/composables/use-range-editing';
+import { useGraphTools } from 'src/composables/graph-tools/use-graph-tools';
 import { useGraphSettings } from 'src/pages/userspace/analyse/_components/graph/use-graph-settings';
 import { usePlotEditingAvailability } from 'src/pages/userspace/analyse/_components/graph/use-graph-plot-editing';
 import GraphCore from 'src/pages/userspace/analyse/_components/graph/GraphCore.vue';
@@ -171,9 +172,11 @@ export default defineComponent({
       measureFrame();
     };
 
-    // Clic sur un événement (trait ou nom) : son petit panneau.
+    // Clic sur un événement (trait ou nom) avec l'outil Ajuster : son petit panneau.
+    const { tool } = useGraphTools();
     const eventsRef = ref<{ openEvent: (hit: VerticalLineHit, anchor: RangeEditAnchor | null) => void } | null>(null);
     const onEventClick = (hit: VerticalLineHit, pointer?: PlotClickPointer) => {
+      if (tool.value !== 'adjust') return;
       eventsRef.value?.openEvent(hit, pointer ? { clientX: pointer.clientX, clientY: pointer.clientY } : null);
     };
 

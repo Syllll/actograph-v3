@@ -1,2 +1,32 @@
 /** Annotations du graphe : outil Annoter, éditeur, exports (clé `graphAnnotations`). */
-export default {};
+export default {
+  editorTitleNote: 'Note',
+  editorTitleZone: 'Zone',
+  textLabel: 'Text',
+  textPlaceholderNote: 'Your note',
+  textPlaceholderZone: 'Zone label',
+  showLabel: 'Note display',
+  showAlways: 'Bubble',
+  showHover: 'Tooltip',
+  showHoverHint: 'A pin on the graph; the text appears on hover or tap.',
+  delete: 'Delete',
+  close: 'Close',
+  readOnly: 'This chronicle is read-only: annotations cannot be changed.',
+  newerVersion: 'These annotations come from a newer version of ActoGraph: they cannot be changed here.',
+  limitReached: 'A chronicle holds at most {max} annotations.',
+  writeFailed: 'The annotation could not be saved.',
+  includeInExport: 'With annotations',
+  table: {
+    columns: {
+      at: 'Time',
+      to: 'End',
+      kind: 'Kind',
+      category: 'Category',
+      observable: 'Observable',
+      text: 'Text',
+      show: 'Display',
+    },
+    kinds: { note: 'Note', zone: 'Zone' },
+    shows: { always: 'Bubble', hover: 'Tooltip' },
+  },
+};

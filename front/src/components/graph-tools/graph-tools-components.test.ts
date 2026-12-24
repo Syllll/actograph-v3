@@ -1,0 +1,235 @@
+/**
+ * @jest-environment jsdom
+ * @jest-environment-options {"customExportConditions":["node","node-addons"]}
+ */
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { computed, h, nextTick, reactive, ref } from 'vue';
+import { createI18n } from 'vue-i18n';
+import frGraphTools from 'src/i18n/fr/graph-tools';
+import enGraphTools from 'src/i18n/en-US/graph-tools';
+
+/** Vrais composants Quasar dans leur version navigateur (voir chronicle-type-chip.test.ts). */
+Object.assign(window, { Vue: jest.requireActual('vue') });
+jest.requireActual('../../../node_modules/quasar/dist/quasar.umd.js');
+const { Quasar } = window as unknown as { Quasar: any };
+jest.mock('quasar', () => (window as unknown as { Quasar: unknown }).Quasar);
+
+const mockTool = ref('view');
+const mockKind = ref('note');
+const mockBlock = ref<string | null>(null);
+const mockSelectTool = jest.fn();
+const mockHistory = {
+  entries: ref<unknown[]>([]), cursor: ref(0), canUndo: ref(false), canRedo: ref(false),
+  undo: jest.fn(), redo: jest.fn(), undoTo: jest.fn(), undoAll: jest.fn(),
+};
+const mockVisible = ref(true);
+const mockSetVisible = jest.fn();
+const mockConfirm = jest.fn();
+const mockRestore = jest.fn(async () => true);
+const mockOriginal = reactive({ exists: false, readable: true, missing: [] as unknown[], extra: [] as unknown[], kept: 0 });
+
+jest.mock('src/composables/graph-tools/use-graph-tools', () => ({
+  useGraphTools: () => ({
+    tool: mockTool, annotationKind: mockKind, asking: ref(false), selectTool: mockSelectTool,
+    availability: {
+      block: mockBlock,
+      canAdjust: computed(() => mockBlock.value === null || mockBlock.value === 'consent'),
+      canAnnotate: computed(() => mockBlock.value !== 'locked'),
+    },
+  }),
+}));
+jest.mock('src/composables/graph-tools/use-graph-history', () => ({ useGraphHistory: () => mockHistory }));
+jest.mock('src/composables/graph-tools/use-graph-annotations', () => ({
+  useGraphAnnotations: () => ({ visible: mockVisible, setVisible: mockSetVisible }),
+}));
+jest.mock('src/composables/graph-tools/use-adjust-summary-text', () => ({
+  useAdjustSummaryText: () => ({ summaryText: (label: { code: string }) => label.code, formatInstant: String }),
+}));
+jest.mock('src/composables/graph-tools/use-original-readings', () => ({
+  useOriginalReadings: () => ({
+    hasOriginal: computed(() => mockOriginal.exists),
+    snapshot: computed(() => (mockOriginal.readable
+      ? { frozenAt: new Date(2026, 11, 24, 15, 42), readings: [...mockOriginal.missing] } : null)),
+    diff: computed(() => ({ kept: mockOriginal.kept, missing: mockOriginal.missing, extra: mockOriginal.extra })),
+    canRestore: computed(() => mockOriginal.readable),
+    showGhost: ref(false),
+    restore: () => mockRestore(),
+  }),
+}));
+jest.mock('src/utils/dialog-promise', () => ({
+  askDialog: jest.fn(), confirmDialog: (options: unknown) => mockConfirm(options),
+}));
+jest.mock('src/pages/userspace/observation/_components/readings-side/ReadingsConfirmDialog.vue', () => ({ name: 'ReadingsConfirmDialog' }));
+jest.mock('@lib-improba/components', () => {
+  const button = { props: ['label', 'disable'], render(this: any) {
+    return h('button', { disabled: this.disable }, this.label);
+  } };
+  return {
+    DCancelBtn: button,
+    DSubmitBtn: button,
+    DDialogCard: { props: ['title'], render(this: any) {
+      return h('div', [h('h2', this.title), this.$slots.default?.(), this.$slots.actions?.()]);
+    } },
+  };
+});
+// Chargés après Quasar : un `import` passerait avant.
+const { default: GraphToolsBar } = jest.requireActual('./GraphToolsBar.vue');
+const { default: HistoryMenu } = jest.requireActual('./HistoryMenu.vue');
+const { default: AdjustConsentDialog } = jest.requireActual('./AdjustConsentDialog.vue');
+const { default: RestoreOriginalDialog } = jest.requireActual('./RestoreOriginalDialog.vue');
+const { default: OriginalReadingsDialog } = jest.requireActual('./OriginalReadingsDialog.vue');
+
+const components = Object.fromEntries(Object.entries(Quasar).filter(([name]) => /^Q[A-Z]/.test(name)));
+const mountIt = (component: unknown, props: Record<string, unknown> = {}) => (mount as (c: unknown, o: unknown) => VueWrapper)(component, {
+  props,
+  attachTo: document.body,
+  global: { plugins: [
+    [Quasar, { components, directives: { ClosePopup: Quasar.ClosePopup } }],
+    createI18n({
+      legacy: false, locale: 'fr',
+      messages: { fr: { graphTools: frGraphTools, dialogs: { cancel: 'Annuler' }, readingsUi: { readingTypeData: 'Donnée' } } },
+    }),
+  ] },
+});
+const find = (testId: string) => document.body.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
+const openDialog = async (component: unknown) => {
+  const wrapper = mountIt(component);
+  (wrapper.vm as unknown as { dialogRef: { show(): void } }).dialogRef.show();
+  await flushPromises();
+  return wrapper;
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockTool.value = 'view';
+  mockBlock.value = null;
+  Object.assign(mockOriginal, { exists: false, readable: true, missing: [], extra: [], kept: 0 });
+  mockHistory.entries.value = [];
+  mockHistory.cursor.value = 0;
+  mockHistory.canUndo.value = false;
+});
+afterEach(() => { document.body.innerHTML = ''; });
+
+/** Chemins de toutes les clés d'un fichier de textes. */
+const keysOf = (value: unknown, path = ''): string[] => (typeof value === 'object' && value !== null
+  ? Object.entries(value).flatMap(([key, child]) => keysOf(child, `${path}.${key}`)) : [path]);
+
+it('textes : mêmes clés en français et en anglais, sans tiret cadratin', () => {
+  expect(keysOf(enGraphTools)).toEqual(keysOf(frGraphTools));
+  expect(JSON.stringify([frGraphTools, enGraphTools])).not.toContain('\u2014');
+});
+
+describe('GraphToolsBar', () => {
+  it('trois outils, le courant marqué ; Bulle et Zone seulement pour Annoter', async () => {
+    mountIt(GraphToolsBar);
+    expect(find('graph-tool-view')?.getAttribute('aria-pressed')).toBe('true');
+    expect(find('graph-tool-adjust')?.textContent).toContain('Ajuster');
+    expect(find('graph-annotation-zone')).toBeNull();
+    find('graph-tool-annotate')?.click();
+    expect(mockSelectTool).toHaveBeenCalledWith('annotate');
+    mockTool.value = 'annotate';
+    await nextTick();
+    find('graph-annotation-zone')?.click();
+    expect(mockKind.value).toBe('zone');
+  });
+
+  it('indisponible pendant un enregistrement ; avec l’avertissement à accepter, Ajuster reste cliquable', async () => {
+    mockBlock.value = 'recording';
+    mountIt(GraphToolsBar);
+    expect(find('graph-tool-adjust')?.hasAttribute('disabled')).toBe(true);
+    expect(find('graph-tool-annotate')?.hasAttribute('disabled')).toBe(false);
+    mockBlock.value = 'consent';
+    await nextTick();
+    expect(find('graph-tool-adjust')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('« Avant ajustement » et « Relevés d’origine » seulement avec une copie', async () => {
+    mountIt(GraphToolsBar);
+    expect(find('graph-ghost-toggle')).toBeNull();
+    expect(find('graph-original-menu')).toBeNull();
+    expect(find('graph-annotations-toggle')).not.toBeNull();
+    mockOriginal.exists = true;
+    await nextTick();
+    expect(find('graph-ghost-toggle')).not.toBeNull();
+    expect(find('graph-original-menu')).not.toBeNull();
+  });
+});
+
+describe('HistoryMenu', () => {
+  it('la plus récente en haut ; choisir une action annule jusqu’à elle comprise ; tout annuler demande confirmation', async () => {
+    const at = Date.now();
+    mockHistory.entries.value = ['a', 'b', 'c'].map((code) => ({ id: code, at, label: { code } }));
+    mockHistory.cursor.value = 2;
+    mockHistory.canUndo.value = true;
+    mountIt(HistoryMenu);
+    expect(find('graph-history')?.textContent).toContain('2 actions');
+    find('graph-history')?.click();
+    await flushPromises();
+    const items = [...document.body.querySelectorAll('[data-testid^="graph-history-entry-"]')];
+    expect(items.map((item) => item.getAttribute('data-testid')?.slice(-1))).toEqual(['3', '2', '1']);
+    expect(items[0].textContent).toContain('Annulée');
+    (items[0] as HTMLElement).click();
+    expect(mockHistory.undoTo).not.toHaveBeenCalled();
+    (items[1] as HTMLElement).click();
+    expect(mockHistory.undoTo).toHaveBeenCalledWith(1);
+
+    mockConfirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    find('graph-undo-all')?.click();
+    await flushPromises();
+    expect(mockConfirm.mock.calls[0][0].componentProps.message).toContain('2 actions seront annulées');
+    expect(mockHistory.undoAll).not.toHaveBeenCalled();
+  });
+});
+
+it('AdjustConsentDialog : chaque bouton rend son choix', async () => {
+  const wrapper = await openDialog(AdjustConsentDialog);
+  expect(document.body.textContent).toContain('Ajuster sur le graphe modifie les relevés');
+  expect(find('adjust-consent-cancel')).not.toBeNull();
+  find('adjust-consent-copy')?.click();
+  find('adjust-consent-accept')?.click();
+  expect(wrapper.emitted('ok')).toEqual([['copy'], ['accept']]);
+});
+
+describe('RestoreOriginalDialog', () => {
+  it('annonce les comptes réels, puis rétablit', async () => {
+    Object.assign(mockOriginal, { missing: Array(5).fill({}), extra: Array(7).fill({}) });
+    const wrapper = await openDialog(RestoreOriginalDialog);
+    const message = find('restore-original-message')?.textContent ?? '';
+    expect(message).toContain('24/12/2026 à 15:42');
+    expect(message).toContain('7 relevés modifiés ou ajoutés depuis seront supprimés');
+    expect(message).toContain('5 relevés d’origine seront remis.');
+    mockRestore.mockResolvedValueOnce(false);
+    find('restore-original-confirm')?.click();
+    await flushPromises();
+    expect(wrapper.emitted('ok')).toBeUndefined();
+    find('restore-original-confirm')?.click();
+    await flushPromises();
+    expect(wrapper.emitted('ok')).toHaveLength(1);
+  });
+
+  it('au singulier, et sans la partie nulle', async () => {
+    Object.assign(mockOriginal, { extra: [{}] });
+    await openDialog(RestoreOriginalDialog);
+    const message = find('restore-original-message')?.textContent ?? '';
+    expect(message).toContain('1 relevé modifié ou ajouté depuis sera supprimé');
+    expect(message).not.toContain('d’origine sera');
+  });
+
+  it('rien ne diffère : bouton désactivé', async () => {
+    await openDialog(RestoreOriginalDialog);
+    expect(find('restore-original-confirm')?.hasAttribute('disabled')).toBe(true);
+  });
+});
+
+it('OriginalReadingsDialog : résumé, relevés absents signalés, passage à « Rétablir »', async () => {
+  Object.assign(mockOriginal, { kept: 1, missing: [{ type: 'data', name: 'Salon', ms: 5, description: null }] });
+  const wrapper = await openDialog(OriginalReadingsDialog);
+  expect(find('original-readings-summary')?.textContent)
+    .toBe('1 présent à l’identique, 1 absent aujourd’hui, aucun ajouté depuis.');
+  // Lignes lues sur le composant : le tableau virtuel n'en dessine aucune sans hauteur (jsdom).
+  expect((wrapper.vm as unknown as { rows: unknown[] }).rows).toEqual([
+    { index: 0, type: 'Donnée', name: 'Salon', instant: '5', description: '', status: 'Absent' },
+  ]);
+  find('original-readings-restore')?.click();
+  expect(wrapper.emitted('ok')).toEqual([['restore']]);
+});

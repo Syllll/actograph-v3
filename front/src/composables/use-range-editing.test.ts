@@ -47,12 +47,18 @@ const mockObservation = {
         { id: 2, type: 'data', name: 'B', dateTime: at(10) },
       ],
     },
-    methods: { applyRangeOperations: (operations: unknown[]) => mockApply(operations) },
   },
 };
 
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('quasar', () => ({ Notify: { create: (options: unknown) => mockNotify(options) } }));
+jest.mock('src/composables/graph-tools/use-readings-batch', () => ({
+  summarizeBatch: (code: string) => ({ code }),
+  useReadingsBatch: () => ({
+    commit: async ({ operations }: { operations: unknown[] }) => { await mockApply(operations); return true; },
+    withStartMove: (task: () => Promise<void>) => task(),
+  }),
+}));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 const mockAddObservable = jest.fn(async (_categoryId: string, _input: { name: string }) => true);
 const mockSetColor = jest.fn(async (_id: string, _color: string) => true);
@@ -64,7 +70,7 @@ jest.mock('src/composables/use-observable-color', () => ({
   useObservableColor: () => ({ setObservableColor: mockSetColor }),
 }));
 jest.mock('src/composables/use-plot-editing-availability', () => ({
-  usePlotEditingAvailability: () => ({ enabled: mockAvailable, block: { value: mockAvailable.value ? null : 'live' } }),
+  usePlotEditingAvailability: () => ({ enabled: mockAvailable, block: { value: mockAvailable.value ? null : 'recording' } }),
 }));
 jest.mock('src/composables/use-chronicle-start', () => ({
   useChronicleStart: () => ({ proposeStartMove: mockProposeStartMove }),

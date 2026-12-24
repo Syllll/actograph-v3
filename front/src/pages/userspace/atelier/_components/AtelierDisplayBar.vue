@@ -1,5 +1,7 @@
 <template>
   <div class="atelier-display row items-center q-px-md q-py-xs" data-test="atelier-display">
+    <graph-tools-bar />
+
     <div class="row items-center no-wrap q-gutter-x-xs">
       <span class="text-caption text-grey-7">{{ t('atelierUi.height') }}</span>
       <q-btn-toggle
@@ -67,19 +69,20 @@ import { computed, defineComponent, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { GraphSettings } from 'src/pages/userspace/analyse/_components/graph/use-graph-settings';
 import { useGraphPalette } from 'src/composables/use-graph-palette';
+import GraphToolsBar from 'src/components/graph-tools/GraphToolsBar.vue';
 import FullInterfaceButton from 'src/components/chronicle-interface/FullInterfaceButton.vue';
 
 /** Hauteurs des bandeaux proposées (px écran) : petit, moyen, grand. */
 const FRIEZE_HEIGHTS = [18, 26, 40] as const;
 
 /**
- * Barre Affichage : hauteur des bandeaux, étiquettes, palette, export de
+ * Outils du graphe (`GraphToolsBar`), puis affichage : hauteur des bandeaux, étiquettes, palette, export de
  * l'image et accès à tous les réglages. Chaque action appelle les réglages
  * du graphe (`useGraphSettings`) ou les couleurs (`useGraphPalette`).
  */
 export default defineComponent({
   name: 'AtelierDisplayBar',
-  components: { FullInterfaceButton },
+  components: { FullInterfaceButton, GraphToolsBar },
   props: {
     settings: { type: Object as PropType<GraphSettings>, required: true },
     readOnly: { type: Boolean, default: false },
