@@ -466,6 +466,65 @@ describe(`Web API with site identities on ${
     return { token, user, active, hidden };
   }
 
+  const MCP_TABLES = [
+    'mcp_settings',
+    'mcp_desktop_keys',
+    'mcp_interventions',
+    'mcp_confirmations',
+    'mcp_files',
+    'oauth_grants',
+    'oauth_tokens',
+    'oauth_used_requests',
+  ];
+
+  /** Une ligne dans chaque table du serveur MCP et de son autorisation. */
+  async function useMcp(userId: number, observationId: number) {
+    const id = 'mcp-' + userId;
+    const at = { createdAt: 1, expiresAt: 1 };
+    const rows: object[] = [
+      { userId, enabled: true, epoch: 1 },
+      { userId, hash: id, epoch: 1, createdAt: 1 },
+      {
+        userId,
+        observationId,
+        door: 'web',
+        clientName: 'Claude',
+        tool: 'add_readings',
+        kind: 'modify',
+        summary: 'Test',
+        createdAt: 1,
+      },
+      {
+        hash: id,
+        userId,
+        epoch: 1,
+        clientId: 'claude',
+        tool: 'undo',
+        targetsHash: 'x',
+        expiresAt: 1,
+      },
+      { id, userId, name: 'a', mime: 'b', bytes: '', expiresAt: 1 },
+      {
+        id,
+        userId,
+        epoch: 1,
+        clientId: 'claude',
+        redirectUri: 'https://client.invalid',
+        scope: 'x',
+        resource: 'x',
+        codeHash: id,
+        codeChallenge: 'x',
+        codeExpiresAt: 1,
+        ...at,
+      },
+      { hash: id, grantId: id, kind: 'access', expiresAt: 1 },
+      { hash: id, userId, expiresAt: 1 },
+    ];
+    for (const [index, table] of MCP_TABLES.entries()) {
+      await db.manager.insert(table, rows[index]);
+    }
+  }
+
   async function inventory() {
     const tables = [
       'users',
@@ -477,6 +536,7 @@ describe(`Web API with site identities on ${
       'protocols',
       'activity-graphs',
       'licenses',
+      ...MCP_TABLES,
     ];
     return Object.fromEntries(
       await Promise.all(
@@ -487,9 +547,14 @@ describe(`Web API with site identities on ${
 
   it('rolls back a failed erasure, then removes all local data and sessions but keeps other users', async () => {
     const other = await createExamples(800);
+    await useMcp(other.user.id, other.active);
     const baseline = await inventory();
     const owner = await createExamples(801);
+    await useMcp(owner.user.id, owner.active);
     const before = await inventory();
+    for (const table of MCP_TABLES) {
+      expect([table, before[table]]).toEqual([table, 2]);
+    }
     expect(before.readings).toBeGreaterThan(baseline.readings);
     expect(before.protocols).toBe(baseline.protocols + 3);
     if (usePostgres) {
@@ -581,11 +646,15 @@ describe(`Web API with site identities on ${
     try {
       const inactive = await createExamples(900);
       const recent = await createExamples(901);
+      await useMcp(inactive.user.id, inactive.active);
+      await useMcp(recent.user.id, recent.active);
+      const before = await count('oauth_tokens');
       clock.mockReturnValue(now);
       const token = await login(901);
       expect(await accounts.purge(undefined)).toBe(0);
       expect(await accounts.purge(-1)).toBe(0);
       expect(await accounts.purge(30)).toBe(1);
+      expect(await count('oauth_tokens')).toBe(before - 1);
       expect(
         await db.query(`SELECT id FROM users WHERE id = ${parameter()}`, [
           inactive.user.id,

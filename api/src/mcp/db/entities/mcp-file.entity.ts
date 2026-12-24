@@ -1,0 +1,40 @@
+import { User } from '@users/entities/user.entity';
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+} from 'typeorm';
+import { epochMs } from '../columns';
+
+/** Fichier produit par un outil, à télécharger (porte web). */
+@Entity('mcp_files')
+export class McpFile {
+  /** Identifiant aléatoire, imprévisible. */
+  @PrimaryColumn({ type: 'text' })
+  id!: string;
+
+  @Column({ type: 'integer' })
+  @Index('IDX_mcp_files_user')
+  userId!: number;
+
+  @ManyToOne(() => User, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'userId' })
+  user?: User;
+
+  @Column({ type: 'text' })
+  name!: string;
+
+  @Column({ type: 'text' })
+  mime!: string;
+
+  /** Contenu en base64 : `text` est le seul type commun aux deux bases. */
+  @Column({ type: 'text' })
+  bytes!: string;
+
+  @Column(epochMs())
+  @Index('IDX_mcp_files_expiry')
+  expiresAt!: number;
+}
