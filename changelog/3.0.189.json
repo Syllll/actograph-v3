@@ -1,7 +1,7 @@
 {
   "version": "3.0.189",
   "date": "2026-10-21",
-  "channel": "stable",
+  "targets": ["desktop"],
   "fr": {
     "title": "Export SVG et fin d’observation confirmée",
     "summary": [

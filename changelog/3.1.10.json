@@ -1,7 +1,7 @@
 {
   "version": "3.1.10",
   "date": "2026-12-23",
-  "channel": "test",
+  "targets": ["desktop-test"],
   "fr": {
     "title": "Un axe du temps plus lisible et des durées justes",
     "summary": [

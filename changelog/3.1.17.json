@@ -1,0 +1,29 @@
+{
+  "version": "3.1.17",
+  "date": "2026-12-25",
+  "targets": ["desktop-test"],
+  "fr": {
+    "title": "Un historique propre à chaque application",
+    "summary": [
+      "L’historique des versions d’ActoGraph Test ne liste plus que les versions d’ActoGraph Test."
+    ],
+    "details": {
+      "improved": [
+        "La fenêtre de mise à jour ne présente que les nouveautés des versions de test.",
+        "L’historique indique en tête de quelle application il liste les versions."
+      ]
+    }
+  },
+  "en": {
+    "title": "A history for each application",
+    "summary": [
+      "The version history of ActoGraph Test now lists ActoGraph Test versions only."
+    ],
+    "details": {
+      "improved": [
+        "The update window only presents what is new in test versions.",
+        "The history says at the top which application its versions belong to."
+      ]
+    }
+  }
+}

@@ -3,8 +3,16 @@ import {
   changelogHistory,
   parseChangelogEntries,
   type ChangelogEntry,
+  type ChangelogTarget,
 } from '@actograph/core';
-import { isDesktopTest } from 'src/platform/runtime';
+import { isDesktop, isDesktopTest } from 'src/platform/runtime';
+
+/**
+ * La cible de cette application. Elle ne montre que les versions publiées pour
+ * elle : ActoGraph Test ses versions de test, le bureau diffusé à tous les
+ * siennes, l'application web les versions web.
+ */
+const target: ChangelogTarget = isDesktopTest ? 'desktop-test' : isDesktop ? 'desktop' : 'web';
 
 let bundled: ChangelogEntry[] | undefined;
 /** Nouveautés déjà lues, par version proposée : rouvrir la fenêtre ne relit pas le flux. */
@@ -35,13 +43,14 @@ async function feedEntries(): Promise<ChangelogEntry[]> {
 }
 
 export default {
+  target,
   bundledEntries,
 
-  /** Nouveautés de la version utilisée et des précédentes, de la plus récente à la plus ancienne. */
+  /** Nouveautés de la version utilisée et des précédentes de la même cible, de la plus récente à la plus ancienne. */
   versionHistory: (): ChangelogEntry[] =>
     changelogHistory(bundledEntries(), {
       currentVersion: process.env.APP_VERSION,
-      includeTest: isDesktopTest,
+      target,
     }),
 
   /** Ce qu'apporte la mise à jour vers `offeredVersion`. Ne lève jamais d'erreur. */
@@ -54,7 +63,7 @@ export default {
     const notes = changelogForUpdate(entries, {
       installedVersion: process.env.APP_VERSION ?? '',
       offeredVersion,
-      includeTest: isDesktopTest,
+      target,
     });
     // Flux indisponible, ou pas encore à jour pour cette version : la prochaine ouverture réessaie.
     if (feed.some(({ version }) => version === offeredVersion)) notesByVersion.set(offeredVersion, notes);

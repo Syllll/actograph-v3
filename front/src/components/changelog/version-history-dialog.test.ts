@@ -6,6 +6,8 @@ import { mount, type VueWrapper } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 import type { ChangelogEntry as Entry } from '@actograph/core';
 import changelogService from '@services/changelog/index.service';
+import fr from 'src/i18n/fr';
+import enUS from 'src/i18n/en-US';
 import VersionHistoryDialog from './VersionHistoryDialog.vue';
 
 const mockLocale = ref('fr');
@@ -25,13 +27,16 @@ window.scrollTo = jest.fn(); // absent de jsdom, appelé par QDialog à la ferme
 
 const entry = (version: string): Entry => {
   const text = { title: `Titre ${version}`, summary: ['Résumé'], details: { added: ['Ajouté'] } };
-  return { version, date: '2026-12-24', channel: 'stable', fr: text, en: text };
+  return { version, date: '2026-12-24', targets: ['desktop'], fr: text, en: text };
 };
+
+type AppTarget = typeof changelogService.target;
 
 let wrapper: VueWrapper;
 /** Ouvre le dialogue, comme le plugin Dialog de Quasar ; son contenu est téléporté dans `body`. */
-async function open(entries: Entry[]) {
+async function open(entries: Entry[], target: AppTarget = 'desktop') {
   jest.spyOn(changelogService, 'versionHistory').mockReturnValue(entries);
+  jest.replaceProperty(changelogService, 'target', target);
   wrapper = mount(VersionHistoryDialog as any, {
     attachTo: document.body,
     global: {
@@ -55,9 +60,19 @@ afterEach(() => {
 
 it('dit simplement que l’historique est vide', async () => {
   const history = await open([]);
-  expect(history.textContent).toContain('changelog.currentVersion');
+  expect(history.textContent).toContain('changelog.currentVersionDesktop');
   expect(history.textContent).toContain('changelog.historyEmpty');
   expect(history.querySelector('[role=region]')).toBeNull();
+});
+
+it.each<[AppTarget, 'currentVersionDesktop' | 'currentVersionDesktopTest' | 'currentVersionWeb']>([
+  ['desktop', 'currentVersionDesktop'],
+  ['desktop-test', 'currentVersionDesktopTest'],
+  ['web', 'currentVersionWeb'],
+])('dit de quelle application sont les versions : %s', async (target, key) => {
+  const history = await open([entry('3.1.16')], target);
+  expect(history.querySelector('p')!.textContent!.trim()).toMatch(new RegExp(`^changelog\\.${key}( |$)`));
+  for (const { changelog } of [fr, enUS]) expect(changelog[key]).toContain('{version}');
 });
 
 it('liste les versions dans l’ordre reçu, détails repliés', async () => {

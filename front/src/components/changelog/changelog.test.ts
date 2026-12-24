@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 const entry = (version = '3.1.15', overrides: Partial<Entry> = {}): Entry => ({
-  version, date: '2026-12-24', channel: 'stable',
+  version, date: '2026-12-24', targets: ['desktop'],
   fr: { title: 'Titre', summary: ['Résumé <b>brut</b>'], details: { fixed: ['Corrigé'], added: ['Ajouté'], improved: [] } },
   en: { title: 'Title', summary: ['Summary'], details: {} },
   ...overrides,
@@ -57,7 +57,6 @@ describe('une version', () => {
     expect(wrapper.find('time').text()).toBe('24 décembre 2026');
     expect(wrapper.find('h3').text()).toBe('Titre');
     expect(wrapper.findAll('h4').map((h) => h.text())).toEqual(['changelog.added', 'changelog.fixed']);
-    expect(wrapper.text()).not.toContain('changelog.testVersion');
   });
 
   it('affiche le texte du réseau tel quel, sans l’interpréter comme du HTML', () => {
@@ -85,14 +84,13 @@ describe('une version', () => {
     }
   });
 
-  it('suit la langue ; pas de volet sans détail ; pastille de test', async () => {
-    const wrapper = mountIt(ChangelogEntry, { entry: entry('3.1.15', { channel: 'test' }) });
+  it('suit la langue ; pas de volet sans détail', async () => {
+    const wrapper = mountIt(ChangelogEntry, { entry: entry('3.1.15', { targets: ['desktop-test'] }) });
     mockLocale.value = 'en-US';
     await nextTick();
     expect(wrapper.find('h3').text()).toBe('Title');
     expect(wrapper.find('time').text()).toBe('December 24, 2026');
     expect(wrapper.find('.changelog-entry__toggle').exists()).toBe(false);
-    expect(wrapper.text()).toContain('changelog.testVersion');
   });
 });
 

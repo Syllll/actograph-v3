@@ -2,24 +2,29 @@ import {
   CHANGELOG_DETAIL_KINDS,
   ChangelogEntry,
   ChangelogLanguage,
+  ChangelogTarget,
   ChangelogText,
 } from './types';
 import { compareChangelogVersions, isChangelogVersion } from './versions';
 
 export interface ChangelogAudience {
-  /** Vrai dans ActoGraph Test, qui voit aussi les versions de test. */
-  includeTest: boolean;
+  /**
+   * La cible de l'application qui affiche : elle ne voit que les versions
+   * publiées pour elle. ActoGraph Test (`desktop-test`) ne voit donc pas les
+   * versions du bureau diffusé à tous, ni l'inverse.
+   */
+  target: ChangelogTarget;
 }
 
 function visible(entry: ChangelogEntry, audience: ChangelogAudience): boolean {
-  return audience.includeTest || entry.channel === 'stable';
+  return entry.targets.includes(audience.target);
 }
 
 /**
  * Historique affiché dans une application en version `currentVersion` : ses
  * propres nouveautés et celles des versions antérieures, de la plus récente à
- * la plus ancienne. Sans numéro valide, rend tout ce que le public peut voir
- * (cas du site, qui n'a pas de version installée).
+ * la plus ancienne, pour sa cible seulement. Sans numéro valide, rend toutes
+ * les versions de la cible.
  */
 export function changelogHistory(
   entries: ChangelogEntry[], audience: ChangelogAudience & { currentVersion?: string },

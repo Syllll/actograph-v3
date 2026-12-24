@@ -8,7 +8,7 @@
     >
       <div class="version-history">
         <p class="text-body2 text-neutral-high q-mb-md">
-          {{ $t('changelog.currentVersion', { version }) }}
+          {{ $t(currentVersionLabel, { version }) }}
         </p>
         <div
           v-if="entries.length"
@@ -40,6 +40,13 @@ import { DDialogCard } from '@lib-improba/components';
 import changelogService from '@services/changelog/index.service';
 import ChangelogEntry from './ChangelogEntry.vue';
 
+/** Dit de quelle application sont les versions listées : chacune ne montre que les siennes. */
+const CURRENT_VERSION_LABELS = {
+  desktop: 'changelog.currentVersionDesktop',
+  'desktop-test': 'changelog.currentVersionDesktopTest',
+  web: 'changelog.currentVersionWeb',
+} as const;
+
 export default defineComponent({
   name: 'VersionHistoryDialog',
   components: { DDialogCard, ChangelogEntry },
@@ -51,6 +58,7 @@ export default defineComponent({
       onDialogHide,
       onCancelClick: onDialogCancel,
       entries: changelogService.versionHistory(),
+      currentVersionLabel: CURRENT_VERSION_LABELS[changelogService.target],
       version: process.env.APP_VERSION ?? '',
     };
   },

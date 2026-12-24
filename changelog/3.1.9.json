@@ -1,7 +1,7 @@
 {
   "version": "3.1.9",
   "date": "2026-12-22",
-  "channel": "test",
+  "targets": ["desktop-test"],
   "fr": {
     "title": "Une réglette plus précise et une fin à indiquer",
     "summary": [

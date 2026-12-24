@@ -6,7 +6,7 @@ Au lancement, le processus principal vérifie le canal privé. Si une version pl
 
 ## Publier une version
 
-Commencer par écrire et commiter sur `main` l’[entrée de changelog](deployment.md#changelog-obligatoire) `changelog/X.Y.Z.json` de la version, puis la vérifier avec `bash scripts/changelog.sh check X.Y.Z test`. La construction et la publication manuelles ci-dessous ne la contrôlent pas.
+Commencer par écrire et commiter sur `main` l’[entrée de changelog](deployment.md#changelog-obligatoire) `changelog/X.Y.Z.json` de la version, avec `"targets": ["desktop-test"]`, puis la vérifier avec `bash scripts/changelog.sh check X.Y.Z desktop-test`. La construction et la publication manuelles ci-dessous ne la contrôlent pas.
 
 Utiliser une copie de travail propre du commit à distribuer. Dans cette copie seulement, aligner `front/package.json` et `api/package.json` sur une version numérique strictement croissante du canal Test. La production garde sa numérotation. Les scripts se lancent depuis la racine du dépôt.
 

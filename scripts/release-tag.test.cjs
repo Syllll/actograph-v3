@@ -13,7 +13,7 @@ const withChangelog = (t, ...versions) => {
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const text = {title: 'Test', summary: ['Test.'], details: {}};
   for (const version of versions) writeFileSync(join(dir, `${version}.json`),
-    JSON.stringify({version, date: '2026-12-24', channel: 'stable', fr: text, en: text}));
+    JSON.stringify({version, date: '2026-12-24', targets: ['desktop', 'desktop-test', 'web', 'mobile'], fr: text, en: text}));
   return {...process.env, CHANGELOG_DIR: dir};
 };
 

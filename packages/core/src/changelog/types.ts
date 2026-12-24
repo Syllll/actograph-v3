@@ -7,8 +7,14 @@
  * dans un flux public que l'application lit avant d'installer une mise à jour.
  */
 
-/** `test` : version réservée à ActoGraph Test. `stable` : version diffusée à tous. */
-export type ChangelogChannel = 'stable' | 'test';
+/**
+ * Où une version a été publiée, d'après les cibles de son tag
+ * (`scripts/release-tag.sh`) : `desktop` est le bureau diffusé à tous,
+ * `desktop-test` ActoGraph Test, `web` l'application web, `mobile` Android et
+ * iOS. Chaque application ne montre que les versions de sa propre cible.
+ */
+export const CHANGELOG_TARGETS = ['desktop', 'desktop-test', 'web', 'mobile'] as const;
+export type ChangelogTarget = (typeof CHANGELOG_TARGETS)[number];
 
 export const CHANGELOG_LANGUAGES = ['fr', 'en'] as const;
 export type ChangelogLanguage = (typeof CHANGELOG_LANGUAGES)[number];
@@ -31,13 +37,16 @@ export interface ChangelogEntry extends Record<ChangelogLanguage, ChangelogText>
   version: string;
   /** Date de publication, `AAAA-MM-JJ`. */
   date: string;
-  channel: ChangelogChannel;
+  /** Cibles où la version a été publiée. Jamais vide, sans doublon. */
+  targets: ChangelogTarget[];
 }
 
 /**
- * Flux public, de la plus récente à la plus ancienne : toutes les entrées
- * stables, mais seulement les dernières entrées de test
- * (voir `scripts/changelog.sh feed`).
+ * Flux public, de la plus récente à la plus ancienne : toutes les entrées, sauf
+ * celles réservées à ActoGraph Test, dont seules les dernières sont gardées
+ * (voir `scripts/changelog.sh feed`). Le flux ajoute à chaque entrée un champ
+ * `channel` (`stable` ou `test`) pour les applications publiées avant les
+ * cibles ; il n'est plus lu ici.
  */
 export interface ChangelogFeed {
   schema: 1;
@@ -52,5 +61,6 @@ export const CHANGELOG_LIMITS = {
   summaryItemLength: 240,
   detailItems: 30,
   detailItemLength: 320,
+  targets: 8,
   entries: 500,
 } as const;
