@@ -4,6 +4,8 @@ import { DESKTOP_PROVIDERS } from './desktop/providers';
 import { OwnedChronicles } from './domain/owned-chronicles';
 import { READ_PROVIDERS } from './domain/read/providers';
 import { ReadServices } from './domain/read/read-services';
+import { RENDER_PROVIDERS } from './domain/render/providers';
+import { RenderServices } from './domain/render/render-services';
 import { WRITE_PROVIDERS } from './domain/write/providers';
 import { WriteServices } from './domain/write/write-services';
 import { McpServerFactory } from './server/mcp-server';
@@ -19,9 +21,11 @@ import { SETTINGS_CONTROLLERS, SETTINGS_PROVIDERS } from './settings/providers';
     McpDb,
     OwnedChronicles,
     ReadServices,
+    RenderServices,
     WriteServices,
     McpServerFactory,
     ...READ_PROVIDERS,
+    ...RENDER_PROVIDERS,
     ...WRITE_PROVIDERS,
     ...SETTINGS_PROVIDERS,
     ...DESKTOP_PROVIDERS,

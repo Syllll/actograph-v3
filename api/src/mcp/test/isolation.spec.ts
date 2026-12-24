@@ -1,5 +1,6 @@
 import { MCP_TOOLS } from '../tools';
 import { READ_ISOLATION_CASES } from '../tools/read/isolation-cases';
+import { RENDER_ISOLATION_CASES } from '../tools/render/isolation-cases';
 import { WRITE_ISOLATION_CASES } from '../tools/write/isolation-cases';
 import { BobFixture, IsolationCase, SECRET } from './isolation-case';
 import { ERAS, McpHarness, startMcpHarness } from './mcp-harness';
@@ -29,6 +30,7 @@ const CASES: Record<string, IsolationCase> = {
     },
   },
   ...READ_ISOLATION_CASES,
+  ...RENDER_ISOLATION_CASES,
   ...WRITE_ISOLATION_CASES,
 };
 

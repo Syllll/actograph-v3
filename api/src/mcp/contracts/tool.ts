@@ -1,6 +1,7 @@
 import type { McpDb } from '../db/mcp-db';
 import type { OwnedChronicles } from '../domain/owned-chronicles';
 import type { ReadServices } from '../domain/read/read-services';
+import type { RenderServices } from '../domain/render/render-services';
 import type { WriteServices } from '../domain/write/write-services';
 import type { McpContext } from './context';
 
@@ -9,6 +10,7 @@ export interface McpToolDeps {
   db: McpDb;
   chronicles: OwnedChronicles;
   read: ReadServices;
+  render: RenderServices;
   write: WriteServices;
 }
 

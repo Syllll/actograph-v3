@@ -5,6 +5,7 @@ import type { McpToolDefinition, McpToolDeps } from '../contracts/tool';
 import { McpDb } from '../db/mcp-db';
 import { OwnedChronicles } from '../domain/owned-chronicles';
 import { ReadServices } from '../domain/read/read-services';
+import { RenderServices } from '../domain/render/render-services';
 import { WriteServices } from '../domain/write/write-services';
 import { MCP_TOOLS } from '../tools';
 import { loadSdk } from './load-sdk';
@@ -26,9 +27,10 @@ export class McpServerFactory implements OnModuleDestroy {
     db: McpDb,
     chronicles: OwnedChronicles,
     read: ReadServices,
+    render: RenderServices,
     write: WriteServices,
   ) {
-    this.deps = { db, chronicles, read, write };
+    this.deps = { db, chronicles, read, render, write };
   }
 
   /** `body` : corps déjà lu et analysé, s'il l'a été en amont. */
