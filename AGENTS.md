@@ -43,7 +43,26 @@ ActoGraph v3 is a behavioral observation analysis app (Quasar/Vue.js frontend + 
 
 ## Documentation entry points
 
-Use `docs/product.md` for what the product does (update it whenever a feature changes; 🧪 marks what is not in the official release yet), `docs/developpement.md` for setup, `docs/README.md` for navigation and `docs/desktop.md` for the current desktop workflow. Dated plans and reviews preserve historical context, not current UI contracts. The shared IKB workflow now lives in `auto-implement/index.md`; this project keeps its existing documentation organization and technical specifics.
+Use `docs/product.md` for what the product does (update it whenever a feature changes; 🧪 marks what is not in the official release yet), `docs/deployment.md` and `changelog/README.md` before publishing a version, `docs/developpement.md` for setup, `docs/README.md` for navigation and `docs/desktop.md` for the current desktop workflow. Dated plans and reviews preserve historical context, not current UI contracts. The shared IKB workflow now lives in `auto-implement/index.md`; this project keeps its existing documentation organization and technical specifics.
+
+## Publier une version : changelog obligatoire
+
+Ces règles s'appliquent à tout tag bureau (`desktop`, `desktop-test`) ou web, y compris les anciennes formes de tag et `scripts/publish.sh prod|preprod`. Un tag purement mobile n'en a pas besoin.
+
+1. **Avant le tag, écrire et commiter `changelog/X.Y.Z.json`** (`X.Y.Z` = le numéro du tag) : d'abord le résumé des grandes nouveautés, puis le détail, en français et en anglais, pour des utilisateurs non techniques. Format et règles d'écriture : [changelog/README.md](changelog/README.md). Le fichier est public.
+2. **Couvrir tout ce qui a changé sur `main` depuis la version précédente du même public**, pas seulement la dernière tâche. Version de test : depuis l'entrée précédente, de test ou stable. Version stable : depuis l'entrée **stable** précédente, en regroupant les entrées de test intermédiaires.
+3. **Choisir `channel`** : `stable` si le tag contient `desktop` ou `web` (même un web de test ; seule exception, l'ancien `preprod-v*`) ; `test` pour `desktop-test` seul. Promouvoir une version de test en stable demande un nouveau numéro avec sa propre entrée `stable`.
+4. **Vérifier** (aucune de ces commandes ne publie) :
+
+```bash
+bash scripts/changelog.sh check X.Y.Z test     # ou stable
+bash scripts/publish.sh <tag>                  # aperçu d'un tag, ex. v3.1.16_desktop-test
+```
+
+5. **Ne jamais contourner le contrôle** du script ou de la CI (ni le désactiver, ni marquer `stable` une entrée qui ne décrit pas la version stable). S'il refuse, corriger l'entrée.
+6. **Mettre aussi à jour [docs/product.md](docs/product.md)** quand une fonctionnalité change.
+
+Procédure complète : [docs/deployment.md](docs/deployment.md#changelog-obligatoire). Fonctionnement : [historique des versions](docs/features/historique-des-versions.md). Le flux public est publié dès que `changelog/` change sur `main`.
 
 ## Running the Electron dev mode
 

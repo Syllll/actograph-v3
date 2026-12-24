@@ -6,9 +6,11 @@ Sur Windows x64, exécuter l’installateur signé par Symalgo Technologies. Sur
 
 À partir de la 3.1.7, ouvrir le lien privé correspondant au poste, installer et lancer **ActoGraph Test**. Le bandeau orange « VERSION DE TEST » apparaît en haut de la fenêtre. La recherche de mises à jour est active dès cette première ouverture, sans fichier à importer ni identifiant à saisir. Conserver les liens dans l’équipe. Toute personne détenant l’un de ces liens peut télécharger le paquet correspondant.
 
-À chaque démarrage, l’application vérifie le canal correspondant au binaire installé. Le téléchargement puis le redémarrage demandent chacun une confirmation. La fermeture sans installation conserve la version en cours. Un poste sans accès réseau reste utilisable.
+À chaque démarrage, l’application vérifie le canal correspondant au binaire installé. Une mise à jour ouvre directement la fenêtre qui présente [ses nouveautés](features/historique-des-versions.md). Le téléchargement puis le redémarrage demandent chacun une confirmation. La fermeture sans installation conserve la version en cours. Un poste sans accès réseau reste utilisable.
 
 ## Construction et publication
+
+Avant le tag, commiter sur `main` l’[entrée de changelog](deployment.md#changelog-obligatoire) `changelog/X.Y.Z.json` de la version : sans elle, le workflow refuse le tag.
 
 | Système | Cible de publication | Fichier |
 | --- | --- | --- |
@@ -55,7 +57,7 @@ Pour révoquer un lien, retirer son dossier `links/feed-…` de la zone servie. 
 
 ## Recette native
 
-Sur chaque architecture, installer une version A, créer une chronique fictive et noter ses relevés. Vérifier la détection de B, le refus du téléchargement, la fermeture sans installation, puis l’installation confirmée. Après relance, contrôler la version, la chronique et les données témoins de la stable. Rejouer avec un accès révoqué et un téléchargement interrompu.
+Sur chaque architecture, installer une version A, créer une chronique fictive et noter ses relevés. Vérifier la détection de B, les nouveautés affichées, le report par « Plus tard » et son rappel à l’accueil, la fermeture sans installation, puis l’installation confirmée. Après relance, contrôler la version, la chronique et les données témoins de la stable. Rejouer avec un accès révoqué et un téléchargement interrompu.
 
 - Windows utilise Authenticode puis l’installateur NSIS. Vérifier la signature de l’éditeur, la relance et le nettoyage du fichier temporaire au démarrage suivant.
 - macOS utilise Squirrel après confirmation. Un serveur temporaire lié à la boucle locale lui transmet uniquement le ZIP vérifié. Vérifier la signature Developer ID, la notarisation et la relance depuis Applications. L’API locale reste active jusqu’au signal natif de préparation.

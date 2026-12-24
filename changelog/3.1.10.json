@@ -1,0 +1,47 @@
+{
+  "version": "3.1.10",
+  "date": "2026-12-23",
+  "channel": "test",
+  "fr": {
+    "title": "Un axe du temps plus lisible et des durées justes",
+    "summary": [
+      "L’axe du temps affiche des repères plus réguliers et plus courts, et vous pouvez zoomer jusqu’à la milliseconde.",
+      "Les durées des longues chroniques se lisent en années, en mois et en jours."
+    ],
+    "details": {
+      "improved": [
+        "Les champs « Du » et « Au » affichent les millisecondes quand la période dure moins d’une minute.",
+        "Une plage affiche la durée entre ses deux dates : du 01/09/2009 au 01/07/2013, 3 ans et 10 mois.",
+        "Les statistiques générales n’affichent plus les lignes de pauses quand la chronique n’en contient pas.",
+        "Le graphe s’affiche plus vite quand il contient beaucoup de frises ou d’arrière-plans."
+      ],
+      "fixed": [
+        "Quand une chronique compte plusieurs sessions, un état en cours s’arrête à la fin de sa session et n’est plus compté dans la suivante.",
+        "Dans l’onglet « Mode avancé », un état encore en cours à la fin de la chronique n’est plus compté pour zéro.",
+        "Les dates sous l’axe ne sont plus coupées quand le protocole est haut, et le graphe ne se décale plus pendant le zoom.",
+        "Changer la période affichée ne fige plus l’application un instant sur les très longues chroniques."
+      ]
+    }
+  },
+  "en": {
+    "title": "A clearer time axis and accurate durations",
+    "summary": [
+      "The time axis shows more regular, shorter labels, and you can zoom in to the millisecond.",
+      "Durations in long chronicles are shown in years, months and days."
+    ],
+    "details": {
+      "improved": [
+        "The “From” and “To” fields show milliseconds when the period is shorter than one minute.",
+        "A range shows the duration between its two dates: from 01/09/2009 to 01/07/2013, 3 years and 10 months.",
+        "The general statistics no longer show the pause rows when the chronicle has no pauses.",
+        "The graph displays faster when it contains many friezes or backgrounds."
+      ],
+      "fixed": [
+        "When a chronicle has several sessions, a current state stops at the end of its session and is no longer counted in the next one.",
+        "In the “Advanced” tab, a state still running at the end of the chronicle is no longer counted as zero.",
+        "Dates below the axis are no longer cut off when the protocol is tall, and the graph no longer shifts while zooming.",
+        "Changing the displayed period no longer freezes the application for a moment on very long chronicles."
+      ]
+    }
+  }
+}

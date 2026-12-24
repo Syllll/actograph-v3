@@ -44,6 +44,10 @@ function setup(snapshot: Promise<DesktopUpdateState> = Promise.resolve({ phase: 
     props: ['label'],
     setup(props) { return () => vue.h('button', props.label); },
   });
+  const updateNotes = vue.defineComponent({
+    props: ['version'],
+    setup(props) { return () => vue.h('article', 'notes ' + props.version); },
+  });
   const exports: {
     default?: { setup: (props: object, context: object) => ModalView };
     render?: vue.RenderFunction;
@@ -57,6 +61,8 @@ function setup(snapshot: Promise<DesktopUpdateState> = Promise.resolve({ phase: 
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) };
       if (name === '@services/system/index.service') return { default: service };
       if (name === '@lib-improba/components') return { DDialog: container, DSubmitBtn: button, DCancelBtn: button, DProgressBar: container };
+      if (name === 'src/platform/runtime') return { isDesktopTest: false };
+      if (name === '@components/changelog/UpdateNotes.vue') return { default: updateNotes };
       throw new Error(`Unexpected import: ${name}`);
     },
   };
@@ -68,12 +74,12 @@ function setup(snapshot: Promise<DesktopUpdateState> = Promise.resolve({ phase: 
   };
   run(script);
   const component = exports.default!;
-  const view = component.setup({ triggerOpen: false }, { emit });
+  const view = component.setup({ triggerOpen: false, version: '3.1.16' }, { emit });
   const compiled = compileTemplate({ source: template, filename: 'Index.vue', id: 'update-modal-test' });
   expect(compiled.errors).toEqual([]);
   run(compiled.code);
   const render = async () => {
-    const app = vue.createSSRApp({ ...component, setup: () => view, render: exports.render });
+    const app = vue.createSSRApp({ ...component, setup: () => view, render: exports.render }, { version: '3.1.16' });
     app.config.globalProperties.$t = (key: string) => key;
     for (const name of ['q-icon', 'q-spinner']) app.component(name, container);
     return renderToString(app);
@@ -82,6 +88,17 @@ function setup(snapshot: Promise<DesktopUpdateState> = Promise.resolve({ phase: 
 }
 
 describe('desktop update modal', () => {
+  it('shows what the offered version brings before the download, with the button available at once', async () => {
+    const modal = setup();
+    await modal.view.methods.init();
+    const html = await modal.render();
+    expect(html).toContain('notes 3.1.16');
+    expect(html).toContain('updateModal.download');
+    expect(html).toContain('updateModal.later');
+    modal.update({ phase: 'error', error: 'Offline' });
+    expect(await modal.render()).toMatch(/<article style="display:none;?">/);
+  });
+
   it('renders an error after readiness instead of hiding it behind the success text', async () => {
     const modal = setup();
     await modal.view.methods.init();

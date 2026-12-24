@@ -1,0 +1,53 @@
+{
+  "version": "3.0.191",
+  "date": "2026-10-27",
+  "channel": "stable",
+  "fr": {
+    "title": "Une saisie et des exports plus confortables",
+    "summary": [
+      "Ajoutez un relevé à partir de n’importe quelle ligne et choisissez l’observable parmi vos catégories, présentées côte à côte.",
+      "Réglez la taille et l’orientation des textes du graphe, et exportez-le en PNG sur fond transparent.",
+      "Supprimez une chronique depuis l’accueil."
+    ],
+    "details": {
+      "added": [
+        "Bouton + sur chaque ligne de la liste des relevés, pour ajouter une ligne à partir de ce relevé.",
+        "Menu « Axes » du graphe : taille du texte horizontal et vertical, orientation du texte horizontal. Ces réglages sont enregistrés avec la chronique.",
+        "Option « Fond transparent » pour l’export PNG du graphe, de la légende ou des deux.",
+        "Menu à trois points sur chaque chronique de l’accueil, avec « Supprimer la chronique ». Les fichiers exportés et les copies cloud sont conservés."
+      ],
+      "improved": [
+        "Un repère de couleur indique la catégorie de chaque relevé dans la liste.",
+        "Après un ajout, vous pouvez saisir l’horaire du nouveau relevé tout de suite.",
+        "La recherche en cours est conservée quand vous ajoutez un relevé. S’il est masqué par le filtre, ActoGraph vous le signale.",
+        "Les derniers relevés de la liste peuvent remonter jusqu’en haut du tableau, et un clic ne déplace plus la vue.",
+        "ActoGraph retient le dernier dossier d’export, séparément pour les chroniques et pour les graphes.",
+        "L’enregistrement automatique des relevés est plus léger sur les longues chroniques."
+      ]
+    }
+  },
+  "en": {
+    "title": "More comfortable entry and exports",
+    "summary": [
+      "Add a reading from any row and choose the observable among your categories, shown side by side.",
+      "Set the size and orientation of the graph’s text, and export it as PNG with a transparent background.",
+      "Delete a chronicle from the home page."
+    ],
+    "details": {
+      "added": [
+        "+ button on every row of the readings list, to add a row from that reading.",
+        "“Axes” menu on the graph: horizontal and vertical text size, horizontal text orientation. These settings are saved with the chronicle.",
+        "“Transparent background” option for the PNG export of the graph, the legend or both.",
+        "Three-dot menu on each chronicle of the home page, with “Delete chronicle”. Exported files and cloud copies are kept."
+      ],
+      "improved": [
+        "A colored marker shows the category of each reading in the list.",
+        "After adding a reading, you can type its time straight away.",
+        "Your current search is kept when you add a reading. If the filter hides it, ActoGraph tells you.",
+        "The last readings of the list can be scrolled up to the top of the table, and a click no longer moves the view.",
+        "ActoGraph remembers the last export folder, separately for chronicles and for graphs.",
+        "Automatic saving of readings is lighter on long chronicles."
+      ]
+    }
+  }
+}

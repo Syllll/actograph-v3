@@ -17,6 +17,7 @@
 | [Ajuster et annoter](features/ajuster-annoter-graphe.md) | Corriger les relevés et commenter depuis le graphe : gestes, format et limites |
 | [Statistiques](statistics.md) | Vues, règles de calcul et exports |
 | [Parcours](features/parcours.md) et [Atelier](features/atelier.md) | Raconter plusieurs années en frises, sur un seul écran |
+| [Historique des versions](features/historique-des-versions.md) | Nouveautés par version, fenêtre de mise à jour et flux public |
 
 ## Comptes, licences et site
 
@@ -36,6 +37,7 @@
 | [Monorepo et builds](monorepo-build.md) | Installations indépendantes, alias et ordre de compilation |
 | [Build Electron](electron-desktop-build.md) | esbuild, SQLite natif, démarrage supervisé, mises à jour |
 | [Publication et déploiement](deployment.md) | Tags, canaux, plateformes, signature et reprise de CI |
+| [Changelog](../changelog/README.md) | Le fichier obligatoire de chaque version bureau ou web : format et écriture |
 | [Recette du bureau](plans/20261217-recette-bureau.md) | Tester avec ActoGraph Test, sans toucher aux installations existantes |
 | Mises à jour d'ActoGraph Test : [natives](test-native-updates.md), [Linux](test-linux-updates.md) | Publier et vérifier les mises à jour de la version de test |
 
@@ -63,6 +65,7 @@ Ils gardent le contexte d'un travail passé et ne décrivent pas forcément l'in
 ## Tenir la documentation à jour
 
 - **Une fonctionnalité change** : mettre à jour son guide et la [page produit](product.md). Marquer 🧪 ce qui n'est pas encore dans la version officielle.
+- **Une version est publiée** : écrire d'abord son [entrée de changelog](deployment.md#changelog-obligatoire).
 - **Une version officielle sort** : retirer les marques 🧪 concernées, corriger les numéros de version et refaire les captures de [`images/`](images/) si l'écran a changé.
 - **Un prix ou une offre change** : corriger le [README](../README.md) et [comptes et licences](comptes-et-licences.md).
 - **Un document est périmé** : le déplacer dans `archives/` en gardant son nom, puis corriger les liens.

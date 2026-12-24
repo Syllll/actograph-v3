@@ -1,0 +1,37 @@
+{
+  "version": "3.1.3",
+  "date": "2026-12-10",
+  "channel": "stable",
+  "fr": {
+    "title": "La fusion de chroniques fiabilisée",
+    "summary": [
+      "Fusionnez deux chroniques qui utilisent le même protocole, même s’il contient plusieurs fois le même nom."
+    ],
+    "details": {
+      "improved": [
+        "Quand deux protocoles ne peuvent pas être rapprochés, un message nomme l’observable et les catégories à vérifier.",
+        "Si la fusion échoue, vos choix et le nom saisi restent dans la fenêtre : vous pouvez réessayer."
+      ],
+      "fixed": [
+        "La fusion n’est plus refusée quand deux catégories portent le même nom ou contiennent un observable de même nom.",
+        "Une fusion qui échoue ne laisse plus une chronique incomplète dans votre liste."
+      ]
+    }
+  },
+  "en": {
+    "title": "More reliable chronicle merging",
+    "summary": [
+      "Merge two chronicles that use the same protocol, even if it contains the same name several times."
+    ],
+    "details": {
+      "improved": [
+        "When two protocols cannot be matched, a message names the observable and the categories to check.",
+        "If the merge fails, your choices and the name you typed stay in the window, so you can try again."
+      ],
+      "fixed": [
+        "Merging is no longer refused when two categories share a name or contain an observable with the same name.",
+        "A failed merge no longer leaves an incomplete chronicle in your list."
+      ]
+    }
+  }
+}

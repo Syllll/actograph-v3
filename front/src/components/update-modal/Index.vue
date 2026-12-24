@@ -1,18 +1,20 @@
 <template>
   <DDialog
-    :title="$t('updateModal.title')"
-    :width="'50vw'"
-    :useInnerPadding="false"
+    :title="$t(isDesktopTest ? 'updateModal.titleTest' : 'updateModal.title', { version })"
+    size="lg"
     :model-value="$props.triggerOpen"
     :persistent="state.phase === 'installing'"
     @update:model-value="$emit('update:triggerOpen', $event)"
   >
-    <div class="update-modal-body q-pa-sm">
+    <div class="q-px-sm">
+      <!-- Masquées, pas démontées : les volets ouverts le restent après une erreur. À la fermeture
+           de la fenêtre, tout est démonté ; le service évite alors de relire le flux. -->
+      <UpdateNotes v-show="!['installing', 'error'].includes(state.phase)" :version="version" />
       <div v-if="state.phase === 'ready'" class="column items-center text-center q-py-md">
         <q-icon name="mdi-check-circle-outline" color="positive" size="48px" class="q-mb-sm" />
         <p class="q-mb-none">{{ $t('updateModal.downloadedBody') }}</p>
       </div>
-      <div v-else class="column items-center text-center q-py-md q-gutter-sm">
+      <div v-else-if="state.phase !== 'idle'" class="column items-center text-center q-py-md q-gutter-sm">
         <p class="q-mb-none row items-center justify-center q-gutter-sm">
           <q-spinner
             v-if="['downloading', 'preparing', 'installing'].includes(state.phase)"
@@ -28,11 +30,8 @@
             <template v-else-if="state.phase === 'downloading'">
               {{ $t('updateModal.downloading') }}
             </template>
-            <template v-else-if="state.error">
-              {{ $t('updateModal.errorIntro') }}
-            </template>
             <template v-else>
-              {{ $t('updateModal.readyToDownload') }}
+              {{ $t('updateModal.errorIntro') }}
             </template>
           </span>
         </p>
@@ -91,11 +90,18 @@ import { defineComponent, onUnmounted, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import systemService from '@services/system/index.service';
 import { DDialog, DSubmitBtn, DCancelBtn, DProgressBar } from '@lib-improba/components';
+import UpdateNotes from '@components/changelog/UpdateNotes.vue';
+import { isDesktopTest } from 'src/platform/runtime';
 import type { DesktopUpdatePhase, DesktopUpdateState } from 'src/utils/desktop-update-state';
 
 export default defineComponent({
-  components: { DDialog, DSubmitBtn, DCancelBtn, DProgressBar },
+  components: { DDialog, DSubmitBtn, DCancelBtn, DProgressBar, UpdateNotes },
   props: {
+    /** Version proposée. */
+    version: {
+      type: String,
+      required: true,
+    },
     triggerOpen: {
       type: Boolean,
       default: false,
@@ -220,6 +226,7 @@ export default defineComponent({
     });
 
     return {
+      isDesktopTest,
       state,
       methods,
     };

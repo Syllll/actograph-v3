@@ -1,0 +1,41 @@
+{
+  "version": "3.1.11",
+  "date": "2026-12-23",
+  "channel": "test",
+  "fr": {
+    "title": "Les pauses dans les statistiques, au choix",
+    "summary": [
+      "Choisissez, pour chaque chronique, de compter les pauses dans les statistiques ou de les exclure."
+    ],
+    "details": {
+      "added": [
+        "Réglage « Compter les pauses » dans la page Statistiques, quand la chronique contient des pauses. Il vaut pour les tableaux, les diagrammes et l’export."
+      ],
+      "improved": [
+        "Les pauses sont désormais comptées par défaut : un état en cours continue pendant la pause, comme sur le graphe. Désactivez le réglage pour retrouver les durées d’avant.",
+        "La durée des pauses est rappelée sous le diagramme et dans l’export, avec la façon dont elle est prise en compte."
+      ],
+      "fixed": [
+        "Les pourcentages du diagramme et ceux du tableau sont maintenant les mêmes quand la chronique contient des pauses."
+      ]
+    }
+  },
+  "en": {
+    "title": "Pauses in statistics, your choice",
+    "summary": [
+      "Choose, for each chronicle, whether pauses are counted in the statistics or excluded."
+    ],
+    "details": {
+      "added": [
+        "“Count pauses” setting on the Statistics page, when the chronicle contains pauses. It applies to the tables, the charts and the export."
+      ],
+      "improved": [
+        "Pauses are now counted by default: a current state continues during the pause, as on the graph. Turn the setting off to get the previous durations back.",
+        "The duration of pauses is shown below the chart and in the export, along with how it is treated."
+      ],
+      "fixed": [
+        "The percentages in the chart and in the table now match when the chronicle contains pauses."
+      ]
+    }
+  }
+}

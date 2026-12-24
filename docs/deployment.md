@@ -34,7 +34,8 @@ Le [parseur](../scripts/release-tag.sh) refuse **tout le tag** si une cible est 
 
 1. Vérifier la révision, le dernier numéro livré sur **chaque destination choisie** et les prérequis. Une même version ne doit pas être redéployée sur la même destination. Le nom du tag est public, même pour les paquets privés.
 2. Pour toute combinaison contenant `desktop-test`, vérifier dans **Settings > Environments > desktop-test > Deployment branches and tags** que la règle de type **Tag** `v*_desktop-test` est présente. Elle couvre toutes les versions de test, sans ajout à chaque livraison. Un tag mixte qui ne finit pas par `_desktop-test` (par exemple `v3.1.6_desktop-test_web`) demande sa propre règle. Le job web d’un tag mixte peut démarrer même si le bureau Test est bloqué.
-3. Prévisualiser le tag. Ce bloc ne publie rien. Choisir un numéro neuf avant de le réutiliser.
+3. Pour un tag bureau ou web, **écrire le [changelog](#changelog-obligatoire)** `changelog/X.Y.Z.json`, le vérifier avec `bash scripts/changelog.sh check X.Y.Z test` (ou `stable`), le commiter et le faire arriver sur `main`. Un tag purement mobile passe directement à l'étape suivante.
+4. Prévisualiser le tag. Ce bloc ne publie rien. Choisir un numéro neuf avant de le réutiliser. La prévisualisation est refusée si l'entrée manque ou n'est pas valide.
 
 ```bash
 git switch main
@@ -47,20 +48,67 @@ bash scripts/publish.sh "$tag"
 
 Pour ce seul canal, contrôler `DESKTOP_TEST=true`, `DESKTOP_STABLE=false`, `WEB=false`, `ANDROID=false` et `IOS=false`. L’indicateur général `DESKTOP=true` signifie qu’au moins une compilation bureau est demandée. Relire le SHA affiché.
 
-4. **Envoyer le tag** uniquement après ces vérifications. Cette commande crée le tag sur HEAD et pousse uniquement ce tag. Elle exige des fichiers suivis propres.
+5. **Envoyer le tag** uniquement après ces vérifications. Cette commande crée le tag sur HEAD et pousse uniquement ce tag. Elle exige des fichiers suivis propres et un dossier `changelog/` entièrement commité.
 
 ```bash
 bash scripts/publish.sh "$tag" --push
 ```
 
-5. Surveiller [Build and Publish Release](https://github.com/Syllll/actograph-v3/actions/workflows/publish.yml). Les jobs hors périmètre sont ignorés. La CI écrit la version du tag dans les copies de compilation, sans modifier les versions de `main`. Les livraisons peuvent réussir ou échouer séparément. Un échec ne retire pas ce qui est déjà livré.
-6. Pour `desktop-test`, terminer la [publication privée](test-native-updates.md#construction-et-publication). Le tag lance les quatre compilations. Les postes voient la nouvelle version une fois le manifeste signé et installé pour leur plateforme. Dès la 3.1.7, transmettre uniquement le lien privé de l’installateur. Les mises à jour sont proposées au démarrage sans mot de passe ni fichier supplémentaire. Pour `web`, vérifier les [prérequis du serveur](#version-web).
+6. Surveiller [Build and Publish Release](https://github.com/Syllll/actograph-v3/actions/workflows/publish.yml). Les jobs hors périmètre sont ignorés. La CI écrit la version du tag dans les copies de compilation, sans modifier les versions de `main`. Les livraisons peuvent réussir ou échouer séparément. Un échec ne retire pas ce qui est déjà livré.
+7. Pour `desktop-test`, terminer la [publication privée](test-native-updates.md#construction-et-publication). Le tag lance les quatre compilations. Les postes voient la nouvelle version une fois le manifeste signé et installé pour leur plateforme. Dès la 3.1.7, transmettre uniquement le lien privé de l’installateur. Les mises à jour sont proposées au démarrage sans mot de passe ni fichier supplémentaire. Pour `web`, vérifier les [prérequis du serveur](#version-web).
 
-En cas d’erreur, lire les journaux avant de relancer uniquement les jobs en échec. Un échec du push peut laisser un tag local. Comparer `git rev-parse "$tag"` et `git ls-remote origin "refs/tags/$tag"`. Ne jamais déplacer un tag publié. Une correction de code nécessite une nouvelle version. Pour une promotion ultérieure du bureau Test vers le bureau stable, vérifier le SHA et créer un autre tag portant la cible `desktop` après validation. Le tag de test ne devient jamais stable par lui-même.
+En cas d’erreur, lire les journaux avant de relancer uniquement les jobs en échec. Un échec du push peut laisser un tag local. Comparer `git rev-parse "$tag"` et `git ls-remote origin "refs/tags/$tag"`. Ne jamais déplacer un tag publié. Une correction de code nécessite une nouvelle version. Pour une promotion ultérieure du bureau Test vers le bureau stable, [écrire une entrée `stable` sous un nouveau numéro](#promouvoir-une-version-de-test), vérifier le SHA et créer un autre tag portant la cible `desktop` après validation. Le tag de test ne devient jamais stable par lui-même.
 
 ### Compatibilité
 
 Les anciens tags `desktop-vX.Y.Z-test`, `web-vX.Y.Z-prod` et `web-vX.Y.Z-test` restent reconnus. Le dernier nécessite un environnement de test web séparé. Sa présence dans le code ne signifie pas qu’un site de test existe. Le circuit historique `preprod-vX.Y.Z` est une préversion publique du bureau stable, avec le profil de la stable. Utiliser `desktop-test` pour une installation isolée.
+
+## Changelog obligatoire
+
+Chaque version du bureau ou du web a son fichier `changelog/X.Y.Z.json`, où `X.Y.Z` est le numéro du tag. L'application, la release GitHub et le flux public le reprennent. Le fonctionnement détaillé est dans [historique des versions](features/historique-des-versions.md).
+
+### Quoi écrire
+
+- Un titre, un résumé des grandes nouveautés, puis le détail (nouveautés, améliorations, corrections), **en français et en anglais**.
+- Pour des utilisateurs non techniques, en texte brut : format et règles dans [changelog/README.md](../changelog/README.md).
+- Tout ce qui a changé sur `main` depuis la version précédente du même public.
+
+### Test ou stable
+
+| Cibles du tag | `channel` exigé |
+|---|---|
+| contient `desktop` ou `web` (y compris les tags `web-v…-test`) | `stable` |
+| `desktop-test` sans `desktop` ni `web` | `test` (une entrée `stable` est acceptée) |
+| `preprod-vX.Y.Z` (ancienne préversion du bureau) | `test` (une entrée `stable` est acceptée) |
+| `mobile`, `android`, `ios` seuls | aucune entrée exigée |
+
+ActoGraph Test montre les entrées `test` et `stable`. L'application stable et le web ne montrent que les `stable`.
+
+### Promouvoir une version de test
+
+1. Choisir un **nouveau numéro**.
+2. Écrire son entrée `stable`, qui regroupe tout ce qu'apportent les entrées de test depuis la version stable précédente.
+3. La commiter sur `main`, puis vérifier que le code à publier est bien celui qui a été validé en test (`git diff <tag-de-test> HEAD --stat`).
+4. Créer le tag `desktop` (ou `web`) avec ce nouveau numéro, sous la forme explicite `vX.Y.Z_desktop`.
+
+Le numéro d'une version stable doit dépasser celui de toutes les versions de test déjà publiées. Le circuit historique `publish.sh prod` calcule le sien à partir de `front/package.json` (3.1.3 sur `main`, alors que les versions de test ont dépassé 3.1.15) : ne pas l'utiliser pour cette promotion.
+
+### Ce qui est refusé
+
+- `bash scripts/publish.sh <tag>` (aperçu et `--push`) et `publish.sh prod|preprod …` pour le bureau s'arrêtent si l'entrée manque, n'est pas valide, ou si une entrée `test` accompagne une cible qui exige `stable`. L'envoi exige en plus que l'entrée de la version soit commitée : la CI ne voit que les fichiers commités.
+- La CI refait le même contrôle : le job `parse` de [publish.yml](../.github/workflows/publish.yml), dont dépendent les builds et déploiements, et le job `target` de [web-deploy.yml](../.github/workflows/web-deploy.yml). Un tag refusé est déjà poussé : ne pas le déplacer, corriger et publier un nouveau numéro.
+
+```bash
+bash scripts/changelog.sh check 3.1.16 test          # ou stable
+bash scripts/changelog.sh check-tag v3.1.16_desktop-test
+```
+
+### Flux public et release GitHub
+
+- [pages.yml](../.github/workflows/pages.yml) génère le [flux public](https://syllll.github.io/actograph-v3/changelog.json) à chaque changement de `changelog/` (ou de `scripts/changelog.sh`) sur `main`. Une seule entrée invalide fait échouer la publication des pages.
+- L'application bureau lit ce flux quand elle propose une mise à jour. La page « Historique des versions » du site actograph.io, en préparation, lira le même.
+- **Le flux est public et contient aussi des entrées de test** (les 30 plus récentes, avec toutes les entrées stables), dès leur arrivée sur `main`. Le filtrage se fait chez celui qui lit. Sa génération échoue au-delà de 400 Kio.
+- La release GitHub du bureau (stable et préversion) prend pour texte l'entrée de la version, en français puis en anglais (`bash scripts/changelog.sh notes X.Y.Z`).
 
 ## Circuits historiques du bureau et du mobile
 
@@ -85,7 +133,7 @@ Ces tags déclenchent le pipeline historique.
 
 ### Script de publication
 
-**Attention, ces commandes historiques publient immédiatement.** Elles modifient les versions, créent un commit et poussent le tag.
+**Attention, ces commandes historiques publient immédiatement.** Elles modifient les versions, créent un commit et poussent le tag. Pour le bureau, l'entrée [changelog](#changelog-obligatoire) du **numéro suivant** doit déjà être commitée : `stable` pour `prod`, au moins `test` pour `preprod`.
 
 ```bash
 # Bureau en production, incrément patch (défaut). Équivaut à : prod desktop
@@ -107,10 +155,11 @@ bash scripts/publish.sh preprod desktop-mobile patch
 
 1. **Vérification des versions** : le bureau compare frontend et API. Le mobile compare `mobile/package.json` et `mobile/src-capacitor/package.json`. `desktop-mobile` exige que les trois lignes soient déjà au même numéro.
 2. **Vérification des tags existants** : compare avec les tags du même canal qui embarquent la même plateforme. Un tag `-mobile` compte pour Android et iOS.
-3. **Incrémentation de version** : met à jour les `package.json` de la cible
-4. **Commit et push** : crée un commit avec la nouvelle version et le pousse sur le dépôt distant
-5. **Création du tag** : `prod-vX.Y.Z` pour le bureau. Le suffixe `-mobile`, `-android`, `-ios` ou `-desktop-mobile` sélectionne les autres cibles. Le canal `preprod` remplace le préfixe `prod`.
-6. **Push du tag** : pousse le tag pour déclencher `.github/workflows/publish.yml`
+3. **Contrôle du changelog** (cibles avec bureau) : calcule le nouveau numéro et exige son entrée, commitée
+4. **Incrémentation de version** : met à jour les `package.json` de la cible
+5. **Commit et push** : crée un commit avec la nouvelle version et le pousse sur le dépôt distant
+6. **Création du tag** : `prod-vX.Y.Z` pour le bureau. Le suffixe `-mobile`, `-android`, `-ios` ou `-desktop-mobile` sélectionne les autres cibles. Le canal `preprod` remplace le préfixe `prod`.
+7. **Push du tag** : pousse le tag pour déclencher `.github/workflows/publish.yml`
 
 ### Pipeline CI/CD
 
@@ -255,6 +304,8 @@ ProxyPassReverse /api/ http://127.0.0.1:13236/
 ProxyPass        / http://127.0.0.1:18481/
 ProxyPassReverse / http://127.0.0.1:18481/
 ```
+
+Le numéro affiché dans l’application web est celui du tag déployé (`WEB_VERSION`, transmis au build par `ACTOGRAPH_APP_VERSION`), et l’historique embarqué est celui du dossier `changelog/` de la révision.
 
 Depuis une révision préparée sur l’hôte, `bash scripts/web/deploy-server.sh web-v1.2.3-test config` vérifie la configuration de test sans démarrer de service. Autoriser la toute première création d’une base vide par le fichier `allow-first-start` dans le dossier du canal. Le retirer après cette opération. Protéger la révision avant d’autoriser le tag. Le workflow transfère les seuls chemins de construction et d’exploitation nécessaires. Le [script serveur](../scripts/web/deploy-server.sh) prend un verrou, construit les images, sauvegarde la base existante, met à jour l’API puis le frontal, contrôle la racine et `/api/security/say-hi`, puis consigne `current` et `current-tag`. Un échec après le remplacement d’un conteneur exige un diagnostic humain. Le lien seul ne prouve pas quelle version tourne.
 

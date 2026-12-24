@@ -1,0 +1,49 @@
+{
+  "version": "3.1.12",
+  "date": "2026-12-24",
+  "channel": "test",
+  "fr": {
+    "title": "L’Atelier, un seul écran pour tracer un parcours",
+    "summary": [
+      "Saisissez et mettez en forme un parcours sur un seul écran, l’Atelier : les lignes à gauche, le graphe à droite.",
+      "Cliquez dans une ligne pour ajouter une plage, ou sur une plage pour la modifier. Une année seule suffit comme date."
+    ],
+    "details": {
+      "added": [
+        "Pour créer un Parcours, donnez-lui un nom : la chronique s’ouvre directement dans l’Atelier.",
+        "Ajoutez des lignes et de grandes catégories, renommez-les sur place et faites-les glisser pour les réordonner.",
+        "Ajoutez des lignes d’événements, puis cliquez sur un événement du graphe pour le corriger ou le supprimer.",
+        "Réglez la hauteur, les étiquettes et les couleurs, puis exportez l’image, sans quitter l’Atelier.",
+        "Passez de l’Atelier à l’interface complète et revenez-y quand vous voulez. ActoGraph retient votre choix pour chaque chronique."
+      ],
+      "improved": [
+        "En cas de chevauchement dans l’Atelier, une phrase par plage explique ce qui sera raccourci, coupé ou supprimé avant votre accord.",
+        "Sans relevé Fin, le graphe indique la date où il s’arrête et propose « Prolonger jusqu’à aujourd’hui ».",
+        "« Tout afficher » recadre aussi le graphe après un zoom à la molette.",
+        "La confirmation de suppression d’une plage indique son nom et sa période."
+      ]
+    }
+  },
+  "en": {
+    "title": "The Workshop, one screen to draw a pathway",
+    "summary": [
+      "Enter and format a pathway on a single screen, the Workshop: rows on the left, graph on the right.",
+      "Click in a row to add a range, or on a range to edit it. A year alone is enough as a date."
+    ],
+    "details": {
+      "added": [
+        "To create a Pathway, just give it a name: the chronicle opens directly in the Workshop.",
+        "Add rows and main categories, rename them in place and drag them to reorder them.",
+        "Add events rows, then click an event on the graph to correct or delete it.",
+        "Set the height, labels and colors, then export the image, without leaving the Workshop.",
+        "Switch between the Workshop and the full interface whenever you like. ActoGraph remembers your choice for each chronicle."
+      ],
+      "improved": [
+        "If ranges overlap in the Workshop, one sentence per range explains what will be shortened, split or deleted before you agree.",
+        "Without an End reading, the graph shows the date where it stops and offers “Extend to today”.",
+        "“Show all” also brings the whole graph back into view after zooming with the wheel.",
+        "The confirmation for deleting a range gives its name and period."
+      ]
+    }
+  }
+}

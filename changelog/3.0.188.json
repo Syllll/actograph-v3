@@ -1,0 +1,53 @@
+{
+  "version": "3.0.188",
+  "date": "2026-10-21",
+  "channel": "stable",
+  "fr": {
+    "title": "La saisie manuelle des relevés",
+    "summary": [
+      "Créez une chronique en saisie manuelle pour reporter vos notes d’observation, sans lancer d’enregistrement.",
+      "Corrigez l’horaire et l’observable d’un relevé directement dans le tableau.",
+      "Voyez d’un coup d’œil si une observation est en cours, en pause ou à l’arrêt."
+    ],
+    "details": {
+      "added": [
+        "Type « Saisie manuelle » dans « Nouvelle chronique », avec des dates et heures réelles ou un temps écoulé depuis le début.",
+        "À la création d’une saisie manuelle, vous partez d’un nouveau protocole ou vous copiez celui d’une autre chronique.",
+        "Une flèche à côté du libellé d’un relevé propose les observables du protocole, rangés par catégorie."
+      ],
+      "improved": [
+        "Le bouton + copie le relevé sélectionné, ou le dernier relevé, avec son horaire. La nouvelle ligne est sélectionnée et visible.",
+        "L’horaire d’un relevé se modifie chiffre par chiffre, à partir de l’heure, des minutes ou des secondes. Une date impossible n’est pas enregistrée.",
+        "Le bouton « Terminer » n’apparaît que pendant une observation démarrée. Après une pause, le bouton s’appelle « Reprendre »."
+      ],
+      "fixed": [
+        "Une ancienne chronique que l’on ouvre n’est plus présentée comme une observation en cours.",
+        "Des relevés saisis au même instant gardent leur ordre quand on rouvre la chronique."
+      ]
+    }
+  },
+  "en": {
+    "title": "Manual entry of readings",
+    "summary": [
+      "Create a manual entry chronicle to copy in your observation notes, without starting a recording.",
+      "Correct the time and the observable of a reading directly in the table.",
+      "See at a glance whether an observation is in progress, paused or not running."
+    ],
+    "details": {
+      "added": [
+        "“Manual entry” type in “New chronicle”, with actual dates and times or elapsed time from the start.",
+        "When you create a manual entry chronicle, you start from a new protocol or copy the one from another chronicle.",
+        "An arrow next to a reading’s label lists the observables of the protocol, sorted by category."
+      ],
+      "improved": [
+        "The + button copies the selected reading, or the last one, with its time. The new row is selected and visible.",
+        "A reading’s time is edited digit by digit, starting from the hours, minutes or seconds. An impossible date is not saved.",
+        "The “End” button only appears once an observation has started. After a pause, the button reads “Resume”."
+      ],
+      "fixed": [
+        "Opening an older chronicle no longer shows it as an observation in progress.",
+        "Readings entered at the same moment keep their order when the chronicle is reopened."
+      ]
+    }
+  }
+}

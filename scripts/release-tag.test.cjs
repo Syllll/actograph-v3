@@ -1,9 +1,21 @@
 const { execFileSync, spawnSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { readFileSync } = require('node:fs');
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
 const run = (...args) => execFileSync('bash', ['scripts/release-tag.sh', ...args], {encoding: 'utf8'}).trim();
 const parse = tag => Object.fromEntries(run('parse', tag).split('\n').map(line => line.split('=')));
+
+// publish.sh refuses a version without changelog: give the previews their own entries.
+const withChangelog = (t, ...versions) => {
+  const dir = mkdtempSync(join(tmpdir(), 'release-tag-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const text = {title: 'Test', summary: ['Test.'], details: {}};
+  for (const version of versions) writeFileSync(join(dir, `${version}.json`),
+    JSON.stringify({version, date: '2026-12-24', channel: 'stable', fr: text, en: text}));
+  return {...process.env, CHANGELOG_DIR: dir};
+};
 
 for (const [channel, target, tag] of [
   ['test', 'desktop', 'desktop-v3.1.4-test'],
@@ -40,9 +52,10 @@ test('ambiguous and malformed tags fail closed', () => {
     assert.equal(spawnSync('bash', ['scripts/release-tag.sh','format','test',target,'1.2.3']).status, 1);
   }
 });
-test('web and desktop test default to preview', () => {
+test('web and desktop test default to preview', t => {
+  const env = withChangelog(t, '1.2.3');
   for (const [channel, target] of [['test','desktop'],['test','web'],['prod','web']]) {
-    const output = execFileSync('bash', ['scripts/publish.sh',channel,target,'1.2.3'],{encoding:'utf8'});
+    const output = execFileSync('bash', ['scripts/publish.sh',channel,target,'1.2.3'],{encoding:'utf8',env});
     assert(output.startsWith(run('format',channel,target,'1.2.3')+' at '));
   }
 });
@@ -60,7 +73,8 @@ test('a suffix belongs only to its own destination', () => {
     assert.deepEqual(parse('v3.1.6_' + targets), { ...mixed, TARGETS: targets });
   }
 });
-test('explicit targets can be combined or used alone', () => {
+test('explicit targets can be combined or used alone', t => {
+  const env = withChangelog(t, '3.1.6');
   for (const targets of ['desktop', 'desktop-test', 'mobile', 'web', 'android', 'ios',
     'desktop_desktop-test', 'android_web', 'web_ios_android', 'mobile_desktop_web']) {
     const tag = 'v3.1.6_' + targets;
@@ -73,7 +87,7 @@ test('explicit targets can be combined or used alone', () => {
     assert.equal(actual.WEB, String(has('web')));
     assert.equal(actual.ANDROID, String(has('mobile') || has('android')));
     assert.equal(actual.IOS, String(has('mobile') || has('ios')));
-    assert(execFileSync('bash', ['scripts/publish.sh', tag], {encoding:'utf8'}).startsWith(tag + ' at '));
+    assert(execFileSync('bash', ['scripts/publish.sh', tag], {encoding:'utf8', env}).startsWith(tag + ' at '));
   }
 });
 test('reject the entire list on unsupported, repeated or malformed selections', () => {

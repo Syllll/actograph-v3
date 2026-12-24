@@ -1,0 +1,39 @@
+{
+  "version": "3.0.185",
+  "date": "2026-10-12",
+  "channel": "stable",
+  "fr": {
+    "title": "Des mises à jour plus fiables",
+    "summary": [
+      "L’installation d’une mise à jour ne démarre que lorsqu’elle est vraiment prête, et ActoGraph vous dit où elle en est."
+    ],
+    "details": {
+      "improved": [
+        "La fenêtre de mise à jour indique les étapes de préparation, puis d’installation et de redémarrage.",
+        "Vous pouvez continuer à travailler pendant le téléchargement et la préparation de la mise à jour.",
+        "Si la mise à jour échoue ou prend trop de temps, un message reste affiché et vous indique comment réessayer."
+      ],
+      "fixed": [
+        "Le bouton de redémarrage n’est plus proposé avant que la mise à jour soit prête : il pouvait rester sans effet.",
+        "Cliquer plusieurs fois sur le bouton de redémarrage ne lance plus plusieurs installations à la fois."
+      ]
+    }
+  },
+  "en": {
+    "title": "More reliable updates",
+    "summary": [
+      "An update is installed only once it is really ready, and ActoGraph tells you how far along it is."
+    ],
+    "details": {
+      "improved": [
+        "The update window shows the preparation step, then installation and restart.",
+        "You can keep working while the update downloads and is being prepared.",
+        "If the update fails or takes too long, a message stays on screen and tells you how to retry."
+      ],
+      "fixed": [
+        "The restart button is no longer offered before the update is ready: clicking it could have no effect.",
+        "Clicking the restart button several times no longer starts several installations at once."
+      ]
+    }
+  }
+}

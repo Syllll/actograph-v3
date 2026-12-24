@@ -10,6 +10,10 @@ COPY front/package.json front/yarn.lock ./
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile --non-interactive
 COPY front/ ./
+# quasar.config.js reads ../changelog/*.json and the released version.
+COPY changelog/ /app/changelog/
+ARG APP_VERSION
+ENV ACTOGRAPH_APP_VERSION=$APP_VERSION
 ARG API_URL
 ARG SITE_URL
 ARG SITE_API_URL

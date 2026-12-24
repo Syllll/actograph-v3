@@ -1,0 +1,27 @@
+{
+  "version": "3.1.7",
+  "date": "2026-12-21",
+  "channel": "test",
+  "fr": {
+    "title": "Les mises à jour dès l’installation",
+    "summary": [
+      "ActoGraph Test cherche ses mises à jour dès la première ouverture, sans réglage de votre part."
+    ],
+    "details": {
+      "improved": [
+        "Vous n’avez plus de fichier d’accès à importer pour recevoir les mises à jour."
+      ]
+    }
+  },
+  "en": {
+    "title": "Updates right from installation",
+    "summary": [
+      "ActoGraph Test looks for its updates from the first launch, with nothing for you to set up."
+    ],
+    "details": {
+      "improved": [
+        "You no longer need to import an access file to receive updates."
+      ]
+    }
+  }
+}

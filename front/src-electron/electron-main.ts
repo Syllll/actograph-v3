@@ -4,6 +4,7 @@ import {
   nativeTheme,
   screen,
   ipcMain,
+  net,
   dialog,
   shell,
   powerMonitor,
@@ -20,6 +21,7 @@ import { BackendSupervisor } from './backend-supervisor';
 import { TestDesktopUpdates, testTarget } from './test-desktop-updates';
 import { launchWindowsInstaller, prepareMacInstaller, verifyWindowsInstaller } from './test-native-install';
 import { UpdateController } from './update-controller';
+import { fetchChangelogFeed } from './changelog-feed';
 import { ExportDirectoryPreferences } from './export-directory-preferences';
 import type { ExportContext } from './export-directory-preferences';
 import {
@@ -762,6 +764,13 @@ handleIpc('download-update', async (event, arg) => {
 handleIpc('get-update-state', () => {
   assertUpdatesEnabled();
   return updateController.getState();
+});
+
+// `net.fetch` suit le proxy du système. ActoGraph Test coupe le réseau de
+// Chromium (voir `host-resolver-rules`) : il passe par Node, comme ses mises à jour.
+handleIpc('get-changelog-feed', () => {
+  assertUpdatesEnabled();
+  return fetchChangelogFeed((url, init) => isDesktopTest ? fetch(url, init) : net.fetch(url, init));
 });
 
 handleIpc('install-update', async (event, arg) => {

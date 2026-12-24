@@ -14,6 +14,7 @@
 # `prod` alone is the same as `prod desktop`.
 # A tag without a target suffix (prod-vX.Y.Z) builds desktop only.
 # -mobile builds Android and iOS; -android and -ios build only one platform.
+# Desktop and web releases are refused without changelog/X.Y.Z.json.
 
 if [ -z "$BASH_VERSION" ]; then
     echo "This script must be run with bash, not sh"
@@ -21,6 +22,15 @@ if [ -z "$BASH_VERSION" ]; then
 fi
 
 set -e
+
+# CI only sees committed entries: a forgotten one would burn the pushed tag.
+# Drafts of other versions do not matter. Usage: require_committed_changelog X.Y.Z
+require_committed_changelog() {
+    if [ -n "$(git status --porcelain -- "changelog/$1.json")" ]; then
+        echo "Commit the changelog entry changelog/$1.json before publishing." >&2
+        exit 1
+    fi
+}
 
 if [ -z "$1" ]; then
     echo "No channel provided. Example: bash scripts/publish.sh prod"
@@ -49,9 +59,14 @@ if [[ "$1" == v* || "$1" == test || "${2:-}" == web ]]; then
         fi
     fi
     [[ "$mode" == --dry-run || "$mode" == --push ]] || exit 1
+    bash scripts/changelog.sh check-tag "$tag" >/dev/null
     echo "$tag at $(git rev-parse --short HEAD)"
     [[ "$mode" == --push ]] || exit 0
     git diff --quiet HEAD -- || { echo "Commit tracked changes before tagging." >&2; exit 1; }
+    # shellcheck source=release-tag.sh
+    source scripts/release-tag.sh
+    parse_release_tag "$tag"
+    require_committed_changelog "$RELEASE_VERSION"
     if git show-ref --verify --quiet "refs/tags/$tag"; then
         echo "Tag $tag already exists" >&2
         exit 1
@@ -252,6 +267,13 @@ fi
 
 newVersion=$(bump_version "$currentVersion")
 echo "New version: $newVersion"
+
+if [ "$target" = "desktop" ] || [ "$target" = "desktop-mobile" ]; then
+    changelogChannel=stable
+    [ "$deployType" = "prod" ] || changelogChannel=test
+    bash "$scriptFolderPath/changelog.sh" check "$newVersion" "$changelogChannel"
+    (cd "$repoRoot" && require_committed_changelog "$newVersion")
+fi
 
 if [ "$target" != "desktop" ]; then
     IFS=. read -r new_major new_minor new_patch <<< "$newVersion"
