@@ -64,6 +64,17 @@ describe('OwnedChronicles', () => {
     expect(await load(h.users.alice, id)).not.toHaveProperty('readings');
   });
 
+  it('keeps the stored mode next to the one it is read as', async () => {
+    const id = await h.addChronicle('alice', {
+      name: 'Ancienne',
+      mode: null as any,
+    });
+    expect(await load(h.users.alice, id)).toMatchObject({
+      mode: 'calendar',
+      storedMode: null,
+    });
+  });
+
   it('answers the same for a foreign, a built-in and an absent chronicle', async () => {
     const foreign = await h.addChronicle('bob', { name: 'Bob' });
     const example = await h.db.manager.save(
@@ -160,6 +171,7 @@ describe('OwnedChronicles', () => {
         name: 'Deux',
         chronicleType: 'chronometer',
         mode: 'chronometer',
+        meta: null,
         readingCount: 2,
         firstReadingAt: new Date('2026-12-01T10:00:00Z'),
         lastReadingAt: new Date('2026-12-02T10:00:00.500Z'),
@@ -202,6 +214,18 @@ describe('OwnedChronicles', () => {
     expect(await names({ to: day(5) })).toEqual(['short', 'long']);
     expect(await names({ from: day(3), to: day(4) })).toEqual(['long']);
     expect(await names({ from: day(11) })).toEqual([]);
+  });
+
+  it('fills a page with the chronicles that "keep" accepts', async () => {
+    for (let n = 0; n < 7; n++)
+      await h.addChronicle('alice', { name: `n${n}` });
+    const keep = ({ name }: { name: string }) => ['n0', 'n3'].includes(name);
+    const first = await list(h.users.alice, { limit: 1, keep });
+    expect(first.chronicles.map(({ name }) => name)).toEqual(['n3']);
+    const cursor = first.nextCursor ?? undefined;
+    const second = await list(h.users.alice, { limit: 1, keep, cursor });
+    expect(second.chronicles.map(({ name }) => name)).toEqual(['n0']);
+    expect(second.nextCursor).toBeNull();
   });
 
   it('pages through every chronicle once', async () => {

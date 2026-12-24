@@ -11,6 +11,9 @@ import {
   TYPICAL,
 } from './fixtures';
 
+// Les grandes chroniques d'essai dépassent 5 s sur une machine chargée.
+jest.setTimeout(30_000);
+
 describe('get_chronicle', () => {
   let h: McpHarness;
   let get: ReturnType<typeof caller>;

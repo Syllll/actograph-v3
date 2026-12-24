@@ -19,6 +19,9 @@ import {
 
 const MINUTE = 60_000;
 
+// Les grandes chroniques d'essai dépassent 5 s sur une machine chargée.
+jest.setTimeout(30_000);
+
 describe('get_statistics', () => {
   let h: McpHarness;
   let get: ReturnType<typeof caller>;

@@ -34,6 +34,8 @@
  * - ne pas attraper les erreurs des confirmations ;
  * - ne jamais écrire `videoPath`.
  *
+ * `dryRun` : `work` écrit normalement, puis tout est annulé.
+ *
  * `requestId` rejoué : `work` n'est pas appelé, `replayed` est vrai et `result`
  * est la réponse d'alors (null si elle a été purgée : le dire à l'IA sans
  * refaire l'écriture). `undone` : elle a été annulée depuis.
@@ -61,6 +63,12 @@ export interface WriteRequest<T> {
   summary: string | ((result: T) => string);
   /** Rend un nouvel essai du même envoi sans effet. */
   requestId?: string;
+  /**
+   * Fait tout, contrôles et plafonds compris, puis annule la transaction : un
+   * essai suit ainsi le même chemin que l'écriture. Les identifiants rendus
+   * n'existent pas : ne pas les montrer.
+   */
+  dryRun?: boolean;
 }
 
 export interface WriteOutcome<T> {
@@ -81,6 +89,13 @@ export interface DeletedChronicle {
   interventionId: number;
 }
 
+/** Sort de la transaction d'un essai pour l'annuler ; ne quitte pas `write`. */
+class DryRunDone extends Error {
+  constructor(readonly outcome: WriteOutcome<unknown>) {
+    super('Dry run');
+  }
+}
+
 @Injectable()
 export class ChronicleWriter {
   constructor(
@@ -95,7 +110,8 @@ export class ChronicleWriter {
     request: WriteRequest<T> & { chronicleId: number },
     work: (manager: EntityManager, before: LoadedChronicle) => Promise<T>,
   ): Promise<WriteOutcome<T>> {
-    const { tool, chronicleId, requestId } = request;
+    const { tool, chronicleId } = request;
+    const requestId = request.dryRun ? undefined : request.requestId;
     return this.write(ctx, request, [chronicleId], async (manager) => {
       await this.interventions.assertWithinLimits(manager, ctx.userId, {
         writes: 1,
@@ -127,7 +143,8 @@ export class ChronicleWriter {
       manager: EntityManager,
     ) => Promise<{ chronicleId: number; result: T }>,
   ): Promise<WriteOutcome<T>> {
-    const { tool, requestId } = request;
+    const { tool } = request;
+    const requestId = request.dryRun ? undefined : request.requestId;
     return this.write(ctx, request, [], async (manager) => {
       await this.interventions.assertWithinLimits(manager, ctx.userId, {
         writes: 1,
@@ -232,28 +249,34 @@ export class ChronicleWriter {
   }
 
   /** Début commun : fonction activée, puis envoi déjà traité. */
-  private write<T>(
+  private async write<T>(
     ctx: McpCallContext,
     request: WriteRequest<T> & { chronicleId?: number },
     chronicleIds: number[],
     run: (manager: EntityManager) => Promise<WriteOutcome<T>>,
   ): Promise<WriteOutcome<T>> {
-    return this.confirmations.guard(ctx, () =>
-      this.db.write(chronicleIds, async (manager) => {
-        await this.db.assertEnabled(manager, ctx);
-        // Avant les plafonds : un nouvel essai n'écrit rien, et le refuser
-        // ferait croire que le premier a échoué.
-        const replay = await this.interventions.replay(
-          manager,
-          ctx.userId,
-          request,
-        );
-        if (replay) {
-          return { ...replay, result: replay.result as T, replayed: true };
-        }
-        return run(manager);
-      }),
-    );
+    try {
+      return await this.confirmations.guard(ctx, () =>
+        this.db.write(chronicleIds, async (manager) => {
+          await this.db.assertEnabled(manager, ctx);
+          if (request.dryRun) throw new DryRunDone(await run(manager));
+          // Avant les plafonds : un nouvel essai n'écrit rien, et le refuser
+          // ferait croire que le premier a échoué.
+          const replay = await this.interventions.replay(
+            manager,
+            ctx.userId,
+            request,
+          );
+          if (replay) {
+            return { ...replay, result: replay.result as T, replayed: true };
+          }
+          return run(manager);
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof DryRunDone)) throw error;
+      return error.outcome as WriteOutcome<T>;
+    }
   }
 
   private async load(

@@ -17,6 +17,7 @@ import type {
   ChronicleSnapshotV1,
   SnapshotReading,
 } from '../contracts/snapshot';
+import { foldName } from './read/names';
 
 /** Chronique dont l'appartenance a été vérifiée. Données simples, sans entité. */
 export interface OwnedChronicle {
@@ -27,6 +28,11 @@ export interface OwnedChronicle {
   type: string;
   chronicleType: ChronicleTypeId;
   mode: 'calendar' | 'chronometer';
+  /**
+   * `mode` tel qu'enregistré : null dans les vieilles chroniques, que `mode`
+   * lit comme « calendrier ». Pour un export identique à celui de l'application.
+   */
+  storedMode: string | null;
   meta: Record<string, unknown> | null;
   /** Le chemin lui-même décrit le poste de l'utilisateur : il ne sort pas d'ici. */
   hasVideo: boolean;
@@ -57,6 +63,11 @@ export interface ListOptions {
   /** Garde les chroniques dont la période observée touche [from, to]. */
   from?: Date;
   to?: Date;
+  /**
+   * Second tri, sur chaque chronique, pour ce que SQL ne sait pas juger : une
+   * date ne couvre pas les mêmes instants selon le fuseau de la chronique.
+   */
+  keep?: (chronicle: ChronicleSummary) => boolean;
   limit: number;
   /** `nextCursor` de la page précédente. */
   cursor?: number;
@@ -67,6 +78,7 @@ export interface ChronicleSummary {
   name: string;
   chronicleType: ChronicleTypeId;
   mode: 'calendar' | 'chronometer';
+  meta: Record<string, unknown> | null;
   readingCount: number;
   firstReadingAt: Date | null;
   lastReadingAt: Date | null;
@@ -128,6 +140,7 @@ export class OwnedChronicles {
       description: observation.description ?? null,
       type: observation.type,
       ...facts(observation),
+      storedMode: observation.mode ?? null,
       meta: observation.meta ?? null,
       hasVideo: Boolean(observation.videoPath),
       createdAt: observation.createdAt,
@@ -152,7 +165,7 @@ export class OwnedChronicles {
     options: ListOptions,
   ): Promise<ChroniclePage> {
     const owner = toUserId(userId);
-    const { search, from, to, limit, cursor } = options;
+    const { search, limit, keep } = options;
     const matching = search?.trim()
       ? await this.idsByName(manager, owner, search)
       : undefined;
@@ -160,6 +173,34 @@ export class OwnedChronicles {
       return { chronicles: [], nextCursor: null };
     }
 
+    // Une chronique de plus que demandé dit s'il y a une page suivante.
+    const found: ChronicleSummary[] = [];
+    let { cursor } = options;
+    while (found.length <= limit) {
+      const rows = await this.summaries(manager, owner, {
+        ...options,
+        cursor,
+        matching,
+        limit: limit + 1,
+      });
+      found.push(...(keep ? rows.filter(keep) : rows));
+      if (rows.length <= limit) break;
+      cursor = rows[rows.length - 1].id;
+    }
+    const chronicles = found.slice(0, limit);
+    return {
+      chronicles,
+      nextCursor:
+        found.length > limit ? chronicles[chronicles.length - 1].id : null,
+    };
+  }
+
+  private async summaries(
+    manager: EntityManager,
+    owner: UserId,
+    options: ListOptions & { matching?: number[] },
+  ): Promise<ChronicleSummary[]> {
+    const { from, to, limit, cursor, matching } = options;
     const query = manager
       .createQueryBuilder(Observation, 'observation')
       .leftJoin(
@@ -175,7 +216,7 @@ export class OwnedChronicles {
       .groupBy('observation.id')
       // Ordre stable : une chronique modifiée entre deux pages ne se déplace pas.
       .orderBy('observation.id', 'DESC')
-      .limit(limit + 1);
+      .limit(limit);
     if (matching) {
       query.andWhere('observation.id IN (:...matching)', { matching });
     }
@@ -185,25 +226,24 @@ export class OwnedChronicles {
     if (from) query.andHaving('MAX(reading."dateTime") >= :from', { from });
     if (to) query.andHaving('MIN(reading."dateTime") <= :to', { to });
 
-    const counts = await query.getRawMany<{
+    const rows = await query.getRawMany<{
       id: number;
       readingCount: number | string;
       first: Date | string | null;
       last: Date | string | null;
     }>();
-    const page = counts.slice(0, limit);
-    if (!page.length) return { chronicles: [], nextCursor: null };
+    if (!rows.length) return [];
 
     // Colonnes lues à part, par l'entité : `meta` et les dates y sont converties.
     const observations = await manager
       .createQueryBuilder(Observation, 'observation')
       .where('observation."userId" = :userId', { userId: owner })
       .andWhere('observation.id IN (:...ids)', {
-        ids: page.map(({ id }) => id),
+        ids: rows.map(({ id }) => id),
       })
       .getMany();
     const byId = new Map(observations.map((row) => [row.id, row]));
-    const chronicles = page.flatMap((row) => {
+    return rows.flatMap((row) => {
       const observation = byId.get(row.id);
       if (!observation) return [];
       return [
@@ -211,6 +251,7 @@ export class OwnedChronicles {
           id: observation.id,
           name: observation.name,
           ...facts(observation),
+          meta: observation.meta ?? null,
           readingCount: Number(row.readingCount),
           firstReadingAt: rawDate(row.first),
           lastReadingAt: rawDate(row.last),
@@ -218,10 +259,6 @@ export class OwnedChronicles {
         },
       ];
     });
-    return {
-      chronicles,
-      nextCursor: counts.length > limit ? page[page.length - 1].id : null,
-    };
   }
 
   /** Comparaison faite ici : `LOWER` de SQLite ignore les lettres accentuées. */
@@ -287,15 +324,6 @@ function facts(observation: Observation) {
   const mode: OwnedChronicle['mode'] =
     observation.mode === 'chronometer' ? 'chronometer' : 'calendar';
   return { mode, chronicleType: resolveChronicleType(observation) };
-}
-
-function foldName(name: string): string {
-  return name
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 /** MIN et MAX échappent à TypeORM : SQLite rend du texte UTC sans fuseau. */

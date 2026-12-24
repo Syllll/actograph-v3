@@ -1,6 +1,14 @@
+import { getLocalTimeZone } from '@actograph/core';
 import { McpToolError } from '../contracts/errors';
 import { formatChronicleId, parseChronicleId } from '../contracts/ids';
 import type { McpToolDefinition } from '../contracts/tool';
+import type { ChronicleSummary } from '../domain/owned-chronicles';
+import {
+  Clock,
+  clockOf,
+  parsePeriodBound,
+  timeFields,
+} from '../domain/read/times';
 
 interface Input {
   search?: string;
@@ -10,32 +18,45 @@ interface Input {
   cursor?: string;
 }
 
-/** Une date seule couvre le jour entier, en UTC. */
-function bound(field: 'from' | 'to', value?: string): Date | undefined {
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const INSTANT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+/** Aucun fuseau n'est à plus de 14 heures de l'heure universelle. */
+const WIDEST_OFFSET_MS = 14 * 3_600_000;
+const UTC: Clock = {
+  mode: 'calendar',
+  timeZone: 'UTC',
+  timeZoneSource: 'stored',
+};
+
+/**
+ * Borne du filtre. Une date seule couvre le jour entier dans le fuseau de
+ * chaque chronique : `widest` les contient tous, pour le premier tri en SQL.
+ */
+function bound(side: 'from' | 'to', value?: string) {
   if (value === undefined) return undefined;
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(value);
-  const instant =
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
-  const date = day
-    ? new Date(`${value}T${field === 'to' ? '23:59:59.999' : '00:00:00.000'}Z`)
-    : new Date(instant.test(value) ? value : NaN);
-  // `Date` lit le 31 février comme le 3 mars.
-  const invalidDay = day && date.getTime() && !date.toJSON().startsWith(value);
-  if (!Number.isFinite(date.getTime()) || invalidDay) {
+  try {
+    if (!DAY.test(value) && !INSTANT.test(value)) throw new Error('Format');
+    const time = parsePeriodBound(value, UTC, side).getTime();
+    const margin = DAY.test(value) ? WIDEST_OFFSET_MS : 0;
+    return {
+      widest: new Date(side === 'from' ? time - margin : time + margin),
+      in: (clock: Clock) => parsePeriodBound(value, clock, side).getTime(),
+    };
+  } catch {
     throw new McpToolError(
       'INVALID_DATE',
-      `"${field}" must be a real date such as "2026-12-24", or an instant with its offset such as "2026-12-24T09:30:00+01:00".`,
-      { field },
+      `"${side}" must be a real date such as "2026-12-24", or an instant with its offset such as "2026-12-24T09:30:00+01:00".`,
+      { field: side },
     );
   }
-  return date;
 }
 
 export const listChroniclesTool: McpToolDefinition<Input> = {
   name: 'list_chronicles',
   title: 'List chronicles',
   description:
-    'Lists the chronicles ("chroniques", i.e. recorded observations) of the user, most recently created first, with their type, number of readings ("relevés") and observed period. Start here to get the chronicle ids that the other tools need. Dates are UTC instants; in "chronometer" mode only elapsed times are meaningful, counted from 1989-02-09T00:00:00Z.',
+    'Lists the chronicles ("chroniques", i.e. recorded observations) of the user, most recently created first, with their type, number of readings ("relevés") and observed period. Start here to get the chronicle ids that the other tools need. "observed" gives local times in the time zone of each chronicle, or elapsed times in "chronometer" mode. "now" is the current time, to work out words such as "yesterday"; "defaultTimeZone" is the time zone of the computer (null on the website).',
   inputSchema: {
     type: 'object',
     properties: {
@@ -48,7 +69,7 @@ export const listChroniclesTool: McpToolDefinition<Input> = {
       from: {
         type: 'string',
         description:
-          'Keep only chronicles with an observed period ending on or after this date. ISO 8601: "2026-12-24" (whole day, UTC) or an instant with its offset.',
+          'Keep only chronicles with an observed period ending on or after this date: "2026-12-24" (whole day, in the time zone of each chronicle) or an instant with its offset. Chronicles in chronometer mode have no dates: this filter leaves them out.',
       },
       to: {
         type: 'string',
@@ -78,35 +99,65 @@ export const listChroniclesTool: McpToolDefinition<Input> = {
   },
   kind: 'read',
   async handler(ctx, input, { db, chronicles }) {
+    const { door } = ctx;
+    const from = bound('from', input.from);
+    const to = bound('to', input.to);
+    const keep = (chronicle: ChronicleSummary) => {
+      const { firstReadingAt, lastReadingAt } = chronicle;
+      const clock = clockOf(chronicle, door);
+      return (
+        clock.mode === 'calendar' &&
+        firstReadingAt !== null &&
+        lastReadingAt !== null &&
+        (!from || lastReadingAt.getTime() >= from.in(clock)) &&
+        (!to || firstReadingAt.getTime() <= to.in(clock))
+      );
+    };
     const options = {
       search: input.search,
-      from: bound('from', input.from),
-      to: bound('to', input.to),
+      from: from?.widest,
+      to: to?.widest,
+      ...((from || to) && { keep }),
       limit: input.limit ?? 50,
       cursor:
         input.cursor === undefined
           ? undefined
-          : parseChronicleId(ctx.door, input.cursor),
+          : parseChronicleId(door, input.cursor),
     };
     const page = await db.read((manager) =>
       chronicles.list(manager, ctx.userId, options),
     );
     return {
       structured: {
-        chronicles: page.chronicles.map((chronicle) => ({
-          id: formatChronicleId(ctx.door, chronicle.id),
-          name: chronicle.name,
-          type: chronicle.chronicleType,
-          mode: chronicle.mode,
-          readingCount: chronicle.readingCount,
-          firstReadingAt: chronicle.firstReadingAt?.toISOString() ?? null,
-          lastReadingAt: chronicle.lastReadingAt?.toISOString() ?? null,
-          updatedAt: chronicle.updatedAt.toISOString(),
-        })),
+        now: new Date().toISOString(),
+        // Le fuseau du serveur web ne dit rien de l'utilisateur.
+        defaultTimeZone: door === 'desktop' ? getLocalTimeZone() : null,
+        chronicles: page.chronicles.map((chronicle) => {
+          const { firstReadingAt, lastReadingAt } = chronicle;
+          const clock = clockOf(chronicle, door);
+          return {
+            id: formatChronicleId(door, chronicle.id),
+            name: chronicle.name,
+            type: chronicle.chronicleType,
+            mode: clock.mode,
+            // Sans la phrase de `describeClock`, répétée à chaque ligne.
+            ...(clock.mode === 'calendar' && {
+              timeZone: clock.timeZone,
+              timeZoneSource: clock.timeZoneSource,
+            }),
+            readingCount: chronicle.readingCount,
+            observed: firstReadingAt &&
+              lastReadingAt && {
+                first: timeFields(firstReadingAt.getTime(), clock),
+                last: timeFields(lastReadingAt.getTime(), clock),
+              },
+            updatedAt: chronicle.updatedAt.toISOString(),
+          };
+        }),
         nextCursor:
           page.nextCursor === null
             ? null
-            : formatChronicleId(ctx.door, page.nextCursor),
+            : formatChronicleId(door, page.nextCursor),
       },
     };
   },

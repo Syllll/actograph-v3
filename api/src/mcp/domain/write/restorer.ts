@@ -9,19 +9,7 @@ import type {
   SnapshotReading,
 } from '../../contracts/snapshot';
 import type { OwnedChronicle } from '../owned-chronicles';
-
-const CHUNK = 500;
-/** Colonnes d'un relevé écrites par une restauration. */
-const RESTORED = [
-  'name',
-  'description',
-  'type',
-  'dateTime',
-  'sortOrder',
-  'tempId',
-  'updatedAt',
-  'deletedAt',
-] as const;
+import { chunks, insertReadings, overwriteReadings } from './save-readings';
 
 /**
  * Ramène une chronique à une photographie, sur place et par identifiant :
@@ -115,22 +103,15 @@ export class Restorer {
     }
 
     const undeleted: number[] = [];
-    const changed: Partial<Reading>[] = [];
-    const missing: Partial<Reading>[] = [];
+    const changed: SnapshotReading[] = [];
+    const missing: SnapshotReading[] = [];
     for (const reading of wanted) {
-      const { id, ...fields } = reading;
-      const values = {
-        ...fields,
-        type: fields.type as Reading['type'],
-        dateTime: new Date(fields.dateTime),
-        observation: { id: chronicleId } as Observation,
-      };
-      const row = byId.get(id);
+      const row = byId.get(reading.id);
       // L'application ne détruit aucun relevé ; si une ligne manquait quand
       // même, mieux vaut un nouvel identifiant qu'un relevé perdu.
-      if (!row) missing.push(values);
-      else if (differs(row, reading)) changed.push({ id, ...values });
-      else if (row.deletedAt) undeleted.push(id);
+      if (!row) missing.push(reading);
+      else if (differs(row, reading)) changed.push(reading);
+      else if (row.deletedAt) undeleted.push(reading.id);
     }
     for (const ids of chunks(undeleted)) {
       await manager.update(
@@ -139,26 +120,8 @@ export class Restorer {
         { deletedAt: null as any },
       );
     }
-    // Un décalage de milliers de relevés s'annule par lots : l'identifiant
-    // existe toujours, l'insertion devient donc une mise à jour. La liste des
-    // colonnes est explicite : sans elle, TypeORM omet `id` sur PostgreSQL.
-    for (const values of chunks(changed)) {
-      await manager
-        .createQueryBuilder()
-        .insert()
-        .into(Reading, ['id', 'observation', ...RESTORED])
-        .values(
-          values.map((value) => ({
-            ...value,
-            updatedAt: new Date(),
-            deletedAt: null as any,
-          })),
-        )
-        .orUpdate([...RESTORED], ['id'])
-        .updateEntity(false)
-        .execute();
-    }
-    for (const values of chunks(missing)) await manager.insert(Reading, values);
+    await overwriteReadings(manager, chronicleId, changed);
+    await insertReadings(manager, chronicleId, missing);
   }
 }
 
@@ -171,12 +134,4 @@ function differs(row: Reading, wanted: SnapshotReading): boolean {
     (row.sortOrder ?? null) !== wanted.sortOrder ||
     (row.tempId ?? null) !== wanted.tempId
   );
-}
-
-function chunks<T>(items: T[]): T[][] {
-  const result: T[][] = [];
-  for (let start = 0; start < items.length; start += CHUNK) {
-    result.push(items.slice(start, start + CHUNK));
-  }
-  return result;
 }

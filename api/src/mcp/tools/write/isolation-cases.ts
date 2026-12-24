@@ -52,7 +52,43 @@ function refused(...codes: string[]) {
   };
 }
 
+/** Des lignes valables : le refus ne peut venir que de la chronique visée. */
+const ROWS = [{ time: '2026-12-01 10:00', observable: SECRET }];
+
 export const WRITE_ISOLATION_CASES: Record<string, IsolationCase> = {
+  create_chronicle: {
+    setup,
+    calls: (bob) => [
+      {
+        name: 'Alice',
+        mode: 'calendar',
+        timeZone: 'Europe/Paris',
+        copyProtocolFrom: bob.chronicleId,
+        readings: ROWS,
+      },
+      {
+        name: 'Alice',
+        mode: 'chronometer',
+        copyProtocolFrom: bob.chronicleId,
+        dryRun: true,
+      },
+    ],
+    check: refused('NOT_FOUND'),
+  },
+  add_readings: {
+    setup,
+    calls: (bob) => [
+      { chronicleId: bob.chronicleId, readings: ROWS },
+      { chronicleId: bob.chronicleId, readings: ROWS, dryRun: true },
+      {
+        chronicleId: bob.chronicleId,
+        readings: [{ ...ROWS[0], category: bob.itemId }],
+        onUnknownObservable: 'add',
+        outOfBounds: 'extend',
+      },
+    ],
+    check: refused('NOT_FOUND'),
+  },
   delete_chronicles: {
     setup,
     calls: (bob, { alice = 'desk-1', bobTicket }) => [

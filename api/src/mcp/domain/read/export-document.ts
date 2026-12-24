@@ -85,7 +85,7 @@ function jchronicOf(view: ChronicleView) {
   return buildChronicExport({
     name: chronicle.name,
     description: chronicle.description,
-    mode: chronicle.mode as ObservationModeEnum,
+    mode: chronicle.storedMode as ObservationModeEnum | null,
     meta: chronicle.meta,
     createdAt: chronicle.createdAt,
     updatedAt: chronicle.updatedAt,
