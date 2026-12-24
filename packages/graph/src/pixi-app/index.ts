@@ -1,4 +1,4 @@
-import { Application, Container, EventEmitter, Graphics } from 'pixi.js';
+import { Application, Container, EventEmitter, Graphics, type Texture } from 'pixi.js';
 import { xAxis } from './axis/x-axis';
 import { YAxis } from './axis/y-axis';
 import { DataArea } from './data-area';
@@ -85,6 +85,13 @@ import type {
   GraphToolId,
 } from '../interaction/types';
 
+export interface PixiAppOptions {
+  /** Remplace l'`Application` Pixi (rendu sans navigateur). */
+  application?: Application;
+  /** Remplace la création des textures de motifs (rendu sans navigateur). */
+  createPatternTexture?: (canvas: HTMLCanvasElement) => Texture;
+}
+
 interface IPixiAppInitOptions {
   view: HTMLCanvasElement;
   interactive?: boolean;
@@ -162,7 +169,7 @@ export class PixiApp {
   private graphRenderOptions: IGraphRenderOptions = { ...DEFAULT_GRAPH_RENDER_OPTIONS };
   private exportInProgress = false;
   private exportQueue: Promise<unknown> = Promise.resolve();
-  private patternStore = new PatternTextureStore();
+  private readonly patternStore: PatternTextureStore;
   private renderScheduler = new RenderScheduler();
   private drawFrameScheduled = false;
   private drawResolvers: Array<{
@@ -293,8 +300,9 @@ export class PixiApp {
     maxStretch: 4,
   };
 
-  constructor() {
-    this.app = new Application();
+  constructor(options: PixiAppOptions = {}) {
+    this.app = options.application ?? new Application();
+    this.patternStore = new PatternTextureStore({ textureFactory: options.createPatternTexture });
     this.registerDirtyLayers();
   }
 
@@ -552,6 +560,7 @@ export class PixiApp {
     ) {
       return;
     }
+    if (typeof requestAnimationFrame !== 'function') return;
     this.drawFailureAutoRetryArmed = true;
     this.cancelDrawFailureAutoRetryRaf();
     this.drawFailureAutoRetryRafId = requestAnimationFrame(() => {
@@ -1461,6 +1470,7 @@ export class PixiApp {
     if (this.viewportPaintRafId !== null) {
       return;
     }
+    if (typeof requestAnimationFrame !== 'function') return;
     this.viewportPaintRafId = requestAnimationFrame(() => {
       this.viewportPaintRafId = null;
       if (this.pendingViewportLabelRefresh) {

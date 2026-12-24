@@ -10,6 +10,7 @@
 const esbuild = require('esbuild');
 const path = require('path');
 const fs = require('fs');
+const { buildRender } = require('./scripts/build-render.js');
 
 // Read package.json to get dependencies
 const packageJson = require('./package.json');
@@ -106,6 +107,16 @@ const __bundle_filename = __filename;
     const endTime = Date.now();
     const duration = ((endTime - startTime) / 1000).toFixed(2);
     
+    // Every user loads the main bundle: the graph engine must stay out of it.
+    const misplaced = Object.keys(result.metafile.inputs).filter((file) =>
+      /pixi\.js|opentype\.js|resvg-wasm|packages\/graph/.test(file),
+    );
+    if (misplaced.length) {
+      throw new Error(`Graph rendering inside api.bundle.js: ${misplaced[0]}`);
+    }
+    const render = await buildRender();
+    console.log(`   Graph rendering: ${render.outdir}`);
+
     // Get bundle size
     const bundlePath = './dist/api.bundle.js';
     const stats = fs.statSync(bundlePath);

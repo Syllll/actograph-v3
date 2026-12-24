@@ -1,0 +1,4 @@
+node_modules/
+
+# CommonJS build for the API (yarn build:cjs). dist/ is tracked for now.
+dist-cjs/

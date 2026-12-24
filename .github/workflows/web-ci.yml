@@ -37,6 +37,7 @@ jobs:
         run: |
           yarn install --frozen-lockfile --non-interactive
           yarn build
+          yarn smoke:headless
           yarn test --runInBand
 
       - name: Check API
@@ -111,6 +112,7 @@ jobs:
           set -euo pipefail
           corepack enable
           (cd packages/core && yarn install --frozen-lockfile --non-interactive && yarn build)
+          (cd packages/graph && yarn install --frozen-lockfile --non-interactive && yarn build:cjs)
           (cd api && yarn install --frozen-lockfile --non-interactive && yarn generate:indexes && yarn build && yarn build:bundle)
           shopt -s nullglob
           exports=(e2e/web/test-results{,-webkit}/*/export.jchronic)

@@ -3,12 +3,18 @@ WORKDIR /app/packages/core
 COPY packages/core/ ./
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile --non-interactive && yarn build
 
+# The API build bundles the graph engine into dist/mcp-render, with its fonts:
+# the runtime image needs neither packages/graph nor its node_modules.
+WORKDIR /app/packages/graph
+COPY packages/graph/ ./
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile --non-interactive && yarn build:cjs
+
 WORKDIR /app/api
 COPY api/package.json api/yarn.lock ./
 ENV npm_config_nodedir=/usr/local
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile --non-interactive && node -e "require('better-sqlite3')(':memory:').close()"
 COPY api/ ./
-RUN yarn generate:indexes && yarn build && test -f dist/src/main.js
+RUN yarn generate:indexes && yarn build && test -f dist/src/main.js && test -f dist/mcp-render/render-worker.js
 
 FROM node:20-bookworm-slim
 WORKDIR /app/api
