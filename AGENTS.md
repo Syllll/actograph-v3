@@ -39,11 +39,11 @@ En cas de conflit entre une recette IKB et ce fichier, les spécificités du pro
 
 ## Project overview
 
-ActoGraph v3 is a behavioral observation analysis app (Quasar/Vue.js frontend + NestJS API). The primary development mode is **Electron** (desktop), which bundles the API with SQLite (`better-sqlite3`) for offline use. See `README.md` for full architecture details.
+ActoGraph v3 is a behavioral observation analysis app (Quasar/Vue.js frontend + NestJS API). The primary development mode is **Electron** (desktop), which bundles the API with SQLite (`better-sqlite3`) for offline use. See `docs/architecture.md` for full architecture details.
 
 ## Documentation entry points
 
-Use `README.md` for setup, `docs/README.md` for navigation and `docs/desktop.md` for the current desktop workflow. Dated plans and reviews preserve historical context, not current UI contracts. The shared IKB workflow now lives in `auto-implement/index.md`; this project keeps its existing documentation organization and technical specifics.
+Use `docs/product.md` for what the product does (update it whenever a feature changes; 🧪 marks what is not in the official release yet), `docs/developpement.md` for setup, `docs/README.md` for navigation and `docs/desktop.md` for the current desktop workflow. Dated plans and reviews preserve historical context, not current UI contracts. The shared IKB workflow now lives in `auto-implement/index.md`; this project keeps its existing documentation organization and technical specifics.
 
 ## Running the Electron dev mode
 

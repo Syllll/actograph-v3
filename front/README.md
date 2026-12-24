@@ -1,6 +1,6 @@
 # Frontend ActoGraph v3
 
-Interface Quasar/Vue 3 de l'application bureau Electron et du mode web. Le [README principal](../README.md) décrit la préparation complète, les `.env`, Node 20 et le lancement de l'API SQLite dans un terminal séparé.
+Interface Quasar/Vue 3 de l'application bureau Electron et du mode web. Le [guide de développement](../docs/developpement.md) décrit la préparation complète, les `.env`, Node 20 et le lancement de l'API SQLite dans un terminal séparé.
 
 ## Commandes
 

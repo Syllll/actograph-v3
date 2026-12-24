@@ -1,0 +1,191 @@
+# ActoGraph : le produit
+
+ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
+
+Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le code de `main`. **Celles marquées 🧪 sont en test** : elles ne sont pas dans la version officielle 3.1.3, que l'on télécharge sur [actograph.io](https://actograph.io/fr/download).
+
+- [Les mots du produit](#les-mots-du-produit)
+- [Les types de chronique](#les-types-de-chronique)
+- [Les fonctionnalités, écran par écran](#les-fonctionnalités-écran-par-écran)
+- [Les applications](#les-applications)
+- [Accès étudiant et licences](#accès-étudiant-et-licences)
+- [Ce qui est disponible, ce qui est en test](#ce-qui-est-disponible-ce-qui-est-en-test)
+- [Limites à connaître](#limites-à-connaître)
+
+## Les mots du produit
+
+| Mot | Sens |
+|---|---|
+| **Chronique** | Une observation complète : son protocole, ses relevés et son graphe. Elle s'exporte en un seul fichier, `.jchronic`. |
+| **Protocole** | La grille d'observation : des catégories (Posture, Lieu…) qui contiennent des observables (Debout, Penché…). |
+| **Catégorie continue** | Un état en cours à la fois, jusqu'au suivant : une posture, un lieu. |
+| **Catégorie ponctuelle** | Un événement sans durée : un appel, une alarme. |
+| **Relevé** | Un observable à un instant donné. Début, pause et fin sont aussi des relevés. |
+| **Graphe d'activité** | Les relevés dessinés sur un axe du temps. |
+
+## Les types de chronique
+
+| Type | Pour quoi faire | Temps |
+|---|---|---|
+| **En direct** | Observer sur place | Dates et heures réelles |
+| **Chronomètre** | Observer en durées, sans heure réelle | Temps écoulé |
+| **Vidéo** | Coder une séquence filmée, autant de passages que nécessaire | Temps de la vidéo |
+| **Saisie manuelle** | Reporter des notes prises sur papier, sans enregistrement | Dates ou durées, au choix |
+| **Parcours** 🧪 | Raconter plusieurs années (emplois, formations, lieux de vie) en frises datées | Dates, sans heures |
+
+🧪 Le type s'affiche partout par une puce de couleur, et une chronique peut en changer : l'application annonce ce qui va changer et refuse ce qui ferait perdre des données. Règles : [types de chronique](features/types-de-chronique.md).
+
+## Les fonctionnalités, écran par écran
+
+### Mes chroniques
+
+- Créer une chronique, avec un protocole vide ou copié d'une autre chronique.
+- Retrouver, ouvrir, dupliquer, supprimer ses chroniques.
+- Découvrir le logiciel avec un exemple intégré : « Faire le café », et « Parcours » 🧪.
+- Importer un fichier `.jchronic`, ou `.chronic` d'ActoGraph V1.
+- Fusionner deux chroniques en une troisième, sans toucher aux originales.
+- Récupérer une sauvegarde automatique.
+
+Détails : [chroniques et fichiers](chronic.md).
+
+### Protocole
+
+![Écran Protocole : catégories et observables d'une observation fictive](images/protocole.png)
+
+- Créer des catégories continues ou ponctuelles et leurs observables, les décrire, les renommer.
+- Les réordonner à la souris, copier une catégorie, déplacer un observable d'une catégorie à l'autre.
+- Importer et exporter le protocole en CSV ou Excel, ou le reprendre d'un fichier V1.
+- 🧪 Ranger les catégories dans des groupes.
+- 🧪 Donner à une catégorie une fin explicite, pour qu'un état s'arrête sans qu'un autre commence.
+
+Détails : [protocoles](protocol.md).
+
+### Observation
+
+![Écran Observation : les boutons du protocole et la liste des relevés](images/observation.png)
+
+**Enregistrer**
+- Démarrer, mettre en pause, reprendre, terminer.
+- Un bouton par observable, que l'on dispose librement à l'écran.
+- Avec une vidéo : lecture de 0,25× à 2×, relevés calés sur le temps de la vidéo et repérés sur sa barre de lecture.
+- Suivre le graphe pendant la saisie grâce au mini-graphe.
+- Détacher les boutons, la vidéo ou le mini-graphe dans une autre fenêtre.
+
+**Corriger**
+- Modifier l'heure, le libellé, le type ou la description d'un relevé directement dans la liste.
+- Ajouter, copier, supprimer des relevés, écrire un commentaire.
+- Chercher, et remplacer un libellé partout.
+- Corriger automatiquement les incohérences (pause sans reprise, fin manquante).
+- Voir signalés les relevés hors session ou sans observable correspondant.
+- Importer et exporter les relevés en CSV ou Excel.
+- 🧪 En saisie manuelle, travailler par plages (début, fin, durée) plutôt que relevé par relevé.
+- 🧪 Se voir proposer de reculer le début quand on saisit une date antérieure.
+
+Détails : [relevés](reading.md), [pauses](pauses.md).
+
+### Graphe
+
+![Écran Graphe : une observation fictive de 45 minutes, avec une frise et deux catégories en lignes](images/graphe.png)
+
+**Lire**
+- Zoomer, se déplacer, lire l'heure exacte sous le curseur.
+- Choisir le format du temps.
+- 🧪 Choisir la période affichée avec une réglette à deux poignées, de plusieurs siècles à la milliseconde.
+- 🧪 Un axe du temps qui s'adapte à la durée visible, ou des graduations fixes : année, mois, semaine, jour.
+
+**Mettre en forme**
+- Afficher chaque catégorie en lignes, en frise ou en arrière-plan, ou la masquer.
+- Régler couleurs, épaisseurs et motifs ; étirer les axes ; régler la taille des textes et l'inclinaison des dates.
+- 🧪 Dessiner des événements en traits verticaux sur tout le graphe.
+- 🧪 Écrire le nom des états dans les frises et régler leur hauteur.
+- 🧪 Appliquer une palette de couleurs en une fois.
+
+**Modifier et exporter**
+- 🧪 En saisie manuelle, cliquer sur le graphe pour ajouter ou modifier une plage.
+- Exporter le graphe, la légende ou les deux, en PNG (fond transparent possible), JPEG ou SVG.
+- 🧪 Exporter seulement la période affichée.
+
+Détails : [graphiques](graph.md).
+
+### Atelier 🧪
+
+![Atelier : un parcours professionnel fictif de 2009 à 2024, en frises](images/parcours.png)
+
+L'Atelier réunit saisie et graphe sur un seul écran. C'est l'écran d'ouverture d'un Parcours ; l'interface complète reste à un clic.
+
+- Ajouter des lignes et de grandes catégories, les renommer sur place, les réordonner.
+- Cliquer dans une ligne pour ajouter une plage, sur une plage pour la modifier. Une année seule suffit : `2008`.
+- En cas de chevauchement, voir ce qui sera raccourci ou coupé avant d'accepter.
+- Poser des événements.
+- Régler hauteur, étiquettes et couleurs, puis exporter l'image.
+
+Détails : [Parcours](features/parcours.md), [Atelier](features/atelier.md).
+
+### Statistiques
+
+![Écran Statistiques : répartition du temps entre les activités d'une observation fictive](images/statistiques.png)
+
+- **Vue globale** : durée d'observation, nombre de relevés, pauses, durée par catégorie, et par groupe 🧪.
+- **Par catégorie** : part du temps, durée et nombre d'occurrences de chaque observable, avec diagrammes.
+- **Mode avancé** : croiser les catégories sous conditions, par exemple « les postures pendant l'emballage ».
+- 🧪 Compter ou exclure les pauses, au choix pour chaque chronique.
+- Exporter les tableaux en Excel ou CSV, les diagrammes en PNG ou JPEG.
+
+Détails : [statistiques](statistics.md).
+
+### Enregistrer et partager
+
+- Les données restent sur l'ordinateur. Aucune connexion n'est nécessaire pour travailler, une fois la licence professionnelle activée ou l'accès étudiant choisi.
+- Une copie de sécurité est vérifiée toutes les 10 minutes.
+- Exporter une chronique en `.jchronic` pour la transmettre ou la reprendre sur un autre poste.
+- Envoyer ou récupérer jusqu'à dix chroniques par le cloud actograph.io, seulement quand on le demande.
+
+### Préférences
+
+Français ou anglais, thème clair ou sombre. Le bureau vérifie les mises à jour et propose de les installer.
+
+## Les applications
+
+| Application | Pour qui, pour quoi | État au 24 décembre 2026 |
+|---|---|---|
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.1.3** |
+| **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe | Code en version 1.3.6. [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile) ; sur l'App Store, selon le pays |
+| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | En développement, [non ouvert au public](web.md) |
+| **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
+
+Le site [actograph.io](https://actograph.io/fr/), l'espace client et le cloud sont développés dans un autre dépôt.
+
+## Accès étudiant et licences
+
+L'installeur est le même pour tous. Au premier lancement, on choisit « étudiant·e » ou « professionnel·le ».
+
+- **Étudiant·e : gratuit**, sans clé, pour un usage académique non commercial. [Télécharger](https://actograph.io/fr/get).
+- **Usage professionnel : une licence par utilisateur**, annuelle ou permanente. [Voir les tarifs et demander un devis](https://actograph.io/fr/pricing).
+
+| | Accès étudiant | Licence professionnelle |
+|---|---|---|
+| Écrans et exports | Tous | Tous |
+| Mention à l'écran | Filigrane « Accès étudiant » sur le graphe, bandeau sur les statistiques | Aucune |
+| Activation | Aucune, même hors ligne | Une clé, saisie une première fois en ligne |
+
+Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et licences](comptes-et-licences.md). Le texte qui fait foi est la [licence](../LICENSE).
+
+## Ce qui est disponible, ce qui est en test
+
+| | Version officielle 3.1.3 | 🧪 En test |
+|---|---|---|
+| Types de chronique | En direct, chronomètre, vidéo, saisie manuelle | Parcours, puce de type, changement de type |
+| Protocole | Catégories, observables, CSV et Excel | Groupes, fin explicite |
+| Relevés | Édition, recherche, correction automatique, CSV et Excel | Vue Plages, début à reculer, fin exigée en saisie manuelle |
+| Graphe | Zoom, lignes, frises, arrière-plans, motifs, mini-graphe, PNG, JPEG, SVG | Réglette de période, axe adaptatif, graduations calendaires, traits verticaux, étiquettes de frise, palettes, saisie sur le graphe, Atelier |
+| Statistiques | Globales, par catégorie, mode avancé, exports ; pauses toujours exclues des durées | Pauses au choix (comptées par défaut), statistiques par groupe |
+
+À la publication d'une version officielle, retirer ici les marques 🧪 devenues inutiles et mettre à jour les numéros de version.
+
+## Limites à connaître
+
+- **La vidéo n'est pas dans le fichier exporté** : seul son emplacement l'est. Sur un autre poste, il faut la fournir à part.
+- **La fusion** reprend relevés et protocole, pas les réglages de la chronique ni le lien vers la vidéo.
+- **Les dates** vont de l'an 1 à l'an 9999.
+- **Le cloud** transporte des chroniques sur demande. Il ne synchronise pas les postes en continu.
+- **Le mobile** ne connaît pas les types de chronique et n'affiche pas les traits verticaux ; il conserve ces réglages.

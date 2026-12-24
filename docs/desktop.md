@@ -1,6 +1,6 @@
 # Parcours dans l'application bureau
 
-Guide du parcours dans ActoGraph bureau 3.1.3. Pour installer l'application, utiliser la [page de téléchargement](https://actograph.io/fr/download). Pour développer, consulter le [README](../README.md).
+Ce guide décrit le code de `main`. Ce qui n’est pas encore dans la version officielle 3.1.3 est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test). Pour installer l'application, utiliser la [page de téléchargement](https://actograph.io/fr/download). Pour développer, consulter le [guide de développement](developpement.md).
 
 ## Accès et accueil
 
@@ -69,7 +69,7 @@ Le **Mini-graphe**, dans la barre Observation, affiche un aperçu en direct de l
 
 Le **Graphe** utilise PixiJS pour les événements ponctuels et les segments continus. Il propose zoom, déplacement, réglages de temps et personnalisation des catégories/observables (couleur, épaisseur, motif, mode normal, fond ou frise). Le menu **Axes** règle la taille du texte des deux axes et l'orientation des dates. **Exporter** propose le graphe, la légende ou les deux en PNG, JPEG ou SVG. Le PNG peut avoir un fond transparent. Voir [graphiques](graph.md).
 
-Les **Statistiques** proposent les vues générales, par catégorie, mensuelles et conditionnelles. L'export des données est en Excel ou CSV selon la vue ; les vues nécessitant plusieurs feuilles imposent Excel. Les graphiques statistiques peuvent être exportés en PNG/JPG. Le calcul partagé vit dans `packages/core/src/statistics/` et l'interface dans `front/src/composables/use-statistics/`.
+Les **[Statistiques](statistics.md)** proposent une vue globale, une vue par catégorie et un mode avancé sous conditions. L'export des données est en Excel ou CSV selon la vue ; les vues nécessitant plusieurs feuilles imposent Excel. Les graphiques statistiques peuvent être exportés en PNG/JPG. Le calcul partagé vit dans `packages/core/src/statistics/` et l'interface dans `front/src/composables/use-statistics/`.
 
 La page Observation permet de détacher des panneaux dans des fenêtres secondaires. `use-popout` et `use-window-sync` assurent leur coordination avec la fenêtre principale.
 

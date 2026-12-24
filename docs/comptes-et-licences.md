@@ -1,6 +1,28 @@
 # Comptes, droits et licences
 
-Pour choisir une offre ou vérifier l’existence d’un essai, consulter la [référence produit](reference-produit.md). Pour une clé refusée ou un démarrage hors ligne, voir le [diagnostic de l’activation](license-validation.md).
+L’accès étudiant est gratuit, tout usage professionnel demande une licence par utilisateur. Cette page précise les cas, les offres, les comptes et l’activation. Pour découvrir le logiciel, voir la [page produit](product.md). Pour une clé refusée ou un démarrage hors ligne, voir le [diagnostic de l’activation](license-validation.md).
+
+## Qui paie, qui ne paie pas ?
+
+- **Étudiant inscrit, activité académique non commerciale.** Le [texte de licence, § 1](../LICENSE) prévoit un accès gratuit. Le site demande un établissement et une adresse électronique pour le parcours étudiant. Le [choix « Je suis étudiant·e »](../front/src/pages/gateway/ChooseVersion.vue) sur le bureau fonctionne sans connexion au site. Le compte créé par le formulaire donne accès à l’espace client commun. Il n’existe pas ici de rôle étudiant ni d’espace de travail séparé par école.
+- **Établissement public d’enseignement.** Le même article mentionne l’enseignement et la recherche académique non commerciaux sous les mêmes restrictions. Le catalogue propose aussi une offre payante Ultimate Éducation. Vérifier le statut de la structure, l’usage prévu et les services demandés avant de l’orienter vers une offre.
+- **Usage professionnel ou commercial.** Le [texte de licence, § 2](../LICENSE) demande une licence commerciale par utilisateur et interdit le partage. Pour une commande collective, vérifier les bénéficiaires et les conditions du devis. Un siège géré dans le site ne suffit pas à préciser ces conditions.
+- **Essai professionnel ou gratuité générale.** Aucun troisième choix, compteur d’essai, code d’évaluation ou produit d’essai identifié dans le démarrage et le catalogue v3. La disponibilité du téléchargement et des sources ne confère pas d’autorisation d’essai. Pour une évaluation professionnelle, demander à l’éditeur les conditions applicables. La durée limitée d’une licence ne suffit pas à en faire une offre publique d’essai.
+
+## Offres payantes
+
+Le tableau reprend les prix HT et les durées de la [page des tarifs](https://actograph.io/fr/pricing), relus le 24 décembre 2026. Pour répondre à un client, se reporter au devis et aux dates de sa licence.
+
+| Offre | Public et prix de référence | Usage et services annoncés | Demander un devis |
+|---|---|---|---|
+| Support | Professionnel, 200 € par utilisateur et par an | Licence limitée à 365 jours par défaut, renouvelable. Mises à jour, cloud, mobile et assistance pendant un an. | [Devis](https://actograph.io/fr/store/support?profile=pro) |
+| Ultimate | Professionnel, 950 € par utilisateur | Usage permanent. Mises à jour, cloud, mobile et assistance annoncés pour quatre ans. | [Devis](https://actograph.io/fr/store/ultimate?profile=pro) |
+| Ultimate Éducation | Écoles, universités et contexte éducatif, 650 € par utilisateur | Offre payante aux conditions Ultimate. Le site émet le type `Ultimate`. | [Devis](https://actograph.io/fr/store/ultimate-education?profile=pro) |
+| Ultimate Entreprise | Organisation, sur devis selon le nombre de sièges | Conditions Ultimate avec remises par volume. Vérifier les bénéficiaires et le nombre de sièges sur le devis. | [Devis](https://actograph.io/fr/store/enterprise) |
+
+L’échéance de maintenance Ultimate concerne les services. Le bureau laisse l’usage permanent lorsque la licence n’a pas de limite de temps. Le site calcule les 48 mois inclus à partir de l’achat et gère des prolongations sur la licence existante. Les contrôles de connexion cloud examinés ne vérifient pas cette échéance. Ne pas en déduire une garantie de service illimitée.
+
+Pour actualiser ces indications, vérifier le catalogue et les conditions du site actograph.io, puis les valeurs de la licence émise. Un modèle de licence peut modifier les valeurs par défaut.
 
 ## Quel compte faut-il utiliser ?
 
@@ -93,3 +115,11 @@ Les rôles du site régissent ses espaces. Les [rôles de l’application](../ap
 - **Mot de passe oublié.** Utiliser la récupération du site ou la fenêtre de connexion cloud du bureau. Pour changer de personne sur un poste partagé, déconnecter le cloud et confirmer avant de reconnecter le compte souhaité. Les identifiants de renouvellement sont conservés localement jusqu’à la déconnexion.
 
 Les [sessions du site et de l’application](authentification.md#cloud-actographio) sont distinctes. La connexion cloud passe par `POST /api/auth-tokens`, puis les transferts utilisent `X-Auth-Token`. Voir les [services du bureau](../front/src/services/cloud/) et [l’interface cloud](../front/src/pages/userspace/home/_components/cloud/).
+
+## Écarts à connaître avant de répondre au client
+
+| Question | Ce que montrent les sources |
+|---|---|
+| L’accès étudiant expire-t-il au bout d’un an ? | Le site affiche « Licence annuelle » sur sa page de tarifs. Le bureau indique « Valable tant que vous êtes étudiant » et enregistre uniquement le choix étudiant. Aucun renouvellement annuel automatique constaté sur le poste. |
+| Une clé prouve-t-elle le paiement ? | Les conditions affichées sur le site parlent d’encaissement. Le service de vente peut émettre une licence dès la facturation. Vérifier la facture et le règlement séparément. |
+| Toutes les anciennes clés fonctionnent-elles ? | Le bureau invite à réutiliser sa clé. Il exige encore une réponse compatible et une licence valide. Le site reconnaît davantage de libellés historiques pour la maintenance que le bureau pour l’activation. |

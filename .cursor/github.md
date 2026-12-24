@@ -42,5 +42,5 @@ Pour les **Cloud Agents Cursor**, ajouter `GITHUB_PERSONAL_ACCESS_TOKEN` dans Da
 
 ## Références internes
 
-- État des issues (analyse locale) : `docs/issues-status.md`
+- État des issues (analyse locale) : `docs/archives/issues-status.md` (archive, l’état courant est sur le board)
 - Processus d'implémentation : `.knowledge-base/recipes/glutamat/auto-implement.md`

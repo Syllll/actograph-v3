@@ -10,7 +10,7 @@ Cette procédure concerne une ancienne instance web d’ActoGraph qui possède d
 
 ## Simuler puis appliquer
 
-Avec Compose, le script local permet de faire un essai sur un nouveau projet et applique lui-même les migrations seules. Utiliser uniquement des données fictives pour cet essai. Pour préparer le serveur et déclencher la bascule, suivre la [procédure de déploiement web](deployment.md#version-web-étudiante).
+Avec Compose, le script local permet de faire un essai sur un nouveau projet et applique lui-même les migrations seules. Utiliser uniquement des données fictives pour cet essai. Pour préparer le serveur et déclencher la bascule, suivre la [procédure de déploiement web](deployment.md#version-web).
 
 ```bash
 export WEB_LOCAL_PROJECT=actograph-web-pg-local-reprise-essai

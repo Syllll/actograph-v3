@@ -16,7 +16,7 @@ Intégration des fonctionnalités de personnalisation du graphe d'activité depu
 
 Ces fonctionnalités doivent être présentes dans un **side drawer** qui s'affiche à droite du graphe dans l'onglet concerné. Un changement doit se répercuter dynamiquement dans le graphe.
 
-**Référence v1** : `/home/syl/workdir/improba/symalgo/actograph-v1/actograph/Gui/Graph/Options/GraphOptions.qml`
+**Référence v1** : `actograph-v1/actograph/Gui/Graph/Options/GraphOptions.qml`
 
 ---
 
