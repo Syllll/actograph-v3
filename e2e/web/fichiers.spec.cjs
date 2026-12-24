@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { login } = require('./helpers.cjs');
+const { chooseChronicleType, login } = require('./helpers.cjs');
 test.afterEach(require('./helpers.cjs').removeFixtureProfile);
 
 async function chooseFile(page, trigger, file) {
@@ -85,8 +85,7 @@ async function createVideoObservation(page, videoPath) {
   const chronicle = `Vidéo locale ${Date.now()}`;
   await page.locator('.q-drawer').getByText('Nouvelle chronique', { exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByText('Observer en direct', { exact: true }).click();
-  await page.getByText('Observer sur une vidéo', { exact: true }).click();
+  await chooseChronicleType(page, 'Observation sur une vidéo');
   await chooseFile(page, dialog.getByRole('button', { name: 'Sélectionner une vidéo' }), videoPath);
   await expect(dialog.getByText(path.basename(videoPath), { exact: true })).toBeVisible();
   await dialog.getByRole('textbox').first().fill(chronicle);

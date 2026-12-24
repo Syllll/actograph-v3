@@ -26,7 +26,16 @@ async function login(page, id, { acknowledge = true } = {}) {
   await expect(page.getByText('Se déconnecter', { exact: true }).or(page.locator('.mobile-nav'))).toBeVisible();
 }
 
-module.exports = { origin, site, credentials, login };
+// Dialogue de création : choisit une option du menu « Type de chronique » par son libellé long.
+async function chooseChronicleType(page, label, gesture = 'click') {
+  const field = page.getByRole('dialog').locator('.q-field', { has: page.locator('[data-testid=creation-type]') });
+  await field[gesture]();
+  // Le nom accessible d'une option réunit le libellé et sa description.
+  await page.getByRole('option', { name: new RegExp('^\\s*' + label) })[gesture]();
+  await expect(field).toContainText(label);
+}
+
+module.exports = { origin, site, credentials, login, chooseChronicleType };
 
 // Use only for the specs which keep the same synthetic identity until teardown.
 // Repeated runs should not consume the 50-chronicle quota of a local fixture.

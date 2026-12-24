@@ -58,15 +58,12 @@ const SWITCH_CASE = new RegExp(`\\bcase\\s+${ID}\\s*:`);
  * `purpose` désignent la fenêtre et le fichier vidéo.
  */
 const OTHER_NOTIONS = [
-  { operand: /(^|\.)\w*[mM]ode(\.value)?$/, ids: ['chronometer', 'manual'] },
+  { operand: /(^|[.(!])\w*[mM]ode(\.value)?$/, ids: ['chronometer', 'manual'] },
   { operand: /(^|\.)(component(Name)?|purpose)$/, ids: ['video'] },
 ];
 
 /** Fichiers exclus de la recherche des comparaisons. */
 const COMPARISON_EXCEPTIONS = [
-  // TEMPORAIRE : l'ancien dialogue de création compare `state.kind` et
-  // `state.creationEntry`. À retirer quand il sera construit sur le registre.
-  'pages/userspace/home/_components/active-chronicle/CreateObservationDialog.vue',
   // Noms de fenêtres détachables (`value === 'video' || value === 'buttons'`).
   'composables/use-popout/index.ts',
 ];
@@ -181,6 +178,7 @@ describe('les motifs détectent une infraction', () => {
   it.each([
     "observation.mode === 'chronometer'",
     "'chronometer' === currentMode.value",
+    "if (currentMode.value === 'chronometer') {}",
     "current.meta?.entryMode !== 'manual'",
     "purpose === 'video'",
     "componentName === 'video'",

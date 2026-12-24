@@ -1,4 +1,5 @@
 import { nextTick } from 'vue';
+import { isManualEntry } from '@actograph/core';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -155,7 +156,7 @@ export const useChronicleActions = () => {
       await router.push({
         name: resolveCreationRouteName(
           { mode: diagRes.mode, videoPath: diagRes.videoPath, meta: diagRes.meta },
-          diagRes.meta?.entryMode === 'manual' && !diagRes.sourceObservationId
+          isManualEntry(diagRes) && !diagRes.sourceObservationId
             ? 'user_protocol'
             : 'user_observation',
         ),

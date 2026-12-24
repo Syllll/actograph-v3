@@ -224,17 +224,21 @@
                 <q-item-section>
                   <q-item-label lines="1" class="text-weight-medium">
                     {{ computedState.chronicleDisplayName.value ?? '' }}
+                    <!-- Sur le nom seul : la puce a sa propre info-bulle. -->
+                    <q-tooltip
+                      v-if="
+                        !computedState.isMiniRail.value &&
+                        computedState.chronicleNameNeedsTooltip.value
+                      "
+                      anchor="center right"
+                      self="center left"
+                    >
+                      {{ observation.sharedState.currentObservation.name }}
+                    </q-tooltip>
                   </q-item-label>
-                  <q-tooltip
-                    v-if="
-                      !computedState.isMiniRail.value &&
-                      computedState.chronicleNameNeedsTooltip.value
-                    "
-                    anchor="center right"
-                    self="center left"
-                  >
-                    {{ observation.sharedState.currentObservation.name }}
-                  </q-tooltip>
+                  <div v-if="!computedState.isMiniRail.value">
+                    <chronicle-type-chip clickable class="q-mx-none q-mb-none" />
+                  </div>
                 </q-item-section>
                 <q-item-section side>
                   <q-btn
@@ -257,6 +261,9 @@
                   :offset="[8, 0]"
                 >
                   {{ computedState.chronicleDisplayName.value ?? '' }}
+                  <div v-if="chronicleType.presentation.value">
+                    {{ $t(chronicleType.presentation.value.labelKey) }}
+                  </div>
                 </q-tooltip>
               </q-item>
 
@@ -597,6 +604,8 @@ import MobileNavigation from './MobileNavigation.vue';
 import { compactWorkspace, useDrawer } from 'src/composables/use-drawer';
 import { useRouter } from 'vue-router';
 import { useObservation } from 'src/composables/use-observation';
+import { useChronicleType } from 'src/chronicle-types/use-chronicle-type';
+import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 import { createDialog } from '@lib-improba/utils/dialog.utils';
 import { useI18n } from 'vue-i18n';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
@@ -623,6 +632,7 @@ export default defineComponent({
     MobileNavigation,
     Logo,
     LicenseBadge,
+    ChronicleTypeChip,
   },
   setup() {
     const drawer = useDrawer();
@@ -633,6 +643,7 @@ export default defineComponent({
     const { isStudentAccess, isProfessionalAccess } = license;
     const cloud = cloudEnabled ? useCloud() : null;
     const observation = useObservation();
+    const chronicleType = useChronicleType();
     const { t, locale } = useI18n();
     const chronicleActions = useChronicleActions();
     const chronicleNav = useChronicleNavigation();
@@ -832,6 +843,7 @@ export default defineComponent({
     };
 
     return {
+      chronicleType,
       compactWorkspace, cloudEnabled, isWeb, isDesktopTest,
       methods,
       computedState,

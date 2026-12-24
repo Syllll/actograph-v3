@@ -18,10 +18,22 @@
           active-class="active-item"
           class="observation-item"
         >
+          <q-item-section side>
+            <!-- Avec la puce à libellé à droite, la pastille est décorative pour un lecteur d'écran. -->
+            <chronicle-type-chip
+              :observation="obs"
+              icon-only
+              class="q-ma-none"
+              :aria-hidden="compactWorkspace ? undefined : 'true'"
+            />
+          </q-item-section>
           <q-item-section>
             <q-item-label :class="{ 'text-weight-bold': methods.isActive(obs.id) }">
               {{ obs.name }}
             </q-item-label>
+          </q-item-section>
+          <q-item-section v-if="!compactWorkspace" side>
+            <chronicle-type-chip :observation="obs" class="q-ma-none" />
           </q-item-section>
           <q-item-section side>
             <q-item-label caption>{{ methods.formatDate(obs.updatedAt) }}</q-item-label>
@@ -72,6 +84,7 @@ import { relativeDay } from '@lib-improba/utils/date-format.utils';
 import AllChroniclesDialog from './AllChroniclesDialog.vue';
 import ChronicleListStatus from './ChronicleListStatus.vue';
 import ChronicleActionsMenu from './ChronicleActionsMenu.vue';
+import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 import { deletingObservationIds, observationDeletionRevision, isObservationDeleted } from 'src/utils/observation-mutation-guard';
 
 const MAX_RECENT_ITEMS = 8;
@@ -82,6 +95,7 @@ export default defineComponent({
     AllChroniclesDialog,
     ChronicleActionsMenu,
     ChronicleListStatus,
+    ChronicleTypeChip,
   },
   setup() {
     const observation = useObservation();

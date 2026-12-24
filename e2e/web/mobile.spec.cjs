@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { login, removeFixtureProfile } = require('./helpers.cjs');
+const { chooseChronicleType, login, removeFixtureProfile } = require('./helpers.cjs');
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 test.afterEach(removeFixtureProfile);
@@ -124,8 +124,7 @@ test('conserve la vidéo locale en passant du portrait au paysage', async ({ pag
   await login(page, 923);
   const dialog = page.getByRole('dialog');
   await button(bar(page), 'Nouvelle chronique').tap();
-  await dialog.getByText('Observer en direct', { exact: true }).tap();
-  await page.getByText('Observer sur une vidéo', { exact: true }).tap();
+  await chooseChronicleType(page, 'Observation sur une vidéo', 'tap');
   const [picker] = await Promise.all([
     page.waitForEvent('filechooser'),
     dialog.getByRole('button', { name: 'Sélectionner une vidéo' }).tap(),

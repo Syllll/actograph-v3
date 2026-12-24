@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { login, origin } = require('./helpers.cjs');
+const { chooseChronicleType, login, origin } = require('./helpers.cjs');
 
 test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et bascule aller-retour', async ({ page }) => {
   const unexpected = [];
@@ -10,10 +10,11 @@ test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et
   const name = 'Parcours Atelier ' + Date.now();
   await login(page, 731);
 
-  // Création : « Parcours » choisi en tête du dialogue, le nom seul suffit ; arrivée dans l'Atelier, état vide.
+  // Création : type « Parcours », le nom seul suffit ; arrivée dans l'Atelier, état vide.
   await drawer.getByText('Nouvelle chronique', { exact: true }).click();
-  await dialog.getByText('Parcours (frise sur plusieurs années)').click();
-  await expect(page.locator('[data-testid=creation-entry]')).toHaveCount(0);
+  await chooseChronicleType(page, 'Parcours');
+  await expect(dialog.locator('textarea')).toHaveCount(0);
+  await expect(page.locator('[data-testid=protocol-source]')).toHaveCount(0);
   await dialog.locator('input[type=text]').first().fill(name);
   await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
   await expect(page).toHaveURL(/#\/userspace\/atelier/);

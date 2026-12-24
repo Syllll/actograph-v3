@@ -87,22 +87,16 @@
                 >
                   {{ cellProps.row.name }}
                   <span v-if="narrow" class="block text-caption text-neutral-high">
-                    {{ methods.formatMode(cellProps.row.mode) }} · {{ methods.formatDate(cellProps.row.updatedAt) }}
+                    {{ methods.typeLabel(cellProps.row) }} · {{ methods.formatDate(cellProps.row.updatedAt) }}
                   </span>
                 </button>
               </div>
             </q-td>
           </template>
 
-          <template v-slot:body-cell-mode="cellProps">
+          <template v-slot:body-cell-type="cellProps">
             <q-td :props="cellProps">
-              <q-chip
-                :label="methods.formatMode(cellProps.row.mode)"
-                dense
-                size="sm"
-                :color="cellProps.row.mode === 'chronometer' ? 'blue-2' : 'amber-2'"
-                :text-color="cellProps.row.mode === 'chronometer' ? 'blue-9' : 'amber-9'"
-              />
+              <chronicle-type-chip :observation="cellProps.row" class="q-ma-none" />
             </q-td>
           </template>
 
@@ -154,6 +148,9 @@ import { observationService } from '@services/observations/index.service';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
 import { relativeDay } from '@lib-improba/utils/date-format.utils';
+import { resolveChronicleType } from '@actograph/core';
+import { CHRONICLE_TYPE_PRESENTATION } from 'src/chronicle-types/presentation';
+import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 import ChronicleListStatus from './ChronicleListStatus.vue';
 import ChronicleActionsMenu from './ChronicleActionsMenu.vue';
 import { deletingObservationIds, observationDeletionRevision, isObservationDeleted } from 'src/utils/observation-mutation-guard';
@@ -163,6 +160,7 @@ export default defineComponent({
   components: {
     ChronicleActionsMenu,
     ChronicleListStatus,
+    ChronicleTypeChip,
   },
   props: {
     modelValue: {
@@ -187,11 +185,12 @@ export default defineComponent({
           field: 'name',
         },
         {
-          name: 'mode',
-          align: 'center' as const,
-          label: t('observationsList.colMode'),
-          field: 'mode',
-          headerStyle: 'width: 120px',
+          name: 'type',
+          align: 'left' as const,
+          label: t('observationsList.colType'),
+          // Le type se déduit de la ligne entière (voir la cellule).
+          field: 'id',
+          headerStyle: 'width: 160px',
         },
         {
           name: 'updatedAt',
@@ -290,10 +289,8 @@ export default defineComponent({
         return observation.sharedState.currentObservation?.id === id;
       },
 
-      formatMode(mode: string | null | undefined): string {
-        if (mode === 'chronometer') return t('observationsList.modeChronometer');
-        if (mode === 'calendar') return t('observationsList.modeCalendar');
-        return t('observationsList.modeNa');
+      typeLabel(row: IObservation): string {
+        return t(CHRONICLE_TYPE_PRESENTATION[resolveChronicleType(row)].labelKey);
       },
 
       formatDate(val: string): string {

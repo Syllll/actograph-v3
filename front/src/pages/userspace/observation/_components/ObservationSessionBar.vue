@@ -4,6 +4,7 @@
       <div class="row items-center q-gutter-xs">
         <q-icon name="edit_note" size="18px" />
         <strong>{{ $t('observation.manualEntryLabel') }}</strong>
+        <chronicle-type-chip size="md" clickable class="q-my-none" />
         <q-space />
         <MiniGraphToggle />
       </div>
@@ -44,6 +45,8 @@
           {{ $t('observation.noProtocolSessionDisabled') }}
         </q-tooltip>
       </span>
+
+      <chronicle-type-chip size="md" clickable class="q-ma-none" />
 
       <ModeToggle
         v-if="canChangeMode"
@@ -102,6 +105,7 @@ import {
 } from '@actograph/core';
 import ModeToggle from './ModeToggle.vue';
 import MiniGraphToggle from 'src/components/mini-graph/MiniGraphToggle.vue';
+import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 import {
   confirmAndCompleteObservationStop,
   handleRecPauseClick,
@@ -114,6 +118,7 @@ export default defineComponent({
   components: {
     ModeToggle,
     MiniGraphToggle,
+    ChronicleTypeChip,
   },
 
   props: {
