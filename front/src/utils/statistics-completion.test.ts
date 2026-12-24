@@ -17,9 +17,9 @@ jest.mock('src/composables/use-observation/use-readings', () => ({ waitForPendin
 jest.mock('src/pages/userspace/observation/_components/readings-side/EditReadingDialog.vue', () => ({ name: 'EditReadingDialog' }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('src/composables/use-statistics', () => ({ useStatistics: () => ({
-  computedState: { canCalculateStatistics: ref(true), hasPauses: mockHasPauses, pausesCounted: mockPausesCounted },
+  computedState: { canCalculateStatistics: ref(true), hasPauses: mockHasPauses, pausesCounted: mockPausesCounted, hasSessionGaps: mockHasSessionGaps, sessionGapsCounted: ref(true) },
   sharedState: mockStatistics,
-  methods: { loadGeneralStatistics: mockLoad, setPausesCounted: mockSetPausesCounted },
+  methods: { loadGeneralStatistics: mockLoad, setPausesCounted: mockSetPausesCounted, setSessionGapsCounted: mockSetSessionGapsCounted },
 }) }));
 jest.mock('src/composables/use-statistics/use-statistics-export', () => ({ useStatisticsExport: () => ({}) }));
 jest.mock('src/composables/use-license', () => ({ useLicense: () => ({ isStudentAccess: ref(false) }) }));
@@ -36,6 +36,8 @@ const mockLoad = jest.fn().mockResolvedValue(undefined);
 const mockHasPauses = ref(false);
 const mockPausesCounted = ref(true);
 const mockSetPausesCounted = jest.fn().mockResolvedValue(undefined);
+const mockHasSessionGaps = ref(false);
+const mockSetSessionGapsCounted = jest.fn().mockResolvedValue(undefined);
 const mockSync = jest.fn().mockResolvedValue(undefined);
 const mockReadings = reactive({ currentReadings: [] as IReading[] });
 const mockObservation = {
@@ -76,7 +78,7 @@ describe('réglage « Compter les pauses »', () => {
     mockObservation.sharedState.currentObservation = { id: 1, meta: undefined };
     mockReadings.currentReadings = [marker(ReadingTypeEnum.START, 1000), marker(ReadingTypeEnum.DATA, 2000), marker(ReadingTypeEnum.STOP, 3000)];
   });
-  afterEach(() => { mockHasPauses.value = false; mockPausesCounted.value = true; });
+  afterEach(() => { mockHasPauses.value = false; mockPausesCounted.value = true; mockHasSessionGaps.value = false; });
 
   it('n’est proposé que si la chronique contient des pauses', () => {
     const wrapper = mountPage();
@@ -92,6 +94,19 @@ describe('réglage « Compter les pauses »', () => {
     expect(toggle.text()).toContain('statisticsUi.pausesToggleLabel');
     await toggle.trigger('click');
     expect(mockSetPausesCounted).toHaveBeenCalledWith(false);
+    wrapper.unmount();
+  });
+
+  it('le temps entre les séances a sa propre bascule, seulement s’il y en a', async () => {
+    let wrapper = mountPage();
+    expect(wrapper.find('[data-test="session-gaps-counted-toggle"]').exists()).toBe(false);
+    wrapper.unmount();
+    mockHasSessionGaps.value = true;
+    wrapper = mountPage();
+    const toggle = wrapper.get('[data-test="session-gaps-counted-toggle"]');
+    expect(toggle.attributes('aria-checked')).toBe('true');
+    await toggle.trigger('click');
+    expect(mockSetSessionGapsCounted).toHaveBeenCalledWith(false);
     wrapper.unmount();
   });
 });

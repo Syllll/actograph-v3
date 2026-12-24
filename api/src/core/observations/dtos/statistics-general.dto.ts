@@ -17,6 +17,9 @@ export class GeneralStatisticsDto {
   observationDuration!: number; // Duration minus pauses in milliseconds
 
   @Expose()
+  sessionGapDuration?: number; // Temps entre les séances (ms) ; absent sans séance suivante
+
+  @Expose()
   categories!: CategoryStatisticsSummaryDto[];
 
   /** Statistiques par groupe de catégories ; absent quand aucune catégorie n'a de groupe. */

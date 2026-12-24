@@ -53,8 +53,9 @@ function toCoreReading(entity: IReadingEntity): IReading {
  * 
  * This function silently corrects readings by:
  * - Sorting readings chronologically
- * - Removing duplicate START and STOP readings (keep first START, last STOP)
- * - Ensuring START is first and STOP is last
+ * - Removing duplicate START and STOP readings within a session (keep first START, last STOP);
+ *   a START that follows a STOP opens a new session, sessions are never joined
+ * - Ensuring START is first and STOP is last in each session
  * - Pairing PAUSE_START/PAUSE_END correctly
  * - Adding missing pause readings
  * - Repositioning STOP to be after the last reading

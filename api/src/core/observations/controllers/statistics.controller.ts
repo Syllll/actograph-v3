@@ -26,8 +26,10 @@ import {
 /**
  * `?includePauses=true|false` : compter ou non le temps de pause. Absent ou
  * autre valeur : le réglage de la chronique (`meta.pausesInStatistics`).
+ * `?includeSessionGaps=true|false` : de même pour le temps entre les séances
+ * (`meta.sessionGapsInStatistics`).
  */
-function parseIncludePauses(value: unknown): boolean | undefined {
+function parseOptionalBoolean(value: unknown): boolean | undefined {
   if (value === 'true') return true;
   if (value === 'false') return false;
   return undefined;
@@ -49,6 +51,7 @@ export class StatisticsController extends BaseController {
     @Req() req: any,
     @Param('id', ParseIntPipe) id: number,
     @Query('includePauses') includePauses?: string,
+    @Query('includeSessionGaps') includeSessionGaps?: string,
   ): Promise<GeneralStatisticsDto> {
     const user = req.user;
 
@@ -60,7 +63,8 @@ export class StatisticsController extends BaseController {
 
     return await this.statisticsService.getGeneralStatistics(
       id,
-      parseIncludePauses(includePauses),
+      parseOptionalBoolean(includePauses),
+      parseOptionalBoolean(includeSessionGaps),
     );
   }
 
@@ -72,6 +76,7 @@ export class StatisticsController extends BaseController {
     @Param('id', ParseIntPipe) id: number,
     @Param('categoryId') categoryId: string,
     @Query('includePauses') includePauses?: string,
+    @Query('includeSessionGaps') includeSessionGaps?: string,
   ): Promise<CategoryStatisticsDto> {
     const user = req.user;
 
@@ -84,7 +89,8 @@ export class StatisticsController extends BaseController {
     return await this.statisticsService.getCategoryStatistics(
       id,
       categoryId,
-      parseIncludePauses(includePauses),
+      parseOptionalBoolean(includePauses),
+      parseOptionalBoolean(includeSessionGaps),
     );
   }
 
@@ -96,6 +102,7 @@ export class StatisticsController extends BaseController {
     @Param('id', ParseIntPipe) id: number,
     @Body() request: ConditionalStatisticsRequestDto,
     @Query('includePauses') includePauses?: string,
+    @Query('includeSessionGaps') includeSessionGaps?: string,
   ): Promise<ConditionalStatisticsDto> {
     const user = req.user;
 
@@ -108,7 +115,8 @@ export class StatisticsController extends BaseController {
     return await this.statisticsService.getConditionalStatistics(
       id,
       request,
-      parseIncludePauses(includePauses),
+      parseOptionalBoolean(includePauses),
+      parseOptionalBoolean(includeSessionGaps),
     );
   }
 }

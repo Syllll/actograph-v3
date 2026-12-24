@@ -271,6 +271,17 @@ describe('export : place des pauses', () => {
     expect(rows.map((row) => row.observableName)).toEqual(['A', 'B']);
   });
 
+  it('dit aussi ce que devient le temps entre les séances', () => {
+    const labels = (sessionGapsCounted?: boolean) => buildStatisticsWorksheets({
+      activeTab: 'category', generalStatistics: null, conditionalStatistics: null,
+      categoryStatistics: { ...counted, sessionGapDuration: 2 * MIN },
+      t, formatDuration, sessionGapsCounted,
+    })![0].rows.slice(3);
+    const row = { onDuration: `${2 * MIN}ms`, onPercentage: '', onCount: '' };
+    expect(labels()).toEqual([{ observableName: 'statisticsUi.exportSessionGapsCountedRow', ...row }]);
+    expect(labels(false)).toEqual([{ observableName: 'statisticsUi.exportSessionGapsExcludedRow', ...row }]);
+  });
+
   it('mode avancé : même ligne de pause, après les observables', () => {
     const rows = buildStatisticsWorksheets({
       activeTab: 'advanced', generalStatistics: null, categoryStatistics: null,

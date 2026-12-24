@@ -146,8 +146,13 @@
               :colors="pieChartColors"
               :height="400"
             />
-            <div v-if="pausesCaption" class="text-caption text-grey-7 q-mt-xs" data-test="pauses-caption">
-              {{ pausesCaption }}
+            <div
+              v-for="caption in setAsideTimeCaptions"
+              :key="caption"
+              class="text-caption text-grey-7 q-mt-xs"
+              data-test="set-aside-time-caption"
+            >
+              {{ caption }}
             </div>
           </div>
 
@@ -454,14 +459,9 @@ export default defineComponent({
       return buildCategoryPieChartColors(resolvedColors, unaccountedPieDuration.value > 0);
     });
 
-    /** Sous le camembert : ce que deviennent les pauses de la fenêtre filtrée, avec leur durée. */
-    const pausesCaption = computed(() => {
-      const pauseDuration = statistics.sharedState.conditionalStatistics?.targetCategory?.pauseDuration || 0;
-      if (pauseDuration <= 0) return '';
-      return t(statistics.computedState.pausesCounted.value
-        ? 'statisticsUi.pausesCountedCaption'
-        : 'statisticsUi.pausesExcludedCaption', { duration: statistics.methods.formatDuration(pauseDuration) });
-    });
+    /** Sous le camembert : ce que deviennent les pauses et le temps entre les séances de la fenêtre filtrée. */
+    const setAsideTimeCaptions = computed(() =>
+      statistics.methods.describeSetAsideTime(statistics.sharedState.conditionalStatistics?.targetCategory));
 
     // Une seule liste triée sert de source à la fois pour les barres et
     // leurs couleurs, afin qu'elles restent alignées après le tri.
@@ -519,7 +519,7 @@ export default defineComponent({
       barChartTitleText,
       pieChartData,
       pieChartColors,
-      pausesCaption,
+      setAsideTimeCaptions,
       barChartData,
       barChartColors,
       isContinuousCategory,

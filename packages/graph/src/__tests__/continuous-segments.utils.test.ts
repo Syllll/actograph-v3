@@ -42,6 +42,19 @@ describe('continuous-segments.utils', () => {
   });
 
   describe('mergeContinuousCategoryReadings', () => {
+    it('trace la séance qui commence à l’instant exact où la précédente finit', () => {
+      const at = (hour: number) => new Date(Date.UTC(1989, 1, 9, hour));
+      const [a, stop, b, end] = [
+        mk({ type: ReadingTypeEnum.DATA, name: 'A', dateTime: at(0), id: 2 }),
+        mk({ type: ReadingTypeEnum.STOP, name: 'Fin', dateTime: at(4), id: 3 }),
+        mk({ type: ReadingTypeEnum.DATA, name: 'B', dateTime: at(4), id: 5 }),
+        mk({ type: ReadingTypeEnum.STOP, name: 'Fin', dateTime: at(6), id: 6 }),
+      ];
+      const merged = mergeContinuousCategoryReadings([a, b], [stop, end]);
+      expect(merged).toEqual([a, stop, b, end]);
+      expect(getContinuousSegmentStartIndices(merged)).toEqual([0, 2]);
+    });
+
     it('returns empty when category has no DATA', () => {
       const boundaries = [
         mk({ type: ReadingTypeEnum.STOP, dateTime: new Date('2024-01-01T10:30:00Z') }),

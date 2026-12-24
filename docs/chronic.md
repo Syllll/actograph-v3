@@ -91,9 +91,17 @@ La route HTTP et le traitement d'import acceptent un `File` fourni par un client
 
 ## Fusionner deux chroniques
 
-Ouvrir une chronique pour accéder à **Fusionner** dans le tiroir. Sélectionner deux chroniques distinctes, puis saisir un nom et, si nécessaire, une description. La fusion crée une troisième chronique et laisse les sources intactes. L'API lit les relevés déjà persistés, les réunit à leur horodatage d'origine, les ordonne et lance la correction automatique. Elle réunit les éléments de protocole compatibles ou indique les observables dont le type ou les catégories empêchent le rapprochement. Un conflit laisse la boîte de dialogue ouverte avec les sélections et le nom saisi.
+Ouvrir une chronique pour accéder à **Fusionner** dans le tiroir. Sélectionner deux chroniques distinctes, puis saisir un nom et, si nécessaire, une description. La fusion crée une troisième chronique et laisse les sources intactes. L'API lit les relevés déjà persistés et réunit les éléments de protocole compatibles, ou indique les observables dont le type ou les catégories empêchent le rapprochement. Un refus laisse la boîte de dialogue ouverte avec les sélections et le nom saisi.
 
-Le résultat est créé avec son propre protocole et son graphe dans une transaction. La fusion reprend les relevés, le protocole et les annotations du graphe, avec un nom et une description propres au résultat. Le mode, les autres métadonnées de la chronique (accord d’ajustement et relevés d’origine compris) et le lien vidéo des sources ne sont pas repris. Pour des relevés au chronomètre issus de deux sources, leurs temps restent relatifs au même zéro.
+**Séances.** Chaque source est d'abord [corrigée](reading.md#correction-automatique) séparément, puis ses séances sont ajoutées au résultat avec leur Début et leur Fin. Deux séances qui se chevauchent n'en font qu'une, du premier Début à la dernière Fin. Le temps entre deux séances compte dans les [statistiques](statistics.md#règles-de-calcul), sauf réglage contraire.
+
+**Chronomètre.** Deux chronomètres partent du même zéro : la seconde chronique choisie est placée juste après la fin de la première, annotations comprises. Deux observations de la même vidéo font exception : leurs temps se correspondent déjà, ils sont gardés, ainsi que le lien vers la vidéo.
+
+**Type et réglages.** Le résultat garde le mode, le type quand les deux sources ont le même, et les groupes de catégories des deux. Un réglage identique dans les deux sources est repris, sinon il revient à la valeur par défaut du type. Le fuseau est celui de la première source qui en a un. L'accord d'ajustement, les relevés d'origine et la période affichée ne sont pas repris.
+
+**Refus.** La fusion est refusée, avec une explication, entre une chronique en dates et une chronique au chronomètre, ou quand une saisie manuelle qui exige un relevé de fin n'en a pas.
+
+Une chronique fusionnée avec la version 3.1.3 a perdu le Début et la Fin de sa seconde séance : refaire la fusion depuis les originales.
 
 ## Échanger des relevés ou un protocole
 
@@ -126,7 +134,7 @@ La connexion actograph.io est distincte du JWT local. `use-cloud` et `actographC
 
 - Export : `api/src/core/observations/services/observation/export.ts` et `front/src/services/observations/export.service.ts`.
 - Import : `api/src/core/observations/services/observation/import/` et `front/src/services/observations/import.service.ts`.
-- Fusion : `api/src/core/observations/services/observation/index.service.ts` et `merge-protocol-items.ts` dans le même dossier.
+- Fusion : `api/src/core/observations/services/observation/index.service.ts`, avec `merge-readings.ts` (séances), `merge-chronicle-settings.ts` (type, réglages, refus), `merge-protocol-items.ts` et `merge-annotations.ts` dans le même dossier.
 - CSV et Excel : `packages/core/src/exchange/`, `api/src/core/observations/services/exchange.service.ts` et `front/src/services/observations/tabular-exchange.service.ts`.
 - Actions : `front/src/composables/use-chronicle-actions/`.
 - Autosave : `front/src/composables/use-autosave/` et `front/src/services/observations/autosave.service.ts`.

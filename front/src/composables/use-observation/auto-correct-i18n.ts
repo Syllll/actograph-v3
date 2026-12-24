@@ -33,6 +33,8 @@ export function localizeAutoCorrectAction(
       return t('readingsUi.autoCorrectMoveStartFront');
     case 'reposition_stop_after_last':
       return t('readingsUi.autoCorrectRepositionStop', { dateTime });
+    case 'reposition_session_stop':
+      return t('readingsUi.autoCorrectRepositionSessionStop', { dateTime });
     case 'add_missing_stop':
       return t('readingsUi.autoCorrectAddStopAfterLast', { dateTime });
     case 'remove_unpaired_pause_starts':

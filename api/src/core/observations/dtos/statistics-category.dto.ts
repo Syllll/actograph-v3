@@ -14,6 +14,9 @@ export class CategoryStatisticsDto {
   pauseDuration?: number; // Total pause duration in milliseconds for this observation
 
   @Expose()
+  sessionGapDuration?: number; // Temps entre les séances (ms) ; absent sans séance suivante
+
+  @Expose()
   totalCategoryDuration?: number; // Total duration of all observables in this category (milliseconds)
 
   @Expose()

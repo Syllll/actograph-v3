@@ -11,8 +11,6 @@ import { Observation } from '../../entities/observation.entity';
 import {
   ObservationType,
   ObservationModeEnum,
-  compareReadingsByTime,
-  autoCorrectReadings,
   ORIGINAL_READINGS_META_KEY,
   ProtocolItemTypeEnum,
   ProtocolItemActionEnum,
@@ -47,6 +45,13 @@ import {
 } from '../observation-quota';
 import { mergeProtocolItems } from './merge-protocol-items';
 import { mergeAnnotationsMeta } from './merge-annotations';
+import {
+  assertMergeable,
+  mergeChronicleSettings,
+  mustPlaceEndToEnd,
+  readingsToMerge,
+} from './merge-chronicle-settings';
+import { computeEndToEndOffset, mergeSourceReadings } from './merge-readings';
 
 interface CreateObservationOptions {
   userId: number;
@@ -632,16 +637,25 @@ export class ObservationService extends BaseService<
             'Correct invalid reading timestamps before merging observations',
           );
         }
-        sourceReadings.sort(compareReadingsByTime);
-        const { correctedReadings } = autoCorrectReadings(
-          sourceReadings.map(({ name, description, type, dateTime }) => ({
-            name,
-            description,
-            type,
-            dateTime,
+        const mergeSources = [left, right].map((source) => ({
+          name: source.name,
+          mode: source.mode,
+          videoPath: source.videoPath,
+          meta: source.meta,
+          readings: source.readings ?? [],
+        }));
+        assertMergeable(mergeSources);
+        const [leftReadings, rightReadings] = mergeSources.map(readingsToMerge);
+        const offsetMs = mustPlaceEndToEnd(mergeSources)
+          ? computeEndToEndOffset(leftReadings, rightReadings)
+          : 0;
+        const mergedReadings = mergeSourceReadings([
+          leftReadings,
+          rightReadings.map((reading) => ({
+            ...reading,
+            dateTime: new Date(reading.dateTime.getTime() + offsetMs),
           })),
-          true,
-        );
+        ]);
 
         const leftItems = this.parseProtocolItems(left.protocol);
         const rightItems = this.parseProtocolItems(right.protocol);
@@ -649,13 +663,20 @@ export class ObservationService extends BaseService<
           leftItems,
           rightItems,
         );
-        const meta = mergeAnnotationsMeta(
+        const settings = mergeChronicleSettings(mergeSources);
+        const annotationsMeta = mergeAnnotationsMeta(
           [
             { meta: left.meta, items: leftItems, itemIds: leftIds },
-            { meta: right.meta, items: rightItems, itemIds: rightIds },
+            {
+              meta: right.meta,
+              items: rightItems,
+              itemIds: rightIds,
+              offsetMs,
+            },
           ],
           items,
         );
+        const meta = { ...settings.meta, ...annotationsMeta };
         const observation = await manager.save(
           Observation,
           manager.create(Observation, {
@@ -663,7 +684,9 @@ export class ObservationService extends BaseService<
             name: options.name,
             description: options.description,
             type: ObservationType.Normal,
-            meta,
+            mode: settings.mode,
+            videoPath: settings.videoPath,
+            meta: Object.keys(meta).length ? meta : undefined,
           }),
         );
         await manager.save(
@@ -680,8 +703,8 @@ export class ObservationService extends BaseService<
             observation: { id: observation.id },
           }),
         );
-        if (correctedReadings.length) {
-          const readings = correctedReadings.map((reading, index) =>
+        if (mergedReadings.length) {
+          const readings = mergedReadings.map((reading, index) =>
             manager.create(Reading, {
               observation: { id: observation.id },
               name: reading.name ?? null,

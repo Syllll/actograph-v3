@@ -500,6 +500,20 @@ describe('manual initialization and correction integration', () => {
     expect(sharedState.currentReadings[0].dateTime).toEqual(time);
   });
 
+  it('keeps both sessions and applies the confirmed end to the last one', async () => {
+    const { START, STOP } = ReadingTypeEnum;
+    const at = (seconds: number) => new Date(+time + seconds * 1000);
+    await load([
+      { ...row(1, 'Start 1', at(0)), type: START }, row(2, 'A', at(1)), { ...row(3, 'End 1', at(2)), type: STOP },
+      { ...row(4, 'Start 2', at(10)), type: START }, row(5, 'B', at(11)), { ...row(6, 'End 2', at(12)), type: STOP },
+    ]);
+    methods.autoCorrectReadings(true, at(20));
+    expect(sharedState.currentReadings.map((r) => [r.name, r.dateTime])).toEqual([
+      ['Start 1', at(0)], ['A', at(1)], ['End 1', at(2)],
+      ['Start 2', at(10)], ['B', at(11)], ['End 2', at(20)],
+    ]);
+  });
+
   it('rejects an end time before the last reading without changing the original readings', async () => {
     await load([{ ...row(1, 'Start'), type: ReadingTypeEnum.START }, row(2, 'Data', new Date(+time + 1000))]);
     const before = sharedState.currentReadings.map((r) => ({ ...r }));
