@@ -339,6 +339,50 @@ async function createWindow() {
   await loadPromise;
 }
 
+/** Folder where the API saves files made for an AI assistant. It creates it itself. */
+function mcpExportEnvironment(): { ACTOGRAPH_MCP_EXPORT_DIR?: string } {
+  try {
+    return {
+      ACTOGRAPH_MCP_EXPORT_DIR: path.join(app.getPath('documents'), 'Actograph', 'IA'),
+    };
+  } catch (error) {
+    log.warn('No documents folder for AI exports', error);
+    return {};
+  }
+}
+
+const MCP_BRIDGE = 'actograph-mcp-bridge.cjs';
+
+/**
+ * AI clients keep the bridge path in their configuration, but the packaged
+ * resources move (AppImage mount, updates). They are given a copy in userData,
+ * refreshed here and at no other time.
+ */
+function installMcpBridge(): string {
+  const candidates = process.env.PROD
+    ? [path.join(process.resourcesPath, 'src-electron/extra-resources/api', MCP_BRIDGE)]
+    : [process.cwd(), app.getAppPath(), path.resolve(app.getAppPath(), '../..')].map(
+        (folder) => path.resolve(folder, '../api/src/mcp/desktop/bridge', MCP_BRIDGE)
+      );
+  const source = candidates.find((file) => fs.existsSync(file));
+  if (!source) throw new Error('MCP bridge not found in the application');
+  const content = fs.readFileSync(source);
+  const folder = path.join(app.getPath('userData'), 'mcp');
+  const target = path.join(folder, MCP_BRIDGE);
+  if (!fs.existsSync(target) || !fs.readFileSync(target).equals(content)) {
+    fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+    // A client may start the bridge meanwhile: never expose half a file.
+    const temporary = `${target}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(temporary, content, { mode: 0o600 });
+      fs.renameSync(temporary, target);
+    } finally {
+      fs.rmSync(temporary, { force: true });
+    }
+  }
+  return target;
+}
+
 function createBackend(port: number): BackendSupervisor {
   return new BackendSupervisor({
     port,
@@ -361,6 +405,7 @@ function createBackend(port: number): BackendSupervisor {
             PROD: 'true',
             ELECTRON_RUN_AS_NODE: '1',
             ACTOGRAPH_DESKTOP_TOKEN: backendToken,
+            ...mcpExportEnvironment(),
           },
         }
       );
@@ -687,6 +732,21 @@ handleIpc(
 handleIpc('get-backend-connection', () => {
   if (isDesktopTest && !backend) throw new Error('Local backend is unavailable');
   return { port: serverPort, token: backendToken };
+});
+
+handleIpc('get-mcp-launch', () => {
+  try {
+    return {
+      success: true,
+      // The mounted executable of an AppImage changes path at each launch.
+      command: process.env.APPIMAGE || process.execPath,
+      bridgePath: installMcpBridge(),
+      platform,
+    };
+  } catch (error) {
+    log.error('Could not prepare the MCP bridge', error);
+    return { success: false };
+  }
 });
 
 handleIpc('open-logs', () =>

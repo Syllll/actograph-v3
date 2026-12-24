@@ -153,7 +153,7 @@ import { CHRONICLE_TYPE_PRESENTATION } from 'src/chronicle-types/presentation';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 import ChronicleListStatus from './ChronicleListStatus.vue';
 import ChronicleActionsMenu from './ChronicleActionsMenu.vue';
-import { deletingObservationIds, observationDeletionRevision, isObservationDeleted } from 'src/utils/observation-mutation-guard';
+import { deletingObservationIds, externalChangeRevision, observationDeletionRevision, isObservationDeleted } from 'src/utils/observation-mutation-guard';
 
 export default defineComponent({
   name: 'AllChroniclesDialog',
@@ -310,6 +310,10 @@ export default defineComponent({
         }
       }
     );
+
+    watch(externalChangeRevision, () => {
+      if (props.modelValue) void methods.fetchAll({ silent: true });
+    });
 
     useAppResume(() => {
       if (props.modelValue) {

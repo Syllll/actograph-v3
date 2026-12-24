@@ -85,7 +85,7 @@ import AllChroniclesDialog from './AllChroniclesDialog.vue';
 import ChronicleListStatus from './ChronicleListStatus.vue';
 import ChronicleActionsMenu from './ChronicleActionsMenu.vue';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
-import { deletingObservationIds, observationDeletionRevision, isObservationDeleted } from 'src/utils/observation-mutation-guard';
+import { deletingObservationIds, externalChangeRevision, observationDeletionRevision, isObservationDeleted } from 'src/utils/observation-mutation-guard';
 
 const MAX_RECENT_ITEMS = 8;
 
@@ -182,6 +182,10 @@ export default defineComponent({
       state.recentObservations = state.recentObservations.filter((obs) => !isObservationDeleted(obs.id));
       state.totalCount = Math.max(0, state.totalCount - (revision - previous));
       void methods.fetchRecent();
+    });
+
+    watch(externalChangeRevision, () => {
+      void methods.fetchRecent({ silent: true });
     });
 
     useAppResume(() => {

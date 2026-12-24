@@ -15,7 +15,7 @@ import { reactive, watch } from 'vue';
 import { getNewCategoryDefaults, getNewItemColor } from '@actograph/core';
 import { isWeb } from 'src/platform/runtime';
 import { useWindowSync } from '../use-window-sync';
-import { isObservationMutationBlocked } from '@utils/observation-mutation-guard';
+import { isObservationMutationBlocked, isObservationStale } from '@utils/observation-mutation-guard';
 
 /**
  * Shared reactive state for protocol management
@@ -44,7 +44,8 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
   const { sharedStateFromObservation } = options;
 
   const requireWritable = () => {
-    if (isWeb && !windowSync.canEdit(sharedStateFromObservation.currentObservation?.id)) {
+    const id = sharedStateFromObservation.currentObservation?.id;
+    if (isObservationStale(id) || (isWeb && !windowSync.canEdit(id))) {
       throw new Error('Read-only observation');
     }
   };

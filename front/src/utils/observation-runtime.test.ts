@@ -8,10 +8,14 @@ import {
   deletingObservationIds,
   markObservationDeleted,
   setObservationMutationBlocked,
+  staleObservationIds,
   waitForObservationTasks,
 } from './observation-mutation-guard';
 
-jest.mock('../composables/use-observation/use-readings', () => ({ useReadings: () => mockReadings }));
+jest.mock('../composables/use-observation/use-readings', () => ({
+  useReadings: () => mockReadings,
+  waitForPendingReadingSynchronization: () => Promise.resolve(),
+}));
 jest.mock('../composables/use-observation/use-protocol', () => ({ useProtocol: () => mockProtocol }));
 jest.mock('../services/observations/index.service', () => ({ observationService: { findOne: jest.fn(), create: jest.fn(), update: jest.fn() } }));
 jest.mock('../services/observations/protocol.service', () => ({ protocolService: { findOneFromObservationId: jest.fn() } }));
@@ -324,4 +328,23 @@ it('guards the real protocol loader before publishing a late response', async ()
   await load;
   expect(actualProtocol.sharedState.currentProtocol?.id).toBe(currentProtocol.id);
   actualProtocol.sharedState.currentProtocol = null;
+});
+
+it('replaces a stale chronicle with the server state, and locks it again if that fails', async () => {
+  const chronicle = base();
+  observation.sharedState.currentObservation = chronicle;
+  staleObservationIds.add(chronicle.id);
+  await observation.methods.loadObservation(chronicle.id);
+  expect(observationService.findOne).not.toHaveBeenCalled();
+  await expect(observation.methods.updateObservation(chronicle.id, { name: 'late' })).rejects.toThrow('Read-only');
+  expect(observationService.update).not.toHaveBeenCalled();
+
+  jest.mocked(observationService.findOne).mockRejectedValueOnce(new Error('offline'));
+  await expect(observation.methods.reloadStaleObservation(chronicle.id)).rejects.toThrow('offline');
+  expect(staleObservationIds.has(chronicle.id)).toBe(true);
+
+  jest.mocked(observationService.findOne).mockResolvedValueOnce({ ...chronicle, name: 'By the AI' });
+  await observation.methods.reloadStaleObservation(chronicle.id);
+  expect(staleObservationIds.has(chronicle.id)).toBe(false);
+  expect(observation.sharedState.currentObservation?.name).toBe('By the AI');
 });

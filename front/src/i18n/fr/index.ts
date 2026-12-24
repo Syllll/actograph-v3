@@ -3,6 +3,7 @@
 
 import graphAnnotations from './graph-annotations';
 import graphTools from './graph-tools';
+import mcp from './mcp';
 import observationTabs from './observation-tabs';
 import web from './student';
 
@@ -10,6 +11,7 @@ export default {
   desktopTestNotice: 'Version de test',
   graphAnnotations,
   graphTools,
+  mcp,
   observationTabs,
   web,
   miniGraph: {

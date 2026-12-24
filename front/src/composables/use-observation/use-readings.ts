@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n';
 import { readingService } from '@services/observations/reading.service';
 import { v4 as uuidv4 } from 'uuid';
 import { sameReading } from '@utils/reading-identity';
-import { isObservationMutationBlocked } from '@utils/observation-mutation-guard';
+import { isObservationMutationBlocked, isObservationStale } from '@utils/observation-mutation-guard';
 import { CHRONOMETER_T0 } from '@utils/chronometer.constants';
 import {
   chronometerDateTimeFromElapsed,
@@ -232,7 +232,8 @@ export const useReadings = (options: {
   const observationSharedState = options.sharedStateFromObservation;
   const { updateTimeFromSource } = options;
   const requireWritable = () => {
-    if (isWeb && !windowSync.canEdit(observationSharedState.currentObservation?.id)) {
+    const id = observationSharedState.currentObservation?.id;
+    if (isObservationStale(id) || (isWeb && !windowSync.canEdit(id))) {
       throw new Error('Read-only observation');
     }
   };

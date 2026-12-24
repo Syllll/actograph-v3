@@ -30,6 +30,7 @@ const validChannels = [
   'ensure-backend', // Restart API subprocess if needed
   'get-server-status',
   'get-backend-connection',
+  'get-mcp-launch',
   'cloud-request',
   'open-logs',
   'log-renderer-error',
