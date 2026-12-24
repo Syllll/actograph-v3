@@ -80,17 +80,34 @@ export interface GraphToolHost {
   requestRender(): void;
   emit(event: string, payload: unknown): void;
   setCursor(cursor: string | null): void;
+  /**
+   * L'outil prend le geste en cours après coup (fin d'un appui maintenu) :
+   * le déplacement du graphe déjà commencé s'arrête, le pointeur est capturé,
+   * et la suite du geste ne va qu'à l'outil. Faux si ce pointeur n'est plus actif.
+   */
+  takeGesture(pointerId: number): boolean;
 }
 
 /**
- * Un outil reçoit les gestes avant le déplacement du graphe. S'il prend un
- * geste (`onPointerDown` rend vrai), le contrôleur capture le pointeur et
- * neutralise le déplacement jusqu'au relâchement.
+ * Un outil reçoit les gestes avant le déplacement du graphe.
+ *
+ * - `onPointerDown` rend vrai : l'outil prend le geste tout de suite (souris
+ *   sur une cible). Le contrôleur capture le pointeur et neutralise le
+ *   déplacement jusqu'au relâchement.
+ * - `onPointerDown` rend faux : le graphe se déplace comme dans Consulter.
+ *   L'outil continue de recevoir `onPointerMove` et `onPointerUp` du pointeur
+ *   principal, et peut prendre le geste plus tard par `host.takeGesture`
+ *   (appui maintenu au doigt).
  */
 export interface GraphTool {
   readonly id: GraphToolId;
   activate(): void;
   deactivate(): void;
+  /**
+   * Vrai : l'outil traite lui-même les touchers ; `plotClick` et `eventClick`
+   * ne sont pas émis tant qu'il est actif.
+   */
+  handlesTaps(): boolean;
   onPointerDown(pointer: ToolPointer): boolean;
   onPointerMove(pointer: ToolPointer): void;
   onPointerUp(pointer: ToolPointer): void;

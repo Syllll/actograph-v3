@@ -17,6 +17,9 @@ export class AnnotateTool implements GraphTool {
   public setKind(_kind: AnnotationToolKind): void {}
   public activate(): void {}
   public deactivate(): void {}
+  public handlesTaps(): boolean {
+    return false;
+  }
   public onPointerDown(_pointer: ToolPointer): boolean {
     return false;
   }
