@@ -26,6 +26,9 @@ jobs:
           parse_release_tag "$GITHUB_REF_NAME"
           [[ "$RELEASE_WEB" = true ]]
           echo "channel=$RELEASE_WEB_CHANNEL" >> "$GITHUB_OUTPUT"
+      # web-v* tags reach this workflow directly, without the checks of publish.yml.
+      - name: Require the changelog of this version
+        run: bash scripts/changelog.sh check-tag "$GITHUB_REF_NAME"
 
   check:
     needs: target
@@ -58,7 +61,7 @@ jobs:
           printf '%s\n' "$SSH_KEY" > "$dir/key"
           printf '%s\n' "$HOST_KEYS" > "$dir/hosts"
           remote="actograph-web/$CHANNEL/releases/$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          git archive HEAD .dockerignore packages/core packages/graph docker/web scripts/web scripts/release-tag.sh \
+          git archive HEAD .dockerignore changelog packages/core packages/graph docker/web scripts/web scripts/release-tag.sh \
             api/config api/migrations api/scripts api/src api/package.json api/yarn.lock api/nest-cli.json 'api/tsconfig*.json' \
             front/lib-improba front/public front/src front/package.json front/index.html front/yarn.lock \
             front/quasar.config.js front/postcss.config.cjs front/.eslintrc.cjs front/.eslintignore 'front/tsconfig*.json' |

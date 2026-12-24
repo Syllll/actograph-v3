@@ -1,4 +1,9 @@
-import { ChangelogEntry, ChangelogLanguage, ChangelogText } from './types';
+import {
+  CHANGELOG_DETAIL_KINDS,
+  ChangelogEntry,
+  ChangelogLanguage,
+  ChangelogText,
+} from './types';
 import { compareChangelogVersions, isChangelogVersion } from './versions';
 
 export interface ChangelogAudience {
@@ -46,7 +51,32 @@ export function changelogLanguage(locale: string): ChangelogLanguage {
   return locale.toLowerCase().startsWith('fr') ? 'fr' : 'en';
 }
 
-/** Texte d'une entrée dans la langue de l'interface. */
+const NO_BREAK_SPACE = '\u00a0';
+
+/**
+ * Typographie française : l'espace qui précède `:` `;` `?` `!` `»` et celle qui
+ * suit `«` deviennent insécables, pour qu'aucun de ces signes ne se retrouve
+ * seul en début ou en fin de ligne. Les fichiers gardent des espaces ordinaires.
+ */
+function frenchSpacing(line: string): string {
+  return line
+    .replace(/ ([:;?!»])/g, `${NO_BREAK_SPACE}$1`)
+    .replace(/« /g, `«${NO_BREAK_SPACE}`);
+}
+
+/** Texte d'une entrée dans la langue de l'interface, prêt à être affiché. */
 export function changelogText(entry: ChangelogEntry, locale: string): ChangelogText {
-  return entry[changelogLanguage(locale)];
+  const language = changelogLanguage(locale);
+  const text = entry[language];
+  if (language !== 'fr') return text;
+  const details: ChangelogText['details'] = {};
+  for (const kind of CHANGELOG_DETAIL_KINDS) {
+    const lines = text.details[kind];
+    if (lines) details[kind] = lines.map(frenchSpacing);
+  }
+  return {
+    title: frenchSpacing(text.title),
+    summary: text.summary.map(frenchSpacing),
+    details,
+  };
 }
