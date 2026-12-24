@@ -9,6 +9,7 @@ import {
   findReadingsBeforeStart,
   getLocalTimeZone,
   getObservationTimeZone,
+  isManualEntry,
   ReadingTypeEnum,
   TimeDisplayFormatEnum,
   type IReading as ICoreReading,
@@ -50,7 +51,7 @@ export const useChronicleStart = (startOptions: ChronicleStartOptions = {}) => {
 
   /** À appeler après la saisie d'une date : ne demande rien si elle suit le Début. */
   const proposeStartMove = async (entered: Date): Promise<void> => {
-    if (observation.sharedState.currentObservation?.meta?.entryMode !== 'manual') return;
+    if (!isManualEntry(observation.sharedState.currentObservation)) return;
     const before = readingsBeforeStart();
     if (!before || entered.getTime() >= new Date(before.start.dateTime).getTime()) return;
     await askStartMove('readingsUi.moveStartMessage');
@@ -72,7 +73,7 @@ export const useChronicleStart = (startOptions: ChronicleStartOptions = {}) => {
    * `previousCount` : relevés déjà avant le Début, laissés là en connaissance de cause.
    */
   const proposeStartMoveAfterImport = async (previousCount: number): Promise<void> => {
-    const manual = observation.sharedState.currentObservation?.meta?.entryMode === 'manual';
+    const manual = isManualEntry(observation.sharedState.currentObservation);
     if (!manual && observation.isChronometerMode.value) return;
     if (countBeforeStart() <= previousCount) return;
     await askStartMove('readingsUi.moveStartImported');

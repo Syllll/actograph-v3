@@ -8,7 +8,7 @@ import {
   ReadingTypeEnum,
 } from '@services/observations/interface';
 import { observationService } from '@services/observations/index.service';
-import { getLocalTimeZone, isRecordingActiveFromReadings } from '@actograph/core';
+import { getLocalTimeZone, isManualEntry, isRecordingActiveFromReadings } from '@actograph/core';
 import { useProtocol } from './use-protocol';
 import { hasPendingReadingWrites, useReadings, waitForPendingReadingSynchronization } from './use-readings';
 import { useDuration } from '../use-duration';
@@ -145,7 +145,7 @@ export const useObservation = (options?: { init?: boolean }) => {
     startTimer: () => {
       if (isWeb && !windowSync.canEdit(sharedState.currentObservation?.id)) return;
       if (isObservationMutationBlocked(sharedState.currentObservation?.id)) return;
-      if (sharedState.currentObservation?.meta?.entryMode === 'manual') return;
+      if (isManualEntry(sharedState.currentObservation)) return;
       if (sharedState.isPlaying) return;
 
       const now = Date.now();
@@ -186,7 +186,7 @@ export const useObservation = (options?: { init?: boolean }) => {
     pauseTimer: () => {
       if (isWeb && !windowSync.canEdit(sharedState.currentObservation?.id)) return;
       if (isObservationMutationBlocked(sharedState.currentObservation?.id)) return;
-      if (sharedState.currentObservation?.meta?.entryMode === 'manual') return;
+      if (isManualEntry(sharedState.currentObservation)) return;
       // Dernier refresh avant de figer : le relevé "début de pause" doit
       // porter l'horodatage absolu de l'instant de pause (currentDate), pas
       // celui du tick précédent (~10 ms plus tôt).
@@ -205,7 +205,7 @@ export const useObservation = (options?: { init?: boolean }) => {
     stopTimer: () => {
       if (isWeb && !windowSync.canEdit(sharedState.currentObservation?.id)) return;
       if (isObservationMutationBlocked(sharedState.currentObservation?.id)) return;
-      if (sharedState.currentObservation?.meta?.entryMode === 'manual') return;
+      if (isManualEntry(sharedState.currentObservation)) return;
       if (intervalId) {
         clearInterval(intervalId);
         intervalId = null;
@@ -415,7 +415,7 @@ export const useObservation = (options?: { init?: boolean }) => {
      */
     ensureManualStart: async (): Promise<void> => {
       const current = sharedState.currentObservation;
-      if (!windowSync.isOwner || current?.meta?.entryMode !== 'manual'
+      if (!windowSync.isOwner || !current || !isManualEntry(current)
         || readings.sharedState.currentReadings.length > 0) return;
       await readings.methods.addStartReading();
       const start = readings.sharedState.currentReadings[0];

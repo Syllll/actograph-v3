@@ -61,7 +61,7 @@ Par axe ; une conversion est possible si chaque axe qui change l'autorise. Proto
 | 3 | Dialogue de création à menu unique | réalisé |
 | 4 | Puce de type et libellés | réalisé |
 | 5 | Dialogue de conversion ; bascule Calendrier / Chronomètre et « Attacher une vidéo » rebranchés | réalisé |
-| 6 | Lectures directes de `meta.entryMode` remplacées par l'accesseur de core | à faire |
+| 6 | Lectures directes de `meta.entryMode` remplacées par l'accesseur de core | réalisé |
 | 7 | Passage par le code 3.1.3, exemple Parcours, documentation ; tests de bout en bout des conversions | réalisé, hors tests de bout en bout |
 | 8 | Revue, contrôles, fusion et version de test | à faire |
 

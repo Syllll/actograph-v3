@@ -1,4 +1,5 @@
 import {
+  isManualEntry,
   isRecordingActiveFromReadings,
   ReadingTypeEnum,
   type IObservation,
@@ -22,7 +23,7 @@ export function buildMiniGraphObservation(
   })).filter((reading) => Number.isFinite(reading.dateTime.getTime()));
 
   if (currentTime !== null && Number.isFinite(currentTime)
-    && observation.meta?.entryMode !== 'manual'
+    && !isManualEntry(observation)
     && isRecordingActiveFromReadings(readings)) {
     // Rewinding a video must not cut off already recorded data.
     const end = readings.reduce((max, reading) => Math.max(max, +reading.dateTime), currentTime);

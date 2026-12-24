@@ -74,10 +74,10 @@ Un nouveau blocage ou effet de conversion exige son texte : sans lui, `conversio
 | `packages/core/src/__tests__/chronicle-types/registry.test.ts` | Contenu du registre |
 | `resolve.test.ts`, `creation.test.ts`, `conversion.test.ts` (même dossier) | Résolution, valeurs de départ, conversions entre tous les types |
 | `fichier.test.ts` (même dossier) | Type et interface conservés à travers un fichier `.jchronic` |
-| `front/src/chronicle-types/chronicle-type-guard.test.ts` | Dans `front/src` : pas de lecture directe de `meta.chronicleType` ni `meta.interface`, pas de comparaison à un identifiant de type ou d'interface, interface lue par la seule navigation ; aucune mention dans l'Atelier, le moteur et les statistiques |
+| `front/src/chronicle-types/chronicle-type-guard.test.ts` | Dans `front/src` : pas de lecture directe de `meta.chronicleType`, `meta.interface` ni `meta.entryMode`, pas de comparaison à un identifiant de type ou d'interface, interface lue par la seule navigation ; aucune mention dans l'Atelier, le moteur et les statistiques |
 | `front/src/chronicle-types/presentation.test.ts` | Chaque type a sa présentation, ses textes et les champs conformes à ses règles |
 
-Ces gardes ne couvrent pas `meta.entryMode`, encore lu directement à plusieurs endroits du front et de l'API (`isManualEntry` de core est l'accesseur prévu).
+La même garde interdit de nommer `entryMode` dans `front/src` hors tests : le front et l'API lisent la saisie par `isManualEntry` de core. Elle ne parcourt pas `api/src`.
 
 ## Compatibilité
 

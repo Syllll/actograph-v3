@@ -92,6 +92,7 @@ import { useObservation } from 'src/composables/use-observation';
 import {
   formatCalendarDateTime,
   getObservationTimeZone,
+  isManualEntry as isManualObservation,
 } from '@actograph/core';
 import MiniGraphToggle from 'src/components/mini-graph/MiniGraphToggle.vue';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
@@ -124,7 +125,7 @@ export default defineComponent({
     let clockIntervalId: number | null = null;
 
     const isManualEntry = computed(() =>
-      observation.sharedState.currentObservation?.meta?.entryMode === 'manual',
+      isManualObservation(observation.sharedState.currentObservation),
     );
 
     watch(isManualEntry, (manual) => {

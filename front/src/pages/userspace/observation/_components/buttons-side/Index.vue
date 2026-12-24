@@ -158,7 +158,7 @@ import { observationService } from '@services/observations/index.service';
 import { ProtocolItem, ProtocolItemActionEnum, ProtocolItemTypeEnum } from '@services/observations/protocol.service';
 import { IReading, ReadingTypeEnum } from '@services/observations/interface';
 import Category from './Category.vue';
-import { getCategoryGroup, isStateEndObservable } from '@actograph/core';
+import { getCategoryGroup, isManualEntry as isManualObservation, isStateEndObservable } from '@actograph/core';
 import { hasAnyCategoryGroup, orderCategoriesForDisplay } from 'src/utils/protocol-groups';
 import ObservationSessionBar from '../ObservationSessionBar.vue';
 import ImportProtocolDialog from '../ImportProtocolDialog.vue';
@@ -274,7 +274,7 @@ export default defineComponent({
 
     // Manual entry never depends on a live session or its START/STOP state.
     const isManualEntry = computed(() =>
-      observation.sharedState.currentObservation?.meta?.entryMode === 'manual',
+      isManualObservation(observation.sharedState.currentObservation),
     );
 
     // Computed

@@ -77,7 +77,7 @@ import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/Reading
 import { useObservation } from 'src/composables/use-observation';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
-import { hasReadingsAfterLastStop as detectReadingsAfterLastStop } from '@actograph/core';
+import { hasReadingsAfterLastStop as detectReadingsAfterLastStop, isManualEntry as isManualObservation } from '@actograph/core';
 import { Dialog } from 'quasar';
 import AutoCorrectReadingsDialog from './AutoCorrectReadingsDialog.vue';
 import EditReadingDialog, { type EditReadingPayload } from './EditReadingDialog.vue';
@@ -363,7 +363,7 @@ export default defineComponent({
     // --- Vue Plages (saisie manuelle) -------------------------------------
     const rangeEditing = useRangeEditing();
     const isManualEntry = computed(() =>
-      observation.sharedState.currentObservation?.meta?.entryMode === 'manual');
+      isManualObservation(observation.sharedState.currentObservation));
     const readingsView = computed<ReadingsView>(() =>
       normalizeReadingsView(observation.sharedState.currentObservation?.meta?.readingsView));
     const showRanges = computed(() => isManualEntry.value && readingsView.value === 'ranges');

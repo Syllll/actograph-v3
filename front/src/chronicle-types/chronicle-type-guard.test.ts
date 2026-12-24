@@ -6,7 +6,8 @@
  * 3. l'interface n'est lue que par la navigation ;
  * 4. l'écran Atelier, le moteur du graphe et les statistiques n'en savent rien ;
  * 5. seul `convertTo` écrit un fait dont dépend le type, et un seul endroit
- *    ouvre le dialogue de conversion.
+ *    ouvre le dialogue de conversion ;
+ * 6. la saisie se lit par `isManualEntry` de core, jamais par sa clé de `meta`.
  */
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { join, relative, sep } from 'path';
@@ -45,6 +46,9 @@ const META_ACCESS = [
   /\{[^{}\n]*\b(chronicleType|interface)\b[^{}\n]*\}\s*=\s*[^;\n]*\bmeta\b/,
   /\b(chronicleType|interface)['"]?\s*:\s*['"`](direct|chronometer|video|manual|parcours|atelier|full)['"`]/,
 ];
+
+/** La clé de saisie de `meta`, sous toute forme (accès, crochets, déstructuration). */
+const ENTRY_MODE = [/\bentryMode\b/];
 
 const ID = "['\"`](direct|chronometer|video|manual|parcours|atelier|full)['\"`]";
 /** Comparaison à un littéral, dans les deux sens ; l'autre membre est capturé. */
@@ -125,6 +129,10 @@ describe('garde des types de chronique', () => {
     expect(matching(front, META_ACCESS)).toEqual([]);
   });
 
+  it('front/src ne nomme jamais entryMode : isManualEntry de core lit la saisie', () => {
+    expect(matching(front, ENTRY_MODE)).toEqual([]);
+  });
+
   it('aucune comparaison à un identifiant de type ou d’interface', () => {
     const found = front
       .filter((file) => !file.path.startsWith('chronicle-types/') && !COMPARISON_EXCEPTIONS.includes(file.path))
@@ -184,8 +192,13 @@ describe('les motifs détectent une infraction', () => {
     "import { meta } from './interface';",
     "import type { IObservation } from '@services/observations/interface';",
     'const { type: chronicleType } = useChronicleType();',
-    'observation.meta?.entryMode',
   ])('accepté : %s', (text) => expect(detects(META_ACCESS, text)).toBe(false));
+
+  it.each([
+    "current.meta?.entryMode !== 'manual'",
+    "meta['entryMode']",
+    'const { entryMode } = observation.meta;',
+  ])('lecture de la saisie : %s', (text) => expect(detects(ENTRY_MODE, text)).toBe(true));
 
   it.each([
     "if (type.value === 'parcours') {}",
