@@ -1,0 +1,40 @@
+# Statistiques
+
+La page **Statistiques** calcule durées et occurrences à partir des relevés d'une chronique. Elle propose trois onglets. Ce qui n'est pas dans la version officielle est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test).
+
+## Les trois vues
+
+| Onglet | Contenu |
+|---|---|
+| **Vue globale** | Durée totale, durée sans pauses, nombre de relevés, nombre et durée des pauses. Puis, par catégorie, le nombre d'observables utilisés et la durée. Quand le protocole a des groupes, les mêmes chiffres par groupe. |
+| **Par catégorie** | Pour chaque observable, la part du temps, la durée et le nombre d'occurrences. Camembert et histogramme. |
+| **Mode avancé** | Une catégorie à analyser, sous conditions : un ou plusieurs observables « on » ou « off », reliés par ET ou OU, sur une période facultative. |
+
+## Règles de calcul
+
+- **Bornes** : du premier Début à la dernière Fin, comme le [graphe](graph.md#sessions-prises-en-compte). Les relevés situés entre une Fin et le Début suivant sont écartés.
+- **Catégorie continue** : un observable est « on » de son relevé au relevé suivant de la même catégorie, à sa [fin explicite](protocol.md#groupes-fin-explicite-et-nouveaux-éléments) ou à la Fin de la session.
+- **Catégorie ponctuelle** : seules les occurrences sont comptées. La durée s'affiche « — ».
+- **Pauses** : le réglage **Compter les pauses** s'applique aux trois vues et à l'export. Voir [pauses](pauses.md#statistiques).
+- **Format des durées** et chronique sans relevé Fin : voir [relevés](reading.md#parcours-de-saisie-manuelle).
+
+## Export
+
+**Exporter** produit la vue affichée en Excel, ou en CSV quand elle tient sur une seule feuille. Les diagrammes s'exportent en PNG ou JPEG depuis leur propre bouton.
+
+## API
+
+| Méthode | Route | Usage |
+|---|---|---|
+| GET | `/observations/:id/statistics/general` | Vue globale |
+| GET | `/observations/:id/statistics/category/:categoryId` | Une catégorie |
+| POST | `/observations/:id/statistics/conditional` | Mode avancé |
+
+Le paramètre `includePauses=true|false` choisit le traitement des pauses. Sans lui, l'API suit le réglage de la chronique.
+
+## Sources dans le code
+
+- Calculs partagés : `packages/core/src/statistics/`.
+- API : `api/src/core/observations/services/statistics.service.ts` et `controllers/statistics.controller.ts`.
+- Interface : `front/src/pages/userspace/statistics/` et `front/src/composables/use-statistics/`.
+- Contexte d'origine : [plan archivé des issues 22 et 23](archives/20250115000000-22-23-statistiques-Sylvain-Meylan.md).

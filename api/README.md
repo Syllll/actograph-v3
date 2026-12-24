@@ -1,6 +1,6 @@
 # API ActoGraph v3
 
-Backend NestJS + TypeORM. Le bureau embarque une API SQLite par installation. La version web utilise une instance NestJS et une base PostgreSQL 18, partagée entre les comptes avec contrôle de propriété. Le [README principal](../README.md) décrit Node 20, les `.env` et la préparation du clone.
+Backend NestJS + TypeORM. Le bureau embarque une API SQLite par installation. La version web utilise une instance NestJS et une base PostgreSQL 18, partagée entre les comptes avec contrôle de propriété. Le [guide de développement](../docs/developpement.md) décrit Node 20, les `.env` et la préparation du clone.
 
 ## Développement bureau
 
@@ -16,7 +16,7 @@ L'API résout `@actograph/core` depuis `../packages/core/dist`. Après modificat
 
 ## Développement web
 
-Depuis la racine, `bash scripts/web/local.sh up` démarre [la pile locale complète](../docs/web.md). Le processus web laisse `DEV_ELECTRON` absent, ignore `api/.env` et charge éventuellement `api/.env.web` en développement. Les [migrations PostgreSQL](migrations/postgres/index.ts) sont propres au web. Le répertoire `migrations/web/` conserve le schéma SQLite historique pour les essais de reprise. [Sessions](../docs/authentification.md#version-web-étudiante) et [exploitation](../docs/deployment.md#version-web-étudiante).
+Depuis la racine, `bash scripts/web/local.sh up` démarre [la pile locale complète](../docs/web.md). Le processus web laisse `DEV_ELECTRON` absent, ignore `api/.env` et charge éventuellement `api/.env.web` en développement. Les [migrations PostgreSQL](migrations/postgres/index.ts) sont propres au web. Le répertoire `migrations/web/` conserve le schéma SQLite historique pour les essais de reprise. [Sessions](../docs/authentification.md#version-web) et [exploitation](../docs/deployment.md#version-web).
 
 ## Compiler et bundler
 

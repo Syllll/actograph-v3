@@ -1,6 +1,6 @@
 # Graphiques d'activité
 
-Ce document décrit les graphiques d'activité d'ActoGraph bureau 3.1.3 et leur moteur PixiJS.
+Ce document décrit les graphiques d'activité et leur moteur PixiJS. Ce guide décrit le code de `main`. Ce qui n’est pas encore dans la version officielle 3.1.3 est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test).
 
 ## Vue d'ensemble
 
