@@ -38,10 +38,9 @@ export default defineComponent({
   setup() {
     const { t, locale } = useI18n();
     const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();
-    const { snapshot, diff, canRestore, restore } = useOriginalReadings();
+    const { snapshot, diff, changed, canRestore, restore } = useOriginalReadings();
     const state = reactive({ writing: false });
 
-    const changed = computed(() => diff.value.missing.length > 0 || diff.value.extra.length > 0);
     const message = computed(() => {
       if (!snapshot.value) return t('graphTools.original.unreadable');
       if (!changed.value) return t('graphTools.original.restoreNothing');
@@ -51,6 +50,7 @@ export default defineComponent({
       const effects = [
         ...(removed > 0 ? [t('graphTools.original.restoreRemoved', { count: removed }, removed)] : []),
         ...(added > 0 ? [t('graphTools.original.restoreAdded', { count: added }, added)] : []),
+        ...(diff.value.reordered ? [t('graphTools.original.restoreOrder')] : []),
       ];
       return [
         t('graphTools.original.restoreState', {

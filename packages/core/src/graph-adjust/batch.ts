@@ -1,6 +1,6 @@
 import { ReadingTypeEnum } from '../enums';
 import type { RangeOperation } from '../utils/state-ranges';
-import type { ReadingBatchOperation } from './types';
+import type { AdjustSummary, ReadingBatchOperation } from './types';
 
 /**
  * Opérations d'un plan de plage en opérations de lot. Un état et une fin
@@ -25,4 +25,15 @@ export function rangeOperationsToBatch(operations: readonly RangeOperation[]): R
       },
     };
   });
+}
+
+/** Résumé d'un lot : ses comptes sont ceux des opérations. */
+export function summarizeBatch(
+  code: string,
+  operations: readonly ReadingBatchOperation[],
+  params: AdjustSummary['params'] = {},
+): AdjustSummary {
+  const count = (type: ReadingBatchOperation['type']) =>
+    operations.filter((operation) => operation.type === type).length;
+  return { code, counts: { created: count('create'), updated: count('update'), deleted: count('delete') }, params };
 }

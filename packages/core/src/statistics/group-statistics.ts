@@ -1,4 +1,4 @@
-import { ProtocolItemActionEnum, ProtocolItemTypeEnum, ReadingTypeEnum } from '../enums';
+import { ProtocolItemTypeEnum, ReadingTypeEnum } from '../enums';
 import {
   ICategoryGroupStatistics,
   ICategoryGroupStatisticsDetail,
@@ -10,10 +10,7 @@ import { getCategoryGroup, syncCategoryGroups } from '../utils/observation-graph
 import { splitCategoryObservables } from './category-statistics';
 import { subtractPausesFromPeriods, unionPeriods } from './period-calculator';
 import { sortCategoryReadingsByTime } from '../utils/reading-order';
-
-function isContinuousCategory(category: IProtocolItem): boolean {
-  return !category.action || category.action === ProtocolItemActionEnum.Continuous;
-}
+import { isContinuousCategory } from '../utils/state-ranges';
 
 function sumPeriods(periods: IPeriod[]): number {
   return periods.reduce((sum, period) => sum + (period.end.getTime() - period.start.getTime()), 0);

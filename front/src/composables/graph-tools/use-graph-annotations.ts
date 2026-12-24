@@ -4,7 +4,8 @@
  *
  * L'état n'est pas copié : annuler ou rétablir réécrit `meta.annotations` et
  * le graphe suit. Seule exception : une annotation en cours de création n'est
- * écrite qu'à la fermeture de l'éditeur, et seulement si elle a un texte.
+ * écrite qu'à la fermeture de l'éditeur, et seulement si elle a un texte. Si
+ * l'enregistrement échoue, l'éditeur se rouvre avec le texte saisi.
  */
 import { computed, effectScope, shallowRef, watch } from 'vue';
 import { Dialog, Notify, type DialogChainObject } from 'quasar';
@@ -31,8 +32,10 @@ import { useObservation } from 'src/composables/use-observation';
 import { useObservationEditable } from 'src/composables/use-observation-editable';
 import { annotationsDisplayed, setLocalAnnotationsVisibility } from 'src/utils/annotations-visibility';
 import AnnotationEditor, { type AnnotationEditorResult } from '@components/graph-tools/AnnotationEditor.vue';
+import { holdEditorOpen } from 'src/utils/open-editors';
+import { exposeE2eHook } from './e2e-hooks';
 import { applyObservationMetaPatch, bindObservationMeta } from './meta-patch';
-import { pushHistoryEntry, runGraphWrite } from './use-graph-history';
+import { pushHistoryEntry, runGraphWrite, settlePendingMeta } from './use-graph-history';
 import { useGraphTools } from './use-graph-tools';
 
 type CreateEvent = {
@@ -56,6 +59,8 @@ type ChangeEvent = {
     offset?: { dx: number; dy: number };
   };
 };
+/** `skipped` : rien à écrire, ou refus déjà affiché. `failed` : l'enregistrement n'a pas abouti. */
+type WriteOutcome = 'written' | 'skipped' | 'failed';
 type ActionCode = 'annotation-add' | 'annotation-edit' | 'annotation-move' | 'annotation-delete';
 
 /** Bulle posée au-dessus de la pointe, pour ne pas la couvrir. */
@@ -66,6 +71,8 @@ const HISTORY_TEXT_LENGTH = 40;
 const draft = shallowRef<{ observationId: number; item: AnnotationItem } | null>(null);
 /** Un seul éditeur ouvert à la fois. */
 let editor: DialogChainObject | null = null;
+/** Textes pas enregistrés, à rouvrir quand l'éditeur en cours se ferme. */
+let toReopen: Array<() => void> = [];
 
 function findRowItems(
   protocol: readonly IProtocolItem[],
@@ -139,26 +146,34 @@ export function useGraphAnnotations() {
     change: () => AnnotationsState | null,
     code?: ActionCode,
     text = '',
-  ): Promise<void> => {
+  ): Promise<WriteOutcome> => {
     const id = currentId();
     return runGraphWrite(async () => {
-      if (id === null || currentId() !== id) return;
+      if (id === null || currentId() !== id) return 'skipped';
+      const settled = await settlePendingMeta();
+      if (currentId() !== id) return 'skipped';
+      if (!settled) {
+        notify(t('graphTools.history.annotationsPending'));
+        return 'failed';
+      }
       const next = change();
-      if (!next) return;
+      if (!next) return 'skipped';
       const before = meta()?.[ANNOTATIONS_META_KEY];
       const after = writeAnnotations(next);
       try {
         await applyObservationMetaPatch({ [ANNOTATIONS_META_KEY]: after });
       } catch (error) {
         console.error('Failed to save annotations:', error);
+        if (currentId() !== id) return 'skipped';
         Notify.create({ type: 'negative', message: t('graphAnnotations.writeFailed') });
-        return;
+        return 'failed';
       }
-      if (!code || currentId() !== id) return;
+      if (!code || currentId() !== id) return 'written';
       pushHistoryEntry({
         label: { code, counts: { created: 0, updated: 0, deleted: 0 }, params: { text: historyText(text) } },
         meta: { before: { [ANNOTATIONS_META_KEY]: before }, after: { [ANNOTATIONS_META_KEY]: after } },
       });
+      return 'written';
     });
   };
 
@@ -186,6 +201,7 @@ export function useGraphAnnotations() {
     onClose: (result: AnnotationEditorResult) => void,
   ) => {
     const id = currentId();
+    const release = holdEditorOpen();
     const dialog = Dialog.create({
       component: AnnotationEditor,
       componentProps: { kind: item.kind, text: item.text, display: item.show ?? 'always', client },
@@ -195,25 +211,37 @@ export function useGraphAnnotations() {
       // Chronique fermée ou remplacée entre-temps : rien n'est écrit.
       if (currentId() === id) onClose(result);
     }).onDismiss(() => {
-      if (editor === dialog) editor = null;
+      release();
+      if (editor !== dialog) return;
+      editor = null;
+      toReopen.shift()?.();
     });
   };
 
-  const finishCreation = (result: AnnotationEditorResult) => {
-    const pending = draft.value;
-    const text = result.text.trim();
-    if (!pending || result.deleted || !text) {
-      draft.value = null;
-      return;
-    }
-    void commit(() => {
-      draft.value = null;
-      return accepted(addAnnotation(state.value, {
-        ...pending.item,
-        text,
-        ...(pending.item.kind === 'note' ? { show: result.show } : {}),
-      }));
-    }, 'annotation-add', text);
+  /** Enregistre un texte saisi ; en cas d'échec, `reopen` rouvre l'éditeur avec ce texte. */
+  const saveText = async (write: () => Promise<WriteOutcome>, reopen: () => void): Promise<void> => {
+    const id = currentId();
+    if ((await write()) !== 'failed' || currentId() !== id) return;
+    if (editor) toReopen.push(reopen);
+    else reopen();
+  };
+
+  const openCreation = (observationId: number, item: AnnotationItem, client: { x: number; y: number }) => {
+    draft.value = { observationId, item };
+    openEditor(item, client, (result) => {
+      const text = result.text.trim();
+      if (result.deleted || !text) {
+        draft.value = null;
+        return;
+      }
+      const written: AnnotationItem = { ...item, text, ...(item.kind === 'note' ? { show: result.show } : {}) };
+      // Reste affichée jusqu'à ce que l'état écrit la remplace.
+      draft.value = { observationId, item: written };
+      void saveText(() => commit(() => {
+        if (draft.value?.item === written) draft.value = null;
+        return accepted(addAnnotation(state.value, written));
+      }, 'annotation-add', text), () => openCreation(observationId, written, client));
+    });
   };
 
   const create = (event: CreateEvent) => {
@@ -236,8 +264,7 @@ export function useGraphAnnotations() {
       return;
     }
     const item = added.state.items[added.state.items.length - 1];
-    draft.value = { observationId: id, item };
-    openEditor(item, event.client, finishCreation);
+    openCreation(id, item, event.client);
   };
 
   const remove = (id: string) => {
@@ -249,24 +276,32 @@ export function useGraphAnnotations() {
     }, 'annotation-delete', item.text);
   };
 
-  const finishEdit = (id: string, result: AnnotationEditorResult) => {
-    // Supprimée ailleurs pendant la saisie (autre fenêtre) : rien à faire.
-    const item = state.value.items.find((entry) => entry.id === id);
-    if (!item) return;
-    const text = result.text.trim();
-    // Comme à la création : sans texte, pas d'annotation.
-    if (result.deleted || !text) {
-      remove(id);
-      return;
-    }
-    const patch: Partial<AnnotationItem> = {};
-    if (text !== item.text) patch.text = text;
-    if (item.kind === 'note' && result.show !== (item.show ?? 'always')) patch.show = result.show;
-    if (!Object.keys(patch).length) return;
-    void commit(() => accepted(updateAnnotation(state.value, id, patch)), 'annotation-edit', text);
+  /** Éditeur d'une annotation posée, au besoin avec une saisie que l'enregistrement a refusée. */
+  const openEdit = (id: string, client: { x: number; y: number }, unsaved: Partial<AnnotationItem> = {}) => {
+    const stored = state.value.items.find((entry) => entry.id === id);
+    if (!stored) return;
+    openEditor({ ...stored, ...unsaved }, client, (result) => {
+      // Supprimée ailleurs pendant la saisie (autre fenêtre) : rien à faire.
+      const item = state.value.items.find((entry) => entry.id === id);
+      if (!item) return;
+      const text = result.text.trim();
+      // Comme à la création : sans texte, pas d'annotation.
+      if (result.deleted || !text) {
+        remove(id);
+        return;
+      }
+      const patch: Partial<AnnotationItem> = {};
+      if (text !== item.text) patch.text = text;
+      if (item.kind === 'note' && result.show !== (item.show ?? 'always')) patch.show = result.show;
+      if (!Object.keys(patch).length) return;
+      void saveText(
+        () => commit(() => accepted(updateAnnotation(state.value, id, patch)), 'annotation-edit', text),
+        () => openEdit(id, client, patch),
+      );
+    });
   };
 
-  const change = ({ id, patch }: ChangeEvent): Promise<void> | undefined => {
+  const change = ({ id, patch }: ChangeEvent): Promise<unknown> | undefined => {
     const item = state.value.items.find((entry) => entry.id === id);
     if (!item) return undefined;
     const next: Partial<AnnotationItem> = {};
@@ -288,13 +323,17 @@ export function useGraphAnnotations() {
 
   /** Branche un graphe prêt ; rend la fonction de débranchement. */
   const attach = (pixiApp: PixiApp): (() => void) => {
+    /** Textes montrés, pour les essais de bout en bout. */
+    let shownTexts: string[] = [];
     const push = () => {
       const pending = draft.value;
       const current = state.value;
       const shown = pending && pending.observationId === currentId()
         ? { ...current, items: [...current.items, pending.item] }
         : current;
-      pixiApp.setAnnotations(resolveAnnotationsForGraph(shown, protocol()), { visible: visible.value });
+      const items = resolveAnnotationsForGraph(shown, protocol());
+      shownTexts = visible.value ? items.map((item) => item.text) : [];
+      pixiApp.setAnnotations(items, { visible: visible.value });
     };
 
     const reconcile = () => {
@@ -310,8 +349,8 @@ export function useGraphAnnotations() {
      * l'ébauche ou l'aperçu jusqu'au prochain envoi : il a toujours lieu,
      * même quand rien n'est écrit.
      */
-    const handle = (action: () => Promise<void> | void) => {
-      let writing: Promise<void> | void = undefined;
+    const handle = (action: () => Promise<unknown> | void) => {
+      let writing: Promise<unknown> | void = undefined;
       if (tools.tool.value === 'annotate' && !editor) {
         if (readOnly.value) notifyReadOnly();
         else writing = action();
@@ -321,21 +360,21 @@ export function useGraphAnnotations() {
       else push();
     };
     const onCreate = (event: CreateEvent) => handle(() => create(event));
-    const onTap = (event: TapEvent) => handle(() => {
-      const item = state.value.items.find((entry) => entry.id === event.id);
-      if (item) openEditor(item, event.client, (result) => finishEdit(item.id, result));
-    });
+    const onTap = (event: TapEvent) => handle(() => openEdit(event.id, event.client));
     const onChange = (event: ChangeEvent) => handle(() => change(event));
 
     pixiApp.events.on('annotationCreate', onCreate);
     pixiApp.events.on('annotationTap', onTap);
     pixiApp.events.on('annotationChange', onChange);
 
+    const removeHook = exposeE2eHook('__ACTOGRAPH_ANNOTATIONS__', () => shownTexts);
+
     const scope = effectScope(true);
     scope.run(() => {
       // Changement de chronique : l'éditeur ne la concerne plus.
       watch(currentId, () => {
         draft.value = null;
+        toReopen = [];
         editor?.hide();
       });
       // Ouverture de la chronique et changement de protocole.
@@ -361,6 +400,7 @@ export function useGraphAnnotations() {
 
     return () => {
       scope.stop();
+      removeHook();
       pixiApp.events.off('annotationCreate', onCreate);
       pixiApp.events.off('annotationTap', onTap);
       pixiApp.events.off('annotationChange', onChange);

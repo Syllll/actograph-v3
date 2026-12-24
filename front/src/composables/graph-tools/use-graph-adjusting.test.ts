@@ -7,7 +7,7 @@
  */
 import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h, reactive, ref } from 'vue';
-import { adjustDenseCount, useGraphAdjusting } from './use-graph-adjusting';
+import { useGraphAdjusting } from './use-graph-adjusting';
 
 type Item = Record<string, any>;
 
@@ -37,7 +37,10 @@ const mockObservation = reactive({
 });
 const mockTool = ref('adjust');
 const mockEnabled = ref(true);
+/** Lots planifiés et acceptés. */
 const mockCommit = jest.fn();
+const mockDisabled = ref(0);
+const mockTimeKind = { value: 'calendar' };
 const mockNotify = jest.fn();
 const mockAskDialog = jest.fn();
 const mockRangeEditing = { editRange: jest.fn(), openEditor: jest.fn() };
@@ -50,16 +53,22 @@ jest.mock('vue-i18n', () => ({
 }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('./use-graph-tools', () => ({
-  useGraphTools: () => ({ tool: mockTool, availability: { enabled: mockEnabled } }),
+  useGraphTools: () => ({ tool: mockTool, availability: { enabled: mockEnabled }, disabledTargetCount: mockDisabled }),
 }));
-jest.mock('./use-readings-batch', () => ({ useReadingsBatch: () => ({ commit: mockCommit }) }));
-jest.mock('./use-graph-history', () => ({ runGraphWrite: (write: () => unknown) => write() }));
+jest.mock('./use-readings-batch', () => ({
+  useReadingsBatch: () => ({
+    commit: async (plan: () => unknown) => {
+      const action = plan();
+      return { ok: action !== null && await mockCommit(action), entryId: null };
+    },
+  }),
+}));
 jest.mock('src/composables/use-range-editing', () => ({
   RANGE_EDITING_PRESENTER: Symbol('presenter'),
   dialogRangeEditingPresenter: { confirm: jest.fn() },
   useRangeEditing: () => ({
     ...mockRangeEditing,
-    timeKind: { value: 'calendar' }, timeZone: { value: 'UTC' }, durationOrigin: { value: null },
+    timeKind: mockTimeKind, timeZone: { value: 'UTC' }, durationOrigin: { value: null },
   }),
 }));
 jest.mock('src/composables/use-event-panel', () => ({ useEventPanel: () => mockEventPanel }));
@@ -127,6 +136,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockAskDialog.mockReset().mockResolvedValue(null);
   mockCommit.mockResolvedValue(true);
+  mockTimeKind.value = 'calendar';
   mockTool.value = 'adjust';
   mockEnabled.value = true;
   mockObservation.sharedState.currentObservation = { id: 7, mode: 'calendar', meta: { chronicleType: 'direct' } };
@@ -165,12 +175,12 @@ describe('cibles données au moteur', () => {
   });
 
   it('débranchement : écouteurs, redessin et compteur remis à zéro', async () => {
-    await app.emit('adjustDensity', { denseGroups: 3 });
-    expect(adjustDenseCount.value).toBe(3);
+    await app.emit('adjustDensity', { disabledCount: 3 });
+    expect(mockDisabled.value).toBe(3);
     detach();
     expect(app.listenerCount()).toBe(0);
     expect(stopRedraw).toHaveBeenCalled();
-    expect(adjustDenseCount.value).toBe(0);
+    expect(mockDisabled.value).toBe(0);
   });
 
   it('accroche à un relevé d’une autre catégorie, dans les 6 pixels', () => {
@@ -191,6 +201,29 @@ describe('cibles données au moteur', () => {
   });
 });
 
+describe('dates seules', () => {
+  const day = (index: number) => Date.parse(`2026-10-${20 + index}T12:00:00.000Z`);
+
+  it('accroche à midi ; aucun jour permis entre les voisins : l’instant de départ', () => {
+    mockTimeKind.value = 'date';
+    const { snapTime } = app.setAdjustOptions.mock.calls[0][0];
+    const context = { msPerPixel: 1000, categoryId: 'lieu' };
+    expect(snapTime(day(1) + 3_600_000, { ...context, min: day(0), max: day(5) })).toBe(day(1));
+    expect(snapTime(at(6), { ...context, min: at(2) + 1, max: at(8) - 1 })).toBe(at(5));
+  });
+
+  it('un état déplacé change de jour civil', async () => {
+    mockTimeKind.value = 'date';
+    mockObservation.readings.sharedState.currentReadings = [
+      [0, 'start', ''], [1, 'data', 'A'], [2, 'data', 'B'], [9, 'data', 'C'], [12, 'stop', ''],
+    ].map(([index, type, name], id) => ({ id: id + 1, type, name: name || null, dateTime: new Date(day(index as number)) }));
+    // Un peu plus de deux jours : deux jours civils, à la même heure.
+    await app.emit('adjustDrop', { gesture: 'move-segment', id: 'id:3', deltaMs: 2 * 86_400_000 + 3_600_000 });
+    const [first] = lastPlan().operations;
+    expect(first.patch.dateTime).toEqual(new Date(day(4)));
+  });
+});
+
 describe('glisser', () => {
   it.each([
     ['un changement', { gesture: 'move-mark', id: 'id:3', toMs: at(6) }, 'move-mark', 1],
@@ -202,6 +235,14 @@ describe('glisser', () => {
     expect(lastPlan().summary.code).toBe(code);
     if (updated !== null) expect(lastPlan().summary.counts.updated).toBe(updated);
     expect(app.clearAdjustPreview).not.toHaveBeenCalled();
+  });
+
+  it('planifié sur les relevés du moment de l’écriture, le relevé retrouvé sous son nouvel identifiant', async () => {
+    const [first, second, third, ...rest] = readingsOf(ROWS);
+    mockObservation.readings.sharedState.currentReadings =
+      [first, second, { ...third, id: 40, tempId: 'k' }, ...rest];
+    await app.emit('adjustDrop', { gesture: 'move-mark', id: 'tmp:k', toMs: at(6) });
+    expect(lastPlan().operations).toEqual([{ type: 'update', readingId: 'id:40', patch: { dateTime: new Date(at(6)) } }]);
   });
 
   it('refusé : rien d’écrit, la raison affichée, l’aperçu effacé', async () => {

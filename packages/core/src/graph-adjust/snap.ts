@@ -3,6 +3,7 @@ import {
   getCalendarDateParts,
   getLocalTimeZone,
   parseCalendarDateAtNoonInTimeZone,
+  shiftCivilDays,
   utcMsFromCivil,
 } from '../utils/observation-time-zone';
 import type { SnapAdjustTimeOptions } from './types';
@@ -19,11 +20,24 @@ const ROUND_STEPS_MS = [
   HOUR, 6 * HOUR, 12 * HOUR, 24 * HOUR,
 ] as const;
 
-/** Jour civil le plus proche : midi de ce jour, comme une saisie en date seule. */
-function snapToCivilDay(ms: number, timeZone: string | undefined): number {
+/** Midi du jour civil de cet instant, comme une saisie en date seule. */
+function noonOfDay(ms: number, timeZone: string): number {
+  const day = formatCalendarDateTime(new Date(ms), timeZone, 'DD/MM/YYYY');
+  return parseCalendarDateAtNoonInTimeZone(day, timeZone)?.getTime() ?? Math.round(ms);
+}
+
+/**
+ * Midi du jour visé ou, hors des bornes, du jour permis le plus proche. Aucun
+ * jour permis : l'instant de départ, pour que rien ne soit écrit.
+ */
+function snapToCivilDay(ms: number, { min, max, timeZone, fromMs }: SnapAdjustTimeOptions): number {
   const zone = timeZone ?? getLocalTimeZone();
-  const day = formatCalendarDateTime(new Date(ms), zone, 'DD/MM/YYYY');
-  return parseCalendarDateAtNoonInTimeZone(day, zone)?.getTime() ?? Math.round(ms);
+  const bounded = Math.min(max, Math.max(min, ms));
+  const noon = noonOfDay(bounded, zone);
+  // Dans les bornes, le jour visé l'emporte, même si le midi voisin est plus proche.
+  const day = [noon, shiftCivilDays(noon, 1, zone), shiftCivilDays(noon, -1, zone)]
+    .find((candidate) => candidate >= min && candidate <= max);
+  return day ?? fromMs ?? bounded;
 }
 
 function snapToRoundStep(ms: number, { msPerPixel, originMs, timeZone }: SnapAdjustTimeOptions): number {
@@ -36,18 +50,17 @@ function snapToRoundStep(ms: number, { msPerPixel, originMs, timeZone }: SnapAdj
 }
 
 /**
- * Instant retenu pendant un glisser : l'aimant le plus proche s'il est à portée,
- * sinon le jour civil (dates seules) ou le plus grand pas rond qui ne dépasse
- * pas la durée d'un pixel. Toujours dans `[min, max]` ; un aimant hors de ces
- * bornes ne compte pas.
+ * Instant retenu pendant un glisser, toujours dans `[min, max]`. En dates seules,
+ * midi d'un jour civil. Sinon l'aimant le plus proche s'il est à portée et dans les
+ * bornes, à défaut le plus grand pas rond qui ne dépasse pas la durée d'un pixel.
  */
 export function snapAdjustTime(ms: number, options: SnapAdjustTimeOptions): number {
-  const { min, max, magnets, magnetPx, msPerPixel, dateOnly, timeZone } = options;
+  const { min, max, magnets, magnetPx, msPerPixel, dateOnly } = options;
+  if (dateOnly) return snapToCivilDay(ms, options);
   let nearest: number | null = null;
   for (const magnet of magnets) {
     if (magnet < min || magnet > max || Math.abs(magnet - ms) > magnetPx * msPerPixel) continue;
     if (nearest === null || Math.abs(magnet - ms) < Math.abs(nearest - ms)) nearest = magnet;
   }
-  const snapped = nearest ?? (dateOnly ? snapToCivilDay(ms, timeZone) : snapToRoundStep(ms, options));
-  return Math.min(max, Math.max(min, snapped));
+  return Math.min(max, Math.max(min, nearest ?? snapToRoundStep(ms, options)));
 }

@@ -1,6 +1,4 @@
 <template>
-  <adjust-hint-bar />
-
   <unmatched-readings-banner analysis class="q-mx-sm q-mb-xs" />
   <readings-after-last-stop-banner
     v-if="hasReadingsAfterLastStop"
@@ -81,7 +79,6 @@ import { useObservation } from 'src/composables/use-observation';
 import { hasReadingsAfterLastStop as detectReadingsAfterLastStop } from '@actograph/core';
 import StudentWatermark from '@components/student-watermark/Index.vue';
 import TimeRangeSlider from './TimeRangeSlider.vue';
-import AdjustHintBar from 'src/components/graph-tools/AdjustHintBar.vue';
 import EventPanelHost from 'src/components/ranges/EventPanelHost.vue';
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
 import MissingEndBanner from 'src/pages/userspace/_components/MissingEndBanner.vue';
@@ -100,7 +97,6 @@ import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/Reading
 export default defineComponent({
   name: 'GraphCore',
   components: {
-    AdjustHintBar,
     EventPanelHost,
     StudentWatermark,
     TimeRangeSlider,

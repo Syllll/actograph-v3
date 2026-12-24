@@ -671,6 +671,7 @@ export default {
     explicitEndOk: 'Enable',
     noContinuousCategory: 'The protocol has no continuous category with observables.',
     saveFailed: 'The range could not be saved. Nothing was changed.',
+    changedMeanwhile: 'The range has changed in the meantime: nothing was changed. Please try again.',
     'error_unknown-category': 'Category not found.',
     'error_unknown-range': 'This range no longer exists.',
     'error_unknown-observable': 'This observable does not belong to the category.',

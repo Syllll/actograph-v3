@@ -51,13 +51,29 @@ describe('snapAdjustTime', () => {
     expect(iso('2026-07-01T22:30:00.000Z', 'Europe/Paris')).toBe('2026-07-02T10:00:00.000Z');
     expect(iso('2026-07-01T21:30:00.000Z', 'Europe/Paris')).toBe('2026-07-01T10:00:00.000Z');
     expect(iso('2026-07-01T22:30:00.000Z', 'UTC')).toBe('2026-07-01T12:00:00.000Z');
+    // Un relevé d'une autre catégorie qui n'est pas à midi n'attire pas.
     expect(iso('2026-07-01T22:30:00.000Z', 'UTC', { magnets: [Date.parse('2026-07-02T01:00:00.000Z')] }))
-      .toBe('2026-07-02T01:00:00.000Z');
+      .toBe('2026-07-01T12:00:00.000Z');
+  });
+
+  it('dates seules : le jour permis le plus proche, sinon l’instant de départ', () => {
+    const noon = (day: number) => Date.UTC(2026, 6, day, 12);
+    const snapDay = (ms: number, min: number, max: number, extra: Partial<SnapAdjustTimeOptions> = {}) =>
+      snapAdjustTime(ms, { ...base, msPerPixel: 3_600_000, dateOnly: true, min, max, ...extra });
+    // Voisins le 1er et le 5 : du 2 au 4.
+    const [min, max] = [noon(1) + 1, noon(5) - 1];
+    expect(snapDay(noon(1) - 3_600_000, min, max)).toBe(noon(2));
+    expect(snapDay(noon(1) + 3_600_000, min, max)).toBe(noon(2));
+    expect(snapDay(noon(9), min, max)).toBe(noon(4));
+    expect(snapDay(noon(5) - 3_600_000, min, max)).toBe(noon(4));
+    expect(snapDay(noon(3) + 5, min, max)).toBe(noon(3));
+    const [from, low, high] = [noon(1) + 5000, noon(1) + 1, noon(2) - 1];
+    expect(snapDay(noon(1) + 9000, low, high, { fromMs: from })).toBe(from);
   });
 
   it('le résultat reste dans les bornes', () => {
     expect(snap(1600, { msPerPixel: 1000, max: T0 + 1999 })).toBe(1999);
     expect(snap(1400, { msPerPixel: 1000, min: T0 + 1001 })).toBe(1001);
-    expect(snap(0, { dateOnly: true, max: T0 })).toBe(0);
+    expect(snap(0, { dateOnly: true, min: T0, max: T0 })).toBe(0);
   });
 });

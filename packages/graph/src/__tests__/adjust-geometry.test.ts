@@ -15,7 +15,7 @@ const MOUSE = { radius: 4.5, minFreeWidth: 8, openEndMs: null };
 const TOUCH = { radius: 22, minFreeWidth: 20, openEndMs: null };
 
 const sceneOf = (targets: Partial<AdjustTargets>, options: { radius: number; minFreeWidth: number; openEndMs: number | null } = MOUSE) =>
-  buildAdjustScene({ marks: [], segments: [], categories: [], spans: [], ...targets }, adjustHost(), options);
+  buildAdjustScene({ marks: [], segments: [], categories: [], ...targets }, adjustHost(), options);
 const places = (marks: AdjustTargets['marks']) =>
   sceneOf({ marks }).marks.map(({ mark: { id }, x, y, shape }) => [id, x, y, shape]);
 
@@ -46,6 +46,15 @@ describe('position des marques', () => {
       mark({ atMs: 4010 }),
     ])).toEqual([]);
     expect(buildAdjustScene(sampleTargets(), adjustHost({ getPlotArea: () => null }), MOUSE).marks).toEqual([]);
+  });
+
+  it('une cible hors de la période affichée ne coûte aucune lecture de ligne', () => {
+    const host = adjustHost();
+    buildAdjustScene(sampleTargets({
+      marks: [mark({ atMs: -10 }), mark({ atMs: 9000 })],
+      segments: [segment({ startMs: 5000, endMs: 6000 })],
+    }), host, MOUSE);
+    expect(host.getRowAnchor).not.toHaveBeenCalled();
   });
 
   it('une fin au même instant que le changement suivant s’efface devant lui', () => {

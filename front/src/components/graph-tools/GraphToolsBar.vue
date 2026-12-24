@@ -92,9 +92,11 @@
       <q-tooltip>{{ t('graphTools.annotationsHint') }}</q-tooltip>
     </q-toggle>
 
-    <template v-if="original.hasOriginal.value">
+    <!-- Place réservée avant la copie : la barre ne change pas de hauteur au premier ajustement. -->
+    <template v-if="original.hasOriginal.value || original.keepsOriginal.value">
       <q-toggle
         v-model="showGhost"
+        :class="{ invisible: !original.hasOriginal.value }"
         dense
         color="accent"
         :disable="!original.snapshot.value"
@@ -106,6 +108,7 @@
         <q-tooltip>{{ t('graphTools.ghostHint') }}</q-tooltip>
       </q-toggle>
       <q-btn
+        :class="{ invisible: !original.hasOriginal.value }"
         flat
         dense
         no-caps
@@ -115,7 +118,7 @@
         :aria-label="t('graphTools.original.menu')"
         data-testid="graph-original-menu"
       >
-        <q-menu anchor="bottom left" self="top left" :offset="[0, 4]">
+        <q-menu v-model="menus.original" anchor="bottom left" self="top left" :offset="[0, 4]">
           <q-list>
             <q-item v-close-popup clickable data-testid="graph-original-view" @click="viewOriginal">
               <q-item-section>{{ t('graphTools.original.view') }}</q-item-section>
@@ -137,21 +140,20 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent } from 'vue';
+import { computed, defineComponent, reactive } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Dialog, useQuasar } from 'quasar';
+import { useQuasar } from 'quasar';
 import type { AnnotationToolKind, GraphToolId } from '@actograph/graph';
 import { useGraphAnnotations } from 'src/composables/graph-tools/use-graph-annotations';
 import { useGraphHistory } from 'src/composables/graph-tools/use-graph-history';
 import { useGraphTools } from 'src/composables/graph-tools/use-graph-tools';
 import { useOriginalReadings } from 'src/composables/graph-tools/use-original-readings';
+import { NARROW_WINDOW_PX } from 'src/utils/anchored-position';
 import { askDialog } from 'src/utils/dialog-promise';
+import { trackOpenEditor } from 'src/utils/open-editors';
 import HistoryMenu from './HistoryMenu.vue';
 import OriginalReadingsDialog from './OriginalReadingsDialog.vue';
 import RestoreOriginalDialog from './RestoreOriginalDialog.vue';
-
-/** Largeur de fenêtre sous laquelle les libellés laissent place aux icônes. */
-const COMPACT_BELOW_PX = 600;
 
 const TOOL_ICONS: Record<GraphToolId, string> = {
   view: 'mdi-eye-outline',
@@ -179,7 +181,11 @@ export default defineComponent({
     const annotations = useGraphAnnotations();
     const original = useOriginalReadings();
 
-    const compact = computed(() => $q.screen.width < COMPACT_BELOW_PX);
+    const menus = reactive({ original: false });
+    trackOpenEditor(() => menus.original);
+
+    /** Fenêtre étroite : des icônes à la place des libellés. */
+    const compact = computed(() => $q.screen.width < NARROW_WINDOW_PX);
 
     /** Raison affichée quand l'outil est indisponible, sinon ce qu'il fait. */
     const hintOf = (id: GraphToolId, disabled: boolean): string => {
@@ -201,7 +207,7 @@ export default defineComponent({
     const kindOptions = computed(() => (['note', 'zone'] as const).map((id) => (
       { id, icon: KIND_ICONS[id], label: t(`graphTools.${id}`) })));
 
-    const restoreOriginal = () => { Dialog.create({ component: RestoreOriginalDialog }); };
+    const restoreOriginal = () => { void askDialog({ component: RestoreOriginalDialog }); };
     const viewOriginal = async () => {
       const next = await askDialog<'restore'>({ component: OriginalReadingsDialog });
       if (next === 'restore') restoreOriginal();
@@ -209,6 +215,7 @@ export default defineComponent({
 
     return {
       t,
+      menus,
       compact,
       tool,
       annotationKind,

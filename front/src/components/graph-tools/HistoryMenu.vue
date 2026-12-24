@@ -7,16 +7,17 @@
     icon="mdi-format-list-bulleted"
     :label="compact ? undefined : t('graphTools.history.button', { count: cursor }, cursor)"
     :aria-label="t('graphTools.history.hint')"
-    :disable="entries.length === 0"
     data-testid="graph-history"
   >
     <!-- Avec libellé, l'infobulle ne ferait que couvrir le menu ouvert. -->
     <q-tooltip v-if="compact">{{ t('graphTools.history.hint') }}</q-tooltip>
-    <q-menu anchor="bottom left" self="top left" :offset="[0, 4]" max-width="min(380px, 94vw)">
+    <q-menu v-model="state.open" anchor="bottom left" self="top left" :offset="[0, 4]" max-width="min(380px, 94vw)">
       <div class="history-menu q-py-sm" data-testid="graph-history-menu">
         <div class="q-px-md text-weight-medium">{{ t('graphTools.history.title') }}</div>
-        <div class="q-px-md q-pb-xs text-caption text-grey-8">{{ t('graphTools.history.intro') }}</div>
-        <q-list dense>
+        <div class="q-px-md q-pb-xs text-caption text-grey-8" data-testid="graph-history-intro">
+          {{ t(entries.length > 0 ? 'graphTools.history.intro' : 'graphTools.history.empty') }}
+        </div>
+        <q-list v-if="entries.length > 0" dense>
           <q-item
             v-for="row in rows"
             :key="row.id"
@@ -35,30 +36,33 @@
             </q-item-section>
           </q-item>
         </q-list>
-        <q-separator class="q-my-xs" />
-        <q-item
-          v-close-popup
-          clickable
-          :disable="!canUndo"
-          class="text-negative"
-          data-testid="graph-undo-all"
-          @click="confirmUndoAll"
-        >
-          <q-item-section side><q-icon name="mdi-undo" color="negative" size="sm" /></q-item-section>
-          <q-item-section>{{ t('graphTools.history.undoAll', { count: cursor }) }}</q-item-section>
-        </q-item>
+        <template v-if="entries.length > 0">
+          <q-separator class="q-my-xs" />
+          <q-item
+            v-close-popup
+            clickable
+            :disable="!canUndo"
+            class="text-negative"
+            data-testid="graph-undo-all"
+            @click="confirmUndoAll"
+          >
+            <q-item-section side><q-icon name="mdi-undo" color="negative" size="sm" /></q-item-section>
+            <q-item-section>{{ t('graphTools.history.undoAll', { count: cursor }) }}</q-item-section>
+          </q-item>
+        </template>
       </div>
     </q-menu>
   </q-btn>
 </template>
 
 <script lang="ts">
-import { computed, defineComponent } from 'vue';
+import { computed, defineComponent, reactive } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useGraphHistory } from 'src/composables/graph-tools/use-graph-history';
 import { useAdjustSummaryText } from 'src/composables/graph-tools/use-adjust-summary-text';
 import ReadingsConfirmDialog from 'src/pages/userspace/observation/_components/readings-side/ReadingsConfirmDialog.vue';
 import { confirmDialog } from 'src/utils/dialog-promise';
+import { trackOpenEditor } from 'src/utils/open-editors';
 
 interface HistoryRow {
   id: string;
@@ -84,6 +88,8 @@ export default defineComponent({
     const { t, locale } = useI18n();
     const { entries, cursor, canUndo, undoTo, undoAll } = useGraphHistory();
     const { summaryText } = useAdjustSummaryText();
+    const state = reactive({ open: false });
+    trackOpenEditor(() => state.open);
 
     const rows = computed<HistoryRow[]>(() => entries.value.map((entry, index) => ({
       id: entry.id,
@@ -112,7 +118,7 @@ export default defineComponent({
       if (confirmed) await undoAll();
     };
 
-    return { t, entries, cursor, canUndo, rows, undoFrom, confirmUndoAll };
+    return { t, state, entries, cursor, canUndo, rows, undoFrom, confirmUndoAll };
   },
 });
 </script>

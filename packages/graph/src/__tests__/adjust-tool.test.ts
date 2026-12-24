@@ -8,7 +8,8 @@ jest.mock(require.resolve('earcut', { paths: [require.resolve('pixi.js')] }), ()
 
 import { Text, type Container, type Graphics } from 'pixi.js';
 import { AdjustTool } from '../adjust/AdjustTool';
-import { GRAB_HOLD_MS, type AdjustTargets, type GraphToolHost, type ToolPointer } from '../interaction/types';
+import { GRAB_HOLD_MS } from '../interaction/constants';
+import type { AdjustTargets, GraphToolHost, ToolPointer } from '../interaction/types';
 import { adjustHost, mark, pointer, sampleTargets, segment } from './adjust-test.helpers';
 
 function setup(options: { targets?: AdjustTargets; host?: Partial<GraphToolHost> } = {}) {
@@ -232,14 +233,20 @@ describe('AdjustTool : cibles trop rapprochées', () => {
 
   it('les zones suivent le pointeur : larges au doigt, étroites à la souris', () => {
     const kit = setup({ targets: targets() });
-    expect(kit.emitted('adjustDensity')).toEqual([{ denseGroups: 0, offered: 2 }]);
+    expect(kit.emitted('adjustDensity')).toEqual([{ disabledCount: 0, offered: 2 }]);
     kit.tool.sync();
     slide(kit, finger(450, 270));
     expect(kit.emitted('adjustDensity')).toEqual([
-      { denseGroups: 0, offered: 2 }, { denseGroups: 2, offered: 0 },
+      { disabledCount: 0, offered: 2 }, { disabledCount: 2, offered: 0 },
     ]);
     kit.tool.onHover(pointer(450, 270));
     expect(kit.emitted('adjustDensity')).toHaveLength(3);
+  });
+
+  it('une marque immobile ne compte ni comme offerte ni comme désactivée', () => {
+    const kit = setup({ targets: sampleTargets({ marks: [mark({ minMs: 1000, maxMs: 1000 })], segments: [] }) });
+    expect(kit.emitted('adjustDensity')).toEqual([{ disabledCount: 0, offered: 0 }]);
+    expect(kit.tool.getScreenTargets()).toEqual([expect.objectContaining({ id: 'm1', offered: false })]);
   });
 
   it('ne se prennent pas, et un toucher le dit', () => {

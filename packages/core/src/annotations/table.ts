@@ -1,6 +1,7 @@
 /**
  * Annotations en tableau, pour la feuille « Annotations » de l'export.
  */
+import { resolveAnnotationShow } from './read-write';
 import type { AnnotationsState } from './types';
 
 /** Codes de colonnes, traduits par l'interface. */
@@ -28,7 +29,7 @@ export function annotationsToTable(
       item.row?.category ?? '',
       item.row?.observable ?? '',
       item.text,
-      item.kind === 'note' ? (item.show ?? 'always') : '',
+      item.kind === 'note' ? resolveAnnotationShow(item.show) : '',
     ]);
   return [[...ANNOTATION_TABLE_COLUMNS], ...rows];
 }

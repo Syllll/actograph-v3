@@ -1,17 +1,22 @@
 import {
   createEngine, installFrames, mockTextMetrics, sampleObservation, settle, MINUTE, T0,
 } from './test-helpers/real-pixi-app';
-import { buildAdjustModel, type IProtocolItem, type IReading } from '@actograph/core';
-import { GRAB_HOLD_MS, type GraphToolHost, type GraphToolId } from '../interaction/types';
+import { Container, Graphics } from 'pixi.js';
+import { buildAdjustModel, ReadingTypeEnum, type IProtocolItem, type IReading } from '@actograph/core';
+import { GRAB_HOLD_MS } from '../interaction/constants';
+import type { GraphToolHost, GraphToolId } from '../interaction/types';
 
 jest.mock(require.resolve('earcut', { paths: [require.resolve('pixi.js')] }), () => ({
   __esModule: true, default: () => [],
 }));
 
 interface Internals {
-  tools: {
-    adjust: { host: GraphToolHost; overlay: { container: { visible: boolean } } };
-    annotations: { getOpened(): string | null };
+  toolset: {
+    parts: {
+      adjust: { host: GraphToolHost; overlay: { container: { visible: boolean } }; frozen: unknown };
+      annotations: { getOpened(): string | null };
+      controller: { syncPositions(): void };
+    };
   };
   viewport: { x: number; y: number };
 }
@@ -52,12 +57,12 @@ describe('PixiApp : Ajuster et infobulles', () => {
     kit.engine.setTool(tool);
     frames.flush();
     const internals = kit.engine as unknown as Internals;
-    const { host } = internals.tools.adjust;
-    const events = Object.fromEntries(['adjustTap', 'adjustDrop', 'plotClick', 'eventClick'].map((name) => {
+    const { host } = internals.toolset.parts.adjust;
+    const events = Object.fromEntries(['adjustTap', 'adjustDrop'].map((name) => {
       const spy = jest.fn();
       kit.engine.events.on(name, spy);
       return [name, spy];
-    })) as Record<'adjustTap' | 'adjustDrop' | 'plotClick' | 'eventClick', jest.Mock>;
+    })) as Record<'adjustTap' | 'adjustDrop', jest.Mock>;
     const position = () => ({ x: internals.viewport.x, y: internals.viewport.y });
     /** Point client d'un instant sur la ligne t1. */
     const at = (minute: number, name = 't1') => ({
@@ -88,7 +93,6 @@ describe('PixiApp : Ajuster et infobulles', () => {
     const drop = events.adjustDrop.mock.calls[0][0];
     expect(drop).toMatchObject({ gesture: 'move-mark', id: 'id:4', categoryId: 'traits' });
     expect(Math.abs(drop.toMs - (T0 + 20 * MINUTE + 30 * host.msPerPixel()!))).toBeLessThanOrEqual(2);
-    expect(events.plotClick).not.toHaveBeenCalled();
   });
 
   it('donne les cibles à l’écran en coordonnées client, rien hors de l’outil', async () => {
@@ -132,25 +136,81 @@ describe('PixiApp : Ajuster et infobulles', () => {
     }
     fire('pointerup', finger(handle.x - 40, handle.y, { buttons: 0 }));
     fire('touchend', touches());
-    expect(position().x).toBeCloseTo(before.x - 40);
+    // L'appui est abandonné à −20 px : le graphe suit le doigt à partir de là.
+    expect(position().x).toBeCloseTo(before.x - 20);
     Object.values(events).forEach((spy) => expect(spy).not.toHaveBeenCalled());
   });
 
-  it('l’aperçu relâché survit aux nouvelles cibles et part au dessin suivant', async () => {
-    const { engine, fire, handle, internals } = await setup('adjust');
-    const adjust = internals.tools.adjust as unknown as { frozen: unknown };
-    fire('pointerdown', mouse(handle.x, handle.y));
-    fire('pointermove', mouse(handle.x + 30, handle.y));
-    fire('pointerup', mouse(handle.x + 30, handle.y, { buttons: 0 }));
-    engine.setAdjustTargets({ marks: [], segments: [], categories: [], spans: [] });
-    expect(adjust.frozen).not.toBeNull();
-    await settle(engine.draw(), frames);
-    expect(adjust.frozen).toBeNull();
+  it('1 000 marques : une reprojection n’interroge pas Pixi pour chacune, une vue inchangée ne coûte rien', async () => {
+    const { engine, internals } = await setup('adjust');
+    const { adjust, controller } = internals.toolset.parts;
+    const observation = sampleObservation();
+    const items = (observation.protocol as unknown as { _items: IProtocolItem[] })._items;
+    const start = { id: 1, type: ReadingTypeEnum.START, name: null, dateTime: new Date(T0) };
+    const readings = [start, ...Array.from({ length: 1000 }, (_, i) => ({
+      id: i + 10, type: ReadingTypeEnum.DATA, name: `t${1 + (i % 3)}`, dateTime: new Date(T0 + 3000 * (i + 1)),
+    }))] as unknown as IReading[];
+    engine.setAdjustTargets(buildAdjustModel(readings, items));
+
+    const conversions = [jest.spyOn(Container.prototype, 'toGlobal'), jest.spyOn(Container.prototype, 'toLocal')];
+    const draws = jest.spyOn(Graphics.prototype, 'clear');
+    const anchors = jest.spyOn(adjust.host, 'getRowAnchor');
+    internals.viewport.x += 5;
+    controller.syncPositions();
+    expect(engine.getAdjustScreenTargets().length).toBeGreaterThan(300);
+    // La zone du tracé seulement, quel que soit le nombre de marques.
+    expect(conversions.reduce((sum, spy) => sum + spy.mock.calls.length, 0)).toBeLessThanOrEqual(20);
+    expect(draws).toHaveBeenCalled();
+
+    draws.mockClear();
+    anchors.mockClear();
+    controller.syncPositions();
+    expect(draws).not.toHaveBeenCalled();
+    expect(anchors).not.toHaveBeenCalled();
   });
 
-  it('en « view », les cibles sont invisibles et un appui long reste un clic', async () => {
+  describe('aperçu relâché', () => {
+    async function dropped() {
+      const kit = await setup('adjust');
+      const { fire, handle, internals } = kit;
+      fire('pointerdown', mouse(handle.x, handle.y));
+      fire('pointermove', mouse(handle.x + 30, handle.y));
+      fire('pointerup', mouse(handle.x + 30, handle.y, { buttons: 0 }));
+      const { adjust } = internals.toolset.parts;
+      expect(adjust.frozen).not.toBeNull();
+      return { ...kit, adjust };
+    }
+
+    it('survit aux nouvelles cibles et part au dessin suivant', async () => {
+      const { engine, adjust } = await dropped();
+      engine.setAdjustTargets({ marks: [], segments: [], categories: [] });
+      expect(adjust.frozen).not.toBeNull();
+      await settle(engine.draw(), frames);
+      expect(adjust.frozen).toBeNull();
+    });
+
+    it.each<[string, (kit: Awaited<ReturnType<typeof dropped>>) => unknown]>([
+      ['un redimensionnement', ({ engine, canvas }) => {
+        canvas.getBoundingClientRect = () => ({ left: 10, top: 5, width: 700, height: 380, right: 710, bottom: 385 });
+        const resize = (engine as unknown as { applyCanvasResizeFromDom(options: { present: boolean }): boolean })
+          .applyCanvasResizeFromDom({ present: true });
+        expect(resize).toBe(true);
+      }],
+      ['un changement de format de l’heure', ({ engine }) =>
+        (engine as unknown as { presentTimeFormatChange(): unknown }).presentTimeFormatChange()],
+      ['un export', ({ engine }) => settle(engine.exportAsSvg({ timeRange: 'full' }), frames)],
+      ['un déplacement de la vue', ({ engine }) => engine.zoomIn()],
+    ])('survit à %s : les données ne sont pas encore redessinées', async (_name, act) => {
+      const kit = await dropped();
+      await act(kit);
+      frames.flush();
+      expect(kit.adjust.frozen).not.toBeNull();
+    });
+  });
+
+  it('en « view », les cibles sont invisibles et le graphe se déplace', async () => {
     const { fire, events, handle, at, position, internals } = await setup('view');
-    expect(internals.tools.adjust.overlay.container.visible).toBe(false);
+    expect(internals.toolset.parts.adjust.overlay.container.visible).toBe(false);
     const before = position();
     fire('pointerdown', mouse(handle.x, handle.y));
     fire('pointermove', mouse(handle.x - 25, handle.y));
@@ -159,7 +219,6 @@ describe('PixiApp : Ajuster et infobulles', () => {
     const point = at(10);
     fire('pointerdown', finger(point.x, point.y));
     fire('pointerup', finger(point.x, point.y, { buttons: 0 }));
-    expect(events.plotClick).toHaveBeenCalledTimes(1);
     expect(events.adjustDrop).not.toHaveBeenCalled();
     expect(events.adjustTap).not.toHaveBeenCalled();
   });
@@ -171,7 +230,7 @@ describe('PixiApp : Ajuster et infobulles', () => {
         id: 'a', kind: 'note', atMs: T0 + 10 * MINUTE, categoryId: 'traits', observableName: 't1',
         text: 'Bonjour', show: 'hover', offset: { dx: 0, dy: 60 },
       }]);
-      return { ...kit, pin: kit.at(10), opened: () => kit.internals.tools.annotations.getOpened() };
+      return { ...kit, pin: kit.at(10), opened: () => kit.internals.toolset.parts.annotations.getOpened() };
     };
 
     it('s’ouvre au survol de la pastille et se ferme à la sortie', async () => {
@@ -186,6 +245,17 @@ describe('PixiApp : Ajuster et infobulles', () => {
       expect(opened()).toBeNull();
     });
 
+    it('un clic de souris sur la pastille laisse ouverte l’infobulle montrée par le survol', async () => {
+      const { fire, pin, opened, events } = await prepare();
+      fire('pointermove', mouse(pin.x, pin.y, { buttons: 0 }));
+      for (let i = 0; i < 2; i += 1) {
+        fire('pointerdown', mouse(pin.x, pin.y));
+        fire('pointerup', mouse(pin.x, pin.y, { buttons: 0 }));
+        expect(opened()).toBe('a');
+      }
+      Object.values(events).forEach((spy) => expect(spy).not.toHaveBeenCalled());
+    });
+
     it('un toucher sur la pastille la bascule et n’émet rien d’autre', async () => {
       const { fire, pin, opened, events, engine } = await prepare();
       const tap = (x: number) => {
@@ -198,7 +268,7 @@ describe('PixiApp : Ajuster et infobulles', () => {
       expect(opened()).toBeNull();
       Object.values(events).forEach((spy) => expect(spy).not.toHaveBeenCalled());
       tap(pin.x + 40);
-      expect(events[tool === 'view' ? 'plotClick' : 'adjustTap']).toHaveBeenCalledTimes(1);
+      expect(events.adjustTap).toHaveBeenCalledTimes(tool === 'view' ? 0 : 1);
       tap(pin.x);
       engine.setTool('annotate');
       expect(opened()).toBeNull();

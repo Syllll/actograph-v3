@@ -546,6 +546,12 @@ export const useReadings = (options: {
       }
     },
     
+    /** Enregistre les saisies locales en attente : ensuite, chaque relevé a son identifiant. */
+    settleReadings: async (): Promise<void> => {
+      await methods.synchronizeReadings();
+      await waitForPendingReadingSynchronization();
+    },
+
     /**
      * Creates a new reading object with the specified properties
      *
@@ -749,8 +755,7 @@ export const useReadings = (options: {
       const observationId = observationSharedState.currentObservation?.id;
       if (!observationId) throw new Error('No observation loaded');
       if (isObservationMutationBlocked(observationId)) throw new Error('Read-only observation');
-      await methods.synchronizeReadings();
-      await waitForPendingReadingSynchronization();
+      await methods.settleReadings();
       if (observationSharedState.currentObservation?.id !== observationId) throw new Error('Observation closed');
 
       const byRef = new Map<string, IReading>();
@@ -1039,7 +1044,8 @@ export const useReadings = (options: {
       }
     },
 
-    addStartReading: async () => {
+    /** `at` : instant du Début d'une chronique en dates ; maintenant par défaut. */
+    addStartReading: async (at?: Date) => {
       const isChronometerMode = observationSharedState.currentObservation?.mode === 'chronometer';
 
       if (isChronometerMode) {
@@ -1055,7 +1061,7 @@ export const useReadings = (options: {
         methods.addReading({
           name: t('readings.defaultChronicleStart'),
           type: ReadingTypeEnum.START,
-          currentDate: observationSharedState.currentDate || new Date(),
+          currentDate: at ?? (observationSharedState.currentDate || new Date()),
           elapsedTime: observationSharedState.elapsedTime || 0,
         });
       }

@@ -49,20 +49,21 @@ const FRONT_MODES: Readonly<Record<CoreObservationModeEnum, ObservationModeEnum>
  * Ancrages des annotations quand la base de temps change : leur décalage à
  * l'origine est conservé. L'origine d'une durée est `CHRONOMETER_T0`. Celle
  * des dates est le Début automatique que la conversion retire, à défaut la
- * première annotation ; vers des dates, c'est maintenant, là où le nouveau
- * Début sera posé.
+ * première annotation ; vers des dates, c'est `now`, là où le nouveau Début
+ * sera posé.
  */
 function convertedAnnotations(
   meta: unknown,
   mode: CoreObservationModeEnum | undefined,
   start: IReading | null,
+  now: Date,
 ): Record<string, unknown> {
   if (mode === undefined) return {};
   const state = readAnnotations(meta);
   if (state.readOnly || !state.items.length) return {};
   const zero = CHRONOMETER_T0.getTime();
   const delta = mode === CHRONICLE_TIME_BASIS_MODES.calendar
-    ? Date.now() - zero
+    ? now.getTime() - zero
     : zero - (start ? new Date(start.dateTime).getTime() : Math.min(...state.items.map((item) => item.at)));
   return { [ANNOTATIONS_META_KEY]: writeAnnotations(shiftAnnotations(state, delta)) };
 }
@@ -140,9 +141,9 @@ export const useChronicleType = () => {
       let plan = planConversion(target, options);
       if (!plan?.patch || !editable.value) return { status: 'refused', plan };
 
-      const removedStart = plan.dropsAutomaticStart ? automaticStart() : null;
-      // Lu avant de retirer le Début : il situe l'origine d'une chronique en dates.
+      // Lu avant d'être retiré : il situe l'origine d'une chronique en dates.
       const start = automaticStart();
+      const removedStart = plan.dropsAutomaticStart ? start : null;
       if (removedStart) {
         try {
           await observation.readings.methods.applyRangeOperations([
@@ -163,19 +164,20 @@ export const useChronicleType = () => {
         plan = current;
       }
 
+      const now = new Date();
       const { mode, videoPath, meta } = plan.patch as NonNullable<ChronicleConversionPlan['patch']>;
       try {
         await observation.methods.updateObservation(id, {
           ...(mode !== undefined ? { mode: FRONT_MODES[mode] } : {}),
           ...(videoPath !== undefined ? { videoPath } : {}),
-          meta: { ...meta, ...convertedAnnotations(sharedState.currentObservation?.meta, mode, start) },
+          meta: { ...meta, ...convertedAnnotations(sharedState.currentObservation?.meta, mode, start, now) },
         });
       } catch (error) {
         console.error('Failed to convert chronicle type:', error);
         if (removedStart && isStillOpen() && editable.value) restoreAutomaticStart(removedStart);
         return { status: 'error', plan, error };
       }
-      if (isStillOpen() && editable.value) await observation.methods.ensureManualStart();
+      if (isStillOpen() && editable.value) await observation.methods.ensureManualStart(now);
       return { status: 'done', plan };
     });
   };

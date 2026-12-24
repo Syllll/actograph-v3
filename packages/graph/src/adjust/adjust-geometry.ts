@@ -3,7 +3,7 @@
  * se saisissent, et ce qui est sous un point. Module pur, sans Pixi.
  */
 import { DisplayModeEnum, type AdjustMark, type AdjustSegment } from '@actograph/core';
-import { resolveGrabZones } from '../interaction/grab-zones';
+import { findCrowdedTargets } from '../interaction/grab-zones';
 import type { AdjustTargets, GraphToolHost, ScreenRect } from '../interaction/types';
 
 export const HANDLE_WIDTH_PX = 10;
@@ -49,6 +49,9 @@ export type AdjustHit =
 
 const EMPTY_SCENE: AdjustScene = { marks: [], disabled: new Set(), segments: [] };
 
+const isShownAt = (x: number | null, area: ScreenRect): x is number =>
+  x !== null && x >= area.left - EDGE_PX && x <= area.right + EDGE_PX;
+
 /** Vrai si le relevé peut changer d'instant. */
 export function isMarkMovable(mark: AdjustMark): boolean {
   return mark.minMs < mark.maxMs;
@@ -64,7 +67,7 @@ export function isMarkMovable(mark: AdjustMark): boolean {
  */
 export function placeMark(mark: AdjustMark, host: AdjustGeometryHost, area: ScreenRect): PlacedMark | null {
   const x = host.timeToX(mark.atMs);
-  if (x === null || !(x >= area.left - EDGE_PX && x <= area.right + EDGE_PX)) return null;
+  if (!isShownAt(x, area)) return null;
   const anchor = host.getRowAnchor(mark.categoryId, mark.observableName);
   if (!anchor || anchor.displayMode === DisplayModeEnum.Background) return null;
 
@@ -83,14 +86,19 @@ export function placeMark(mark: AdjustMark, host: AdjustGeometryHost, area: Scre
 
 const instantKey = (categoryId: string, ms: number): string => `${ms}|${categoryId}`;
 
-/** Marques visibles. Une fin au même instant qu'un changement de sa catégorie s'efface devant lui. */
+/**
+ * Marques visibles. Une fin au même instant qu'un changement de sa catégorie
+ * s'efface devant lui. Le tri par instant vient d'abord : hors de la période
+ * affichée, une marque ne coûte qu'une conversion.
+ */
 function placeMarks(marks: readonly AdjustMark[], host: AdjustGeometryHost, area: ScreenRect): PlacedMark[] {
+  const shown = marks.filter((mark) => isShownAt(host.timeToX(mark.atMs), area));
   const changes = new Set<string>();
-  for (const mark of marks) {
+  for (const mark of shown) {
     if (mark.kind === 'change') changes.add(instantKey(mark.categoryId, mark.atMs));
   }
   const placed: PlacedMark[] = [];
-  for (const mark of marks) {
+  for (const mark of shown) {
     if (mark.kind === 'end' && changes.has(instantKey(mark.categoryId, mark.atMs))) continue;
     const place = placeMark(mark, host, area);
     if (place) placed.push(place);
@@ -120,15 +128,15 @@ function placeSegment(
   context: { radius: number; minFreeWidth: number; openEndMs: number | null; handles: ReadonlySet<string> },
 ): PlacedSegment | null {
   const endMs = segment.endMs ?? context.openEndMs;
+  const span = endMs === null ? null : visibleSpan(segment.startMs, endMs, host, area);
+  if (endMs === null || !span) return null;
   const anchor = host.getRowAnchor(segment.categoryId, segment.observableName);
-  if (endMs === null || !anchor) return null;
+  if (!anchor) return null;
   const frieze = anchor.displayMode === DisplayModeEnum.Frieze;
   if (!frieze && anchor.displayMode !== DisplayModeEnum.Normal) return null;
   const top = frieze ? anchor.top : anchor.y;
   const bottom = frieze ? anchor.bottom : anchor.y;
   if (bottom < area.top || top > area.bottom) return null;
-  const span = visibleSpan(segment.startMs, endMs, host, area);
-  if (!span) return null;
 
   const reserved = (ms: number) =>
     context.handles.has(instantKey(segment.categoryId, ms)) ? context.radius : 0;
@@ -155,7 +163,7 @@ export function buildAdjustScene(
   if (!targets || !area) return EMPTY_SCENE;
 
   const marks = placeMarks(targets.marks, host, area);
-  const { denseGroups } = resolveGrabZones(
+  const disabled = findCrowdedTargets(
     marks.map(({ mark, x, y, shape }) => ({
       id: mark.id, x, y, halfHeight: shape === 'handle' ? HANDLE_HEIGHT_PX / 2 : EVENT_RING_RADIUS_PX,
     })),
@@ -167,7 +175,7 @@ export function buildAdjustScene(
     const placed = placeSegment(segment, host, area, { ...options, handles });
     if (placed) segments.push(placed);
   }
-  return { marks, disabled: new Set(denseGroups.flatMap((group) => group.ids)), segments };
+  return { marks, disabled, segments };
 }
 
 function nearestMark(scene: AdjustScene, disabled: boolean, x: number, y: number, radius: number): PlacedMark | null {

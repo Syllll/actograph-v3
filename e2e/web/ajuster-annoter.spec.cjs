@@ -4,34 +4,47 @@ const { login, origin } = require('./helpers.cjs');
 
 test.afterEach(require('./helpers.cjs').removeFixtureProfile);
 
-/** Chronique « En direct » inventée : une catégorie d'états, une d'événements. */
-const T0 = Date.parse('2026-01-15T09:00:00.000Z');
-const at = seconds => new Date(T0 + seconds * 1000).toISOString();
+const T0 = Date.parse('2026-01-15T12:00:00.000Z');
+const SECOND = 1000;
+const DAY = 86400 * SECOND;
 const observable = (name, order) => ({ type: 'observable', name, order });
-const chronicle = name => ({
-  version: '1.0.0',
-  exportedAt: at(0),
-  observation: { name, mode: 'calendar', meta: { chronicleType: 'direct' }, createdAt: at(0), updatedAt: at(0) },
-  protocol: {
-    name,
-    items: [
-      { type: 'category', name: 'Lieu', action: 'continuous', order: 0,
-        children: ['Salon', 'Cuisine', 'Jardin'].map(observable) },
-      { type: 'category', name: 'Signes', action: 'discrete', order: 1, children: ['Appel', 'Rire'].map(observable) },
-    ],
-  },
-  readings: [
-    ['start', '', 0], ['data', 'Salon', 0], ['data', 'Cuisine', 120], ['data', 'Appel', 210],
-    ['data', 'Jardin', 300], ['stop', '', 480],
-  ].map(([type, label, seconds], sortOrder) => ({ type, name: label, dateTime: at(seconds), sortOrder })),
-});
+/** Relevés inventés, `[type, nom, rang dans le temps]` ; le rang est en secondes ou en jours. */
+const READINGS = [
+  ['start', '', 0], ['data', 'Salon', 0], ['data', 'Cuisine', 120], ['data', 'Appel', 210],
+  ['data', 'Jardin', 300], ['stop', '', 480],
+];
+
+/** Chronique d'essai : une catégorie d'états, une d'événements. */
+function chronicle(name, { meta, unit }) {
+  const at = rank => new Date(T0 + rank * unit).toISOString();
+  return {
+    version: '1.0.0',
+    exportedAt: at(0),
+    observation: { name, mode: 'calendar', meta, createdAt: at(0), updatedAt: at(0) },
+    protocol: {
+      name,
+      items: [
+        { type: 'category', name: 'Lieu', action: 'continuous', order: 0,
+          children: ['Salon', 'Cuisine', 'Jardin'].map(observable) },
+        { type: 'category', name: 'Signes', action: 'discrete', order: 1, children: ['Appel', 'Rire'].map(observable) },
+      ],
+    },
+    readings: READINGS.map(([type, label, rank], sortOrder) => ({ type, name: label, dateTime: at(rank), sortOrder })),
+  };
+}
+const DIRECT = { meta: { chronicleType: 'direct' }, unit: SECOND };
+const PARCOURS = {
+  meta: { chronicleType: 'parcours', entryMode: 'manual', interface: 'atelier', timeZone: 'UTC', timeDisplayFormat: 'dateOnly' },
+  unit: DAY,
+};
 
 async function importFile(page, file) {
   const imported = page.waitForResponse(response =>
     response.url().endsWith('/observations/import') && response.request().method() === 'POST');
   const [picker] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByText('Importer depuis un fichier', { exact: true }).click(),
+    page.getByText('Importer depuis un fichier', { exact: true })
+      .or(page.getByRole('button', { name: 'Importer depuis un fichier', exact: true })).first().click(),
   ]);
   await picker.setFiles(file);
   const response = await imported;
@@ -39,22 +52,25 @@ async function importFile(page, file) {
   await expect(page.getByText('Chronique importée avec succès', { exact: true })).toBeVisible();
 }
 
-/** Chronique d'essai importée, ouverte sur la page Graphe, dessin terminé. */
-async function openChronicle(page, id) {
+/** Chronique d'essai importée, ouverte sur son graphe. */
+async function openChronicle(page, id, kind = DIRECT) {
   const unexpected = [];
   page.on('pageerror', error => unexpected.push(error.message));
   await page.addInitScript(() => { window.__ACTOGRAPH_E2E__ = true; });
   await login(page, id);
   const name = 'Séance ' + Date.now();
-  const buffer = Buffer.from(JSON.stringify(chronicle(name)));
+  const buffer = Buffer.from(JSON.stringify(chronicle(name, kind)));
   await importFile(page, { name: 'seance.jchronic', mimeType: 'application/json', buffer });
-  await openGraph(page);
+  await openGraph(page, kind === PARCOURS ? 'atelier' : 'analyse');
   return { name, unexpected };
 }
 
-async function openGraph(page) {
-  await page.locator('.q-drawer').getByText('Graphe', { exact: true }).click();
-  await expect(page).toHaveURL(/#\/userspace\/analyse/);
+async function openGraph(page, screen) {
+  // Barre basse sur téléphone, menu latéral ailleurs.
+  const label = screen === 'atelier' ? 'Atelier' : 'Graphe';
+  await page.locator('.q-drawer').getByText(label, { exact: true })
+    .or(page.locator('.mobile-nav').getByRole('button', { name: label, exact: true })).click();
+  await expect(page).toHaveURL(new RegExp('#/userspace/' + screen));
   await expect(page.getByTestId('graph-tools-bar')).toBeVisible();
 }
 
@@ -70,14 +86,22 @@ async function api(page, path, params) {
 const observationNamed = async (page, name) =>
   (await api(page, '/observations')).find(observation => observation.name === name);
 
-/** Secondes, depuis le début, des relevés de la chronique enregistrée : `{ Salon: 0, … }`. */
-async function savedReadings(page, name) {
+/** Tous les relevés enregistrés, dans l'ordre : `['0 start ', '0 data Salon', …]`. */
+async function savedReadings(page, name, unit = SECOND) {
   const { id } = await observationNamed(page, name);
   const { results } = await api(page, '/observations/readings/paginate', { observationId: id, limit: 100 });
-  return Object.fromEntries(results.filter(reading => reading.type === 'data')
-    .map(reading => [reading.name, (Date.parse(reading.dateTime) - T0) / 1000]));
+  return results
+    .map(reading => ({ ...reading, rank: (Date.parse(reading.dateTime) - T0) / unit }))
+    .sort((a, b) => a.rank - b.rank || a.sortOrder - b.sortOrder)
+    .map(({ rank, type, name: label }) => `${rank} ${type} ${label ?? ''}`);
 }
-const ORIGINAL = { Salon: 0, Cuisine: 120, Appel: 210, Jardin: 300 };
+const listOf = rows => rows.map(([type, label, rank]) => `${rank} ${type} ${label}`);
+const ORIGINAL = listOf(READINGS);
+/** Les relevés d'origine, « Cuisine » posée à un autre instant ; elle reste avant « Jardin ». */
+const withKitchenAt = rank => listOf(READINGS
+  .map(([type, label, initial]) => [type, label, label === 'Cuisine' ? rank : initial])
+  .sort((a, b) => a[2] - b[2]));
+const kitchenIn = list => Number(list.find(entry => entry.endsWith(' data Cuisine')).split(' ')[0]);
 
 /** Choisit Ajuster et accepte l'avertissement de la première fois. */
 async function chooseAdjust(page) {
@@ -108,16 +132,20 @@ async function drag(page, from, dx) {
   await page.mouse.up();
 }
 
-/** Déplace « Cuisine » vers la droite et rend son nouvel instant enregistré. */
-async function moveKitchen(page, name) {
-  await drag(page, await markOf(page, 'Cuisine'), 60);
+/** Le déplacement de « Cuisine » vers la droite est annoncé et enregistré, lui seul ; rend son nouvel instant. */
+async function expectKitchenMoved(page, name, unit) {
   await expect(page.getByTestId('graph-adjust-feedback')).toContainText('Cuisine');
-  await expect.poll(async () => (await savedReadings(page, name)).Cuisine).toBeGreaterThan(120);
-  const { Cuisine: moved, ...others } = await savedReadings(page, name);
-  const { Cuisine, ...untouched } = ORIGINAL;
-  expect(moved).toBeLessThan(ORIGINAL.Jardin);
-  expect(others).toEqual(untouched);
+  await expect.poll(async () => kitchenIn(await savedReadings(page, name, unit))).toBeGreaterThan(120);
+  const saved = await savedReadings(page, name, unit);
+  const moved = kitchenIn(saved);
+  expect(moved).toBeLessThan(300);
+  expect(saved).toEqual(withKitchenAt(moved));
   return moved;
+}
+
+async function moveKitchen(page, name, unit) {
+  await drag(page, await markOf(page, 'Cuisine'), 60);
+  return expectKitchenMoved(page, name, unit);
 }
 
 test('Ajuster : déplace un changement après l’avertissement, annule, rétablit ; un clic n’écrit rien', async ({ page }) => {
@@ -146,15 +174,16 @@ test('Ajuster : déplace un changement après l’avertissement, annule, rétabl
   await expect.poll(() => savedReadings(page, name)).toEqual(ORIGINAL);
   await expect(page.getByTestId('graph-undo')).toBeDisabled();
   await page.getByTestId('graph-redo').click();
-  await expect.poll(() => savedReadings(page, name)).toEqual({ ...ORIGINAL, Cuisine: moved });
+  await expect.poll(() => savedReadings(page, name)).toEqual(withKitchenAt(moved));
 
   // Le menu écrit une action à part, annulable seule.
   const garden = await markOf(page, 'Jardin');
   await page.mouse.click(garden.x, garden.y);
   await page.getByTestId('adjust-menu-replace-Salon').click();
-  await expect.poll(async () => Object.keys(await savedReadings(page, name))).not.toContain('Jardin');
+  await expect.poll(() => savedReadings(page, name))
+    .toEqual(withKitchenAt(moved).map(entry => entry.replace('Jardin', 'Salon')));
   await page.getByTestId('graph-undo').click();
-  await expect.poll(() => savedReadings(page, name)).toEqual({ ...ORIGINAL, Cuisine: moved });
+  await expect.poll(() => savedReadings(page, name)).toEqual(withKitchenAt(moved));
   expect(unexpected).toEqual([]);
 });
 
@@ -169,13 +198,64 @@ test('Ajuster : rétablit les relevés d’origine après confirmation', async (
   await expect(page.getByTestId('restore-original-message')).toBeVisible();
   await dialog.getByRole('button', { name: 'Annuler', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect((await savedReadings(page, name)).Cuisine).toBe(moved);
+  expect(await savedReadings(page, name)).toEqual(withKitchenAt(moved));
 
   await page.getByTestId('graph-original-menu').click();
   await page.getByTestId('graph-original-restore').click();
   await page.getByTestId('restore-original-confirm').click();
   await expect.poll(() => savedReadings(page, name)).toEqual(ORIGINAL);
   expect(unexpected).toEqual([]);
+});
+
+test('Ajuster dans l’Atelier : déplace un bord de plage à la souris, puis annule', async ({ page }) => {
+  const { name, unexpected } = await openChronicle(page, 745, PARCOURS);
+  // Parcours : l'outil Ajuster est déjà choisi, sans avertissement.
+  await expect(page.getByTestId('graph-tool-adjust')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('adjust-hint')).toBeVisible();
+  const moved = await moveKitchen(page, name, DAY);
+  // Dates seules : le bord est posé à midi d'un jour civil.
+  expect(Number.isInteger(moved)).toBe(true);
+  await page.getByTestId('graph-undo').click();
+  await expect.poll(() => savedReadings(page, name, DAY)).toEqual(ORIGINAL);
+  await expect(page.getByTestId('graph-undo')).toBeDisabled();
+  expect(unexpected).toEqual([]);
+});
+
+test.describe('au doigt, sur téléphone', () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true });
+  test.skip(({ browserName }) => browserName !== 'chromium',
+    'Playwright ne sait poser et déplacer un doigt que par le protocole de Chromium.');
+
+  test('Ajuster : balayer n’écrit rien, toucher ouvre le menu, appuyer une seconde puis glisser déplace', async ({ page }) => {
+    const { name, unexpected } = await openChronicle(page, 746);
+    await chooseAdjust(page);
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, points) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+    /** Pose le doigt, attend, le déplace de `dx`, le relève. */
+    const finger = async ({ x, y }, { holdMs = 0, dx = 0 }) => {
+      await touch('touchStart', [{ x, y }]);
+      if (holdMs) await page.waitForTimeout(holdMs);
+      for (let step = 1; dx && step <= 10; step += 1) await touch('touchMove', [{ x: x + dx * step / 10, y }]);
+      await touch('touchEnd', []);
+    };
+
+    await finger(await markOf(page, 'Cuisine'), { dx: 60 });
+    await expect(page.getByTestId('adjust-menu')).toHaveCount(0);
+    await finger(await markOf(page, 'Cuisine'), {});
+    await expect(page.getByTestId('adjust-menu-title')).toHaveText('Cuisine');
+    await page.getByTestId('adjust-menu-close').tap();
+    await expect(page.getByTestId('adjust-menu')).toHaveCount(0);
+    await expect(page.getByTestId('graph-undo')).toBeDisabled();
+    expect(await savedReadings(page, name)).toEqual(ORIGINAL);
+
+    await finger(await markOf(page, 'Cuisine'), { holdMs: 1300, dx: 40 });
+    await expectKitchenMoved(page, name);
+    // Une seule action : le balayage et le toucher n'en ont pas fait.
+    await page.getByTestId('graph-undo').tap();
+    await expect.poll(() => savedReadings(page, name)).toEqual(ORIGINAL);
+    await expect(page.getByTestId('graph-undo')).toBeDisabled();
+    expect(unexpected).toEqual([]);
+  });
 });
 
 /** Pose une bulle au milieu du tracé et y écrit un texte. */
@@ -192,8 +272,8 @@ async function writeNote(page, name, text) {
   await expect.poll(async () => JSON.stringify((await observationNamed(page, name)).meta)).toContain(text);
 }
 
-/** Le canevas ne se lit pas : ce que l'interrupteur change se voit sur l'image. */
-const picture = page => page.locator('.canvas-container').screenshot();
+/** Textes des annotations montrées par le graphe (crochet d'essai). */
+const shownAnnotations = page => page.evaluate(() => window.__ACTOGRAPH_ANNOTATIONS__?.() ?? null);
 
 test('Annoter : une bulle est retrouvée après rechargement, et l’interrupteur la masque', async ({ page }) => {
   const { name, unexpected } = await openChronicle(page, 743);
@@ -205,20 +285,11 @@ test('Annoter : une bulle est retrouvée après rechargement, et l’interrupteu
   expect(JSON.stringify((await observationNamed(page, name)).meta)).toContain('Reprise du calme');
   const toggle = page.getByTestId('graph-annotations-toggle');
   await expect(toggle).toBeVisible();
-  await page.mouse.move(0, 0);
-  // Deux images identiques de suite : le dessin est terminé.
-  let shown;
-  await expect.poll(async () => {
-    const previous = shown;
-    shown = await picture(page);
-    return !!previous && shown.equals(previous);
-  }).toBe(true);
+  await expect.poll(() => shownAnnotations(page)).toEqual(['Reprise du calme']);
   await toggle.click();
-  await page.mouse.move(0, 0);
-  await expect.poll(async () => (await picture(page)).equals(shown)).toBe(false);
+  await expect.poll(() => shownAnnotations(page)).toEqual([]);
   await toggle.click();
-  await page.mouse.move(0, 0);
-  await expect.poll(async () => (await picture(page)).equals(shown)).toBe(true);
+  await expect.poll(() => shownAnnotations(page)).toEqual(['Reprise du calme']);
   expect(unexpected).toEqual([]);
 });
 
@@ -234,11 +305,11 @@ test('Export puis réimport : les annotations sont conservées', async ({ page }
     await download.saveAs(testInfo.outputPath(file));
     return JSON.parse(await fs.readFile(testInfo.outputPath(file), 'utf8'));
   };
-  const first = await exportChronicle('export.jchronic');
+  const first = await exportChronicle('aller.jchronic');
   const annotations = first.observation.meta.annotations;
   expect(JSON.stringify(annotations)).toContain('À revoir ensemble');
 
-  await importFile(page, testInfo.outputPath('export.jchronic'));
+  await importFile(page, testInfo.outputPath('aller.jchronic'));
   const second = await exportChronicle('retour.jchronic');
   // Les identifiants du protocole changent à l'import ; tout le reste est conservé.
   const withoutIds = value => JSON.parse(JSON.stringify(value,

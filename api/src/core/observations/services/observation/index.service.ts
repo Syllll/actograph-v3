@@ -13,6 +13,7 @@ import {
   ObservationModeEnum,
   compareReadingsByTime,
   autoCorrectReadings,
+  ORIGINAL_READINGS_META_KEY,
   ProtocolItemTypeEnum,
   ProtocolItemActionEnum,
   ReadingTypeEnum,
@@ -138,9 +139,17 @@ export class ObservationService extends BaseService<
           if (mergeMeta && updateData.meta !== undefined) {
             // Patch against the latest committed values under the write lock.
             const current = await manager.findOneBy(Observation, { id });
+            const original = current?.meta?.[ORIGINAL_READINGS_META_KEY];
             changes = {
               ...updateData,
-              meta: { ...(current?.meta ?? {}), ...updateData.meta },
+              meta: {
+                ...(current?.meta ?? {}),
+                ...updateData.meta,
+                // La copie d'origine s'écrit une fois : elle n'est jamais remplacée.
+                ...(original != null
+                  ? { [ORIGINAL_READINGS_META_KEY]: original }
+                  : {}),
+              },
             };
           }
           const result = await manager.update(
@@ -636,11 +645,14 @@ export class ObservationService extends BaseService<
 
         const leftItems = this.parseProtocolItems(left.protocol);
         const rightItems = this.parseProtocolItems(right.protocol);
-        const items = mergeProtocolItems(leftItems, rightItems);
+        const { items, leftIds, rightIds } = mergeProtocolItems(
+          leftItems,
+          rightItems,
+        );
         const meta = mergeAnnotationsMeta(
           [
-            { meta: left.meta, items: leftItems },
-            { meta: right.meta, items: rightItems },
+            { meta: left.meta, items: leftItems, itemIds: leftIds },
+            { meta: right.meta, items: rightItems, itemIds: rightIds },
           ],
           items,
         );

@@ -4,10 +4,9 @@
 import { ReadingTypeEnum } from '../enums';
 import type { IReading } from '../types';
 import { getReadingTimeMs, sortReadingsByTime } from '../utils/reading-order';
-import type { AdjustModel } from './types';
+import type { AdjustModel, AdjustPlacement } from './types';
 
 type AdjustSpan = AdjustModel['spans'][number];
-type Placement = Pick<AdjustModel, 'spans' | 'ranges'>;
 
 /**
  * Un intervalle va de Début, ou d'une reprise, à la pause suivante ou à Fin.
@@ -54,7 +53,7 @@ function isStopInstant(ranges: AdjustModel['ranges'], ms: number | null): boolea
  * séances qui se touchent, une fin appartient à la première, le reste à la seconde.
  */
 export function spanBounds(
-  { spans, ranges }: Placement,
+  { spans, ranges }: AdjustPlacement,
   ms: number,
   role: 'change' | 'end' | 'event',
 ): { minMs: number; maxMs: number } | null {
@@ -68,7 +67,7 @@ export function spanBounds(
   };
 }
 
-function isInPause({ spans, ranges }: Placement, ms: number): boolean {
+function isInPause({ spans, ranges }: AdjustPlacement, ms: number): boolean {
   const before = spans.filter((span) => span.startMs <= ms);
   const last = before[before.length - 1];
   if (!last || last.endMs === null || ms <= last.endMs || isStopInstant(ranges, last.endMs)) return false;
@@ -79,7 +78,7 @@ function isInPause({ spans, ranges }: Placement, ms: number): boolean {
 
 /** Raison pour laquelle un relevé ne peut pas être posé à cet instant, `null` s'il le peut. */
 export function placementRefusal(
-  placement: Placement,
+  placement: AdjustPlacement,
   ms: number,
   role: 'change' | 'end' | 'event',
 ): 'in-pause' | 'out-of-bounds' | null {

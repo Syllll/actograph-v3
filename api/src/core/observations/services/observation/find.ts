@@ -8,7 +8,7 @@ import {
   OperatorEnum,
 } from '@utils/repositories/base.repositories';
 import { ObservationService } from './index.service';
-import { toListObservation } from './list-meta';
+import { ObservationListItem, toListObservation } from './list-meta';
 import { ObservationRepository } from '@core/observations/repositories/obsavation.repository';
 
 export class Find {
@@ -67,7 +67,7 @@ export class Find {
     return candidate;
   }
 
-  async findAllForUser(userId: number): Promise<Observation[]> {
+  async findAllForUser(userId: number): Promise<ObservationListItem[]> {
     const observations = await this.observationRepository.find({
       where: {
         user: { id: userId },
@@ -86,7 +86,7 @@ export class Find {
       searchString?: string;
       observationId?: number;
     },
-  ): Promise<IPaginationOutput<Observation>> {
+  ): Promise<IPaginationOutput<ObservationListItem>> {
     const relations = [
       ...(paginationOptions.relations || []),
       ...(searchOptions?.includes || []),

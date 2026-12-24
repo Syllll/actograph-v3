@@ -4,6 +4,7 @@
  */
 import { EventEmitter } from 'events';
 import { nextTick, reactive, ref } from 'vue';
+import { isEditorOpen } from 'src/utils/open-editors';
 import { useGraphAnnotations } from './use-graph-annotations';
 
 const mockState = reactive({
@@ -17,6 +18,7 @@ const mockPatch = jest.fn(async (patch: Record<string, unknown>) => {
   const current = mockState.sharedState.currentObservation as Record<string, any>;
   mockState.sharedState.currentObservation = { ...current, meta: { ...current.meta, ...patch } };
 });
+const mockSettle = jest.fn(async () => true);
 const mockNotify = jest.fn();
 /** Éditeur ouvert : `close` rejoue sa fermeture. */
 let mockEditor: { props: Record<string, any>; close: (result: Record<string, unknown>) => void } | null = null;
@@ -32,6 +34,7 @@ jest.mock('src/composables/graph-tools/use-graph-tools', () => ({
 }));
 jest.mock('src/composables/graph-tools/use-graph-history', () => ({
   runGraphWrite: (task: () => Promise<void>) => Promise.resolve().then(task),
+  settlePendingMeta: () => mockSettle(),
   pushHistoryEntry: (entry: unknown) => mockRecord(entry),
 }));
 jest.mock('@components/graph-tools/AnnotationEditor.vue', () => ({ name: 'AnnotationEditor' }));
@@ -81,7 +84,7 @@ beforeEach(() => {
   mockState.sharedState.currentObservation = { id: 7, meta: {} };
   mockState.protocol.sharedState.currentProtocol = protocol;
 });
-afterEach(() => { mockEditor?.close({ deleted: true }); detach(); });
+afterEach(() => { mockEditor?.close({ deleted: true }); detach(); jest.restoreAllMocks(); });
 
 const stored = (patch: Record<string, unknown> = {}) => ({
   annotations: {
@@ -108,6 +111,67 @@ describe('annotations du graphe', () => {
       label: { code: 'annotation-add', counts: { created: 0, updated: 0, deleted: 0 }, params: { text: 'Pause' } },
       meta: { before: { annotations: undefined }, after: { annotations: mockState.sharedState.currentObservation?.meta.annotations } },
     });
+  });
+
+  it('enregistrement échoué : l’éditeur se rouvre avec le texte, le second essai l’écrit', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events, shown } = attach();
+    events.emit('annotationCreate', { kind: 'note', atMs: 500, client });
+    mockPatch.mockRejectedValueOnce(new Error('hors ligne'));
+    mockEditor?.close({ text: 'Long texte', show: 'hover' });
+    mockEditor = null;
+    await flush();
+    expect(mockEditor).toMatchObject({ props: { text: 'Long texte', display: 'hover', client } });
+    expect(shown()[0]).toHaveLength(1);
+    expect(isEditorOpen()).toBe(true);
+    (mockEditor as any).close({ text: 'Long texte', show: 'hover' });
+    await flush();
+    expect(items()).toEqual([expect.objectContaining({ text: 'Long texte', show: 'hover', at: 500 })]);
+    expect(isEditorOpen()).toBe(false);
+  });
+
+  it('correction refusée (autre écriture en attente) : même chose', async () => {
+    mockState.sharedState.currentObservation = { id: 7, meta: stored() };
+    const { events } = attach();
+    await flush();
+    events.emit('annotationTap', { id: 'a_1', client });
+    mockSettle.mockResolvedValueOnce(false);
+    mockEditor?.close({ text: 'Après' });
+    mockEditor = null;
+    await flush();
+    expect(mockEditor).toMatchObject({ props: { text: 'Après' } });
+    expect(items()[0].text).toBe('Avant');
+    expect(mockNotify).toHaveBeenCalledWith({ type: 'warning', message: 'graphTools.history.annotationsPending' });
+  });
+
+  it('échec pendant qu’un autre éditeur est ouvert : rouvert à sa fermeture', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockState.sharedState.currentObservation = { id: 7, meta: stored() };
+    const { events } = attach();
+    await flush();
+    events.emit('annotationTap', { id: 'a_1', client });
+    mockPatch.mockRejectedValueOnce(new Error('hors ligne'));
+    mockEditor?.close({ text: 'Après' });
+    events.emit('annotationTap', { id: 'a_1', client });
+    await flush();
+    expect(mockEditor?.props.text).toBe('Avant');
+    mockEditor?.close({ text: 'Avant' });
+    expect(mockEditor?.props.text).toBe('Après');
+  });
+
+  it('chronique changée pendant l’enregistrement : l’éditeur ne se rouvre pas', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events } = attach();
+    events.emit('annotationCreate', { kind: 'note', atMs: 500, client });
+    mockPatch.mockImplementationOnce(async () => {
+      mockState.sharedState.currentObservation = { id: 9, meta: {} };
+      throw new Error('hors ligne');
+    });
+    mockEditor?.close({ text: 'Texte' });
+    mockEditor = null;
+    await flush();
+    expect(mockEditor).toBeNull();
+    expect(mockNotify).not.toHaveBeenCalled();
   });
 
   it('fermée sans texte, la création est retirée sans rien écrire', async () => {

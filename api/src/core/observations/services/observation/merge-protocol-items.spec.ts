@@ -58,7 +58,7 @@ it('preserves identical homonymous categories and ordered observables with diffe
   ];
   const left = tree('left-');
   const right = tree('right-');
-  const merged = mergeProtocolItems(left, right);
+  const merged = mergeProtocolItems(left, right).items;
 
   expect(merged).toEqual([
     {
@@ -97,7 +97,7 @@ it('preserves the same observable ambiguity within and across categories', () =>
     }),
     category(prefix + 'b', 'Activité', observable(prefix + 'e', 'Repos')),
   ];
-  const merged = mergeProtocolItems(tree('left-'), tree('right-'));
+  const merged = mergeProtocolItems(tree('left-'), tree('right-')).items;
 
   expect(
     merged.map((item) => childrenOf(item).map((child) => child.name)),
@@ -126,7 +126,7 @@ it('uses the first description and appends distinct names including case variant
     },
   ];
 
-  const [merged] = mergeProtocolItems(left, right);
+  const [merged] = mergeProtocolItems(left, right).items;
   expect(merged.description).toBe(left[0].description);
   expect(childrenOf(merged).map(({ name }) => name)).toEqual([
     'Assis',
@@ -144,7 +144,7 @@ it('remaps a link from an appended category to a category matched with the first
     },
   ];
 
-  const [posture, activity] = mergeProtocolItems(left, right);
+  const [posture, activity] = mergeProtocolItems(left, right).items;
   expect(activity.graphPreferences).toEqual({ supportCategoryId: posture.id });
 });
 
@@ -159,7 +159,7 @@ it('keeps reference identity for homonymous siblings with stable IDs when their 
     },
   ];
 
-  const [first, second, activity] = mergeProtocolItems(left, right);
+  const [first, second, activity] = mergeProtocolItems(left, right).items;
   expect(first.id).not.toBe(second.id);
   expect(activity.graphPreferences).toEqual({ supportCategoryId: second.id });
 });
@@ -180,12 +180,44 @@ it('matches distinct homonymous categories reordered across sources with differe
     },
   ];
 
-  const merged = mergeProtocolItems(left, right);
+  const merged = mergeProtocolItems(left, right).items;
   expect(merged.map((item) => childrenOf(item)[0].name)).toEqual([
     'Assis',
     'Debout',
   ]);
   expect(merged[0].graphPreferences?.supportCategoryId).toBe(merged[1].id);
+});
+
+it('gives the merged ID of every source item', () => {
+  const { items, leftIds, rightIds } = mergeProtocolItems(
+    [
+      category('a', 'Posture', observable('a-child', 'Assis')),
+      category('b', 'Posture', observable('b-child', 'Debout')),
+    ],
+    [
+      category('x', 'Posture', observable('x-child', 'Debout')),
+      category('y', 'Posture', observable('y-child', 'Assis')),
+      category('a', 'Activité', observable('z-child', 'Marche')),
+    ],
+  );
+  const [sitting, standing, activity] = items.map((item) => [
+    item.id,
+    childrenOf(item)[0].id,
+  ]);
+  expect(Object.fromEntries(leftIds)).toEqual({
+    a: sitting[0],
+    'a-child': sitting[1],
+    b: standing[0],
+    'b-child': standing[1],
+  });
+  expect(Object.fromEntries(rightIds)).toEqual({
+    x: standing[0],
+    'x-child': standing[1],
+    y: sitting[0],
+    'y-child': sitting[1],
+    a: activity[0],
+    'z-child': activity[1],
+  });
 });
 
 it('preserves both category actions when homonymous categories contain distinct observable names', () => {
@@ -197,7 +229,7 @@ it('preserves both category actions when homonymous categories contain distinct 
     },
   ];
 
-  const merged = mergeProtocolItems(left, right);
+  const merged = mergeProtocolItems(left, right).items;
   expect(merged.map((item) => [childrenOf(item)[0].name, item.action])).toEqual(
     [
       ['Debout', undefined],

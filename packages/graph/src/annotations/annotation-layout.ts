@@ -4,26 +4,20 @@
  * Toutes les longueurs sont en pixels écran, dans le repère d'`overlayRoot`.
  */
 import type { ResolvedAnnotation } from '@actograph/core';
-import type { AnnotationChangeEvent, RowAnchor } from '../interaction/types';
+import { clamp, isInRect } from '../interaction/screen-geometry';
+import type { AnnotationChangeEvent, RowAnchor, ScreenRect } from '../interaction/types';
+import type { AnnotationTextCache } from './annotation-text';
 
 export const BUBBLE_MAX_TEXT_WIDTH_PX = 220;
 export const BUBBLE_MAX_LINES = 8;
 export const BUBBLE_PADDING_PX = 8;
 export const ZONE_LABEL_PADDING_PX = 4;
 export const PIN_RADIUS_PX = 7;
-export const LINE_HEIGHT_RATIO = 1.25;
-const ELLIPSIS = '…';
+const LINE_HEIGHT_RATIO = 1.25;
 
 export interface Point {
   x: number;
   y: number;
-}
-
-export interface Rect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
 }
 
 export interface NoteLayout {
@@ -33,7 +27,7 @@ export interface NoteLayout {
   /** Pastille à la pointe (infobulle sur un graphe interactif). */
   pin: boolean;
   /** `null` : infobulle fermée. */
-  bubble: Rect | null;
+  bubble: ScreenRect | null;
   lines: string[];
   /** Du bord de la bulle à la pointe ; `null` si la bulle couvre la pointe. */
   arrow: { from: Point; to: Point } | null;
@@ -43,84 +37,36 @@ export interface ZoneLayout {
   id: string;
   kind: 'zone';
   /** Partie visible de la zone. */
-  rect: Rect;
+  rect: ScreenRect;
   /** Abscisse du vrai début, `null` s'il est hors du tracé. */
   startX: number | null;
   /** Abscisse de la vraie fin, `null` si elle est hors du tracé. */
   endX: number | null;
   /** Libellé tronqué à la largeur visible, éventuellement vide. */
   label: string;
+  /** Emplacement du libellé, `null` s'il est vide. */
+  labelRect: ScreenRect | null;
 }
 
 export type AnnotationLayout = NoteLayout | ZoneLayout;
 
-export type AnnotationPart = 'bubble' | 'tip' | 'pin' | 'zone' | 'zone-start' | 'zone-end';
+export type AnnotationPart = 'bubble' | 'tip' | 'pin' | 'zone-label' | 'zone-start' | 'zone-end';
 
 export interface LayoutEnvironment {
-  plot: Rect;
+  plot: ScreenRect;
   /** Cadre dans lequel les bulles restent. */
   frame: { width: number; height: number };
   fontSize: number;
   timeToX(ms: number): number | null;
   getRowAnchor(categoryId: string, observableName?: string | null): RowAnchor | null;
-  measure(text: string): number;
+  texts: AnnotationTextCache;
   /** Faux : les infobulles sont dessinées en bulles (export, graphe non interactif). */
   collapsible: boolean;
   openedId: string | null;
 }
 
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value));
-
-function withEllipsis(text: string, maxWidth: number, measure: (t: string) => number): string {
-  const chars = Array.from(text.trimEnd());
-  while (chars.length > 0 && measure(chars.join('') + ELLIPSIS) > maxWidth) chars.pop();
-  const result = chars.join('').trimEnd() + ELLIPSIS;
-  return measure(result) > maxWidth ? '' : result;
-}
-
-/** Texte sur une ligne, coupé par des points de suspension s'il dépasse. */
-export function truncateText(text: string, maxWidth: number, measure: (t: string) => number): string {
-  const line = text.replace(/\s+/g, ' ').trim();
-  if (measure(line) <= maxWidth) return line;
-  return withEllipsis(line, maxWidth, measure);
-}
-
-/** Retour à la ligne par mots (un mot trop long est coupé), `maxLines` lignes au plus. */
-export function wrapText(
-  text: string,
-  maxWidth: number,
-  maxLines: number,
-  measure: (t: string) => number,
-): string[] {
-  const lines: string[] = [];
-  for (const paragraph of text.trim().split(/\r?\n/)) {
-    let line = '';
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-      const candidate = line ? `${line} ${word}` : word;
-      if (measure(candidate) <= maxWidth) {
-        line = candidate;
-        continue;
-      }
-      if (line) lines.push(line);
-      line = '';
-      for (const char of Array.from(word)) {
-        if (line && measure(line + char) > maxWidth) {
-          lines.push(line);
-          line = '';
-        }
-        line += char;
-      }
-      if (lines.length > maxLines) break;
-    }
-    lines.push(line);
-    if (lines.length > maxLines) break;
-  }
-  if (lines.length <= maxLines) return lines;
-  const kept = lines.slice(0, maxLines);
-  kept[maxLines - 1] = withEllipsis(kept[maxLines - 1]!, maxWidth, measure);
-  return kept;
-}
+/** Hauteur d'une ligne de texte. */
+export const lineHeightOf = (fontSize: number): number => Math.round(fontSize * LINE_HEIGHT_RATIO);
 
 /** L'annotation telle qu'elle serait avec ce patch (aperçu d'un glisser). */
 export function applyAnnotationPatch(
@@ -156,11 +102,10 @@ function layoutNote(item: ResolvedAnnotation, env: LayoutEnvironment): NoteLayou
   };
   if (collapsed && env.openedId !== item.id) return note;
 
-  note.lines = wrapText(item.text, BUBBLE_MAX_TEXT_WIDTH_PX, BUBBLE_MAX_LINES, env.measure);
-  const textWidth = note.lines.reduce((max, line) => Math.max(max, env.measure(line)), 0);
-  const width = Math.ceil(textWidth) + 2 * BUBBLE_PADDING_PX;
-  const height = Math.max(1, note.lines.length) * Math.round(env.fontSize * LINE_HEIGHT_RATIO)
-    + 2 * BUBBLE_PADDING_PX;
+  const text = env.texts.wrap(item.id, item.text, env.fontSize, BUBBLE_MAX_TEXT_WIDTH_PX, BUBBLE_MAX_LINES);
+  note.lines = text.lines;
+  const width = Math.ceil(text.width) + 2 * BUBBLE_PADDING_PX;
+  const height = Math.max(1, note.lines.length) * lineHeightOf(env.fontSize) + 2 * BUBBLE_PADDING_PX;
   // `offset` place le centre de la bulle par rapport à la pointe.
   const left = clamp(x + item.offset.dx - width / 2, 0, Math.max(0, env.frame.width - width));
   const top = clamp(y + item.offset.dy - height / 2, 0, Math.max(0, env.frame.height - height));
@@ -192,13 +137,21 @@ function layoutZone(item: ResolvedAnnotation, env: LayoutEnvironment): ZoneLayou
   const right = Math.min(end, plot.right);
   if (right <= left || bottom <= top) return null;
 
+  const { label, width } = env.texts.truncate(
+    item.id, item.text, env.fontSize, right - left - 2 * ZONE_LABEL_PADDING_PX,
+  );
+  const labelLeft = left + ZONE_LABEL_PADDING_PX;
+  const labelTop = top + ZONE_LABEL_PADDING_PX;
   return {
     id: item.id,
     kind: 'zone',
     rect: { left, top, right, bottom },
     startX: start >= plot.left && start <= plot.right ? start : null,
     endX: end >= plot.left && end <= plot.right ? end : null,
-    label: truncateText(item.text, right - left - 2 * ZONE_LABEL_PADDING_PX, env.measure),
+    label,
+    labelRect: label ? {
+      left: labelLeft, top: labelTop, right: labelLeft + width, bottom: labelTop + lineHeightOf(env.fontSize),
+    } : null,
   };
 }
 
@@ -225,11 +178,7 @@ export function layoutAnnotations(
   return [...zones, ...notes];
 }
 
-function inside(rect: Rect, x: number, y: number): boolean {
-  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-}
-
-/** Bord de zone à portée. Dans une zone étroite, le corps reste saisissable au milieu. */
+/** Bord de zone à portée. Dans une zone étroite, le milieu reste du vide. */
 function zoneEdge(zone: ZoneLayout, x: number, y: number, radius: number): 'zone-start' | 'zone-end' | null {
   const { rect } = zone;
   if (y < rect.top || y > rect.bottom) return null;
@@ -241,19 +190,29 @@ function zoneEdge(zone: ZoneLayout, x: number, y: number, radius: number): 'zone
   return toStart <= toEnd ? 'zone-start' : 'zone-end';
 }
 
+/** Vrai sur le libellé, élargi vers le bas dans la zone : au doigt, une ligne de texte est étroite. */
+function isOnLabel({ rect, labelRect }: ZoneLayout, x: number, y: number, radius: number): boolean {
+  return labelRect !== null && isInRect({
+    left: labelRect.left, top: rect.top, right: labelRect.right,
+    bottom: Math.min(rect.bottom, labelRect.bottom + radius / 2),
+  }, x, y);
+}
+
+const PARTS = ['tip', 'bubble', 'pin', 'label', 'edge'] as const;
+
 function partAt(
   layout: AnnotationLayout,
-  part: 'tip' | 'bubble' | 'pin' | 'edge' | 'zone',
+  part: (typeof PARTS)[number],
   x: number,
   y: number,
   radius: number,
 ): AnnotationPart | null {
   if (layout.kind === 'zone') {
-    if (part === 'edge') return zoneEdge(layout, x, y, radius);
-    return part === 'zone' && inside(layout.rect, x, y) ? 'zone' : null;
+    if (part === 'label') return isOnLabel(layout, x, y, radius) ? 'zone-label' : null;
+    return part === 'edge' ? zoneEdge(layout, x, y, radius) : null;
   }
   if (part === 'bubble') {
-    return layout.bubble && inside(layout.bubble, x, y) ? 'bubble' : null;
+    return layout.bubble && isInRect(layout.bubble, x, y) ? 'bubble' : null;
   }
   const distance = Math.hypot(x - layout.tip.x, y - layout.tip.y);
   if (part === 'tip') return !layout.pin && distance <= radius ? 'tip' : null;
@@ -262,8 +221,9 @@ function partAt(
 }
 
 /**
- * Partie sous le pointeur : pointe, bulle, pastille, bords de zone puis corps
- * de zone ; à partie égale, l'annotation du dessus.
+ * Partie sous le pointeur : pointe, bulle, pastille, libellé puis bords de
+ * zone ; à partie égale, l'annotation du dessus. Le reste d'une zone est du
+ * vide : on peut y annoter.
  */
 export function hitTestAnnotations(
   layouts: readonly AnnotationLayout[],
@@ -271,7 +231,7 @@ export function hitTestAnnotations(
   y: number,
   radius: number,
 ): { id: string; part: AnnotationPart } | null {
-  for (const wanted of ['tip', 'bubble', 'pin', 'edge', 'zone'] as const) {
+  for (const wanted of PARTS) {
     for (let i = layouts.length - 1; i >= 0; i--) {
       const layout = layouts[i]!;
       const part = partAt(layout, wanted, x, y, radius);

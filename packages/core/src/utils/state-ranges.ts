@@ -144,7 +144,8 @@ interface CategoryInfo {
   observableNames: string[];
 }
 
-function isContinuous(category: IProtocolItem): boolean {
+/** Vrai si la catégorie a des états : action continue, ou absente. */
+export function isContinuousCategory(category: IProtocolItem): boolean {
   return !category.action || category.action === ProtocolItemActionEnum.Continuous;
 }
 
@@ -237,7 +238,7 @@ export function readingsToRanges(
   const stopRefs = stopItems.map(({ ref }) => ref);
 
   const categories = protocol
-    .filter((item) => item.type === ProtocolItemTypeEnum.Category && isContinuous(item))
+    .filter((item) => item.type === ProtocolItemTypeEnum.Category && isContinuousCategory(item))
     .map((category): CategoryStateRanges => {
       const info = categoryInfo(category);
       const stateNames = new Set(info.observableNames);
@@ -332,7 +333,8 @@ function applyOperations(category: CategoryStateRanges, entries: Entry[], operat
   return [...result.values()];
 }
 
-function simulate(ranges: StateRanges, category: CategoryStateRanges, operations: RangeOperation[]): StateRange[] {
+/** Plages de la catégorie après `operations` ; le n-ième relevé créé a la référence `new:n`. */
+export function simulateRangeOperations(ranges: StateRanges, category: CategoryStateRanges, operations: RangeOperation[]): StateRange[] {
   const stops = ranges.stops.map((stop) => stop.at.getTime());
   const stopRefs = ranges.stops.map((stop) => stop.readingId);
   return buildCategoryRanges(toInfo(category), applyOperations(category, categoryEntries(category), operations), stops, stopRefs).ranges;
@@ -575,7 +577,7 @@ function buildEditPieces(
   const synthesized = synthesize(category, pieces, stops, strays);
   if ('error' in synthesized) return synthesized;
 
-  const after = simulate(ranges, category, synthesized.operations);
+  const after = simulateRangeOperations(ranges, category, synthesized.operations);
   const conflicts = findConflicts(others, after, start, splitRefs);
   const resultRange = after.filter((range) => range.start.getTime() === start && range.observableName === edit.observableName);
   const spanStart = Math.min(start, ...conflicts.map((range) => range.start.getTime()));
@@ -622,7 +624,7 @@ export function planRangeDelete(ranges: StateRanges, rangeId: string): RangeEdit
   });
   const synthesized = synthesize(category, pieces, stops, []);
   if ('error' in synthesized) return { ok: false, kind: 'error', error: synthesized.error };
-  const after = simulate(ranges, category, synthesized.operations);
+  const after = simulateRangeOperations(ranges, category, synthesized.operations);
   const conflicts = findConflicts(others, after, null);
   if (conflicts.length === 0) return { ok: true, operations: synthesized.operations, after: [] };
   const spanStart = Math.min(...conflicts.map((range) => range.start.getTime()));

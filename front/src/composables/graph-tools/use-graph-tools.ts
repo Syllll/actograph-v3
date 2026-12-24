@@ -13,6 +13,8 @@ import { useAdjustConsent } from './use-adjust-consent';
 /** Outil choisi ; `null` : celui du type de la chronique. */
 const chosen = ref<GraphToolId | null>(null);
 const annotationKind = ref<AnnotationToolKind>('note');
+/** Points trop rapprochés pour être ajustés sur le graphe monté. */
+const disabledTargetCount = ref(0);
 
 let watching = false;
 function resetOnChronicleChange(observation: ReturnType<typeof useObservation>): void {
@@ -51,7 +53,11 @@ export function useGraphTools() {
   const selectTool = async (next: GraphToolId): Promise<void> => {
     if (next === 'adjust') {
       if (!canAdjust.value) return;
-      if (block.value === 'consent' && !(await consent.request())) return;
+      if (block.value === 'consent') {
+        const accepted = await consent.request();
+        // Une autre chronique a pu être ouverte depuis l'accord.
+        if (accepted === null || observation.sharedState.currentObservation?.id !== accepted) return;
+      }
     }
     if (next === 'annotate' && !canAnnotate.value) return;
     chosen.value = next;
@@ -71,6 +77,7 @@ export function useGraphTools() {
   return {
     tool,
     annotationKind,
+    disabledTargetCount,
     availability: {
       /** Ce qui empêche d'ajuster (`usePlotEditingAvailability`). */
       block,

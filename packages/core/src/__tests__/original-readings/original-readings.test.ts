@@ -1,4 +1,4 @@
-import { ReadingTypeEnum } from '../../enums';
+import { ProtocolItemTypeEnum, ReadingTypeEnum } from '../../enums';
 import type { ReadingBatchOperation } from '../../graph-adjust';
 import {
   diffWithOriginal,
@@ -10,7 +10,8 @@ import {
   writeAdjustmentConsent,
   type OriginalReading,
 } from '../../original-readings';
-import type { IReading } from '../../types';
+import type { IProtocolItem, IReading } from '../../types';
+import { readingsToRanges } from '../../utils/state-ranges';
 
 const T0 = Date.parse('2026-12-24T14:00:00.000Z');
 const NOW = new Date('2026-12-24T14:42:10.000Z');
@@ -49,14 +50,16 @@ function apply(readings: IReading[], operations: ReadingBatchOperation[]): IRead
     } else if (operation.type === 'create') {
       result.push({ id: nextId++, ...operation.reading, type: operation.reading.type as ReadingTypeEnum });
     } else {
-      throw new Error('modification inattendue');
+      const target = result.find((item) => `id:${item.id}` === operation.readingId);
+      if (!target) throw new Error(`relevé absent : ${operation.readingId}`);
+      Object.assign(target, operation.patch);
     }
   }
   return result;
 }
 
 const contents = (readings: IReading[]) => readings
-  .map((item) => JSON.stringify([item.type, item.name ?? null, item.dateTime.getTime(), item.description || null]))
+  .map((item) => JSON.stringify([item.type, item.name || null, item.dateTime.getTime(), item.description || null]))
   .sort();
 
 describe('copie des relevés d’origine', () => {
@@ -67,7 +70,7 @@ describe('copie des relevés d’origine', () => {
     expect(stored).toEqual({ v: 1, frozenAt: NOW.toISOString(), count: 3, readings: expect.any(String) });
     expect(JSON.parse(stored.readings as string)).toEqual({
       names: ['Cuisine'],
-      rows: [['start', null, T0, null, null], ['data', 0, T0 + 4000, null, null], ['data', 0, T0 + 5000, 'x', 2]],
+      rows: [['start', null, T0, null, 0], ['data', 0, T0 + 4000, null, 1], ['data', 0, T0 + 5000, 'x', 2]],
     });
   });
 
@@ -76,9 +79,9 @@ describe('copie des relevés d’origine', () => {
     const meta = JSON.parse(JSON.stringify({ originalReadings: freezeOriginalReadings(readings, NOW) }));
     const snapshot = readOriginalReadings(meta);
     expect(snapshot?.frozenAt).toEqual(NOW);
-    expect(snapshot?.readings).toEqual(readings.map((item) => ({
-      type: item.type, name: item.name, ms: item.dateTime.getTime(),
-      description: item.description || null, sortOrder: item.sortOrder ?? null,
+    expect(snapshot?.readings).toEqual(readings.map((item, index) => ({
+      type: item.type, name: item.name || null, ms: item.dateTime.getTime(),
+      description: item.description || null, sortOrder: index,
     })));
     expect(freeze([])).toEqual([]);
   });
@@ -86,8 +89,8 @@ describe('copie des relevés d’origine', () => {
   it('accepte des dates en texte et laisse de côté une date illisible', () => {
     const text = { ...reading(DATA, 1, 'A'), dateTime: new Date(T0).toISOString() as unknown as Date };
     const invalid = { ...reading(DATA, 1, 'B'), dateTime: new Date(Number.NaN) };
-    expect(freeze([text, invalid])).toEqual([{ type: 'data', name: 'A', ms: T0, description: null, sortOrder: null }]);
-    expect(diffWithOriginal(freeze([text, invalid]), [text, invalid])).toEqual({ kept: 1, missing: [], extra: [] });
+    expect(freeze([text, invalid])).toEqual([{ type: 'data', name: 'A', ms: T0, description: null, sortOrder: 0 }]);
+    expect(diffWithOriginal(freeze([text, invalid]), [text, invalid])).toEqual({ kept: 1, missing: [], extra: [], reordered: false });
   });
 
   it('toute forme invalide se lit null, sans exception', () => {
@@ -123,7 +126,7 @@ describe('différences et rétablissement', () => {
   it('rien à faire sur des relevés identiques, même réimportés avec d’autres identifiants', () => {
     const readings = sample();
     const reimported = readings.map((item) => ({ ...item, id: nextId++, sortOrder: nextId, description: item.description ?? '' }));
-    expect(diffWithOriginal(freeze(readings), reimported)).toEqual({ kept: readings.length, missing: [], extra: [] });
+    expect(diffWithOriginal(freeze(readings), reimported)).toEqual({ kept: readings.length, missing: [], extra: [], reordered: false });
     expect(planRestoreOriginal(freeze(readings), reimported)).toEqual([]);
   });
 
@@ -133,7 +136,7 @@ describe('différences et rétablissement', () => {
     const one = diffWithOriginal(freeze([a, b]), [b]);
     expect([one.kept, one.missing.length, one.extra.length]).toEqual([1, 1, 0]);
     const two = diffWithOriginal(freeze([a]), [a, b]);
-    expect(two).toEqual({ kept: 1, missing: [], extra: [{ ref: `id:${b.id}`, reading: b }] });
+    expect(two).toEqual({ kept: 1, missing: [], extra: [{ ref: `id:${b.id}`, reading: b }], reordered: false });
   });
 
   it('chaque champ du contenu compte', () => {
@@ -169,10 +172,59 @@ describe('différences et rétablissement', () => {
     const operations = planRestoreOriginal(freeze(origin), []);
     expect(operations[1]).toEqual({
       type: 'create', key: 'original:1',
-      reading: { type: 'data', name: 'Cuisine', dateTime: new Date(T0 + 1000), description: 'vu « de loin »', sortOrder: 3 },
+      reading: { type: 'data', name: 'Cuisine', dateTime: new Date(T0 + 1000), description: 'vu « de loin »', sortOrder: 0 },
     });
     expect(contents(apply([], operations))).toEqual(contents(origin));
   });
+});
+
+describe('ordre au même instant', () => {
+  const observables = (...names: string[]): IProtocolItem[] =>
+    names.map((name) => ({ id: name, name, type: ProtocolItemTypeEnum.Observable }));
+  const together: IProtocolItem[] =
+    [{ id: 'c', name: 'Lieu', type: ProtocolItemTypeEnum.Category, children: observables('A', 'B', 'C') }];
+  const apart: IProtocolItem[] = [
+    { id: 'c', name: 'Lieu', type: ProtocolItemTypeEnum.Category, children: observables('A') },
+    { id: 'd', name: 'Poste', type: ProtocolItemTypeEnum.Category, children: observables('B', 'C') },
+  ];
+  const ranges = (readings: IReading[]) => readingsToRanges(readings, together).categories[0].ranges
+    .map(({ observableName, start, end }) => [observableName, start.getTime() - T0, end && end.getTime() - T0]);
+  const origin = () => [reading(START, 0), reading(DATA, 2, 'A'), reading(DATA, 2, 'B'), reading(DATA, 6, 'C'), reading(STOP, 9)];
+
+  it('« Rétablir » après un déplacement ou une suppression redonne les plages de départ', () => {
+    for (const change of [
+      (item: IReading) => [{ ...item, dateTime: new Date(T0 + 1000) }],
+      () => [],
+    ]) {
+      for (const name of ['A', 'B']) {
+        const readings = origin();
+        const current = readings.flatMap((item) => (item.name === name ? change(item) : [item]));
+        const restored = apply(current, planRestoreOriginal(freeze(readings), current));
+        expect(ranges(restored)).toEqual(ranges(readings));
+        expect(planRestoreOriginal(freeze(readings), restored)).toEqual([]);
+      }
+    }
+  });
+
+  it('mêmes relevés dans un autre ordre : signalé si les plages changent, et remis', () => {
+    const readings = origin();
+    const swapped = readings.map((item) => (item.name === 'A' ? { ...item, sortOrder: 1e9 } : item));
+    const original = freeze(readings);
+    expect(diffWithOriginal(original, swapped, together)).toEqual({ kept: 5, missing: [], extra: [], reordered: true });
+    expect(diffWithOriginal(original, swapped, apart).reordered).toBe(false);
+    expect(diffWithOriginal(original, swapped).reordered).toBe(true);
+    const restored = apply(swapped, planRestoreOriginal(original, swapped));
+    expect(ranges(restored)).toEqual(ranges(readings));
+    expect(diffWithOriginal(original, restored, together).reordered).toBe(false);
+  });
+});
+
+it('un nom vide et un nom absent sont le même nom', () => {
+  const stop = reading(STOP, 9, '');
+  expect(diffWithOriginal(freeze([stop]), [{ ...stop, name: null }]))
+    .toEqual({ kept: 1, missing: [], extra: [], reordered: false });
+  const [stored] = freeze([stop]);
+  expect(diffWithOriginal([{ ...stored, name: '' }], [{ ...stop, name: null }]).kept).toBe(1);
 });
 
 describe('acceptation de l’avertissement', () => {

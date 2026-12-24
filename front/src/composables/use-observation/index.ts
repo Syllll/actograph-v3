@@ -413,11 +413,11 @@ export const useObservation = (options?: { init?: boolean }) => {
      * Une saisie manuelle sans relevé reçoit son Début, au chargement comme
      * après un changement de type : il borne le graphe et les statistiques.
      */
-    ensureManualStart: async (): Promise<void> => {
+    ensureManualStart: async (at?: Date): Promise<void> => {
       const current = sharedState.currentObservation;
       if (!windowSync.isOwner || !current || !isManualEntry(current)
         || readings.sharedState.currentReadings.length > 0) return;
-      await readings.methods.addStartReading();
+      await readings.methods.addStartReading(at);
       const start = readings.sharedState.currentReadings[0];
       if (start && sharedState.currentObservation?.id === current.id) readings.methods.selectReading(start);
     },

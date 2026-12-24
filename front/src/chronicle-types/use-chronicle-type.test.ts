@@ -23,7 +23,7 @@ const mockState = reactive({
   readings: { sharedState: { currentReadings: [] as unknown[] } },
   methods: {
     updateObservation: (id: number, data: Record<string, unknown>) => mockUpdate(id, data),
-    ensureManualStart: () => mockEnsureManualStart(),
+    ensureManualStart: (at?: Date) => mockEnsureManualStart(at),
   },
 });
 
@@ -193,11 +193,11 @@ describe('annotations et base de temps', () => {
   });
 
   it('vers des dates, ils partent de l’instant de la conversion', async () => {
-    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-24T10:00:00.000Z'));
     mockState.sharedState.currentObservation = { ...chronometer(), meta: annotated(zero + 2000) };
     expect((await useChronicleType().convertTo('direct', { timeBasis: 'calendar' })).status).toBe('done');
-    expect(sentItems()[0].at).toBe(Date.parse('2026-12-24T10:00:02.000Z'));
-    jest.restoreAllMocks();
+    // Le Début automatique est posé au même instant, même après une écriture lente.
+    const now: Date = mockEnsureManualStart.mock.calls[0][0];
+    expect(sentItems()[0].at).toBe(now.getTime() + 2000);
   });
 
   it('même base de temps : les annotations ne sont pas réécrites', async () => {

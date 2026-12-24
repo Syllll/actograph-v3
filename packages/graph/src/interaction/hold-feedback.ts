@@ -1,9 +1,6 @@
+import { GRAB_BOUNCE_MS, GRAB_VIBRATION_MS } from './constants';
 import { HoldRing } from './hold-ring';
 import type { GraphToolHost, ToolPointer } from './types';
-
-/** Double impulsion courte : la cible est prise. */
-const GRAB_VIBRATION_MS = [15, 40, 15];
-const BOUNCE_MS = 180;
 
 /** Images d'animation et horloge, injectables pour les tests. */
 export interface FrameOptions {
@@ -63,7 +60,7 @@ export class HoldFeedback {
     if (typeof navigator !== 'undefined') navigator.vibrate?.(GRAB_VIBRATION_MS);
     const startedAt = this.now();
     this.animate(() => {
-      const ratio = (this.now() - startedAt) / BOUNCE_MS;
+      const ratio = (this.now() - startedAt) / GRAB_BOUNCE_MS;
       this.ring.setBounce(ratio);
       return ratio < 1;
     });

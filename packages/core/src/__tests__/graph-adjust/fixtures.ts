@@ -1,6 +1,8 @@
 import { ProtocolItemActionEnum, ProtocolItemTypeEnum, ReadingTypeEnum } from '../../enums';
 import type { ReadingBatchOperation } from '../../graph-adjust';
 import type { IProtocolItem, IReading } from '../../types';
+import { sortReadingsByTime } from '../../utils/reading-order';
+import { readingsToRanges } from '../../utils/state-ranges';
 
 /** Protocole et relevés inventés ; une unité de temps = une seconde. */
 export const T0 = Date.parse('2026-12-24T10:00:00.000Z');
@@ -73,15 +75,20 @@ export function applyBatch(
   return { readings: [...byRef.values()], createdRefs };
 }
 
-/** Contenu des relevés, sans identifiant, trié. */
-export const contents = (readings: readonly IReading[]): string[] => readings
+/** Contenu des relevés dans leur ordre, sans identifiant ni `sortOrder` : seul l'ordre obtenu compte. */
+export const contents = (readings: readonly IReading[]): string[] => sortReadingsByTime(readings)
   .map((reading) => JSON.stringify([
-    reading.dateTime.getTime(), reading.type, reading.name ?? null, reading.description ?? null, reading.sortOrder ?? null,
-  ]))
-  .sort();
+    reading.dateTime.getTime(), reading.type, reading.name ?? null, reading.description ?? null,
+  ]));
 
 /** Relevés de données lisibles : `[secondes, nom]`, dans l'ordre du temps. */
 export const timeline = (readings: readonly IReading[]): Array<[number, string]> => readings
   .filter((reading) => reading.type === ReadingTypeEnum.DATA)
   .map((reading): [number, string] => [seconds(reading.dateTime.getTime()), reading.name ?? ''])
   .sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]));
+
+/** Plages de chaque catégorie, sans identifiant : ce que montre le graphe. */
+export const rangesOf = (readings: readonly IReading[]): string => JSON.stringify(
+  readingsToRanges(readings, PROTOCOL).categories.map(({ ranges }) =>
+    ranges.map(({ observableName, start, end, endKind }) => [observableName, start, end, endKind])),
+);

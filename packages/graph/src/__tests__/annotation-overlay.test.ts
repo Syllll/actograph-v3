@@ -22,9 +22,9 @@ function setup() {
 }
 
 describe('AnnotationOverlay', () => {
-  it('dessine dès setItems, avec Graphics et Text seulement, et ne capte rien', () => {
+  it('dessine dès update, avec Graphics et Text seulement, et ne capte rien', () => {
     const { host, overlay } = setup();
-    overlay.setItems([note(), zone()]);
+    overlay.update({ items: [note(), zone()] });
     expect(overlay.container.eventMode).toBe('none');
     expect(texts(overlay.container)).toEqual(['Pause', 'Bonjour']);
     for (const view of overlay.container.children) {
@@ -39,7 +39,7 @@ describe('AnnotationOverlay', () => {
     let offset = 0;
     const host = fakeHost({ timeToX: (ms: number) => 100 + offset + ms / 10 });
     const overlay = new AnnotationOverlay(host);
-    overlay.setItems([note()]);
+    overlay.update({ items: [note()] });
     const view = overlay.container.children[0];
     host.requestRender.mockClear();
     overlay.sync();
@@ -51,23 +51,67 @@ describe('AnnotationOverlay', () => {
     expect(overlay.container.children[0]).toBe(view);
   });
 
+  it('un mouvement ne redessine que l’annotation déplacée, et une vue inchangée rien du tout', () => {
+    let revision = 1;
+    let offset = 0;
+    const timeToX = jest.fn((ms: number) => 100 + offset + ms / 10);
+    const overlay = new AnnotationOverlay(fakeHost({ getRevision: () => revision, timeToX }));
+    overlay.update({
+      items: Array.from({ length: 200 }, (_, i) => (i % 2
+        ? note({ id: `n${i}`, atMs: i * 10 }) : zone({ id: `z${i}`, atMs: i * 10, toMs: i * 10 + 400 }))),
+    });
+    const redraws = jest.spyOn(Graphics.prototype, 'clear');
+    try {
+      overlay.setPreview('n101', { offset: { dx: 10, dy: 10 } });
+      expect(redraws).toHaveBeenCalledTimes(1);
+      overlay.setHighlighted('n101');
+      expect(redraws).toHaveBeenCalledTimes(2);
+
+      timeToX.mockClear();
+      overlay.syncPositions();
+      expect(timeToX).not.toHaveBeenCalled();
+      revision += 1;
+      overlay.syncPositions();
+      expect(redraws).toHaveBeenCalledTimes(2);
+      offset = 3;
+      revision += 1;
+      overlay.syncPositions();
+      expect(redraws).toHaveBeenCalledTimes(202);
+    } finally {
+      redraws.mockRestore();
+    }
+  });
+
+  it('données, visibilité et interaction : un seul dessin', () => {
+    const { host, overlay } = setup();
+    const redraws = jest.spyOn(Graphics.prototype, 'clear');
+    try {
+      overlay.update({ items: [note({ show: 'hover' })], visible: true, interactive: false });
+      expect(redraws).toHaveBeenCalledTimes(1);
+      expect(host.requestRender).toHaveBeenCalledTimes(1);
+      expect(texts(overlay.container)).toEqual(['Bonjour']);
+    } finally {
+      redraws.mockRestore();
+    }
+  });
+
   it('ne dessine et ne touche rien une fois masqué', () => {
     const { overlay } = setup();
-    overlay.setItems([note()]);
-    overlay.setVisible(false);
+    overlay.update({ items: [note()] });
+    overlay.update({ visible: false });
     expect(overlay.container.children).toHaveLength(0);
     expect(overlay.hitTest(200, 100, 10)).toBeNull();
   });
 
   it('ne dessine rien sans scène', () => {
-    const overlay = new AnnotationOverlay(fakeHost({ getRowLayout: () => null }));
-    overlay.setItems([note()]);
+    const overlay = new AnnotationOverlay(fakeHost({ getPlotRect: () => null }));
+    overlay.update({ items: [note()] });
     expect(overlay.container.children).toHaveLength(0);
   });
 
   it('montre le texte d’une infobulle ouverte, à l’export ou sans interaction', () => {
     const { overlay } = setup();
-    overlay.setItems([note({ show: 'hover' })]);
+    overlay.update({ items: [note({ show: 'hover' })] });
     expect(texts(overlay.container)).toEqual([]);
     overlay.setOpened('n');
     expect(texts(overlay.container)).toEqual(['Bonjour']);
@@ -76,13 +120,13 @@ describe('AnnotationOverlay', () => {
     expect(texts(overlay.container)).toEqual(['Bonjour']);
     expect(overlay.hitTest(200, 100, 10)?.part).not.toBe('pin');
     overlay.setExportMode(false);
-    overlay.setInteractive(false);
+    overlay.update({ interactive: false });
     expect(texts(overlay.container)).toEqual(['Bonjour']);
   });
 
-  it('efface l’aperçu et l’ébauche à setItems, et les ignore à l’export', () => {
+  it('efface l’aperçu et l’ébauche aux données suivantes, et les ignore à l’export', () => {
     const { overlay } = setup();
-    overlay.setItems([note()]);
+    overlay.update({ items: [note()] });
     overlay.setPreview('n', { atMs: 2000 });
     overlay.setDraft({ atMs: 0, toMs: 1000 });
     expect((overlay.getLayout('n') as { tip: { x: number } }).tip.x).toBe(300);
@@ -92,7 +136,7 @@ describe('AnnotationOverlay', () => {
     expect((overlay.getLayout('n') as { tip: { x: number } }).tip.x).toBe(200);
     expect(overlay.container.children).toHaveLength(1);
     overlay.setExportMode(false);
-    overlay.setItems([note()]);
+    overlay.update({ items: [note()] });
     expect((overlay.getLayout('n') as { tip: { x: number } }).tip.x).toBe(200);
     expect(overlay.container.children).toHaveLength(1);
   });
@@ -106,7 +150,7 @@ describe('AnnotationOverlay et export SVG', () => {
     } as CanvasTextMetrics);
     try {
       const overlay = new AnnotationOverlay(fakeHost());
-      overlay.setItems([note({ show: 'hover' }), zone()]);
+      overlay.update({ items: [note({ show: 'hover' }), zone()] });
       overlay.setExportMode(true);
       const stage = new Container();
       stage.addChild(overlay.container);

@@ -8,10 +8,23 @@ export type ToolPointerEvent = Pick<
 
 export interface ToolControllerDeps {
   getCanvas(): HTMLCanvasElement | null;
+  /** Vrai pendant un export : la vue est temporaire, aucun geste d'outil ne commence. */
+  isBlocked(): boolean;
   /** Un outil tient le geste : le déplacement du graphe et le clic en cours s'arrêtent. */
   onHeld(): void;
   /** L'outil ne tient plus le geste (relâchement ou annulation). */
   onReleased(): void;
+  /** Appui maintenu abandonné : le graphe suit le pointeur depuis cette position. */
+  onHoldReleased(clientX: number, clientY: number): void;
+}
+
+/** Geste suivi, avec la dernière position du pointeur. */
+interface TrackedGesture {
+  pointerId: number;
+  held: boolean;
+  suspended: boolean;
+  clientX: number;
+  clientY: number;
 }
 
 /**
@@ -26,7 +39,7 @@ export interface ToolControllerDeps {
  */
 export class ToolController {
   private activeId: GraphToolId = 'view';
-  private gesture: { pointerId: number; held: boolean; suspended: boolean } | null = null;
+  private gesture: TrackedGesture | null = null;
   private removeGestureListeners: (() => void) | null = null;
 
   constructor(
@@ -51,11 +64,6 @@ export class ToolController {
     this.activeTool?.sync();
   }
 
-  /** Vrai si l'outil actif traite lui-même les touchers. */
-  public handlesTaps(): boolean {
-    return this.activeTool?.handlesTaps() ?? false;
-  }
-
   /** Vrai si l'outil tient le geste en cours : le graphe ne se déplace pas. */
   public isHeld(): boolean {
     return this.gesture?.held ?? false;
@@ -73,7 +81,10 @@ export class ToolController {
 
   /** Voir `GraphToolHost.releaseHold`. */
   public releaseHold(pointerId: number): void {
-    if (this.gesture?.pointerId === pointerId) this.gesture.suspended = false;
+    const { gesture } = this;
+    if (gesture?.pointerId !== pointerId || !gesture.suspended) return;
+    gesture.suspended = false;
+    if (!gesture.held) this.deps.onHoldReleased(gesture.clientX, gesture.clientY);
   }
 
   /** Appui. Vrai si l'outil prend le geste. */
@@ -81,8 +92,10 @@ export class ToolController {
     // Second doigt, ou autre pointeur : le geste redevient celui du graphe.
     this.cancelGesture();
     const tool = this.activeTool;
-    if (!tool || evt.isPrimary === false || evt.button > 0) return false;
-    this.gesture = { pointerId: evt.pointerId, held: false, suspended: false };
+    if (!tool || this.deps.isBlocked() || evt.isPrimary === false || evt.button > 0) return false;
+    this.gesture = {
+      pointerId: evt.pointerId, held: false, suspended: false, clientX: evt.clientX, clientY: evt.clientY,
+    };
     this.listenForInterruption(evt.pointerId);
     if (tool.onPointerDown(this.toToolPointer(evt))) this.takeGesture(evt.pointerId);
     return this.isHeld();
@@ -90,9 +103,14 @@ export class ToolController {
 
   /** Mouvement. Vrai si l'outil tient le geste. */
   public pointerMove(evt: ToolPointerEvent): boolean {
-    if (this.gesture) {
-      if (this.gesture.pointerId === evt.pointerId) this.activeTool?.onPointerMove(this.toToolPointer(evt));
-    } else if (evt.pointerType === 'mouse' && !evt.buttons) {
+    const { gesture } = this;
+    if (gesture) {
+      if (gesture.pointerId === evt.pointerId) {
+        gesture.clientX = evt.clientX;
+        gesture.clientY = evt.clientY;
+        this.activeTool?.onPointerMove(this.toToolPointer(evt));
+      }
+    } else if (evt.pointerType === 'mouse' && !evt.buttons && !this.deps.isBlocked()) {
       this.activeTool?.onHover(this.toToolPointer(evt));
     }
     return this.isHeld();
@@ -145,12 +163,12 @@ export class ToolController {
     tool?.onPointerCancel();
   }
 
-  /** Après un dessin de scène. */
+  /** Après un dessin des données. */
   public sync(): void {
     this.activeTool?.sync();
   }
 
-  /** Après une reprojection. */
+  /** Les positions ont pu changer, sans dessin des données. */
   public syncPositions(): void {
     this.activeTool?.syncPositions();
   }

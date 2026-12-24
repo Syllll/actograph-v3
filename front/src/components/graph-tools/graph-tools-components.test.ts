@@ -26,7 +26,7 @@ const mockVisible = ref(true);
 const mockSetVisible = jest.fn();
 const mockConfirm = jest.fn();
 const mockRestore = jest.fn(async () => true);
-const mockOriginal = reactive({ exists: false, readable: true, missing: [] as unknown[], extra: [] as unknown[], kept: 0 });
+const mockOriginal = reactive({ exists: false, readable: true, missing: [] as unknown[], extra: [] as unknown[], kept: 0, keeps: false, reordered: false });
 
 jest.mock('src/composables/graph-tools/use-graph-tools', () => ({
   useGraphTools: () => ({
@@ -48,9 +48,13 @@ jest.mock('src/composables/graph-tools/use-adjust-summary-text', () => ({
 jest.mock('src/composables/graph-tools/use-original-readings', () => ({
   useOriginalReadings: () => ({
     hasOriginal: computed(() => mockOriginal.exists),
+    keepsOriginal: computed(() => mockOriginal.keeps),
     snapshot: computed(() => (mockOriginal.readable
       ? { frozenAt: new Date(2026, 11, 24, 15, 42), readings: [...mockOriginal.missing] } : null)),
-    diff: computed(() => ({ kept: mockOriginal.kept, missing: mockOriginal.missing, extra: mockOriginal.extra })),
+    diff: computed(() => ({
+      kept: mockOriginal.kept, missing: mockOriginal.missing, extra: mockOriginal.extra, reordered: mockOriginal.reordered,
+    })),
+    changed: computed(() => mockOriginal.missing.length + mockOriginal.extra.length > 0 || mockOriginal.reordered),
     canRestore: computed(() => mockOriginal.readable),
     showGhost: ref(false),
     restore: () => mockRestore(),
@@ -74,13 +78,16 @@ jest.mock('@lib-improba/components', () => {
 });
 // Chargés après Quasar : un `import` passerait avant.
 const { default: GraphToolsBar } = jest.requireActual('./GraphToolsBar.vue');
+const { isEditorOpen } = jest.requireActual('src/utils/open-editors');
 const { default: HistoryMenu } = jest.requireActual('./HistoryMenu.vue');
 const { default: AdjustConsentDialog } = jest.requireActual('./AdjustConsentDialog.vue');
 const { default: RestoreOriginalDialog } = jest.requireActual('./RestoreOriginalDialog.vue');
 const { default: OriginalReadingsDialog } = jest.requireActual('./OriginalReadingsDialog.vue');
 
 const components = Object.fromEntries(Object.entries(Quasar).filter(([name]) => /^Q[A-Z]/.test(name)));
-const mountIt = (component: unknown, props: Record<string, unknown> = {}) => (mount as (c: unknown, o: unknown) => VueWrapper)(component, {
+const mounted: VueWrapper[] = [];
+const mountIt = (component: unknown, props: Record<string, unknown> = {}) => {
+  const wrapper = (mount as (c: unknown, o: unknown) => VueWrapper)(component, {
   props,
   attachTo: document.body,
   global: { plugins: [
@@ -90,7 +97,10 @@ const mountIt = (component: unknown, props: Record<string, unknown> = {}) => (mo
       messages: { fr: { graphTools: frGraphTools, dialogs: { cancel: 'Annuler' }, readingsUi: { readingTypeData: 'Donnée' } } },
     }),
   ] },
-});
+  });
+  mounted.push(wrapper);
+  return wrapper;
+};
 const find = (testId: string) => document.body.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
 const openDialog = async (component: unknown) => {
   const wrapper = mountIt(component);
@@ -103,12 +113,15 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockTool.value = 'view';
   mockBlock.value = null;
-  Object.assign(mockOriginal, { exists: false, readable: true, missing: [], extra: [], kept: 0 });
+  Object.assign(mockOriginal, { exists: false, readable: true, missing: [], extra: [], kept: 0, keeps: false, reordered: false });
   mockHistory.entries.value = [];
   mockHistory.cursor.value = 0;
   mockHistory.canUndo.value = false;
 });
-afterEach(() => { document.body.innerHTML = ''; });
+afterEach(() => {
+  mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+  document.body.innerHTML = '';
+});
 
 /** Chemins de toutes les clés d'un fichier de textes. */
 const keysOf = (value: unknown, path = ''): string[] => (typeof value === 'object' && value !== null
@@ -153,9 +166,29 @@ describe('GraphToolsBar', () => {
     expect(find('graph-ghost-toggle')).not.toBeNull();
     expect(find('graph-original-menu')).not.toBeNull();
   });
+
+  it('avant la copie, leur place est réservée si elle viendra', async () => {
+    mockOriginal.keeps = true;
+    mountIt(GraphToolsBar);
+    const reserved = () => ['graph-ghost-toggle', 'graph-original-menu'].map((id) => find(id)?.classList.contains('invisible'));
+    expect(reserved()).toEqual([true, true]);
+    mockOriginal.exists = true;
+    await nextTick();
+    expect(reserved()).toEqual([false, false]);
+  });
 });
 
 describe('HistoryMenu', () => {
+  it('sans action : le menu s’ouvre et le dit', async () => {
+    mountIt(HistoryMenu);
+    expect(isEditorOpen()).toBe(false);
+    find('graph-history')?.click();
+    await flushPromises();
+    expect(find('graph-history-intro')?.textContent?.trim()).toBe('Aucune action pour le moment.');
+    expect(find('graph-undo-all')).toBeNull();
+    expect(isEditorOpen()).toBe(true);
+  });
+
   it('la plus récente en haut ; choisir une action annule jusqu’à elle comprise ; tout annuler demande confirmation', async () => {
     const at = Date.now();
     mockHistory.entries.value = ['a', 'b', 'c'].map((code) => ({ id: code, at, label: { code } }));
@@ -196,7 +229,7 @@ describe('RestoreOriginalDialog', () => {
     const wrapper = await openDialog(RestoreOriginalDialog);
     const message = find('restore-original-message')?.textContent ?? '';
     expect(message).toContain('24/12/2026 à 15:42');
-    expect(message).toContain('7 relevés modifiés ou ajoutés depuis seront supprimés');
+    expect(message).toContain('7 relevés modifiés ou ajoutés depuis, sur le graphe ou dans le tableau, seront supprimés');
     expect(message).toContain('5 relevés d’origine seront remis.');
     mockRestore.mockResolvedValueOnce(false);
     find('restore-original-confirm')?.click();
@@ -211,8 +244,15 @@ describe('RestoreOriginalDialog', () => {
     Object.assign(mockOriginal, { extra: [{}] });
     await openDialog(RestoreOriginalDialog);
     const message = find('restore-original-message')?.textContent ?? '';
-    expect(message).toContain('1 relevé modifié ou ajouté depuis sera supprimé');
+    expect(message).toContain('1 relevé modifié ou ajouté depuis, sur le graphe ou dans le tableau, sera supprimé');
     expect(message).not.toContain('d’origine sera');
+  });
+
+  it('seul l’ordre au même instant diffère : il peut être remis', async () => {
+    mockOriginal.reordered = true;
+    await openDialog(RestoreOriginalDialog);
+    expect(find('restore-original-message')?.textContent).toContain('L’ordre des relevés d’un même instant sera remis.');
+    expect(find('restore-original-confirm')?.hasAttribute('disabled')).toBe(false);
   });
 
   it('rien ne diffère : bouton désactivé', async () => {

@@ -2,14 +2,12 @@
  * Anneau qui se remplit pendant un appui maintenu, commun aux outils du graphe.
  */
 import { Container, Graphics } from 'pixi.js';
+import { HOLD_RING_OUTER_RADIUS_PX, TOOL_ACCENT_COLOR } from './constants';
 
-export const HOLD_RING_WIDTH_PX = 5;
-/** Bord extérieur à 52 px du centre : l'anneau (104 px) dépasse du doigt. */
-export const HOLD_RING_OUTER_RADIUS_PX = 52;
-export const HOLD_RING_RADIUS_PX = HOLD_RING_OUTER_RADIUS_PX - HOLD_RING_WIDTH_PX / 2;
-export const HOLD_RING_TRACK_COLOR = '#DCE3EA';
-export const HOLD_RING_ACCENT_COLOR = '#1F6FEB';
-export const HOLD_RING_GRABBED_COLOR = '#1A9E4B';
+const HOLD_RING_WIDTH_PX = 5;
+const HOLD_RING_RADIUS_PX = HOLD_RING_OUTER_RADIUS_PX - HOLD_RING_WIDTH_PX / 2;
+const HOLD_RING_TRACK_COLOR = '#DCE3EA';
+const HOLD_RING_GRABBED_COLOR = '#1A9E4B';
 /** Agrandissement au plus fort du rebond qui marque la prise. */
 const BOUNCE_SCALE = 0.12;
 
@@ -46,7 +44,7 @@ export class HoldRing {
     this.graphics
       .moveTo(0, -HOLD_RING_RADIUS_PX)
       .arc(0, 0, HOLD_RING_RADIUS_PX, start, start + 2 * Math.PI * filled)
-      .stroke({ color: HOLD_RING_ACCENT_COLOR, width: HOLD_RING_WIDTH_PX });
+      .stroke({ color: TOOL_ACCENT_COLOR, width: HOLD_RING_WIDTH_PX });
   }
 
   /** Cible prise : anneau plein et vert. */

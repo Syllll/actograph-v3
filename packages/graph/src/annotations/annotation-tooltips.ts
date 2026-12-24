@@ -1,13 +1,13 @@
 import {
   TOOLTIP_HIT_RADIUS_MOUSE_PX,
   TOOLTIP_HIT_RADIUS_TOUCH_PX,
-} from '../interaction/types';
+} from '../interaction/constants';
 import type { AnnotationOverlay } from './AnnotationOverlay';
 
 /**
  * Infobulles des annotations dans Consulter et Ajuster : la pastille s'ouvre au
- * survol et se ferme à la sortie ; un toucher l'ouvre ou la ferme. L'outil
- * Annoter gère les siennes.
+ * survol et se ferme à la sortie ; un toucher du doigt l'ouvre ou la ferme.
+ * L'outil Annoter gère les siennes.
  */
 export class AnnotationTooltips {
   /** Pastille sous la souris. */
@@ -27,12 +27,16 @@ export class AnnotationTooltips {
     else if (this.overlay.getOpened() === left) this.overlay.setOpened(null);
   }
 
-  /** Toucher. Vrai s'il vise une pastille : il est alors consommé. */
+  /**
+   * Toucher. Vrai s'il vise une pastille : il est alors consommé. À la souris,
+   * le survol l'a déjà ouverte : elle le reste.
+   */
   public toggle(point: { x: number; y: number }, pointerType: string): boolean {
-    const radius = pointerType === 'mouse' ? TOOLTIP_HIT_RADIUS_MOUSE_PX : TOOLTIP_HIT_RADIUS_TOUCH_PX;
+    const mouse = pointerType === 'mouse';
+    const radius = mouse ? TOOLTIP_HIT_RADIUS_MOUSE_PX : TOOLTIP_HIT_RADIUS_TOUCH_PX;
     const id = this.overlay.hitTestPin(point.x, point.y, radius);
     if (!id) return false;
-    this.overlay.setOpened(this.overlay.getOpened() === id ? null : id);
+    this.overlay.setOpened(!mouse && this.overlay.getOpened() === id ? null : id);
     return true;
   }
 

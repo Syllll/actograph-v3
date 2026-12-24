@@ -1,4 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
+import { TOOL_ACCENT_COLOR } from '../interaction/constants';
 import type { GraphToolHost } from '../interaction/types';
 import { FRIEZE_SEGMENT_STROKE } from '../lib/axis-layout.constants';
 import { measureAxisTextWidth } from '../utils/text-metrics.utils';
@@ -14,7 +15,6 @@ import type { PreviewShapes } from './adjust-preview';
 
 const HANDLE_FILL = '#FFFFFF';
 const HANDLE_BORDER = '#1C1917';
-const ACTIVE_COLOR = '#1F6FEB';
 const DISABLED_FILL = '#ECECEC';
 const DISABLED_BORDER = '#B5B5B5';
 const HANDLE_BORDER_WIDTH_PX = 2;
@@ -74,26 +74,30 @@ export class AdjustOverlay {
   /** Cibles au repos, sans celles de `hiddenIds` (en cours de déplacement). */
   public drawTargets(scene: AdjustScene, hiddenIds: ReadonlySet<string>): void {
     this.targets.clear();
+    const disabled: PlacedMark[] = [];
+    const offered: PlacedMark[] = [];
     // Dans un groupe dense, des centaines de cibles peuvent tomber au même pixel.
     const drawn = new Set<string>();
     for (const placed of scene.marks) {
       const { id } = placed.mark;
-      if (hiddenIds.has(id) || !scene.disabled.has(id)) continue;
+      if (hiddenIds.has(id)) continue;
+      if (!scene.disabled.has(id)) {
+        offered.push(placed);
+        continue;
+      }
       const key = `${Math.round(placed.x)}|${Math.round(placed.y)}|${placed.shape}`;
       if (drawn.has(key)) continue;
       drawn.add(key);
-      this.drawMark(this.targets, placed, 'disabled');
+      disabled.push(placed);
     }
-    for (const placed of scene.marks) {
-      const { id } = placed.mark;
-      if (!hiddenIds.has(id) && !scene.disabled.has(id)) this.drawMark(this.targets, placed, 'rest');
-    }
+    this.drawMarks(this.targets, disabled, 'disabled');
+    this.drawMarks(this.targets, offered, 'rest');
   }
 
   public drawHighlight(highlight: AdjustHighlight | null): void {
     this.halo.clear();
     this.active.clear();
-    if (highlight?.kind === 'mark') this.drawMark(this.active, highlight.placed, 'active');
+    if (highlight?.kind === 'mark') this.drawMarks(this.active, [highlight.placed], 'active');
     else if (highlight) this.drawHalo(highlight.placed);
   }
 
@@ -116,7 +120,7 @@ export class AdjustOverlay {
     for (const { x, y, radius, color } of shapes.dots) preview.circle(x, y, radius).fill({ color });
 
     this.active.clear();
-    for (const placed of marks) this.drawMark(this.active, placed, 'active');
+    this.drawMarks(this.active, marks, 'active');
     this.drawBubble(bubble);
   }
 
@@ -132,17 +136,27 @@ export class AdjustOverlay {
     this.bubbleText = null;
   }
 
-  private drawMark(graphics: Graphics, { mark, x, y, shape }: PlacedMark, state: MarkState): void {
+  /** Les poignées sont peintes en une fois : il peut y en avoir un millier. */
+  private drawMarks(graphics: Graphics, marks: readonly PlacedMark[], state: MarkState): void {
     const scale = state === 'active' ? ACTIVE_SCALE : 1;
-    if (shape === 'handle') {
-      const width = HANDLE_WIDTH_PX * scale;
-      const height = HANDLE_HEIGHT_PX * scale;
-      const border = { rest: HANDLE_BORDER, disabled: DISABLED_BORDER, active: ACTIVE_COLOR }[state];
-      graphics.roundRect(x - width / 2, y - height / 2, width, height, width / 2)
+    const width = HANDLE_WIDTH_PX * scale;
+    const height = HANDLE_HEIGHT_PX * scale;
+    const handles = marks.filter(({ shape }) => shape === 'handle');
+    for (const { x, y } of handles) {
+      graphics.roundRect(x - width / 2, y - height / 2, width, height, width / 2);
+    }
+    if (handles.length > 0) {
+      const border = { rest: HANDLE_BORDER, disabled: DISABLED_BORDER, active: TOOL_ACCENT_COLOR }[state];
+      graphics
         .fill({ color: state === 'disabled' ? DISABLED_FILL : HANDLE_FILL })
         .stroke({ color: border, width: HANDLE_BORDER_WIDTH_PX });
-      return;
     }
+    for (const placed of marks) {
+      if (placed.shape === 'event') this.drawEvent(graphics, placed, state, scale);
+    }
+  }
+
+  private drawEvent(graphics: Graphics, { mark, x, y }: PlacedMark, state: MarkState, scale: number): void {
     const dot = this.host.getSeriesStyle(mark.categoryId, mark.observableName).width / 2;
     const radius = Math.max(EVENT_RING_RADIUS_PX, dot + 4) * scale;
     const step = (2 * Math.PI) / EVENT_RING_DASHES;
@@ -156,7 +170,7 @@ export class AdjustOverlay {
       color: {
         rest: this.host.getSeriesColor(mark.categoryId, mark.observableName),
         disabled: DISABLED_BORDER,
-        active: ACTIVE_COLOR,
+        active: TOOL_ACCENT_COLOR,
       }[state],
       width: EVENT_RING_WIDTH_PX * scale,
     });
@@ -165,7 +179,7 @@ export class AdjustOverlay {
   private drawHalo({ segment, left, right, y, band }: PlacedSegment): void {
     if (band) {
       this.halo.rect(left, band.top, right - left, band.bottom - band.top)
-        .stroke({ color: ACTIVE_COLOR, width: HANDLE_BORDER_WIDTH_PX * ACTIVE_SCALE });
+        .stroke({ color: TOOL_ACCENT_COLOR, width: HANDLE_BORDER_WIDTH_PX * ACTIVE_SCALE });
       return;
     }
     const half = this.host.getSeriesStyle(segment.categoryId, segment.observableName).width / 2 + SEGMENT_HALO_PX;

@@ -1,6 +1,8 @@
 import { ReadingTypeEnum } from '../enums';
 import type { IReading } from '../types';
-import { getReadingTimeMs } from '../utils/reading-order';
+import { isRecord } from '../utils/is-record';
+import { normalizeReadingName } from '../utils/reading-name';
+import { getReadingTimeMs, sortReadingsByTime } from '../utils/reading-order';
 import {
   ORIGINAL_READINGS_META_KEY,
   ORIGINAL_READINGS_VERSION,
@@ -8,14 +10,10 @@ import {
   type OriginalReadingsSnapshot,
 } from './types';
 
-/** Ligne enregistrée : `[type, index du nom ou null, ms, description, ordre]`. */
+/** Ligne enregistrée : `[type, index du nom ou null, ms, description, rang]`. */
 type StoredRow = [string, number | null, number, string | null, number | null];
 
 const READING_TYPES: readonly unknown[] = Object.values(ReadingTypeEnum);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function isValidInstant(ms: unknown): ms is number {
   return typeof ms === 'number' && Number.isFinite(new Date(ms).getTime());
@@ -23,21 +21,22 @@ function isValidInstant(ms: unknown): ms is number {
 
 /**
  * Valeur de `meta.originalReadings` : la copie de tous les relevés, dans une
- * seule chaîne compacte. Un relevé dont la date est illisible n'a pas de place
- * dans le temps : il n'est pas copié, et « Rétablir » n'y touche pas.
+ * seule chaîne compacte et dans leur ordre : le rang d'un relevé y remplace
+ * `sortOrder ?? id`, que l'identifiant d'un relevé recréé fausserait. Un relevé
+ * dont la date est illisible n'a pas de place dans le temps : il n'est pas copié,
+ * et « Rétablir » n'y touche pas.
  */
 export function freezeOriginalReadings(readings: readonly IReading[], now: Date): Record<string, unknown> {
   const nameIndexes = new Map<string, number>();
   const rows: StoredRow[] = [];
-  for (const reading of readings) {
-    const ms = getReadingTimeMs(reading);
-    if (!Number.isFinite(ms)) continue;
+  for (const reading of sortReadingsByTime(readings)) {
+    const name = normalizeReadingName(reading.name);
     let nameIndex: number | null = null;
-    if (typeof reading.name === 'string') {
-      nameIndex = nameIndexes.get(reading.name) ?? nameIndexes.size;
-      nameIndexes.set(reading.name, nameIndex);
+    if (name !== null) {
+      nameIndex = nameIndexes.get(name) ?? nameIndexes.size;
+      nameIndexes.set(name, nameIndex);
     }
-    rows.push([reading.type, nameIndex, ms, reading.description || null, reading.sortOrder ?? null]);
+    rows.push([reading.type, nameIndex, getReadingTimeMs(reading), reading.description || null, rows.length]);
   }
   return {
     v: ORIGINAL_READINGS_VERSION,
@@ -55,7 +54,7 @@ function parseRow(row: unknown, names: readonly unknown[]): OriginalReading | nu
   if (name !== null && typeof name !== 'string') return null;
   if (description !== null && typeof description !== 'string') return null;
   if (sortOrder !== null && typeof sortOrder !== 'number') return null;
-  return { type: type as string, name, ms, description, sortOrder };
+  return { type: type as string, name: normalizeReadingName(name), ms, description, sortOrder };
 }
 
 function parseReadings(text: string): OriginalReading[] | null {

@@ -4,6 +4,10 @@
  * de relevés, les annotations qui le suivent, une entrée d'historique, un
  * message avec « Annuler ».
  *
+ * Le lot est planifié à son tour dans la file des écritures, sur les relevés
+ * du moment, tous enregistrés : un geste fait pendant une écriture lente part
+ * de son résultat.
+ *
  * Pour un type dont l'origine est gardée, la copie des relevés est enregistrée
  * avant le premier lot ; si elle échoue, rien n'est écrit.
  */
@@ -22,6 +26,7 @@ import {
   ReadingTypeEnum,
   reconcileAnnotationRows,
   resolveGraphEditingPolicy,
+  summarizeBatch,
   writeAnnotations,
   type AdjustFollow,
   type AdjustSummary,
@@ -32,14 +37,16 @@ import {
 } from '@actograph/core';
 import { useObservation } from 'src/composables/use-observation';
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
-import { applyObservationMetaPatch } from './meta-patch';
+import { adoptServerMetaKey, applyObservationMetaPatch } from './meta-patch';
 import { useAdjustSummaryText } from './use-adjust-summary-text';
 import {
   amendHistoryEntry,
+  followSavedReadings,
   lastHistoryEntryId,
   pushHistoryEntry,
   runGraphWrite,
   setHistoryFeedback,
+  settlePendingMeta,
   useGraphHistory,
 } from './use-graph-history';
 
@@ -54,16 +61,23 @@ export interface ReadingsBatchAction {
   silent?: boolean;
 }
 
-/** Résumé d'un lot : ses comptes sont ceux des opérations. */
-export function summarizeBatch(
-  code: string,
-  operations: readonly ReadingBatchOperation[],
-  params: AdjustSummary['params'] = {},
-): AdjustSummary {
-  const count = (type: ReadingBatchOperation['type']) =>
-    operations.filter((operation) => operation.type === type).length;
-  return { code, counts: { created: count('create'), updated: count('update'), deleted: count('delete') }, params };
+/**
+ * Lot à écrire, calculé sur les relevés du moment ; `null` s'il est refusé (la
+ * raison est alors déjà affichée). Peut être appelé deux fois pour une action.
+ */
+export type ReadingsBatchPlanner = () => ReadingsBatchAction | null;
+
+export interface CommitResult {
+  /** Les relevés sont dans l'état voulu. Faux : rien n'a été écrit, l'erreur est affichée. */
+  ok: boolean;
+  /** Entrée d'historique créée, `null` si rien n'a été écrit ou ne peut être annulé. */
+  entryId: string | null;
 }
+const REFUSED: CommitResult = { ok: false, entryId: null };
+const DONE: CommitResult = { ok: true, entryId: null };
+
+/** Chroniques dont l'écriture de la copie d'origine a échoué : le serveur l'a peut-être reçue. */
+const uncertainOriginals = new Set<number>();
 
 export function useReadingsBatch() {
   const { t } = useI18n();
@@ -78,19 +92,30 @@ export function useReadingsBatch() {
   const snapshotReadings = (): ICoreReading[] => observation.readings.sharedState.currentReadings
     .map((reading) => ({ ...toRaw(reading), dateTime: new Date(reading.dateTime) }) as unknown as ICoreReading);
 
-  /** Copie d'origine, si le type la garde et qu'elle n'existe pas. Faux si elle n'a pas pu être enregistrée. */
-  const ensureOriginal = async (): Promise<boolean> => {
-    if (!resolveGraphEditingPolicy(observation.sharedState.currentObservation).keepOriginal) return true;
+  /** La copie d'origine est attendue et n'existe pas. */
+  const lacksOriginal = (): boolean =>
+    resolveGraphEditingPolicy(observation.sharedState.currentObservation).keepOriginal
     // Présence de la clé, pas sa lecture : une copie abîmée ne doit pas être remplacée.
-    if (currentMeta()[ORIGINAL_READINGS_META_KEY] != null) return true;
+    && currentMeta()[ORIGINAL_READINGS_META_KEY] == null;
+
+  /** Enregistre la copie d'origine. Faux si ce n'est pas possible. */
+  const keepOriginal = async (id: number): Promise<boolean> => {
     try {
+      if (uncertainOriginals.has(id)) {
+        const kept = await adoptServerMetaKey(ORIGINAL_READINGS_META_KEY);
+        uncertainOriginals.delete(id);
+        if (kept) return true;
+        if (currentId() !== id) return false;
+      }
+      uncertainOriginals.add(id);
       await applyObservationMetaPatch({
         [ORIGINAL_READINGS_META_KEY]: freezeOriginalReadings(snapshotReadings(), new Date()),
       });
+      uncertainOriginals.delete(id);
       return true;
     } catch (error) {
       console.error('Failed to keep the original readings:', error);
-      Notify.create({ type: 'negative', message: t('graphTools.original.keepFailed') });
+      if (currentId() === id) Notify.create({ type: 'negative', message: t('graphTools.original.keepFailed') });
       return false;
     }
   };
@@ -125,6 +150,8 @@ export function useReadingsBatch() {
       color: 'grey-9',
       textColor: 'white',
       timeout: FEEDBACK_TIMEOUT_MS,
+      // En bas, il couvrirait la réglette de temps.
+      position: 'top',
       classes: 'graph-adjust-feedback',
       attrs: { 'data-testid': 'graph-adjust-feedback' },
       actions: [{
@@ -139,66 +166,102 @@ export function useReadingsBatch() {
     setHistoryFeedback(dismiss);
   };
 
-  const write = async (action: ReadingsBatchAction, id: number): Promise<boolean> => {
-    const { operations, summary, follow = [], silent = false } = action;
+  const write = async (plan: ReadingsBatchPlanner, id: number): Promise<CommitResult> => {
     const blocked = () => currentId() !== id
       || availability.block.value === 'locked' || availability.block.value === 'recording';
-    if (blocked() || !(await ensureOriginal()) || blocked()) return false;
+    if (blocked()) return REFUSED;
+    if (!(await settlePendingMeta())) {
+      if (currentId() === id) Notify.create({ type: 'warning', message: t('graphTools.history.annotationsPending') });
+      return REFUSED;
+    }
+    const failed = (error: unknown): CommitResult => {
+      console.error('Readings batch failed:', error);
+      if (currentId() === id) Notify.create({ type: 'negative', message: t('graphTools.feedback.saveFailed') });
+      return REFUSED;
+    };
+    try {
+      await observation.readings.methods.settleReadings();
+    } catch (error) {
+      return failed(error);
+    }
+    if (blocked()) return REFUSED;
+
+    let action = plan();
+    if (!action) return REFUSED;
+    if (action.operations.length === 0) return DONE;
+    if (lacksOriginal()) {
+      if (!(await keepOriginal(id)) || blocked()) return REFUSED;
+      // Les relevés ont pu changer pendant l'enregistrement de la copie.
+      action = plan();
+      if (!action) return REFUSED;
+    }
+    const { operations, summary, follow = [], silent = false } = action;
 
     const before = snapshotReadings();
+    followSavedReadings(before);
     let createdRefs: Record<string, string>;
     try {
       ({ createdRefs } = await observation.readings.methods.applyReadingsBatch(operations));
     } catch (error) {
-      console.error('Readings batch failed:', error);
-      Notify.create({ type: 'negative', message: t('rangesUi.saveFailed') });
-      return false;
+      return failed(error);
     }
     // Chronique fermée pendant l'écriture : le lot est écrit, il n'y a plus d'historique.
-    if (currentId() !== id) return true;
+    if (currentId() !== id) return DONE;
 
     const meta = await followWithAnnotations(follow);
-    if (currentId() !== id) return true;
+    if (currentId() !== id) return DONE;
     let readings: HistoryEntry['readings'];
     try {
-      readings = buildReadingsChange(before, operations, createdRefs);
+      readings = buildReadingsChange(before, operations, createdRefs, snapshotReadings());
     } catch (error) {
       // Le lot est écrit ; sans état d'avant complet, il ne peut pas être annulé.
       console.error('Readings batch cannot be recorded in the history:', error);
-      return true;
+      return DONE;
     }
     const entryId = pushHistoryEntry({ label: summary, readings, ...(meta ? { meta } : {}) });
     if (!silent) showFeedback(entryId, summary);
-    return true;
+    return { ok: true, entryId };
   };
 
-  /** Applique un lot. Rend faux si rien n'a été écrit ; l'erreur est déjà affichée. */
-  const commit = (action: ReadingsBatchAction): Promise<boolean> => {
+  /** Planifie puis écrit un lot, à son tour parmi les écritures du graphe. */
+  const commit = (plan: ReadingsBatchPlanner): Promise<CommitResult> => {
     const id = currentId();
-    if (id === null || action.operations.length === 0) return Promise.resolve(false);
-    return runGraphWrite(() => write(action, id));
+    if (id === null) return Promise.resolve(REFUSED);
+    return runGraphWrite(() => write(plan, id));
   };
 
   /**
-   * Exécute `task`, qui peut reculer le Début à la suite de la dernière action
-   * (`useChronicleStart`), et rattache ce recul à cette action : une seule
-   * annulation défait les deux.
+   * Exécute `move`, qui peut reculer le Début à la suite d'un lot
+   * (`useChronicleStart`), et rattache ce recul à l'action `entryId` : une
+   * seule annulation défait les deux. Sans action, ou si une autre a suivi, le
+   * recul est une action à part.
    */
-  const withStartMove = async (task: () => Promise<void>): Promise<void> => {
-    const entryId = lastHistoryEntryId();
-    const before = snapshotReadings();
-    await task();
-    if (!entryId) return;
-    const after = snapshotReadings();
-    const operations = before.flatMap((reading, index): ReadingBatchOperation[] => {
-      if (reading.type !== ReadingTypeEnum.START) return [];
-      const moved = after.find((candidate) => (reading.id != null && candidate.id === reading.id)
-        || (!!reading.tempId && candidate.tempId === reading.tempId));
-      return moved && moved.dateTime.getTime() !== reading.dateTime.getTime()
-        ? [{ type: 'update', readingId: getReadingRef(reading, index), patch: { dateTime: moved.dateTime } }]
-        : [];
+  const withStartMove = (entryId: string | null, move: () => void): Promise<void> => {
+    const id = currentId();
+    return runGraphWrite(async () => {
+      if (id === null || currentId() !== id) return;
+      const before = snapshotReadings();
+      move();
+      const after = snapshotReadings();
+      before.forEach((start, index) => {
+        if (start.type !== ReadingTypeEnum.START) return;
+        const moved = after.find((reading) => (start.id != null
+          ? reading.id === start.id
+          : !!start.tempId && reading.tempId === start.tempId));
+        if (!moved || moved.dateTime.getTime() === start.dateTime.getTime()) return;
+        const operations: ReadingBatchOperation[] = [
+          { type: 'update', readingId: getReadingRef(start, index), patch: { dateTime: moved.dateTime } },
+        ];
+        const readings = buildReadingsChange(before, operations, {}, after);
+        if (entryId !== null && amendHistoryEntry(entryId, readings)) return;
+        pushHistoryEntry({
+          label: summarizeBatch('start-move', operations, {
+            fromMs: start.dateTime.getTime(), toMs: moved.dateTime.getTime(),
+          }),
+          readings,
+        });
+      });
     });
-    if (operations.length > 0) amendHistoryEntry(entryId, buildReadingsChange(before, operations, {}));
   };
 
   return { commit, withStartMove };

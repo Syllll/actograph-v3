@@ -1,6 +1,7 @@
 import {
   createEngine, installFrames, mockTextMetrics, sampleObservation, settle, MINUTE, T0,
 } from './test-helpers/real-pixi-app';
+import type { ToolController } from '../interaction/ToolController';
 import type { GraphTool, GraphToolHost, GraphToolId } from '../interaction/types';
 import { GRAPH_CANVAS_CURSOR_IDLE, GRAPH_CANVAS_CURSOR_PANNING } from '../utils/graph-cursor.constants';
 
@@ -9,14 +10,21 @@ jest.mock(require.resolve('earcut', { paths: [require.resolve('pixi.js')] }), ()
 }));
 
 interface Internals {
-  tools: {
-    adjust: GraphTool & { host: GraphToolHost; setTargets: unknown; setOptions: unknown };
-    annotate: GraphTool & { setKind(kind: string): void };
-    annotations: { container: unknown; sync(): void; syncPositions(): void; setItems: unknown; setVisible: unknown; setInteractive: unknown };
-    ghost: { container: unknown; sync(): void; syncPositions(): void; setReadings: unknown };
-    annotationSlot: { children: unknown[] };
-    ghostSlot: { children: unknown[] };
-    layer: unknown;
+  toolset: {
+    parts: {
+      controller: ToolController;
+      adjust: GraphTool & { host: GraphToolHost; setTargets(targets: unknown): void };
+      annotate: GraphTool & { setKind(kind: string): void };
+      annotations: {
+        container: unknown; sync(): void; syncPositions(): void; update(change: object): void;
+        getItem(id: string): unknown;
+      };
+      ghost: { container: unknown; sync(): void; syncPositions(): void; setReadings(readings: unknown): void };
+      annotationSlot: { children: unknown[] };
+      ghostSlot: { children: unknown[] };
+      layer: unknown;
+    };
+    createParts(): Internals['toolset']['parts'];
   };
   overlayRoot: { children: unknown[] };
   friezeLabelOverlay: { container: unknown };
@@ -60,21 +68,19 @@ describe('PixiApp : outils du graphe', () => {
     kit.engine.setTool(tool);
     frames.flush();
     const internals = kit.engine as unknown as Internals;
-    const clicks = jest.fn();
-    kit.engine.events.on('plotClick', clicks);
     const position = () => ({ x: internals.viewport.x, y: internals.viewport.y });
     /** Un point de la catégorie en traits, en coordonnées client. */
-    const host = internals.tools.adjust.host;
+    const host = internals.toolset.parts.adjust.host;
     const target = {
       x: 10 + host.timeToX(T0 + 10 * MINUTE)!,
       y: 5 + host.getRowAnchor('traits', 't1')!.y,
     };
-    return { ...kit, internals, adjust: internals.tools.adjust, host, clicks, position, target };
+    return { ...kit, internals, adjust: internals.toolset.parts.adjust, host, position, target };
   }
 
   describe('« view »', () => {
-    it('n’ajoute aucun écouteur au canevas et laisse déplacement, clic et curseur inchangés', async () => {
-      const { engine, fire, listeners, windowListeners, clicks, position, target, canvas, captured } = await setup();
+    it('n’ajoute aucun écouteur au canevas et laisse déplacement et curseur inchangés', async () => {
+      const { engine, fire, listeners, windowListeners, position, target, canvas, captured } = await setup();
       expect(engine.getTool()).toBe('view');
       expect([...listeners.keys()].sort()).toEqual([
         'pointercancel', 'pointerdown', 'pointerleave', 'pointermove', 'pointerup', 'touchcancel',
@@ -86,12 +92,10 @@ describe('PixiApp : outils du graphe', () => {
       fire('pointermove', mouse(target.x - 30, target.y));
       expect(position().x).toBeCloseTo(before.x - 30);
       fire('pointerup', mouse(target.x - 30, target.y, { buttons: 0 }));
-      expect(clicks).not.toHaveBeenCalled();
       expect(canvas.style.cursor).toBe(GRAPH_CANVAS_CURSOR_IDLE);
 
       fire('pointerdown', mouse(target.x, target.y));
       fire('pointerup', mouse(target.x, target.y, { buttons: 0 }));
-      expect(clicks).toHaveBeenCalledTimes(1);
       expect(windowListeners.size).toBe(0);
       expect(captured.size).toBe(0);
       expect([...listeners.values()].every((list) => list.length === 1)).toBe(true);
@@ -105,7 +109,7 @@ describe('PixiApp : outils du graphe', () => {
       expect(kit.engine.getTool()).toBe('view');
       kit.engine.setTool('annotate');
       expect(kit.engine.getTool()).toBe('view');
-      const { annotations, annotationSlot } = (kit.engine as unknown as Internals).tools;
+      const { annotations, annotationSlot } = (kit.engine as unknown as Internals).toolset.parts;
       const sync = jest.spyOn(annotations, 'sync');
       kit.engine.setData(sampleObservation());
       await settle(kit.engine.draw(), frames);
@@ -115,8 +119,8 @@ describe('PixiApp : outils du graphe', () => {
   });
 
   describe('gestes', () => {
-    it('prise immédiate à la souris : le graphe ne bouge pas, ni clic, ni survol, ni molette', async () => {
-      const { fire, adjust, position, clicks, target, captured, internals, engine } = await setup('adjust');
+    it('prise immédiate à la souris : le graphe ne bouge pas, ni survol, ni molette', async () => {
+      const { fire, adjust, position, target, captured, internals, engine } = await setup('adjust');
       jest.spyOn(adjust, 'onPointerDown').mockReturnValue(true);
       const move = jest.spyOn(adjust, 'onPointerMove');
       const suppressed = jest.spyOn(internals.hoverLayer, 'setSuppressed');
@@ -131,13 +135,12 @@ describe('PixiApp : outils du graphe', () => {
       expect(move).toHaveBeenCalledWith(expect.objectContaining({ x: target.x + 30, y: target.y + 5 }));
       expect(position()).toEqual(before);
       fire('pointerup', mouse(target.x, target.y, { buttons: 0 }));
-      expect(clicks).not.toHaveBeenCalled();
       expect(captured.size).toBe(0);
       expect(suppressed).toHaveBeenLastCalledWith(false);
     });
 
-    it('takeGesture au doigt : le déplacement commencé s’arrête sur les deux chemins, sans clic', async () => {
-      const { fire, host, adjust, position, clicks, target } = await setup('adjust');
+    it('takeGesture au doigt : le déplacement commencé s’arrête sur les deux chemins', async () => {
+      const { fire, host, adjust, position, target } = await setup('adjust');
       const up = jest.spyOn(adjust, 'onPointerUp');
       const start = position();
       fire('pointerdown', finger(target.x, target.y));
@@ -154,7 +157,6 @@ describe('PixiApp : outils du graphe', () => {
       fire('pointerup', finger(target.x, target.y, { buttons: 0 }));
       fire('touchend', touches());
       expect(up).toHaveBeenCalledTimes(1);
-      expect(clicks).not.toHaveBeenCalled();
       expect(host.takeGesture(7)).toBe(false);
 
       // Le geste suivant déplace de nouveau le graphe.
@@ -190,8 +192,8 @@ describe('PixiApp : outils du graphe', () => {
       expect(engine.getZoomLevel()).toBeCloseTo(before * 1.2);
     });
 
-    it('Échap : le geste est annulé, le graphe ne repart pas et le relâchement ne clique pas', async () => {
-      const { fire, pressKey, adjust, position, target, clicks } = await setup('adjust');
+    it('Échap : le geste est annulé, le graphe ne repart pas', async () => {
+      const { fire, pressKey, adjust, position, target } = await setup('adjust');
       jest.spyOn(adjust, 'onPointerDown').mockReturnValue(true);
       const cancel = jest.spyOn(adjust, 'onPointerCancel');
       const up = jest.spyOn(adjust, 'onPointerUp');
@@ -203,17 +205,44 @@ describe('PixiApp : outils du graphe', () => {
       fire('pointerup', mouse(target.x, target.y, { buttons: 0 }));
       expect(position()).toEqual(before);
       expect(up).not.toHaveBeenCalled();
-      expect(clicks).not.toHaveBeenCalled();
     });
 
-    it.each([[true, 0], [false, 1]])('handlesTaps %s : plotClick émis %i fois', async (handles, count) => {
-      const { fire, adjust, target, clicks } = await setup('adjust');
-      jest.spyOn(adjust, 'handlesTaps').mockReturnValue(handles);
-      const up = jest.spyOn(adjust, 'onPointerUp');
+    it('appui maintenu abandonné : le graphe suit le doigt sans saut, sur les deux chemins', async () => {
+      const { fire, host, position, target } = await setup('adjust');
+      const before = position();
+      const move = (dx: number) => {
+        fire('pointermove', finger(target.x + dx, target.y));
+        fire('touchmove', touches([target.x + dx, target.y]));
+      };
+      fire('pointerdown', finger(target.x, target.y));
+      fire('touchstart', touches([target.x, target.y]));
+      host.holdGesture(7);
+      move(-11);
+      host.releaseHold(7);
+      expect(position()).toEqual(before);
+      move(-12);
+      expect(position().x).toBeCloseTo(before.x - 1);
+      fire('touchmove', touches([target.x - 15, target.y]));
+      expect(position().x).toBeCloseTo(before.x - 4);
+    });
+
+    it('un geste d’outil ne commence pas pendant un export', async () => {
+      const { fire, adjust, internals, captured, target, engine, base64 } = await setup('adjust');
+      const down = jest.spyOn(adjust, 'onPointerDown').mockReturnValue(true);
+      const during: unknown[] = [];
+      base64.mockImplementation(async () => {
+        fire('pointerdown', mouse(target.x, target.y));
+        fire('pointerup', mouse(target.x, target.y, { buttons: 0 }));
+        fire('pointerdown', finger(target.x, target.y));
+        during.push(internals.toolset.parts.controller.isHeld(), captured.size);
+        fire('pointerup', finger(target.x, target.y, { buttons: 0 }));
+        return 'data:image/png;base64,AAAA';
+      });
+      await settle(engine.exportAsImage('png'), frames);
+      expect(during).toEqual([false, 0]);
+      expect(down).not.toHaveBeenCalled();
       fire('pointerdown', mouse(target.x, target.y));
-      fire('pointerup', mouse(target.x, target.y, { buttons: 0 }));
-      expect(up).toHaveBeenCalledTimes(1);
-      expect(clicks).toHaveBeenCalledTimes(count);
+      expect(down).toHaveBeenCalledTimes(1);
     });
 
     it('le curseur de l’outil l’emporte au repos et disparaît avec l’outil', async () => {
@@ -234,7 +263,7 @@ describe('PixiApp : outils du graphe', () => {
   describe('calques', () => {
     it('sont empilés sous le survol, le tracé d’origine tout en bas', async () => {
       const { internals } = await setup();
-      const { tools, overlayRoot } = internals;
+      const { overlayRoot, toolset: { parts: tools } } = internals;
       expect(tools.ghostSlot.children).toEqual([tools.ghost.container]);
       expect(tools.annotationSlot.children).toEqual([tools.annotations.container]);
       const expected = [
@@ -248,7 +277,7 @@ describe('PixiApp : outils du graphe', () => {
 
     it('sont synchronisés après un dessin et après une reprojection, avec l’outil actif seulement', async () => {
       const { engine, internals, fire, target } = await setup('adjust');
-      const { adjust, annotate, annotations, ghost } = internals.tools;
+      const { adjust, annotate, annotations, ghost } = internals.toolset.parts;
       const active = [adjust, annotations, ghost];
       const syncs = active.map((layer) => jest.spyOn(layer, 'sync'));
       const positions = active.map((layer) => jest.spyOn(layer, 'syncPositions'));
@@ -270,8 +299,8 @@ describe('PixiApp : outils du graphe', () => {
     it('peuvent lire la scène dès le premier dessin', async () => {
       const kit = createEngine();
       await kit.ready();
-      const { annotations, adjust } = (kit.engine as unknown as Internals).tools;
-      expect(adjust.host.getRowLayout()).toBeNull();
+      const { annotations, adjust } = (kit.engine as unknown as Internals).toolset.parts;
+      expect(adjust.host.getPlotRect()).toBeNull();
       expect(adjust.host.timeToX(T0)).toBeNull();
       expect(adjust.host.getRowAnchor('traits')).toBeNull();
       expect(adjust.host.hitTestPlot(1, 1)).toBeNull();
@@ -287,7 +316,7 @@ describe('PixiApp : outils du graphe', () => {
 
   it('les réglages donnés avant init() sont appliqués et survivent à un setData', async () => {
     const kit = createEngine();
-    const targets = { marks: [], segments: [], categories: [], spans: [] };
+    const targets = { marks: [], segments: [], categories: [] };
     const item = {
       id: 'a', kind: 'note' as const, atMs: T0 + 10 * MINUTE, categoryId: 'traits', text: 'Note',
       show: 'always' as const, offset: { dx: 0, dy: -40 },
@@ -301,24 +330,22 @@ describe('PixiApp : outils du graphe', () => {
     kit.engine.clearAdjustPreview();
     expect(kit.engine.getTool()).toBe('annotate');
 
-    const internals = kit.engine as unknown as Internals & { createTools(): Internals['tools'] };
-    const createTools = internals.createTools.bind(kit.engine);
+    const { toolset } = kit.engine as unknown as Internals;
+    const createParts = toolset.createParts.bind(toolset);
     const calls: Record<string, jest.SpyInstance> = {};
-    internals.createTools = () => {
-      const tools = createTools();
-      calls.kind = jest.spyOn(tools.annotate, 'setKind');
-      calls.targets = jest.spyOn(tools.adjust as unknown as { setTargets(t: unknown): void }, 'setTargets');
-      calls.items = jest.spyOn(tools.annotations as unknown as { setItems(i: unknown): void }, 'setItems');
-      calls.visible = jest.spyOn(tools.annotations as unknown as { setVisible(v: boolean): void }, 'setVisible');
-      calls.ghost = jest.spyOn(tools.ghost as unknown as { setReadings(r: unknown): void }, 'setReadings');
-      return tools;
+    toolset.createParts = () => {
+      const parts = createParts();
+      calls.kind = jest.spyOn(parts.annotate, 'setKind');
+      calls.targets = jest.spyOn(parts.adjust, 'setTargets');
+      calls.annotations = jest.spyOn(parts.annotations, 'update');
+      calls.ghost = jest.spyOn(parts.ghost, 'setReadings');
+      return parts;
     };
     await kit.ready();
     expect(kit.engine.getTool()).toBe('annotate');
     expect(calls.kind).toHaveBeenLastCalledWith('zone');
     expect(calls.targets).toHaveBeenLastCalledWith(targets);
-    expect(calls.items).toHaveBeenLastCalledWith([item]);
-    expect(calls.visible).toHaveBeenLastCalledWith(true);
+    expect(calls.annotations.mock.calls).toEqual([[{ items: [item], visible: true, interactive: true }]]);
     expect(calls.ghost).toHaveBeenLastCalledWith([]);
 
     for (let i = 0; i < 2; i += 1) {
@@ -326,8 +353,7 @@ describe('PixiApp : outils du graphe', () => {
       await settle(kit.engine.draw(), frames);
     }
     expect(kit.engine.getTool()).toBe('annotate');
-    const overlay = internals.tools.annotations as unknown as { getItem(id: string): unknown };
-    expect(overlay.getItem('a')).toEqual(item);
+    expect(toolset.parts.annotations.getItem('a')).toEqual(item);
   });
 
   it('la destruction détruit les outils et l’API reste sans effet', async () => {
@@ -342,7 +368,7 @@ describe('PixiApp : outils du graphe', () => {
     engine.setAnnotations([]);
     engine.setGhostReadings(null);
     host.requestRender();
-    expect(host.getRowLayout()).toBeNull();
+    expect(host.getPlotRect()).toBeNull();
     expect(host.takeGesture(1)).toBe(false);
   });
 
@@ -357,8 +383,8 @@ describe('PixiApp : outils du graphe', () => {
     });
 
     it('place une ligne selon le mode d’affichage de sa catégorie', async () => {
-      const { host } = await setup();
-      const layout = host.getRowLayout()!;
+      const { host, engine } = await setup();
+      const layout = engine.getRowLayout()!;
       const { plot } = layout;
       const row = (id: string) => {
         const extent = layout.rows.find((candidate) => candidate.categoryId === id)!;
@@ -393,6 +419,17 @@ describe('PixiApp : outils du graphe', () => {
       for (const id of ['traits', 'frise', 'fond', 'verticale']) {
         expect(host.getRowAnchor(id, 'absent')).toBeNull();
       }
+    });
+
+    it('garde les positions tant que la vue ne bouge pas, et les relit après un dessin', async () => {
+      const { host, engine, internals } = await setup();
+      const revision = host.getRevision();
+      expect(host.getRevision()).toBe(revision);
+      internals.viewport.x += 5;
+      const moved = host.getRevision();
+      expect(moved).not.toBe(revision);
+      await settle(engine.draw(), frames);
+      expect(host.getRevision()).not.toBe(moved);
     });
 
     it('suit un changement de protocole au dessin suivant', async () => {

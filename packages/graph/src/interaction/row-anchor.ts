@@ -1,6 +1,6 @@
 import { DisplayModeEnum, isCategoryVisible, isStateEndObservable } from '@actograph/core';
 import type { GraphContext } from '../engine/GraphContext';
-import type { RowAnchor } from '../interaction/types';
+import type { RowAnchor } from './types';
 import type { GraphRowExtent } from '../types/row-layout';
 import { getBackgroundZoneForCategory } from '../utils/background-zone.utils';
 

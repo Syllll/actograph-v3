@@ -77,12 +77,11 @@ export {
 } from './utils/calendar-ticks.utils';
 export type { CalendarTick, CalendarTickUnit } from './utils/calendar-ticks.utils';
 
-// Interaction avec le tracé (événement `plotClick` de PixiApp)
+// Test de position sur le tracé (`PixiApp.hitTestAtClient`, `PixiApp.hitTestEventAt`)
 export { hitTestPlot } from './utils/plot-hit-test.utils';
-export type { PlotClickPointer, PlotHit, PlotHitRange, PlotHitContext } from './utils/plot-hit-test.utils';
+export type { PlotHit, PlotHitRange, PlotHitContext } from './utils/plot-hit-test.utils';
 export type { VerticalLineHit } from './utils/vertical-line.utils';
 export type { VerticalAlign } from './utils/viewport.utils';
-export { PlotClickTracker, PLOT_CLICK_MAX_MOVE_PX } from './utils/plot-click.utils';
 
 // Disposition des lignes en pixels écran (`PixiApp.getRowLayout()`, événement `layout`)
 export type { GraphRowLayout, GraphRowExtent } from './types/row-layout';
@@ -101,4 +100,4 @@ export type {
   AnnotationCreateEvent,
   AnnotationChangeEvent,
 } from './interaction/types';
-export { DENSE_ZOOM_FACTOR } from './interaction/types';
+export { DENSE_ZOOM_FACTOR } from './interaction/constants';

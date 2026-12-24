@@ -18,11 +18,11 @@ import {
   mergeContinuousCategoryReadings,
 } from '../utils/continuous-segments.utils';
 import { computeDashedLineOps } from '../utils/dashed-line.utils';
-import { clipXSpan, isXVisible } from '../utils/visible-x-bounds.utils';
 
 export const GHOST_COLOR = '#8A8A8A';
 const GHOST_WIDTH_PX = 2;
 const GHOST_DASH = [6, 4];
+const GHOST_DASH_PERIOD_PX = GHOST_DASH[0] + GHOST_DASH[1];
 const GHOST_CIRCLE_RADIUS_PX = 6;
 const GHOST_CIRCLE_DASHES = 8;
 const GHOST_TICK_PX = 7;
@@ -46,11 +46,29 @@ interface CategoryReadings {
   readings: IReading[];
 }
 
+/** État d'origine. `nextName` : état qui le suit directement, `null` après une fin ou un arrêt. */
+interface GhostState {
+  name: string;
+  fromMs: number;
+  toMs: number;
+  nextName: string | null;
+}
+
+/** Ce qu'une catégorie donne à dessiner, indépendamment de la vue. */
+interface GhostTrack {
+  categoryId: string;
+  frieze: boolean;
+  events: Array<{ name: string; ms: number }>;
+  states: GhostState[];
+}
+
+const timeOf = (reading: IReading): number => new Date(reading.dateTime).getTime();
+
 /** Relevés rangés par catégorie, comme ceux que le graphe dessine. */
 function groupByCategory(readings: readonly IReading[], ctx: GraphContext): CategoryReadings[] {
   const sorted = readings
-    .filter((reading) => Number.isFinite(new Date(reading.dateTime).getTime()))
-    .sort((a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime());
+    .filter((reading) => Number.isFinite(timeOf(reading)))
+    .sort((a, b) => timeOf(a) - timeOf(b));
   const groups: CategoryReadings[] = ctx.readingsPerCategory.map(({ category }) => ({
     category,
     readings: [],
@@ -76,6 +94,45 @@ function groupByCategory(readings: readonly IReading[], ctx: GraphContext): Cate
   return groups;
 }
 
+/** Catégories dessinées en traits ou en frise ; les autres modes n'ont pas de tracé d'origine. */
+function buildTracks(readings: readonly IReading[], ctx: GraphContext): GhostTrack[] {
+  const tracks: GhostTrack[] = [];
+  for (const { category, readings: own } of groupByCategory(readings, ctx)) {
+    const mode = ctx.getEffectiveDisplayMode(category);
+    const frieze = mode === DisplayModeEnum.Frieze;
+    if (!isCategoryVisible(category) || (!frieze && mode !== DisplayModeEnum.Normal)) continue;
+    const endName = getStateEndObservableName(category);
+    const track: GhostTrack = { categoryId: category.id, frieze, events: [], states: [] };
+    if (category.action === ProtocolItemActionEnum.Discrete) {
+      track.events = own
+        .filter((reading) => !isStateEndReading(reading, endName))
+        .map((reading) => ({ name: reading.name ?? '', ms: timeOf(reading) }));
+    } else {
+      for (const { from, to } of iterContinuousDataPairs(own, { endObservableName: endName })) {
+        const followed = to.type === ReadingTypeEnum.DATA && !isStateEndReading(to, endName);
+        track.states.push({
+          name: from.name ?? '',
+          fromMs: timeOf(from),
+          toMs: timeOf(to),
+          nextName: followed ? to.name ?? '' : null,
+        });
+      }
+    }
+    tracks.push(track);
+  }
+  return tracks;
+}
+
+function sameShapes(a: GhostShapes, b: GhostShapes): boolean {
+  return a.lines.length === b.lines.length && a.circles.length === b.circles.length
+    && a.lines.every((line, i) => {
+      const other = b.lines[i]!;
+      return line.x1 === other.x1 && line.y1 === other.y1 && line.x2 === other.x2
+        && line.y2 === other.y2 && line.dashed === other.dashed;
+    })
+    && a.circles.every(({ x, y }, i) => x === b.circles[i]!.x && y === b.circles[i]!.y);
+}
+
 /**
  * Tracé « Avant ajustement » : les relevés d'origine en pointillé, par-dessus
  * le graphe. Calque écran, jamais exporté.
@@ -84,11 +141,12 @@ export class GhostOverlay {
   readonly container: Container;
   private readonly graphics: Graphics;
   private readings: IReading[] | null = null;
-  private groups: CategoryReadings[] = [];
+  private tracks: GhostTrack[] = [];
   private shapes: GhostShapes = { lines: [], circles: [] };
-  private signature = JSON.stringify(this.shapes);
+  /** `GraphToolHost.getRevision` à la dernière projection. */
+  private projectedRevision: number | null = null;
 
-  constructor(protected readonly host: GraphToolHost) {
+  constructor(private readonly host: GraphToolHost) {
     this.container = new Container();
     this.container.eventMode = 'none';
     this.graphics = new Graphics();
@@ -101,14 +159,16 @@ export class GhostOverlay {
     this.sync();
   }
 
+  /** Après un dessin de scène. */
   public sync(): void {
     const ctx = this.readings ? this.host.getContext() : null;
-    this.groups = ctx && this.readings ? groupByCategory(this.readings, ctx) : [];
-    this.render(ctx);
+    this.tracks = ctx && this.readings ? buildTracks(this.readings, ctx) : [];
+    this.project();
   }
 
+  /** Après une reprojection. */
   public syncPositions(): void {
-    this.render(this.readings ? this.host.getContext() : null);
+    if (this.projectedRevision !== this.host.getRevision()) this.project();
   }
 
   /** Formes de la dernière passe, en pixels écran. */
@@ -118,98 +178,70 @@ export class GhostOverlay {
 
   public destroy(): void {
     this.readings = null;
-    this.groups = [];
+    this.tracks = [];
     this.container.destroy({ children: true });
   }
 
-  private render(ctx: GraphContext | null): void {
-    this.shapes = ctx ? this.computeShapes(ctx) : { lines: [], circles: [] };
-    const signature = JSON.stringify(this.shapes);
-    if (signature === this.signature) return;
-    this.signature = signature;
+  private project(): void {
+    this.projectedRevision = this.host.getRevision();
+    const shapes = this.computeShapes();
+    if (sameShapes(shapes, this.shapes)) return;
+    this.shapes = shapes;
     this.draw();
     this.host.requestRender();
   }
 
-  private computeShapes(ctx: GraphContext): GhostShapes {
+  /** Formes visibles seulement : ce qui est hors de la période affichée ou du canevas est ignoré. */
+  private computeShapes(): GhostShapes {
     const shapes: GhostShapes = { lines: [], circles: [] };
-    const plot = this.host.getRowLayout()?.plot;
-    if (!plot) return shapes;
-    const visible = ctx.getVisibleXBounds();
+    const plot = this.tracks.length ? this.host.getPlotRect() : null;
+    const area = plot && this.host.getPlotArea();
+    if (!plot || !area) return shapes;
 
-    const inX = (x: number) => x >= plot.left && x <= plot.right;
+    const isShown = (x: number | null): x is number => x !== null && x >= area.left && x <= area.right;
     const inY = (y: number) => y >= plot.top && y <= plot.bottom;
 
-    /** Abscisse écran d'un relevé, `null` hors de la plage visible. */
-    const xOf = (reading: IReading): number | null => {
-      if (!isXVisible(ctx.getDateTimePos(reading.dateTime), visible)) return null;
-      const x = this.host.timeToX(new Date(reading.dateTime).getTime());
-      return x !== null && inX(x) ? x : null;
-    };
-
-    const horizontal = (from: IReading, to: IReading, y: number): void => {
-      const x1 = this.host.timeToX(new Date(from.dateTime).getTime());
-      const x2 = this.host.timeToX(new Date(to.dateTime).getTime());
-      const w1 = ctx.getDateTimePos(from.dateTime);
-      const w2 = ctx.getDateTimePos(to.dateTime);
-      if (x1 === null || x2 === null || w2 <= w1 || !inY(y)) return;
-      const span = clipXSpan(w1, w2, visible);
-      if (!span) return;
-      // L'axe du temps est linéaire : la découpe monde se reporte à l'écran.
-      const screen = (world: number) => x1 + (x2 - x1) * (world - w1) / (w2 - w1);
-      const left = Math.max(screen(span.x1), plot.left);
-      const right = Math.min(screen(span.x2), plot.right);
+    const horizontal = (x1: number, x2: number, y: number): void => {
+      if (!inY(y)) return;
+      let left = Math.max(x1, plot.left);
+      // Hors du canevas, on saute des tirets entiers : ils ne glissent pas avec la vue.
+      if (left < area.left) left += Math.floor((area.left - left) / GHOST_DASH_PERIOD_PX) * GHOST_DASH_PERIOD_PX;
+      const right = Math.min(x2, area.right);
       if (right > left) shapes.lines.push({ x1: left, y1: y, x2: right, y2: y, dashed: true });
     };
-
     const vertical = (x: number, y1: number, y2: number, dashed: boolean): void => {
       const top = Math.max(Math.min(y1, y2), plot.top);
       const bottom = Math.min(Math.max(y1, y2), plot.bottom);
       if (bottom > top) shapes.lines.push({ x1: x, y1: top, x2: x, y2: bottom, dashed });
     };
 
-    for (const { category, readings } of this.groups) {
-      if (!isCategoryVisible(category)) continue;
-      const mode = ctx.getEffectiveDisplayMode(category);
-      const frieze = mode === DisplayModeEnum.Frieze;
-      if (!frieze && mode !== DisplayModeEnum.Normal) continue;
-      const endName = getStateEndObservableName(category);
-
-      if (category.action === ProtocolItemActionEnum.Discrete) {
-        for (const reading of readings) {
-          if (isStateEndReading(reading, endName)) continue;
-          const x = xOf(reading);
-          const anchor = this.host.getRowAnchor(category.id, frieze ? null : reading.name);
-          if (x !== null && anchor && inY(anchor.y)) shapes.circles.push({ x, y: anchor.y });
-        }
-        continue;
+    for (const { categoryId, frieze, events, states } of this.tracks) {
+      for (const { name, ms } of events) {
+        const x = this.host.timeToX(ms);
+        if (!isShown(x)) continue;
+        const anchor = this.host.getRowAnchor(categoryId, frieze ? null : name);
+        if (anchor && inY(anchor.y)) shapes.circles.push({ x, y: anchor.y });
       }
 
-      const pairs = iterContinuousDataPairs(readings, { endObservableName: endName });
-      if (frieze) {
-        const anchor = this.host.getRowAnchor(category.id);
+      const changes = new Set<number>();
+      for (const { name, fromMs, toMs, nextName } of states) {
+        const x1 = this.host.timeToX(fromMs);
+        const x2 = this.host.timeToX(toMs);
+        if (x1 === null || x2 === null || x2 < area.left || x1 > area.right) continue;
+        const anchor = this.host.getRowAnchor(categoryId, frieze ? null : name);
         if (!anchor) continue;
-        const changes = new Set<number>();
-        for (const { from, to } of pairs) {
-          horizontal(from, to, anchor.top);
-          for (const reading of [from, to]) {
-            const x = xOf(reading);
-            if (x !== null) changes.add(x);
+        horizontal(x1, x2, frieze ? anchor.top : anchor.y);
+        if (frieze) {
+          // Un trait à chaque changement, une seule fois.
+          for (const x of [x1, x2]) {
+            if (!isShown(x) || changes.has(x)) continue;
+            changes.add(x);
+            vertical(x, anchor.top, anchor.top + GHOST_TICK_PX, false);
           }
+          continue;
         }
-        for (const x of changes) vertical(x, anchor.top, anchor.top + GHOST_TICK_PX, false);
-        continue;
-      }
-
-      for (const { from, to } of pairs) {
-        const anchor = this.host.getRowAnchor(category.id, from.name);
-        if (!anchor) continue;
-        horizontal(from, to, anchor.y);
-        // Trait vertical vers l'état suivant ; rien après une fin ou un arrêt.
-        if (to.type !== ReadingTypeEnum.DATA || isStateEndReading(to, endName)) continue;
-        const next = this.host.getRowAnchor(category.id, to.name);
-        const x = xOf(to);
-        if (next && x !== null) vertical(x, anchor.y, next.y, true);
+        const next = nextName !== null && isShown(x2) ? this.host.getRowAnchor(categoryId, nextName) : null;
+        if (next) vertical(x2, anchor.y, next.y, true);
       }
     }
     return shapes;

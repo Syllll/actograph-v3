@@ -102,6 +102,15 @@ describe('chronicle lists without the original readings', () => {
     expect(readingPage.results[0].observation?.meta).toEqual(light);
   });
 
+  it('refuses to save a list item: its meta is incomplete', async () => {
+    const [listed] = await observations.find.findAllForUser(userId);
+    const save = (observation: Observation) => observation;
+    // @ts-expect-error `meta` d'un élément de liste ne s'enregistre pas.
+    save(listed);
+    // @ts-expect-error idem pour l'enregistrement TypeORM.
+    db.getRepository(Observation).create(listed);
+  });
+
   it('keeps them when a chronicle is opened and in the database', async () => {
     await observations.find.findAllForUser(userId);
     const opened = await observations.findOne(observationId);

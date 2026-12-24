@@ -41,31 +41,34 @@
 
         <atelier-empty-state v-if="!hasCategories" class="col" :read-only="readOnly" @added="focusGroup = $event" />
 
-        <div v-else class="atelier-body col row no-wrap" data-test="atelier-body">
-          <div ref="columnRef" class="atelier-column">
-            <atelier-rows-column
-              :layout="layout"
-              :frame="frame"
-              :read-only="readOnly"
-              :canvas="canvasEl"
-              :focus-group="focusGroup"
-            >
-              <template #footer>
-                <atelier-events :read-only="readOnly" />
-              </template>
-            </atelier-rows-column>
+        <template v-else>
+          <adjust-hint-bar />
+          <div class="atelier-body col row no-wrap" data-test="atelier-body">
+            <div ref="columnRef" class="atelier-column">
+              <atelier-rows-column
+                :layout="layout"
+                :frame="frame"
+                :read-only="readOnly"
+                :canvas="canvasEl"
+                :focus-group="focusGroup"
+              >
+                <template #footer>
+                  <atelier-events :read-only="readOnly" />
+                </template>
+              </atelier-rows-column>
+            </div>
+            <div ref="graphRef" class="atelier-graph col column no-wrap">
+              <graph-core
+                :settings="settings"
+                hide-category-labels
+                wheel-zooms-time
+                align-top
+                event-labels-always
+              />
+              <atelier-row-guides :layout="layout" :frame="frame" />
+            </div>
           </div>
-          <div ref="graphRef" class="atelier-graph col column no-wrap">
-            <graph-core
-              :settings="settings"
-              hide-category-labels
-              wheel-zooms-time
-              align-top
-              event-labels-always
-            />
-            <atelier-row-guides :layout="layout" :frame="frame" />
-          </div>
-        </div>
+        </template>
       </template>
     </div>
 
@@ -88,6 +91,7 @@ import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-ava
 import GraphCore from 'src/pages/userspace/analyse/_components/graph/GraphCore.vue';
 import FullInterfaceButton from 'src/components/chronicle-interface/FullInterfaceButton.vue';
 import OpenChronicleChip from 'src/components/chronicle-identity/OpenChronicleChip.vue';
+import AdjustHintBar from 'src/components/graph-tools/AdjustHintBar.vue';
 import RangeEditPanel from 'src/components/ranges/RangeEditPanel.vue';
 import { useRangeEditPanel } from 'src/components/ranges/use-range-edit-panel';
 import AtelierRowsColumn from './_components/AtelierRowsColumn.vue';
@@ -107,6 +111,7 @@ import AtelierRowGuides from './_components/AtelierRowGuides.vue';
 export default defineComponent({
   name: 'AtelierPage',
   components: {
+    AdjustHintBar,
     GraphCore,
     FullInterfaceButton,
     OpenChronicleChip,

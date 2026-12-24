@@ -9,12 +9,14 @@ export const ROWS: Record<string, RowAnchor> = {
   cat: { y: 110, top: 80, bottom: 140, displayMode: DisplayModeEnum.Normal },
 };
 
+/** Sans `getRevision`, chaque lecture est une vue nouvelle : rien n'est jugé inchangé d'avance. */
 export function fakeHost(overrides: Partial<GraphToolHost> = {}) {
+  let revision = 0;
   const host = {
     overlayRoot: new Container(),
-    isInteractive: () => true,
+    getRevision: () => (revision += 1),
     getContext: () => null,
-    getRowLayout: () => ({ plot: { left: 100, right: 500, top: 50, bottom: 350 }, rows: [] }),
+    getPlotRect: () => ({ left: 100, right: 500, top: 50, bottom: 350 }),
     getPlotArea: () => ({ left: 100, right: 500, top: 50, bottom: 350 }),
     getCanvasSize: () => ({ width: 500, height: 350 }),
     timeToX: (ms: number) => 100 + ms / 10,

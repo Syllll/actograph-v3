@@ -1,5 +1,5 @@
 import { ToolController, type ToolPointerEvent } from '../interaction/ToolController';
-import type { GraphTool, GraphToolId } from '../interaction/types';
+import type { GraphToolId } from '../interaction/types';
 
 type Listener = (evt: unknown) => void;
 
@@ -19,11 +19,10 @@ function fakeTarget() {
 }
 
 function fakeTool(id: GraphToolId) {
-  return {
+  const tool = {
     id,
     activate: jest.fn(),
     deactivate: jest.fn(),
-    handlesTaps: jest.fn(() => true),
     onPointerDown: jest.fn(() => false),
     onPointerMove: jest.fn(),
     onPointerUp: jest.fn(),
@@ -32,7 +31,8 @@ function fakeTool(id: GraphToolId) {
     sync: jest.fn(),
     syncPositions: jest.fn(),
     destroy: jest.fn(),
-  } satisfies GraphTool;
+  };
+  return tool;
 }
 
 function setup() {
@@ -53,6 +53,8 @@ function setup() {
     getCanvas: () => canvas as unknown as HTMLCanvasElement,
     onHeld: jest.fn(),
     onReleased: jest.fn(),
+    isBlocked: jest.fn(() => false),
+    onHoldReleased: jest.fn(),
   };
   const controller = new ToolController(deps, { adjust, annotate });
   return { controller, adjust, annotate, deps, canvas, canvasEvents, view };
@@ -71,7 +73,6 @@ describe('ToolController', () => {
     expect(controller.takeGesture(1)).toBe(false);
     expect(controller.pointerUp(pointer())).toBe(false);
     controller.pointerLeave(pointer());
-    expect(controller.handlesTaps()).toBe(false);
     expect(canvasEvents.count() + view.count()).toBe(0);
     expect(deps.onHeld).not.toHaveBeenCalled();
     for (const tool of [adjust, annotate]) {
@@ -133,6 +134,39 @@ describe('ToolController', () => {
     controller.holdGesture(1);
     controller.pointerUp(pointer());
     expect(controller.isPanSuspended()).toBe(false);
+  });
+
+  it('rend le pointeur au graphe là où il est quand l’appui maintenu est abandonné', () => {
+    const { controller, deps } = setup();
+    controller.setTool('adjust');
+    controller.pointerDown(pointer());
+    controller.holdGesture(1);
+    controller.pointerMove(pointer({ clientX: 163, clientY: 65 }));
+    controller.releaseHold(9);
+    expect(deps.onHoldReleased).not.toHaveBeenCalled();
+    controller.releaseHold(1);
+    controller.releaseHold(1);
+    expect(deps.onHoldReleased.mock.calls).toEqual([[163, 65]]);
+
+    // Prise faite : le graphe ne reprend pas la main.
+    controller.holdGesture(1);
+    controller.takeGesture(1);
+    controller.releaseHold(1);
+    expect(deps.onHoldReleased).toHaveBeenCalledTimes(1);
+  });
+
+  it('pendant un export, aucun geste ne commence et rien ne se survole', () => {
+    const { controller, adjust, deps, view } = setup();
+    controller.setTool('adjust');
+    deps.isBlocked.mockReturnValue(true);
+    expect(controller.pointerDown(pointer())).toBe(false);
+    expect(controller.takeGesture(1)).toBe(false);
+    controller.pointerMove(pointer({ pointerType: 'mouse', buttons: 0 }));
+    controller.pointerUp(pointer());
+    for (const spy of [adjust.onPointerDown, adjust.onPointerMove, adjust.onPointerUp, adjust.onHover]) {
+      expect(spy).not.toHaveBeenCalled();
+    }
+    expect(view.count()).toBe(0);
   });
 
   it('garde le geste si le navigateur refuse la capture', () => {

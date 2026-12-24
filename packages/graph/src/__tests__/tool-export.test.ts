@@ -16,7 +16,7 @@ interface Tools {
   ghostSlot: Container;
   annotationSlot: Container;
   annotations: { setExportMode(exporting: boolean): void };
-  adjust: { sync(): void; onPointerDown(): boolean; onPointerCancel(): void };
+  adjust: { sync(): void; syncPositions(): void; onPointerDown(): boolean; onPointerCancel(): void };
   ghost: { sync(): void };
 }
 
@@ -43,7 +43,7 @@ describe('PixiApp : export avec les outils', () => {
     kit.engine.setTool('adjust');
     kit.engine.setData(sampleObservation());
     await settle(kit.engine.draw(), frames);
-    const { tools } = kit.engine as unknown as { tools: Tools };
+    const tools = (kit.engine as unknown as { toolset: { parts: Tools } }).toolset.parts;
     tools.layer.addChild(new Graphics().rect(200, 100, 5, 5).fill(TOOL_COLOR));
     tools.ghostSlot.addChild(new Graphics().rect(200, 100, 5, 5).fill(GHOST_COLOR));
     const visibility = () => ({
@@ -106,7 +106,7 @@ describe('PixiApp : export avec les outils', () => {
     const cancel = jest.spyOn(tools.adjust, 'onPointerCancel');
     const exporting = () => (engine as unknown as { exportInProgress: boolean }).exportInProgress;
     const states: boolean[] = [];
-    jest.spyOn(tools.adjust, 'sync').mockImplementation(() => { states.push(exporting()); });
+    jest.spyOn(tools.adjust, 'syncPositions').mockImplementation(() => { states.push(exporting()); });
     jest.spyOn(tools.ghost, 'sync').mockImplementation(() => { states.push(exporting()); });
     fire('pointerdown', {
       pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, isPrimary: true, clientX: 200, clientY: 100,

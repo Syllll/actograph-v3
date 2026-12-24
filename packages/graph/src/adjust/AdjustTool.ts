@@ -1,27 +1,28 @@
 import { DisplayModeEnum, type AdjustMark, type AdjustSegment } from '@actograph/core';
-import { HoldFeedback, type FrameOptions } from '../interaction/hold-feedback';
-import { HOLD_RING_OUTER_RADIUS_PX } from '../interaction/hold-ring';
-import { HoldToGrab, type HoldToGrabOptions } from '../interaction/hold-to-grab';
 import {
+  BUBBLE_CLEARANCE_MOUSE_PX,
+  BUBBLE_CLEARANCE_TOUCH_PX,
   GRAB_DIRECTION_PX,
-  GRAB_HOLD_TOLERANCE_PX,
-  GRAB_MOUSE_THRESHOLD_PX,
   GRAB_RADIUS_MOUSE_PX,
   GRAB_RADIUS_TOUCH_PX,
   GRAB_SEGMENT_MIN_MOUSE_PX,
   GRAB_SEGMENT_MIN_TOUCH_PX,
   GRAB_STILL_MOUSE_PX,
   GRAB_STILL_TOUCH_PX,
-  type AdjustDensityEvent,
-  type AdjustDropEvent,
-  type AdjustOptions,
-  type AdjustScreenTarget,
-  type AdjustTapEvent,
-  type AdjustTargets,
-  type GraphTool,
-  type GraphToolHost,
-  type ScreenRect,
-  type ToolPointer,
+} from '../interaction/constants';
+import { GrabGesture, type GrabGestureOptions } from '../interaction/GrabGesture';
+import { needsHold } from '../interaction/hold-to-grab';
+import { clamp, isInRect } from '../interaction/screen-geometry';
+import type {
+  AdjustDensityEvent,
+  AdjustDropEvent,
+  AdjustOptions,
+  AdjustScreenTarget,
+  AdjustTapEvent,
+  AdjustTargets,
+  GraphTool,
+  GraphToolHost,
+  ToolPointer,
 } from '../interaction/types';
 import { AdjustOverlay, type AdjustBubble, type AdjustHighlight } from './AdjustOverlay';
 import {
@@ -43,12 +44,6 @@ import {
   type TouchedTargets,
 } from './adjust-preview';
 
-/** Place laissée sous la bulle de temps : la poignée à la souris, l'anneau au doigt. */
-const BUBBLE_CLEARANCE_MOUSE_PX = 26;
-const BUBBLE_CLEARANCE_TOUCH_PX = HOLD_RING_OUTER_RADIUS_PX + 10;
-
-export type AdjustToolOptions = HoldToGrabOptions & FrameOptions;
-
 /** Une cible prise en main. */
 interface Drag {
   subject: AdjustSubject;
@@ -65,14 +60,6 @@ interface Drag {
   drop: AdjustDropEvent | null;
 }
 
-interface Gesture {
-  down: ToolPointer;
-  hit: AdjustHit | null;
-  /** Le pointeur a trop bougé pour un toucher. */
-  moved: boolean;
-  drag: Drag | null;
-}
-
 interface Edited {
   edit: AdjustEdit;
   drop: AdjustDropEvent | null;
@@ -81,12 +68,6 @@ interface Edited {
 
 const NOTHING_MOVED: ReadonlyMap<string, number> = new Map();
 const NO_IDS: ReadonlySet<string> = new Set();
-
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value));
-
-const inRect = (rect: ScreenRect, x: number, y: number): boolean =>
-  x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 
 /**
  * Outil Ajuster : prendre en main un changement d'état, un segment ou un
@@ -109,23 +90,32 @@ export class AdjustTool implements GraphTool {
   private openEndMs: number | null = null;
   private density: AdjustDensityEvent | null = null;
   private highlighted: AdjustHit | null = null;
-  private gesture: Gesture | null = null;
+  private dragging: Drag | null = null;
   /** Aperçu relâché, en attente du dessin qui suit l'écriture. */
   private frozen: AdjustPreview | null = null;
+  /** `GraphToolHost.getRevision` au dernier placement, `null` s'il est à refaire. */
+  private placedRevision: number | null = null;
   private readonly overlay: AdjustOverlay;
-  private readonly grab: HoldToGrab;
-  private readonly feedback: HoldFeedback;
+  private readonly gesture: GrabGesture<AdjustHit | null>;
 
-  constructor(protected readonly host: GraphToolHost, options: AdjustToolOptions = {}) {
+  constructor(private readonly host: GraphToolHost, options: GrabGestureOptions = {}) {
     this.overlay = new AdjustOverlay(host);
-    this.grab = new HoldToGrab(options);
-    this.feedback = new HoldFeedback(host, options);
+    this.gesture = new GrabGesture<AdjustHit | null>(host, {
+      onGrab: (hit, origin) => this.take(hit, origin),
+      onDrag: (pointer) => {
+        if (this.dragging) this.drag(this.dragging, pointer);
+      },
+      onDrop: () => this.drop(),
+      onTap: (hit, down, pointer) => this.tap(hit, down, pointer),
+      onCancel: (grabbed) => this.release(grabbed),
+    }, options);
   }
 
   /** Nouvelles cibles : un geste en cours est abandonné. Dessinées au `sync` ou `syncPositions` suivant. */
   public setTargets(targets: AdjustTargets | null): void {
     this.onPointerCancel();
     this.targets = targets;
+    this.placedRevision = null;
   }
 
   public setOptions(options: AdjustOptions): void {
@@ -143,11 +133,11 @@ export class AdjustTool implements GraphTool {
   /** Cibles à l'écran (pixels du canevas), pour les essais automatisés et le diagnostic. */
   public getScreenTargets(): AdjustScreenTarget[] {
     if (!this.active) return [];
-    const { marks, disabled, segments } = this.scene;
+    const { marks, segments } = this.scene;
     return [
-      ...marks.map(({ mark, x, y }): AdjustScreenTarget => ({
-        kind: 'mark', id: mark.id, categoryId: mark.categoryId, observableName: mark.observableName, x, y,
-        offered: !disabled.has(mark.id) && isMarkMovable(mark),
+      ...marks.map((placed): AdjustScreenTarget => ({
+        kind: 'mark', id: placed.mark.id, categoryId: placed.mark.categoryId,
+        observableName: placed.mark.observableName, x: placed.x, y: placed.y, offered: this.isOffered(placed),
       })),
       ...segments.map(({ segment, left, right, y, offered }): AdjustScreenTarget => ({
         kind: 'segment', id: segment.id, categoryId: segment.categoryId, observableName: segment.observableName,
@@ -164,7 +154,7 @@ export class AdjustTool implements GraphTool {
 
   public deactivate(): void {
     this.active = false;
-    this.abandon();
+    this.gesture.cancel();
     this.frozen = null;
     this.setHighlighted(null);
     this.overlay.clearPreview();
@@ -172,83 +162,34 @@ export class AdjustTool implements GraphTool {
     this.host.setCursor(null);
   }
 
-  public handlesTaps(): boolean {
-    return true;
-  }
-
   public onPointerDown(pointer: ToolPointer): boolean {
-    this.abandon();
+    this.gesture.cancel();
     if (this.frozen || pointer.button !== 0) return false;
-    this.setCoarse(pointer.pointerType !== 'mouse');
+    this.setCoarse(needsHold(pointer));
 
     const hit = this.hitTest(pointer);
     const area = this.host.getPlotArea();
-    if (!hit && !(area && inRect(area, pointer.x, pointer.y))) return false;
-    this.gesture = { down: pointer, hit, moved: false, drag: null };
-    if (!hit || !this.isGrabbable(hit)) return false;
-
-    this.grab.start(pointer, {
-      onGrab: (current) => this.take(current),
-      onAbort: () => {
-        this.feedback.stop();
-        this.setHighlighted(null);
-      },
-    });
-    this.setHighlighted(hit);
-    if (!HoldToGrab.needsHold(pointer)) return true;
-    this.feedback.start(pointer, () => this.grab.progress());
-    return false;
+    if (!hit && !(area && isInRect(area, pointer.x, pointer.y))) return false;
+    const grabbable = hit !== null && this.isGrabbable(hit);
+    if (grabbable) this.setHighlighted(hit);
+    return this.gesture.start(pointer, hit, grabbable);
   }
 
   public onPointerMove(pointer: ToolPointer): void {
-    const { gesture } = this;
-    if (!gesture || pointer.pointerId !== gesture.down.pointerId) return;
-    const tolerance = pointer.pointerType === 'mouse' ? GRAB_MOUSE_THRESHOLD_PX : GRAB_HOLD_TOLERANCE_PX;
-    if (Math.hypot(pointer.x - gesture.down.x, pointer.y - gesture.down.y) > tolerance) gesture.moved = true;
-    this.grab.move(pointer);
-    if (!gesture.drag) return;
-    this.feedback.moveTo(pointer.x, pointer.y);
-    this.drag(gesture.drag, pointer);
+    this.gesture.move(pointer);
   }
 
   public onPointerUp(pointer: ToolPointer): void {
-    const { gesture } = this;
-    if (!gesture || pointer.pointerId !== gesture.down.pointerId) return;
-    const drag = gesture.drag;
-    if (drag) this.drag(drag, pointer);
-    this.abandon();
-
-    if (!drag) {
-      if (HoldToGrab.needsHold(pointer)) this.setHighlighted(null);
-      if (!gesture.moved) this.tap(gesture, pointer);
-      return;
-    }
-    this.host.setCursor(null);
-    if (!drag.drop) {
-      this.overlay.clearPreview();
-      this.refresh();
-      this.host.requestRender();
-      return;
-    }
-    this.frozen = this.edited(drag).preview;
-    this.presentPreview(this.frozen, null);
-    this.host.emit('adjustDrop', drag.drop);
+    this.gesture.end(pointer);
   }
 
   public onPointerCancel(): void {
-    const dragging = !!this.gesture?.drag;
-    this.abandon();
+    this.gesture.cancel();
     this.setHighlighted(null);
-    // Sans prise en cours, l'aperçu d'un glisser déjà relâché reste en place.
-    if (!dragging) return;
-    this.host.setCursor(null);
-    this.overlay.clearPreview();
-    this.refresh();
-    this.host.requestRender();
   }
 
   public onHover(pointer: ToolPointer | null): void {
-    if (this.gesture) return;
+    if (this.gesture.active) return;
     if (!pointer || this.frozen) {
       this.setHighlighted(null);
       this.host.setCursor(null);
@@ -268,21 +209,20 @@ export class AdjustTool implements GraphTool {
       this.overlay.clearPreview();
     }
     this.openEndMs = this.host.getOpenStateEndMs();
+    this.placedRevision = null;
     this.syncPositions();
   }
 
   public syncPositions(): void {
-    if (!this.active) return;
+    if (!this.active || this.placedRevision === this.host.getRevision()) return;
     this.refresh();
-    const drag = this.gesture?.drag;
-    if (drag) this.drag(drag, drag.last);
+    if (this.dragging) this.drag(this.dragging, this.dragging.last);
     else if (this.frozen) this.presentPreview(this.frozen, null);
   }
 
   public destroy(): void {
-    this.gesture = null;
-    this.grab.cancel();
-    this.feedback.destroy();
+    this.dragging = null;
+    this.gesture.destroy();
     this.overlay.destroy();
   }
 
@@ -300,20 +240,27 @@ export class AdjustTool implements GraphTool {
   /** Replace les cibles à l'écran, décide lesquelles se saisissent, et les redessine. */
   private refresh(): void {
     if (!this.active) return;
+    this.placedRevision = this.host.getRevision();
     this.scene = buildAdjustScene(this.targets, this.host, {
       radius: this.radius,
       minFreeWidth: this.coarse ? GRAB_SEGMENT_MIN_TOUCH_PX : GRAB_SEGMENT_MIN_MOUSE_PX,
       openEndMs: this.openEndMs,
     });
-    const touched = this.gesture?.drag?.touched.marks ?? this.frozen?.marks;
+    const touched = this.dragging?.touched.marks ?? this.frozen?.marks;
     this.overlay.drawTargets(this.scene, touched ? new Set(touched.map((mark) => mark.id)) : NO_IDS);
     if (this.highlighted) this.setHighlighted(this.findAgain(this.highlighted), true);
 
-    const denseGroups = this.scene.disabled.size;
-    const offered = this.scene.marks.length - denseGroups;
-    if (this.density?.denseGroups === denseGroups && this.density.offered === offered) return;
-    this.density = { denseGroups, offered };
+    const { marks, disabled } = this.scene;
+    const disabledCount = disabled.size;
+    const offered = marks.filter((placed) => this.isOffered(placed)).length;
+    if (this.density?.disabledCount === disabledCount && this.density.offered === offered) return;
+    this.density = { disabledCount, offered };
     this.host.emit('adjustDensity', this.density);
+  }
+
+  /** Se saisit : ni trop proche d'une autre, ni immobile. */
+  private isOffered({ mark }: PlacedMark): boolean {
+    return !this.scene.disabled.has(mark.id) && isMarkMovable(mark);
   }
 
   /** La même cible après un nouveau placement, `null` si elle ne se saisit plus. */
@@ -345,50 +292,60 @@ export class AdjustTool implements GraphTool {
     this.host.requestRender();
   }
 
-  /** Clôt le geste et l'appui maintenu, sans toucher à l'aperçu. */
-  private abandon(): void {
-    this.gesture = null;
-    this.grab.cancel();
-    this.feedback.stop();
+  /** Geste interrompu : rien n'est écrit. L'aperçu d'un glisser déjà relâché reste en place. */
+  private release(grabbed: boolean): void {
+    this.setHighlighted(null);
+    if (grabbed) this.endDrag();
   }
 
-  /** La cible est prise : la suite du geste appartient à l'outil. */
-  private take(pointer: ToolPointer): void {
-    const { gesture, targets } = this;
-    if (!gesture?.hit || !targets) return;
-    const hold = HoldToGrab.needsHold(pointer);
-    // À la souris, la cible reste sous le point d'appui ; au doigt, le
-    // tremblement de l'appui maintenu ne compte pas.
-    const origin = hold ? pointer : gesture.down;
+  /** Remet les cibles où elles étaient. */
+  private endDrag(): void {
+    this.dragging = null;
+    this.host.setCursor(null);
+    this.overlay.clearPreview();
+    this.refresh();
+    this.host.requestRender();
+  }
+
+  private take(pressed: AdjustHit | null, origin: ToolPointer): boolean {
+    const { targets } = this;
     const originMs = this.host.xToTime(origin.x);
     // La vue a pu changer pendant l'appui : la cible doit toujours se saisir.
-    const hit = this.findAgain(gesture.hit);
-    if (originMs === null || !hit || (hold && !this.host.takeGesture(pointer.pointerId))) {
-      this.abandon();
-      this.setHighlighted(null);
-      return;
-    }
-    if (hold) this.feedback.grab(pointer);
+    const hit = pressed && this.findAgain(pressed);
+    if (!targets || originMs === null || !hit) return false;
 
     const subject: AdjustSubject = hit.kind === 'segment'
       ? { kind: 'segment', segment: hit.placed.segment }
       : { kind: 'mark', mark: hit.placed.mark };
     const rows = subject.kind === 'segment' ? this.reachableRows(subject.segment) : [];
-    gesture.drag = {
+    this.dragging = {
       subject,
       touched: collectTouched(targets, subject),
       origin,
       originMs,
       rows,
       direction: rows.length > 0 ? null : 'horizontal',
-      last: pointer,
+      last: origin,
       drop: null,
     };
     this.setHighlighted(null);
     const handle = hit.kind === 'mark' && hit.placed.shape === 'handle';
     this.host.setCursor(handle ? 'ew-resize' : 'grabbing');
     this.refresh();
-    this.drag(gesture.drag, pointer);
+    return true;
+  }
+
+  private drop(): void {
+    const drag = this.dragging;
+    if (!drag?.drop) {
+      this.endDrag();
+      return;
+    }
+    this.dragging = null;
+    this.host.setCursor(null);
+    this.frozen = this.edited(drag).preview;
+    this.presentPreview(this.frozen, null);
+    this.host.emit('adjustDrop', drag.drop);
   }
 
   /** Observables où poser le segment : catégorie en traits, avec une autre ligne affichée. */
@@ -510,7 +467,8 @@ export class AdjustTool implements GraphTool {
     return this.options.formatTime?.(ms) ?? this.host.formatTime(ms);
   }
 
-  private tap({ down, hit }: Gesture, pointer: ToolPointer): void {
+  private tap(hit: AdjustHit | null, down: ToolPointer, pointer: ToolPointer): void {
+    if (needsHold(pointer)) this.setHighlighted(null);
     if (this.host.toggleTooltip(down)) return;
     const target = this.tapTarget(down, hit);
     if (!target) return;

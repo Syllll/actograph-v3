@@ -3,27 +3,39 @@
  * @jest-environment-options {"customExportConditions":["node","node-addons"]}
  */
 import { mount } from '@vue/test-utils';
-import { ref } from 'vue';
+import { nextTick, reactive, ref } from 'vue';
 import AdjustHintBar from './AdjustHintBar.vue';
 
 const mockTool = ref('adjust');
-const mockDense = ref(0);
-const mockHas = { touch: false };
+const mockDisabled = ref(0);
+const mockQuasar = reactive({ platform: { is: { mobile: false } }, screen: { width: 1440 } });
 const mockObservation = { sharedState: { currentObservation: {} as Record<string, unknown> } };
 
-jest.mock('quasar', () => ({ useQuasar: () => ({ platform: { has: mockHas } }) }));
+jest.mock('quasar', () => ({ useQuasar: () => mockQuasar }));
 jest.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string, params?: { count: number }) => (params ? `${key}:${params.count}` : key) }),
 }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
-jest.mock('src/composables/graph-tools/use-graph-tools', () => ({ useGraphTools: () => ({ tool: mockTool }) }));
-jest.mock('src/composables/graph-tools/use-graph-adjusting', () => ({ get adjustDenseCount() { return mockDense; } }));
+jest.mock('src/composables/graph-tools/use-graph-tools', () => ({
+  useGraphTools: () => ({ tool: mockTool, disabledTargetCount: mockDisabled }),
+}));
 
-const show = () => mount(AdjustHintBar, { global: { stubs: { QIcon: true } } });
 const DIRECT = { mode: 'calendar', meta: {} };
 const MANUAL = { mode: 'calendar', meta: { entryMode: 'manual' } };
+const show = () => mount(AdjustHintBar, { global: { stubs: { QIcon: true } } });
+const press = async (pointerType: string) => {
+  const event = Object.assign(new Event('pointerdown', { bubbles: true }), { pointerType });
+  window.dispatchEvent(event);
+  await nextTick();
+};
 
-beforeEach(() => { mockTool.value = 'adjust'; mockDense.value = 0; mockHas.touch = false; });
+beforeEach(() => {
+  mockTool.value = 'adjust';
+  mockDisabled.value = 0;
+  mockQuasar.platform.is.mobile = false;
+  mockQuasar.screen.width = 1440;
+  mockObservation.sharedState.currentObservation = DIRECT;
+});
 
 it('absent hors de l’outil Ajuster', () => {
   mockTool.value = 'view';
@@ -35,8 +47,8 @@ it.each([
   [false, MANUAL, 'graphTools.hint.mouseEditor'],
   [true, DIRECT, 'graphTools.hint.touchMenu'],
   [true, MANUAL, 'graphTools.hint.touchEditor'],
-])('aide selon le pointeur (doigt : %s) et le type de chronique', (touch, observation, key) => {
-  mockHas.touch = touch;
+])('avant tout appui, selon l’appareil (mobile : %s) et le type de chronique', (mobile, observation, key) => {
+  mockQuasar.platform.is.mobile = mobile;
   mockObservation.sharedState.currentObservation = observation;
   expect(show().get('[data-testid=adjust-hint]').text()).toBe(key);
 });
@@ -44,7 +56,28 @@ it.each([
 it('compte les points trop rapprochés, seulement s’il y en a', async () => {
   const wrapper = show();
   expect(wrapper.find('[data-testid=adjust-dense-hint]').exists()).toBe(false);
-  mockDense.value = 3;
-  await wrapper.vm.$nextTick();
+  mockDisabled.value = 3;
+  await nextTick();
   expect(wrapper.get('[data-testid=adjust-dense-hint]').text()).toBe('graphTools.hint.dense:3');
+});
+
+it('fenêtre étroite : une seule phrase courte à la fois', async () => {
+  mockQuasar.screen.width = 412;
+  const wrapper = show();
+  expect(wrapper.text()).toBe('graphTools.hint.mouseShort');
+  mockDisabled.value = 3;
+  await nextTick();
+  expect(wrapper.text()).toBe('graphTools.hint.denseShort:3');
+});
+
+// En dernier : le dernier pointeur vaut pour toute la page, donc pour la suite du fichier.
+it('suit le dernier pointeur employé', async () => {
+  const wrapper = show();
+  const hint = () => wrapper.get('[data-testid=adjust-hint]').text();
+  await press('touch');
+  expect(hint()).toBe('graphTools.hint.touchMenu');
+  await press('mouse');
+  expect(hint()).toBe('graphTools.hint.mouseMenu');
+  await press('pen');
+  expect(hint()).toBe('graphTools.hint.touchMenu');
 });

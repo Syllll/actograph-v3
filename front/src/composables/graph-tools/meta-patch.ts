@@ -92,3 +92,19 @@ export async function applyObservationMetaPatch(patch: Record<string, unknown>):
     if (pending.size === 0 && outstanding.get(id) === pending) outstanding.delete(id);
   }
 }
+
+/**
+ * Relit une clé de `meta` sur le serveur et la reprend localement si elle y
+ * est. À utiliser après une écriture dont l'issue est inconnue. Rend vrai si
+ * le serveur a la clé.
+ */
+export async function adoptServerMetaKey(key: string): Promise<boolean> {
+  const observation = source ?? useObservation();
+  const id = observation.sharedState.currentObservation?.id;
+  if (!id) throw new Error('No observation loaded');
+  const { meta } = await observationService.findOne(id);
+  const value = (meta as Record<string, unknown> | null | undefined)?.[key];
+  if (value == null) return false;
+  writeLocal(observation, id, [[key, value]]);
+  return true;
+}

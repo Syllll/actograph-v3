@@ -4,6 +4,7 @@
  */
 import { ProtocolItemTypeEnum } from '../enums';
 import type { IProtocolItem } from '../types/protocol.types';
+import { isAnnotationOffset, resolveAnnotationShow, truncateAnnotationText } from './read-write';
 import type { AnnotationItem, AnnotationRow, AnnotationsState, ResolvedAnnotation } from './types';
 
 const DEFAULT_Y_RATIO = 0.5;
@@ -68,7 +69,9 @@ export function reconcileAnnotationRows(
 
 /**
  * Annotations affichables. Celles dont la catégorie n'existe plus sont
- * omises ; un observable disparu laisse l'annotation sur sa catégorie.
+ * omises ; un observable disparu laisse l'annotation sur sa catégorie. Une valeur
+ * absente ou non comprise (affichage, hauteur, décalage, texte trop long) est
+ * remplacée ici par sa valeur de repli, jamais dans l'annotation enregistrée.
  */
 export function resolveAnnotationsForGraph(
   state: AnnotationsState,
@@ -80,9 +83,9 @@ export function resolveAnnotationsForGraph(
       id: item.id,
       kind: item.kind,
       atMs: item.at,
-      text: item.text,
-      show: item.show ?? 'always',
-      offset: item.offset ? { dx: item.offset.dx, dy: item.offset.dy } : { dx: 0, dy: 0 },
+      text: truncateAnnotationText(item.text),
+      show: resolveAnnotationShow(item.show),
+      offset: isAnnotationOffset(item.offset) ? { dx: item.offset.dx, dy: item.offset.dy } : { dx: 0, dy: 0 },
     };
     if (item.kind === 'zone') resolved.toMs = item.to;
     if (item.row) {
@@ -91,7 +94,7 @@ export function resolveAnnotationsForGraph(
       resolved.categoryId = found.category.id;
       if (found.observable) resolved.observableName = found.observable.name;
     } else {
-      resolved.yRatio = Math.min(1, Math.max(0, item.y ?? DEFAULT_Y_RATIO));
+      resolved.yRatio = Math.min(1, Math.max(0, Number.isFinite(item.y) ? (item.y as number) : DEFAULT_Y_RATIO));
     }
     return [resolved];
   });

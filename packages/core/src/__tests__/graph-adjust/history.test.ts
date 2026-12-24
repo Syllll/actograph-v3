@@ -1,6 +1,8 @@
+import { ReadingTypeEnum } from '../../enums';
 import {
   HISTORY_LIMIT,
   buildAdjustModel,
+  aliasHistoryRefs,
   buildReadingsChange,
   canRedo,
   canUndo,
@@ -17,7 +19,7 @@ import {
 } from '../../graph-adjust';
 import { planRestoreOriginal } from '../../original-readings';
 import type { IReading } from '../../types';
-import { applyBatch, at, contents, END, PROTOCOL, readingsOf } from './fixtures';
+import { applyBatch, at, contents, END, PROTOCOL, rangesOf, readingsOf } from './fixtures';
 
 /** Une chronique ouverte : ses relevés et son historique, comme les tiendra l'interface. */
 class Session {
@@ -68,7 +70,6 @@ const ACTIONS: AdjustAction[] = [
   { kind: 'change-observable', segmentId: 'id:3', observableName: 'C' },
   { kind: 'change-observable', segmentId: 'id:3', observableName: 'A' },
   { kind: 'switch-from', categoryId: 'lieu', atMs: at(20), observableName: 'B' },
-  { kind: 'insert-passage', categoryId: 'lieu', observableName: 'C', startMs: at(3), endMs: at(6) },
   { kind: 'delete-segment', segmentId: 'id:6' },
   { kind: 'add-event', categoryId: 'evt', observableName: 'Y', atMs: at(7) },
   { kind: 'delete-event', markId: 'id:8' },
@@ -109,8 +110,8 @@ describe('annuler et rétablir', () => {
       const lieu = segments.filter((segment) => segment.categoryId === 'lieu');
       const cycle: AdjustAction[] = [
         { kind: 'add-event', categoryId: 'evt', observableName: 'Y', atMs: at(1 + index) - (index === 14 ? 500 : 0) },
-        { kind: 'insert-passage', categoryId: 'lieu', observableName: 'B', startMs: at(20) + index * 100, endMs: at(20) + index * 100 + 50 },
-        { kind: 'delete-segment', segmentId: lieu[1].id },
+        { kind: 'switch-from', categoryId: 'lieu', observableName: index % 2 ? 'B' : 'A', atMs: at(20) + index * 100 },
+        { kind: 'delete-segment', segmentId: lieu[lieu.length - 1].id },
         { kind: 'move-mark', markId: marks[0].id, toMs: marks[0].atMs - 10 },
         { kind: 'delete-event', markId: marks.filter((mark) => mark.kind === 'event')[0].id },
       ];
@@ -159,6 +160,94 @@ describe('annuler et rétablir', () => {
   });
 });
 
+describe('ordre au même instant', () => {
+  const undoRedo = (session: Session, action: AdjustAction) => {
+    const before = rangesOf(session.readings);
+    session.adjust(action);
+    const after = rangesOf(session.readings);
+    expect(after).not.toBe(before);
+    for (const [direction, expected] of [['undo', before], ['redo', after], ['undo', before]] as const) {
+      session.step(direction);
+      expect(rangesOf(session.readings)).toBe(expected);
+    }
+  };
+
+  it('annuler une suppression ou un déplacement rend le relevé à sa place', () => {
+    const rows = (): IReading[] => readingsOf([0, 'start'], [2, 'A'], [2, 'B'], [6, 'C'], [9, 'stop']);
+    undoRedo(new Session(rows()), { kind: 'delete-segment', segmentId: 'id:2' });
+    undoRedo(new Session(rows()), { kind: 'delete-segment', segmentId: 'id:3' });
+    undoRedo(new Session(rows()), { kind: 'move-mark', markId: 'id:2', toMs: at(1) });
+    undoRedo(new Session(rows()), { kind: 'move-mark', markId: 'id:3', toMs: at(4) });
+  });
+
+  it('au milieu de rangs qui se suivent, les voisins sont décalés', () => {
+    const readings = readingsOf([2, 'A'], [2, 'B'], [2, 'C'], [6, 'A']).map((reading, index) => ({ ...reading, sortOrder: index }));
+    const session = new Session(readings);
+    session.adjust({ kind: 'delete-segment', segmentId: 'id:2' });
+    // Le front renumérote après chaque écriture.
+    session.readings = session.readings.map((reading, index) => ({ ...reading, sortOrder: index }));
+    session.step('undo');
+    expect(rangesOf(session.readings)).toBe(rangesOf(readings));
+  });
+
+  it('un relevé ajouté entre-temps au même instant garde sa place après celui qu’il suit', () => {
+    const session = new Session(readingsOf([2, 'A'], [2, 'B'], [6, 'C']));
+    session.adjust({ kind: 'delete-segment', segmentId: 'id:1' });
+    session.readings = [...session.readings, { ...session.readings[0], id: 50, name: 'C' }];
+    session.step('undo');
+    const names = [...session.readings].filter((reading) => reading.dateTime.getTime() === at(2))
+      .sort((a, b) => (a.sortOrder ?? a.id ?? 0) - (b.sortOrder ?? b.id ?? 0)).map((reading) => reading.name);
+    expect(names).toEqual(['A', 'B', 'C']);
+  });
+
+  it('avec les relevés écrits, l’ordre retenu est le leur', () => {
+    const before = readingsOf([2, 'A'], [5, 'P']);
+    const operations: ReadingBatchOperation[] = [{ type: 'update', readingId: 'id:2', patch: { dateTime: new Date(at(2)) } }];
+    const written = applyBatch(before, operations).readings.map((reading) => ({ ...reading, sortOrder: reading.id === 2 ? 0 : 1 }));
+    expect(buildReadingsChange(before, operations, {}).after[0].simultaneous).toEqual(['id:1', 'id:2']);
+    expect(buildReadingsChange(before, operations, {}, written).after[0].simultaneous).toEqual(['id:2', 'id:1']);
+  });
+});
+
+describe('références provisoires', () => {
+  it('un relevé déplacé avant sa synchronisation, puis supprimé après, s’annule en entier', () => {
+    const [start, saved] = readingsOf([0, 'start'], [4, 'X']);
+    const session = new Session([start, { ...saved, id: undefined, tempId: 'k' }]);
+    const initial = contents(session.readings);
+    const move: ReadingBatchOperation[] = [{ type: 'update', readingId: 'tmp:k', patch: { dateTime: new Date(at(5)) } }];
+    const change = buildReadingsChange(session.readings, move, {});
+    session.readings = [start, { ...saved, id: 50, tempId: 'k', dateTime: new Date(at(5)) }];
+    session.history = pushHistory(session.history, {
+      id: 'move', at: 0, label: { code: 'move', counts: { created: 0, updated: 1, deleted: 0 }, params: {} }, readings: change,
+    });
+    session.history = aliasHistoryRefs(session.history, { 'tmp:k': 'id:50' });
+
+    session.adjust({ kind: 'delete-event', markId: 'id:50' });
+    session.step('undo');
+    // Redonnée après coup, la correspondance ne revient pas à l'ancien relevé.
+    session.history = aliasHistoryRefs(session.history, { 'tmp:k': 'id:50' });
+    session.step('undo');
+    expect(contents(session.readings)).toEqual(initial);
+    session.step('redo');
+    session.step('redo');
+    expect(session.readings).toHaveLength(1);
+  });
+
+  it('une seule modification par relevé, connu sous ses deux références', () => {
+    const readings = readingsOf([2, 'A'], [2, 'B']).map((reading) => ({ ...reading, tempId: `t${reading.id}` }));
+    const moved = readings.map((reading) => (reading.id === 1 ? { ...reading, dateTime: new Date(at(1)) } : reading));
+    const change = buildReadingsChange(
+      readings, [{ type: 'update', readingId: 'tmp:t1', patch: { dateTime: new Date(at(1)) } }], {});
+    const history = pushHistory(createHistory(), {
+      id: 'a', at: 0, label: { code: 'move', counts: { created: 0, updated: 1, deleted: 0 }, params: {} }, readings: change,
+    });
+    const step = planHistoryStep(history, 'undo', moved);
+    const ids = step.ok ? step.operations.map((operation) => operation.type === 'update' && operation.readingId) : [];
+    expect(ids).toContain('id:1');
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
 describe('état périmé', () => {
   const moved = () => {
     const session = new Session(sample());
@@ -182,6 +271,14 @@ describe('état périmé', () => {
     for (const [id, change] of [[4, { name: 'C' }], [3, { sortOrder: 99 }], [2, { description: null }]] as const) {
       expect(planHistoryStep(history, 'undo', patch(readings, id, change)).ok).toBe(true);
     }
+  });
+
+  it('un nom vide et un nom absent sont le même nom', () => {
+    const readings = [...sample(), { id: 90, type: ReadingTypeEnum.PAUSE_START, name: '', dateTime: new Date(at(18)) }];
+    const session = new Session(readings);
+    session.write([{ type: 'update', readingId: 'id:90', patch: { dateTime: new Date(at(19)) } }]);
+    expect(planHistoryStep(session.history, 'undo', patch(session.readings, 90, { name: null })))
+      .toMatchObject({ ok: true, operations: [{ type: 'update', patch: { dateTime: new Date(at(18)) } }] });
   });
 
   it('refuse de recréer un relevé encore présent, et de rétablir par-dessus une modification', () => {
@@ -246,7 +343,7 @@ describe('pile', () => {
     expect(change.before.map(({ ref, name }) => [ref, name])).toEqual([['id:2', 'A'], ['id:3', 'B']]);
     expect(change.after).toEqual([
       { ...change.before[1], name: 'C' },
-      { ref: 'id:77', type: 'data', name: 'X', ms: at(1), description: null, sortOrder: null },
+      { ref: 'id:77', type: 'data', name: 'X', ms: at(1), description: null, sortOrder: null, simultaneous: ['id:77'] },
     ]);
     expect(() => buildReadingsChange(readings, operations, {})).toThrow(RangeError);
     expect(() => buildReadingsChange([], operations, { k: 'id:77' })).toThrow(RangeError);

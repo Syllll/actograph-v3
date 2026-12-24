@@ -18,6 +18,7 @@ import {
   type EventLine,
   type NewEvent,
 } from 'src/composables/use-event-editing';
+import { trackOpenEditor } from 'src/utils/open-editors';
 
 let closeOpened: (() => void) | null = null;
 
@@ -36,6 +37,8 @@ export function useEventPanel(options: Pick<EventEditingOptions, 'confirmStartMo
     readingRef: null as string | null,
     busy: false,
   });
+
+  trackOpenEditor(() => state.line !== null);
 
   const close = () => {
     state.line = null;
@@ -68,8 +71,8 @@ export function useEventPanel(options: Pick<EventEditingOptions, 'confirmStartMo
 
   /** Correction ou suppression d'un événement posé. */
   const edit = (categoryId: string, readingRef: string, anchor: RangeEditAnchor | null) => {
-    const found = events.eventsOf(categoryId).find((event) => event.readingRef === readingRef);
-    if (found) show(categoryId, anchor, { date: found.date, name: found.name, readingRef });
+    const found = events.findEvent(readingRef);
+    if (found) show(categoryId, anchor, { date: found.date, name: found.name, readingRef: found.readingRef });
   };
 
   const write = async (action: () => Promise<boolean>) => {

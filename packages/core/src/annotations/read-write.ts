@@ -1,6 +1,7 @@
 /**
  * Lecture, écriture et modification des annotations. Voir `types.ts`.
  */
+import { isRecord } from '../utils/is-record';
 import {
   ANNOTATION_KINDS,
   ANNOTATION_TEXT_MAX_LENGTH,
@@ -32,10 +33,6 @@ export interface AnnotationDraft {
 const ID_PREFIX = 'a_';
 const ID_LENGTH = 6;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -54,17 +51,27 @@ function isRow(value: unknown): value is AnnotationRow {
   );
 }
 
-function truncateText(text: string): string {
+/** Texte ramené à la longueur permise. */
+export function truncateAnnotationText(text: string): string {
   if (text.length <= ANNOTATION_TEXT_MAX_LENGTH) return text;
   // Ne pas couper une paire de substitution (emoji) en deux.
   return text.slice(0, ANNOTATION_TEXT_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/, '');
 }
 
+/** Affichage d'une note : toujours visible, sauf demande explicite. */
+export function resolveAnnotationShow(show: unknown): AnnotationShow {
+  return show === 'hover' ? 'hover' : 'always';
+}
+
+export function isAnnotationOffset(value: unknown): value is { dx: number; dy: number } {
+  return isRecord(value) && isFiniteNumber(value.dx) && isFiniteNumber(value.dy);
+}
+
 /**
- * Élément normalisé, ou `null` s'il n'est pas compris. Les valeurs par défaut
- * ne sont pas écrites : un élément valide ressort tel qu'il est entré.
+ * Élément compris, ou `null`. Seul le nécessaire est exigé : une valeur
+ * facultative non comprise reste telle quelle. Un texte absent se lit vide.
  */
-function normalizeItem(value: unknown): AnnotationItem | null {
+function understandItem(value: unknown): AnnotationItem | null {
   if (!isRecord(value)) return null;
   const { id, kind, at, to, row, text = '' } = value;
   if (typeof id !== 'string' || !id) return null;
@@ -72,36 +79,58 @@ function normalizeItem(value: unknown): AnnotationItem | null {
   if (!isFiniteNumber(at) || typeof text !== 'string') return null;
   if (kind === 'zone' && !(isFiniteNumber(to) && to > at)) return null;
   if (row !== undefined && !isRow(row)) return null;
-
-  const item = { ...value, text: truncateText(text) } as AnnotationItem;
-  if (item.show !== undefined && item.show !== 'hover') item.show = 'always';
-  if (item.y !== undefined && !isFiniteNumber(item.y)) delete item.y;
-  const offset: unknown = item.offset;
-  if (offset !== undefined && !(isRecord(offset) && isFiniteNumber(offset.dx) && isFiniteNumber(offset.dy))) {
-    delete item.offset;
-  }
-  return item;
+  return { ...value, text } as AnnotationItem;
 }
 
-/** Ne lève jamais d'exception : une valeur absente ou invalide donne l'état vide. */
+/**
+ * Valeurs saisies, avant écriture : texte coupé à la longueur permise, affichage
+ * inconnu ramené à « toujours », hauteur et décalage invalides ignorés.
+ */
+function sanitizeDraft<T extends Partial<AnnotationDraft>>(draft: T): T {
+  const clean = { ...draft };
+  if (typeof clean.text === 'string') clean.text = truncateAnnotationText(clean.text);
+  if (clean.show !== undefined) clean.show = resolveAnnotationShow(clean.show);
+  if (clean.y !== undefined && !isFiniteNumber(clean.y)) delete clean.y;
+  if (clean.offset !== undefined && !isAnnotationOffset(clean.offset)) delete clean.offset;
+  return clean;
+}
+
+/** `id`, suivi de « -2 », « -3 »… s'il est déjà pris : la même liste donne toujours les mêmes identifiants. */
+function uniqueId(id: string, taken: ReadonlySet<string>): string {
+  let index = 2;
+  while (taken.has(`${id}-${index}`)) index += 1;
+  return `${id}-${index}`;
+}
+
+/**
+ * Ne lève jamais d'exception : une valeur absente ou invalide donne l'état vide.
+ * Une annotation dont l'identifiant est déjà pris en reçoit un autre, stable d'une
+ * lecture à l'autre.
+ */
 export function readAnnotations(meta: unknown): AnnotationsState {
   const stored = isRecord(meta) ? meta[ANNOTATIONS_META_KEY] : undefined;
   const container = isRecord(stored) ? stored : {};
-  const { v, visible, items: elements, ...extra } = container;
+  const { v, visible, items: list, ...extra } = container;
   const version = isFiniteNumber(v) ? v : ANNOTATIONS_VERSION;
+  const elements: unknown[] = Array.isArray(list) ? list : [];
 
   const items: AnnotationItem[] = [];
   const opaque: unknown[] = [];
-  const ids = new Set<string>();
-  for (const element of Array.isArray(elements) ? elements : []) {
-    const item = normalizeItem(element);
-    // Un identifiant en double rendrait la modification ambiguë.
-    if (item && !ids.has(item.id)) {
-      ids.add(item.id);
-      items.push(item);
-    } else {
+  const taken = new Set(elements.flatMap((element) =>
+    (isRecord(element) && typeof element.id === 'string' ? [element.id] : [])));
+  const read = new Set<string>();
+  for (const element of elements) {
+    const item = understandItem(element);
+    if (!item) {
       opaque.push(element);
+      continue;
     }
+    if (read.has(item.id)) {
+      item.id = uniqueId(item.id, taken);
+      taken.add(item.id);
+    }
+    read.add(item.id);
+    items.push(item);
   }
 
   return {
@@ -156,12 +185,15 @@ export function addAnnotation(
   if (state.items.length >= ANNOTATIONS_MAX_ITEMS) return { ok: false, error: 'limit-reached' };
   const ids = usedIds(state);
   if (draft.id !== undefined && ids.has(draft.id)) return { ok: false, error: 'invalid' };
-  const item = normalizeItem({ ...draft, id: draft.id ?? generateAnnotationId(ids, options.random) });
+  const item = understandItem({ ...sanitizeDraft(draft), id: draft.id ?? generateAnnotationId(ids, options.random) });
   if (!item) return { ok: false, error: 'invalid' };
   return { ok: true, state: { ...state, items: [...state.items, item] } };
 }
 
-/** Modifie une annotation. Une clé de `patch` à `undefined` est retirée. */
+/**
+ * Modifie une annotation. Une clé de `patch` à `undefined` est retirée ; les
+ * valeurs que `patch` ne donne pas sont gardées telles quelles, même non comprises.
+ */
 export function updateAnnotation(
   state: AnnotationsState,
   id: string,
@@ -170,11 +202,11 @@ export function updateAnnotation(
   if (state.readOnly) return { ok: false, error: 'read-only' };
   const current = state.items.find((item) => item.id === id);
   if (!current) return { ok: false, error: 'unknown-annotation' };
-  const merged: Record<string, unknown> = { ...current, ...patch, id };
+  const merged: Record<string, unknown> = { ...current, ...sanitizeDraft(patch), id };
   for (const key of Object.keys(patch)) {
     if (merged[key] === undefined) delete merged[key];
   }
-  const next = normalizeItem(merged);
+  const next = understandItem(merged);
   if (!next) return { ok: false, error: 'invalid' };
   return { ok: true, state: { ...state, items: state.items.map((item) => (item === current ? next : item)) } };
 }
@@ -187,12 +219,14 @@ export function removeAnnotation(state: AnnotationsState, id: string): Annotatio
 }
 
 /**
- * Annotations d'une chronique fusionnée. Les identifiants de ligne sont retirés
- * (le protocole fusionné en a d'autres) : réconcilier ensuite par nom. Au-delà
- * du plafond, les premières sont gardées.
+ * Annotations d'une chronique fusionnée : toutes celles des sources, même au-delà
+ * du plafond d'ajout. `itemIds` donne, pour les catégories et les observables de
+ * la source, leur identifiant dans le protocole fusionné ; un identifiant sans
+ * correspondance est retiré, et `reconcileAnnotationRows` retrouve la ligne par
+ * son nom.
  */
 export function mergeAnnotations(
-  sources: ReadonlyArray<{ state: AnnotationsState; shiftMs?: number }>,
+  sources: ReadonlyArray<{ state: AnnotationsState; itemIds?: ReadonlyMap<string, string> }>,
   options: { random?: () => number } = {},
 ): AnnotationsState {
   const states = sources.map((source) => source.state);
@@ -202,17 +236,10 @@ export function mergeAnnotations(
   const taken = new Set<string>();
   const items: AnnotationItem[] = [];
 
-  for (const { state, shiftMs = 0 } of sources) {
+  for (const { state, itemIds } of sources) {
     for (const source of state.items) {
-      if (items.length >= ANNOTATIONS_MAX_ITEMS) break;
-      const item: AnnotationItem = { ...source, at: source.at + shiftMs };
-      if (item.to !== undefined) item.to += shiftMs;
-      if (item.row) {
-        const row = { ...item.row };
-        delete row.categoryId;
-        delete row.observableId;
-        item.row = row;
-      }
+      const item: AnnotationItem = { ...source };
+      if (item.row) item.row = mapRowIds(item.row, itemIds);
       if (taken.has(item.id)) item.id = generateAnnotationId(reserved, options.random);
       taken.add(item.id);
       reserved.add(item.id);
@@ -229,4 +256,15 @@ export function mergeAnnotations(
     extra: Object.assign({}, ...states.map((state) => state.extra).reverse()),
     readOnly: version > ANNOTATIONS_VERSION,
   };
+}
+
+function mapRowIds(row: AnnotationRow, itemIds: ReadonlyMap<string, string> | undefined): AnnotationRow {
+  const mapped = { ...row };
+  for (const key of ['categoryId', 'observableId'] as const) {
+    const id = row[key];
+    const target = id === undefined ? undefined : itemIds?.get(id);
+    if (target === undefined) delete mapped[key];
+    else mapped[key] = target;
+  }
+  return mapped;
 }

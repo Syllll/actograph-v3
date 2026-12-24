@@ -60,7 +60,6 @@ export function sampleTargets(extra: Partial<AdjustTargets> = {}): AdjustTargets
       { categoryId: 'frise', continuous: true, observableNames: ['f1', 'f2'] },
       { categoryId: 'appel', continuous: false, observableNames: ['Appel'] },
     ],
-    spans: [{ startMs: 0, endMs: 4000 }],
     ...extra,
   };
 }

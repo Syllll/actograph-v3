@@ -7,7 +7,8 @@ if (typeof navigator === 'undefined') {
 jest.mock(require.resolve('earcut', { paths: [require.resolve('pixi.js')] }), () => ({ __esModule: true, default: () => [] }));
 
 import { Graphics } from 'pixi.js';
-import { HOLD_RING_OUTER_RADIUS_PX, HoldRing } from '../interaction/hold-ring';
+import { HOLD_RING_OUTER_RADIUS_PX } from '../interaction/constants';
+import { HoldRing } from '../interaction/hold-ring';
 
 const instructions = (ring: HoldRing) => (ring.container.children[0] as Graphics).context.instructions.length;
 

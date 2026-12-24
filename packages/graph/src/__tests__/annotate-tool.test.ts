@@ -9,13 +9,14 @@ jest.mock(require.resolve('earcut', { paths: [require.resolve('pixi.js')] }), ()
 import type { ResolvedAnnotation } from '@actograph/core';
 import { AnnotateTool } from '../annotations/AnnotateTool';
 import { AnnotationOverlay } from '../annotations/AnnotationOverlay';
+import { GRAB_HOLD_MS } from '../interaction/constants';
 import type { ToolPointer } from '../interaction/types';
 import { fakeHost, note, zone } from './annotation-test.helpers';
 
 function setup(items: ResolvedAnnotation[] = []) {
   const host = fakeHost();
   const overlay = new AnnotationOverlay(host);
-  overlay.setItems(items);
+  overlay.update({ items });
   const timers: Array<() => void> = [];
   const frames: Array<() => void> = [];
   let time = 0;
@@ -29,7 +30,7 @@ function setup(items: ResolvedAnnotation[] = []) {
   const ring = () => host.overlayRoot.children[0];
   return {
     host, overlay, tool, ring,
-    hold: () => { time += 350; timers.splice(0).forEach((callback) => callback()); },
+    hold: () => { time += GRAB_HOLD_MS; timers.splice(0).forEach((callback) => callback()); },
     frame: (ms: number) => { time += ms; frames.splice(0).forEach((callback) => callback()); },
   };
 }
@@ -45,14 +46,13 @@ function gesture(tool: AnnotateTool, from: ToolPointer, to: ToolPointer = from) 
   return taken;
 }
 
+/** Un point du libellé de la zone d'essai. */
+const LABEL: [number, number] = [260, 60];
+
 /** Bulle de la note d'essai : centrée en (280, 160). */
 const BUBBLE = [280, 160] as const;
 
 describe('AnnotateTool : toucher', () => {
-  it('traite lui-même les touchers', () => {
-    expect(setup().tool.handlesTaps()).toBe(true);
-  });
-
   it('ouvre l’annotation touchée', () => {
     const { tool, host } = setup([note()]);
     expect(gesture(tool, pointer(...BUBBLE))).toBe(true);
@@ -186,8 +186,16 @@ describe('AnnotateTool : glisser chaque partie', () => {
     expect(patchAfter(zone(), [350, 300], [120, 300])).toEqual({ toMs: 1560 });
   });
 
-  it('corps de zone : les deux bords', () => {
-    expect(patchAfter(zone(), [300, 300], [330, 300])).toEqual({ atMs: 1800, toMs: 2800 });
+  it('libellé de zone : les deux bords, en gardant la durée', () => {
+    expect(patchAfter(zone(), LABEL, [LABEL[0] + 30, 300])).toEqual({ atMs: 1800, toMs: 2800 });
+  });
+
+  it('une zone glissée au loin garde 40 px dans le tracé', () => {
+    // Tracé de 100 à 500 px, zone de 100 px.
+    expect(patchAfter(zone(), LABEL, [2000, 60])).toEqual({ atMs: 3600, toMs: 4600 });
+    expect(patchAfter(zone(), LABEL, [-2000, 60])).toEqual({ atMs: -600, toMs: 400 });
+    // Une zone plus étroite reste entière.
+    expect(patchAfter(zone({ toMs: 1800, text: 'P' }), [257, 60], [2000, 60])).toEqual({ atMs: 3700, toMs: 4000 });
   });
 });
 
@@ -212,6 +220,21 @@ describe('AnnotateTool : tracer une zone', () => {
     expect(host.emit).toHaveBeenCalledWith('annotationCreate', {
       kind: 'zone', atMs: 2000, toMs: 3000, client: { x: 405, y: 207 },
     });
+  });
+
+  it.each(['mouse', 'touch'] as const)('dans une zone existante : pose une bulle ou trace une autre zone (%s)', (type) => {
+    const { tool, host, hold } = setup([zone()]);
+    gesture(tool, pointer(300, 200, type));
+    expect(host.emit).toHaveBeenLastCalledWith('annotationCreate', expect.objectContaining({ kind: 'note', atMs: 2000 }));
+    tool.setKind('zone');
+    tool.onPointerDown(pointer(300, 200, type));
+    if (type === 'touch') hold();
+    tool.onPointerMove(pointer(340, 200, type));
+    tool.onPointerUp(pointer(340, 200, type));
+    expect(host.emit).toHaveBeenLastCalledWith('annotationCreate', expect.objectContaining({
+      kind: 'zone', atMs: 2000, toMs: 2400,
+    }));
+    expect(host.emit).toHaveBeenCalledTimes(2);
   });
 
   it('ignore moins de 6 px et un simple toucher', () => {
@@ -253,6 +276,34 @@ describe('AnnotateTool : interruption et survol', () => {
     expect(preview).not.toHaveBeenCalled();
   });
 
+  it('annotations redonnées pendant un glisser : il continue si la sienne n’a pas changé', () => {
+    const { tool, host, overlay } = setup([note()]);
+    tool.onPointerDown(pointer(...BUBBLE));
+    tool.onPointerMove(pointer(300, 150));
+    overlay.update({ items: [note(), zone()] });
+    tool.onItemsReplaced();
+    const bubbleLeft = () => (overlay.getLayout('n') as { bubble: { left: number } }).bubble.left;
+    const moved = bubbleLeft();
+    tool.onPointerUp(pointer(300, 150));
+    expect(bubbleLeft()).toBe(moved);
+    expect(host.emit).toHaveBeenCalledWith('annotationChange', { id: 'n', patch: { offset: { dx: 100, dy: 50 } } });
+  });
+
+  it.each([
+    ['modifiée', [note({ text: 'Autre' })]],
+    ['supprimée', []],
+  ])('annotations redonnées pendant un glisser : abandon si la sienne est %s', (_name, items) => {
+    const { tool, host, overlay } = setup([note()]);
+    tool.onPointerDown(pointer(...BUBBLE));
+    tool.onPointerMove(pointer(300, 150));
+    overlay.update({ items });
+    tool.onItemsReplaced();
+    tool.onPointerMove(pointer(310, 150));
+    tool.onPointerUp(pointer(310, 150));
+    expect(host.emit).not.toHaveBeenCalled();
+    expect(tool.onPointerDown(pointer(...BUBBLE))).toBe(items.length > 0);
+  });
+
   it('met en surbrillance, ouvre l’infobulle et choisit le curseur', () => {
     const { tool, host, overlay } = setup([zone(), note({ show: 'hover' })]);
     const highlight = jest.spyOn(overlay, 'setHighlighted');
@@ -260,9 +311,10 @@ describe('AnnotateTool : interruption et survol', () => {
       tool.onHover(pointer(x, y));
       return host.setCursor.mock.calls.at(-1)![0];
     };
-    expect(cursorAt(300, 300)).toBe('grab');
+    expect(cursorAt(...LABEL)).toBe('grab');
     expect(highlight).toHaveBeenLastCalledWith('z');
     expect(cursorAt(250, 300)).toBe('ew-resize');
+    expect(cursorAt(300, 300)).toBe('crosshair');
     expect(cursorAt(450, 300)).toBe('crosshair');
     expect(cursorAt(50, 20)).toBeNull();
     expect(cursorAt(200, 100)).toBe('grab');

@@ -676,6 +676,7 @@ export default {
     explicitEndOk: 'Activer',
     noContinuousCategory: 'Le protocole n\'a aucune catégorie continue avec des observables.',
     saveFailed: 'La plage n\'a pas pu être enregistrée. Rien n\'a été modifié.',
+    changedMeanwhile: 'La plage a changé entre-temps : rien n\'a été modifié. Recommencez.',
     'error_unknown-category': 'Catégorie introuvable.',
     'error_unknown-range': 'Cette plage n\'existe plus.',
     'error_unknown-observable': 'Cet observable n\'appartient pas à la catégorie.',

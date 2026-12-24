@@ -6,7 +6,7 @@
 <template>
   <q-dialog
     ref="dialogRef"
-    :position="$q.screen.lt.sm ? 'bottom' : 'standard'"
+    :position="narrow ? 'bottom' : 'standard'"
     transition-show="fade"
     transition-hide="fade"
     @show="focusText"
@@ -15,7 +15,7 @@
   >
     <q-card
       class="annotation-editor"
-      :class="{ 'annotation-editor--bottom': $q.screen.lt.sm }"
+      :class="{ 'annotation-editor--bottom': narrow }"
       :style="cardStyle"
       data-testid="annotation-editor"
     >
@@ -93,6 +93,7 @@ import {
   type AnnotationKind,
   type AnnotationShow,
 } from '@actograph/core';
+import { anchoredPosition, NARROW_WINDOW_PX } from 'src/utils/anchored-position';
 
 export interface AnnotationEditorResult {
   text: string;
@@ -103,7 +104,6 @@ export interface AnnotationEditorResult {
 const CARD_WIDTH = 340;
 /** Hauteur supposée de la carte, pour qu'elle reste dans la fenêtre. */
 const CARD_HEIGHT = 330;
-const MARGIN = 12;
 
 export default defineComponent({
   name: 'AnnotationEditor',
@@ -124,13 +124,11 @@ export default defineComponent({
     let deleted = false;
     let submitted = false;
 
+    const narrow = computed(() => $q.screen.width < NARROW_WINDOW_PX);
     const cardStyle = computed(() => {
-      if ($q.screen.lt.sm) return {};
-      const clamp = (value: number, max: number) => Math.max(MARGIN, Math.min(value, max));
-      return {
-        left: `${clamp(props.client.x + MARGIN, window.innerWidth - CARD_WIDTH - MARGIN)}px`,
-        top: `${clamp(props.client.y + MARGIN, window.innerHeight - CARD_HEIGHT - MARGIN)}px`,
-      };
+      if (narrow.value) return {};
+      const { left, top } = anchoredPosition(props.client, { width: CARD_WIDTH, height: CARD_HEIGHT }, $q.screen);
+      return { left: `${left}px`, top: `${top}px` };
     });
 
     /** Appelé à toute fermeture : bouton, Échap, clic à côté. */
@@ -152,6 +150,7 @@ export default defineComponent({
       onDialogHide,
       textRef,
       draft,
+      narrow,
       cardStyle,
       submit,
       close,

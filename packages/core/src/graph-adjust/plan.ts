@@ -1,14 +1,15 @@
 import { ReadingTypeEnum } from '../enums';
+import { shiftCivilDays } from '../utils/observation-time-zone';
 import {
   planRangeDelete,
-  planRangeEdit,
+  simulateRangeOperations,
   type CategoryStateRanges,
   type RangeEditErrorCode,
   type RangeEditPlan,
   type RangeOperation,
   type StateRange,
 } from '../utils/state-ranges';
-import { rangeOperationsToBatch } from './batch';
+import { rangeOperationsToBatch, summarizeBatch } from './batch';
 import { placementRefusal } from './spans';
 import type {
   AdjustAction,
@@ -23,6 +24,8 @@ import type {
 type ActionOf<K extends AdjustAction['kind']> = Extract<AdjustAction, { kind: K }>;
 type MoveFollow = Extract<AdjustFollow, { kind: 'move' }>;
 
+const DAY_MS = 24 * 3_600_000;
+
 const refuse = (reason: AdjustRefusal): AdjustPlan => ({ ok: false, reason });
 
 function accept(
@@ -31,19 +34,10 @@ function accept(
   params: Record<string, string | number | null | undefined>,
   follow: AdjustFollow[] = [],
 ): AdjustPlan {
-  const count = (type: ReadingBatchOperation['type']) => operations.filter((operation) => operation.type === type).length;
-  return {
-    ok: true,
-    operations,
-    summary: {
-      code,
-      counts: { created: count('create'), updated: count('update'), deleted: count('delete') },
-      params: Object.fromEntries(
-        Object.entries(params).filter((entry): entry is [string, string | number] => entry[1] != null),
-      ),
-    },
-    follow,
-  };
+  const known = Object.fromEntries(
+    Object.entries(params).filter((entry): entry is [string, string | number] => entry[1] != null),
+  );
+  return { ok: true, operations, summary: summarizeBatch(code, operations, known), follow };
 }
 
 const moveReading = (readingId: string, toMs: number): ReadingBatchOperation =>
@@ -75,6 +69,9 @@ function operationsOrError(plan: RangeEditPlan): RangeOperation[] | RangeEditErr
   return plan.kind === 'conflict' ? plan.adjustment.operations : plan.error.code;
 }
 
+const isStopInstant = (model: AdjustModel, ms: number): boolean =>
+  model.ranges.stops.some((stop) => stop.at.getTime() === ms);
+
 /**
  * Les plans de plage retirent une fin explicite notée à l'instant de Fin, qui ne
  * change rien au tracé. Ici elle est gardée : une action n'efface pas un relevé
@@ -82,13 +79,12 @@ function operationsOrError(plan: RangeEditPlan): RangeOperation[] | RangeEditErr
  */
 function keepEndsAtStop(
   model: AdjustModel,
-  categoryId: string,
+  category: CategoryStateRanges,
   operations: RangeOperation[],
-  removed?: StateRange,
+  removed: StateRange,
 ): RangeOperation[] {
-  const stops = new Set(model.ranges.stops.map((stop) => stop.at.getTime()));
-  const kept = new Set((findCategory(model, categoryId)?.ranges ?? [])
-    .filter((range) => range !== removed && range.endKind === 'explicit' && range.end && stops.has(range.end.getTime()))
+  const kept = new Set(category.ranges
+    .filter((range) => range !== removed && range.endKind === 'explicit' && range.end && isStopInstant(model, range.end.getTime()))
     .map((range) => range.endReadingId));
   return operations.filter((operation) => operation.type !== 'delete' || !kept.has(operation.readingId));
 }
@@ -114,74 +110,98 @@ function planMoveSegment(model: AdjustModel, action: ActionOf<'move-segment'>): 
   const segment = model.segments.find((candidate) => candidate.id === action.segmentId);
   if (!segment) return refuse('unknown-target');
   if (segment.minDeltaMs === segment.maxDeltaMs) return refuse('not-movable');
-  const deltaMs = Math.round(action.deltaMs);
-  if (deltaMs === 0) return refuse('no-change');
-  const moved = [segment.startMarkId, segment.endMarkId]
+  const { civilDays } = action;
+  const days = Math.round(action.deltaMs / DAY_MS);
+  const shift = (ms: number) =>
+    (civilDays ? shiftCivilDays(ms, days, civilDays.timeZone) : ms + Math.round(action.deltaMs));
+  const moves = [segment.startMarkId, segment.endMarkId]
     .map((id) => model.marks.find((mark) => mark.id === id))
-    .filter((mark): mark is AdjustMark => !!mark);
-  for (const mark of moved) {
-    const refusal = placementRefusal(model, mark.atMs + deltaMs, mark.kind);
+    .filter((mark): mark is AdjustMark => !!mark)
+    .map((mark) => ({ mark, toMs: shift(mark.atMs) }))
+    .map((move) => ({ ...move, deltaMs: move.toMs - move.mark.atMs }));
+  if (moves.every(({ deltaMs }) => deltaMs === 0)) return refuse('no-change');
+  for (const { mark, toMs } of moves) {
+    const refusal = placementRefusal(model, toMs, mark.kind);
     if (refusal) return refuse(refusal);
   }
-  if (deltaMs < segment.minDeltaMs || deltaMs > segment.maxDeltaMs) return refuse('out-of-bounds');
+  // En jours civils, les deux décalages diffèrent d'une heure si l'heure change
+  // entre les deux bouts : l'un d'eux suffit à dire que l'état reste dans ses intervalles.
+  const first = moves[0];
+  const last = moves[moves.length - 1];
+  const inBounds = first.toMs >= first.mark.minMs && last.toMs <= last.mark.maxMs &&
+    moves.some(({ deltaMs }) => deltaMs >= segment.minDeltaMs && deltaMs <= segment.maxDeltaMs);
+  if (!inBounds) return refuse('out-of-bounds');
   return accept(
     action.kind,
-    moved.map((mark) => moveReading(mark.id, mark.atMs + deltaMs)),
-    { observable: segment.observableName, fromMs: segment.startMs, toMs: segment.startMs + deltaMs },
-    orderMoves(moved.map((mark) => ({
-      kind: 'move', categoryId: segment.categoryId, fromMs: mark.atMs, toMs: mark.atMs + deltaMs,
+    moves.map(({ mark, toMs }) => moveReading(mark.id, toMs)),
+    { observable: segment.observableName, fromMs: segment.startMs, toMs: first.toMs },
+    orderMoves(moves.map(({ mark, toMs }) => ({
+      kind: 'move', categoryId: segment.categoryId, fromMs: mark.atMs, toMs,
     }))),
   );
 }
 
+/** Vrai si `after` ne fait que répéter `before`, sans vide ni Fin entre les deux. */
+function repeats(model: AdjustModel, before: StateRange, after: StateRange): boolean {
+  const atMs = after.start.getTime();
+  return before.observableName === after.observableName && before.end?.getTime() === atMs && !isStopInstant(model, atMs);
+}
+
 /**
- * Relevé(s) qui séparent deux états consécutifs, `null` s'ils ne se touchent pas.
- * De part et d'autre d'une Fin, les deux états restent distincts.
+ * Règle commune aux actions qui changent les états d'une catégorie : un état que
+ * l'action rend identique à celui qui le précède se fond en lui. Son relevé de
+ * début est supprimé, ainsi que les fins notées entre les deux. Une répétition
+ * déjà présente avant l'action n'est pas touchée.
  */
-function boundaryReadings(
+function dropRepeatedStates(
   model: AdjustModel,
-  before: StateRange | undefined,
-  after: StateRange | undefined,
-): string[] | null {
-  const atMs = after?.start.getTime();
-  if (!before?.end || !after || before.end.getTime() !== atMs) return null;
-  if (model.ranges.stops.some((stop) => stop.at.getTime() === atMs)) return null;
-  return before.endKind === 'explicit' && before.endReadingId
-    ? [before.endReadingId, after.startReadingId]
-    : [after.startReadingId];
+  category: CategoryStateRanges,
+  operations: RangeOperation[],
+): RangeOperation[] {
+  const pairs = (ranges: readonly StateRange[]) => ranges.slice(1)
+    .map((after, index) => ({ before: ranges[index], after }))
+    .filter(({ before, after }) => repeats(model, before, after));
+  const key = ({ before, after }: { before: StateRange; after: StateRange }) => `${before.id} ${after.id}`;
+  const existing = new Set(pairs(category.ranges).map(key));
+  const useless = new Set(pairs(simulateRangeOperations(model.ranges, category, operations))
+    .filter((pair) => !existing.has(key(pair)))
+    .flatMap(({ before, after }) => [
+      ...(before.endKind === 'explicit' && before.endReadingId
+        ? [
+          before.endReadingId,
+          ...category.strayEnds
+            .filter((stray) => stray.at.getTime() === after.start.getTime())
+            .map((stray) => stray.readingId),
+        ]
+        : []),
+      after.startReadingId,
+    ]));
+
+  let created = 0;
+  const kept = operations.filter((operation) =>
+    !useless.has(operation.type === 'create' ? `new:${created++}` : operation.readingId));
+  const deletes = [...useless]
+    .filter((ref) => !ref.startsWith('new:'))
+    .map((readingId): RangeOperation => ({ type: 'delete', readingId }));
+  return [...deletes, ...kept];
 }
 
 function planChangeObservable(model: AdjustModel, action: ActionOf<'change-observable'>): AdjustPlan {
   const category = model.ranges.categories.find((candidate) =>
     candidate.ranges.some((range) => range.id === action.segmentId));
-  const index = category?.ranges.findIndex((range) => range.id === action.segmentId) ?? -1;
-  const range = category?.ranges[index];
+  const range = category?.ranges.find((candidate) => candidate.id === action.segmentId);
   if (!category || !range) return refuse('unknown-target');
   const { observableName } = action;
   if (range.observableName === observableName) return refuse('no-change');
-  const planned = operationsOrError(planRangeEdit(model.ranges, {
-    rangeId: range.id,
-    categoryId: category.categoryId,
-    observableName,
-    start: range.start,
-    end: range.endKind === 'explicit' ? range.end : null,
-  }));
-  if (typeof planned === 'string') return refuse(planned);
-
-  // L'état répété se fond dans son voisin : les relevés qui les séparaient sont inutiles.
-  const previous = category.ranges[index - 1];
-  const next = category.ranges[index + 1];
-  const useless = new Set([
-    ...(previous?.observableName === observableName ? boundaryReadings(model, previous, range) ?? [] : []),
-    ...(next?.observableName === observableName ? boundaryReadings(model, range, next) ?? [] : []),
+  if (!category.observableNames.includes(observableName)) return refuse('unknown-observable');
+  const operations = dropRepeatedStates(model, category, [
+    { type: 'update', readingId: range.startReadingId, name: observableName },
   ]);
-  const operations = rangeOperationsToBatch(keepEndsAtStop(model, category.categoryId, planned))
-    .filter((operation) => operation.type === 'create' || !useless.has(operation.readingId));
   const startMs = range.start.getTime();
   const endMs = range.end?.getTime() ?? null;
   return accept(
     action.kind,
-    [...[...useless].map(deleteReading), ...operations],
+    rangeOperationsToBatch(operations),
     { observable: observableName, previousObservable: range.observableName, fromMs: startMs, toMs: endMs },
     [{
       kind: 'observable', categoryId: category.categoryId, from: range.observableName, to: observableName, startMs, endMs,
@@ -206,49 +226,27 @@ function planSwitchFrom(model: AdjustModel, action: ActionOf<'switch-from'>): Ad
   if (current?.observableName === action.observableName) return refuse('no-change');
   // Au même instant que le début de l'état, celui-ci n'aurait plus de durée.
   if (current?.start.getTime() === atMs) return refuse('empty-range');
+  const operations = dropRepeatedStates(model, category, [{
+    type: 'create', categoryId: category.categoryId, role: 'state', name: action.observableName, dateTime: new Date(atMs),
+  }]);
   return accept(
     action.kind,
-    [createReading(action.observableName, atMs)],
+    rangeOperationsToBatch(operations),
     { observable: action.observableName, previousObservable: current?.observableName, fromMs: atMs, toMs: current?.end?.getTime() },
   );
 }
 
-function planInsertPassage(model: AdjustModel, action: ActionOf<'insert-passage'>): AdjustPlan {
-  const { categoryId, observableName } = action;
-  const startMs = Math.round(action.startMs);
-  const endMs = Math.round(action.endMs);
-  const planned = operationsOrError(planRangeEdit(model.ranges, {
-    categoryId, observableName, start: new Date(startMs), end: new Date(endMs),
-  }));
-  if (typeof planned === 'string') return refuse(planned);
-  const refusal = placementRefusal(model, startMs, 'change') ?? placementRefusal(model, endMs, 'end');
-  if (refusal) return refuse(refusal);
-  const alreadyThere = findCategory(model, categoryId)?.ranges.some((range) =>
-    range.observableName === observableName && range.start.getTime() <= startMs &&
-    (range.end?.getTime() ?? Number.POSITIVE_INFINITY) >= endMs);
-  if (alreadyThere) return refuse('no-change');
-
-  const operations = rangeOperationsToBatch(keepEndsAtStop(model, categoryId, planned));
-  const moves = operations.flatMap((operation): MoveFollow[] => {
-    if (operation.type !== 'update' || !operation.patch.dateTime) return [];
-    const mark = model.marks.find((candidate) => candidate.id === operation.readingId);
-    return mark
-      ? [{ kind: 'move', categoryId, fromMs: mark.atMs, toMs: operation.patch.dateTime.getTime() }]
-      : [];
-  });
-  return accept(action.kind, operations, { observable: observableName, fromMs: startMs, toMs: endMs }, orderMoves(moves));
-}
-
 function planDeleteSegment(model: AdjustModel, action: ActionOf<'delete-segment'>): AdjustPlan {
-  const range = model.ranges.categories
-    .flatMap((category) => category.ranges)
-    .find((candidate) => candidate.id === action.segmentId);
-  if (!range) return refuse('unknown-target');
+  const category = model.ranges.categories.find((candidate) =>
+    candidate.ranges.some((range) => range.id === action.segmentId));
+  const range = category?.ranges.find((candidate) => candidate.id === action.segmentId);
+  if (!category || !range) return refuse('unknown-target');
   const planned = operationsOrError(planRangeDelete(model.ranges, range.id));
   if (typeof planned === 'string') return refuse(planned);
+  const operations = dropRepeatedStates(model, category, keepEndsAtStop(model, category, planned, range));
   return accept(
     action.kind,
-    rangeOperationsToBatch(keepEndsAtStop(model, range.categoryId, planned, range)),
+    rangeOperationsToBatch(operations),
     { observable: range.observableName, fromMs: range.start.getTime(), toMs: range.end?.getTime() },
   );
 }
@@ -288,7 +286,6 @@ export function planAdjust(model: AdjustModel, action: AdjustAction): AdjustPlan
     case 'move-segment': return planMoveSegment(model, action);
     case 'change-observable': return planChangeObservable(model, action);
     case 'switch-from': return planSwitchFrom(model, action);
-    case 'insert-passage': return planInsertPassage(model, action);
     case 'delete-segment': return planDeleteSegment(model, action);
     case 'add-event': return planAddEvent(model, action);
     case 'delete-event': return planDeleteEvent(model, action);

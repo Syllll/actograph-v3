@@ -24,6 +24,7 @@ import { UserRoleEnum } from '@users/utils/user-role.enum';
 import { Roles } from '@users/utils/roles.decorator';
 import { BaseController } from '@utils/controllers/base.controller';
 import { UserService } from 'src/core/users/services/user.service';
+import { ObservationListItem } from '../services/observation/list-meta';
 import { ObservationService } from '../services/observation/index.service';
 import { ProtocolService } from '../services/protocol/index.service';
 import { ReadingService } from '../services/reading.service';
@@ -135,7 +136,7 @@ export class ObservationController extends BaseController {
     relations: string[] = [],
     @Query('searchString', new DefaultValuePipe('*'), ParseFilterPipe)
     searchString: string,
-  ): Promise<IPaginationOutput<Observation>> {
+  ): Promise<IPaginationOutput<ObservationListItem>> {
     const user = req.user;
     const results =
       await this.observationService.find.findAndPaginateWithOptions(
@@ -158,7 +159,7 @@ export class ObservationController extends BaseController {
   @Get()
   @UseGuards(JwtAuthGuard)
   @Roles(UserRoleEnum.User)
-  async findAllForCurrentUser(@Req() req: any): Promise<Observation[]> {
+  async findAllForCurrentUser(@Req() req: any): Promise<ObservationListItem[]> {
     const user = req.user;
     return this.observationService.find.findAllForUser(user.id);
   }

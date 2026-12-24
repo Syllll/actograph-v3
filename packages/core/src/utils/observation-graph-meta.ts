@@ -8,6 +8,7 @@
  */
 
 import { DisplayModeEnum } from '../enums';
+import { isRecord } from './is-record';
 import { utcMsFromCivil } from './observation-time-zone';
 
 // ---------------------------------------------------------------------------
@@ -139,10 +140,6 @@ export interface ObservationGraphOptions {
 }
 
 type MetaLike = Record<string, unknown> | null | undefined;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 function toValidDate(value: unknown): Date | null {
   if (value instanceof Date) {

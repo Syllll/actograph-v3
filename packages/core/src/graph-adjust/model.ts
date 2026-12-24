@@ -1,20 +1,19 @@
-import { ProtocolItemActionEnum, ProtocolItemTypeEnum, ReadingTypeEnum } from '../enums';
+import { ProtocolItemTypeEnum, ReadingTypeEnum } from '../enums';
 import type { IProtocolItem, IReading } from '../types';
 import { isStateEndObservable } from '../utils/observation-graph-meta';
 import { compareReadingsByTime, compareStateEndFlags, getReadingTimeMs } from '../utils/reading-order';
 import {
   getReadingRef,
+  isContinuousCategory,
   readingsToRanges,
   type CategoryStateRanges,
   type StateRange,
 } from '../utils/state-ranges';
 import { buildSpans, spanBounds } from './spans';
-import type { AdjustCategory, AdjustMark, AdjustModel, AdjustSegment } from './types';
-
-type Placement = Pick<AdjustModel, 'spans' | 'ranges'>;
+import type { AdjustCategory, AdjustMark, AdjustModel, AdjustPlacement, AdjustSegment } from './types';
 
 /** Un relevé de catégorie continue, avec ce qui borne ses déplacements. */
-interface Entry {
+interface BoundedReading {
   ref: string;
   kind: 'change' | 'end';
   atMs: number;
@@ -27,33 +26,29 @@ interface Entry {
   maxMs: number;
 }
 
-function isDiscrete(category: IProtocolItem): boolean {
-  return category.action === ProtocolItemActionEnum.Discrete;
-}
-
-function categoryEntries(category: CategoryStateRanges, placement: Placement): Entry[] {
-  const entry = (ref: string, kind: Entry['kind'], at: Date, range: StateRange | null): Entry => {
+function boundReadings(category: CategoryStateRanges, placement: AdjustPlacement): BoundedReading[] {
+  const unbounded = (ref: string, kind: BoundedReading['kind'], at: Date, range: StateRange | null): BoundedReading => {
     const atMs = at.getTime();
     return { ref, kind, atMs, range, span: spanBounds(placement, atMs, kind), minMs: atMs, maxMs: atMs };
   };
-  const entries = [
+  const bounded = [
     ...category.ranges.flatMap((range) => [
-      entry(range.startReadingId, 'change', range.start, range),
+      unbounded(range.startReadingId, 'change', range.start, range),
       ...(range.endKind === 'explicit' && range.endReadingId && range.end
-        ? [entry(range.endReadingId, 'end', range.end, range)]
+        ? [unbounded(range.endReadingId, 'end', range.end, range)]
         : []),
     ]),
-    ...category.strayEnds.map((stray) => entry(stray.readingId, 'end', stray.at, null)),
+    ...category.strayEnds.map((stray) => unbounded(stray.readingId, 'end', stray.at, null)),
   ].sort((a, b) => a.atMs - b.atMs || compareStateEndFlags(a.kind === 'end', b.kind === 'end'));
 
-  entries.forEach((current, index) => {
+  bounded.forEach((current, index) => {
     if (!current.span) return;
-    const previousMs = entries[index - 1]?.atMs ?? Number.NEGATIVE_INFINITY;
-    const nextMs = entries[index + 1]?.atMs ?? Number.POSITIVE_INFINITY;
+    const previousMs = bounded[index - 1]?.atMs ?? Number.NEGATIVE_INFINITY;
+    const nextMs = bounded[index + 1]?.atMs ?? Number.POSITIVE_INFINITY;
     current.minMs = Math.min(current.atMs, Math.max(current.span.minMs, previousMs + 1));
     current.maxMs = Math.max(current.atMs, Math.min(current.span.maxMs, nextMs - 1));
   });
-  return entries;
+  return bounded;
 }
 
 /** `previous` est l'état actif juste avant `range` : ni vide ni Fin entre les deux. */
@@ -61,10 +56,10 @@ function touches(previous: StateRange | null, range: StateRange): previous is St
   return previous?.end?.getTime() === range.start.getTime() && previous.endKind !== 'stop';
 }
 
-function categoryMarks(category: CategoryStateRanges, entries: readonly Entry[]): AdjustMark[] {
+function categoryMarks(category: CategoryStateRanges, bounded: readonly BoundedReading[]): AdjustMark[] {
   let previous: StateRange | null = null;
   const marks: AdjustMark[] = [];
-  for (const { ref, kind, atMs, minMs, maxMs, range } of entries) {
+  for (const { ref, kind, atMs, minMs, maxMs, range } of bounded) {
     if (!range) continue;
     marks.push({
       id: ref,
@@ -87,8 +82,8 @@ function categoryMarks(category: CategoryStateRanges, entries: readonly Entry[])
  * et par leurs intervalles. Un état terminé par Fin ou encore ouvert n'a que son
  * début à déplacer, avec les bornes de ce relevé.
  */
-function buildSegment(range: StateRange, byRef: ReadonlyMap<string, Entry>): AdjustSegment {
-  const start = byRef.get(range.startReadingId) as Entry;
+function buildSegment(range: StateRange, byRef: ReadonlyMap<string, BoundedReading>): AdjustSegment {
+  const start = byRef.get(range.startReadingId) as BoundedReading;
   const endsOnReading = range.endKind === 'next' || range.endKind === 'explicit';
   const end = endsOnReading && range.endReadingId ? byRef.get(range.endReadingId) ?? null : null;
   let minDeltaMs = 0;
@@ -113,7 +108,7 @@ function buildSegment(range: StateRange, byRef: ReadonlyMap<string, Entry>): Adj
   };
 }
 
-function eventMarks(category: AdjustCategory, readings: readonly IReading[], placement: Placement): AdjustMark[] {
+function eventMarks(category: AdjustCategory, readings: readonly IReading[], placement: AdjustPlacement): AdjustMark[] {
   const names = new Set(category.observableNames);
   return readings
     .map((reading, index) => ({ reading, ref: getReadingRef(reading, index) }))
@@ -146,7 +141,7 @@ export function buildAdjustModel(
   protocol: readonly IProtocolItem[],
 ): AdjustModel {
   const ranges = readingsToRanges(readings, protocol);
-  const placement: Placement = { ranges, spans: buildSpans(readings) };
+  const placement: AdjustPlacement = { ranges, spans: buildSpans(readings) };
   const stateCategories = new Map(ranges.categories.map((category) => [category.categoryId, category]));
   const marks: AdjustMark[] = [];
   const segments: AdjustSegment[] = [];
@@ -154,12 +149,12 @@ export function buildAdjustModel(
 
   for (const item of protocol) {
     if (item.type !== ProtocolItemTypeEnum.Category) continue;
-    const states = isDiscrete(item) ? undefined : stateCategories.get(item.id);
+    const states = isContinuousCategory(item) ? stateCategories.get(item.id) : undefined;
     if (states) {
-      const entries = categoryEntries(states, placement);
-      const byRef = new Map(entries.map((entry) => [entry.ref, entry]));
+      const bounded = boundReadings(states, placement);
+      const byRef = new Map(bounded.map((reading) => [reading.ref, reading]));
       categories.push({ categoryId: item.id, continuous: true, observableNames: states.observableNames });
-      marks.push(...categoryMarks(states, entries));
+      marks.push(...categoryMarks(states, bounded));
       segments.push(...states.ranges.map((range) => buildSegment(range, byRef)));
     } else {
       const category: AdjustCategory = {

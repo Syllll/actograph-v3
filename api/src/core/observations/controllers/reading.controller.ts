@@ -1,4 +1,5 @@
 import { IsEntityId } from '../dtos/is-entity-id';
+import { IsReadingName } from '../dtos/is-reading-name';
 import {
   Body,
   Controller,
@@ -23,6 +24,7 @@ import { UserService } from 'src/core/users/services/user.service';
 import { ObservationService } from '../services/observation/index.service';
 import { ProtocolService } from '../services/protocol/index.service';
 import { ReadingService } from '../services/reading.service';
+import { WithListObservation } from '../services/observation/list-meta';
 import { ActivityGraphService } from '../services/activity-graph.service';
 import { IPaginationOutput } from '@utils/repositories/base.repositories';
 import { UserRolesGuard } from '@users/guards/user-roles.guard';
@@ -49,9 +51,8 @@ export class CreateReadingDto {
   @IsOptional()
   tempId?: string | null;
 
-  @IsString()
-  @IsNotEmpty()
-  name!: string;
+  @IsReadingName()
+  name?: string | null;
 
   @IsString()
   @IsOptional()
@@ -89,9 +90,8 @@ export class UpdateReadingDto {
   @IsOptional()
   tempId?: string | null;
 
-  @IsString()
-  @IsNotEmpty()
-  name!: string;
+  @IsReadingName()
+  name?: string | null;
 
   @IsString()
   @IsOptional()
@@ -202,7 +202,7 @@ export class ReadingController extends BaseController {
     searchString: string,
     @Query('observationId', ParseIntPipe)
     observationId: number,
-  ): Promise<IPaginationOutput<Reading>> {
+  ): Promise<IPaginationOutput<WithListObservation<Reading>>> {
     const user = req.user;
 
     await this.observationService.check.canUserAccessObservation({

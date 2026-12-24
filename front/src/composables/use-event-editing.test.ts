@@ -24,12 +24,16 @@ const mockProtocol = {
 jest.mock('src/composables/graph-tools/use-readings-batch', () => ({
   summarizeBatch: (code: string) => ({ code }),
   useReadingsBatch: () => ({
-    commit: async ({ operations }: { operations: unknown[] }) => { await mockApply(operations); return true; },
-    withStartMove: (task: () => Promise<void>) => task(),
+    commit: async (plan: () => { operations: unknown[] }) => {
+      await mockApply(plan().operations);
+      return { ok: true, entryId: 'action' };
+    },
+    withStartMove: jest.fn(),
   }),
 }));
 jest.mock('src/composables/use-observation', () => ({
   useObservation: () => ({
+    sharedState: { currentObservation: { id: 1 } },
     protocol: { sharedState: { currentProtocol: mockProtocol } },
     readings: {
       sharedState: { currentReadings: mockReadings },
@@ -79,7 +83,7 @@ describe('useEventEditing', () => {
     expect(mockApply).toHaveBeenCalledWith([
       { type: 'create', key: 'event', reading: { type: 'data', name: 'Naissance', dateTime: date } },
     ]);
-    expect(mockProposeStartMove).toHaveBeenCalledWith(date);
+    expect(mockProposeStartMove).toHaveBeenCalledWith(date, expect.any(Function));
   });
 
   it('intitulé nouveau : crée l’observable d’abord ; refus : rien n’est écrit', async () => {
@@ -106,7 +110,7 @@ describe('useEventEditing', () => {
     ]);
     await expect(editing.updateEvent('id:5', { name: 'Naissance', date })).resolves.toBe(true);
     expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', patch: { dateTime: date } }]);
-    expect(mockProposeStartMove).toHaveBeenCalledWith(date);
+    expect(mockProposeStartMove).toHaveBeenCalledWith(date, expect.any(Function));
     await expect(editing.updateEvent('id:5', { name: 'Baptême', date: new Date('2001-03-01T10:00:00.000Z') })).resolves.toBe(true);
     expect(mockAddObservable).toHaveBeenCalledWith('evt', { name: 'Baptême' });
     expect(mockApply).toHaveBeenLastCalledWith([{ type: 'update', readingId: 'id:5', patch: { name: 'Baptême' } }]);

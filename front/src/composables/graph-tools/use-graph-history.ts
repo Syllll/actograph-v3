@@ -6,11 +6,16 @@
  *
  * Une seule écriture à la fois : les actions, les annulations et les
  * rétablissements passent par `runGraphWrite`, dans l'ordre des demandes.
+ *
+ * Un pas écrit les relevés, puis les annotations. Si la seconde écriture
+ * échoue, elle est gardée et rejouée (`settlePendingMeta`) : aucune autre
+ * écriture du graphe ne part avant qu'elle ait réussi.
  */
-import { computed, effectScope, ref, shallowRef, toRaw, watch } from 'vue';
+import { computed, effectScope, shallowRef, toRaw, watch } from 'vue';
 import { Notify } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import {
+  aliasHistoryRefs,
   ANNOTATIONS_META_KEY,
   canRedo as coreCanRedo,
   canUndo as coreCanUndo,
@@ -31,25 +36,54 @@ import { useObservation } from 'src/composables/use-observation';
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
 import { applyObservationMetaPatch, bindObservationMeta } from './meta-patch';
 
-export type HistoryRecord = Pick<HistoryEntry, 'label' | 'readings' | 'meta'>;
+type HistoryRecord = Pick<HistoryEntry, 'label' | 'readings' | 'meta'>;
 type ReadingsChange = NonNullable<HistoryEntry['readings']>;
 
+/** Délai avant de rejouer une écriture d'annotations en attente. */
+const META_RETRY_MS = 5000;
+
 const state = shallowRef<HistoryState>(createHistory());
-const busy = ref(false);
 
 let chain: Promise<unknown> = Promise.resolve();
-let running = 0;
 
 /** Exécute une écriture à son tour, après celles déjà demandées. Ne pas imbriquer. */
 export function runGraphWrite<T>(task: () => Promise<T>): Promise<T> {
-  running += 1;
-  busy.value = true;
-  const run = chain.then(task).finally(() => {
-    running -= 1;
-    busy.value = running > 0;
-  });
+  const run = chain.then(task);
   chain = run.catch(() => undefined);
   return run;
+}
+
+/** Écriture d'annotations qu'un pas déjà fait n'a pas pu enregistrer. */
+let pendingMeta: (() => Promise<void>) | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+const retryPendingMeta = () => { void runGraphWrite(settlePendingMeta); };
+
+function setPendingMeta(write: (() => Promise<void>) | null): void {
+  if (retryTimer !== null) clearTimeout(retryTimer);
+  window.removeEventListener('online', retryPendingMeta);
+  pendingMeta = write;
+  retryTimer = write && setTimeout(retryPendingMeta, META_RETRY_MS);
+  if (write) window.addEventListener('online', retryPendingMeta);
+}
+
+/**
+ * Rejoue l'écriture d'annotations en attente. Faux si elle échoue encore :
+ * rien d'autre ne doit être écrit. Réservé à une tâche de `runGraphWrite`.
+ */
+export async function settlePendingMeta(): Promise<boolean> {
+  const write = pendingMeta;
+  if (!write) return true;
+  try {
+    await write();
+    if (pendingMeta === write) setPendingMeta(null);
+    return true;
+  } catch (error) {
+    console.error('Annotations are still waiting to be saved:', error);
+    // `null` : chronique fermée entre-temps.
+    if (pendingMeta === write) setPendingMeta(write);
+    return false;
+  }
 }
 
 /** Ferme le message de la dernière action : il propose de l'annuler. */
@@ -67,20 +101,36 @@ export function pushHistoryEntry(record: HistoryRecord): string {
   return id;
 }
 
+/**
+ * Un relevé inscrit sous `tmp:` a pu recevoir son identifiant : l'historique
+ * doit le savoir avant qu'une écriture ne le supprime.
+ */
+export function followSavedReadings(readings: readonly ICoreReading[]): void {
+  const { entries, aliases } = state.value;
+  const local = new Set(entries
+    .flatMap((entry) => [...(entry.readings?.before ?? []), ...(entry.readings?.after ?? [])])
+    .map(({ ref }) => ref)
+    .filter((ref) => ref.startsWith('tmp:') && !(ref in aliases)));
+  if (local.size === 0) return;
+  state.value = aliasHistoryRefs(state.value, Object.fromEntries(readings
+    .filter(({ id, tempId }) => id != null && local.has(`tmp:${tempId}`))
+    .map(({ id, tempId }) => [`tmp:${tempId}`, `id:${id}`])));
+}
+
 /** Identifiant de la prochaine action à annuler. */
 export const lastHistoryEntryId = (): string | null =>
   state.value.entries[state.value.cursor - 1]?.id ?? null;
 
-/** Rattache d'autres relevés à la dernière action, si c'est toujours `entryId`. */
-export function amendHistoryEntry(entryId: string, change: ReadingsChange): void {
-  const { entries, cursor, aliases } = state.value;
-  if (lastHistoryEntryId() !== entryId) return;
-  const amended = entries.map((entry): HistoryEntry => {
+/** Rattache d'autres relevés à la dernière action. Faux, sans rien changer, si ce n'est plus `entryId`. */
+export function amendHistoryEntry(entryId: string, change: ReadingsChange): boolean {
+  if (lastHistoryEntryId() !== entryId) return false;
+  const entries = state.value.entries.map((entry): HistoryEntry => {
     if (entry.id !== entryId) return entry;
     const { before, after } = entry.readings ?? { before: [], after: [] };
     return { ...entry, readings: { before: [...before, ...change.before], after: [...after, ...change.after] } };
   });
-  state.value = { entries: amended, cursor, aliases };
+  state.value = { ...state.value, entries };
+  return true;
 }
 
 function reset(): void {
@@ -93,7 +143,10 @@ function resetOnChronicleChange(observation: ReturnType<typeof useObservation>):
   if (watching) return;
   watching = true;
   effectScope(true).run(() => {
-    watch(() => observation.sharedState.currentObservation?.id, reset, { flush: 'sync' });
+    watch(() => observation.sharedState.currentObservation?.id, () => {
+      reset();
+      setPendingMeta(null);
+    }, { flush: 'sync' });
   });
 }
 
@@ -154,6 +207,12 @@ export function useGraphHistory() {
 
   const step = async (direction: HistoryDirection, id: number): Promise<boolean> => {
     if (currentId() !== id || !writable.value) return false;
+    if (!(await settlePendingMeta())) {
+      if (currentId() === id) Notify.create({ type: 'warning', message: t('graphTools.history.annotationsPending') });
+      return false;
+    }
+    if (currentId() !== id || !writable.value) return false;
+    followSavedReadings(currentReadings());
     const plan = planHistoryStep(state.value, direction, currentReadings());
     if (!plan.ok && plan.reason === 'empty') return false;
     if (!plan.ok || isMetaStale(plan.entry, direction)) {
@@ -161,31 +220,38 @@ export function useGraphHistory() {
       Notify.create({ type: 'warning', message: t('graphTools.history.stale') });
       return false;
     }
-    const { operations } = plan;
+    const { operations, metaPatch } = plan;
     // Le minuteur d'un enregistrement écrit dans les mêmes relevés.
     if (operations.length > 0 && availability.block.value === 'recording') {
       Notify.create({ type: 'warning', message: t('graphTools.blocked.recording') });
       return false;
     }
     const writeMeta = async () => {
-      if (plan.metaPatch) await applyObservationMetaPatch(keepVisibility(plan.metaPatch));
+      if (metaPatch) await applyObservationMetaPatch(keepVisibility(metaPatch));
     };
+    let createdRefs: Record<string, string> = {};
     try {
-      if (operations.length === 0) await writeMeta();
-      const { createdRefs } = operations.length > 0
-        ? await observation.readings.methods.applyReadingsBatch(operations)
-        : { createdRefs: {} };
-      if (currentId() !== id) return false;
-      setHistoryFeedback(null);
-      // Relevés écrits : l'action est faite, même si `meta` échoue ensuite.
-      state.value = commitHistoryStep(state.value, direction, createdRefs);
-      if (operations.length > 0) await writeMeta();
-      return true;
+      if (operations.length > 0) {
+        ({ createdRefs } = await observation.readings.methods.applyReadingsBatch(operations));
+      } else await writeMeta();
     } catch (error) {
       console.error('Graph history step failed:', error);
-      Notify.create({ type: 'negative', message: t('graphTools.history.failed') });
+      if (currentId() === id) Notify.create({ type: 'negative', message: t('graphTools.history.failed') });
       return false;
     }
+    if (currentId() !== id) return false;
+    setHistoryFeedback(null);
+    state.value = commitHistoryStep(state.value, direction, createdRefs);
+    if (operations.length === 0) return true;
+    try {
+      await writeMeta();
+    } catch (error) {
+      console.error('Annotations could not follow a history step:', error);
+      if (currentId() !== id) return true;
+      setPendingMeta(writeMeta);
+      Notify.create({ type: 'warning', message: t(`graphTools.history.annotationsDelayed.${direction}`) });
+    }
+    return true;
   };
 
   const request = (direction: HistoryDirection): Promise<boolean> => {
@@ -204,34 +270,15 @@ export function useGraphHistory() {
     });
   };
 
-  /**
-   * Enregistre une action déjà appliquée. Pendant une annulation, elle attend
-   * son tour : le curseur désigne encore l'action en cours d'annulation.
-   */
-  const record = (entry: HistoryRecord): void => {
-    const id = currentId();
-    if (running === 0) {
-      pushHistoryEntry(entry);
-      return;
-    }
-    void runGraphWrite(async () => {
-      if (currentId() === id) pushHistoryEntry(entry);
-    });
-  };
-
   return {
     canUndo,
     canRedo,
     entries: computed(() => state.value.entries),
     cursor: computed(() => state.value.cursor),
-    /** Une écriture est en cours ou en attente. */
-    busy: computed(() => busy.value),
-    record,
     undo: () => request('undo'),
     redo: () => request('redo'),
     /** Annule jusqu'à revenir à ce curseur (nombre d'actions encore faites). */
     undoTo,
     undoAll: () => undoTo(0),
-    clear: reset,
   };
 }

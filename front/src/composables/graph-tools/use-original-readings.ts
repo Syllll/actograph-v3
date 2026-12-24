@@ -9,15 +9,18 @@ import {
   ORIGINAL_READINGS_META_KEY,
   planRestoreOriginal,
   readOriginalReadings,
+  resolveGraphEditingPolicy,
+  summarizeBatch,
+  type IProtocolItem,
   type IReading as ICoreReading,
   type OriginalDiff,
 } from '@actograph/core';
 import type { PixiApp } from '@actograph/graph';
 import { useObservation } from 'src/composables/use-observation';
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
-import { summarizeBatch, useReadingsBatch } from './use-readings-batch';
+import { useReadingsBatch } from './use-readings-batch';
 
-const EMPTY_DIFF: OriginalDiff = { kept: 0, missing: [], extra: [] };
+const EMPTY_DIFF: OriginalDiff = { kept: 0, missing: [], extra: [], reordered: false };
 
 /** Interrupteur « Avant ajustement ». */
 const showGhost = ref(false);
@@ -41,24 +44,36 @@ export function useOriginalReadings() {
   const stored = computed(() => toRaw(
     observation.sharedState.currentObservation?.meta?.[ORIGINAL_READINGS_META_KEY] as unknown));
   const hasOriginal = computed(() => stored.value != null);
+  /** Le type de la chronique garde ses relevés d'origine : la copie existe ou viendra au premier ajustement. */
+  const keepsOriginal = computed(() =>
+    resolveGraphEditingPolicy(observation.sharedState.currentObservation).keepOriginal);
   /** La copie, `null` si elle est absente ou illisible. */
   const snapshot = computed(() => readOriginalReadings({ [ORIGINAL_READINGS_META_KEY]: stored.value }));
 
   const currentReadings = () => observation.readings.sharedState.currentReadings as unknown as ICoreReading[];
+  const protocol = () => (observation.protocol.sharedState.currentProtocol?._items ?? []) as unknown as IProtocolItem[];
   const diff = computed<OriginalDiff>(() => (snapshot.value
-    ? diffWithOriginal(snapshot.value.readings, currentReadings())
+    ? diffWithOriginal(snapshot.value.readings, currentReadings(), protocol())
     : EMPTY_DIFF));
+
+  /** Les relevés ne donnent plus le même graphe que la copie. */
+  const changed = computed(() =>
+    diff.value.missing.length > 0 || diff.value.extra.length > 0 || diff.value.reordered);
 
   /** Les relevés peuvent être écrits ici (l'avertissement ne concerne que les ajustements). */
   const canRestore = computed(() => snapshot.value !== null
     && !!observation.sharedState.currentObservation?.id
     && availability.block.value !== 'locked' && availability.block.value !== 'recording');
 
-  /** Remet les relevés d'origine, en une seule action annulable. Faux si rien n'a été écrit. */
+  /** Remet les relevés d'origine, en une seule action annulable. Faux si ce n'est pas possible. */
   const restore = async (): Promise<boolean> => {
     if (!snapshot.value || !canRestore.value) return false;
-    const operations = planRestoreOriginal(snapshot.value.readings, currentReadings());
-    return commit({ operations, summary: summarizeBatch('restore-original', operations) });
+    const { ok } = await commit(() => {
+      if (!snapshot.value) return null;
+      const operations = planRestoreOriginal(snapshot.value.readings, currentReadings());
+      return { operations, summary: summarizeBatch('restore-original', operations) };
+    });
+    return ok;
   };
 
   const ghostReadings = computed<ICoreReading[] | null>(() => (showGhost.value && snapshot.value
@@ -81,5 +96,5 @@ export function useOriginalReadings() {
     return () => scope.stop();
   };
 
-  return { hasOriginal, snapshot, diff, showGhost, canRestore, restore, attach };
+  return { hasOriginal, keepsOriginal, snapshot, diff, changed, showGhost, canRestore, restore, attach };
 }

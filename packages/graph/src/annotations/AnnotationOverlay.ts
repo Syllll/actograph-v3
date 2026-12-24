@@ -4,17 +4,17 @@ import type { AnnotationChangeEvent, GraphToolHost } from '../interaction/types'
 import { measureAxisTextWidth } from '../utils/text-metrics.utils';
 import {
   BUBBLE_PADDING_PX,
-  LINE_HEIGHT_RATIO,
   PIN_RADIUS_PX,
-  ZONE_LABEL_PADDING_PX,
   applyAnnotationPatch,
   hitTestAnnotations,
   layoutAnnotations,
+  lineHeightOf,
   type AnnotationLayout,
   type AnnotationPart,
   type NoteLayout,
   type ZoneLayout,
 } from './annotation-layout';
+import { AnnotationTextCache } from './annotation-text';
 
 const FONT_FAMILY = 'Arial';
 export const ANNOTATION_BUBBLE_FILL = '#FFF6D6';
@@ -37,13 +37,15 @@ interface AnnotationView {
   root: Container;
   graphics: Graphics;
   text: Text;
+  /** Ce qui est dessiné : la vue n'est redessinée que s'il change. */
+  signature: string;
 }
 
 /**
  * Calque écran des annotations (bulles avec flèche, zones, pastilles), dans
  * `overlayRoot`. Dessiné avec `Graphics` et `Text` seulement, pour l'export SVG.
  *
- * Contrat : voir `docs/plans/20261224-ajuster-annoter-graphe.md`, sections 3.6 et 5.2.
+ * Voir `docs/features/ajuster-annoter-graphe.md`.
  */
 export class AnnotationOverlay {
   readonly container: Container;
@@ -56,31 +58,35 @@ export class AnnotationOverlay {
   private preview: { id: string; patch: AnnotationChangeEvent['patch'] } | null = null;
   private draft: { atMs: number; toMs: number; categoryId?: string } | null = null;
   private layouts: AnnotationLayout[] = [];
-  private signature = '[]';
+  /** `GraphToolHost.getRevision` à la dernière disposition. */
+  private laidOutRevision: number | null = null;
   private readonly views = new Map<string, AnnotationView>();
-  private readonly widths = new Map<string, number>();
+  private readonly texts = new AnnotationTextCache((text, fontSize) =>
+    measureAxisTextWidth(text, fontSize, FONT_FAMILY));
 
-  constructor(protected readonly host: GraphToolHost) {
+  constructor(private readonly host: GraphToolHost) {
     this.container = new Container();
     this.container.eventMode = 'none';
   }
 
-  public setItems(items: ResolvedAnnotation[]): void {
-    this.items = items;
-    this.preview = null;
-    this.draft = null;
-    this.widths.clear();
-    this.redraw();
-  }
-
-  public setVisible(visible: boolean): void {
-    this.visible = visible;
-    this.redraw();
-  }
-
-  /** Faux : graphe non interactif, les infobulles sont dessinées en bulles. */
-  public setInteractive(interactive: boolean): void {
-    this.interactive = interactive;
+  /**
+   * Change les données et l'affichage en un seul dessin ; un réglage absent
+   * garde sa valeur. De nouvelles données retirent l'aperçu et l'ébauche.
+   * `interactive: false` : les infobulles sont dessinées en bulles.
+   */
+  public update({ items, visible, interactive }: {
+    items?: ResolvedAnnotation[];
+    visible?: boolean;
+    interactive?: boolean;
+  }): void {
+    if (items) {
+      this.items = items;
+      this.preview = null;
+      this.draft = null;
+      this.texts.keepOnly(new Set(items.map((item) => item.id)));
+    }
+    this.visible = visible ?? this.visible;
+    this.interactive = interactive ?? this.interactive;
     this.redraw();
   }
 
@@ -109,12 +115,14 @@ export class AnnotationOverlay {
 
   /** Aperçu d'un glisser : l'annotation est dessinée avec ce patch, sans changer les données. */
   public setPreview(id: string | null, patch?: AnnotationChangeEvent['patch']): void {
+    if (!patch && !this.preview) return;
     this.preview = id && patch ? { id, patch } : null;
     this.redraw();
   }
 
   /** Ébauche d'une zone en cours de tracé. */
   public setDraft(draft: { atMs: number; toMs: number; categoryId?: string } | null): void {
+    if (!draft && !this.draft) return;
     this.draft = draft;
     this.redraw();
   }
@@ -146,13 +154,12 @@ export class AnnotationOverlay {
   /** Après un dessin de scène. `recreate` libère les textes (textures GPU périmées). */
   public sync(options?: { recreate?: boolean }): void {
     if (options?.recreate) this.releaseViews();
-    this.widths.clear();
-    if (this.render(options?.recreate ?? false)) this.host.requestRender();
+    this.redraw();
   }
 
   /** Après une reprojection. */
   public syncPositions(): void {
-    if (this.render(false)) this.host.requestRender();
+    if (this.laidOutRevision !== this.host.getRevision()) this.redraw();
   }
 
   public destroy(): void {
@@ -163,25 +170,12 @@ export class AnnotationOverlay {
   }
 
   private redraw(): void {
-    this.render(false);
-    this.host.requestRender();
+    if (this.render()) this.host.requestRender();
   }
 
-  private measure = (text: string): number => {
-    const fontSize = this.host.getFontSize();
-    const key = `${fontSize}:${text}`;
-    let width = this.widths.get(key);
-    if (width === undefined) {
-      width = measureAxisTextWidth(text, fontSize, FONT_FAMILY);
-      this.widths.set(key, width);
-    }
-    return width;
-  };
-
   private computeLayouts(): AnnotationLayout[] {
-    const rows = this.visible ? this.host.getRowLayout() : null;
-    if (!rows) return [];
-    const plot = rows.plot;
+    const plot = this.visible ? this.host.getPlotRect() : null;
+    if (!plot) return [];
     let items = this.items;
     const preview = this.exporting ? null : this.preview;
     if (preview) {
@@ -195,44 +189,47 @@ export class AnnotationOverlay {
     }
     return layoutAnnotations(items, {
       plot,
-      // Sans la taille du canevas, le coin du tracé borne les bulles.
       frame: this.host.getCanvasSize(),
       fontSize: this.host.getFontSize(),
       timeToX: (ms) => this.host.timeToX(ms),
       getRowAnchor: (categoryId, name) => this.host.getRowAnchor(categoryId, name),
-      measure: this.measure,
+      texts: this.texts,
       collapsible: this.interactive && !this.exporting,
       openedId: this.openedId,
     });
   }
 
-  /** Vrai si le dessin a changé. */
-  private render(force: boolean): boolean {
+  /** Redessine les vues qui changent. Vrai s'il y en a. */
+  private render(): boolean {
+    this.laidOutRevision = this.host.getRevision();
     this.layouts = this.computeLayouts();
-    const highlighted = this.exporting ? null : this.highlightedId;
+    const highlightedId = this.exporting ? null : this.highlightedId;
     const fontSize = this.host.getFontSize();
-    const signature = this.layouts.length
-      ? JSON.stringify([this.layouts, highlighted, fontSize])
-      : '[]';
-    if (!force && signature === this.signature) return false;
-    this.signature = signature;
+    let changed = false;
 
-    const kept = new Set(this.layouts.map((layout) => layout.id));
+    const shown = new Set(this.layouts.map((layout) => layout.id));
     for (const [id, view] of this.views) {
-      if (!kept.has(id)) {
-        view.root.destroy({ children: true });
-        this.views.delete(id);
-      }
+      if (shown.has(id)) continue;
+      view.root.destroy({ children: true });
+      this.views.delete(id);
+      changed = true;
     }
-    this.container.removeChildren();
-    for (const layout of this.layouts) {
+    for (const [index, layout] of this.layouts.entries()) {
       const view = this.getView(layout.id);
+      if (this.container.children[index] !== view.root) {
+        this.container.addChildAt(view.root, Math.min(index, this.container.children.length));
+        changed = true;
+      }
+      const highlighted = layout.id === highlightedId;
+      const signature = JSON.stringify([layout, highlighted, fontSize]);
+      if (signature === view.signature) continue;
+      view.signature = signature;
+      changed = true;
       view.graphics.clear();
-      if (layout.kind === 'zone') this.drawZone(view, layout, layout.id === highlighted, fontSize);
-      else this.drawNote(view, layout, layout.id === highlighted, fontSize);
-      this.container.addChild(view.root);
+      if (layout.kind === 'zone') this.drawZone(view, layout, highlighted, fontSize);
+      else this.drawNote(view, layout, highlighted, fontSize);
     }
-    return true;
+    return changed;
   }
 
   private getView(id: string): AnnotationView {
@@ -246,7 +243,7 @@ export class AnnotationOverlay {
       });
       root.addChild(graphics);
       root.addChild(text);
-      view = { root, graphics, text };
+      view = { root, graphics, text, signature: '' };
       this.views.set(id, view);
     }
     return view;
@@ -255,7 +252,6 @@ export class AnnotationOverlay {
   private releaseViews(): void {
     for (const view of this.views.values()) view.root.destroy({ children: true });
     this.views.clear();
-    this.signature = '';
   }
 
   private setText(view: AnnotationView, content: string, x: number, y: number, fontSize: number): void {
@@ -263,7 +259,7 @@ export class AnnotationOverlay {
     text.visible = content !== '';
     if (text.style.fontSize !== fontSize) {
       text.style.fontSize = fontSize;
-      text.style.lineHeight = Math.round(fontSize * LINE_HEIGHT_RATIO);
+      text.style.lineHeight = lineHeightOf(fontSize);
     }
     if (text.text !== content) text.text = content;
     text.position.set(x, y);
@@ -285,7 +281,7 @@ export class AnnotationOverlay {
         graphics.stroke({ color: ANNOTATION_BUBBLE_BORDER, width: 1 });
       }
     }
-    this.setText(view, zone.label, left + ZONE_LABEL_PADDING_PX, top + ZONE_LABEL_PADDING_PX, fontSize);
+    this.setText(view, zone.label, zone.labelRect?.left ?? 0, zone.labelRect?.top ?? 0, fontSize);
   }
 
   private drawNote(view: AnnotationView, note: NoteLayout, highlighted: boolean, fontSize: number): void {

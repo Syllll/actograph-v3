@@ -21,11 +21,11 @@ La politique vient du registre des types (`graphEditing` dans `packages/core/src
 
 Blocages (`usePlotEditingAvailability`) : `none` (pas de chronique, ou pas de relevé de début), `locked` (lecture seule ou opération en cours), `recording` (session d'enregistrement ouverte : le minuteur écrit dans les mêmes relevés), `consent` (type gardé, avertissement pas encore accepté), `null`. Annoter n'est bloqué que par `locked`.
 
-**Avertissement.** Choisir Ajuster sur un type gardé sans acceptation ouvre un dialogue : ajuster, ajuster une copie de la chronique, ou ne rien changer. L'acceptation est écrite dans `meta.readingsAdjustment`.
+**Avertissement.** Choisir Ajuster sur un type gardé sans acceptation ouvre un dialogue : ajuster, ajuster une copie de la chronique, ou ne rien changer. L'acceptation est écrite dans `meta.readingsAdjustment`. Créer la copie et l'ouvrir sont deux étapes : si l'ouverture échoue, le message le dit et un nouvel essai ouvre la copie déjà faite.
 
 ## Gestes et constantes
 
-Les constantes sont dans `packages/graph/src/interaction/types.ts`.
+Les constantes sont dans `packages/graph/src/interaction/constants.ts`.
 
 | Constante | Valeur | Rôle |
 |---|---|---|
@@ -46,13 +46,13 @@ Les constantes sont dans `packages/graph/src/interaction/types.ts`.
 
 **Cibles** : une poignée par changement d'état et par fin explicite, un cercle par événement ponctuel. Un segment est le corps d'un état entre deux changements. Début, Fin et pauses ne sont pas des cibles. Les catégories en arrière-plan n'ont pas de cibles ; en traits verticaux, les poignées seulement.
 
-**Zones jamais superposées.** À chaque dessin et à chaque zoom, deux cibles dont les zones se toucheraient sont désactivées toutes les deux (grises). Un toucher propose « Agrandir ici » et un bandeau donne le nombre de points désactivés. La molette et le pincement ne changent pas.
+**Zones jamais superposées.** À chaque dessin et à chaque zoom, deux cibles dont les zones se toucheraient sont désactivées toutes les deux (grises). Un toucher propose « Agrandir ici » et un bandeau donne le nombre de points désactivés (`disabledCount` d'`adjustDensity`). La molette et le pincement ne changent pas.
 
 | Geste | Résultat | Relevés écrits |
 |---|---|---|
 | Glisser une poignée | Le changement se déplace, borné par ses voisins | 1 modifié |
 | Glisser un segment à l'horizontale | Déplacé en entier ; un seul bout s'il n'y en a qu'un de déplaçable | 2 (ou 1) modifiés |
-| Glisser un segment à la verticale (traits) | Il change d'observable | 1 modifié, doublons voisins supprimés |
+| Glisser un segment à la verticale (traits) | Il change d'observable | 1 modifié, état répété fondu dans son voisin |
 | Glisser un événement ponctuel | Il se déplace | 1 modifié |
 | Toucher un segment ou sa poignée, type gardé | Menu : Remplacer par, À partir de cet instant passer à (absent sur une poignée), Supprimer cet état, Dates exactes | selon le choix |
 | Toucher un segment, type libre | L'éditeur de l'écran | selon la saisie |
@@ -60,23 +60,23 @@ Les constantes sont dans `packages/graph/src/interaction/types.ts`.
 | Toucher un événement ponctuel, ou son trait vertical | Gardé : menu Supprimer, Date exacte. Libre : panneau d'événement | selon le choix |
 | Toucher un point désactivé (gris) | Menu « Agrandir ici », pour tous les types | aucun |
 
-**Bornes d'un déplacement** : strictement entre le relevé précédent et le suivant de la même catégorie (1 ms au moins), dans la séance, jamais dans une pause. **Accrochage** : jour civil si la chronique est en dates seules, sinon le plus grand pas rond inférieur à la durée d'un pixel, avec un aimant à 6 px sur les relevés des autres catégories. Règles pures : `snapAdjustTime` et `planAdjust` (`@actograph/core`).
+**Bornes d'un déplacement** : strictement entre le relevé précédent et le suivant de la même catégorie (1 ms au moins), dans la séance, jamais dans une pause. **Accrochage** : midi du jour civil si la chronique est en dates seules, sinon le plus grand pas rond inférieur à la durée d'un pixel, avec un aimant à 6 px sur les relevés des autres catégories. En dates seules, un segment change de jours civils (`civilDays` de `move-segment`) : chaque bout garde son heure, même si l'heure légale change entre les deux positions. Règles pures : `snapAdjustTime` et `planAdjust` (`@actograph/core`).
 
 **Menu d'un toucher** (`AdjustSegmentMenu.vue`) : près du point touché, en bas d'écran sous 600 px. Il n'écrit rien, il rend un choix. Il ne propose que les observables pour lesquels `planAdjust` accepte l'action ; sans aucun choix possible (hors séance, pendant une pause), la raison est affichée à la place. Il reste inerte 350 ms après l'ouverture : un double toucher ne choisit rien. Fermer sans choisir ne change rien. « Dates exactes » ouvre l'éditeur de l'écran. L'instant proposé suit l'accrochage du glisser.
 
 **« Agrandir ici »** divise la période visible par `DENSE_ZOOM_FACTOR` autour du point, par le même chemin que la réglette de temps (les champs « Du / Au » suivent), et remet la loupe à zéro. Deux points au même instant exact peuvent rester trop proches quel que soit l'agrandissement : le menu propose alors aussi leurs dates exactes.
 
-**Bandeau** (`AdjustHintBar.vue`), dans l'outil Ajuster seulement : les gestes, dits pour la souris ou pour le doigt (`$q.platform.has.touch`) et selon la politique (menu ou éditeur), puis « N changements trop rapprochés : agrandissez pour les ajuster. » s'il y en a.
+**Bandeau** (`AdjustHintBar.vue`), dans l'outil Ajuster seulement, sur toute la largeur de l'écran, au-dessus du graphe : les gestes selon la politique (menu ou éditeur), puis « N points trop rapprochés : agrandissez pour les ajuster. » s'il y en a. Les gestes sont dits pour le pointeur du dernier appui (`use-pointer-kind`) ; avant tout appui, le doigt sur un appareil mobile, la souris ailleurs. Sous 600 px (`NARROW_WINDOW_PX`), une seule ligne : le nombre de points trop rapprochés, sinon les gestes en bref.
 
 **Refus.** Un geste refusé n'écrit rien : l'aperçu est effacé et un message court en donne la raison (`graphTools.refused.*`, une par motif de `planAdjust`).
 
-Après chaque action, un message dit ce qui a été écrit, avec « Annuler ». Une annotation posée exactement sur le changement ou l'événement déplacé le suit dans la même action ; une annotation d'un segment qui change d'observable change de ligne.
+Après chaque action, un message en haut de l'écran (la réglette de temps est en bas) dit ce qui a été écrit, avec « Annuler ». Une heure ou une durée s'y dit « de 04:28 à 05:10 », une date « du 24/12/2026 au 25/12/2026 » : `use-adjust-summary-text` choisit la variante `-date` du texte. Une annotation posée exactement sur le changement ou l'événement déplacé le suit dans la même action ; une annotation d'un segment qui change d'observable change de ligne.
 
 ## Annoter
 
 - Deux sortes : **note** (bulle reliée à un point par une flèche) et **zone** (intervalle teinté avec un libellé). Texte brut, 500 caractères (`ANNOTATION_TEXT_MAX_LENGTH`), 500 annotations par chronique (`ANNOTATIONS_MAX_ITEMS`).
 - Note en **bulle** (par défaut) ou en **infobulle** : une pastille, le texte au survol ou au toucher, dans les trois outils. À l'export et sur mobile, elle est dessinée comme une bulle.
-- Sous-outil « Bulle » : toucher un point vide pose la note. « Zone » : prendre la main puis glisser (largeur minimale `ZONE_MIN_WIDTH_PX`, 6 px). L'éditeur (`AnnotationEditor.vue`) s'ouvre près du point, en bas d'écran en fenêtre étroite. Toute fermeture (bouton, Échap, clic à côté, Ctrl+Entrée) valide.
+- Sous-outil « Bulle » : toucher un point vide pose la note. « Zone » : prendre la main puis glisser (largeur minimale `ZONE_MIN_WIDTH_PX`, 6 px). L'éditeur (`AnnotationEditor.vue`) s'ouvre près du point, en bas d'écran en fenêtre étroite. Toute fermeture (bouton, Échap, clic à côté, Ctrl+Entrée) valide. Si l'enregistrement échoue, l'éditeur se rouvre avec le texte saisi.
 - **Sans texte, pas d'annotation** : une création fermée vide n'est pas écrite ; vider le texte d'une annotation existante la supprime (annulable).
 - On déplace la bulle (décalage), la pointe (nouvel ancrage) et les bords d'une zone avec la même prise en main que dans Ajuster.
 - Une note neuve est décalée de 56 px au-dessus de sa pointe.
@@ -109,9 +109,9 @@ L'API fusionne `meta` au premier niveau : chaque clé est toujours réécrite en
 ```
 
 - `at`, `to` : millisecondes dans le repère des relevés. `offset` : décalage du centre de la bulle par rapport à la pointe, en pixels écran.
-- Lecture tolérante : champs et sortes inconnus sont conservés à l'écriture ; `v` supérieur à 1 met les annotations en lecture seule. Les valeurs par défaut (`show`, `offset`) ne sont pas écrites à la lecture ; `resolveAnnotationsForGraph` les applique.
-- Les listes de chroniques de l'API retirent `meta.originalReadings` ; l'ouverture d'une chronique la renvoie.
-- La fusion de chroniques reprend les annotations des sources (`mergeAnnotations`), pas l'accord ni les relevés d'origine.
+- Lecture tolérante : champs, sortes et valeurs facultatives non compris sont conservés à l'écriture, un identifiant en double en reçoit un autre ; `v` supérieur à 1 met les annotations en lecture seule. Les valeurs par défaut (`show`, `offset`) ne sont pas écrites à la lecture ; `resolveAnnotationsForGraph` les applique.
+- Les listes de chroniques de l'API retirent `meta.originalReadings` ; l'ouverture d'une chronique la renvoie. L'API refuse de remplacer une copie déjà enregistrée.
+- La fusion de chroniques reprend toutes les annotations des sources, chacune sur sa ligne du protocole fusionné (`mergeAnnotations`), pas l'accord ni les relevés d'origine.
 
 ## Architecture
 
@@ -120,27 +120,31 @@ Les règles sont dans `@actograph/core` (pures, Jest), la géométrie et les ges
 | Couche | Fichiers |
 |---|---|
 | Core | `annotations/`, `graph-adjust/` (modèle, plan, accrochage, historique), `original-readings/` |
-| Moteur | `interaction/` (contrôleur, prise en main, zones de saisie), `adjust/`, `annotations/`, `ghost/` ; voir [moteur de graphe](../graph-engine-v2.md#outils-du-graphe) |
-| Front | `composables/graph-tools/` (`use-graph-tools`, `use-graph-history`, `use-readings-batch`, `use-adjust-consent`, `use-original-readings`, `use-graph-annotations`, `meta-patch`), `components/graph-tools/` |
+| Moteur | `interaction/` (contrôleur, prise en main, zones de saisie, constantes), `adjust/`, `annotations/`, `ghost/` ; voir [moteur de graphe](../graph-engine-v2.md#outils-du-graphe) |
+| Front | `composables/graph-tools/` (`use-graph-tools`, `use-graph-history`, `use-history-shortcuts`, `use-readings-batch`, `use-graph-adjusting`, `adjust-engine-binding`, `adjust-tap`, `use-adjust-consent`, `use-original-readings`, `use-graph-annotations`, `meta-patch`), `components/graph-tools/` |
 
-`use-graph-tools-attachment` branche chaque partie sur le moteur prêt de `GraphCore`, donc de la même façon sur la page Graphe et dans l'Atelier. `use-graph-adjusting` donne les cibles et l'accrochage, puis traite `adjustDrop` (plan, puis `commit`), `adjustTap` (menu ou éditeur) et `adjustDensity`. Les cibles ne sont redonnées que si elles ont changé, juste avant un redessin complet (`onBeforeRedraw` de `use-graph`) : les redonner annule un geste en cours. L'aperçu d'un glisser reste jusqu'au redessin ; si rien n'est écrit, `clearAdjustPreview()` l'efface. Les événements s'éditent dans `EventEditPanel`, piloté par `use-event-panel` et affiché par `EventPanelHost` (un seul panneau ouvert à la fois).
+`use-graph-tools-attachment` branche chaque partie sur le moteur prêt de `GraphCore`, donc de la même façon sur la page Graphe et dans l'Atelier. `use-graph-adjusting` réunit trois parties : `adjust-engine-binding` (cibles et accrochage donnés au moteur, événements `adjustDrop`, `adjustTap` et `adjustDensity` reçus), `adjust-tap` (menu ou éditeur) et l'écriture par `commit`. Les cibles ne sont redonnées que si elles ont changé, juste avant un redessin complet (`onBeforeRedraw` de `use-graph`) : les redonner annule un geste en cours. L'aperçu d'un glisser reste jusqu'au redessin ; si rien n'est écrit, `clearAdjustPreview()` l'efface. Les événements s'éditent dans `EventEditPanel`, piloté par `use-event-panel` et affiché par `EventPanelHost` (un seul panneau ouvert à la fois). Menu, panneaux et éditeur d'annotation se placent par `utils/anchored-position.ts`.
+
+**Une seule file d'écriture** (`runGraphWrite`). `commit(planifier)` reçoit une fonction, appelée à son tour dans la file : les saisies en attente sont d'abord enregistrées, puis le lot est calculé sur les relevés du moment. Un geste fait pendant une écriture lente part donc de son résultat, et les éditeurs de plage et d'événement refont leur plan à ce moment. `commit` rend l'identifiant de l'action inscrite : un recul du Début s'y rattache si elle est encore la dernière, sinon il devient une action à part (`start-move`). Chaque attente (question, copie, écriture) vérifie ensuite que la même chronique est ouverte.
 
 `use-graph-annotations` ne copie pas l'état : il le lit dans `observation.meta.annotations`, pousse `resolveAnnotationsForGraph` vers le moteur à chaque changement et traite `annotationCreate`, `annotationTap` et `annotationChange` (ignorés hors de l'outil Annoter). Annuler réécrit `meta.annotations`, et le graphe suit.
 
 ## Relevés d'origine
 
-Pour un type gardé, juste avant le premier ajustement écrit, tous les relevés sont copiés dans `meta.originalReadings`. Si cette écriture échoue, l'ajustement n'est pas écrit. La copie n'est jamais mise à jour ensuite, et elle ne sert qu'à « Voir » (interrupteur « Avant ajustement » en pointillé, dialogue en lecture seule avec les différences) et à « Rétablir ». Rétablir est un lot transactionnel : les relevés absents de la copie sont supprimés (ceux saisis dans le tableau depuis aussi, la confirmation les compte), les absents sont recréés, les autres ne bougent pas. La comparaison porte sur le contenu (type, nom, instant, description), les identifiants changeant au passage par un fichier.
+Pour un type gardé, juste avant le premier ajustement écrit, tous les relevés sont copiés dans `meta.originalReadings`. Si cette écriture échoue, l'ajustement n'est pas écrit ; l'essai suivant relit d'abord la chronique sur le serveur, qui a pu recevoir la copie sans que sa réponse arrive. La copie n'est jamais mise à jour ensuite, et elle ne sert qu'à « Voir » (interrupteur « Avant ajustement » en pointillé, dialogue en lecture seule avec les différences) et à « Rétablir ». Rétablir est un lot transactionnel : les relevés absents de la copie sont supprimés (ceux saisis dans le tableau depuis aussi, la confirmation les compte), les absents sont recréés, les autres ne bougent pas, sauf leur rang au même instant quand l'ordre d'origine le demande. La comparaison porte sur le contenu (type, nom, instant, description), les identifiants changeant au passage par un fichier ; l'ordre au même instant ne compte que s'il change les plages (`reordered`). Dans la barre, la place des deux commandes est réservée avant la première copie : sa hauteur ne change pas pendant un geste.
 
 ## Historique
 
-Une pile d'actions par chronique ouverte, en mémoire et propre à la fenêtre, 100 au plus (`HISTORY_LIMIT`). Une action : un geste d'ajustement, une création, modification ou suppression d'annotation, un « Rétablir les relevés d'origine ». Annuler et rétablir (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y, hors champ de saisie), revenir à une action, « Tout annuler ». Avant chaque pas, l'état attendu est comparé à l'état courant ; s'il a changé ailleurs, l'action est refusée et la pile vidée. Masquer les annotations n'est pas une action.
+Une pile d'actions par chronique ouverte, en mémoire et propre à la fenêtre, 100 au plus (`HISTORY_LIMIT`). Une action : un geste d'ajustement, une création, modification ou suppression d'annotation, un « Rétablir les relevés d'origine ». Annuler et rétablir (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y, hors champ de saisie et sans éditeur, dialogue ni menu ouvert : `utils/open-editors.ts`), revenir à une action, « Tout annuler ». Avant chaque pas, l'état attendu est comparé à l'état courant ; s'il a changé ailleurs, l'action est refusée et la pile vidée. Un relevé recréé reprend sa place parmi ceux du même instant. Masquer les annotations n'est pas une action.
+
+Un pas écrit les relevés, puis les annotations. Si la seconde écriture échoue, le message le dit et elle est gardée : rejouée toutes les cinq secondes, au retour du réseau et avant toute autre écriture du graphe, qui ne part pas tant qu'elle n'a pas réussi.
 
 ## Exports et conversion
 
 - **PNG, JPEG, SVG** : case « Avec les annotations », cochée si elles sont affichées, absente s'il n'y en a pas. Cochée alors qu'elles sont masquées, elles sont affichées le temps de la capture. Les calques d'outil (poignées, aperçu, tracé d'origine) ne sont jamais exportés.
 - **Excel** (export des relevés) : feuille « Annotations » (Instant, Fin, Sorte, Catégorie, Observable, Texte, Affichage), titres dans la langue affichée, instants au format des relevés du fichier (millisecondes en durées, date ISO sinon). Le CSV ne change pas. À l'import, cette feuille (reconnue à son nom et à ses titres, en français ou en anglais) est ignorée sans question.
 - **`.jchronic`**, sauvegarde automatique, cloud, duplication : `meta` passe tel quel.
-- **Dates ↔ durées** (`useChronicleType().convertTo`) : les annotations sont décalées par `shiftAnnotations`, dans la même requête. Vers des durées, l'origine est le Début automatique retiré, à défaut la première annotation ; vers des dates, l'instant de la conversion. Une chronique qui a des relevés ne se convertit toujours pas.
+- **Dates ↔ durées** (`useChronicleType().convertTo`) : les annotations sont décalées par `shiftAnnotations`, dans la même requête. Vers des durées, l'origine est le Début automatique retiré, à défaut la première annotation ; vers des dates, l'instant de la conversion, qui est aussi celui du Début posé ensuite. Une chronique qui a des relevés ne se convertit toujours pas.
 
 ## Mobile
 
@@ -148,7 +152,7 @@ Le mobile dessine avec le même `PixiApp` et appelle `setAnnotations(..., { inte
 
 ## Essais de bout en bout
 
-`e2e/web/ajuster-annoter.spec.cjs` ajuste à la souris, annule, rétablit, revient aux relevés d'origine, annote, recharge, exporte et réimporte. Le canevas ne donnant pas ses cibles au navigateur, un crochet les expose, seulement si la page a posé `window.__ACTOGRAPH_E2E__ = true` avant le montage du graphe : `window.__ACTOGRAPH_ADJUST_TARGETS__()` rend les poignées et les centres des segments (`{ kind, id, categoryId, observableName, x, y, offered }`, en coordonnées de la fenêtre ; `offered` est faux pour un point désactivé). Lecture seule, retiré au débranchement.
+`e2e/web/ajuster-annoter.spec.cjs` ajuste à la souris sur la page Graphe et dans l'Atelier, et au doigt sur 412 px (Chromium seulement : Playwright n'y simule un doigt que par le protocole du navigateur). Il annule, rétablit, revient aux relevés d'origine, annote, recharge, exporte et réimporte. Le canevas ne disant pas ce qu'il montre, deux crochets l'exposent, seulement si la page a posé `window.__ACTOGRAPH_E2E__ = true` avant le montage du graphe (`e2e-hooks.ts`). `window.__ACTOGRAPH_ANNOTATIONS__()` rend les textes des annotations montrées. `window.__ACTOGRAPH_ADJUST_TARGETS__()` rend les poignées et les centres des segments (`{ kind, id, categoryId, observableName, x, y, offered }`, en coordonnées de la fenêtre ; `offered` est faux pour un point désactivé). Lecture seule, retirés au débranchement.
 
 ## Limites connues
 

@@ -11,7 +11,9 @@
       <template v-else>
         <div class="text-body2">{{ t('graphTools.original.frozenAt', frozenAt) }}</div>
         <div class="text-body2 q-mt-xs" data-testid="original-readings-summary">{{ summary }}</div>
-        <div v-if="changed" class="text-caption text-grey-8">{{ t('graphTools.original.modifiedHint') }}</div>
+        <div v-if="changed" class="text-caption text-grey-8">
+          {{ t(diff.reordered ? 'graphTools.original.reorderedHint' : 'graphTools.original.modifiedHint') }}
+        </div>
         <q-table
           class="original-readings__table q-mt-md"
           flat
@@ -75,14 +77,13 @@ export default defineComponent({
   setup() {
     const { t, locale } = useI18n();
     const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();
-    const { snapshot, diff, canRestore } = useOriginalReadings();
+    const { snapshot, diff, changed, canRestore } = useOriginalReadings();
     const { formatInstant } = useAdjustSummaryText();
 
     const frozenAt = computed(() => ({
       date: snapshot.value?.frozenAt.toLocaleDateString(locale.value) ?? '',
       time: snapshot.value?.frozenAt.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' }) ?? '',
     }));
-    const changed = computed(() => diff.value.missing.length > 0 || diff.value.extra.length > 0);
     const summary = computed(() => {
       const counts = { kept: diff.value.kept, missing: diff.value.missing.length, extra: diff.value.extra.length };
       const text = (['kept', 'missing', 'extra'] as const)
@@ -117,6 +118,7 @@ export default defineComponent({
       onDialogOK,
       onDialogCancel,
       snapshot,
+      diff,
       canRestore,
       frozenAt,
       summary,

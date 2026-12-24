@@ -42,10 +42,12 @@ function setup(mode: DisplayModeEnum, extra: {
     readingsPerCategory: [{ category, readings: [] }],
     graphRenderOptions: {},
     getDateTimePos: (date: Date | string) => new Date(date).getTime(),
-    getVisibleXBounds: () => extra.visible ?? null,
     getEffectiveDisplayMode: () => mode,
   } as unknown as GraphContext;
-  const host = fakeHost({ getContext: () => context });
+  const host = fakeHost({
+    getContext: () => context,
+    ...(extra.visible ? { getPlotArea: () => ({ ...extra.visible!, top: 50, bottom: 350 }) } : {}),
+  });
   return { host, overlay: new GhostOverlay(host) };
 }
 
@@ -62,6 +64,19 @@ describe('GhostOverlay', () => {
     overlay.sync();
     overlay.syncPositions();
     expect(host.requestRender).toHaveBeenCalledTimes(1);
+  });
+
+  it('ne reprojette rien tant que la vue ne bouge pas', () => {
+    const { overlay, host } = setup(DisplayModeEnum.Normal);
+    overlay.setReadings(readings);
+    const timeToX = jest.spyOn(host, 'timeToX');
+    const revision = host.getRevision();
+    jest.spyOn(host, 'getRevision').mockReturnValue(revision);
+    overlay.syncPositions();
+    expect(timeToX).toHaveBeenCalled();
+    timeToX.mockClear();
+    overlay.syncPositions();
+    expect(timeToX).not.toHaveBeenCalled();
   });
 
   it('frise : liseré en haut du bandeau et un trait à chaque changement', () => {
@@ -84,7 +99,7 @@ describe('GhostOverlay', () => {
   });
 
   it('coupe à la plage visible', () => {
-    const { overlay } = setup(DisplayModeEnum.Normal, { visible: { left: 1500, right: 2500 } });
+    const { overlay } = setup(DisplayModeEnum.Normal, { visible: { left: 250, right: 350 } });
     overlay.setReadings(readings);
     expect(overlay.getShapes().lines.map((l) => [l.x1, l.x2])).toEqual([[250, 300], [300, 300], [300, 350]]);
   });

@@ -1,10 +1,6 @@
 import { HoldToGrab } from '../interaction/hold-to-grab';
-import {
-  GRAB_HOLD_MS,
-  GRAB_HOLD_TOLERANCE_PX,
-  GRAB_MOUSE_THRESHOLD_PX,
-  type ToolPointer,
-} from '../interaction/types';
+import { GRAB_HOLD_MS, GRAB_HOLD_TOLERANCE_PX, GRAB_MOUSE_THRESHOLD_PX } from '../interaction/constants';
+import type { ToolPointer } from '../interaction/types';
 
 const at = (x: number, y = 0, pointerType: ToolPointer['pointerType'] = 'touch'): ToolPointer => ({
   pointerId: 1, pointerType, x, y, clientX: x, clientY: y, button: 0,
@@ -38,24 +34,23 @@ describe('HoldToGrab', () => {
     advance(GRAB_HOLD_MS - 1);
     expect(callbacks.onGrab).not.toHaveBeenCalled();
     advance(1);
-    expect(grab.phase).toBe('grabbed');
     // La prise part de la dernière position connue du doigt.
     expect(callbacks.onGrab).toHaveBeenCalledWith(at(10 + GRAB_HOLD_TOLERANCE_PX, 0, type));
     grab.move(at(300, 0, type));
     expect(callbacks.onAbort).not.toHaveBeenCalled();
-    expect(grab.end()).toBe('drop');
-    expect(grab.phase).toBe('idle');
+    expect(callbacks.onGrab).toHaveBeenCalledTimes(1);
   });
 
   it('abandonne si le doigt bouge avant la fin de l’appui', () => {
     const { grab, advance, callbacks, hasTimer } = setup();
     grab.start(at(10), callbacks);
-    expect(grab.move(at(10 + GRAB_HOLD_TOLERANCE_PX + 1))).toBe('idle');
+    grab.move(at(10 + GRAB_HOLD_TOLERANCE_PX + 1));
     expect(callbacks.onAbort).toHaveBeenCalledTimes(1);
     expect(hasTimer()).toBe(false);
     advance(GRAB_HOLD_MS);
+    grab.move(at(300));
     expect(callbacks.onGrab).not.toHaveBeenCalled();
-    expect(grab.end()).toBe('none');
+    expect(callbacks.onAbort).toHaveBeenCalledTimes(1);
   });
 
   it('prend la cible à la souris au seuil de mouvement, sans attente', () => {
@@ -63,35 +58,21 @@ describe('HoldToGrab', () => {
     grab.start(at(10, 0, 'mouse'), callbacks);
     expect(hasTimer()).toBe(false);
     advance(GRAB_HOLD_MS * 2);
-    expect(grab.move(at(10 + GRAB_MOUSE_THRESHOLD_PX, 0, 'mouse'))).toBe('holding');
-    expect(grab.move(at(11 + GRAB_MOUSE_THRESHOLD_PX, 0, 'mouse'))).toBe('grabbed');
+    grab.move(at(10 + GRAB_MOUSE_THRESHOLD_PX, 0, 'mouse'));
+    expect(callbacks.onGrab).not.toHaveBeenCalled();
+    grab.move(at(11 + GRAB_MOUSE_THRESHOLD_PX, 0, 'mouse'));
+    grab.move(at(50, 0, 'mouse'));
     expect(callbacks.onGrab).toHaveBeenCalledTimes(1);
-    expect(grab.end()).toBe('drop');
   });
 
-  it('rend « tap » pour un appui court', () => {
+  it('oublie l’appui interrompu', () => {
     const { grab, advance, callbacks, hasTimer } = setup();
     grab.start(at(10), callbacks);
-    advance(100);
-    expect(grab.end()).toBe('tap');
+    grab.cancel();
     expect(hasTimer()).toBe(false);
+    advance(GRAB_HOLD_MS);
     expect(callbacks.onGrab).not.toHaveBeenCalled();
     expect(callbacks.onAbort).not.toHaveBeenCalled();
-  });
-
-  it('oublie le geste interrompu, avant comme après la prise', () => {
-    const { grab, advance, callbacks } = setup();
-    grab.start(at(10), callbacks);
-    grab.cancel();
-    advance(GRAB_HOLD_MS);
-    expect(callbacks.onGrab).not.toHaveBeenCalled();
-    expect(grab.end()).toBe('none');
-
-    grab.start(at(10), callbacks);
-    advance(GRAB_HOLD_MS);
-    expect(grab.phase).toBe('grabbed');
-    grab.cancel();
-    expect(grab.end()).toBe('none');
   });
 
   it('donne l’avancement de l’appui, de 0 à 1', () => {

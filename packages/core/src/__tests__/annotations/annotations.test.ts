@@ -16,6 +16,7 @@ import {
   shiftAnnotations,
   updateAnnotation,
   writeAnnotations,
+  type AnnotationDraft,
   type AnnotationItem,
   type AnnotationsResult,
   type AnnotationsState,
@@ -104,22 +105,44 @@ describe('readAnnotations / writeAnnotations', () => {
     expect(read.opaque).toEqual([element]);
   });
 
-  it('keeps a second element with the same id opaque', () => {
-    const read = state([note(), note({ text: 'Autre' })]);
-    expect(read.items).toHaveLength(1);
-    expect(read.opaque).toEqual([note({ text: 'Autre' })]);
+  it('gives a second element with the same id a stable new one', () => {
+    const items = [note(), note({ text: 'Autre' }), note({ id: 'a_1-2' }), note({ text: 'Troisième' })];
+    const read = state(items);
+    expect(read.items.map((item) => [item.id, item.text]))
+      .toEqual([['a_1', 'Note'], ['a_1-3', 'Autre'], ['a_1-2', 'Note'], ['a_1-4', 'Troisième']]);
+    expect(read.opaque).toEqual([]);
+    expect(state(items)).toEqual(read);
+    expect(readAnnotations({ annotations: writeAnnotations(read) })).toEqual(read);
   });
 
-  it('normalizes the text, the display, the offset and the height', () => {
-    const read = state([
-      note({ text: 'x'.repeat(ANNOTATION_TEXT_MAX_LENGTH + 5), show: 'popup', offset: { dx: 1 }, y: 'haut' }),
-      note({ id: 'a_2', text: undefined }),
-    ]);
-    expect(read.items[0].text).toHaveLength(ANNOTATION_TEXT_MAX_LENGTH);
-    expect(read.items[0].show).toBe('always');
-    expect(read.items[0]).not.toHaveProperty('offset');
-    expect(read.items[0]).not.toHaveProperty('y');
+  const odd = note({
+    text: 'x'.repeat(ANNOTATION_TEXT_MAX_LENGTH + 5), show: 'popup', offset: { dx: 1 }, y: 'haut',
+  });
+
+  it('keeps optional values it does not understand, and replaces them only for display', () => {
+    const read = state([odd, note({ id: 'a_2', text: undefined })]);
+    expect(read.items[0]).toEqual(odd);
     expect(read.items[1].text).toBe('');
+    expect((writeAnnotations(read).items as unknown[])[0]).toEqual(odd);
+    const [resolved] = resolveAnnotationsForGraph(read, []);
+    expect(resolved).toMatchObject({ show: 'always', offset: { dx: 0, dy: 0 }, yRatio: 0.5 });
+    expect(resolved.text).toHaveLength(ANNOTATION_TEXT_MAX_LENGTH);
+    expect(annotationsToTable(read, { formatTime: String })[1][6]).toBe('always');
+  });
+
+  it('checks the written values only', () => {
+    const moved = unwrap(updateAnnotation(state([odd]), 'a_1', { at: 5 }));
+    expect(moved.items[0]).toEqual({ ...odd, at: 5 });
+    const { id, ...draft } = odd;
+    for (const written of [
+      unwrap(updateAnnotation(state([note()]), id, draft as Partial<AnnotationDraft>)),
+      unwrap(addAnnotation(state(), odd)),
+    ]) {
+      expect(written.items[0].text).toHaveLength(ANNOTATION_TEXT_MAX_LENGTH);
+      expect(written.items[0].show).toBe('always');
+      expect(written.items[0]).not.toHaveProperty('offset');
+      expect(written.items[0]).not.toHaveProperty('y');
+    }
   });
 
   it('is read-only for a later version and refuses every change', () => {
@@ -278,12 +301,12 @@ describe('follow and shift', () => {
 });
 
 describe('mergeAnnotations', () => {
-  it('concatenates, shifts, renames duplicates and drops row identifiers', () => {
+  it('concatenates, renames duplicates and drops row identifiers', () => {
     const left = state([note({ row })], { visible: false, a: 1 });
     const right = state([zone({ id: 'a_1' }), { kind: 'drawing' }], { visible: false, a: 2, b: 3 });
-    const merged = mergeAnnotations([{ state: left }, { state: right, shiftMs: 10 }]);
+    const merged = mergeAnnotations([{ state: left }, { state: right }]);
     expect(merged.items[0]).toEqual(note({ row: { category: 'Lieu', observable: 'Salon' } }));
-    expect(merged.items[1]).toMatchObject({ at: 1010, to: 2010 });
+    expect(merged.items[1]).toMatchObject({ at: 1000, to: 2000 });
     expect(merged.items[1].id).not.toBe('a_1');
     expect(merged.opaque).toEqual([{ kind: 'drawing' }]);
     expect(merged.extra).toEqual({ a: 1, b: 3 });
@@ -297,12 +320,24 @@ describe('mergeAnnotations', () => {
     expect(mergeAnnotations([{ state: hidden }, { state: readAnnotations(null) }]).visible).toBe(false);
   });
 
-  it('keeps the first annotations up to the maximum', () => {
+  it('keeps every annotation, even above the maximum', () => {
     const many = (prefix: string) =>
-      state(Array.from({ length: 300 }, (_, i) => note({ id: `${prefix}${i}` })));
+      state(Array.from({ length: ANNOTATIONS_MAX_ITEMS }, (_, i) => note({ id: `${prefix}${i}` })));
     const merged = mergeAnnotations([{ state: many('l') }, { state: many('r') }]);
-    expect(merged.items).toHaveLength(ANNOTATIONS_MAX_ITEMS);
-    expect(merged.items[ANNOTATIONS_MAX_ITEMS - 1].id).toBe('r199');
+    expect(merged.items).toHaveLength(2 * ANNOTATIONS_MAX_ITEMS);
+    expect(addAnnotation(merged, { kind: 'note', at: 1, text: '' })).toEqual({ ok: false, error: 'limit-reached' });
+  });
+
+  it('gives the rows the identifiers of the merged protocol', () => {
+    const source = state([note({ row })]);
+    const merged = mergeAnnotations([
+      { state: source, itemIds: new Map([['c1', 'n1'], ['o1', 'n2']]) },
+      { state: source, itemIds: new Map([['c1', 'm1']]) },
+    ]);
+    expect(merged.items.map((item) => item.row)).toEqual([
+      { ...row, categoryId: 'n1', observableId: 'n2' },
+      { category: 'Lieu', observable: 'Salon', categoryId: 'm1' },
+    ]);
   });
 
   it('stays read-only when a source comes from a later version', () => {

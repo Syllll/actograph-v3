@@ -8,7 +8,8 @@
  * relevés. Un seul enchaînement à la fois ; aucun sur une chronique dont
  * l'édition n'est pas disponible (`usePlotEditingAvailability`). L'écriture
  * passe par `useReadingsBatch` : une plage enregistrée est une action de
- * l'historique du graphe.
+ * l'historique du graphe. Le plan montré est refait au moment d'écrire ; si
+ * l'ajustement accepté n'est plus celui qu'il faudrait, rien n'est écrit.
  *
  * La présentation (éditeur, aperçu de l'ajustement, confirmations) est
  * fournie par un `RangeEditingPresenter` : par défaut les dialogues
@@ -22,16 +23,17 @@ import { useI18n } from 'vue-i18n';
 import {
   getLocalTimeZone,
   getObservationTimeZone,
-  getReadingRef,
   planRangeDelete,
   planRangeEdit,
   rangeOperationsToBatch,
   readingsToRanges,
+  summarizeBatch,
   TimeDisplayFormatEnum,
   type IProtocolItem,
   type IReading as ICoreReading,
   type RangeAdjustment,
   type RangeEdit,
+  type RangeEditErrorCode,
   type RangeEditPlan,
   type RangeOperation,
   type StateRange,
@@ -42,8 +44,10 @@ import { useChronicleStart } from 'src/composables/use-chronicle-start';
 import { useProtocolEditing } from 'src/composables/use-protocol-editing';
 import { useObservableColor } from 'src/composables/use-observable-color';
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
-import { summarizeBatch, useReadingsBatch } from 'src/composables/graph-tools/use-readings-batch';
+import { useReadingsBatch, type CommitResult } from 'src/composables/graph-tools/use-readings-batch';
 import { askDialog, confirmDialog } from 'src/utils/dialog-promise';
+import { holdEditorOpen } from 'src/utils/open-editors';
+import { currentReadingRef } from 'src/utils/reading-ref';
 import { ProtocolItemTypeEnum } from '@services/observations/protocol.service';
 import RangeEditDialog from 'src/pages/userspace/observation/_components/readings-side/RangeEditDialog.vue';
 import type {
@@ -142,6 +146,10 @@ export interface RangeEditingOptions {
   /** Présentation à utiliser ; sinon celle fournie par l'écran, sinon les dialogues. */
   presenter?: RangeEditingPresenter;
 }
+
+/** Effet d'un ajustement, sans les identifiants : sert à reconnaître celui qui a été accepté. */
+const describeAdjustment = ({ kind, before, after }: RangeAdjustment): string => JSON.stringify(
+  [kind, ...[before, after].map((ranges) => ranges.map(({ observableName, start, end }) => [observableName, start, end]))]);
 
 /** Un seul enchaînement d'édition à la fois, tous écrans confondus. */
 let editorOpen = false;
@@ -265,31 +273,63 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
     return true;
   };
 
-  /** Écrit les relevés d'un plan, en une action ; l'éditeur montre le résultat, l'échec est notifié. */
-  const writeOperations = (code: 'range-save' | 'range-delete', operations: RangeOperation[], observable: string) => {
-    const batch = rangeOperationsToBatch(operations);
-    // Rien à écrire (plage inchangée) : déjà dans l'état voulu.
-    if (batch.length === 0) return Promise.resolve(true);
-    return commit({ operations: batch, summary: summarizeBatch(code, batch, { observable }), silent: true });
+  /** Rend un test : vrai tant que la chronique ouverte est celle de l'appel. */
+  const chronicleGuard = () => {
+    const id = observation.sharedState.currentObservation?.id;
+    return () => observation.sharedState.currentObservation?.id === id;
+  };
+
+  /** Référence actuelle d'un relevé : il a pu recevoir son identifiant pendant la saisie. */
+  const currentRef = (ref: string): string =>
+    currentReadingRef(observation.readings.sharedState.currentReadings, ref);
+
+  const notifyPlanError = (code: RangeEditErrorCode) => {
+    Notify.create({ type: 'warning', message: t(`rangesUi.error_${code}`) });
   };
 
   /**
-   * Applique un plan : direct sans conflit, après accord sinon. `beforeWrite`
-   * (intention de l'éditeur) s'exécute après l'accord, juste avant les relevés.
+   * Opérations du plan refait au moment d'écrire, `null` s'il est refusé (la
+   * raison est affichée). `accepted` : ajustement montré et accepté.
+   */
+  const operationsToWrite = (plan: RangeEditPlan, accepted: RangeAdjustment | null): RangeOperation[] | null => {
+    if (plan.ok) return plan.operations;
+    if (plan.kind === 'error') {
+      notifyPlanError(plan.error.code);
+      return null;
+    }
+    const same = [plan.adjustment, plan.alternative].find((adjustment) =>
+      adjustment && accepted && describeAdjustment(adjustment) === describeAdjustment(accepted));
+    if (!same) Notify.create({ type: 'warning', message: t('rangesUi.changedMeanwhile') });
+    return same?.operations ?? null;
+  };
+
+  /**
+   * Présente un plan (`makePlan`), direct sans conflit, après accord sinon,
+   * puis l'écrit en une action ; l'éditeur montre le résultat, l'échec est
+   * notifié. `beforeWrite` (intention de l'éditeur) s'exécute après l'accord,
+   * juste avant les relevés.
    */
   const applyPlan = async (
-    plan: RangeEditPlan,
-    write: (operations: RangeOperation[]) => Promise<boolean>,
+    makePlan: () => RangeEditPlan,
+    label: { code: 'range-save' | 'range-delete'; observable: string },
     beforeWrite?: () => Promise<boolean>,
     edit: RangeEdit | null = null,
-  ): Promise<boolean> => {
-    if (plan.ok) {
-      if (beforeWrite && !(await beforeWrite())) return false;
-      return write(plan.operations);
-    }
+  ): Promise<CommitResult | null> => {
+    const write = (accepted: RangeAdjustment | null) => commit(() => {
+      const operations = operationsToWrite(makePlan(), accepted);
+      if (!operations) return null;
+      const batch = rangeOperationsToBatch(operations);
+      return {
+        operations: batch, summary: summarizeBatch(label.code, batch, { observable: label.observable }), silent: true,
+      };
+    });
+    const sameChronicle = chronicleGuard();
+    const ready = async () => sameChronicle() && (!beforeWrite || await beforeWrite()) && sameChronicle();
+    const plan = makePlan();
+    if (plan.ok) return (await ready()) ? write(null) : null;
     if (plan.kind === 'error') {
-      Notify.create({ type: 'warning', message: t(`rangesUi.error_${plan.error.code}`) });
-      return false;
+      notifyPlanError(plan.error.code);
+      return null;
     }
     const chosen = await presenter.chooseAdjustment({
       adjustment: plan.adjustment,
@@ -297,9 +337,7 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
       edit,
       ...timeProps(),
     });
-    if (!chosen) return false;
-    if (beforeWrite && !(await beforeWrite())) return false;
-    return write(chosen.operations);
+    return chosen && (await ready()) ? write(chosen) : null;
   };
 
   /**
@@ -319,15 +357,18 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
       return done;
     };
     try {
-      let plan = planRangeEdit(rangesFor(edit, intent), edit);
+      const makePlan = () => planRangeEdit(
+        rangesFor(edit, intent), { ...edit, ...(edit.rangeId ? { rangeId: currentRef(edit.rangeId) } : {}) });
+      const plan = makePlan();
       if (!plan.ok && plan.kind === 'error' && plan.error.code === 'explicit-end-required') {
-        if (!(await enableExplicitEnd(edit.categoryId))) return 'failed';
-        plan = planRangeEdit(rangesFor(edit, intent), edit);
+        const sameChronicle = chronicleGuard();
+        if (!(await enableExplicitEnd(edit.categoryId)) || !sameChronicle()) return 'failed';
       }
       const hasIntent = !!intent.createObservable || !!intent.observableColor;
-      const write = (operations: RangeOperation[]) => writeOperations('range-save', operations, edit.observableName);
-      if (!(await applyPlan(plan, write, hasIntent ? beforeWrite : undefined, edit))) return intentFailed ? 'intent-failed' : 'failed';
-      await withStartMove(() => proposeStartMove(edit.start));
+      const label = { code: 'range-save' as const, observable: edit.observableName };
+      const result = await applyPlan(makePlan, label, hasIntent ? beforeWrite : undefined, edit);
+      if (!result?.ok) return intentFailed ? 'intent-failed' : 'failed';
+      await proposeStartMove(edit.start, (move) => withStartMove(result.entryId, move));
       return 'written';
     } catch (error) {
       notifyError(error);
@@ -348,20 +389,20 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
   const submitDelete = async (rangeId: string): Promise<boolean> => {
     if (!availability.enabled.value) return false;
     try {
-      const plan = planRangeDelete(stateRanges.value, rangeId);
+      const makePlan = () => planRangeDelete(stateRanges.value, currentRef(rangeId));
       const range = stateRanges.value.categories.flatMap((category) => category.ranges)
-        .find((candidate) => candidate.id === rangeId);
-      if (plan.ok) {
+        .find((candidate) => candidate.id === currentRef(rangeId));
+      if (makePlan().ok) {
+        const sameChronicle = chronicleGuard();
         const confirmed = await confirm({
           title: t('rangesUi.deleteTitle'),
           message: describeDeleted(range),
           okLabel: t('rangesUi.delete'),
           destructive: true,
         });
-        if (!confirmed) return false;
+        if (!confirmed || !sameChronicle()) return false;
       }
-      return await applyPlan(plan, (operations) =>
-        writeOperations('range-delete', operations, range?.observableName ?? ''));
+      return (await applyPlan(makePlan, { code: 'range-delete', observable: range?.observableName ?? '' }))?.ok ?? false;
     } catch (error) {
       notifyError(error);
       return false;
@@ -380,10 +421,12 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
   ): Promise<boolean> => {
     if (!availability.enabled.value || editorOpen) return false;
     editorOpen = true;
+    const release = holdEditorOpen();
     try {
       return await runEditor(initial, openOptions.anchor ?? null);
     } finally {
       editorOpen = false;
+      release();
       presenter.close?.();
     }
   };
@@ -405,11 +448,7 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
   type EditOutcome = { kind: 'done'; written: boolean } | { kind: 'retry'; initial: RangeEditInitial };
 
   const editOnce = async (initial: RangeEditInitial | null, anchor: RangeEditAnchor | null): Promise<EditOutcome> => {
-    const currentReadings = () =>
-      observation.readings.sharedState.currentReadings as unknown as ICoreReading[];
-    const source = initial?.rangeId
-      ? currentReadings().find((reading, index) => getReadingRef(reading, index) === initial.rangeId)
-      : undefined;
+    const sameChronicle = chronicleGuard();
     const result = await presenter.editRange({
       categories: categoryOptions.value,
       protocolObservableNames: protocolObservableNames(),
@@ -417,15 +456,7 @@ export const useRangeEditing = (options: RangeEditingOptions = {}) => {
       anchor,
       ...timeProps(),
     });
-    if (!result) return { kind: 'done', written: false };
-    // L'enregistrement automatique a pu donner son identifiant au relevé entre-temps.
-    const index = source ? currentReadings().findIndex((reading) => reading === source ||
-      (!!source.tempId && reading.tempId === source.tempId)) : -1;
-    if (index >= 0) {
-      const ref = getReadingRef(currentReadings()[index], index);
-      if (result.action === 'delete') result.rangeId = ref;
-      else result.edit.rangeId = ref;
-    }
+    if (!result || !sameChronicle()) return { kind: 'done', written: false };
     if (result.action === 'delete') return { kind: 'done', written: await submitDelete(result.rangeId) };
     const outcome = await writeEdit(result.edit, {
       createObservable: result.createObservable,

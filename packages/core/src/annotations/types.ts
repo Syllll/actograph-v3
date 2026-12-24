@@ -1,7 +1,7 @@
 /**
  * Annotations du graphe, enregistrées dans `meta.annotations` de la chronique.
  *
- * Voir `docs/plans/20261224-ajuster-annoter-graphe.md`, sections 3.6 et 4.
+ * Voir `docs/features/ajuster-annoter-graphe.md`.
  * Lecture tolérante : ce qui n'est pas compris est conservé et réécrit tel quel.
  */
 export const ANNOTATIONS_META_KEY = 'annotations';
@@ -27,6 +27,11 @@ export interface AnnotationRow {
   observable?: string;
 }
 
+/**
+ * Annotation enregistrée. `text`, `y`, `show` et `offset` peuvent porter une
+ * valeur non comprise, gardée telle quelle : `resolveAnnotationsForGraph` donne
+ * les valeurs à afficher.
+ */
 export interface AnnotationItem {
   id: string;
   kind: AnnotationKind;

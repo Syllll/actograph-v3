@@ -1,8 +1,7 @@
 /**
  * Disponibilité de l'écriture des relevés depuis le graphe et ses éditeurs, et
- * sa raison : la règle commune des outils du graphe (`useGraphTools`), du clic
- * sur le tracé (`useGraphPlotEditing`), de l'édition des plages
- * (`useRangeEditing`) et des événements (`useEventEditing`).
+ * sa raison : la règle commune des outils du graphe (`useGraphTools`), de
+ * l'édition des plages (`useRangeEditing`) et des événements (`useEventEditing`).
  */
 import { computed } from 'vue';
 import { readAdjustmentConsent, ReadingTypeEnum, resolveGraphEditingPolicy } from '@actograph/core';

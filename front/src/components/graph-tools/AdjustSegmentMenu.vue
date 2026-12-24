@@ -77,6 +77,7 @@
 import { computed, defineComponent, onBeforeUnmount, ref, type PropType } from 'vue';
 import { useDialogPluginComponent, useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
+import { anchoredMenuStyle, NARROW_WINDOW_PX } from 'src/utils/anchored-position';
 
 export type AdjustMenuChoice =
   | { kind: 'replace' | 'switch' | 'add'; observableName: string }
@@ -100,10 +101,7 @@ const ICONS: Record<AdjustMenuAction['kind'], string> = {
   zoom: 'mdi-magnify-plus-outline',
 };
 
-/** Largeur de fenêtre sous laquelle le menu se pose en bas de l'écran. */
-const NARROW_BELOW_PX = 600;
 const WIDTH = 300;
-const MARGIN = 12;
 /** Le menu apparaît sous le doigt : un double toucher ne doit ni choisir ni fermer. */
 const ARMING_MS = 350;
 
@@ -122,27 +120,13 @@ export default defineComponent({
     const { t } = useI18n();
     const $q = useQuasar();
     const { dialogRef, onDialogHide, onDialogOK } = useDialogPluginComponent();
-    const narrow = computed(() => $q.screen.width < NARROW_BELOW_PX);
+    const narrow = computed(() => $q.screen.width < NARROW_WINDOW_PX);
 
     const ready = ref(false);
     const timer = setTimeout(() => { ready.value = true; }, ARMING_MS);
     onBeforeUnmount(() => clearTimeout(timer));
 
-    /** À droite et sous le point, de l'autre côté s'il n'y a pas la place. */
-    const cardStyle = computed(() => {
-      if (narrow.value) return {};
-      const { x, y } = props.client;
-      const { width, height } = $q.screen;
-      const right = x + MARGIN;
-      const left = right + WIDTH + MARGIN <= width ? right : x - MARGIN - WIDTH;
-      const below = y <= height / 2;
-      const room = (below ? height - y : y) - 2 * MARGIN;
-      return {
-        left: `${Math.max(MARGIN, left)}px`,
-        ...(below ? { top: `${y + MARGIN}px` } : { bottom: `${height - y + MARGIN}px` }),
-        maxHeight: `${room}px`,
-      };
-    });
+    const cardStyle = computed(() => (narrow.value ? {} : anchoredMenuStyle(props.client, WIDTH, $q.screen)));
 
     return { t, dialogRef, onDialogHide, onDialogOK, narrow, ready, cardStyle, ICONS };
   },

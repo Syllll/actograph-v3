@@ -7,12 +7,12 @@
  * rétablissement, disponibilité et outil par défaut. L'API est simulée.
  */
 import { nextTick, reactive, ref } from 'vue';
-import type { ReadingBatchOperation } from '@actograph/core';
+import { compareReadingsByTime, summarizeBatch, type ReadingBatchOperation } from '@actograph/core';
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
-import { useGraphHistory } from './use-graph-history';
+import { runGraphWrite, useGraphHistory } from './use-graph-history';
 import { useGraphTools } from './use-graph-tools';
 import { useOriginalReadings } from './use-original-readings';
-import { summarizeBatch, useReadingsBatch } from './use-readings-batch';
+import { useReadingsBatch, type ReadingsBatchPlanner } from './use-readings-batch';
 
 type Item = Record<string, any>;
 const calls: string[] = [];
@@ -24,14 +24,18 @@ const mockState = reactive({
   },
   isChronometerMode: ref(false),
   protocol: { sharedState: { currentProtocol: { _items: [] as Item[] } } },
-  readings: { sharedState: { currentReadings: [] as Item[] }, methods: { applyReadingsBatch: jest.fn() } },
+  readings: { sharedState: { currentReadings: [] as Item[] }, methods: { applyReadingsBatch: jest.fn(), settleReadings: jest.fn() } },
 });
 const mockUpdate = jest.fn();
+const mockFindOne = jest.fn();
 const mockNotify = jest.fn();
-const mockRequest = jest.fn(async () => true);
+const mockRequest = jest.fn<Promise<number | null>, []>();
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockState }));
 jest.mock('@services/observations/index.service', () => ({
-  observationService: { update: (...args: unknown[]) => mockUpdate(...args) },
+  observationService: {
+    update: (...args: unknown[]) => mockUpdate(...args),
+    findOne: (...args: unknown[]) => mockFindOne(...args),
+  },
 }));
 jest.mock('src/composables/use-window-sync', () => ({ useWindowSync: () => ({ canEdit: () => true }) }));
 jest.mock('src/platform/runtime', () => ({ isWeb: false }));
@@ -86,8 +90,12 @@ function open(chronicleMeta: Item = { chronicleType: 'direct', ...CONSENT }) {
 const move = (id: number, seconds: number): ReadingBatchOperation[] =>
   [{ type: 'update', readingId: `id:${id}`, patch: { dateTime: at(seconds) } }];
 const remove = (id: number): ReadingBatchOperation[] => [{ type: 'delete', readingId: `id:${id}` }];
-const commit = (operations: ReadingBatchOperation[], extra: Item = {}) =>
-  useReadingsBatch().commit({ operations, summary: summarizeBatch('move-mark', operations), ...extra });
+const write = (plan: ReadingsBatchPlanner) => useReadingsBatch().commit(plan);
+const commit = async (operations: ReadingBatchOperation[], extra: Item = {}) =>
+  (await write(() => ({ operations, summary: summarizeBatch('move-mark', operations), ...extra }))).ok;
+/** Attend la fin des écritures demandées. */
+const idle = () => runGraphWrite(async () => undefined);
+const messages = () => mockNotify.mock.calls.map(([options]) => options.message);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -95,6 +103,9 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mockUpdate.mockImplementation(async (_id: number, patch: Item) => { calls.push(`meta:${Object.keys(patch.meta).join()}`); });
   mockState.readings.methods.applyReadingsBatch.mockImplementation(applyBatch);
+  mockState.readings.methods.settleReadings.mockResolvedValue(undefined);
+  mockFindOne.mockResolvedValue({ meta: {} });
+  mockRequest.mockResolvedValue(null);
   Object.assign(mockState.sharedState, { readOnlyObservation: null, isPlaying: false, startTime: null });
   // Enregistre les observateurs de changement de chronique avant d'en ouvrir une.
   useGraphHistory();
@@ -135,7 +146,7 @@ describe('commit', () => {
     mockState.readings.methods.applyReadingsBatch.mockRejectedValueOnce(new Error('refusé'));
     expect(await commit(move(2, 12))).toBe(false);
     expect(useGraphHistory().canUndo.value).toBe(false);
-    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ message: 'rangesUi.saveFailed' }));
+    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ message: 'graphTools.feedback.saveFailed' }));
   });
 
   it('inscrit l’action et propose de l’annuler, sauf en silence', async () => {
@@ -168,14 +179,167 @@ describe('commit', () => {
     expect(calls).toEqual([]);
   });
 
-  it('un recul du Début est annulé avec l’action qui l’a demandé', async () => {
-    await commit(move(2, 5));
-    await useReadingsBatch().withStartMove(async () => {
-      mockState.readings.sharedState.currentReadings = mockState.readings.sharedState.currentReadings
-        .map((reading) => (reading.id === 1 ? { ...reading, dateTime: at(3) } : reading));
-    });
+  it('un geste fait pendant une écriture est planifié sur son résultat', async () => {
+    const seen: string[] = [];
+    const later = (seconds: number): ReadingsBatchPlanner => () => {
+      seen.push(rows()[1]);
+      const operations = move(2, seconds);
+      return { operations, summary: summarizeBatch('move-mark', operations) };
+    };
+    open({ chronicleType: 'manual', entryMode: 'manual' });
+    await Promise.all([write(later(12)), write(later(14))]);
+    expect(seen).toEqual(['data:Salon@10', 'data:Salon@12']);
+    expect(rows()[1]).toBe('data:Salon@14');
+  });
+
+  it('les saisies en attente sont enregistrées avant de planifier', async () => {
+    const order: string[] = [];
+    mockState.readings.methods.settleReadings.mockImplementation(async () => { order.push('enregistre'); });
+    await write(() => { order.push('planifie'); return null; });
+    expect(order).toEqual(['enregistre', 'planifie']);
+    mockState.readings.methods.settleReadings.mockRejectedValue(new Error('hors ligne'));
+    expect(await commit(move(2, 12))).toBe(false);
+    expect(messages()).toEqual(['graphTools.feedback.saveFailed']);
+  });
+
+  it('chronique changée avant son tour : rien n’est planifié ni écrit', async () => {
+    const plan = jest.fn(() => null);
+    const written = write(plan);
+    open();
+    expect(await written).toEqual({ ok: false, entryId: null });
+    expect(plan).not.toHaveBeenCalled();
+  });
+
+  it('chronique changée pendant l’écriture : pas d’action dans l’historique de la suivante', async () => {
+    mockState.readings.methods.applyReadingsBatch.mockImplementationOnce(async () => { open(); return { createdRefs: {} }; });
+    await commit(move(2, 12));
+    expect(useGraphHistory().entries.value).toHaveLength(0);
+    expect(mockNotify).not.toHaveBeenCalled();
+  });
+
+  it('réponse perdue : la copie que le serveur a reçue est reprise, jamais remplacée', async () => {
+    mockUpdate.mockRejectedValueOnce(new Error('réponse perdue'));
+    expect(await commit(move(2, 12))).toBe(false);
+    const received = { v: 1, frozenAt: '2026-12-24T10:00:00.000Z', readings: [] };
+    // Encore hors ligne : on ne sait toujours pas, rien n'est écrit.
+    mockFindOne.mockRejectedValueOnce(new Error('hors ligne'));
+    expect(await commit(move(2, 12))).toBe(false);
+    mockFindOne.mockResolvedValueOnce({ meta: { originalReadings: received } });
+    mockUpdate.mockClear();
+    expect(await commit(move(2, 12))).toBe(true);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(meta().originalReadings).toEqual(received);
+  });
+
+  it('écriture non reçue : la copie est refaite', async () => {
+    mockUpdate.mockRejectedValueOnce(new Error('hors ligne'));
+    await commit(move(2, 12));
+    expect(await commit(move(2, 12))).toBe(true);
+    expect(mockFindOne).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(['meta:originalReadings', 'lot']);
+  });
+});
+
+describe('recul du Début', () => {
+  const moveStart = (seconds: number) => () => {
+    mockState.readings.sharedState.currentReadings = mockState.readings.sharedState.currentReadings
+      .map((reading) => (reading.type === 'start' ? { ...reading, dateTime: at(seconds) } : reading));
+  };
+  const action = async (operations: ReadingBatchOperation[]) =>
+    (await write(() => ({ operations, summary: summarizeBatch('move-mark', operations) }))).entryId;
+
+  it('annulé avec l’action qui l’a demandé', async () => {
+    const entryId = await action(move(2, 5));
+    await useReadingsBatch().withStartMove(entryId, moveStart(3));
+    expect(useGraphHistory().entries.value).toHaveLength(1);
     await useGraphHistory().undo();
     expect(rows().slice(0, 2)).toEqual(['start:Début@0', 'data:Salon@10']);
+  });
+
+  it('une autre action a suivi : il a sa propre entrée', async () => {
+    const entryId = await action(move(2, 5));
+    await commit(move(3, 22));
+    await useReadingsBatch().withStartMove(entryId, moveStart(3));
+    const history = useGraphHistory();
+    expect(history.entries.value.map(({ label }) => label.code)).toEqual(['move-mark', 'move-mark', 'start-move']);
+    await history.undo();
+    expect(rows().slice(0, 3)).toEqual(['start:Début@0', 'data:Salon@5', 'data:Terrasse@22']);
+  });
+
+  it('sans action (rien à écrire) : il a sa propre entrée', async () => {
+    expect(await action([])).toBeNull();
+    await useReadingsBatch().withStartMove(null, moveStart(3));
+    expect(useGraphHistory().entries.value.map(({ label }) => label.code)).toEqual(['start-move']);
+  });
+
+  it('refusé par `move` : aucune entrée', async () => {
+    await useReadingsBatch().withStartMove(null, () => undefined);
+    expect(useGraphHistory().entries.value).toHaveLength(0);
+  });
+});
+
+describe('annotations en retard sur un pas d’historique', () => {
+  const annotated = async () => {
+    mockState.protocol.sharedState.currentProtocol._items = [{ id: 'lieu', type: 'category', name: 'Lieu', children: [] }];
+    const item = { id: 'a1', kind: 'note', at: at(10).getTime(), text: 'Ici', row: { categoryId: 'lieu', category: 'Lieu' } };
+    open({ chronicleType: 'manual', entryMode: 'manual', annotations: { v: 1, visible: true, items: [item] } });
+    await commit(move(2, 12), {
+      follow: [{ kind: 'move', categoryId: 'lieu', fromMs: at(10).getTime(), toMs: at(12).getTime() }],
+    });
+    calls.length = 0;
+    mockNotify.mockClear();
+  };
+  const annotationAt = () => new Date(meta().annotations.items[0].at).getUTCSeconds();
+  afterEach(async () => { open(); await idle(); });
+
+  it('le pas est fait, le message le dit, l’écriture suivante la rejoue d’abord', async () => {
+    await annotated();
+    mockUpdate.mockRejectedValueOnce(new Error('hors ligne'));
+    const history = useGraphHistory();
+    expect(await history.undo()).toBe(true);
+    expect([rows()[1], annotationAt()]).toEqual(['data:Salon@10', 12]);
+    expect(messages()).toEqual(['graphTools.history.annotationsDelayed.undo']);
+    expect(await history.redo()).toBe(true);
+    // Annulation rejouée, relevés rétablis, annotations rétablies.
+    expect(calls).toEqual(['lot', 'meta:annotations', 'lot', 'meta:annotations']);
+    expect([rows()[1], annotationAt()]).toEqual(['data:Salon@12', 12]);
+  });
+
+  it('tant qu’elle échoue, rien d’autre ne part', async () => {
+    await annotated();
+    mockUpdate.mockRejectedValue(new Error('hors ligne'));
+    const history = useGraphHistory();
+    await history.undo();
+    calls.length = 0;
+    expect(await history.redo()).toBe(false);
+    expect(await commit(move(3, 22))).toBe(false);
+    expect(calls).toEqual([]);
+    expect(messages().slice(1)).toEqual(Array(2).fill('graphTools.history.annotationsPending'));
+    expect(history.canRedo.value).toBe(true);
+  });
+
+  it('rejouée au retour du réseau', async () => {
+    await annotated();
+    mockUpdate.mockRejectedValueOnce(new Error('hors ligne'));
+    await useGraphHistory().undo();
+    window.dispatchEvent(new Event('online'));
+    await idle();
+    expect(annotationAt()).toBe(10);
+    mockUpdate.mockClear();
+    window.dispatchEvent(new Event('online'));
+    await idle();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('oubliée au changement de chronique', async () => {
+    await annotated();
+    mockUpdate.mockRejectedValueOnce(new Error('hors ligne'));
+    await useGraphHistory().undo();
+    mockUpdate.mockClear();
+    open();
+    window.dispatchEvent(new Event('online'));
+    await idle();
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 });
 
@@ -241,6 +405,15 @@ describe('historique', () => {
     expect(await history.undo()).toBe(false);
     expect(history.canUndo.value).toBe(true);
     expect(await history.undo()).toBe(true);
+  });
+
+  it('un relevé recréé garde sa place parmi ceux du même instant', async () => {
+    mockState.readings.sharedState.currentReadings.splice(2, 0, { id: 5, type: 'data', name: 'Cuisine', dateTime: at(10) });
+    await commit(remove(2));
+    await useGraphHistory().undo();
+    const placed = [...mockState.readings.sharedState.currentReadings]
+      .sort((a, b) => compareReadingsByTime(a as never, b as never)).map(({ name }) => name);
+    expect(placed).toEqual(['Début', 'Salon', 'Cuisine', 'Terrasse', 'Fin']);
   });
 
   it('vidé au changement de chronique', async () => {
@@ -314,15 +487,27 @@ describe('outils', () => {
   it('Ajuster attend l’avertissement ; refusé, l’outil ne change pas', async () => {
     open({ chronicleType: 'direct' });
     const { tool, selectTool } = useGraphTools();
-    mockRequest.mockResolvedValueOnce(false);
+    mockRequest.mockResolvedValueOnce(null);
     await selectTool('adjust');
     expect(tool.value).toBe('view');
     mockRequest.mockImplementationOnce(async () => {
       Object.assign(mockState.sharedState.currentObservation as Item, { meta: { chronicleType: 'direct', ...CONSENT } });
-      return true;
+      return observationId;
     });
     await selectTool('adjust');
     expect(tool.value).toBe('adjust');
+  });
+
+  it('chronique changée pendant l’avertissement : l’outil de la nouvelle ne change pas', async () => {
+    open({ chronicleType: 'direct' });
+    const { tool, selectTool } = useGraphTools();
+    mockRequest.mockImplementationOnce(async () => {
+      const accepted = observationId;
+      open();
+      return accepted;
+    });
+    await selectTool('adjust');
+    expect(tool.value).toBe('view');
   });
 
   it('Annoter reste possible pendant un enregistrement, pas en lecture seule', async () => {

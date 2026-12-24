@@ -1,7 +1,19 @@
 import { ReadingTypeEnum } from '../../enums';
-import { buildAdjustModel, planAdjust, type AdjustAction, type AdjustPlan } from '../../graph-adjust';
+import {
+  buildAdjustModel,
+  buildReadingsChange,
+  commitHistoryStep,
+  createHistory,
+  planAdjust,
+  planHistoryStep,
+  pushHistory,
+  type AdjustAction,
+  type AdjustPlan,
+  type HistoryDirection,
+  type ReadingBatchOperation,
+} from '../../graph-adjust';
 import type { IReading } from '../../types';
-import { applyBatch, at, END, PROTOCOL, readingsOf, seconds, timeline } from './fixtures';
+import { applyBatch, at, END, PROTOCOL, rangesOf, readingsOf, seconds, timeline } from './fixtures';
 
 type Rows = Array<[number, string]>;
 
@@ -87,6 +99,27 @@ describe('move-segment', () => {
     expect(back.follow.map((item) => item.kind === 'move' && seconds(item.fromMs))).toEqual([4, 6]);
   });
 
+  it('en jours civils, les deux bouts restent à midi malgré un changement d’heure', () => {
+    const timeZone = 'Europe/Paris';
+    const noon = (day: string) => Date.parse(`${day}T12:00:00.000Z`) - 3_600_000 * (day < '2026-10-25' ? 2 : 1);
+    const readings = readingsOf([0, 'start'], [1, 'P'], [2, END], [3, 'stop']);
+    ['2026-10-01', '2026-10-20', '2026-10-23', '2026-10-29'].forEach((day, index) => {
+      readings[index].dateTime = new Date(noon(day));
+    });
+    const model = buildAdjustModel(readings, PROTOCOL);
+    const shifted = (deltaMs: number) => {
+      const result = planAdjust(model, { kind: 'move-segment', segmentId: 'id:2', deltaMs, civilDays: { timeZone } });
+      return result.ok
+        ? applyBatch(readings, result.operations).readings.slice(1, 3).map((reading) => reading.dateTime.getTime())
+        : result.reason;
+    };
+    const day = 24 * 3_600_000;
+    expect(shifted(4 * day)).toEqual([noon('2026-10-24'), noon('2026-10-27')]);
+    expect(shifted(6 * day + 3_600_000)).toEqual([noon('2026-10-26'), noon('2026-10-29')]);
+    expect(shifted(-19 * day)).toEqual([noon('2026-10-01'), noon('2026-10-04')]);
+    expect([shifted(7 * day), shifted(-20 * day), shifted(day / 3)]).toEqual(['out-of-bounds', 'out-of-bounds', 'no-change']);
+  });
+
   it('terminé par Fin ou ouvert : seul le début bouge', () => {
     const last = run(LIEU, move('id:4', 2));
     expect([last.data[2], last.counts]).toEqual([[10, 'C'], [0, 1, 0]]);
@@ -147,6 +180,24 @@ describe('change-observable', () => {
     expect(run(rows, change('id:2', 'Q'))).toMatchObject({ data: [[1, 'Q'], [9, END]], counts: [0, 1, 0] });
   });
 
+  it('ne touche pas aux autres relevés du même instant', () => {
+    expect(run([[0, 'start'], [5, 'A'], [5, 'B'], [8, 'A']], change('id:3', 'C')))
+      .toMatchObject({ data: [[5, 'A'], [5, 'C'], [8, 'A']], counts: [0, 1, 0] });
+    const stray: Rows = [[0, 'start'], [3, END], [3, 'P'], [6, END], [6, END], [9, 'stop']];
+    expect(run(stray, change('id:3', 'Q')))
+      .toMatchObject({ data: [[3, END], [3, 'Q'], [6, END], [6, END]], counts: [0, 1, 0] });
+  });
+
+  it('fins répétées entre deux états devenus identiques : toutes partent', () => {
+    const rows: Rows = [[0, 'start'], [1, 'P'], [3, END], [3, END], [3, 'Q'], [9, 'stop']];
+    expect(run(rows, change('id:5', 'P'))).toMatchObject({ data: [[1, 'P']], counts: [0, 0, 3] });
+  });
+
+  it('garde une répétition déjà présente', () => {
+    const rows: Rows = [[0, 'start'], [1, 'A'], [3, 'A'], [5, 'B'], [8, 'C']];
+    expect(run(rows, change('id:4', 'C'))).toMatchObject({ data: [[1, 'A'], [3, 'A'], [5, 'C']], counts: [0, 1, 1] });
+  });
+
   it('refus', () => {
     expect(reasonOf(LIEU, change('id:3', 'B'))).toBe('no-change');
     expect(reasonOf(LIEU, change('id:3', 'P'))).toBe('unknown-observable');
@@ -159,14 +210,24 @@ describe('switch-from', () => {
     ({ kind: 'switch-from', categoryId, atMs: at(time), observableName });
 
   it('une création, jusqu’au changement suivant ou à la fin explicite', () => {
-    expect(run(LIEU, change(6, 'C'))).toEqual({
-      data: [[2, 'A'], [5, 'B'], [6, 'C'], [8, 'C']],
+    expect(run(LIEU, change(6, 'A'))).toEqual({
+      data: [[2, 'A'], [5, 'B'], [6, 'A'], [8, 'C']],
       counts: [1, 0, 0],
-      params: { observable: 'C', previousObservable: 'B', fromMs: at(6), toMs: at(8) },
+      params: { observable: 'A', previousObservable: 'B', fromMs: at(6), toMs: at(8) },
       follow: [],
     });
     expect(run([[0, 'start'], [1, 'P'], [5, END], [9, 'stop']], change(3, 'Q', 'poste')).data)
       .toEqual([[1, 'P'], [3, 'Q'], [5, END]]);
+  });
+
+  it('l’état suivant identique se fond dans le nouveau', () => {
+    expect(run([[0, 'start'], [2, 'A'], [8, 'C'], [20, 'stop']], change(6, 'C')))
+      .toMatchObject({ data: [[2, 'A'], [6, 'C']], counts: [1, 0, 1] });
+  });
+
+  it('à la fin explicite d’un état identique, celui-ci continue', () => {
+    expect(run([[0, 'start'], [1, 'P'], [5, END], [8, 'Q'], [9, 'stop']], change(5, 'P', 'poste')))
+      .toMatchObject({ data: [[1, 'P'], [8, 'Q']], counts: [0, 0, 1] });
   });
 
   it('dans un vide, commence un état', () => {
@@ -185,54 +246,6 @@ describe('switch-from', () => {
   });
 });
 
-describe('insert-passage', () => {
-  const insert = (start: number, end: number, observableName: string, categoryId = 'lieu'): AdjustAction =>
-    ({ kind: 'insert-passage', categoryId, observableName, startMs: at(start), endMs: at(end) });
-
-  it('au milieu d’un état : deux créations, puis retour à l’état précédent', () => {
-    expect(run(LIEU, insert(10, 12, 'A'))).toEqual({
-      data: [[2, 'A'], [5, 'B'], [8, 'C'], [10, 'A'], [12, 'C']],
-      counts: [2, 0, 0],
-      params: { observable: 'A', fromMs: at(10), toMs: at(12) },
-      follow: [],
-    });
-    const explicit: Rows = [[0, 'start'], [1, 'P'], [8, END], [9, 'stop']];
-    expect(run(explicit, insert(3, 4, 'Q', 'poste')).data).toEqual([[1, 'P'], [3, 'Q'], [4, 'P'], [8, END]]);
-  });
-
-  it('à cheval sur un changement : celui-ci est repoussé, et suivi', () => {
-    expect(run(LIEU, insert(4, 6, 'C'))).toMatchObject({
-      data: [[2, 'A'], [4, 'C'], [6, 'B'], [8, 'C']],
-      counts: [1, 1, 0],
-      follow: [{ kind: 'move', categoryId: 'lieu', fromMs: at(5), toMs: at(6) }],
-    });
-  });
-
-  it('dans un vide : avec fin explicite seulement', () => {
-    const rows: Rows = [[0, 'start'], [9, 'stop']];
-    expect(run(rows, insert(3, 4, 'Q', 'poste')).data).toEqual([[3, 'Q'], [4, END]]);
-    expect(reasonOf(rows, insert(3, 4, 'A'))).toBe('explicit-end-required');
-    expect(run(rows, insert(3, 9, 'A')).data).toEqual([[3, 'A']]);
-  });
-
-  it('garde la fin explicite d’un autre état, notée à l’instant de Fin', () => {
-    const rows: Rows = [[0, 'start'], [1, 'P'], [3, END], [5, 'Q'], [9, END], [9, 'stop']];
-    expect(run(rows, insert(3.5, 4, 'R', 'poste')).data)
-      .toEqual([[1, 'P'], [3, END], [3.5, 'R'], [4, END], [5, 'Q'], [9, END]]);
-  });
-
-  it('refus', () => {
-    expect(reasonOf(LIEU, insert(10, 12, 'C'))).toBe('no-change');
-    expect(reasonOf(LIEU, insert(10, 10, 'A'))).toBe('empty-range');
-    expect(reasonOf(LIEU, insert(12, 10, 'A'))).toBe('invalid-dates');
-    expect(reasonOf(LIEU, insert(12, 21, 'A'))).toBe('crosses-stop');
-    expect(reasonOf(LIEU, insert(-1, 3, 'B'))).toBe('out-of-bounds');
-    expect(reasonOf(PAUSED, insert(3, 5, 'B'))).toBe('in-pause');
-    expect(reasonOf(PAUSED, insert(5, 6.5, 'B'))).toBe('in-pause');
-    expect(reasonOf(LIEU, insert(10, 12, 'X', 'evt'))).toBe('unknown-category');
-  });
-});
-
 describe('delete-segment', () => {
   const remove = (segmentId: string): AdjustAction => ({ kind: 'delete-segment', segmentId });
 
@@ -244,6 +257,11 @@ describe('delete-segment', () => {
     expect(run(LIEU, remove('id:2')).data).toEqual([[5, 'B'], [8, 'C']]);
     expect(run(LIEU, remove('id:4')).data).toEqual([[2, 'A'], [5, 'B']]);
     expect(run([[0, 'start'], [2, 'A']], remove('id:2')).data).toEqual([]);
+  });
+
+  it('les deux états qui se rejoignent, s’ils sont identiques, n’en font qu’un', () => {
+    expect(run([[0, 'start'], [2, 'A'], [5, 'B'], [8, 'A'], [9, 'C']], remove('id:3')))
+      .toMatchObject({ data: [[2, 'A'], [9, 'C']], counts: [0, 0, 2] });
   });
 
   it('avec fin explicite, l’état précédent garde sa fin', () => {
@@ -299,7 +317,7 @@ describe('propriété : toute action acceptée laisse des relevés cohérents', 
   }
   type Random = ReturnType<typeof generator>;
 
-  /** Une à deux séances, pauses comprises ; dans une catégorie, un instant ne sert qu'une fois. */
+  /** Une à deux séances, pauses comprises ; plusieurs relevés d'une catégorie peuvent partager un instant. */
   function randomRows({ next, int, pick }: Random): Rows {
     const rows: Rows = [];
     const active: number[] = [];
@@ -321,8 +339,8 @@ describe('propriété : toute action acceptée laisse des relevés cohérents', 
       if (rows[rows.length - 1][1] === 'stop' && next() < 0.3) rows.push([rows[rows.length - 1][0], END]);
     }
     for (const instant of active) {
-      if (next() < 0.35) rows.push([instant, pick(['A', 'B', 'C'])]);
-      if (next() < 0.35) rows.push([instant, pick(['P', 'Q', 'R', END])]);
+      for (let chance = 0.35; next() < chance; chance = 0.15) rows.push([instant, pick(['A', 'B', 'C'])]);
+      for (let chance = 0.35; next() < chance; chance = 0.15) rows.push([instant, pick(['P', 'Q', 'R', END])]);
       if (next() < 0.1) rows.push([instant, END]);
       if (next() < 0.2) rows.push([instant, pick(['X', 'Y'])]);
     }
@@ -339,7 +357,7 @@ describe('propriété : toute action acceptée laisse des relevés cohérents', 
     const markId = model.marks.length ? pick(model.marks).id : 'aucun';
     const segment = model.segments.length ? pick(model.segments) : null;
     const segmentId = segment?.id ?? 'aucun';
-    switch (int(0, 9)) {
+    switch (int(0, 8)) {
       case 0: return { kind: 'move-mark', markId, toMs: time() };
       case 1: {
         const mark = model.marks.find((candidate) => candidate.id === markId);
@@ -355,12 +373,8 @@ describe('propriété : toute action acceptée laisse des relevés cohérents', 
         kind: 'change-observable', segmentId, observableName: pick(segment?.categoryId === 'poste' ? ['P', 'Q', 'R'] : ['A', 'B', 'C']),
       };
       case 5: return { kind: 'switch-from', categoryId, atMs: time(), observableName: state() };
-      case 6: {
-        const startMs = time();
-        return { kind: 'insert-passage', categoryId, observableName: state(), startMs, endMs: startMs + int(1, 8000) };
-      }
-      case 7: return { kind: 'delete-segment', segmentId };
-      case 8: return { kind: 'add-event', categoryId: 'evt', observableName: pick(['X', 'Y']), atMs: time() };
+      case 6: return { kind: 'delete-segment', segmentId };
+      case 7: return { kind: 'add-event', categoryId: 'evt', observableName: pick(['X', 'Y']), atMs: time() };
       default: return { kind: 'delete-event', markId };
     }
   }
@@ -370,9 +384,9 @@ describe('propriété : toute action acceptée laisse des relevés cohérents', 
   /** Première incohérence trouvée, `null` s'il n'y en a pas (sans `expect` : des milliers d'appels). */
   function inconsistency(readings: IReading[]): string | null {
     const { ranges, spans, marks, segments } = buildAdjustModel(readings, PROTOCOL);
-    const emptyRange = ranges.categories.flatMap((category) => category.ranges)
-      .some((range) => range.end && range.end.getTime() <= range.start.getTime());
-    if (emptyRange) return 'plage vide ou inversée';
+    const reversed = ranges.categories.flatMap((category) => category.ranges)
+      .some((range) => range.end && range.end.getTime() < range.start.getTime());
+    if (reversed) return 'plage inversée';
     const outside = readings.some((reading) => {
       const ms = reading.dateTime.getTime();
       return !isMarker(reading) && !spans.some(({ startMs, endMs }) => startMs <= ms && (endMs === null || ms <= endMs));
@@ -380,6 +394,65 @@ describe('propriété : toute action acceptée laisse des relevés cohérents', 
     if (outside) return 'relevé hors séance';
     if (marks.some((mark) => mark.minMs > mark.atMs || mark.atMs > mark.maxMs)) return 'bornes d’un repère';
     if (segments.some((segment) => segment.minDeltaMs > 0 || segment.maxDeltaMs < 0)) return 'bornes d’un segment';
+    return null;
+  }
+
+  /** Relevés que l'action vise elle-même à supprimer. */
+  function targetsOf(before: IReading[], action: AdjustAction): Array<string | null> {
+    if (action.kind === 'delete-event') return [action.markId];
+    if (action.kind !== 'delete-segment') return [];
+    const range = buildAdjustModel(before, PROTOCOL).ranges.categories
+      .flatMap((category) => category.ranges).find(({ id }) => id === action.segmentId);
+    return [action.segmentId, range?.endKind === 'explicit' ? range.endReadingId : null];
+  }
+
+  /**
+   * Une suppression non visée ne se justifie que par une répétition : sans elle,
+   * deux états identiques se toucheraient à cet instant, et l'un d'eux n'y était
+   * pas déjà répété. Rend le premier relevé supprimé sans raison.
+   */
+  function unjustifiedDelete(before: IReading[], operations: readonly ReadingBatchOperation[], action: AdjustAction): string | null {
+    const targets = targetsOf(before, action);
+    const isUntargeted = (operation: ReadingBatchOperation) =>
+      operation.type === 'delete' && !targets.includes(operation.readingId);
+    const untargeted = operations.filter(isUntargeted);
+    if (untargeted.length === 0) return null;
+    // Reprise d'un état à l'instant même de sa fin : rien n'est créé, la fin part.
+    const resumed = action.kind === 'switch-from' && !operations.some(({ type }) => type === 'create');
+    const { readings } = applyBatch(before, action.kind === 'change-observable'
+      ? [{ type: 'update', readingId: action.segmentId, patch: { name: action.observableName } }]
+      : operations.filter((operation) => !isUntargeted(operation)));
+    const { stops, categories } = buildAdjustModel(readings, PROTOCOL).ranges;
+    const repeatedAt = new Set(categories.flatMap(({ ranges }) => ranges.slice(1).flatMap((range, index) => {
+      const ms = range.start.getTime();
+      const touches = ranges[index].end?.getTime() === ms && !stops.some((stop) => stop.at.getTime() === ms);
+      return touches && ranges[index].observableName === range.observableName ? [ms] : [];
+    })));
+    const wrong = untargeted.find((operation) => {
+      const reading = before.find(({ id }) => operation.type === 'delete' && operation.readingId === `id:${id}`);
+      const ms = reading?.dateTime.getTime() ?? NaN;
+      return resumed ? reading?.name !== END || ms !== action.atMs : !repeatedAt.has(ms);
+    });
+    return wrong ? JSON.stringify(wrong) : null;
+  }
+
+  /** Annule puis rétablit l'action. Rend l'étape qui ne redonne pas les plages attendues. */
+  function brokenHistory(before: IReading[], operations: readonly ReadingBatchOperation[]): string | null {
+    const written = applyBatch(before, operations);
+    let { readings } = written;
+    const expected = { undo: rangesOf(before), redo: rangesOf(readings) };
+    let history = pushHistory(createHistory(), {
+      id: 'h', at: 0, label: { code: 'test', counts: { created: 0, updated: 0, deleted: 0 }, params: {} },
+      readings: buildReadingsChange(before, operations, written.createdRefs),
+    });
+    for (const direction of ['undo', 'redo', 'undo', 'redo'] as HistoryDirection[]) {
+      const step = planHistoryStep(history, direction, readings);
+      if (!step.ok) return `${direction} : ${step.reason}`;
+      const result = applyBatch(readings, step.operations);
+      readings = result.readings;
+      history = commitHistoryStep(history, direction, result.createdRefs);
+      if (rangesOf(readings) !== expected[direction]) return `${direction} : plages différentes`;
+    }
     return null;
   }
 
@@ -400,11 +473,13 @@ describe('propriété : toute action acceptée laisse des relevés cohérents', 
           ? 'aucune opération'
           : JSON.stringify(readings.filter(isMarker)) !== JSON.stringify(before.filter(isMarker))
             ? 'Début, Fin ou pause modifiés'
-            : inconsistency(readings);
+            : inconsistency(readings)
+              ?? unjustifiedDelete(before, result.operations, action)
+              ?? brokenHistory(before, result.operations);
         if (problem) throw new Error(`${problem} : graine ${seed}, ${JSON.stringify(action)} sur ${JSON.stringify(before)}`);
       }
     }
-    expect(Object.keys(accepted)).toHaveLength(8);
+    expect(Object.keys(accepted)).toHaveLength(7);
     for (const count of Object.values(accepted)) expect(count).toBeGreaterThan(200);
   });
 });

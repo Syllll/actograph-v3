@@ -8,21 +8,10 @@
  *
  * Module pur (ni Pixi ni DOM) : la minuterie est injectable pour les tests.
  */
-import {
-  GRAB_HOLD_MS,
-  GRAB_HOLD_TOLERANCE_PX,
-  GRAB_MOUSE_THRESHOLD_PX,
-  type ToolPointer,
-} from './types';
-
-export type GrabPhase = 'idle' | 'holding' | 'grabbed';
-/** Issue d'un geste au relâchement. */
-export type GrabOutcome = 'tap' | 'drop' | 'none';
+import { GRAB_HOLD_MS, GRAB_HOLD_TOLERANCE_PX, GRAB_MOUSE_THRESHOLD_PX } from './constants';
+import type { ToolPointer } from './types';
 
 export interface HoldToGrabOptions {
-  holdMs?: number;
-  tolerancePx?: number;
-  mouseThresholdPx?: number;
   now?: () => number;
   setTimer?: (callback: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
@@ -32,112 +21,81 @@ export interface HoldToGrabCallbacks {
   /** La cible est prise : la suite du geste appartient à l'outil. */
   onGrab(pointer: ToolPointer): void;
   /** Le doigt a bougé avant la fin de l'appui : c'est un déplacement du graphe. */
-  onAbort?(): void;
+  onAbort(): void;
+}
+
+/** Appui en attente de prise. */
+interface Press {
+  origin: ToolPointer;
+  last: ToolPointer;
+  startedAt: number;
+  /** Minuterie de l'appui maintenu, `null` à la souris. */
+  timer: unknown;
+  callbacks: HoldToGrabCallbacks;
+}
+
+/** Vrai si la prise passe par un appui maintenu (doigt, stylet). */
+export function needsHold(pointer: Pick<ToolPointer, 'pointerType'>): boolean {
+  return pointer.pointerType !== 'mouse';
+}
+
+/** Vrai si le pointeur s'est trop éloigné du point d'appui pour que ce soit encore un toucher. */
+export function hasLeftPress(origin: ToolPointer, pointer: ToolPointer): boolean {
+  const tolerance = needsHold(origin) ? GRAB_HOLD_TOLERANCE_PX : GRAB_MOUSE_THRESHOLD_PX;
+  return Math.hypot(pointer.x - origin.x, pointer.y - origin.y) > tolerance;
 }
 
 export class HoldToGrab {
-  private readonly holdMs: number;
-  private readonly tolerancePx: number;
-  private readonly mouseThresholdPx: number;
   private readonly now: () => number;
   private readonly setTimer: (callback: () => void, ms: number) => unknown;
   private readonly clearTimer: (handle: unknown) => void;
-
-  private currentPhase: GrabPhase = 'idle';
-  private origin: ToolPointer | null = null;
-  private last: ToolPointer | null = null;
-  private startedAt = 0;
-  private timer: unknown = null;
-  private callbacks: HoldToGrabCallbacks | null = null;
+  private press: Press | null = null;
 
   constructor(options: HoldToGrabOptions = {}) {
-    this.holdMs = options.holdMs ?? GRAB_HOLD_MS;
-    this.tolerancePx = options.tolerancePx ?? GRAB_HOLD_TOLERANCE_PX;
-    this.mouseThresholdPx = options.mouseThresholdPx ?? GRAB_MOUSE_THRESHOLD_PX;
     this.now = options.now ?? (() => Date.now());
     this.setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
     this.clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   }
 
-  get phase(): GrabPhase {
-    return this.currentPhase;
-  }
-
-  /** Vrai si la prise passe par un appui maintenu (doigt, stylet). */
-  static needsHold(pointer: Pick<ToolPointer, 'pointerType'>): boolean {
-    return pointer.pointerType !== 'mouse';
-  }
-
   /** Appui sur une cible. */
-  start(pointer: ToolPointer, callbacks: HoldToGrabCallbacks): void {
+  public start(pointer: ToolPointer, callbacks: HoldToGrabCallbacks): void {
     this.cancel();
-    this.currentPhase = 'holding';
-    this.origin = pointer;
-    this.last = pointer;
-    this.startedAt = this.now();
-    this.callbacks = callbacks;
-    if (HoldToGrab.needsHold(pointer)) {
-      this.timer = this.setTimer(() => {
-        this.timer = null;
-        if (this.currentPhase === 'holding') this.grab();
-      }, this.holdMs);
-    }
+    const press: Press = { origin: pointer, last: pointer, startedAt: this.now(), timer: null, callbacks };
+    this.press = press;
+    if (needsHold(pointer)) press.timer = this.setTimer(() => this.grab(), GRAB_HOLD_MS);
   }
 
-  /** Mouvement du pointeur. Rend la phase qui en résulte. */
-  move(pointer: ToolPointer): GrabPhase {
-    if (this.currentPhase !== 'holding' || !this.origin) {
-      if (this.currentPhase === 'grabbed') this.last = pointer;
-      return this.currentPhase;
-    }
-    this.last = pointer;
-    const distance = Math.hypot(pointer.x - this.origin.x, pointer.y - this.origin.y);
-    if (HoldToGrab.needsHold(this.origin)) {
-      if (distance > this.tolerancePx) {
-        const callbacks = this.callbacks;
-        this.reset();
-        callbacks?.onAbort?.();
-      }
-    } else if (distance > this.mouseThresholdPx) {
+  /** Mouvement avant la prise : elle se fait (souris), ou l'appui est abandonné (doigt). */
+  public move(pointer: ToolPointer): void {
+    const { press } = this;
+    if (!press) return;
+    press.last = pointer;
+    if (!hasLeftPress(press.origin, pointer)) return;
+    if (needsHold(press.origin)) {
+      this.cancel();
+      press.callbacks.onAbort();
+    } else {
       this.grab();
     }
-    return this.currentPhase;
   }
 
   /** Avancement de l'appui maintenu, de 0 à 1 (anneau qui se remplit). 0 hors appui maintenu. */
-  progress(): number {
-    if (this.currentPhase !== 'holding' || !this.origin || !HoldToGrab.needsHold(this.origin)) return 0;
-    return Math.max(0, Math.min(1, (this.now() - this.startedAt) / this.holdMs));
+  public progress(): number {
+    const { press } = this;
+    if (!press || !needsHold(press.origin)) return 0;
+    return Math.max(0, Math.min(1, (this.now() - press.startedAt) / GRAB_HOLD_MS));
   }
 
-  /** Relâchement : `tap` sans prise, `drop` après une prise, `none` sinon. */
-  end(): GrabOutcome {
-    const phase = this.currentPhase;
-    this.reset();
-    if (phase === 'grabbed') return 'drop';
-    return phase === 'holding' ? 'tap' : 'none';
-  }
-
-  /** Geste interrompu (second doigt, Échap, perte du pointeur). */
-  cancel(): void {
-    this.reset();
+  /** Relâchement ou interruption : l'appui est oublié. */
+  public cancel(): void {
+    const { press } = this;
+    this.press = null;
+    if (press && press.timer !== null) this.clearTimer(press.timer);
   }
 
   private grab(): void {
-    this.currentPhase = 'grabbed';
-    if (this.timer !== null) {
-      this.clearTimer(this.timer);
-      this.timer = null;
-    }
-    if (this.last) this.callbacks?.onGrab(this.last);
-  }
-
-  private reset(): void {
-    if (this.timer !== null) this.clearTimer(this.timer);
-    this.timer = null;
-    this.currentPhase = 'idle';
-    this.origin = null;
-    this.last = null;
-    this.callbacks = null;
+    const { press } = this;
+    this.cancel();
+    press?.callbacks.onGrab(press.last);
   }
 }

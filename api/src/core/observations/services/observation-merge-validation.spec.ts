@@ -230,6 +230,51 @@ describe('chronicle merge in SQLite', () => {
     });
   });
 
+  it('attaches an annotation to its own category among homonymous ones', async () => {
+    const categories = (prefix: string) => [
+      category(prefix + 'a', 'Activités', 'Marcher'),
+      category(prefix + 'b', 'Activités', 'Monter'),
+    ];
+    await setProtocol(sourceLeft, categories('l-'));
+    await setProtocol(sourceRight, categories('r-'));
+    const annotate = (id: number, categoryId: string) =>
+      db.manager.save(Observation, {
+        id,
+        meta: {
+          annotations: {
+            v: 1,
+            items: [
+              {
+                id: 'n-' + categoryId,
+                kind: 'note',
+                at: time.getTime(),
+                text: '',
+                row: { categoryId, category: 'Activités' },
+              },
+            ],
+          },
+        },
+      });
+    await annotate(sourceLeft.id, 'l-b');
+    await annotate(sourceRight.id, 'r-b');
+
+    const result = await merge();
+    const stored = await db.manager.findOneByOrFail(Observation, {
+      id: result.id,
+    });
+    const { items } = stored.meta?.annotations as {
+      items: Array<{ row: { categoryId: string } }>;
+    };
+    const protocol = await db.manager.findOneByOrFail(Protocol, {
+      observation: { id: result.id },
+    });
+    const climbing = (JSON.parse(protocol.items) as ProtocolItem[])[1].id;
+    expect(items.map((item) => item.row.categoryId)).toEqual([
+      climbing,
+      climbing,
+    ]);
+  });
+
   it('writes no meta when the sources have no annotation', async () => {
     await db.manager.save(Observation, {
       id: sourceLeft.id,

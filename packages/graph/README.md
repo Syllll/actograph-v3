@@ -25,6 +25,10 @@ src/
 │   │   └── y-axis.ts     # Protocol items axis rendering
 │   └── data-area/
 │       └── index.ts      # Reading data visualization
+├── interaction/          # Graph tools: active tool, gestures, host seen by the tools
+├── adjust/               # Adjust tool (move marks and segments)
+├── annotations/          # Annotate tool and annotation overlay
+├── ghost/                # "Before adjustment" overlay
 ├── lib/                  # Shared utilities
 │   ├── base-graphic.ts   # Base class for PixiJS graphics
 │   ├── base-group.ts     # Base class for grouped elements

@@ -10,11 +10,11 @@ import {
   applyAnnotationPatch,
   hitTestAnnotations,
   layoutAnnotations,
-  wrapText,
   type LayoutEnvironment,
   type NoteLayout,
   type ZoneLayout,
 } from '../annotations/annotation-layout';
+import { AnnotationTextCache, truncateText, wrapText } from '../annotations/annotation-text';
 import { ROWS, note, zone } from './annotation-test.helpers';
 
 const measure = (text: string) => text.length * 6;
@@ -26,7 +26,7 @@ function env(extra: Partial<LayoutEnvironment> = {}): LayoutEnvironment {
     fontSize: 10,
     timeToX: (ms) => 100 + ms / 10,
     getRowAnchor: (id, name) => ROWS[name ? `${id}:${name}` : id] ?? null,
-    measure,
+    texts: new AnnotationTextCache(measure),
     collapsible: true,
     openedId: null,
     ...extra,
@@ -111,6 +111,49 @@ describe('texte', () => {
   });
 });
 
+describe('coût de la mesure', () => {
+  it('ne mesure que des préfixes courts, en peu de fois, même pour un texte très long', () => {
+    const measured: number[] = [];
+    const counting = (text: string) => {
+      measured.push(text.length);
+      return measure(text);
+    };
+    expect(truncateText('mot '.repeat(5000), 100, counting)).toBe('mot mot mot mot…');
+    expect(measured.length).toBeLessThanOrEqual(20);
+    expect(Math.max(...measured)).toBeLessThanOrEqual(33);
+    measured.length = 0;
+    wrapText('x'.repeat(20_000), 220, 8, counting);
+    expect(measured.length).toBeLessThanOrEqual(150);
+    // Le mot entier est essayé une fois avant d'être coupé.
+    expect(measured.filter((length) => length > 80)).toHaveLength(1);
+  });
+
+  it('coupe au plus près : un caractère de plus ne tiendrait pas', () => {
+    for (let length = 1; length <= 40; length += 1) {
+      for (const width of [0, 5, 6, 12, 47, 48, 100]) {
+        const text = 'x'.repeat(length);
+        const kept = truncateText(text, width, measure);
+        const room = Math.floor(width / 6);
+        expect(kept).toBe(length <= room ? text : room > 0 ? `${'x'.repeat(room - 1)}…` : '');
+      }
+    }
+  });
+
+  it('ne remesure un texte que si la place, la taille ou le texte change', () => {
+    const counting = jest.fn((text: string) => measure(text));
+    const texts = new AnnotationTextCache(counting);
+    const items = [note(), zone({ text: 'Un libellé très long' })];
+    const move = (dx: number) => layoutAnnotations(items, env({ texts, timeToX: (ms) => 100 + dx + ms / 10 }));
+    move(0);
+    counting.mockClear();
+    move(0);
+    move(12);
+    expect(counting).not.toHaveBeenCalled();
+    layoutAnnotations(items, env({ texts, fontSize: 12 }));
+    expect(counting).toHaveBeenCalled();
+  });
+});
+
 describe('test de position', () => {
   const layouts = layoutAnnotations(
     [zone({ atMs: 500, toMs: 2500 }), note(), note({ id: 'h', show: 'hover', atMs: 3000 })],
@@ -125,8 +168,13 @@ describe('test de position', () => {
     expect(hit(400, 100)).toEqual({ id: 'h', part: 'pin' });
     expect(hit(148, 300)).toEqual({ id: 'z', part: 'zone-start' });
     expect(hit(352, 300)).toEqual({ id: 'z', part: 'zone-end' });
-    expect(hit(250, 300)).toEqual({ id: 'z', part: 'zone' });
+    expect(hit(160, 60)).toEqual({ id: 'z', part: 'zone-label' });
     expect(hit(450, 300)).toBeNull();
+  });
+
+  it('l’intérieur d’une zone est du vide, hors de son libellé et de ses bords', () => {
+    expect(hit(250, 300)).toBeNull();
+    expect(hit(250, 60)).toBeNull();
   });
 
   it('fait passer la pointe et la bulle avant la zone qu’elles couvrent', () => {
@@ -134,9 +182,9 @@ describe('test de position', () => {
     expect(hitTestAnnotations(covered, 200, 100, 10)).toEqual({ id: 'n', part: 'tip' });
   });
 
-  it('laisse le corps d’une zone étroite saisissable', () => {
+  it('laisse du vide au milieu d’une zone étroite', () => {
     const narrow = layoutAnnotations([zone({ atMs: 1000, toMs: 1300 })], env());
-    expect(hitTestAnnotations(narrow, 215, 300, 22)!.part).toBe('zone');
+    expect(hitTestAnnotations(narrow, 215, 300, 22)).toBeNull();
     expect(hitTestAnnotations(narrow, 202, 300, 22)!.part).toBe('zone-start');
   });
 });

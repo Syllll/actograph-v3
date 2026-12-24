@@ -48,7 +48,6 @@ class MockPixiApp {
   getDataTimeBounds() { return null; }
   getTimeRange() { return null; }
   getZoomLevel() { return 1; }
-  setPlotInteraction() { /* rien */ }
   setTool = jest.fn();
   setAnnotations = jest.fn();
   setGhostReadings = jest.fn();

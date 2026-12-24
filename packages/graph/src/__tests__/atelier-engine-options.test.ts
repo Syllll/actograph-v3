@@ -19,14 +19,10 @@ jest.mock('pixi.js', () => {
 });
 
 import { PixiApp } from '../pixi-app';
-import type { PlotHit } from '../utils/plot-hit-test.utils';
-import type { VerticalLineHit } from '../utils/vertical-line.utils';
 
 const mouse = (clientX: number, clientY: number, extra: Record<string, unknown> = {}) => ({
   pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true, clientX, clientY, ...extra,
 });
-const hit: PlotHit = { categoryId: 'c1', continuous: true, observableName: null, timeMs: 0, range: null };
-const eventHit: VerticalLineHit = { categoryId: 'evt', observableName: 'Mariage', timeMs: 5, readingId: 3, readingTempId: null };
 
 function setup() {
   const app = new PixiApp();
@@ -39,37 +35,15 @@ function setup() {
   const hover = { clear: jest.fn(), dismiss: jest.fn(), syncDismissWithPointer: jest.fn() };
   Object.assign((app as unknown as { app: object }).app, { canvas });
   Object.assign(app, { viewCanvas: canvas, hoverLayer: hover, isInitialized: true });
-  jest.spyOn(app, 'hitTestAtClient').mockReturnValue(hit);
-  const eventTest = jest.spyOn(app, 'hitTestEventAt').mockReturnValue(eventHit);
   (app as unknown as { setupZoomAndPan: () => void }).setupZoomAndPan();
   const fire = (event: string, payload: Record<string, unknown>) =>
     handlers.get(event)?.({ target: null, preventDefault: () => undefined, ...payload });
   const calls = (name: string) => (app.events as unknown as { calls: unknown[][] }).calls
     .filter(([event]) => event === name);
-  return { app, fire, calls, eventTest };
+  return { app, fire, calls };
 }
 
 afterEach(() => jest.restoreAllMocks());
-
-describe('PixiApp : clic sur un événement', () => {
-  it('sans écouteur `eventClick` : le clic reste un plotClick (écrans existants inchangés)', () => {
-    const { fire, calls, eventTest } = setup();
-    fire('pointerdown', mouse(50, 60));
-    fire('pointerup', mouse(50, 60));
-    expect(calls('plotClick')).toHaveLength(1);
-    expect(eventTest).not.toHaveBeenCalled();
-  });
-
-  it('avec un écouteur : un clic sur un trait émet eventClick à la place', () => {
-    const { app, fire, calls } = setup();
-    const listener = jest.fn();
-    app.events.on('eventClick', listener);
-    fire('pointerdown', mouse(50, 60));
-    fire('pointerup', mouse(50, 60));
-    expect(listener).toHaveBeenCalledWith(eventHit, { clientX: 50, clientY: 60 });
-    expect(calls('plotClick')).toHaveLength(0);
-  });
-});
 
 describe('PixiApp : molette et vue', () => {
   function withData(app: PixiApp) {

@@ -14,6 +14,7 @@ import {
   getReadingRef,
   ProtocolItemActionEnum,
   ReadingTypeEnum,
+  summarizeBatch,
   type IProtocolItem,
   type ReadingBatchOperation,
 } from '@actograph/core';
@@ -21,7 +22,8 @@ import { useObservation } from 'src/composables/use-observation';
 import { useProtocolEditing } from 'src/composables/use-protocol-editing';
 import { useChronicleStart, type ChronicleStartOptions } from 'src/composables/use-chronicle-start';
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
-import { summarizeBatch, useReadingsBatch } from 'src/composables/graph-tools/use-readings-batch';
+import { useReadingsBatch, type CommitResult } from 'src/composables/graph-tools/use-readings-batch';
+import { currentReadingRef } from 'src/utils/reading-ref';
 import { visibleObservables } from 'src/utils/protocol-groups';
 
 /** Ligne d'événements : catégorie discrète. */
@@ -81,6 +83,12 @@ export const useEventEditing = (options: EventEditingOptions = {}) => {
   const readings = () => (observation.readings.sharedState.currentReadings ?? []) as unknown as
     Array<{ id?: number | null; tempId?: string | null; type?: string; name?: string | null; dateTime: Date | string }>;
 
+  /** Événement posé désigné par la référence de son relevé, même s'il a été enregistré depuis. */
+  const findEvent = (readingRef: string): EventEntry | undefined => {
+    const ref = currentReadingRef(readings(), readingRef);
+    return discreteLines.value.flatMap((line) => eventsOf(line.categoryId)).find((event) => event.readingRef === ref);
+  };
+
   /** Événements posés d'une ligne, dans l'ordre des dates. */
   const eventsOf = (categoryId: string): EventEntry[] => {
     const line = discreteLines.value.find((entry) => entry.categoryId === categoryId);
@@ -108,19 +116,25 @@ export const useEventEditing = (options: EventEditingOptions = {}) => {
     });
   };
 
-  /** Crée l'intitulé dans la ligne s'il est nouveau ; faux si impossible. */
+  /** Crée l'intitulé dans la ligne s'il est nouveau ; faux si impossible, ou si la chronique a changé. */
   const ensureName = async (line: EventLine, name: string): Promise<boolean> => {
     if (line.observableNames.includes(name)) return true;
-    return protocolEditing.addObservable(line.categoryId, { name });
+    const id = observation.sharedState.currentObservation?.id;
+    return (await protocolEditing.addObservable(line.categoryId, { name }))
+      && observation.sharedState.currentObservation?.id === id;
   };
 
   /** Écrit un relevé, en une action ; le graphe montre le résultat, l'échec est notifié. */
   const write = (
     code: 'event-add' | 'event-update' | 'event-delete',
-    operation: ReadingBatchOperation,
+    planned: ReadingBatchOperation,
     observable: string,
-  ): Promise<boolean> =>
-    commit({ operations: [operation], summary: summarizeBatch(code, [operation], { observable }), silent: true });
+  ): Promise<CommitResult> => commit(() => {
+    const operation = planned.type === 'create'
+      ? planned
+      : { ...planned, readingId: currentReadingRef(readings(), planned.readingId) };
+    return { operations: [operation], summary: summarizeBatch(code, [operation], { observable }), silent: true };
+  });
 
   /** Ajoute un événement ; crée son intitulé s'il est nouveau. Vrai si écrit. */
   const addEvent = async (event: NewEvent): Promise<boolean> => {
@@ -132,16 +146,16 @@ export const useEventEditing = (options: EventEditingOptions = {}) => {
     const operation: ReadingBatchOperation = {
       type: 'create', key: 'event', reading: { type: ReadingTypeEnum.DATA, name, dateTime: event.date },
     };
-    if (!(await write('event-add', operation, name))) return false;
-    await withStartMove(() => proposeStartMove(event.date));
+    const { ok, entryId } = await write('event-add', operation, name);
+    if (!ok) return false;
+    await proposeStartMove(event.date, (move) => withStartMove(entryId, move));
     return true;
   };
 
   /** Corrige l'intitulé ou la date d'un événement posé. Vrai si écrit (ou rien à changer). */
   const updateEvent = async (readingRef: string, next: { name: string; date: Date }): Promise<boolean> => {
     if (!availability.enabled.value) return false;
-    const current = discreteLines.value.flatMap((line) => eventsOf(line.categoryId))
-      .find((event) => event.readingRef === readingRef);
+    const current = findEvent(readingRef);
     const line = current ? discreteLines.value.find((entry) => entry.categoryId === current.categoryId) : null;
     const name = next.name.trim();
     if (!current || !line || !name || !Number.isFinite(next.date.getTime())) return false;
@@ -154,17 +168,17 @@ export const useEventEditing = (options: EventEditingOptions = {}) => {
       readingId: readingRef,
       patch: { ...(sameName ? {} : { name }), ...(sameDate ? {} : { dateTime: next.date }) },
     };
-    if (!(await write('event-update', operation, name))) return false;
-    if (!sameDate) await withStartMove(() => proposeStartMove(next.date));
+    const { ok, entryId } = await write('event-update', operation, name);
+    if (!ok) return false;
+    if (!sameDate) await proposeStartMove(next.date, (move) => withStartMove(entryId, move));
     return true;
   };
 
   /** Supprime un événement posé (l'intitulé reste dans la ligne). Vrai si écrit. */
   const deleteEvent = async (readingRef: string): Promise<boolean> => {
     if (!availability.enabled.value) return false;
-    const observable = discreteLines.value.flatMap((line) => eventsOf(line.categoryId))
-      .find((event) => event.readingRef === readingRef)?.name ?? '';
-    return write('event-delete', { type: 'delete', readingId: readingRef }, observable);
+    const observable = findEvent(readingRef)?.name ?? '';
+    return (await write('event-delete', { type: 'delete', readingId: readingRef }, observable)).ok;
   };
 
   return {
@@ -173,6 +187,7 @@ export const useEventEditing = (options: EventEditingOptions = {}) => {
     eventLines,
     discreteLines,
     eventsOf,
+    findEvent,
     addEventLine,
     addEvent,
     updateEvent,

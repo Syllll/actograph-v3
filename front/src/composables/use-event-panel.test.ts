@@ -5,6 +5,7 @@ const mockEvents = {
   available: ref(true),
   discreteLines: ref([{ categoryId: 'evt', name: 'Événements' }]),
   eventsOf: jest.fn(() => [{ readingRef: 'id:5', categoryId: 'evt', name: 'Appel', date: new Date(5) }]),
+  findEvent: (ref: string) => mockEvents.eventsOf().find(({ readingRef }) => readingRef === ref),
   addEvent: jest.fn(async () => true),
   updateEvent: jest.fn(async () => true),
   deleteEvent: jest.fn(async () => true),

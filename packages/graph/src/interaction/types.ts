@@ -2,7 +2,7 @@
  * Outils du graphe (Consulter, Ajuster, Annoter) : contrat entre `PixiApp`,
  * le contrôleur d'outils et les calques d'outil.
  *
- * Voir `docs/plans/20261224-ajuster-annoter-graphe.md`, section 5.2.
+ * Voir `docs/features/ajuster-annoter-graphe.md`.
  * Le moteur ne connaît que la géométrie et les gestes : les règles d'édition
  * sont dans `@actograph/core`, l'écriture dans le front.
  */
@@ -14,7 +14,6 @@ import type {
   DisplayModeEnum,
 } from '@actograph/core';
 import type { GraphContext } from '../engine/GraphContext';
-import type { GraphRowLayout } from '../types/row-layout';
 import type { PlotHit } from '../utils/plot-hit-test.utils';
 
 export type GraphToolId = 'view' | 'adjust' | 'annotate';
@@ -25,7 +24,6 @@ export interface AdjustTargets {
   marks: AdjustMark[];
   segments: AdjustSegment[];
   categories: AdjustCategory[];
-  spans: Array<{ startMs: number; endMs: number | null }>;
 }
 
 export interface AdjustOptions {
@@ -88,12 +86,15 @@ export interface SeriesStyle {
 export interface GraphToolHost {
   /** Racine écran : un calque d'outil y ajoute son conteneur. */
   readonly overlayRoot: Container;
-  /** Faux sur un graphe non interactif (mobile, mini-graphe). */
-  isInteractive(): boolean;
+  /**
+   * Change à chaque dessin de scène et à chaque mouvement de la vue. Tant qu'il
+   * est le même, les positions déjà calculées restent justes.
+   */
+  getRevision(): number;
   /** Contexte partagé des couches, `null` sans scène. */
   getContext(): GraphContext | null;
-  /** Zone du tracé et lignes, `null` sans scène. */
-  getRowLayout(): GraphRowLayout | null;
+  /** Zone du tracé entière, même hors du canevas ; `null` sans scène. */
+  getPlotRect(): ScreenRect | null;
   /**
    * Partie du tracé où un relevé est visible : zone du tracé, coupée à la
    * période affichée et au canevas. `null` sans scène ou si rien n'est visible.
@@ -133,7 +134,7 @@ export interface GraphToolHost {
    * glisser sous un doigt qui tremble. Cesse à `releaseHold` ou à la fin du geste.
    */
   holdGesture(pointerId: number): void;
-  /** Appui abandonné : le graphe suit de nouveau le pointeur. */
+  /** Appui abandonné : le graphe suit de nouveau le pointeur, depuis sa position actuelle. */
   releaseHold(pointerId: number): void;
   /**
    * Toucher : ouvre ou ferme l'infobulle d'annotation dont la pastille est sous
@@ -157,11 +158,6 @@ export interface GraphTool {
   readonly id: GraphToolId;
   activate(): void;
   deactivate(): void;
-  /**
-   * Vrai : l'outil traite lui-même les touchers ; `plotClick` et `eventClick`
-   * ne sont pas émis tant qu'il est actif.
-   */
-  handlesTaps(): boolean;
   onPointerDown(pointer: ToolPointer): boolean;
   onPointerMove(pointer: ToolPointer): void;
   onPointerUp(pointer: ToolPointer): void;
@@ -169,9 +165,9 @@ export interface GraphTool {
   onPointerCancel(): void;
   /** Souris sans bouton enfoncé : surbrillance et curseur. */
   onHover(pointer: ToolPointer | null): void;
-  /** Après un dessin de scène. */
+  /** Après un dessin des données : un aperçu relâché a fait son temps. */
   sync(): void;
-  /** Après une reprojection (déplacement, zoom, étirement). */
+  /** Les positions ont pu changer sans dessin des données (déplacement, zoom, redimensionnement). */
   syncPositions(): void;
   destroy(): void;
 }
@@ -200,9 +196,9 @@ export type AdjustDropEvent =
   | { gesture: 'change-row'; id: string; categoryId: string; observableName: string };
 
 export interface AdjustDensityEvent {
-  /** Nombre de cibles désactivées parce que trop rapprochées. */
-  denseGroups: number;
-  /** Cibles offertes. */
+  /** Changements et événements désactivés parce que trop rapprochés. */
+  disabledCount: number;
+  /** Changements et événements qui se saisissent, au sens de `AdjustScreenTarget.offered`. */
   offered: number;
 }
 
@@ -233,34 +229,3 @@ export interface AnnotationChangeEvent {
     offset?: { dx: number; dy: number };
   };
 }
-
-/**
- * Constantes de la prise en main, réglables ici seulement.
- * Appui maintenu au doigt : une seconde (Sylvain, 24/12/2026 : entre 1 et 1,5 s).
- */
-export const GRAB_HOLD_MS = 1000;
-/** Tremblement toléré pendant l'appui maintenu. */
-export const GRAB_HOLD_TOLERANCE_PX = 12;
-export const GRAB_MOUSE_THRESHOLD_PX = 4;
-/** Demi-largeur réservée à une cible : deux cibles plus proches sont désactivées toutes les deux. */
-export const GRAB_RADIUS_TOUCH_PX = 22;
-export const GRAB_RADIUS_MOUSE_PX = 4.5;
-/**
- * Autour du point de prise, la cible revient à sa position de départ : ni le
- * tremblement d'un doigt qui se relève, ni un retour au départ n'écrivent rien.
- */
-export const GRAB_STILL_TOUCH_PX = 4;
-export const GRAB_STILL_MOUSE_PX = 1;
-/** Au-delà, un segment pris part à l'horizontale ou à la verticale, pour tout le geste. */
-export const GRAB_DIRECTION_PX = 8;
-/** Largeur libre minimale du corps d'un segment pour qu'il se saisisse. */
-export const GRAB_SEGMENT_MIN_TOUCH_PX = 20;
-export const GRAB_SEGMENT_MIN_MOUSE_PX = 8;
-/** « Agrandir ici » : la période affichée est divisée par ce facteur autour du point touché. */
-export const DENSE_ZOOM_FACTOR = 4;
-/** Portée de la bulle, de la pointe et des bords d'une annotation dans l'outil Annoter. */
-export const ANNOTATION_HIT_RADIUS_MOUSE_PX = 10;
-export const ANNOTATION_HIT_RADIUS_TOUCH_PX = 22;
-/** Portée d'une pastille d'infobulle hors de l'outil Annoter : sans gêner les cibles voisines. */
-export const TOOLTIP_HIT_RADIUS_MOUSE_PX = 8;
-export const TOOLTIP_HIT_RADIUS_TOUCH_PX = 14;

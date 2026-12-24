@@ -212,7 +212,7 @@ Ajuster et Annoter s'ajoutent au moteur sans toucher au rendu des données. Règ
 ### Contrôleur et outils
 
 - `interaction/ToolController.ts` voit les pointeurs avant le déplacement du graphe. Un outil (`GraphTool`) prend le geste tout de suite (souris sur une cible) ou plus tard (`takeGesture`, après l'appui maintenu) ; les deux chemins de déplacement (Pointer et Touch Events) sont alors neutralisés jusqu'au relâchement. Pendant l'appui, `holdGesture` immobilise le graphe. Second doigt, Échap ou perte du pointeur annulent. En `view`, le contrôleur ne suit rien : le comportement d'origine est inchangé.
-- Outils : `adjust/AdjustTool.ts`, `annotations/AnnotateTool.ts`. Modules purs : `hold-to-grab.ts`, `grab-zones.ts` (deux zones offertes ne se touchent jamais). Retour visuel de l'appui : `hold-feedback.ts`, `hold-ring.ts`.
+- Outils : `adjust/AdjustTool.ts`, `annotations/AnnotateTool.ts`. Leur geste commun, de l'appui au relâchement, est `interaction/GrabGesture.ts`. Modules purs : `hold-to-grab.ts`, `grab-zones.ts` (deux zones offertes ne se touchent jamais). Réglages : `interaction/constants.ts`. `interaction/GraphToolset.ts` crée et réunit calques et outils pour `PixiApp`. Retour visuel de l'appui : `hold-feedback.ts`, `hold-ring.ts`.
 - `annotations/annotation-tooltips.ts` ouvre les infobulles dans Consulter et Ajuster.
 
 ### Calques écran
@@ -221,7 +221,7 @@ Dans `overlayRoot`, de bas en haut : tracé d'origine (`ghost/`), libellés de f
 
 ### Hôte
 
-`GraphToolHost` (`interaction/types.ts`) est tout ce que les outils voient du graphe, en pixels écran : lignes (`getRowAnchor`, `getRowLayout`), conversions temps ↔ abscisse, couleurs, rendu à la demande, prise et maintien du geste, émission d'événements.
+`GraphToolHost` (`interaction/types.ts`, construit par `graph-tool-host.ts`) est tout ce que les outils voient du graphe, en pixels écran : lignes et zone du tracé (`getRowAnchor`, `getPlotRect`), révision des positions (`getRevision`), conversions temps ↔ abscisse, couleurs, rendu à la demande, prise et maintien du geste, émission d'événements.
 
 ### API et événements de `PixiApp`
 
@@ -229,8 +229,8 @@ Dans `overlayRoot`, de bas en haut : tracé d'origine (`ghost/`), libellés de f
 
 | Événement | Contenu |
 |---|---|
-| `adjustTap` | cible touchée (segment, marque, ligne, groupe dense), position |
-| `adjustDrop` | `move-mark`, `move-segment` ou `change-row` |
+| `adjustTap` | cible touchée (segment, marque, ligne, point désactivé), position |
+| `adjustDrop` | `move-mark`, `move-segment` ou `change-observable` |
 | `adjustDensity` | nombre de cibles désactivées et offertes |
 | `annotationTap` | `id`, position |
 | `annotationCreate` | sorte, instant(s), ligne ou hauteur relative, position |
