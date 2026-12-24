@@ -1,6 +1,8 @@
 # Protocoles
 
-Référence pour ActoGraph bureau 3.1.3. Un protocole est associé à une observation et organise des catégories contenant des observables. Il guide les boutons de collecte, le graphe et les statistiques.
+Ce guide décrit le code de `main`. Ce qui n’est pas encore dans la version officielle 3.1.3 est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test).
+
+Un protocole est associé à une observation et organise des catégories contenant des observables. Il guide les boutons de collecte, le graphe et les statistiques.
 
 ## Contrat de données
 
@@ -34,7 +36,7 @@ Ces options sont générales : une chronique qui ne les utilise pas garde son pr
 
 **Cohérence à la création.** `POST /item` applique à une nouvelle catégorie les règles de la mise à jour des préférences : modes d'affichage permis selon l'action (trait vertical pour une catégorie ponctuelle seulement ; arrière-plan et frise pour une continue), cible d'arrière-plan ou de trait vertical existante et éligible, sinon retirée.
 
-**Réglages des nouvelles catégories.** `observation.meta.newCategoryDefaults` (`{ explicitEnd, displayMode }`, `displayMode` valant `normal` ou `frieze`) donne ses valeurs de départ à une nouvelle catégorie continue. Une clé absente ou invalide ne change rien, et un choix fait à la création l'emporte toujours. Le [modèle Parcours](features/parcours.md) écrit cette option.
+**Réglages des nouvelles catégories.** `observation.meta.newCategoryDefaults` (`{ explicitEnd, displayMode }`, `displayMode` valant `normal` ou `frieze`) donne ses valeurs de départ à une nouvelle catégorie continue. Une clé absente ou invalide ne change rien, et un choix fait à la création l'emporte toujours. Le [type Parcours](features/parcours.md) écrit cette option.
 
 **Couleurs des nouveaux éléments.** Dans toute chronique, une nouvelle catégorie ou un nouvel observable sans couleur reçoit une couleur de la palette par défaut encore absente du protocole (`getNewItemColor` dans `core`), sur ordinateur comme sur mobile. Les couleurs existantes ne changent jamais et l'observable de fin n'en reçoit pas.
 

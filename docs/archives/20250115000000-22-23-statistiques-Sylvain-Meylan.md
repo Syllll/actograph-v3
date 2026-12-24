@@ -1,5 +1,7 @@
 # Feature #22, #23 - Statistiques
 
+> Contexte historique d’implémentation. Pour le comportement actuel, consulter le [guide à jour](../statistics.md).
+
 **Issues GitHub** : [#22](https://github.com/Syllll/actograph-v3/issues/22), [#23](https://github.com/Syllll/actograph-v3/issues/23)  
 **Priorité** : P1-Must Have  
 **Statut** : ✅ **Implémenté**

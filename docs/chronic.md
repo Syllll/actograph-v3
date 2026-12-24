@@ -1,6 +1,8 @@
 # Chroniques, import et export
 
-Référence pour ActoGraph bureau 3.1.3. Une **chronique** correspond à l'observation, ses métadonnées, son protocole et ses relevés. Les données courantes sont persistées dans SQLite. Le détail de la collecte et de la synchronisation locale est dans [relevés](reading.md).
+Ce guide décrit le code de `main`. Ce qui n’est pas encore dans la version officielle 3.1.3 est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test).
+
+Une **chronique** correspond à l'observation, ses métadonnées, son protocole et ses relevés. Les données courantes sont persistées dans SQLite. Le détail de la collecte et de la synchronisation locale est dans [relevés](reading.md).
 
 ## Formats proposés
 

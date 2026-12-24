@@ -1,10 +1,10 @@
 # Validation des clés sur le bureau
 
-Le site émet les clés et conserve les informations de licence. Le bureau vérifie une clé, mémorise le choix d’accès et maintient une copie locale de la licence. Pour savoir qui peut obtenir la clé, voir [comptes et licences](comptes-et-licences.md). Pour les durées commerciales, voir la [référence produit](reference-produit.md).
+Le site émet les clés et conserve les informations de licence. Le bureau vérifie une clé, mémorise le choix d’accès et maintient une copie locale de la licence. Pour savoir qui peut obtenir la clé, voir [comptes et licences](comptes-et-licences.md). Pour les durées commerciales, voir la [référence produit](product.md).
 
 Ce parcours concerne le **bureau Electron standard**. Le choix étudiant fonctionne sans clé. La variante de recette [ActoGraph Test](plans/20261217-recette-bureau.md) utilise un profil isolé et refuse l’activation professionnelle.
 
-La [version web](web.md) fonctionne en développement local avec un site simulé. Elle n’est pas publiée. Le [compte du site](authentification.md#version-web) identifie l’utilisateur. Le site indique si ce compte dispose d’un [accès professionnel valide](comptes-et-licences.md#quel-accès-dans-le-navigateur). L’API web n’expose ni `/security/electron/*` ni `/security/enabled-license`. La déconnexion et la suppression du profil web ne modifient aucune clé.
+La [version web](web.md) fonctionne en développement local avec un site simulé. Elle n’est pas publiée. Le [compte du site](authentification.md#version-web) identifie l’utilisateur. Le site indique si ce compte dispose d’un [accès professionnel valide](comptes-et-licences.md#quel-accès-dans-le-navigateur-). L’API web n’expose ni `/security/electron/*` ni `/security/enabled-license`. La déconnexion et la suppression du profil web ne modifient aucune clé.
 
 ## Diagnostic rapide
 

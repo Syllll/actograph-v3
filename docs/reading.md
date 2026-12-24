@@ -1,6 +1,8 @@
 # Relevés : collecte, édition et synchronisation
 
-Référence pour ActoGraph bureau 3.1.3. Un relevé (`reading`) porte un nom, une description optionnelle, un type et un horodatage dans une observation. Les types frontend sont dans `front/src/services/observations/interface.ts`, les types communs dans `packages/core/src/`.
+Ce guide décrit le code de `main`. Ce qui n’est pas encore dans la version officielle 3.1.3 est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test).
+
+Un relevé (`reading`) porte un nom, une description optionnelle, un type et un horodatage dans une observation. Les types frontend sont dans `front/src/services/observations/interface.ts`, les types communs dans `packages/core/src/`.
 
 ## Types et temps
 
@@ -277,4 +279,4 @@ Les tests du core et des utilitaires frontend sont lancés depuis leurs dossiers
 - Si la date est refusée, vérifier le format ISO 8601, le fuseau et la sérialisation en chaîne ; garder les millisecondes.
 - En chronomètre/vidéo, vérifier la conversion à partir de t0, pas à partir de l'heure murale.
 - Si les noms ne correspondent plus au protocole, rechercher les renommages et les homonymes ; voir [protocoles](protocol.md).
-- Pour l'intégration vidéo et les limites du média local, voir la [documentation de la feature](features/20250115000000-integration-video-Sylvain-Meylan.md).
+- Pour l'intégration vidéo et les limites du média local, voir la [documentation de la feature](archives/20250115000000-integration-video-Sylvain-Meylan.md).

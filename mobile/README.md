@@ -30,15 +30,17 @@ L'application propose 4 onglets principaux :
 | **Relevés** | Consulter tous les relevés dans un tableau |
 | **Graphe** | Visualiser le graphique d'activité |
 
-## Différences avec la version web
+## Différences avec l'application bureau
 
-| Fonctionnalité | Mobile | Web |
-|----------------|--------|-----|
-| Prix | Gratuit | Licence requise |
-| Connexion | Offline | Online |
+| Fonctionnalité | Mobile | Bureau |
+|----------------|--------|--------|
+| Fonctionnement hors ligne | ✅ | ✅ |
+| Échange de chroniques par le cloud | ✅ | ✅ |
 | Statistiques | ❌ | ✅ |
-| Customisation graphique | ❌ | ✅ |
+| Mise en forme du graphe | ❌ | ✅ |
 | Mode vidéo | ❌ | ✅ |
+
+Les offres et leurs services sont décrits dans [comptes et licences](../docs/comptes-et-licences.md).
 
 ---
 

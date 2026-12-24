@@ -1,5 +1,7 @@
 # Import .chronic v1
 
+> Contexte historique d’implémentation. Pour le comportement actuel, consulter le [guide à jour](../chronic.md#import).
+
 **Statut** : ✅ **Implémenté**
 
 ## Description

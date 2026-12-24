@@ -34,8 +34,8 @@ attribuée ci-dessous :
 
 - "Entreprise" : toute personne morale ou physique exerçant une activité économique, 
   y compris mais sans s'y limiter : les sociétés commerciales, les entreprises 
-  individuelles, les associations à but lucratif, les institutions gouvernementales 
-  (sauf établissements d'enseignement publics), les organisations non gouvernementales 
+  individuelles, les associations à but lucratif, les institutions gouvernementales, 
+  les Établissements d'enseignement publics et privés, les organisations non gouvernementales 
   exerçant des activités commerciales, les consultants indépendants exerçant une 
   activité professionnelle, et toute entité utilisant le Logiciel dans un contexte 
   commercial ou professionnel.
@@ -83,9 +83,15 @@ CONDITIONS D'UTILISATION
    Établissement d'enseignement et uniquement pour leurs activités académiques. 
    Toute utilisation en dehors du cadre académique est strictement interdite.
    
-   Les établissements d'enseignement publics peuvent également utiliser le Logiciel 
-   à des fins d'enseignement et de recherche académique, sous réserve des mêmes 
-   restrictions (non commercial).
+   La gratuité est réservée aux Étudiants. Un Établissement d'enseignement, public ou 
+   privé, ainsi que ses enseignants, ses chercheurs et ses autres personnels, ne peuvent 
+   utiliser le Logiciel qu'avec une Licence commerciale, y compris à des fins 
+   d'enseignement ou de recherche non commerciales. Un Établissement d'enseignement qui 
+   installe le Logiciel sur ses propres postes, par exemple dans une salle informatique, 
+   doit également disposer d'une Licence commerciale par poste, même si seuls des 
+   Étudiants l'utilisent. Par exception à l'article 2, cette licence est attachée au poste 
+   et non à un Utilisateur. Ces règles ne retirent rien aux droits accordés ci-dessus aux 
+   Étudiants, qui gardent leur accès gratuit sur leur propre poste.
 
 2. UTILISATION PAR LES ENTREPRISES (LICENCE COMMERCIALE REQUISE)
 
@@ -122,11 +128,14 @@ CONDITIONS D'UTILISATION
       des sous-traitants ou des freelances agissant pour le compte d'une Entreprise 
       ou dans le cadre d'une activité professionnelle rémunérée ;
    
-   e) Toute utilisation du Logiciel par une institution gouvernementale à des fins 
-      non académiques ;
+   e) Toute utilisation du Logiciel par une institution gouvernementale ;
    
    f) Toute utilisation du Logiciel dans le cadre d'une activité de recherche 
-      financée par une Entreprise ou ayant un objectif commercial.
+      financée par une Entreprise ou ayant un objectif commercial ;
+   
+   g) Toute utilisation du Logiciel par un Établissement d'enseignement, public ou 
+      privé, ou par ses personnels, y compris à des fins d'enseignement ou de recherche 
+      non commerciales.
    
    Chaque Licence commerciale est personnelle, nominative et non transférable. 
    Elle ne peut être utilisée que par l'Utilisateur spécifiquement désigné dans 
@@ -280,4 +289,4 @@ CONDITIONS D'UTILISATION
 
 ---
 
-DERNIÈRE MISE À JOUR : Janvier 2024
+DERNIÈRE MISE À JOUR : Décembre 2026

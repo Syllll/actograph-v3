@@ -1,6 +1,6 @@
 # Déploiement
 
-Ce document couvre le web, le bureau et le mobile. Pour **tester sans publier**, voir le [plan de recette bureau isolée](plans/20261217-recette-bureau.md) et le [guide web](web.md). Pour préparer un build bureau local, consulter le [README](../README.md) et le [guide Electron](electron-desktop-build.md).
+Ce document couvre le web, le bureau et le mobile. Pour **tester sans publier**, voir le [plan de recette bureau isolée](plans/20261217-recette-bureau.md) et le [guide web](web.md). Pour préparer un build bureau local, consulter le [guide de développement](developpement.md) et le [guide Electron](electron-desktop-build.md).
 
 ## Choisir une cible et un canal
 
