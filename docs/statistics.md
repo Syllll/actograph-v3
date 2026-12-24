@@ -16,6 +16,7 @@ La page **Statistiques** calcule durées et occurrences à partir des relevés d
 - **Catégorie continue** : un observable est « on » de son relevé au relevé suivant de la même catégorie, à sa [fin explicite](protocol.md#groupes-fin-explicite-et-nouveaux-éléments) ou à la Fin de la session.
 - **Catégorie ponctuelle** : seules les occurrences sont comptées. La durée s'affiche « — ».
 - **Pauses** : le réglage **Compter les pauses** s'applique aux trois vues et à l'export. Voir [pauses](pauses.md#statistiques).
+- **Temps entre les séances** : l'intervalle entre une Fin et le Début suivant compte dans la durée totale, où il apparaît « Non renseigné ». Le réglage **Compter le temps entre les séances** (`meta.sessionGapsInStatistics`), affiché seulement s'il y en a, permet de l'exclure : les pourcentages portent alors sur les séances seules. Les durées des états et les occurrences ne changent pas. Le réglage vaut pour les trois vues et l'export.
 - **Format des durées** et chronique sans relevé Fin : voir [relevés](reading.md#parcours-de-saisie-manuelle).
 
 ## Export
@@ -30,7 +31,7 @@ La page **Statistiques** calcule durées et occurrences à partir des relevés d
 | GET | `/observations/:id/statistics/category/:categoryId` | Une catégorie |
 | POST | `/observations/:id/statistics/conditional` | Mode avancé |
 
-Le paramètre `includePauses=true|false` choisit le traitement des pauses. Sans lui, l'API suit le réglage de la chronique.
+Le paramètre `includePauses=true|false` choisit le traitement des pauses. Le paramètre `includeSessionGaps=true|false` fait de même pour le temps entre les séances. Sans eux, l'API suit les réglages de la chronique.
 
 ## Sources dans le code
 

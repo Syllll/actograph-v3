@@ -1108,12 +1108,13 @@ export const useReadings = (options: {
     },
 
     /**
-     * Corrige automatiquement les relevés en appliquant plusieurs règles :
+     * Corrige automatiquement les relevés, séance par séance (un START qui suit un STOP
+     * ouvre une nouvelle séance) :
      * 1. Trie les relevés par ordre croissant d'horodatage
-     * 2. Supprime les doublons pour START et STOP (il ne doit y en avoir que 2 au total)
-     * 3. Place START au début et STOP à la fin avec horodatage intelligent :
-     *    - Si un relevé STOP existe mais n'est pas le plus tardif, le repositionne après le dernier relevé (+ 1ms)
-     *    - Si aucun relevé STOP n'existe, en crée un après le dernier relevé (+ 1ms)
+     * 2. Supprime les START et STOP en double dans une même séance
+     * 3. Place START au début de la séance et STOP à la fin :
+     *    - Si STOP n'est pas le plus tardif, le repositionne après le dernier relevé (+ 1ms)
+     *    - Sans STOP, en crée un après le dernier relevé (+ 1ms)
      * 4. Vérifie que chaque pause a un début et une fin, ajoute l'élément manquant si nécessaire
      * 
      * @param applyCorrections - Si true, applique les corrections directement. Si false, retourne seulement les actions proposées
@@ -1136,9 +1137,11 @@ export const useReadings = (options: {
       const invalidReadings = result.invalidReadings as IReading[];
       if (invalidReadings.length > 0) return { actions: result.actions, correctedReadings: [], invalidReadings };
       if (applyCorrections && stopDateTime) {
-        const stop = result.correctedReadings.find((reading) => reading.type === ReadingTypeEnum.STOP);
+        // Une chronique peut avoir plusieurs séances : la fin saisie est celle de la dernière.
+        const stops = result.correctedReadings.filter((reading) => reading.type === ReadingTypeEnum.STOP);
+        const stop = stops[stops.length - 1];
         const lastTime = Math.max(...result.correctedReadings
-          .filter((reading) => reading.type !== ReadingTypeEnum.STOP)
+          .filter((reading) => reading !== stop)
           .map((reading) => new Date(reading.dateTime).getTime()));
         if (!Number.isFinite(stopDateTime.getTime()) || stopDateTime.getTime() <= lastTime) {
           throw new RangeError('End time must follow all corrected readings');

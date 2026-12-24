@@ -16,10 +16,11 @@ export const statisticsService = {
   async getGeneralStatistics(
     observationId: number,
     includePauses: boolean,
+    includeSessionGaps: boolean,
   ): Promise<IGeneralStatistics> {
     const response = await api().get(
       `${apiUrl}/observations/${observationId}/statistics/general`,
-      { params: { includePauses } },
+      { params: { includePauses, includeSessionGaps } },
     );
     return response.data;
   },
@@ -31,10 +32,11 @@ export const statisticsService = {
     observationId: number,
     categoryId: string,
     includePauses: boolean,
+    includeSessionGaps: boolean,
   ): Promise<ICategoryStatistics> {
     const response = await api().get(
       `${apiUrl}/observations/${observationId}/statistics/category/${categoryId}`,
-      { params: { includePauses } },
+      { params: { includePauses, includeSessionGaps } },
     );
     return response.data;
   },
@@ -46,11 +48,12 @@ export const statisticsService = {
     observationId: number,
     request: IConditionalStatisticsRequest,
     includePauses: boolean,
+    includeSessionGaps: boolean,
   ): Promise<IConditionalStatistics> {
     const response = await api().post(
       `${apiUrl}/observations/${observationId}/statistics/conditional`,
       request,
-      { params: { includePauses } },
+      { params: { includePauses, includeSessionGaps } },
     );
     return response.data;
   },

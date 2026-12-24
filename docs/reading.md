@@ -269,7 +269,9 @@ Pour les paramètres de pagination complets et les validations, consulter `api/s
 
 Le calcul partagé vit dans `packages/core/src/utils/reading-auto-correct.ts`. Il renvoie les relevés corrigés et des codes `reason` stables. `AUTO_CORRECT_SYNTH_NAMES` définit les noms synthétiques ; l'application traduit ces valeurs via `front/src/composables/use-observation/auto-correct-i18n.ts`.
 
-Le composable applique les corrections aux données locales, puis les synchronise. La table permet une correction à la demande via `AutoCorrectReadingsDialog`. Terminer lance aussi ce parcours de correction ; Pause et la fin vidéo ne le font pas.
+La correction se fait séance par séance : un Début qui suit une Fin ouvre une nouvelle séance (`splitReadingsBySession`). Les séances ne sont jamais réunies. Dans chacune, un seul Début et une seule Fin sont gardés, et la Fin est placée après le dernier relevé. Une observation terminée puis reprise garde donc ses deux séances.
+
+Le composable applique les corrections aux données locales, puis les synchronise. La table permet une correction à la demande via `AutoCorrectReadingsDialog`. L'heure de fin confirmée est celle de la dernière séance. Terminer lance aussi ce parcours de correction ; Pause et la fin vidéo ne le font pas.
 
 Les tests du core et des utilitaires frontend sont lancés depuis leurs dossiers par `yarn test --runInBand`. La [revue historique](reviews/20250115000000-auto-correct-shared-Sylvain-Meylan.md) conserve le contexte d'introduction du module.
 

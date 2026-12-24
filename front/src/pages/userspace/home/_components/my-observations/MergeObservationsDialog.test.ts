@@ -58,9 +58,10 @@ const openDialog = async (secondId = 2, locale = 'fr') => {
   await wrapper.get('textarea').setValue('  Description  ');
 };
 
+/** Comme sur le web : la réponse seule, sans la marque des erreurs Axios. */
 const requestFailed = (status: number, data: unknown) => Object.assign(
   new Error(`Request failed with status code ${status}`),
-  { isAxiosError: true, response: { status, data } },
+  { response: { status, data } },
 );
 
 beforeEach(() => {
@@ -112,6 +113,8 @@ it('explains a conflict in the selected language and retains all inputs for retr
 
 it.each([
   [409, { message: 'Un observable existe déjà dans cette catégorie.' }, 'Un observable existe déjà dans cette catégorie.'],
+  [409, { code: 'MERGE_TIME_BASIS_MISMATCH', message: '' }, 'Une chronique en dates et une chronique au chronomètre ne peuvent pas être fusionnées.'],
+  [409, { code: 'MERGE_MISSING_END', chronicleName: 'Source B', message: '' }, 'La chronique « Source B » n’a pas de relevé de fin. Ajoutez-le avant de fusionner.'],
   [500, { message: 'Internal server error' }, ''],
 ])('uses a readable fallback for an HTTP %s response', async (status, data, detail) => {
   mockMerge.mockRejectedValueOnce(requestFailed(status, data));

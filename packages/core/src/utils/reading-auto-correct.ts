@@ -1,5 +1,6 @@
 import { IReading } from '../types';
 import { ReadingTypeEnum } from '../enums';
+import { splitReadingsBySession } from './reading-sessions';
 
 /**
  * Machine-readable placeholders for readings synthesized by auto-correct.
@@ -26,6 +27,8 @@ export type AutoCorrectReason =
   | 'dedupe_stop'
   | 'move_start_to_front'
   | 'reposition_stop_after_last'
+  /** Fin d'une séance suivie d'une autre : jamais la fin de la chronique. */
+  | 'reposition_session_stop'
   | 'add_missing_stop'
   | 'remove_unpaired_pause_starts'
   | 'add_missing_pause_start'
@@ -67,6 +70,8 @@ export interface IAutoCorrectResult {
  * - Sorts readings chronologically
  * - Removes duplicate START and STOP readings (keep first START, last STOP)
  * - Ensures START is first and STOP is last
+ * - Keeps the sessions apart: a START that follows a STOP opens a new session,
+ *   and the rules above and below apply to each session on its own
  * - Pairs PAUSE_START/PAUSE_END correctly
  * - Adds missing pause readings
  * - Repositions STOP to be after the last reading
@@ -80,14 +85,49 @@ export function autoCorrectReadings(
   applyCorrections = false
 ): IAutoCorrectResult {
   const actions: IAutoCorrectAction[] = [];
-  const correctedReadings: IReading[] = [];
   const invalidReadings = readings.filter((reading) =>
     !Number.isFinite(new Date(reading.dateTime).getTime())
   );
   // An invalid timestamp has no chronological position. Never guess or discard it.
   if (invalidReadings.length > 0) {
-    return { actions, correctedReadings, invalidReadings };
+    return { actions, correctedReadings: [], invalidReadings };
   }
+
+  const sortedReadings = [...readings].sort((a, b) =>
+    new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime()
+  );
+  if (sortedReadings.some((reading, index) => reading !== readings[index])) {
+    actions.push({
+      type: 'sort',
+      description: 'Trier les relevés par ordre chronologique croissant',
+      reason: 'sort_chronological',
+    });
+  }
+
+  const correctedReadings: IReading[] = [];
+  const sessions = splitReadingsBySession(sortedReadings);
+  sessions.forEach((session, index) => {
+    const result = correctSession(session, applyCorrections);
+    const isLast = index === sessions.length - 1;
+    actions.push(...result.actions.map((action): IAutoCorrectAction =>
+      !isLast && action.reason === 'reposition_stop_after_last'
+        ? { ...action, reason: 'reposition_session_stop' }
+        : action));
+    correctedReadings.push(...result.correctedReadings);
+  });
+
+  return { actions, correctedReadings, invalidReadings };
+}
+
+/** Corrections of a single session, from readings with valid timestamps. */
+function correctSession(
+  readings: IReading[],
+  applyCorrections: boolean
+): Pick<IAutoCorrectResult, 'actions' | 'correctedReadings'> {
+  const actions: IAutoCorrectAction[] = [];
+  const correctedReadings: IReading[] = [];
+  // Readings to drop, by reference: unsaved rows may have neither id nor tempId.
+  const removed = new Set<IReading>();
 
   // 1. Sort readings chronologically
   const sortedReadings = [...readings].sort((a, b) => {
@@ -96,17 +136,6 @@ export function autoCorrectReadings(
     return dateA.getTime() - dateB.getTime();
   });
 
-  // Check if sorting is needed
-  const needsSorting = sortedReadings.some((reading, index) => reading !== readings[index]);
-
-  if (needsSorting) {
-    actions.push({
-      type: 'sort',
-      description: 'Trier les relevés par ordre chronologique croissant',
-      reason: 'sort_chronological',
-    });
-  }
-
   // 2. Remove duplicates for START and STOP (should only have 2 total)
   const startReadings = sortedReadings.filter(r => r.type === ReadingTypeEnum.START);
   const stopReadings = sortedReadings.filter(r => r.type === ReadingTypeEnum.STOP);
@@ -114,6 +143,7 @@ export function autoCorrectReadings(
   // Keep only the first START and the last STOP
   if (startReadings.length > 1) {
     const toRemove = startReadings.slice(1); // Keep first, remove others
+    toRemove.forEach((reading) => removed.add(reading));
     const toRemoveIds = toRemove.map(r => r.id).filter((id): id is number => !!id);
     const toRemoveTempIds = toRemove.map(r => r.tempId).filter((id): id is string => !!id);
     
@@ -129,6 +159,7 @@ export function autoCorrectReadings(
 
   if (stopReadings.length > 1) {
     const toRemove = stopReadings.slice(0, -1); // Keep last, remove others
+    toRemove.forEach((reading) => removed.add(reading));
     const toRemoveIds = toRemove.map(r => r.id).filter((id): id is number => !!id);
     const toRemoveTempIds = toRemove.map(r => r.tempId).filter((id): id is string => !!id);
     
@@ -261,6 +292,7 @@ export function autoCorrectReadings(
   // Remove unpaired PAUSE_START readings (duplicates)
   const unpairedStarts = pauseStarts.filter(start => !usedStarts.has(start));
   if (unpairedStarts.length > 0) {
+    unpairedStarts.forEach((reading) => removed.add(reading));
     const toRemoveIds = unpairedStarts.map(r => r.id).filter((id): id is number => !!id);
     const toRemoveTempIds = unpairedStarts.map(r => r.tempId).filter((id): id is string => !!id);
     
@@ -323,38 +355,10 @@ export function autoCorrectReadings(
 
   // If applyCorrections is true, apply the corrections
   if (applyCorrections) {
-    // STEP 1: Sort first chronologically
-    const workingReadings = readings.map((reading) => ({ ...reading })).sort((a, b) => {
-      const dateA = a.dateTime instanceof Date ? a.dateTime : new Date(a.dateTime);
-      const dateB = b.dateTime instanceof Date ? b.dateTime : new Date(b.dateTime);
-      return dateA.getTime() - dateB.getTime();
-    });
-
-    // STEP 2: Apply duplicate removals
-    actions.forEach(action => {
-      if (action.type === 'remove_duplicate') {
-        const readingsToRemove = workingReadings.filter(r => {
-          if (action.readingIds && r.id && action.readingIds.includes(r.id)) {
-            return true;
-          }
-          if (action.tempIds && r.tempId && action.tempIds.includes(r.tempId)) {
-            return true;
-          }
-          return false;
-        });
-        
-        // Remove each reading (in reverse order to avoid index issues)
-        readingsToRemove.reverse().forEach(readingToRemove => {
-          const index = workingReadings.findIndex(r => 
-            (r.id && readingToRemove.id && r.id === readingToRemove.id) ||
-            (r.tempId && readingToRemove.tempId && r.tempId === readingToRemove.tempId)
-          );
-          if (index !== -1) {
-            workingReadings.splice(index, 1);
-          }
-        });
-      }
-    });
+    // STEPS 1 and 2: Work on copies, in chronological order, without the duplicates
+    const workingReadings = sortedReadings
+      .filter((reading) => !removed.has(reading))
+      .map((reading) => ({ ...reading }));
 
     // STEP 3: Apply missing pause additions
     actions.forEach(action => {
@@ -500,6 +504,5 @@ export function autoCorrectReadings(
   return {
     actions,
     correctedReadings: applyCorrections ? correctedReadings : [],
-    invalidReadings,
   };
 }

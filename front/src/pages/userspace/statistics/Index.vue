@@ -48,6 +48,20 @@
           >
             <q-tooltip max-width="340px" :delay="300">{{ t('statisticsUi.pausesToggleHint') }}</q-tooltip>
           </q-toggle>
+          <!-- De même pour le temps entre la fin d'une séance et le début de la suivante. -->
+          <q-toggle
+            v-if="statistics.computedState.hasSessionGaps.value"
+            dense
+            color="primary"
+            class="q-mr-md"
+            :model-value="statistics.computedState.sessionGapsCounted.value"
+            :label="t('statisticsUi.sessionGapsToggleLabel')"
+            :disable="statistics.sharedState.loading"
+            data-test="session-gaps-counted-toggle"
+            @update:model-value="setSessionGapsCounted"
+          >
+            <q-tooltip max-width="340px" :delay="300">{{ t('statisticsUi.sessionGapsToggleHint') }}</q-tooltip>
+          </q-toggle>
           <q-btn
           flat
           dense
@@ -227,6 +241,14 @@ export default defineComponent({
       }
     };
 
+    const setSessionGapsCounted = async (counted: boolean) => {
+      try {
+        await statistics.methods.setSessionGapsCounted(counted === true);
+      } catch (error) {
+        console.error('Failed to reload statistics after the session gaps setting changed:', error);
+      }
+    };
+
     const hasReadingsAfterLastStop = computed(() =>
       detectReadingsAfterLastStop(observation.readings.sharedState.currentReadings)
     );
@@ -250,6 +272,7 @@ export default defineComponent({
       exportFormatOptions,
       runExport,
       setPausesCounted,
+      setSessionGapsCounted,
       state,
       isStudentAccess,
       hasReadingsAfterLastStop,

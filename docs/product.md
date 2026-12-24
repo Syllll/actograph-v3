@@ -43,7 +43,7 @@ Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le cod
 - Retrouver, ouvrir, dupliquer, supprimer ses chroniques.
 - Découvrir le logiciel avec un exemple intégré : « Faire le café », et « Parcours » 🧪.
 - Importer un fichier `.jchronic`, ou `.chronic` d'ActoGraph V1.
-- Fusionner deux chroniques en une troisième, sans toucher aux originales.
+- Fusionner deux chroniques en une troisième, sans toucher aux originales. 🧪 Chaque séance garde son début et sa fin, et deux chronomètres sont mis bout à bout.
 - Récupérer une sauvegarde automatique.
 
 Détails : [chroniques et fichiers](chronic.md).
@@ -151,6 +151,7 @@ Détails : [Parcours](features/parcours.md), [Atelier](features/atelier.md).
 - **Par catégorie** : part du temps, durée et nombre d'occurrences de chaque observable, avec diagrammes.
 - **Mode avancé** : croiser les catégories sous conditions, par exemple « les postures pendant l'emballage ».
 - 🧪 Compter ou exclure les pauses, au choix pour chaque chronique.
+- 🧪 Compter ou exclure le temps entre deux séances, de la même façon.
 - Exporter les tableaux en Excel ou CSV, les diagrammes en PNG ou JPEG.
 
 Détails : [statistiques](statistics.md).
@@ -212,7 +213,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 | Protocole | Catégories, observables, CSV et Excel | Groupes, fin explicite |
 | Relevés | Édition, recherche, correction automatique, CSV et Excel | Vue Plages, début à reculer, fin exigée en saisie manuelle |
 | Graphe | Zoom, lignes, frises, arrière-plans, motifs, mini-graphe, PNG, JPEG, SVG | Réglette de période, axe adaptatif, graduations calendaires, traits verticaux, étiquettes de frise, palettes, Ajuster, Annoter, relevés d'origine, Atelier |
-| Statistiques | Globales, par catégorie, mode avancé, exports ; pauses toujours exclues des durées | Pauses au choix (comptées par défaut), statistiques par groupe |
+| Statistiques | Globales, par catégorie, mode avancé, exports ; pauses toujours exclues des durées | Pauses et temps entre les séances au choix (comptés par défaut), statistiques par groupe |
 | Mises à jour et aide | Proposition d'installation par une question, sans le contenu de la version | Nouveautés avant téléchargement, historique des versions, rappel, version à l'accueil |
 
 À la publication d'une version officielle, retirer ici les marques 🧪 devenues inutiles et mettre à jour les numéros de version.
@@ -220,7 +221,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 ## Limites à connaître
 
 - **La vidéo n'est pas dans le fichier exporté** : seul son emplacement l'est. Sur un autre poste, il faut la fournir à part.
-- **La fusion** reprend relevés, protocole et annotations 🧪, pas les réglages de la chronique, les relevés d'origine ni le lien vers la vidéo.
+- **La fusion** ne reprend pas les relevés d'origine, ni les réglages qui diffèrent entre les deux chroniques. 🧪 Elle refuse de mélanger dates et chronomètre. Dans la version 3.1.3, elle perd le début et la fin de la seconde séance : le graphe et les statistiques s'arrêtent à la première. Une chronique fusionnée ainsi est à refaire depuis les originales.
 - **Ajuster** 🧪 ne déplace ni le début, ni la fin, ni les pauses, et ne s'applique pas aux catégories en arrière-plan. Deux événements placés au même instant se corrigent dans la liste des relevés.
 - **L'Atelier** 🧪 est à l'étroit sur un écran de téléphone.
 - **Les dates** vont de l'an 1 à l'an 9999.

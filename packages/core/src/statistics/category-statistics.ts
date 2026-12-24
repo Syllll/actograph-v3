@@ -1,8 +1,14 @@
 import { ReadingTypeEnum, ProtocolItemActionEnum } from '../enums';
 import { IReading, IProtocolItem, IPeriod, IObservableStatistics, ICategoryStatistics } from '../types';
-import { calculatePausePeriods, calculatePauseOverlap } from './period-calculator';
+import {
+  calculatePausePeriods,
+  calculatePauseOverlap,
+  calculateReferenceDuration,
+  sumPeriodDurations,
+} from './period-calculator';
 import { isStateEndObservable } from '../utils/observation-graph-meta';
 import { sortCategoryReadingsByTime } from '../utils/reading-order';
+import { calculateSessionGaps } from '../utils/reading-sessions';
 import { getGraphDisplayTimeBounds } from '../utils/reading-graph-scope';
 
 /**
@@ -256,6 +262,7 @@ export function calculateCategoryStatistics(
   observationStart: Date,
   observationEnd: Date,
   includePauses = true,
+  options: { includeSessionGaps?: boolean } = {},
 ): ICategoryStatistics {
   const sortedReadings = [...readings].sort(
     (a, b) => a.dateTime.getTime() - b.dateTime.getTime()
@@ -267,11 +274,12 @@ export function calculateCategoryStatistics(
     0
   );
   
-  const rawDuration =
-    observationEnd.getTime() - observationStart.getTime();
-  const totalDuration = includePauses
-    ? rawDuration
-    : rawDuration - pauseDuration;
+  const sessionGaps = calculateSessionGaps(sortedReadings);
+  const totalDuration = calculateReferenceDuration(
+    { start: observationStart, end: observationEnd },
+    includePauses ? [] : pausePeriods,
+    options.includeSessionGaps === false ? sessionGaps : [],
+  );
 
   const { stateObservables: observables, terminatorNames, stateEndName } = splitCategoryObservables(category);
   const isContinuous = !category.action || category.action === ProtocolItemActionEnum.Continuous;
@@ -317,6 +325,7 @@ export function calculateCategoryStatistics(
     categoryName: category.name,
     observables: observableStats,
     pauseDuration,
+    ...(sessionGaps.length > 0 ? { sessionGapDuration: sumPeriodDurations(sessionGaps) } : {}),
     totalCategoryDuration,
     observationDuration: totalDuration,
   };
