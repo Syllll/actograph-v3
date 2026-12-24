@@ -17,6 +17,7 @@ import {
   getChronicleTypeDefinition,
   isChronicleTypeId,
   type ChronicleEntry,
+  type ChronicleGraphEditing,
   type ChronicleInterfaceId,
   type ChronicleTimeBasis,
   type ChronicleTypeDefinition,
@@ -184,4 +185,30 @@ export function chronicleInterfaceMetaPatch(
     [CHRONICLE_INTERFACE_META_KEY]: interfaceId,
     ...(declarationMissing ? { [CHRONICLE_TYPE_META_KEY]: type } : {}),
   };
+}
+
+/** Règles d'ajustement des relevés sur le graphe. */
+export interface GraphEditingPolicy {
+  /** Avertissement à accepter avant le premier ajustement. */
+  consent: boolean;
+  /** Copie des relevés d'origine au premier ajustement. */
+  keepOriginal: boolean;
+  /** Ce qu'ouvre un toucher sur un segment. */
+  tap: 'menu' | 'editor';
+  /** Outil actif à l'ouverture de la chronique. */
+  defaultTool: 'view' | 'adjust';
+}
+
+const GRAPH_EDITING_POLICIES: Readonly<Record<ChronicleGraphEditing, Readonly<GraphEditingPolicy>>> = {
+  guarded: { consent: true, keepOriginal: true, tap: 'menu', defaultTool: 'view' },
+  free: { consent: false, keepOriginal: false, tap: 'editor', defaultTool: 'adjust' },
+};
+
+/** Règles d'ajustement du type de la chronique (objet neuf à chaque appel). */
+export function resolveGraphEditingPolicy(
+  observation: ChronicleObservationLike | null | undefined,
+  registry: ChronicleTypeRegistry = CHRONICLE_TYPES,
+): GraphEditingPolicy {
+  const { graphEditing } = getChronicleTypeDefinition(resolveChronicleType(observation, registry), registry);
+  return { ...GRAPH_EDITING_POLICIES[graphEditing] };
 }

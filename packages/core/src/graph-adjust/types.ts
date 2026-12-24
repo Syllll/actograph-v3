@@ -40,7 +40,10 @@ export interface AdjustMark {
   /** État qui précède un changement, `null` s'il n'y en a pas. */
   previousObservableName: string | null;
   atMs: number;
-  /** Bornes incluses d'un déplacement. `minMs === maxMs === atMs` : non déplaçable. */
+  /**
+   * Bornes incluses d'un déplacement. `minMs === maxMs === atMs` : non déplaçable.
+   * `maxMs` vaut `Infinity` quand rien ne suit dans une chronique sans Fin.
+   */
   minMs: number;
   maxMs: number;
 }
@@ -124,6 +127,10 @@ export interface SnapAdjustTimeOptions {
   magnetPx: number;
   min: number;
   max: number;
+  /** Fuseau de la chronique (jour civil, heures rondes) ; absent : celui de l'appareil. */
+  timeZone?: string;
+  /** Chronique en durées : instant zéro, à partir duquel les pas sont comptés. */
+  originMs?: number;
 }
 
 /** Contenu d'un relevé, pour l'historique. */

@@ -66,6 +66,8 @@ export interface GraphToolHost {
   getContext(): GraphContext | null;
   /** Zone du tracé et lignes, `null` sans scène. */
   getRowLayout(): GraphRowLayout | null;
+  /** Taille du canevas en pixels écran. */
+  getCanvasSize(): { width: number; height: number };
   timeToX(ms: number): number | null;
   xToTime(x: number): number | null;
   msPerPixel(): number | null;
@@ -187,9 +189,19 @@ export interface AnnotationChangeEvent {
   };
 }
 
-/** Constantes de la prise en main, réglables ici seulement. */
-export const GRAB_HOLD_MS = 350;
-export const GRAB_HOLD_TOLERANCE_PX = 8;
+/**
+ * Constantes de la prise en main, réglables ici seulement.
+ * Appui maintenu au doigt : une seconde (Sylvain, 24/12/2026 : entre 1 et 1,5 s).
+ */
+export const GRAB_HOLD_MS = 1000;
+/** Tremblement toléré pendant l'appui maintenu. */
+export const GRAB_HOLD_TOLERANCE_PX = 12;
 export const GRAB_MOUSE_THRESHOLD_PX = 4;
+/** Demi-largeur réservée à une cible : deux cibles plus proches sont désactivées toutes les deux. */
 export const GRAB_RADIUS_TOUCH_PX = 22;
-export const GRAB_RADIUS_MOUSE_PX = 10;
+export const GRAB_RADIUS_MOUSE_PX = 4.5;
+/** Largeur libre minimale du corps d'un segment pour qu'il se saisisse. */
+export const GRAB_SEGMENT_MIN_TOUCH_PX = 20;
+export const GRAB_SEGMENT_MIN_MOUSE_PX = 8;
+/** « Agrandir ici » : la période affichée est divisée par ce facteur autour du point touché. */
+export const DENSE_ZOOM_FACTOR = 4;

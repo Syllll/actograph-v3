@@ -105,10 +105,10 @@ changer ». L'acceptation est enregistrée dans `meta.readingsAdjustment =
 
 ### 3.3 Gestes de l'outil Ajuster
 
-Ce tableau tient compte du retour de Sylvain. Les durées et distances sont des
-constantes nommées, réglables sans toucher au reste. **Cette partie est développée en
-dernier** (lot G) : le fil de réflexion refait la maquette et peut encore préciser ces
-règles.
+Ce tableau suit la maquette refaite après l'essai de Sylvain, qu'il a validée le
+24/12 à 15 h 48 avec un appui maintenu d'une seconde (entre 1 et 1,5 s). Les durées et
+distances sont des constantes nommées (`packages/graph/src/interaction/types.ts`),
+réglables sans toucher au reste.
 
 **Cibles.** Une *poignée* par changement d'état (pilule sur le trait vertical du
 changement, ou sur la limite entre deux blocs d'une frise), une par fin explicite, un
@@ -117,10 +117,11 @@ changements.
 
 **Prendre la main.**
 
-- Au doigt et au stylet : appui maintenu sur une cible, sans bouger de plus de 8 px.
-  Un cercle se remplit autour de la cible pendant 350 ms. Plein : la cible est
-  « soulevée » (surbrillance, vibration courte si l'appareil le permet) et suit le doigt
-  sans délai. Bouger avant la fin du cercle : c'est un déplacement du graphe, rien
+- Au doigt et au stylet : appui maintenu sur une cible, sans bouger de plus de 12 px.
+  Un grand cercle, qui dépasse du doigt, se remplit pendant une seconde. Plein : il
+  passe au vert, l'appareil vibre s'il le permet, la cible est prise et suit le doigt
+  sans délai ; le cercle vert suit le doigt jusqu'au relâchement. Un appui complet
+  relâché sans déplacement ne change rien. Bouger avant la fin du cercle : c'est un déplacement du graphe, rien
   n'est modifié. Deux doigts : toujours zoom ou déplacement, et un second doigt pendant
   un glisser l'annule.
 - À la souris : le survol met la cible en surbrillance et change le curseur ; appuyer
@@ -131,13 +132,15 @@ changements.
 - Un toucher court (sans glisser) n'écrit jamais rien : il ouvre un menu.
 
 **Zones jamais superposées.** À chaque dessin et à chaque zoom, le moteur calcule les
-zones de saisie à l'écran (rayon 22 px au doigt, 10 px à la souris). Les cibles dont les
-zones se toucheraient forment un *groupe dense* : leurs poignées ne sont pas offertes,
-le groupe est signalé par une marque discrète, et un toucher dessus propose « Zoomer
-ici » (la plage de temps se règle sur le groupe, avec marge). Un segment ne se saisit
-par son corps que si sa largeur libre, entre les zones de ses poignées, dépasse une
-zone de saisie. Les poignées reviennent d'elles-mêmes quand le zoom les sépare. Un
-bandeau dit « Certains changements sont trop rapprochés : zoomez pour les ajuster. »
+zones de saisie à l'écran (22 px de chaque côté au doigt, 4,5 px à la souris). Deux
+cibles dont les zones se toucheraient sont désactivées toutes les deux : dessinées en
+gris, non saisissables. Un toucher sur l'une d'elles propose « Agrandir ici » (la
+période affichée est divisée par quatre autour de ce point). Un segment ne se saisit
+par son corps que si sa largeur libre dépasse 20 px au doigt, 8 px à la souris. Les
+poignées reviennent d'elles-mêmes quand la période affichée les sépare. Un bandeau
+donne le nombre de points désactivés : « 6 changements trop rapprochés : agrandissez
+pour les ajuster. » Aucun nouveau geste de zoom : la molette et le pincement restent
+ceux d'aujourd'hui.
 
 **Gestes.**
 
@@ -147,12 +150,11 @@ bandeau dit « Certains changements sont trop rapprochés : zoomez pour les ajus
 | Glisser un segment à l'horizontale | Le segment se déplace en entier ; s'il n'a qu'un bout déplaçable, ce bout seul | 2 modifiés (ou 1) |
 | Glisser un segment à la verticale (traits) | Il change de ligne, donc d'observable | 1 modifié ; les doublons créés avec les voisins sont supprimés |
 | Glisser un événement ponctuel | Il se déplace | 1 modifié |
-| Prise en main sur une ligne vide puis glisser (traits) | Passage court sur cette ligne, puis retour à l'état précédent | 2 créés |
 | Toucher un segment (type gardé) | Menu : « Remplacer par », « À partir d'ici, passer à », « Supprimer cet état », « Dates exactes… » | selon le choix |
 | Toucher un segment (type libre) | L'éditeur actuel de l'écran | selon la saisie |
 | Toucher une ligne ou un bandeau vide | Type gardé : menu « Ajouter ici ». Type libre : l'éditeur actuel en création | 1 créé |
 | Toucher un événement ponctuel | Menu : « Supprimer », « Date exacte… » | 1 supprimé |
-| Toucher un groupe dense | « Zoomer ici » | aucun |
+| Toucher un point désactivé | « Agrandir ici » | aucun |
 | Glisser sans prise en main, molette, pincement, réglette | Déplacer ou zoomer, comme dans Consulter | aucun |
 
 **Bornes d'un déplacement.** Strictement entre le relevé précédent et le suivant de la
@@ -561,8 +563,8 @@ signatures ci-dessus (corps vides), les fichiers i18n vides déjà enregistrés.
 | D | Sonnet 5.6 | Annotations côté front, éditeur, exports, Excel, conversion, mobile, documentation | `use-graph-annotations.ts`, `AnnotationEditor.vue`, services d'export, `mobile/`, `docs/` |
 | G | Opus 5.6 | Gestes de l'outil Ajuster (`AdjustTool`, `AdjustOverlay`, aperçu), `use-graph-adjusting`, menus et messages | `packages/graph/src/adjust`, front correspondant |
 
-Ordre : A1, A2, B1 et B2 en parallèle ; puis C et D en parallèle ; puis G, quand les
-règles de gestes sont arrêtées ; puis intégration, vérifications, revue.
+Ordre : A1, A2, B1 et B2 en parallèle ; puis C, D et la partie moteur de G en
+parallèle ; puis la partie front de G ; puis intégration, vérifications, revue.
 
 ## 7. Tests et critères d'acceptation
 

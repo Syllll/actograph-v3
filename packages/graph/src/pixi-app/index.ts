@@ -2,8 +2,16 @@ import { Application, Container, EventEmitter, Graphics } from 'pixi.js';
 import { xAxis } from './axis/x-axis';
 import { YAxis } from './axis/y-axis';
 import { DataArea } from './data-area';
-import type { IObservation, IProtocol, IGraphPreferences, IProtocolItem, IPeriod } from '@actograph/core';
-import { filterReadingsForGraphDisplay } from '@actograph/core';
+import type {
+  IObservation,
+  IProtocol,
+  IGraphPreferences,
+  IProtocolItem,
+  IPeriod,
+  IReading,
+  ResolvedAnnotation,
+} from '@actograph/core';
+import { filterReadingsForGraphDisplay, resolveGraphColor } from '@actograph/core';
 import { PIXI_DESTROY_OWNED } from '../utils/display-object.utils';
 import { getGraphPausePeriods } from '../utils/pause-periods.utils';
 import { getObservableGraphPreferences, hydrateProtocolItemsFromStringIfNeeded } from '../utils/protocol.utils';
@@ -68,6 +76,20 @@ import {
   type PaintReason,
   type ScenePaintState,
 } from '../utils/scene-paint.utils';
+import { ToolController } from '../interaction/ToolController';
+import type {
+  AdjustOptions,
+  AdjustTargets,
+  AnnotationToolKind,
+  GraphToolHost,
+  GraphToolId,
+  RowAnchor,
+} from '../interaction/types';
+import { AdjustTool } from '../adjust/AdjustTool';
+import { AnnotateTool } from '../annotations/AnnotateTool';
+import { AnnotationOverlay } from '../annotations/AnnotationOverlay';
+import { GhostOverlay } from '../ghost/GhostOverlay';
+import { computeRowAnchor } from './row-anchor';
 
 interface IPixiAppInitOptions {
   view: HTMLCanvasElement;
@@ -104,6 +126,38 @@ interface IPixiAppInitOptions {
  */
 /** Vide que le monde garde sous l'axe X, à compter dans la place des libellés (px écran, au pire). */
 const WORLD_SPACE_BELOW_AXIS_PX = 12;
+
+/** Fond du graphe, repris par les calques d'outil qui masquent une partie du tracé. */
+const GRAPH_BACKGROUND_COLOR = 'white';
+
+/** Calques et outils créés par `init()`. */
+interface GraphTools {
+  controller: ToolController;
+  adjust: AdjustTool;
+  annotate: AnnotateTool;
+  annotations: AnnotationOverlay;
+  ghost: GhostOverlay;
+  /**
+   * Emplacements des deux calques dans `overlayRoot` : un export les masque
+   * sans toucher à la visibilité que les calques règlent eux-mêmes.
+   */
+  annotationSlot: Container;
+  ghostSlot: Container;
+  /** Conteneur des outils, entre les annotations et le survol (`GraphToolHost.overlayRoot`). */
+  layer: Container;
+}
+
+/** Ce que l'écran a demandé : gardé avant `init()`, appliqué dès que les outils existent. */
+interface GraphToolRequests {
+  tool: GraphToolId;
+  annotationKind: AnnotationToolKind;
+  adjustTargets: AdjustTargets | null;
+  adjustOptions: AdjustOptions;
+  annotations: ResolvedAnnotation[];
+  annotationsVisible: boolean;
+  annotationsInteractive: boolean;
+  ghostReadings: IReading[] | null;
+}
 
 export class PixiApp {
   private app: Application;
@@ -215,8 +269,9 @@ export class PixiApp {
    * Émetteur d'événements : `zoom`, `timeRange`, `drawErrors`, `drawError`,
    * et `plotClick` (charges utiles `PlotHit` puis `PlotClickPointer`, la
    * position du clic dans la fenêtre) sur un clic simple dans le tracé
-   * (ni fin de glissement, ni pinch). `plotClick` est toujours émis ; sans
-   * écouteur il n'a aucun effet.
+   * (ni fin de glissement, ni pinch). `plotClick` est toujours émis, sauf si
+   * l'outil actif traite lui-même les touchers ; sans écouteur il n'a aucun
+   * effet. Les événements des outils sont décrits dans `interaction/types.ts`.
    */
   public events = new EventEmitter();
 
@@ -244,6 +299,26 @@ export class PixiApp {
 
   /** Place verticale d'un graphe moins haut que le canevas : centré (défaut) ou en haut. */
   private verticalAlign: VerticalAlign = 'center';
+
+  /** Outils du graphe, `null` avant `init()` et après `destroy()`. */
+  private tools: GraphTools | null = null;
+  private toolRequests: GraphToolRequests = {
+    tool: 'view',
+    annotationKind: 'note',
+    adjustTargets: null,
+    adjustOptions: {},
+    annotations: [],
+    annotationsVisible: true,
+    annotationsInteractive: true,
+    ghostReadings: null,
+  };
+  /** Curseur demandé par l'outil actif, `null` : celui du graphe. */
+  private toolCursor: string | null = null;
+  /** Fin d'un dessin : la scène est en place, mais pas encore affichée. */
+  private committingWorld = false;
+  private hoverSuppressedByExport = false;
+  /** Lignes visées par les calques d'outil, en coordonnées monde, pour la scène affichée. */
+  private readonly rowAnchors = new Map<string, RowAnchor | null>();
 
   /** Erreurs de la dernière tentative de draw (catégories ou draw complet). */
   private _lastDrawErrors: ReadonlyArray<DrawError> = [];
@@ -322,7 +397,7 @@ export class PixiApp {
 
     try {
       await this.app.init({
-        background: 'white',
+        background: GRAPH_BACKGROUND_COLOR,
         canvas: canvas, // PixiJS v8 : utiliser 'canvas' au lieu de 'view' (déprécié)
         width: width,
         height: height,
@@ -379,8 +454,13 @@ export class PixiApp {
     });
 
     this.overlayRoot = new Container();
+    const tools = this.createTools();
+    this.tools = tools;
+    this.overlayRoot.addChild(tools.ghostSlot);
     this.overlayRoot.addChild(this.friezeLabelOverlay.container);
     this.overlayRoot.addChild(this.axisLabelOverlay.container);
+    this.overlayRoot.addChild(tools.annotationSlot);
+    this.overlayRoot.addChild(tools.layer);
     this.overlayRoot.addChild(this.hoverLayer.container);
 
     this.viewport = new Container();
@@ -420,10 +500,8 @@ export class PixiApp {
         y: this.zoomState.y,
       }),
       setHoverSuppressed: (suppressed) => {
-        this.hoverLayer.setSuppressed(suppressed);
-        if (suppressed) {
-          this.hoverLayer.clear();
-        }
+        this.hoverSuppressedByExport = suppressed;
+        this.updateHoverSuppression();
       },
       resizeRenderer: (width, height) => this.resizeRenderer(width, height),
       presentCommittedScene: () => this.presentCommittedScene(),
@@ -467,6 +545,7 @@ export class PixiApp {
     }
 
     this.isInitialized = true;
+    this.applyToolRequests(tools);
     if (this.isInteractive) {
       this.layoutFitPending = true;
       this.needsInitialFit = true;
@@ -1329,6 +1408,7 @@ export class PixiApp {
         this.updateWorldTransforms();
       }
 
+      this.committingWorld = true;
       this.syncAxisLabelOverlay();
 
       this.emitDrawErrors(this.graphEngine.getLastDrawErrors());
@@ -1365,6 +1445,7 @@ export class PixiApp {
       this.scheduleDrawFailureAutoRetry();
       throw error;
     } finally {
+      this.committingWorld = false;
       this.drawInProgress = false;
       this.consumePendingCanvasResizeAfterIdle();
       // Do not resumeHoverAfterDraw: user must move again after a full redraw.
@@ -1386,11 +1467,30 @@ export class PixiApp {
     this.axisLabelOverlay.sync(this.collectAxisLabelDescriptors(), { recreate });
     this.needsLabelTextureRefresh = false;
     this.syncFriezeLabelOverlay(recreate);
+    this.syncTools(recreate);
   }
 
   private refreshAxisLabelOverlay(): void {
     this.axisLabelOverlay?.syncPositions();
     this.friezeLabelOverlay?.syncPositions();
+    if (!this.tools) return;
+    this.tools.ghost.syncPositions();
+    this.tools.annotations.syncPositions();
+    this.tools.controller.syncPositions();
+  }
+
+  /**
+   * Remet les calques d'outil sur la scène qui vient d'être dessinée. Pendant
+   * un export, la vue est temporaire et seul le calque d'annotations est
+   * visible : les autres sont remis à la fin (`runExport`).
+   */
+  private syncTools(recreate: boolean): void {
+    this.rowAnchors.clear();
+    if (!this.tools) return;
+    this.tools.annotations.sync({ recreate });
+    if (this.exportInProgress) return;
+    this.tools.ghost.sync();
+    this.tools.controller.sync();
   }
 
   /**
@@ -1611,13 +1711,12 @@ export class PixiApp {
    * Lecture seule : ne déclenche aucun rendu.
    */
   public getRowLayout(): GraphRowLayout | null {
-    if (!this.isInitialized || !this.hasCommittedWorld || !this.overlayRoot || !this.yAxis) {
+    if (!this.isSceneReadable() || !this.overlayRoot || !this.yAxis) {
       return null;
     }
     const bounds = this.getPlotBoundsInOverlay();
     if (!bounds) return null;
-    const toScreenY = (worldY: number) =>
-      this.overlayRoot.toLocal(this.yAxis.toGlobal({ x: 0, y: worldY })).y;
+    const toScreenY = (worldY: number) => this.worldYToScreen(worldY);
     const rows = this.yAxis.getRowExtents().map((row) => {
       const a = toScreenY(row.top);
       const b = toScreenY(row.top + row.height);
@@ -1627,6 +1726,15 @@ export class PixiApp {
       plot: { left: bounds.leftX, right: bounds.rightX, top: bounds.topY, bottom: bounds.bottomY },
       rows,
     };
+  }
+
+  /** Vrai si les positions de la scène peuvent être lues, y compris par les calques à la fin d'un dessin. */
+  private isSceneReadable(): boolean {
+    return this.isInitialized && (this.hasCommittedWorld || this.committingWorld);
+  }
+
+  private worldYToScreen(worldY: number): number {
+    return this.overlayRoot.toLocal(this.yAxis.toGlobal({ x: 0, y: worldY })).y;
   }
 
   /**
@@ -1714,6 +1822,7 @@ export class PixiApp {
       }
 
       evt.preventDefault();
+      if (this.tools?.controller.isHeld()) return;
 
       const rect = this.app.canvas.getBoundingClientRect();
       const mouseX = evt.clientX - rect.left;
@@ -1760,6 +1869,11 @@ export class PixiApp {
         return;
       }
 
+      if (this.tools?.controller.pointerDown(evt)) {
+        evt.preventDefault();
+        return;
+      }
+
       this.plotClickTracker.down(evt);
 
       if (evt.pointerType === 'touch') {
@@ -1778,6 +1892,11 @@ export class PixiApp {
     };
 
     const pointerMoveHandler = (evt: PointerEvent) => {
+      if (this.tools?.controller.pointerMove(evt)) {
+        evt.preventDefault();
+        return;
+      }
+
       this.plotClickTracker.move(evt);
       const target = evt.target as HTMLElement;
       if (target && target.closest('.q-splitter__separator, .q-avatar')) {
@@ -1804,6 +1923,12 @@ export class PixiApp {
     };
 
     const pointerUpHandler = (evt: PointerEvent) => {
+      const toolHandlesTap = this.tools?.controller.handlesTaps() ?? false;
+      if (this.tools?.controller.pointerUp(evt)) {
+        evt.preventDefault();
+        return;
+      }
+
       const click = this.plotClickTracker.up(evt);
       if (evt.pointerType === 'touch' || evt.pointerType === 'mouse') {
         this.zoomState.isPanning = false;
@@ -1812,17 +1937,19 @@ export class PixiApp {
           : GRAPH_CANVAS_CURSOR_IDLE;
         evt.preventDefault();
       }
-      if (click) {
+      if (click && !toolHandlesTap) {
         this.emitPlotClickAt(click.clientX, click.clientY);
       }
     };
 
     const pointerCancelHandler = (evt: PointerEvent) => {
       this.plotClickTracker.cancel();
+      this.tools?.controller.pointerCancel(evt);
       pointerUpHandler(evt);
     };
 
-    const pointerLeaveHandler = () => {
+    const pointerLeaveHandler = (evt: PointerEvent) => {
+      this.tools?.controller.pointerLeave(evt);
       this.plotClickTracker.cancel();
       this.zoomState.isPanning = false;
       this.app.canvas.style.cursor = 'default';
@@ -1850,7 +1977,9 @@ export class PixiApp {
 
     const touchStartHandler = (evt: TouchEvent) => {
       evt.preventDefault();
-      
+      if (evt.touches.length > 1) this.tools?.controller.cancelGesture();
+      if (this.tools?.controller.isHeld()) return;
+
       if (evt.touches.length === 1) {
         // Un seul doigt = pan
         const touch = evt.touches[0];
@@ -1985,6 +2114,242 @@ export class PixiApp {
     };
   }
 
+  private createTools(): GraphTools {
+    const layer = new Container();
+    layer.eventMode = 'none';
+    const host = this.createToolHost(layer);
+    const annotations = new AnnotationOverlay(host);
+    const ghost = new GhostOverlay(host);
+    const adjust = new AdjustTool(host);
+    const annotate = new AnnotateTool(host, annotations);
+    const annotationSlot = new Container();
+    annotationSlot.addChild(annotations.container);
+    const ghostSlot = new Container();
+    ghostSlot.addChild(ghost.container);
+    const controller = new ToolController(
+      {
+        getCanvas: () => this.viewCanvas,
+        onHeld: () => {
+          this.zoomState.isPanning = false;
+          this.plotClickTracker.cancel();
+          this.hoverLayer.dismiss();
+          this.updateHoverSuppression();
+          this.applyRestingCursor();
+        },
+        onReleased: () => {
+          this.updateHoverSuppression();
+          this.applyRestingCursor();
+        },
+      },
+      { adjust, annotate },
+    );
+    return { controller, adjust, annotate, annotations, ghost, annotationSlot, ghostSlot, layer };
+  }
+
+  /** Ce que les outils et leurs calques voient du graphe, en pixels écran. */
+  private createToolHost(layer: Container): GraphToolHost {
+    return {
+      overlayRoot: layer,
+      isInteractive: () => this.isInteractive,
+      getContext: () => (this.isSceneReadable() ? this.graphEngine.buildContext() : null),
+      getRowLayout: () => this.getRowLayout(),
+      getCanvasSize: () => this.getCanvasSize(),
+      timeToX: (ms) => this.timeToScreenX(ms),
+      xToTime: (x) => this.screenXToTime(x),
+      msPerPixel: () => this.getMsPerPixel(),
+      getRowAnchor: (categoryId, observableName) => this.getRowAnchor(categoryId, observableName),
+      hitTestPlot: (x, y) => {
+        if (!this.isSceneReadable()) return null;
+        const point = this.plot.toLocal({ x, y });
+        return this.hitTestPlotPoint({ x: point.x, y: point.y });
+      },
+      getSeriesColor: (categoryId, observableName) => {
+        const ctx = this.graphEngine?.buildContext();
+        const category = ctx?.getCategoryById(categoryId);
+        if (!ctx || !category) return resolveGraphColor(null);
+        return resolveGraphColor(observableName
+          ? ctx.getObservablePreferences(category, observableName)
+          : category.graphPreferences);
+      },
+      getBackgroundColor: () => GRAPH_BACKGROUND_COLOR,
+      getFontSize: () => normalizeAxisFontSize(this.graphRenderOptions.yAxisFontSize),
+      requestRender: () => {
+        if (this.isInitialized) this.scheduleViewportPaint(false);
+      },
+      emit: (event, payload) => {
+        this.events.emit(event, payload);
+      },
+      setCursor: (cursor) => {
+        this.toolCursor = cursor;
+        if (!this.zoomState.isPanning) this.applyRestingCursor();
+      },
+      takeGesture: (pointerId) => this.tools?.controller.takeGesture(pointerId) ?? false,
+    };
+  }
+
+  /** Abscisse écran d'un instant, `null` sans échelle de temps. */
+  private timeToScreenX(ms: number): number | null {
+    if (!Number.isFinite(ms) || !this.isSceneReadable() || !this.xAxis.getDataTimeBounds()) return null;
+    const worldX = this.xAxis.getPosFromDateTime(new Date(ms));
+    return this.overlayRoot.toLocal(this.plot.toGlobal({ x: worldX, y: 0 })).x;
+  }
+
+  private screenXToTime(x: number): number | null {
+    // Échelle nulle (chronique sans durée) : une abscisse ne désigne aucun instant.
+    if (!Number.isFinite(x) || this.getMsPerPixel() === null) return null;
+    return this.xAxis.getDateTimeFromPos(this.plot.toLocal({ x, y: 0 }).x).getTime();
+  }
+
+  private getMsPerPixel(): number | null {
+    const origin = this.timeToScreenX(0);
+    // Mesuré sur un jour : les instants sont arrondis à la milliseconde.
+    const spanMs = 86_400_000;
+    const end = this.timeToScreenX(spanMs);
+    if (origin === null || end === null) return null;
+    const perPixel = spanMs / Math.abs(end - origin);
+    return Number.isFinite(perPixel) ? perPixel : null;
+  }
+
+  private getRowAnchor(categoryId: string, observableName?: string | null): RowAnchor | null {
+    if (!this.isSceneReadable()) return null;
+    // Demandé pour chaque relevé ou annotation, à chaque déplacement : le
+    // calcul n'est refait qu'après un dessin.
+    const key = JSON.stringify([categoryId, observableName || null]);
+    let anchor = this.rowAnchors.get(key);
+    if (anchor === undefined) {
+      anchor = computeRowAnchor(
+        this.graphEngine.buildContext(), this.yAxis.getRowExtents(), categoryId, observableName,
+      );
+      this.rowAnchors.set(key, anchor);
+    }
+    return anchor && {
+      ...anchor,
+      y: this.worldYToScreen(anchor.y),
+      top: this.worldYToScreen(anchor.top),
+      bottom: this.worldYToScreen(anchor.bottom),
+    };
+  }
+
+  /** Curseur hors déplacement du graphe, sans position de pointeur connue. */
+  private applyRestingCursor(): void {
+    if (this.viewCanvas) this.viewCanvas.style.cursor = this.toolCursor ?? GRAPH_CANVAS_CURSOR_IDLE;
+  }
+
+  /** Le survol se tait pendant un export et pendant un geste tenu par un outil. */
+  private updateHoverSuppression(): void {
+    this.hoverLayer.setSuppressed(
+      this.hoverSuppressedByExport || (this.tools?.controller.isHeld() ?? false),
+    );
+  }
+
+  private applyToolRequests(tools: GraphTools): void {
+    const requests = this.toolRequests;
+    tools.adjust.setOptions(requests.adjustOptions);
+    tools.adjust.setTargets(requests.adjustTargets);
+    tools.ghost.setReadings(requests.ghostReadings);
+    this.applyAnnotationRequests(tools);
+    tools.annotate.setKind(requests.annotationKind);
+    // Sans interaction, aucun geste n'arrive : le graphe reste en consultation.
+    if (this.isInteractive) tools.controller.setTool(requests.tool);
+  }
+
+  private applyAnnotationRequests(tools: GraphTools): void {
+    const { annotations, annotationsVisible, annotationsInteractive } = this.toolRequests;
+    tools.annotations.setInteractive(this.isInteractive && annotationsInteractive);
+    tools.annotations.setVisible(annotationsVisible);
+    tools.annotations.setItems(annotations);
+  }
+
+  /** Affiche un changement de données d'outil sans reconstruire la scène. */
+  private presentToolChange(sync: () => void): void {
+    if (!this.isSceneReadable()) return;
+    sync();
+    this.scheduleViewportPaint(false);
+  }
+
+  /**
+   * Outil du graphe : `view` (consulter, défaut), `adjust` ou `annotate`.
+   * Changer d'outil annule le geste en cours. Sans effet sur un graphe non
+   * interactif. Comme les autres réglages d'outil ci-dessous, valable avant
+   * `init()` et gardé d'un `setData` à l'autre.
+   */
+  public setTool(tool: GraphToolId, options?: { annotationKind?: AnnotationToolKind }): void {
+    this.toolRequests.tool = tool;
+    if (options?.annotationKind) this.toolRequests.annotationKind = options.annotationKind;
+    const tools = this.tools;
+    if (!tools) return;
+    tools.annotate.setKind(this.toolRequests.annotationKind);
+    if (!this.isInteractive || tools.controller.getTool() === tool) return;
+    this.toolCursor = null;
+    tools.controller.setTool(tool);
+    this.applyRestingCursor();
+    this.presentToolChange(() => undefined);
+  }
+
+  /** Outil actif ; avant `init()`, celui qui le sera. */
+  public getTool(): GraphToolId {
+    return this.tools?.controller.getTool() ?? this.toolRequests.tool;
+  }
+
+  /** Cibles de l'outil Ajuster, `null` : rien à ajuster. */
+  public setAdjustTargets(targets: AdjustTargets | null): void {
+    this.toolRequests.adjustTargets = targets;
+    const tools = this.tools;
+    if (!tools) return;
+    tools.adjust.setTargets(targets);
+    if (tools.controller.getTool() === 'adjust') this.presentToolChange(() => tools.adjust.sync());
+  }
+
+  public setAdjustOptions(options: AdjustOptions): void {
+    this.toolRequests.adjustOptions = options;
+    this.tools?.adjust.setOptions(options);
+  }
+
+  /** Retire l'aperçu d'un ajustement relâché (écriture terminée ou refusée). */
+  public clearAdjustPreview(): void {
+    const tools = this.tools;
+    if (!tools) return;
+    tools.adjust.clearPreview();
+    this.presentToolChange(() => undefined);
+  }
+
+  /**
+   * Annotations affichées. Une option absente garde sa valeur (vrai au
+   * départ). `interactive: false` : les infobulles sont dessinées en bulles,
+   * comme sur un graphe non interactif.
+   */
+  public setAnnotations(
+    items: ResolvedAnnotation[],
+    options?: { visible?: boolean; interactive?: boolean },
+  ): void {
+    const requests = this.toolRequests;
+    requests.annotations = items;
+    requests.annotationsVisible = options?.visible ?? requests.annotationsVisible;
+    requests.annotationsInteractive = options?.interactive ?? requests.annotationsInteractive;
+    this.updateAnnotations();
+  }
+
+  public setAnnotationsVisible(visible: boolean): void {
+    this.toolRequests.annotationsVisible = visible;
+    this.updateAnnotations();
+  }
+
+  private updateAnnotations(): void {
+    const tools = this.tools;
+    if (!tools) return;
+    this.applyAnnotationRequests(tools);
+    this.presentToolChange(() => tools.annotations.sync());
+  }
+
+  /** Tracé « Avant ajustement » : relevés d'origine superposés, `null` pour le retirer. */
+  public setGhostReadings(readings: IReading[] | null): void {
+    this.toolRequests.ghostReadings = readings;
+    const tools = this.tools;
+    if (!tools) return;
+    tools.ghost.setReadings(readings);
+    this.presentToolChange(() => tools.ghost.sync());
+  }
+
   /**
    * Active le retour visuel de l'interaction avec le tracé (curseur pointeur
    * au-dessus d'une ligne cliquable). `plotClick` est émis dans tous les cas.
@@ -2083,9 +2448,13 @@ export class PixiApp {
     }
   }
 
-  /** Curseur au repos : pointeur au-dessus d'une ligne cliquable si l'hôte l'a demandé. */
+  /**
+   * Curseur au repos : celui de l'outil actif, sinon pointeur au-dessus d'une
+   * ligne cliquable si l'hôte l'a demandé.
+   */
   private resolveIdleCursor(clientX: number, clientY: number): string {
-    if (!this.plotInteractionEnabled) {
+    if (this.toolCursor !== null) return this.toolCursor;
+    if (!this.plotInteractionEnabled || this.tools?.controller.handlesTaps()) {
       return GRAPH_CANVAS_CURSOR_IDLE;
     }
     if (this.hasListener('eventClick') && this.hitTestEventAt(clientX, clientY)) {
@@ -2186,6 +2555,49 @@ export class PixiApp {
       return () => {
         this.yAxis?.setLabelsHidden(true);
         restoreTimeRange?.();
+      };
+    };
+  }
+
+  /**
+   * Calques d'outil pendant une capture : Ajuster, Annoter et le tracé
+   * d'origine sont masqués ; les annotations passent en rendu d'export, ou
+   * sont masquées si l'export n'en veut pas.
+   */
+  private prepareExportWithTools(
+    mode: 'visible' | 'full' | undefined,
+    withAnnotations: boolean,
+  ): PrepareExportScene | undefined {
+    const prepareScene = this.prepareExportScene(mode);
+    const tools = this.tools;
+    if (!tools) return prepareScene;
+    return () => {
+      const restoreTools = () => {
+        if (this.isDestroyed) return;
+        tools.layer.visible = true;
+        tools.ghostSlot.visible = true;
+        tools.annotationSlot.visible = true;
+        tools.annotations.setExportMode(false);
+      };
+      let restoreScene: (() => void) | null = null;
+      try {
+        // La vue change le temps de l'export : un geste en cours n'a plus de sens.
+        tools.controller.cancelGesture();
+        tools.layer.visible = false;
+        tools.ghostSlot.visible = false;
+        tools.annotationSlot.visible = withAnnotations;
+        tools.annotations.setExportMode(true);
+        restoreScene = prepareScene?.() ?? null;
+      } catch (error) {
+        restoreTools();
+        throw error;
+      }
+      return () => {
+        try {
+          restoreScene?.();
+        } finally {
+          restoreTools();
+        }
       };
     };
   }
@@ -2452,7 +2864,8 @@ export class PixiApp {
   ): Promise<string | null> {
     const snapshot = { ...options };
     return this.queueExport(() => this.exportPipeline.exportAsImage(
-      format, quality, snapshot, this.prepareExportScene(snapshot.timeRange),
+      format, quality, snapshot,
+      this.prepareExportWithTools(snapshot.timeRange, snapshot.annotations !== false),
     ));
   }
 
@@ -2468,7 +2881,7 @@ export class PixiApp {
           new Set([this.hoverLayer.container]), { x: bounds.minX, y: bounds.minY },
         );
       },
-      this.prepareExportScene(snapshot.timeRange),
+      this.prepareExportWithTools(snapshot.timeRange, snapshot.annotations !== false),
     ));
   }
 
@@ -2492,6 +2905,13 @@ export class PixiApp {
     } finally {
       this.exportInProgress = false;
       if (this.isEngineReady()) this.consumePendingCanvasResizeAfterIdle();
+      const tools = this.tools;
+      if (tools) {
+        this.presentToolChange(() => {
+          tools.ghost.sync();
+          tools.controller.sync();
+        });
+      }
       // L'export pose une vue temporaire : la disposition finale est la vue rétablie.
       this.scheduleLayoutEmit();
     }
@@ -2527,6 +2947,14 @@ export class PixiApp {
 
       this.teardownContextHandlers?.();
       this.teardownContextHandlers = null;
+
+      const tools = this.tools;
+      this.tools = null;
+      if (tools) {
+        tools.controller.destroy();
+        tools.annotations.destroy();
+        tools.ghost.destroy();
+      }
 
       const dataArea = this.dataArea as DataArea | undefined;
       if (dataArea && !this.sceneTornDown) {

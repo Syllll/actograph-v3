@@ -10,6 +10,7 @@ import {
   readChronicleFacts,
   resolveChronicleInterface,
   resolveChronicleType,
+  resolveGraphEditingPolicy,
   type ChronicleTypeRegistry,
 } from '../../chronicle-types';
 
@@ -217,5 +218,31 @@ describe('interfaces', () => {
     expect(resolveChronicleInterface(parcours({ interface: 'atelier' }), registry)).toBe('full');
     expect(chronicleOffersInterface(parcours(), 'atelier', registry)).toBe(false);
     expect(chronicleInterfaceMetaPatch(parcours(), 'atelier', registry)).toBeNull();
+  });
+});
+
+describe('resolveGraphEditingPolicy', () => {
+  const guarded = { consent: true, keepOriginal: true, tap: 'menu', defaultTool: 'view' };
+  const free = { consent: false, keepOriginal: false, tap: 'editor', defaultTool: 'adjust' };
+
+  it.each([
+    ['direct', guarded], ['chronometer', guarded], ['video', guarded], ['manual', free], ['parcours', free],
+  ] as const)('%s', (id, expected) => {
+    const videoPath = id === 'video' ? VIDEO : null;
+    expect(resolveGraphEditingPolicy({ ...buildChronicleCreation(id), videoPath })).toEqual(expected);
+  });
+
+  it('suit les faits, et protège une observation absente ou un meta invalide', () => {
+    expect(resolveGraphEditingPolicy({ mode: 'calendar', meta: { chronicleType: 'parcours' } })).toEqual(guarded);
+    expect(resolveGraphEditingPolicy(null)).toEqual(guarded);
+    for (const meta of INVALID_METAS) expect(resolveGraphEditingPolicy({ meta })).toEqual(guarded);
+  });
+
+  it('changer la politique d’un type : une ligne du registre suffit', () => {
+    const registry: ChronicleTypeRegistry = {
+      ...CHRONICLE_TYPES,
+      manual: { ...CHRONICLE_TYPES.manual, graphEditing: 'guarded' },
+    };
+    expect(resolveGraphEditingPolicy({ meta: { entryMode: 'manual' } }, registry)).toEqual(guarded);
   });
 });

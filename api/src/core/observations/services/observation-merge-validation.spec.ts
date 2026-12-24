@@ -175,6 +175,73 @@ describe('chronicle merge in SQLite', () => {
     expect(storedProtocols.slice(0, 2)).toEqual(sourceProtocols);
   });
 
+  it('keeps the annotations of both sources, without their adjustment data', async () => {
+    const row = {
+      categoryId: 'cat-a',
+      category: 'Ancien nom',
+      observableId: 'cat-a-observable',
+      observable: 'Même observable',
+    };
+    const note = { id: 'a_1', kind: 'note', at: time.getTime(), text: 'Note' };
+    const unknown = { id: 'a_d', kind: 'drawing', points: [1] };
+    await db.manager.save(Observation, {
+      id: sourceLeft.id,
+      meta: {
+        annotations: {
+          v: 1,
+          visible: true,
+          items: [{ ...note, row }, unknown],
+        },
+        readingsAdjustment: { v: 1, acceptedAt: time.toISOString() },
+        originalReadings: { v: 1 },
+      },
+    });
+    await db.manager.save(Observation, {
+      id: sourceRight.id,
+      meta: { annotations: { v: 1, visible: false, items: [note] } },
+    });
+
+    const result = await merge();
+    const stored = await db.manager.findOneByOrFail(Observation, {
+      id: result.id,
+    });
+    const protocol = await db.manager.findOneByOrFail(Protocol, {
+      observation: { id: result.id },
+    });
+    const [category] = JSON.parse(protocol.items) as ProtocolItem[];
+
+    expect(Object.keys(stored.meta ?? {})).toEqual(['annotations']);
+    expect(stored.meta?.annotations).toEqual({
+      v: 1,
+      visible: true,
+      items: [
+        {
+          ...note,
+          row: {
+            categoryId: category.id,
+            category: 'Activités',
+            observableId: category.children?.[0].id,
+            observable: 'Même observable',
+          },
+        },
+        { ...note, id: expect.not.stringMatching(/^a_1$/) },
+        unknown,
+      ],
+    });
+  });
+
+  it('writes no meta when the sources have no annotation', async () => {
+    await db.manager.save(Observation, {
+      id: sourceLeft.id,
+      meta: { annotations: { v: 1, visible: false, items: [] } },
+    });
+    const result = await merge();
+    const stored = await db.manager.findOneByOrFail(Observation, {
+      id: result.id,
+    });
+    expect(stored.meta).toBeNull();
+  });
+
   it('keeps distinct occurrences of homonymous categories in identical protocols', async () => {
     const categories = [
       category('cat-a', 'Activités', 'Marcher'),

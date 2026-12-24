@@ -45,6 +45,7 @@ import {
   lockObservationOwner,
 } from '../observation-quota';
 import { mergeProtocolItems } from './merge-protocol-items';
+import { mergeAnnotationsMeta } from './merge-annotations';
 
 interface CreateObservationOptions {
   userId: number;
@@ -633,9 +634,15 @@ export class ObservationService extends BaseService<
           true,
         );
 
-        const items = mergeProtocolItems(
-          this.parseProtocolItems(left.protocol),
-          this.parseProtocolItems(right.protocol),
+        const leftItems = this.parseProtocolItems(left.protocol);
+        const rightItems = this.parseProtocolItems(right.protocol);
+        const items = mergeProtocolItems(leftItems, rightItems);
+        const meta = mergeAnnotationsMeta(
+          [
+            { meta: left.meta, items: leftItems },
+            { meta: right.meta, items: rightItems },
+          ],
+          items,
         );
         const observation = await manager.save(
           Observation,
@@ -644,6 +651,7 @@ export class ObservationService extends BaseService<
             name: options.name,
             description: options.description,
             type: ObservationType.Normal,
+            meta,
           }),
         );
         await manager.save(

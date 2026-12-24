@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { BaseService } from '@utils/services/base.service';
 import { readingsForCopy } from './reading-copy';
+import { toListItem } from './observation/list-meta';
 import { ReadingRepository } from '../repositories/reading.repository';
 import { Reading } from '../entities/reading.entity';
 import { ReadingTypeEnum } from '@actograph/core';
@@ -100,11 +101,12 @@ export class ReadingService extends BaseService<Reading, ReadingRepository> {
       }
     }
 
-    return this.findAndPaginate({
+    const page = await this.findAndPaginate({
       ...paginationOptions,
       relations,
       conditions,
     });
+    return { ...page, results: page.results.map(toListItem) };
   }
 
   public async create(options: {
