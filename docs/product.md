@@ -100,12 +100,34 @@ Détails : [relevés](reading.md), [pauses](pauses.md).
 - 🧪 Écrire le nom des états dans les frises et régler leur hauteur.
 - 🧪 Appliquer une palette de couleurs en une fois.
 
-**Modifier et exporter**
-- 🧪 En saisie manuelle, cliquer sur le graphe pour ajouter ou modifier une plage.
+**Exporter**
 - Exporter le graphe, la légende ou les deux, en PNG (fond transparent possible), JPEG ou SVG.
-- 🧪 Exporter seulement la période affichée.
+- 🧪 Exporter seulement la période affichée, avec ou sans les annotations.
 
 Détails : [graphiques](graph.md).
+
+### Ajuster et annoter sur le graphe 🧪
+
+![Graphe annoté : une zone et deux bulles sur une observation fictive, sous les boutons Consulter, Ajuster et Annoter](images/graphe-annote.png)
+
+Trois outils, sur la page Graphe et dans l'Atelier : **Consulter** ne modifie rien, **Ajuster** corrige les relevés, **Annoter** ajoute des commentaires.
+
+**Ajuster**
+- Faire glisser un changement d'état, une plage entière ou un événement. Au doigt, il faut d'abord maintenir l'appui une seconde : un simple passage du doigt ne modifie rien.
+- Cliquer sur un état ou sur une ligne vide pour remplacer, ajouter ou supprimer.
+- Quand deux points sont trop proches pour être saisis sans erreur, « Agrandir ici » resserre la période affichée autour d'eux.
+- Le graphe, les statistiques et les exports suivent, puisque ce sont les relevés qui changent.
+- Pour une observation en direct, au chronomètre ou sur vidéo, un avertissement est à accepter une fois par chronique, et l'on peut choisir d'ajuster une copie.
+- Les relevés d'origine de ces observations sont gardés : on peut les revoir, les superposer au graphe en pointillé et les rétablir.
+
+**Annoter**
+- Poser une bulle avec une flèche, une infobulle qui s'ouvre au survol, ou une zone colorée avec un titre.
+- Afficher ou masquer les annotations d'un geste.
+- Les retrouver dans le fichier `.jchronic`, dans les images exportées et dans une feuille « Annotations » de l'export Excel.
+
+**Revenir en arrière** : annuler et rétablir chaque action, choisir dans la liste jusqu'où revenir, ou tout annuler. Cette liste s'efface à la fermeture de la chronique.
+
+Détails : [ajuster et annoter](features/ajuster-annoter-graphe.md).
 
 ### Atelier 🧪
 
@@ -114,7 +136,7 @@ Détails : [graphiques](graph.md).
 L'Atelier réunit saisie et graphe sur un seul écran. C'est l'écran d'ouverture d'un Parcours ; l'interface complète reste à un clic.
 
 - Ajouter des lignes et de grandes catégories, les renommer sur place, les réordonner.
-- Cliquer dans une ligne pour ajouter une plage, sur une plage pour la modifier. Une année seule suffit : `2008`.
+- Cliquer dans une ligne pour ajouter une plage, sur une plage pour la modifier, ou faire glisser ses bords. Une année seule suffit : `2008`.
 - En cas de chevauchement, voir ce qui sera raccourci ou coupé avant d'accepter.
 - Poser des événements.
 - Régler hauteur, étiquettes et couleurs, puis exporter l'image.
@@ -177,7 +199,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 | Types de chronique | En direct, chronomètre, vidéo, saisie manuelle | Parcours, puce de type, changement de type |
 | Protocole | Catégories, observables, CSV et Excel | Groupes, fin explicite |
 | Relevés | Édition, recherche, correction automatique, CSV et Excel | Vue Plages, début à reculer, fin exigée en saisie manuelle |
-| Graphe | Zoom, lignes, frises, arrière-plans, motifs, mini-graphe, PNG, JPEG, SVG | Réglette de période, axe adaptatif, graduations calendaires, traits verticaux, étiquettes de frise, palettes, saisie sur le graphe, Atelier |
+| Graphe | Zoom, lignes, frises, arrière-plans, motifs, mini-graphe, PNG, JPEG, SVG | Réglette de période, axe adaptatif, graduations calendaires, traits verticaux, étiquettes de frise, palettes, Ajuster, Annoter, relevés d'origine, Atelier |
 | Statistiques | Globales, par catégorie, mode avancé, exports ; pauses toujours exclues des durées | Pauses au choix (comptées par défaut), statistiques par groupe |
 
 À la publication d'une version officielle, retirer ici les marques 🧪 devenues inutiles et mettre à jour les numéros de version.
@@ -185,7 +207,9 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 ## Limites à connaître
 
 - **La vidéo n'est pas dans le fichier exporté** : seul son emplacement l'est. Sur un autre poste, il faut la fournir à part.
-- **La fusion** reprend relevés et protocole, pas les réglages de la chronique ni le lien vers la vidéo.
+- **La fusion** reprend relevés, protocole et annotations 🧪, pas les réglages de la chronique, les relevés d'origine ni le lien vers la vidéo.
+- **Ajuster** 🧪 ne déplace ni le début, ni la fin, ni les pauses, et ne s'applique pas aux catégories en arrière-plan. Deux événements placés au même instant se corrigent dans la liste des relevés.
+- **L'Atelier** 🧪 est à l'étroit sur un écran de téléphone.
 - **Les dates** vont de l'an 1 à l'an 9999.
 - **Le cloud** transporte des chroniques sur demande. Il ne synchronise pas les postes en continu.
-- **Le mobile** ne connaît pas les types de chronique et n'affiche pas les traits verticaux ; il conserve ces réglages.
+- **Le mobile** ne connaît pas les types de chronique et n'affiche pas les traits verticaux ; il conserve ces réglages. 🧪 Il affiche les annotations, sans pouvoir les modifier.

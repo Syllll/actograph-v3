@@ -38,6 +38,8 @@ L'application propose 4 onglets principaux :
 | Échange de chroniques par le cloud | ✅ | ✅ |
 | Statistiques | ❌ | ✅ |
 | Mise en forme du graphe | ❌ | ✅ |
+| Annotations du graphe | Affichage seulement | ✅ |
+| Ajuster les relevés sur le graphe | ❌ | ✅ |
 | Mode vidéo | ❌ | ✅ |
 
 Les offres et leurs services sont décrits dans [comptes et licences](../docs/comptes-et-licences.md).

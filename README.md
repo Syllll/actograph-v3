@@ -71,13 +71,17 @@ Prix relevés en décembre 2026 ; la [page des tarifs](https://actograph.io/fr/p
 
 Les installeurs sont aussi dans les [GitHub Releases](https://github.com/Syllll/actograph-v3/releases/latest). Pour relever sur le terrain, il existe une application mobile, disponible sur [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile) et sur l'[App Store](https://apps.apple.com/fr/app/id1320016064).
 
-## En préparation : Parcours
+## En préparation
 
-Un nouveau type de chronique, pour raconter plusieurs années plutôt que quelques heures : emplois, formations, lieux de vie. On saisit directement sur le graphe, une année suffit.
+**Corriger et commenter sur le graphe.** Faites glisser un changement pour l'ajuster, posez une bulle ou une zone pour expliquer ce qui s'est passé. Chaque action s'annule, et les relevés d'origine d'une observation sont gardés.
+
+![Graphe d'activité avec une zone et deux bulles de commentaire](docs/images/graphe-annote.png)
+
+**Parcours.** Un nouveau type de chronique, pour raconter plusieurs années plutôt que quelques heures : emplois, formations, lieux de vie. On saisit directement sur le graphe, une année suffit.
 
 ![Un parcours professionnel fictif de 2009 à 2024, en frises de couleur](docs/images/parcours.png)
 
-<sub>En test, pas encore dans la version officielle. La page produit indique [ce qui est disponible et ce qui est en test](docs/product.md#ce-qui-est-disponible-ce-qui-est-en-test).</sub>
+<sub>Ces nouveautés sont en test, pas encore dans la version officielle. La page produit indique [ce qui est disponible et ce qui est en test](docs/product.md#ce-qui-est-disponible-ce-qui-est-en-test).</sub>
 
 ## Documentation
 
