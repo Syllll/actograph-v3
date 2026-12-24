@@ -97,6 +97,8 @@ else .[0] |
 end'
 
 # The same list, in the same order, as CHANGELOG_TARGETS in packages/core.
+# A new name must match ^[a-z][a-z-]{0,19}$: applications already installed
+# drop the whole entry otherwise (TARGET_NAME in validate.ts).
 knownTargets=(desktop desktop-test web mobile)
 
 is_version() {
@@ -142,7 +144,7 @@ check_entry() {
     for target in "$@"; do
         [[ " $targets " != *" $target "* ]] || continue
         echo "changelog/$version.json does not list the target \"$target\" (it lists: $targets)." >&2
-        if [[ "$targets" = desktop-test ]]; then
+        if [[ "$targets" = desktop-test && " $* " != *" desktop-test "* ]]; then
             echo "It describes a version of ActoGraph Test. A version for everyone needs a new version number" >&2
             echo "and its own entry, covering everything since the previous one (see changelog/README.md)." >&2
         else
@@ -164,7 +166,8 @@ check_tag() {
     # A legacy preprod desktop build is not published to anyone: any entry will do.
     if [[ "$RELEASE_DESKTOP_STABLE" = true && "$RELEASE_CANAL" != preprod ]]; then required+=(desktop); fi
     if [[ "$RELEASE_DESKTOP_TEST" = true ]]; then required+=(desktop-test); fi
-    if [[ "$RELEASE_WEB" = true ]]; then required+=(web); fi
+    # A test web deployment is shown to no one either: only production lists "web".
+    if [[ "$RELEASE_WEB" = true && "$RELEASE_WEB_CHANNEL" != test ]]; then required+=(web); fi
     if [[ "$RELEASE_MOBILE" = true ]]; then required+=(mobile); fi
     # Mobile alone may skip the entry: no application shows it yet.
     if [[ "$RELEASE_WEB" = false && "$RELEASE_DESKTOP" = false &&
@@ -172,7 +175,8 @@ check_tag() {
         echo "No changelog required for mobile tag $tag"
         return 0
     fi
-    check_entry "$RELEASE_VERSION" "${required[@]}" || return 1
+    # Written for bash 3.2, where an empty array is unbound under `set -u`.
+    check_entry "$RELEASE_VERSION" ${required[@]+"${required[@]}"} || return 1
     echo "Changelog ready for $tag"
 }
 

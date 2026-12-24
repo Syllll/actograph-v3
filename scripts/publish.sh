@@ -273,7 +273,8 @@ echo "New version: $newVersion"
 # changelog entry of the new version does not cover what the tag publishes.
 releaseTag=$(bash "$scriptFolderPath/release-tag.sh" format "$deployType" "$target" "$newVersion")
 bash "$scriptFolderPath/changelog.sh" check-tag "$releaseTag" >/dev/null
-(cd "$repoRoot" && require_committed_changelog "$newVersion")
+# `|| exit 1`: bash 3.2 does not stop on a failing subshell.
+(cd "$repoRoot" && require_committed_changelog "$newVersion") || exit 1
 
 if [ "$target" != "desktop" ]; then
     IFS=. read -r new_major new_minor new_patch <<< "$newVersion"

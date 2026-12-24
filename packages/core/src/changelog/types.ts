@@ -37,7 +37,11 @@ export interface ChangelogEntry extends Record<ChangelogLanguage, ChangelogText>
   version: string;
   /** Date de publication, `AAAA-MM-JJ`. */
   date: string;
-  /** Cibles où la version a été publiée. Jamais vide, sans doublon. */
+  /**
+   * Cibles où la version a été publiée, sans doublon. Jamais vide dans un
+   * fichier du dépôt ; vide après lecture du flux si aucune cible n'est connue
+   * de cette version de l'application, et l'entrée n'est alors montrée à personne.
+   */
   targets: ChangelogTarget[];
 }
 

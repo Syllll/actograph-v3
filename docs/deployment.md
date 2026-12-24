@@ -57,7 +57,7 @@ bash scripts/publish.sh "$tag" --push
 6. Surveiller [Build and Publish Release](https://github.com/Syllll/actograph-v3/actions/workflows/publish.yml). Les jobs hors périmètre sont ignorés. La CI écrit la version du tag dans les copies de compilation, sans modifier les versions de `main`. Les livraisons peuvent réussir ou échouer séparément. Un échec ne retire pas ce qui est déjà livré.
 7. Pour `desktop-test`, terminer la [publication privée](test-native-updates.md#construction-et-publication). Le tag lance les quatre compilations. Les postes voient la nouvelle version une fois le manifeste signé et installé pour leur plateforme. Dès la 3.1.7, transmettre uniquement le lien privé de l’installateur. Les mises à jour sont proposées au démarrage sans mot de passe ni fichier supplémentaire. Pour `web`, vérifier les [prérequis du serveur](#version-web).
 
-En cas d’erreur, lire les journaux avant de relancer uniquement les jobs en échec. Un échec du push peut laisser un tag local. Comparer `git rev-parse "$tag"` et `git ls-remote origin "refs/tags/$tag"`. Ne jamais déplacer un tag publié. Une correction de code nécessite une nouvelle version. Pour une promotion ultérieure du bureau Test vers le bureau stable, [écrire une entrée `stable` sous un nouveau numéro](#promouvoir-une-version-de-test), vérifier le SHA et créer un autre tag portant la cible `desktop` après validation. Le tag de test ne devient jamais stable par lui-même.
+En cas d’erreur, lire les journaux avant de relancer uniquement les jobs en échec. Un échec du push peut laisser un tag local. Comparer `git rev-parse "$tag"` et `git ls-remote origin "refs/tags/$tag"`. Ne jamais déplacer un tag publié. Une correction de code nécessite une nouvelle version. Pour une promotion ultérieure du bureau Test vers le bureau stable, [écrire une entrée `desktop` sous un nouveau numéro](#promouvoir-une-version-de-test), vérifier le SHA et créer un autre tag portant la cible `desktop` après validation. Le tag de test ne devient jamais stable par lui-même.
 
 ### Compatibilité
 
@@ -81,12 +81,13 @@ Le champ `targets` de l'entrée doit lister **toutes les cibles du tag**. Une en
 |---|---|---|
 | `desktop` (aussi `prod-vX.Y.Z`) | `desktop` | application de bureau diffusée à tous, site |
 | `desktop-test` (aussi `desktop-vX.Y.Z-test`) | `desktop-test` | ActoGraph Test |
-| `web` (aussi `web-vX.Y.Z-prod` et `web-vX.Y.Z-test`) | `web` | application web, site |
+| `web` (aussi `web-vX.Y.Z-prod`) | `web` | application web, site |
 | `mobile`, `android`, `ios` | `mobile` | nulle part pour l'instant |
 
 - **Chaque application ne montre que les versions de sa propre cible** : ActoGraph Test ne liste pas les versions `desktop`, et l'inverse. La fenêtre de mise à jour suit la même règle.
 - `vX.Y.Z_desktop_web` demande `"targets": ["desktop", "web"]`. Si le même numéro part en deux tags (le bureau, puis le web), ajouter la seconde cible à l'entrée, sur `main`, avant le second tag.
-- L'ancienne préversion `preprod-vX.Y.Z` du bureau n'exige que l'existence de l'entrée, quelles que soient ses cibles.
+- L'ancienne préversion `preprod-vX.Y.Z` du bureau et un déploiement web de test (`web-vX.Y.Z-test`) n'exigent que l'existence de l'entrée, quelles que soient ses cibles : ils ne sont publiés pour personne, et `web` désigne la production.
+- Le site affiche une version web dès que son entrée arrive sur `main` (une version du bureau attend, elle, sa release). **Commiter une entrée `web`, ou ajouter `web` à une entrée, juste avant le tag web.**
 - Un tag seulement mobile n'exige pas d'entrée. Si le fichier de son numéro existe, il doit lister `mobile`.
 - L'application web ne liste que les versions `web`. Tant qu'aucune n'est publiée, son historique indique qu'il n'est pas encore disponible ; le premier tag web y fait entrer sa propre version.
 

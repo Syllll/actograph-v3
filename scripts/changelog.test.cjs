@@ -183,13 +183,14 @@ test('check-tag requires every target the tag publishes', t => {
   const accepted = {
     '3.1.1': ['v%_desktop-test', 'desktop-v%-test'],
     '3.1.2': ['v%_desktop', 'prod-v%', 'prod-v%-desktop'],
-    '3.1.3': ['v%_web', 'web-v%-prod', 'web-v%-test'],
+    '3.1.3': ['v%_web', 'web-v%-prod'],
     '3.1.4': ['v%_mobile', 'v%_android', 'v%_ios', 'prod-v%-mobile', 'preprod-v%-ios'],
   };
   const combined = ['v%_desktop_desktop-test', 'v%_desktop-test_web', 'v%_mobile_desktop-test', 'v%_desktop_web_mobile',
     'prod-v%-desktop-mobile'];
-  // A legacy preprod desktop build is published to no one: any entry will do.
-  const preprod = ['preprod-v%', 'preprod-v%-desktop'];
+  // A legacy preprod desktop build and a test web deployment are published to no one:
+  // any entry will do.
+  const preprod = ['preprod-v%', 'preprod-v%-desktop', 'web-v%-test'];
   for (const [version, tags] of Object.entries(accepted)) {
     for (const [other, otherTags] of Object.entries(accepted)) for (const tag of otherTags) {
       if (other === version) accept(dir, ...check(tag, version));
@@ -203,6 +204,10 @@ test('check-tag requires every target the tag publishes', t => {
     accept(dir, ...check(tag, '3.1.5'));
   refuse(dir, /does not list the target "mobile"/, ...check('preprod-v%-desktop-mobile', '3.1.2'));
   refuse(dir, /new version number/, ...check('v%_desktop', '3.1.1'));
+  // A mixed tag on a test entry needs its other target, not another number.
+  const mixed = run(dir, ...check('v%_desktop-test_web', '3.1.1'));
+  assert.match(mixed.stderr, /Add "web" to its "targets"/);
+  assert.doesNotMatch(mixed.stderr, /new version number/);
 
   // Without an entry: desktop and web are refused, mobile alone goes through.
   for (const tag of [...accepted['3.1.1'], ...accepted['3.1.2'], ...accepted['3.1.3'], ...combined, ...preprod])

@@ -62,6 +62,7 @@ Les versions `mobile` ne sont montrées nulle part pour l’instant.
 - Chaque public ne lit que ses propres entrées. L’entrée d’une version `desktop` doit donc **reprendre tout ce qui a changé depuis la version `desktop` précédente**, en regroupant les entrées de test intermédiaires. De même pour `web`.
 - Pour la même raison, promouvoir une version de test demande un nouveau numéro, avec sa propre entrée : ne pas ajouter `desktop` à une entrée écrite pour ActoGraph Test.
 - Un tag seulement mobile peut se passer d’entrée. Si le fichier de son numéro existe, il doit lister `mobile`.
+- Le site affiche une version `web` dès que son entrée arrive sur `main` : la commiter juste avant le tag web.
 
 ## Écrire pour les utilisateurs
 

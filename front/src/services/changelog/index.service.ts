@@ -12,7 +12,8 @@ import { isDesktop, isDesktopTest } from 'src/platform/runtime';
  * elle : ActoGraph Test ses versions de test, le bureau diffusé à tous les
  * siennes, l'application web les versions web.
  */
-const target: ChangelogTarget = isDesktopTest ? 'desktop-test' : isDesktop ? 'desktop' : 'web';
+const target: Exclude<ChangelogTarget, 'mobile'> =
+  isDesktopTest ? 'desktop-test' : isDesktop ? 'desktop' : 'web';
 
 let bundled: ChangelogEntry[] | undefined;
 /** Nouveautés déjà lues, par version proposée : rouvrir la fenêtre ne relit pas le flux. */
