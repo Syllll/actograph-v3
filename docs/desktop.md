@@ -67,7 +67,7 @@ Le **Mini-graphe**, dans la barre Observation, affiche un aperçu en direct de l
 
 ## Analyser
 
-Le **Graphe** utilise PixiJS pour les événements ponctuels et les segments continus. Il propose zoom, déplacement, réglages de temps et personnalisation des catégories/observables (couleur, épaisseur, motif, mode normal, fond ou frise). Le menu **Axes** règle la taille du texte des deux axes et l'orientation des dates. **Exporter** propose le graphe, la légende ou les deux en PNG, JPEG ou SVG. Le PNG peut avoir un fond transparent. Voir [graphiques](graph.md).
+Le **Graphe** utilise PixiJS pour les événements ponctuels et les segments continus. Il propose zoom, déplacement, réglages de temps et personnalisation des catégories/observables (couleur, épaisseur, motif, mode normal, fond ou frise). Le menu **Axes** règle la taille du texte des deux axes et l'orientation des dates. **Exporter** propose le graphe, la légende ou les deux en PNG, JPEG ou SVG. Le PNG peut avoir un fond transparent. Les outils **Ajuster** et **Annoter** corrigent les relevés et posent des commentaires depuis le graphe : [ajuster et annoter](features/ajuster-annoter-graphe.md). Voir aussi [graphiques](graph.md).
 
 Les **[Statistiques](statistics.md)** proposent une vue globale, une vue par catégorie et un mode avancé sous conditions. L'export des données est en Excel ou CSV selon la vue ; les vues nécessitant plusieurs feuilles imposent Excel. Les graphiques statistiques peuvent être exportés en PNG/JPG. Le calcul partagé vit dans `packages/core/src/statistics/` et l'interface dans `front/src/composables/use-statistics/`.
 

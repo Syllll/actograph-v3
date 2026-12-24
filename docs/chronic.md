@@ -93,7 +93,7 @@ La route HTTP et le traitement d'import acceptent un `File` fourni par un client
 
 Ouvrir une chronique pour accéder à **Fusionner** dans le tiroir. Sélectionner deux chroniques distinctes, puis saisir un nom et, si nécessaire, une description. La fusion crée une troisième chronique et laisse les sources intactes. L'API lit les relevés déjà persistés, les réunit à leur horodatage d'origine, les ordonne et lance la correction automatique. Elle réunit les éléments de protocole compatibles ou indique les observables dont le type ou les catégories empêchent le rapprochement. Un conflit laisse la boîte de dialogue ouverte avec les sélections et le nom saisi.
 
-Le résultat est créé avec son propre protocole et son graphe dans une transaction. La fusion reprend les relevés et le protocole, avec un nom et une description propres au résultat. Le mode, les métadonnées de la chronique et le lien vidéo des sources ne sont pas repris. Pour des relevés au chronomètre issus de deux sources, leurs temps restent relatifs au même zéro.
+Le résultat est créé avec son propre protocole et son graphe dans une transaction. La fusion reprend les relevés, le protocole et les annotations du graphe, avec un nom et une description propres au résultat. Le mode, les autres métadonnées de la chronique (accord d’ajustement et relevés d’origine compris) et le lien vidéo des sources ne sont pas repris. Pour des relevés au chronomètre issus de deux sources, leurs temps restent relatifs au même zéro.
 
 ## Échanger des relevés ou un protocole
 

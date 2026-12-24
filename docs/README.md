@@ -14,6 +14,7 @@
 | [Relevés](reading.md) | Types, horodatage, édition, synchronisation et API |
 | [Pauses](pauses.md) | Calendrier, chronomètre, vidéo, graphe et statistiques |
 | [Graphiques](graph.md) | Axes, zoom, période affichée, mise en forme et export |
+| [Ajuster et annoter](features/ajuster-annoter-graphe.md) | Corriger les relevés et commenter depuis le graphe : gestes, format et limites |
 | [Statistiques](statistics.md) | Vues, règles de calcul et exports |
 | [Parcours](features/parcours.md) et [Atelier](features/atelier.md) | Raconter plusieurs années en frises, sur un seul écran |
 
