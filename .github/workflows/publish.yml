@@ -97,7 +97,10 @@ jobs:
             electron_arch: "x64"
           - os: macos-15 # Apple Silicon arm64 runner
             electron_arch: "arm64"
-    runs-on: ${{ matrix.os }}
+    # GitHub ne fournit plus de machine macos-15 arm64 à temps (annulations répétées
+    # fin décembre 2026). Le paquet Test Apple Silicon se construit sur macos-26 ;
+    # la stable garde macos-15. Le nom de la cible (matrix.os) ne change pas.
+    runs-on: ${{ matrix.channel == 'test' && matrix.os == 'macos-15' && 'macos-26' || matrix.os }}
     # Existing native signing identities stay in their original environment.
     # The Test build never runs the stable configuration or publication steps.
     environment: ${{ matrix.channel == 'test' && matrix.os == 'ubuntu-latest' && 'desktop-test' || 'deploy' }}
