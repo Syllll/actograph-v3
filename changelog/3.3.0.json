@@ -1,0 +1,151 @@
+{
+  "version": "3.3.0",
+  "date": "2026-12-25",
+  "targets": [
+    "desktop",
+    "desktop-test",
+    "web"
+  ],
+  "fr": {
+    "title": "Parcours, ajustement sur le graphe et statistiques plus justes",
+    "summary": [
+      "Retracez un parcours sur plusieurs années (emplois, formations, lieux de vie) avec le nouveau type de chronique Parcours et son écran de travail, l’Atelier.",
+      "Corrigez un relevé directement sur le graphe avec l’outil Ajuster, et ajoutez des annotations.",
+      "Choisissez la période affichée avec la réglette sous le graphe : l’axe du temps s’adapte, de la milliseconde aux siècles.",
+      "Fusionnez deux chroniques sans perdre de séance, et faites une copie d’une chronique en un clic.",
+      "À savoir : les pauses comptent maintenant dans les statistiques, et un état s’arrête à la fin de sa séance. Sur le bureau, les chiffres d’une chronique avec pauses ou plusieurs séances peuvent donc changer.",
+      "Sur le web et dans ActoGraph Test, vous aviez déjà presque tout : cette version y ajoute le nom de la chronique en haut des pages, la copie, des palettes plus lisibles et des corrections."
+    ],
+    "details": {
+      "added": [
+        "Le type de la chronique se choisit dans un seul menu : en direct, chronomètre, vidéo, saisie manuelle ou Parcours. Une puce de couleur le rappelle partout.",
+        "« Changer de type » annonce d’abord ce qui est conservé et ce qui change. Les relevés, le protocole et les réglages du graphe sont gardés.",
+        "Dans l’Atelier, les lignes sont à gauche et le graphe à droite : cliquez dans une ligne pour ajouter une plage, ou sur une plage pour la modifier. Une année seule suffit comme date.",
+        "Une chronique « Exemple Parcours » est proposée à l’accueil.",
+        "En saisie manuelle, travaillez par plages, avec un début et une fin, dans la liste ou sur le graphe. En cas de chevauchement, ActoGraph montre ce qui va changer avant de l’appliquer.",
+        "Avec l’outil Ajuster, déplacez un changement, un événement ou le bord d’une plage. Chaque ajustement s’annule, et « Rétablir les relevés d’origine » revient au point de départ d’une observation en direct, au chronomètre ou sur vidéo.",
+        "Les annotations s’accrochent à un instant du graphe et s’exportent avec la chronique, y compris dans le fichier Excel.",
+        "Sous le graphe, deux poignées et les champs « Du » et « Au » règlent la période affichée. L’export peut se limiter à cette période.",
+        "Rangez vos catégories dans des groupes, avec leur titre sur le graphe et des statistiques par groupe.",
+        "Quatre palettes de couleurs, dont deux adaptées au daltonisme, s’appliquent à tout le graphe, à un groupe ou à une catégorie.",
+        "Les frises peuvent afficher le nom des états, et un événement peut se tracer en trait vertical sur tout le graphe.",
+        "Avec l’option « Fin explicite » d’une catégorie, un état peut se terminer sans qu’un autre commence.",
+        "Dans Statistiques, « Compter les pauses » et « Compter le temps entre les séances » permettent de compter ou d’exclure ces temps, pour chaque chronique.",
+        "Une mise à jour présente ce qu’elle apporte avant le téléchargement, et l’« Historique des versions » est disponible à l’accueil et dans l’aide.",
+        "MCP ActoGraph à disposition."
+      ],
+      "improved": [
+        "Les pauses sont comptées par défaut dans les statistiques : un état en cours continue pendant la pause, comme sur le graphe. Désactivez « Compter les pauses » pour retrouver les durées d’avant.",
+        "Le nom complet de la chronique ouverte s’affiche en haut de toutes ses pages, avec son type et le bouton Faire une copie. Une fenêtre détachée le porte dans son titre.",
+        "Toutes les pages commencent au même endroit à droite du menu. Dans une fenêtre basse, le bouton Voir la suite indique que le menu continue.",
+        "« Dupliquer » s’appelle maintenant « Faire une copie » : un bouton sur la chronique active, et une entrée dans le menu de chaque chronique de la liste. L’original n’est pas modifié.",
+        "Le mode sombre est refait : toutes les pages, les fenêtres détachées et les menus sont lisibles. Il s’active dans Préférences › Thème.",
+        "En mode clair, les textes et les boutons sont plus contrastés.",
+        "La barre au-dessus du graphe tient sur une seule rangée et laisse plus de place au graphe. Le format du temps, les axes, les frises et les annotations sont sous le bouton Affichage.",
+        "Une palette donne des couleurs bien différentes, même quand le graphe n’a qu’une catégorie, et aux arrière-plans aussi. La fenêtre des palettes s’ouvre sur la palette en place et le dit quand elle est déjà appliquée.",
+        "Un clic sur votre profil ouvre directement les préférences.",
+        "Les durées des longues chroniques se lisent en années, en mois et en jours.",
+        "Une nouvelle saisie manuelle sans relevé Fin attend que vous indiquiez la fin, au lieu de compter jusqu’à aujourd’hui.",
+        "Quitter une chronique pendant un enregistrement ne coupe plus la séance sans prévenir : ActoGraph demande s’il peut la terminer, puis pose le relevé de fin.",
+        "Si vous fermez pendant un enregistrement, l’application de bureau pose la même question ; sur le web, le navigateur vous avertit.",
+        "Une chronique saisie à la main qui contient des relevés ne passe plus à l’enregistrement en direct, au chronomètre ou sur vidéo.",
+        "Le logo s’habille d’un petit détail à Noël, au Nouvel An, à Pâques et à Halloween. Vos graphes et vos exports ne changent pas."
+      ],
+      "fixed": [
+        "Sur le bureau, sans connexion au site actograph.io, une licence à date de fin encore valable était annoncée comme expirée.",
+        "Après une fusion, le graphe et les statistiques s’arrêtaient à la fin de la première séance. Si vous avez déjà fusionné des chroniques, refaites la fusion depuis les originales.",
+        "Au chronomètre, une séance démarrée après Terminer repartait de zéro et se mélangeait à la précédente. Elle continue maintenant à la suite. Les chroniques déjà mélangées ne sont pas réparées.",
+        "Quand une chronique compte plusieurs séances, un état en cours était encore compté après la fin de sa séance.",
+        "Le temps entre deux séances est maintenant grisé sur le graphe, comme une pause.",
+        "Les pourcentages du diagramme et ceux du tableau n’étaient pas les mêmes quand la chronique contenait des pauses.",
+        "Dans l’onglet « Mode avancé », un état encore en cours à la fin de la chronique était compté pour zéro.",
+        "Les relevés placés au même instant suivent le même ordre dans la liste, sur le graphe et dans les exports.",
+        "Deux modifications rapprochées du protocole n’étaient pas toujours enregistrées toutes les deux.",
+        "Dans l’Atelier, supprimer une ligne supprime aussi ses plages.",
+        "Avec Ajuster, un relevé garde son heure même si la chronique n’affiche que les dates.",
+        "Sur le bureau, exporter une chronique pouvait supprimer les sauvegardes automatiques d’une autre.",
+        "Sur le bureau, un import refusé ne laisse plus de chronique incomplète, et la recherche dans Mes chroniques trouve une partie du nom.",
+        "Un fichier dont un relevé n’a pas de date est refusé avec un message clair.",
+        "Un nom d’observable vide ou commençant par # est refusé, et « Tout remplacer » accepte le signe $.",
+        "Changer la période affichée ne fige plus l’application sur les très longues chroniques.",
+        "Sur l’accueil en anglais, la date du jour s’affiche en anglais.",
+        "Un Parcours vide n’affiche plus d’heure sur l’axe du graphe.",
+        "Une année tapée seule, comme 2013, s’affiche telle quelle, sans erreur pendant la saisie.",
+        "Après un ajustement sur le graphe, le message ne couvre plus la barre d’outils.",
+        "Dans Observation, les boutons de taille et de disposition ne cachent plus les catégories.",
+        "Sur un petit écran, les boutons des fenêtres, comme Créer, restent visibles."
+      ]
+    }
+  },
+  "en": {
+    "title": "Pathways, adjusting on the graph and more accurate statistics",
+    "summary": [
+      "Trace a pathway over several years (jobs, training, places lived) with the new Pathway chronicle type and its work screen, the Workshop.",
+      "Fix a reading directly on the graph with the Adjust tool, and add annotations.",
+      "Choose the displayed period with the slider below the graph: the time axis adapts, from milliseconds to centuries.",
+      "Merge two chronicles without losing a session, and make a copy of a chronicle in one click.",
+      "Please note: pauses now count in the statistics, and a state stops at the end of its session. On the desktop, figures for a chronicle with pauses or several sessions may therefore change.",
+      "On the web and in ActoGraph Test, you already had almost everything: this version adds the chronicle name at the top of pages, copies, clearer palettes and fixes."
+    ],
+    "details": {
+      "added": [
+        "The chronicle type is chosen from a single menu: live, stopwatch, video, manual entry or Pathway. A coloured chip shows it everywhere.",
+        "“Change type” first tells you what is kept and what changes. Readings, protocol and graph settings are kept.",
+        "In the Workshop, rows are on the left and the graph on the right: click in a row to add a range, or on a range to edit it. A year alone is enough as a date.",
+        "A “Pathway example” chronicle is available on the home page.",
+        "In manual entry, work with ranges that have a start and an end, in the list or on the graph. If ranges overlap, ActoGraph shows what will change before applying it.",
+        "With the Adjust tool, move a change, an event or the edge of a range. Every adjustment can be undone, and “Restore original readings” goes back to the starting point of a live, stopwatch or video observation.",
+        "Annotations are attached to a moment on the graph and exported with the chronicle, including in the Excel file.",
+        "Below the graph, two handles and the “From” and “To” fields set the displayed period. The export can be limited to that period.",
+        "Sort your categories into groups, with their title on the graph and statistics per group.",
+        "Four colour palettes, two of them suited to colour blindness, apply to the whole graph, a group or a category.",
+        "Friezes can show the name of the states, and an event can be drawn as a vertical line across the whole graph.",
+        "With the “Explicit end” option of a category, a state can end without another one starting.",
+        "In Statistics, “Count pauses” and “Count time between sessions” let you count or exclude these times, for each chronicle.",
+        "An update shows what it brings before you download it, and the “Version history” is available on the home page and in Help.",
+        "ActoGraph MCP available."
+      ],
+      "improved": [
+        "Pauses are counted by default in the statistics: a current state continues during the pause, as on the graph. Turn off “Count pauses” to get the previous durations back.",
+        "The full name of the open chronicle appears at the top of all its pages, with its type and the Make a copy button. A detached window shows it in its title.",
+        "All pages start at the same place to the right of the menu. In a short window, the Show more button indicates that the menu continues.",
+        "“Duplicate” is now called “Make a copy”: a button on the active chronicle, and an entry in the menu of every chronicle in the list. The original is unchanged.",
+        "Dark mode has been redone: every page, detached window and menu is readable. Turn it on in Preferences › Theme.",
+        "In light mode, texts and buttons have more contrast.",
+        "The bar above the graph fits on a single row and leaves more room for the graph. Time format, axes, friezes and annotations are under the Display button.",
+        "A palette gives clearly different colours, even when the graph has a single category, and to backgrounds too. The palette window opens on the palette in use and tells you when it is already applied.",
+        "One click on your profile opens Preferences directly.",
+        "Durations in long chronicles are shown in years, months and days.",
+        "A new manual entry without an End reading waits for you to give the end, instead of counting up to today.",
+        "Leaving a chronicle during a recording no longer cuts the session without warning: ActoGraph asks whether it can end it, then adds the End reading.",
+        "If you close during a recording, the desktop application asks the same question; on the web, the browser warns you.",
+        "A chronicle entered by hand that contains readings no longer switches to live, stopwatch or video recording.",
+        "The logo gets a small seasonal detail at Christmas, New Year, Easter and Halloween. Your graphs and exports do not change."
+      ],
+      "fixed": [
+        "On the desktop, with no connection to the actograph.io site, a licence with an end date that was still valid was reported as expired.",
+        "After a merge, the graph and the statistics stopped at the end of the first session. If you have already merged chronicles, merge them again from the originals.",
+        "With the stopwatch, a session started after End went back to zero and mixed with the previous one. It now continues after it. Chronicles that are already mixed are not repaired.",
+        "When a chronicle has several sessions, a current state was still counted after the end of its session.",
+        "The time between two sessions is now greyed on the graph, like a pause.",
+        "The percentages in the chart and in the table were not the same when the chronicle contained pauses.",
+        "In the “Advanced mode” tab, a state still current at the end of the chronicle was counted as zero.",
+        "Readings placed at the same moment follow the same order in the list, on the graph and in exports.",
+        "Two protocol changes made in quick succession were not always both saved.",
+        "In the Workshop, deleting a row also deletes its ranges.",
+        "With Adjust, a reading keeps its time even if the chronicle only shows dates.",
+        "On the desktop, exporting a chronicle could delete the automatic backups of another one.",
+        "On the desktop, a refused import no longer leaves an incomplete chronicle, and the search in My chronicles finds part of a name.",
+        "A file with an undated reading is refused with a clear message.",
+        "An observable name that is empty or starts with # is refused, and “Replace all” accepts the $ sign.",
+        "Changing the displayed period no longer freezes the application on very long chronicles.",
+        "On the English home page, today’s date is shown in English.",
+        "An empty Pathway no longer shows a time on the graph axis.",
+        "A year typed on its own, such as 2013, is shown as typed, with no error while typing.",
+        "After an adjustment on the graph, the message no longer covers the toolbar.",
+        "In Observation, the size and layout buttons no longer hide categories.",
+        "On a small screen, the buttons in dialogs, such as Create, stay visible."
+      ]
+    }
+  }
+}
