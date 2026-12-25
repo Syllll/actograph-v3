@@ -51,13 +51,14 @@
                 :read-only="readOnly"
                 :canvas="canvasEl"
                 :focus-group="focusGroup"
+                @footer-height="(height) => { footerHeight = height }"
               >
                 <template #footer>
                   <atelier-events :read-only="readOnly" />
                 </template>
               </atelier-rows-column>
             </div>
-            <div ref="graphRef" class="atelier-graph col column no-wrap">
+            <div ref="graphRef" class="atelier-graph col column no-wrap" :style="{ '--atelier-footer': `${footerHeight}px` }">
               <graph-core
                 :settings="settings"
                 hide-category-labels
@@ -157,6 +158,8 @@ export default defineComponent({
     const canvasEl = shallowRef<HTMLElement | null>(null);
     const layout = shallowRef<GraphRowLayout | null>(null);
     const frame = ref({ top: 0, height: 0 });
+    /** Hauteur du pied de la colonne, à côté de la réglette de temps. */
+    const footerHeight = ref(0);
 
     /** Place du canevas dans la colonne : les lignes s'y posent. */
     const measureFrame = () => {
@@ -235,6 +238,7 @@ export default defineComponent({
       canvasEl,
       layout,
       frame,
+      footerHeight,
       focusGroup,
       nameDraft,
       renameChronicle,
@@ -276,5 +280,11 @@ export default defineComponent({
   position: relative;
   min-width: 0;
   min-height: 0;
+
+  /* La réglette laisse au pied de la colonne la place de tout montrer ; au-delà de 160 px, le pied défile. */
+  :deep(.time-range-slider) {
+    min-height: min(var(--atelier-footer), 160px);
+    align-content: center;
+  }
 }
 </style>
