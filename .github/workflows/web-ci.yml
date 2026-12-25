@@ -74,6 +74,7 @@ jobs:
           node --test scripts/desktop-test/publish.test.mjs scripts/release-tag.test.cjs scripts/changelog.test.cjs scripts/inject-key-validator.test.cjs
           python3 -B scripts/web/test_rotate.py
           bash e2e/web/deploy-config.sh
+          bash e2e/web/deploy-gate.sh
 
   browser:
     runs-on: ubuntu-24.04

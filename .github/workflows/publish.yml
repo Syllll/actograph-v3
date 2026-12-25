@@ -71,6 +71,11 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/web-deploy.yml
+    secrets:
+      WEB_SSH_DEST: ${{ secrets.WEB_SSH_DEST }}
+      WEB_SSH_PORT: ${{ secrets.WEB_SSH_PORT }}
+      WEB_SSH_KEY: ${{ secrets.WEB_SSH_KEY }}
+      WEB_KNOWN_HOSTS: ${{ secrets.WEB_KNOWN_HOSTS }}
 
   authorize-test:
     needs: parse

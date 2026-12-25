@@ -2,6 +2,13 @@ name: Release web
 
 on:
   workflow_call:
+    # Values live in the web-prod and web-test environments. A caller that does
+    # not pass these names would silently leave them empty.
+    secrets:
+      WEB_SSH_DEST: { required: true }
+      WEB_SSH_PORT: { required: true }
+      WEB_SSH_KEY: { required: true }
+      WEB_KNOWN_HOSTS: { required: true }
   push:
     tags:
       - 'web-v*-test'
@@ -39,14 +46,16 @@ jobs:
     environment: web-${{ needs.target.outputs.channel }}
     concurrency: web-${{ needs.target.outputs.channel }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Transfer the selected Git revision and run its deployment
+      # The key only opens scripts/web/deploy-gate.sh on the server: it sends a
+      # tag and a commit, never code. The server reads the public repository.
+      - name: Ask the server to install this version
         env:
           ENABLED: ${{ vars.WEB_DEPLOY_ENABLED }}
-          CHANNEL: ${{ needs.target.outputs.channel }}
           SSH_DEST: ${{ secrets.WEB_SSH_DEST }}
           SSH_PORT: ${{ secrets.WEB_SSH_PORT }}
           SSH_KEY: ${{ secrets.WEB_SSH_KEY }}
@@ -60,11 +69,9 @@ jobs:
           trap 'rm -rf -- "$dir"' EXIT
           printf '%s\n' "$SSH_KEY" > "$dir/key"
           printf '%s\n' "$HOST_KEYS" > "$dir/hosts"
-          remote="actograph-web/$CHANNEL/releases/$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          git archive HEAD .dockerignore changelog packages/core packages/graph docker/web scripts/web scripts/release-tag.sh \
-            api/config api/migrations api/scripts api/src api/package.json api/yarn.lock api/nest-cli.json 'api/tsconfig*.json' \
-            front/lib-improba front/public front/src front/package.json front/index.html front/yarn.lock \
-            front/quasar.config.js front/postcss.config.cjs front/.eslintrc.cjs front/.eslintignore 'front/tsconfig*.json' |
-            ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$dir/hosts" \
-              -i "$dir/key" -p "$SSH_PORT" "$SSH_DEST" \
-              "umask 077 && mkdir -p '$remote' && cd '$remote' && umask 022 && tar -xf - && bash scripts/web/deploy-server.sh '$GITHUB_REF_NAME'"
+          ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$dir/hosts" -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            -i "$dir/key" -p "$SSH_PORT" "$SSH_DEST" "deploy $GITHUB_REF_NAME $(git rev-parse HEAD)"
+      - name: Check the public address
+        if: needs.target.outputs.channel == 'prod'
+        run: bash scripts/web/check-public.sh
