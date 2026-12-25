@@ -27,9 +27,8 @@
         "Après avoir rechargé la page ou changé d’appareil, sélectionnez à nouveau votre fichier vidéo.",
         "Une seule connexion à la fois par compte : vous connecter sur un autre appareil ferme la session précédente.",
         "Sur un poste partagé, déconnectez-vous avant de partir.",
-        "Vous pouvez relier un assistant IA compatible MCP à vos chroniques. Aucune application n’a d’accès sans votre accord, donné sur un écran qui explique ce qu’elle pourra faire. Vous coupez cet accès à tout moment dans Préférences › Assistants IA (MCP).",
-        "Ce que l’assistant lit est transmis à votre application d’IA. Ses changements récents s’annulent depuis ActoGraph pendant 30 jours.",
-        "Dans Préférences, « Supprimer mes données » efface votre profil et vos chroniques de l’application web. Votre compte actograph.io et vos licences sont conservés."
+        "Dans Préférences, « Supprimer mes données » efface votre profil et vos chroniques de l’application web. Votre compte actograph.io et vos licences sont conservés.",
+        "Le MCP ActoGraph est à disposition, pour relier votre propre assistant IA (Préférences › Assistants IA)."
       ]
     }
   },
@@ -56,9 +55,8 @@
         "After reloading the page or switching devices, select your video file again.",
         "Only one session at a time per account: signing in on another device ends the previous session.",
         "On a shared computer, sign out before you leave.",
-        "You can connect an MCP-compatible AI assistant to your chronicles. No application has access without your agreement, given on a screen that explains what it will be able to do. You can cut this access at any time in Preferences › AI assistants (MCP).",
-        "What the assistant reads is sent to your AI application. Its recent changes can be undone from ActoGraph for 30 days.",
-        "In Preferences, “Delete my data” erases your profile and chronicles from the web application. Your actograph.io account and licences are kept."
+        "In Preferences, “Delete my data” erases your profile and chronicles from the web application. Your actograph.io account and licences are kept.",
+        "The ActoGraph MCP is available, to connect your own AI assistant (Preferences › AI assistants)."
       ]
     }
   }
