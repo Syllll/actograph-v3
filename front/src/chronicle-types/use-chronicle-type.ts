@@ -9,6 +9,7 @@ import {
   CHRONICLE_TIME_BASIS_MODES,
   ObservationModeEnum as CoreObservationModeEnum,
   getReadingRef,
+  hasMissingStopReading,
   hasOnlyAutomaticStart,
   planChronicleConversion,
   readAnnotations,
@@ -18,6 +19,7 @@ import {
   type ChronicleConversionContext,
   type ChronicleConversionPlan,
   type ChronicleTypeId,
+  type IReading as ICoreReading,
 } from '@actograph/core';
 import { ObservationModeEnum, type IReading } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
@@ -100,9 +102,13 @@ export const useChronicleType = () => {
     options: ChronicleConversionOptions = {},
   ): ChronicleConversionPlan | null => {
     if (!sharedState.currentObservation) return null;
+    const { currentReadings } = observation.readings.sharedState;
+    const hasAutomaticStart = automaticStart() !== null;
     return planChronicleConversion(sharedState.currentObservation, target, {
       ...options,
-      hasReadings: observation.readings.sharedState.currentReadings.length > 0 && !automaticStart(),
+      hasReadings: currentReadings.length > 0 && !hasAutomaticStart,
+      hasAutomaticStart,
+      missingEnd: hasMissingStopReading(currentReadings as unknown as ICoreReading[]),
       // Une pause garde `startTime` : la session est toujours en cours.
       recording: sharedState.isPlaying || sharedState.startTime != null,
       recordingStarted: sharedState.isPlaying || sharedState.elapsedTime > 0,

@@ -145,6 +145,8 @@ describe('edit_chronicle', () => {
         code: 'CONVERSION_REFUSED',
       });
       expect(elapsed.message).toMatch(/has readings/);
+      const [live] = await refusals({ set: { type: 'direct' } });
+      expect(live.message).toMatch(/only an empty chronicle can switch/);
       const [same] = await refusals({ set: { type: 'manual' } });
       expect(same.message).toMatch(/already has this type/);
     });

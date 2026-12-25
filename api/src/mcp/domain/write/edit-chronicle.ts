@@ -434,6 +434,8 @@ const blockers: Record<ChronicleConversionBlocker, string> = {
   sameType: 'it already has this type.',
   timeBasisHasReadings:
     'it has readings, and dates cannot be turned into elapsed times or the reverse. Create another chronicle with create_chronicle.',
+  entryToLiveHasReadings:
+    'it has readings typed by hand, and only an empty chronicle can switch to live recording. Keep it typed by hand, or create another chronicle with create_chronicle.',
   timeBasisHasVideo: 'its times follow a video.',
   entryWhileRecording:
     'its recording was never stopped. Send "closeRecording" in the same call.',

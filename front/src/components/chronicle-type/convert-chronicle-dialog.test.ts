@@ -17,6 +17,7 @@ import {
   CONVERSION_EFFECT_TEXT_KEYS,
   CONVERSION_LOCKED_TEXT_KEY,
   CONVERSION_NO_EFFECT_TEXT_KEY,
+  CONVERSION_NO_RETURN_TEXT_KEYS,
 } from 'src/chronicle-types/conversion-texts';
 import { observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
 import ConvertChronicleDialog from './ConvertChronicleDialog.vue';
@@ -129,9 +130,9 @@ describe('textes de conversion', () => {
     expect(Object.keys(CONVERSION_EFFECT_TEXT_KEYS).sort()).toEqual([...CHRONICLE_CONVERSION_EFFECTS].sort());
     const keys = [
       ...Object.values(CONVERSION_BLOCKER_TEXT_KEYS), ...Object.values(CONVERSION_EFFECT_TEXT_KEYS),
-      CONVERSION_LOCKED_TEXT_KEY, CONVERSION_NO_EFFECT_TEXT_KEY,
-      ...['title', 'currentType', 'choose', 'submit', 'success', 'error', 'refused', 'videoRequired', 'keptTitle',
-        'kept.protocol', 'kept.readings', 'kept.graph', 'changesTitle', 'reversible', 'irreversible']
+      CONVERSION_LOCKED_TEXT_KEY, CONVERSION_NO_EFFECT_TEXT_KEY, ...Object.values(CONVERSION_NO_RETURN_TEXT_KEYS),
+      ...['title', 'currentType', 'choose', 'submit', 'success', 'error', 'refused', 'videoRequired',
+        'intro', 'dataUnchanged', 'dataKept', 'changesTitle', 'reversible', 'irreversible']
         .map((key) => `chronicleTypes.convert.${key}`),
     ];
     for (const messages of [fr, enUS]) {
@@ -153,13 +154,33 @@ describe('cibles proposées', () => {
 
   it('un type impossible est grisé, donne sa raison et ne se sélectionne pas', async () => {
     openAs('parcours', 1);
-    expect(isEnabled('direct')).toBe(true);
+    expect(isEnabled('manual')).toBe(true);
     expect(isEnabled('chronometer')).toBe(false);
     expect(option('chronometer').attributes('aria-disabled')).toBe('true');
     expect(option('chronometer').text()).toContain('chronicleTypes.convert.blockers.timeBasisHasReadings');
     await option('chronometer').trigger('click');
     expect(testId('convert-type-effects').exists()).toBe(false);
     expect(confirm().attributes('disabled')).toBeDefined();
+  });
+
+  it('saisie à la main avec des relevés : l’enregistrement en direct est grisé, avec la raison', async () => {
+    openAs('parcours', 1);
+    for (const id of ['direct', 'chronometer', 'video'] as const) expect(isEnabled(id)).toBe(false);
+    expect(option('direct').text()).toContain('chronicleTypes.convert.blockers.entryToLiveHasReadings');
+    await option('direct').trigger('click');
+    expect(option('direct').attributes('aria-checked')).toBe('false');
+    expect(confirm().attributes('disabled')).toBeDefined();
+  });
+
+  it('saisie à la main vide : l’enregistrement en direct reste possible', () => {
+    openAs('parcours');
+    for (const id of ['direct', 'chronometer', 'video', 'manual'] as const) expect(isEnabled(id)).toBe(true);
+  });
+
+  it('vers la saisie manuelle avec des relevés : sans retour, et la raison est dite', async () => {
+    openAs('direct', 1);
+    await option('manual').trigger('click');
+    expect(testId('convert-type-reversible').text()).toBe('chronicleTypes.convert.irreversibleReadings');
   });
 
   it('une vidéo jointe ne se retire pas', () => {
@@ -192,27 +213,28 @@ describe('cibles proposées', () => {
   });
 
   it('au clavier : un arrêt de tabulation, flèches, Entrée', async () => {
-    openAs('parcours', 1);
+    openAs('direct', 1);
     expect(wrapper.findAll('[role="radio"][tabindex="0"]').map((item) => item.attributes('data-testid')))
-      .toEqual(['convert-type-direct']);
-    await option('direct').trigger('keyup', { keyCode: 13 });
-    expect(option('direct').attributes('aria-checked')).toBe('true');
+      .toEqual(['convert-type-manual']);
+    await option('manual').trigger('keyup', { keyCode: 13 });
+    expect(option('manual').attributes('aria-checked')).toBe('true');
+    await option('manual').trigger('keydown', { key: 'ArrowDown' });
+    await flushPromises();
+    expect(option('parcours').attributes('aria-checked')).toBe('true');
     // Un type impossible est mis au point, pour lire sa raison, sans être sélectionné.
-    await option('direct').trigger('keydown', { key: 'ArrowDown' });
+    await option('parcours').trigger('keydown', { key: 'ArrowDown' });
     await flushPromises();
     expect(document.activeElement).toBe(option('chronometer').element);
     expect(option('chronometer').attributes('tabindex')).toBe('0');
     expect(option('chronometer').text()).toContain('blockers.timeBasisHasReadings');
     await option('chronometer').trigger('keyup', { keyCode: 13 });
     expect(option('chronometer').attributes('aria-checked')).toBe('false');
-    expect(option('direct').attributes('aria-checked')).toBe('true');
+    expect(option('parcours').attributes('aria-checked')).toBe('true');
     await option('chronometer').trigger('keydown', { key: 'ArrowDown' });
     await option('video').trigger('keydown', { key: 'ArrowDown' });
     await flushPromises();
     expect(option('manual').attributes('aria-checked')).toBe('true');
     expect(document.activeElement).toBe(option('manual').element);
-    await option('manual').trigger('keydown', { key: 'ArrowDown' });
-    expect(option('direct').attributes('aria-checked')).toBe('true');
   });
 });
 
@@ -224,7 +246,10 @@ describe('ce que la conversion garde et change', () => {
     expect(live.textContent).toBe('');
     await option('manual').trigger('click');
     expect(testId('convert-type-live').element).toBe(live);
+    expect(live.getAttribute('aria-atomic')).toBe('true');
     expect(live.textContent).toContain('effects.entryToManual');
+    // Le message est en tête, avant ce qui change.
+    expect(live.textContent!.trim().startsWith('chronicleTypes.convert.intro')).toBe(true);
   });
 
   it('un Parcours déjà en interface complète n’annonce pas de changement d’écran', async () => {
@@ -242,8 +267,8 @@ describe('ce que la conversion garde et change', () => {
     expect(testId('convert-type-effects').text()).toContain('effects.interfaceToAtelier');
     expect(testId('convert-type-effects').text()).toContain('effects.entryToManual');
     expect(testId('convert-type-effects').text()).not.toContain('effects.timeBasis');
-    expect(testId('convert-type-kept').text()).toContain('kept.protocol');
-    expect(testId('convert-type-reversible').text()).toBe('chronicleTypes.convert.reversible');
+    expect(testId('convert-type-data').text()).toBe('chronicleTypes.convert.dataUnchanged');
+    expect(testId('convert-type-reversible').text()).toBe('chronicleTypes.convert.irreversibleReadings');
     expect(confirm().attributes('disabled')).toBeUndefined();
   });
 
