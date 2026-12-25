@@ -34,7 +34,8 @@
         "Sur le graphe, le temps entre deux séances (après Terminer puis Démarrer) restait blanc. Il est maintenant grisé, à l’écran comme dans l’image exportée.",
         "Les messages d’avertissement, en noir sur jaune, étaient difficiles à lire.",
         "Hors enregistrement, le message affiché quand vous touchez un observable indique le bon bouton : Démarrer.",
-        "Dans l’Atelier, le nom d’une ligne tapé juste après avoir renommé une grande catégorie n’était pas gardé."
+        "Deux modifications rapprochées du protocole, comme renommer une grande catégorie puis une ligne dans l’Atelier, n’étaient pas toujours enregistrées toutes les deux.",
+        "Dans l’Atelier, « Ajouter une ligne d’événements » était coupé en bas de la colonne sur un écran large."
       ]
     }
   },
@@ -68,7 +69,8 @@
         "On the graph, the time between two sessions (after End then Start) stayed white. It is now greyed, on screen and in the exported image.",
         "Warning messages, black on yellow, were hard to read.",
         "When not recording, the message shown when you touch an observable names the right button: Start.",
-        "In the Workshop, the name of a row typed right after renaming a main category was not kept."
+        "Two protocol changes made in quick succession, such as renaming a main category and then a row in the Workshop, were not always both saved.",
+        "In the Workshop, “Add an events row” was cut off at the bottom of the column on a wide screen."
       ]
     }
   }
