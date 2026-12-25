@@ -38,16 +38,17 @@
     <q-input
       v-model="times.fields.startText"
       class="q-mt-sm"
-      :mask="times.mask.value"
-      fill-mask="_"
+      :mask="times.startMask.value"
+      :fill-mask="times.startFill.value"
       outlined
       dense
       hide-bottom-space
       color="accent"
       :label="t('eventPanel.date')"
-      :error="times.startInvalid.value"
+      :error="times.startError.value"
       data-test="event-panel-date"
-      @blur="times.normalize('start')"
+      @focus="times.enter('start')"
+      @blur="times.leave('start')"
     />
     <div class="row items-center q-mt-sm q-gutter-xs">
       <q-btn

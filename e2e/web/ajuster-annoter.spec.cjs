@@ -139,7 +139,8 @@ async function drag(page, from, dx) {
 
 /** Le déplacement de « Cuisine » vers la droite est annoncé et enregistré, lui seul ; rend son nouvel instant. */
 async function expectKitchenMoved(page, name, unit) {
-  await expect(page.getByTestId('graph-adjust-feedback')).toContainText('Cuisine');
+  // Dans le bandeau de l'outil : la barre du graphe reste accessible.
+  await expect(page.locator('.graph-tool-strip').getByTestId('graph-adjust-feedback')).toContainText('Cuisine');
   await expect.poll(async () => kitchenIn(await savedReadings(page, name, unit))).toBeGreaterThan(120);
   const saved = await savedReadings(page, name, unit);
   const moved = kitchenIn(saved);

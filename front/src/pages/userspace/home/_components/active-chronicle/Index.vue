@@ -77,7 +77,7 @@ import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
 import { useChronicleNavigation } from 'src/composables/use-chronicle-navigation';
 import { ProtocolItemTypeEnum } from '@services/observations/interface';
-import { relativeDay } from '@lib-improba/utils/date-format.utils';
+import { useRelativeDay } from 'src/composables/use-relative-day';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 
 export default defineComponent({
@@ -87,6 +87,7 @@ export default defineComponent({
     const observation = useObservation();
     const chronicleNav = useChronicleNavigation();
     const { t, locale } = useI18n();
+    const relativeDay = useRelativeDay();
 
     const readingsCount = computed(() => {
       return observation.readings.sharedState.currentReadings.length;
@@ -133,8 +134,7 @@ export default defineComponent({
 
     const methods = {
       formatRelativeDate(dateString: string | Date | undefined): string {
-        if (!dateString) return '';
-        return relativeDay(typeof dateString === 'string' ? dateString : dateString.toISOString());
+        return relativeDay(dateString, { inSentence: true });
       },
     };
 

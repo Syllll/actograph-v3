@@ -49,27 +49,31 @@
 
         <q-input
           v-model="state.startText"
-          :mask="mask"
-          fill-mask="_"
+          :mask="startMask"
+          :fill-mask="startFill"
           outlined
           dense
           hide-bottom-space
           color="accent"
           :label="t('rangesUi.start')"
-          :error="state.startText !== '' && !start"
+          :error="startError"
+          @focus="enter('start')"
+          @blur="leave('start')"
           data-test="range-start"
         />
         <q-input
           v-model="state.endText"
-          :mask="mask"
-          fill-mask="_"
+          :mask="endMask"
+          :fill-mask="endFill"
           outlined
           dense
           hide-bottom-space
           clearable
           color="accent"
           :label="t('rangesUi.endOptional')"
-          :error="endInvalid"
+          :error="endError"
+          @focus="enter('end')"
+          @blur="leave('end')"
           data-test="range-end"
           @clear="state.endText = ''"
         />
@@ -78,7 +82,7 @@
         </div>
       </q-card-section>
 
-      <q-card-section v-if="endBeforeStart" class="text-negative q-pt-none" role="alert">
+      <q-card-section v-if="orderError" class="text-negative q-pt-none" role="alert">
         {{ t('rangesUi.endBeforeStart') }}
       </q-card-section>
 
@@ -160,7 +164,7 @@ export default defineComponent({
 
     const isEdit = computed(() => !!props.initial?.rangeId);
     const canDelete = computed(() => isEdit.value && props.allowDelete);
-    const { mask, start, end, endInvalid, endBeforeStart } = times;
+    const { startMask, endMask, startFill, endFill, start, end, startError, endError, orderError, timesValid, enter, leave } = times;
 
     const categoryOptions = computed(() => props.categories.map((category) => ({
       label: category.categoryName,
@@ -179,7 +183,7 @@ export default defineComponent({
 
     const isValid = computed(() => !!selectedCategory.value &&
       !!state.observableName && observableOptions.value.includes(state.observableName) &&
-      !!start.value && !endInvalid.value && !endBeforeStart.value);
+      timesValid.value);
 
     const onOkClick = () => {
       if (!isValid.value || !start.value || !state.categoryId || !state.observableName) return;
@@ -210,13 +214,18 @@ export default defineComponent({
       state,
       isEdit,
       canDelete,
-      mask,
+      startMask,
+      endMask,
+      startFill,
+      endFill,
       categoryOptions,
       observableOptions,
       onCategoryChange,
-      start,
-      endInvalid,
-      endBeforeStart,
+      startError,
+      endError,
+      orderError,
+      enter,
+      leave,
       isValid,
       onOkClick,
       onDeleteClick,

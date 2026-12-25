@@ -147,7 +147,7 @@ import { useAppResume } from 'src/composables/use-app-resume';
 import { observationService } from '@services/observations/index.service';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
-import { relativeDay } from '@lib-improba/utils/date-format.utils';
+import { useRelativeDay } from 'src/composables/use-relative-day';
 import { resolveChronicleType } from '@actograph/core';
 import { CHRONICLE_TYPE_PRESENTATION } from 'src/chronicle-types/presentation';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
@@ -174,6 +174,7 @@ export default defineComponent({
     const narrow = computed(() => $q.screen.width < 600);
     const observation = useObservation();
     const { t, locale } = useI18n();
+    const relativeDay = useRelativeDay();
 
     const tableColumns = computed(() => {
       void locale.value;

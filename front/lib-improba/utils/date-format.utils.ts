@@ -22,6 +22,7 @@ export function fullDate(
   return '-';
 }
 
+/** Textes français seulement ; dans l'espace utilisateur, passer par `useRelativeDay`. */
 export function relativeDay(date: Date | string, uppercaseFirst = true) {
   const dateRef =
     date instanceof Date ? date : qDate.extractDate(date, 'YYYY-MM-DD');

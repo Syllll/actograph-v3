@@ -12,7 +12,7 @@
  * avant le premier lot ; si elle échoue, rien n'est écrit.
  */
 import { toRaw } from 'vue';
-import { Notify, type QNotifyAction } from 'quasar';
+import { Notify } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import {
   ANNOTATIONS_META_KEY,
@@ -38,6 +38,7 @@ import {
 import { useObservation } from 'src/composables/use-observation';
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
 import { adoptServerMetaKey, applyObservationMetaPatch } from './meta-patch';
+import { showAdjustFeedback } from './use-adjust-feedback';
 import { useAdjustSummaryText } from './use-adjust-summary-text';
 import {
   amendHistoryEntry,
@@ -49,8 +50,6 @@ import {
   settlePendingMeta,
   useGraphHistory,
 } from './use-graph-history';
-
-const FEEDBACK_TIMEOUT_MS = 6000;
 
 export interface ReadingsBatchAction {
   operations: ReadingBatchOperation[];
@@ -145,25 +144,12 @@ export function useReadingsBatch() {
   };
 
   const showFeedback = (entryId: string, summary: AdjustSummary) => {
-    const dismiss = Notify.create({
+    setHistoryFeedback(showAdjustFeedback({
       message: summaryText(summary),
-      color: 'grey-9',
-      textColor: 'white',
-      timeout: FEEDBACK_TIMEOUT_MS,
-      // En bas, il couvrirait la réglette de temps.
-      position: 'top',
-      classes: 'graph-adjust-feedback',
-      attrs: { 'data-testid': 'graph-adjust-feedback' },
-      actions: [{
-        label: t('graphTools.undo'),
-        color: 'white',
-        noCaps: true,
-        'data-testid': 'graph-adjust-feedback-undo',
-        // Le message ne propose que sa propre action.
-        handler: () => { if (lastHistoryEntryId() === entryId) void history.undo(); },
-      } as QNotifyAction],
-    });
-    setHistoryFeedback(dismiss);
+      actionLabel: t('graphTools.undo'),
+      // Le message ne propose que sa propre action.
+      action: () => { if (lastHistoryEntryId() === entryId) void history.undo(); },
+    }));
   };
 
   const write = async (plan: ReadingsBatchPlanner, id: number): Promise<CommitResult> => {

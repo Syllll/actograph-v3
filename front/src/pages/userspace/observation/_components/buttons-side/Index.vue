@@ -4,6 +4,20 @@
       <div class="col text-h6 dashboard-title">
         {{ $t('observation.observationDashboardTitle') }}
       </div>
+      <!-- Hors du plateau : par-dessus, elle cachait des boutons dès que le panneau est étroit. -->
+      <BoardLayoutTools
+        v-if="!compactWorkspace"
+        class="col-auto"
+        :can-increase="state.uiScale < UI_SCALE_MAX"
+        :can-decrease="state.uiScale > UI_SCALE_MIN"
+        :resetting="state.isResetting"
+        :show-popout="!!popoutHandler"
+        :popout-disabled="!observation.sharedState.currentObservation?.id"
+        @increase="methods.increaseUiScale()"
+        @decrease="methods.decreaseUiScale()"
+        @reset="methods.resetPositions()"
+        @popout="methods.handlePopout()"
+      />
     </div>
 
     <ObservationSessionBar
@@ -30,76 +44,19 @@
         ref="categoriesWrapper"
         :style="{ '--ui-scale': state.uiScale }"
       >
-        <div
-          class="board-layout-group column items-center no-wrap"
-          role="group"
-          :aria-label="$t('observation.boardLayoutAria')"
-        >
-          <span>
-            <q-btn
-              flat
-              round
-              dense
-              icon="mdi-magnify-plus"
-              size="sm"
-              color="grey-8"
-              class="ui-scale-btn"
-              :disable="state.uiScale >= UI_SCALE_MAX"
-              :aria-label="$t('observation.uiScaleIncreaseTooltip')"
-              @click="methods.increaseUiScale()"
-            />
-            <q-tooltip>{{ $t('observation.uiScaleIncreaseTooltip') }}</q-tooltip>
-          </span>
-          <span>
-            <q-btn
-              flat
-              round
-              dense
-              icon="mdi-magnify-minus"
-              size="sm"
-              color="grey-8"
-              class="ui-scale-btn"
-              :disable="state.uiScale <= UI_SCALE_MIN"
-              :aria-label="$t('observation.uiScaleDecreaseTooltip')"
-              @click="methods.decreaseUiScale()"
-            />
-            <q-tooltip>{{ $t('observation.uiScaleDecreaseTooltip') }}</q-tooltip>
-          </span>
-          <q-separator v-if="!compactWorkspace" />
-          <span v-if="!compactWorkspace">
-            <q-btn
-              class="reset-categories-btn"
-              :icon="state.isResetting ? 'mdi-loading mdi-spin' : 'mdi-restart'"
-              :color="state.isResetting ? 'accent' : 'grey-8'"
-              flat
-              round
-              dense
-              size="sm"
-              :disable="state.isResetting"
-              :aria-label="$t('observation.resetLayoutLabel')"
-              @click="methods.resetPositions()"
-            />
-            <q-tooltip>{{ $t('observation.resetLayoutLabel') }}</q-tooltip>
-          </span>
-          <template v-if="popoutHandler">
-            <q-separator />
-            <span>
-              <q-btn
-                flat
-                round
-                dense
-                size="sm"
-                color="grey-8"
-                icon="open_in_new"
-                class="popout-btn-inline"
-                :disable="!observation.sharedState.currentObservation?.id"
-                :aria-label="$t('observation.popoutButtonsTooltip')"
-                @click="methods.handlePopout()"
-              />
-              <q-tooltip>{{ $t('observation.popoutButtonsTooltip') }}</q-tooltip>
-            </span>
-          </template>
-        </div>
+        <BoardLayoutTools
+          v-if="compactWorkspace"
+          :can-increase="state.uiScale < UI_SCALE_MAX"
+          :can-decrease="state.uiScale > UI_SCALE_MIN"
+          :resetting="state.isResetting"
+          :show-reset="false"
+          :show-popout="!!popoutHandler"
+          :popout-disabled="!observation.sharedState.currentObservation?.id"
+          @increase="methods.increaseUiScale()"
+          @decrease="methods.decreaseUiScale()"
+          @reset="methods.resetPositions()"
+          @popout="methods.handlePopout()"
+        />
       <template v-if="sharedState.currentProtocol && sharedState.currentProtocol._items && computedState.categories.value.length > 0">
         <Category
           v-for="category in computedState.categories.value"
@@ -158,6 +115,7 @@ import { observationService } from '@services/observations/index.service';
 import { ProtocolItem, ProtocolItemActionEnum, ProtocolItemTypeEnum } from '@services/observations/protocol.service';
 import { IReading, ReadingTypeEnum } from '@services/observations/interface';
 import Category from './Category.vue';
+import BoardLayoutTools from './BoardLayoutTools.vue';
 import { getCategoryGroup, isManualEntry as isManualObservation, isStateEndObservable } from '@actograph/core';
 import { hasAnyCategoryGroup, orderCategoriesForDisplay } from 'src/utils/protocol-groups';
 import ObservationSessionBar from '../ObservationSessionBar.vue';
@@ -189,6 +147,7 @@ export default defineComponent({
   name: 'ButtonsSideIndex',
 
   components: {
+    BoardLayoutTools,
     Category,
     DScrollArea,
     ObservationSessionBar,
@@ -1303,31 +1262,6 @@ export default defineComponent({
   box-sizing: border-box;
 }
 
-/* Vertical icon rail. */
-.board-layout-group {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 10;
-  background-color: rgba(255, 255, 255, 0.95);
-  border: 1px solid var(--neutral-low, rgba(0, 0, 0, 0.08));
-  border-radius: 8px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  padding: 4px 2px;
-}
-
-.board-layout-group :deep(.q-separator) {
-  width: 18px;
-  align-self: center;
-  margin: 4px 0;
-}
-
-.body--dark .board-layout-group {
-  background-color: var(--secondary);
-  border-color: rgba(255, 255, 255, 0.15);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-}
-
 /* Thème sombre : fond du panneau adapté au thème (var(--secondary), gris-bleu foncé)
    au lieu du gris clair fixe qui restait blanc quel que soit le thème */
 .body--dark .categories-wrapper {
@@ -1368,9 +1302,5 @@ export default defineComponent({
 
 .body--dark .no-protocol-cta {
   background: transparent;
-}
-
-.body--dark .board-layout-group .q-btn.text-grey-8 {
-  color: rgba(255, 255, 255, 0.7) !important;
 }
 </style>

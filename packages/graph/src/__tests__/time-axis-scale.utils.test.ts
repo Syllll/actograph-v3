@@ -323,6 +323,10 @@ describe('échelle adaptative : cas limites relevés en revue', () => {
     const p = planTimeAxis({ ...base, startMs: at, endMs: at })!;
     expect(p.ticks.map((tick) => tick.label)).toEqual(['10:00:07']);
     expect(p.contextLabel).toBe('12/03/2024');
+    // « Date seule » : jamais d'heure, même sans durée (Parcours vide).
+    const dateOnly = planTimeAxis({ ...base, startMs: at, endMs: at, minStepMs: DAY })!;
+    expect(dateOnly.ticks.map((tick) => tick.label)).toEqual(['12/03']);
+    expect(dateOnly.contextLabel).toBe('2024');
     const chrono = planTimeAxis({ ...base, mode: 'chronometer', timeZone: undefined, t0Ms: T0, startMs: T0, endMs: T0 })!;
     expect(chrono.ticks.map((tick) => tick.label)).toEqual(['0']);
   });

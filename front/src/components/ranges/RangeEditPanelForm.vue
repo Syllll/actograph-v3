@@ -64,21 +64,22 @@
     <div class="range-edit-panel-form__times q-mt-sm">
       <q-input
         v-model="times.fields.startText"
-        :mask="times.mask.value"
-        fill-mask="_"
+        :mask="times.startMask.value"
+        :fill-mask="times.startFill.value"
         outlined
         dense
         hide-bottom-space
         color="accent"
         :label="t('rangesUi.start')"
-        :error="times.startInvalid.value"
+        :error="times.startError.value"
         data-test="range-panel-start"
-        @blur="times.normalize('start')"
+        @focus="times.enter('start')"
+        @blur="times.leave('start')"
       />
       <q-input
         v-model="times.fields.endText"
-        :mask="times.mask.value"
-        fill-mask="_"
+        :mask="times.endMask.value"
+        :fill-mask="times.endFill.value"
         outlined
         dense
         hide-bottom-space
@@ -87,13 +88,14 @@
         :label="t('rangePanel.end')"
         :placeholder="endPlaceholder"
         stack-label
-        :error="times.endInvalid.value"
+        :error="times.endError.value"
         data-test="range-panel-end"
-        @blur="times.normalize('end')"
+        @focus="times.enter('end')"
+        @blur="times.leave('end')"
         @clear="times.fields.endText = ''"
       />
     </div>
-    <div v-if="times.endBeforeStart.value" class="text-caption text-negative" role="alert">
+    <div v-if="times.orderError.value" class="text-caption text-negative" role="alert">
       {{ t('rangesUi.endBeforeStart') }}
     </div>
 
