@@ -1,6 +1,6 @@
 # Relevés : collecte, édition et synchronisation
 
-Ce guide décrit le code de `main`. Ce qui n’est pas encore dans la version officielle 3.1.3 est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test).
+Ce guide décrit le code de `main`. Ce qui n’est pas encore dans la version officielle est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test).
 
 Un relevé (`reading`) porte un nom, une description optionnelle, un type et un horodatage dans une observation. Les types frontend sont dans `front/src/services/observations/interface.ts`, les types communs dans `packages/core/src/`.
 

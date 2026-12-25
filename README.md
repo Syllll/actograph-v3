@@ -71,7 +71,7 @@ Prix relevés en décembre 2026 ; la [page des tarifs](https://actograph.io/fr/p
 
 Les installeurs sont aussi dans les [GitHub Releases](https://github.com/Syllll/actograph-v3/releases/latest). Pour relever sur le terrain, il existe une application mobile, disponible sur [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile) et sur l'[App Store](https://apps.apple.com/fr/app/id1320016064).
 
-## En préparation
+## Nouveau dans la version 3.3.0
 
 **Corriger et commenter sur le graphe.** Faites glisser un changement pour l'ajuster, posez une bulle ou une zone pour expliquer ce qui s'est passé. Chaque action s'annule, et les relevés d'origine d'une observation sont gardés.
 
@@ -83,7 +83,7 @@ Les installeurs sont aussi dans les [GitHub Releases](https://github.com/Syllll/
 
 **Savoir ce qui change.** Avant de télécharger une mise à jour, lisez ce qu'elle apporte, et retrouvez l'[historique des versions](changelog/) dans l'application.
 
-<sub>Ces nouveautés sont en test, pas encore dans la version officielle. La page produit indique [ce qui est disponible et ce qui est en test](docs/product.md#ce-qui-est-disponible-ce-qui-est-en-test).</sub>
+<sub>Le détail de la version est dans l'[historique](changelog/3.3.0.json), et toutes les fonctionnalités dans la [page produit](docs/product.md).</sub>
 
 ## Documentation
 

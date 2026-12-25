@@ -1,4 +1,4 @@
-# Assistants IA (serveur MCP) 🧪
+# Assistants IA (serveur MCP)
 
 **ActoGraph ne contient pas d'IA.** L'assistant est un outil extérieur, choisi et payé par l'utilisateur ; ActoGraph lui ouvre un accès, que l'utilisateur accorde et coupe. Dans tout texte destiné au public, écrire « utiliser ActoGraph depuis son assistant IA », jamais « l'IA d'ActoGraph ».
 

@@ -1,6 +1,6 @@
 # Protocoles
 
-Ce guide décrit le code de `main`. Ce qui n’est pas encore dans la version officielle 3.1.3 est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test).
+Ce guide décrit le code de `main`. Ce qui n’est pas encore dans la version officielle est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test).
 
 Un protocole est associé à une observation et organise des catégories contenant des observables. Il guide les boutons de collecte, le graphe et les statistiques.
 

@@ -388,7 +388,8 @@
     lede.textContent = info.desc + " — " + fmtSize(asset.size);
 
     var tag = data.tag_name || "";
-    var ver = tag.replace(/^prod-v/, "");
+    // prod-v3.1.3, v3.3.0_desktop_web_desktop-test : seul le numéro intéresse le visiteur.
+    var ver = (/\d+\.\d+\.\d+/.exec(tag) || [tag])[0];
     version.style.display = "";
     version.innerHTML = "Version " + ver +
       ' · <a href="https://github.com/' + REPO + '/releases/latest" target="_blank" rel="noopener">notes de version</a>';

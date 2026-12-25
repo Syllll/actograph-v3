@@ -2,7 +2,7 @@
 
 ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
 
-Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le code de `main`. **Celles marquées 🧪 sont en test** : elles ne sont pas dans la version officielle 3.1.3, que l'on télécharge sur [actograph.io](https://actograph.io/fr/download).
+Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le code de `main`. **Celles marquées 🧪 sont en test** : elles ne sont pas encore dans la version officielle, la 3.3.0 au 25 décembre 2026, que l'on télécharge sur [actograph.io](https://actograph.io/fr/download).
 
 - [Les mots du produit](#les-mots-du-produit)
 - [Les types de chronique](#les-types-de-chronique)
@@ -31,9 +31,9 @@ Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le cod
 | **Chronomètre** | Observer en durées, sans heure réelle | Temps écoulé |
 | **Vidéo** | Coder une séquence filmée, autant de passages que nécessaire | Temps de la vidéo |
 | **Saisie manuelle** | Reporter des notes prises sur papier, sans enregistrement | Dates ou durées, au choix |
-| **Parcours** 🧪 | Raconter plusieurs années (emplois, formations, lieux de vie) en frises datées | Dates, sans heures |
+| **Parcours** | Raconter plusieurs années (emplois, formations, lieux de vie) en frises datées | Dates, sans heures |
 
-🧪 Le type s'affiche partout par une puce de couleur, et une chronique peut en changer : l'application annonce ce qui va changer et refuse ce qui ferait perdre des données. Une chronique saisie à la main (Saisie manuelle, Parcours) qui a des relevés ne passe pas à l'enregistrement en direct : ce changement reste possible sur une chronique vide. Règles : [types de chronique](features/types-de-chronique.md).
+Le type s'affiche partout par une puce de couleur, et une chronique peut en changer : l'application annonce ce qui va changer et refuse ce qui ferait perdre des données. Une chronique saisie à la main (Saisie manuelle, Parcours) qui a des relevés ne passe pas à l'enregistrement en direct : ce changement reste possible sur une chronique vide. Règles : [types de chronique](features/types-de-chronique.md).
 
 ## Les fonctionnalités, écran par écran
 
@@ -41,16 +41,16 @@ Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le cod
 
 - Créer une chronique, avec un protocole vide ou copié d'une autre chronique.
 - Retrouver, ouvrir, copier, supprimer ses chroniques.
-- **Faire une copie** d'une chronique pour la modifier sans toucher à l'original : bouton sur la chronique active, bandeau en haut de ses pages, menu de gauche, et menu « ⋮ » de chaque chronique de la liste, même fermée 🧪. La copie s'ouvre aussitôt.
-- 🧪 Quitter une chronique pendant un enregistrement (en ouvrir, créer, importer ou copier une, fermer, se déconnecter) : ActoGraph demande s'il peut terminer la séance, puis pose le relevé de fin. Même question en fermant l'application de bureau ou en installant une mise à jour ; sur le web, c'est l'avertissement du navigateur, sans relevé de fin.
-- Découvrir le logiciel avec un exemple intégré : « Faire le café », et « Parcours » 🧪. Un exemple s'ouvre toujours dans une nouvelle copie, modifiable : l'exemple d'origine ne change jamais.
+- **Faire une copie** d'une chronique pour la modifier sans toucher à l'original : bouton sur la chronique active, bandeau en haut de ses pages, menu de gauche, et menu « ⋮ » de chaque chronique de la liste, même fermée. La copie s'ouvre aussitôt.
+- Quitter une chronique pendant un enregistrement (en ouvrir, créer, importer ou copier une, fermer, se déconnecter) : ActoGraph demande s'il peut terminer la séance, puis pose le relevé de fin. Même question en fermant l'application de bureau ou en installant une mise à jour ; sur le web, c'est l'avertissement du navigateur, sans relevé de fin.
+- Découvrir le logiciel avec un exemple intégré : « Faire le café », et « Parcours ». Un exemple s'ouvre toujours dans une nouvelle copie, modifiable : l'exemple d'origine ne change jamais.
 - Importer un fichier `.jchronic`, ou `.chronic` d'ActoGraph V1.
-- Fusionner deux chroniques en une troisième, sans toucher aux originales. 🧪 Chaque séance garde son début et sa fin, et deux chronomètres sont mis bout à bout.
+- Fusionner deux chroniques en une troisième, sans toucher aux originales. Chaque séance garde son début et sa fin, et deux chronomètres sont mis bout à bout.
 - Récupérer une sauvegarde automatique.
 
 Détails : [chroniques et fichiers](chronic.md).
 
-🧪 Le nom complet de la chronique ouverte, son type et « Faire une copie » restent affichés en haut de toutes ses pages : Protocole, Observation, Graphe, Statistiques et Atelier. Une fenêtre détachée porte ce nom dans son titre.
+Le nom complet de la chronique ouverte, son type et « Faire une copie » restent affichés en haut de toutes ses pages : Protocole, Observation, Graphe, Statistiques et Atelier. Une fenêtre détachée porte ce nom dans son titre.
 
 ### Protocole
 
@@ -59,8 +59,8 @@ Détails : [chroniques et fichiers](chronic.md).
 - Créer des catégories continues ou ponctuelles et leurs observables, les décrire, les renommer.
 - Les réordonner à la souris, copier une catégorie, déplacer un observable d'une catégorie à l'autre.
 - Importer et exporter le protocole en CSV ou Excel, ou le reprendre d'un fichier V1.
-- 🧪 Ranger les catégories dans des groupes.
-- 🧪 Donner à une catégorie une fin explicite, pour qu'un état s'arrête sans qu'un autre commence.
+- Ranger les catégories dans des groupes.
+- Donner à une catégorie une fin explicite, pour qu'un état s'arrête sans qu'un autre commence.
 
 Détails : [protocoles](protocol.md).
 
@@ -82,8 +82,8 @@ Détails : [protocoles](protocol.md).
 - Corriger automatiquement les incohérences (pause sans reprise, fin manquante).
 - Voir signalés les relevés hors session ou sans observable correspondant.
 - Importer et exporter les relevés en CSV ou Excel.
-- 🧪 En saisie manuelle, travailler par plages (début, fin, durée) plutôt que relevé par relevé.
-- 🧪 Se voir proposer de reculer le début quand on saisit une date antérieure.
+- En saisie manuelle, travailler par plages (début, fin, durée) plutôt que relevé par relevé.
+- Se voir proposer de reculer le début quand on saisit une date antérieure.
 
 Détails : [relevés](reading.md), [pauses](pauses.md).
 
@@ -94,25 +94,25 @@ Détails : [relevés](reading.md), [pauses](pauses.md).
 **Lire**
 - Zoomer, se déplacer, lire l'heure exacte sous le curseur.
 - Choisir le format du temps.
-- 🧪 Choisir la période affichée avec une réglette à deux poignées, de plusieurs siècles à la milliseconde.
-- 🧪 Un axe du temps qui s'adapte à la durée visible, ou des graduations fixes : année, mois, semaine, jour.
+- Choisir la période affichée avec une réglette à deux poignées, de plusieurs siècles à la milliseconde.
+- Un axe du temps qui s'adapte à la durée visible, ou des graduations fixes : année, mois, semaine, jour.
 
 **Mettre en forme**
 - Afficher chaque catégorie en lignes, en frise ou en arrière-plan, ou la masquer.
 - Régler couleurs, épaisseurs et motifs ; étirer les axes ; régler la taille des textes et l'inclinaison des dates.
-- 🧪 Dessiner des événements en traits verticaux sur tout le graphe.
-- 🧪 Le temps entre deux séances (Terminer, puis Démarrer) est grisé comme une pause.
-- 🧪 Écrire le nom des états dans les frises et régler leur hauteur.
-- 🧪 Appliquer une palette de couleurs en une fois ; la fenêtre s'ouvre sur la palette en place.
-- 🧪 Retrouver le format du temps, les graduations, les axes, les frises et les annotations sous un seul bouton, « Affichage ».
+- Dessiner des événements en traits verticaux sur tout le graphe.
+- Le temps entre deux séances (Terminer, puis Démarrer) est grisé comme une pause.
+- Écrire le nom des états dans les frises et régler leur hauteur.
+- Appliquer une palette de couleurs en une fois ; la fenêtre s'ouvre sur la palette en place.
+- Retrouver le format du temps, les graduations, les axes, les frises et les annotations sous un seul bouton, « Affichage ».
 
 **Exporter**
 - Exporter le graphe, la légende ou les deux, en PNG (fond transparent possible), JPEG ou SVG.
-- 🧪 Exporter seulement la période affichée, avec ou sans les annotations.
+- Exporter seulement la période affichée, avec ou sans les annotations.
 
 Détails : [graphiques](graph.md).
 
-### Ajuster et annoter sur le graphe 🧪
+### Ajuster et annoter sur le graphe
 
 ![Graphe annoté : une zone et deux bulles sur une observation fictive, sous les boutons Consulter, Ajuster et Annoter](images/graphe-annote.png)
 
@@ -135,7 +135,7 @@ Trois outils, sur la page Graphe et dans l'Atelier : **Consulter** ne modifie ri
 
 Détails : [ajuster et annoter](features/ajuster-annoter-graphe.md).
 
-### Atelier 🧪
+### Atelier
 
 ![Atelier : un parcours professionnel fictif de 2009 à 2024, en frises](images/parcours.png)
 
@@ -153,11 +153,11 @@ Détails : [Parcours](features/parcours.md), [Atelier](features/atelier.md).
 
 ![Écran Statistiques : répartition du temps entre les activités d'une observation fictive](images/statistiques.png)
 
-- **Vue globale** : durée d'observation, nombre de relevés, pauses, durée par catégorie, et par groupe 🧪.
+- **Vue globale** : durée d'observation, nombre de relevés, pauses, durée par catégorie, et par groupe.
 - **Par catégorie** : part du temps, durée et nombre d'occurrences de chaque observable, avec diagrammes.
 - **Mode avancé** : croiser les catégories sous conditions, par exemple « les postures pendant l'emballage ».
-- 🧪 Compter ou exclure les pauses, au choix pour chaque chronique.
-- 🧪 Compter ou exclure le temps entre deux séances, de la même façon.
+- Compter ou exclure les pauses, au choix pour chaque chronique.
+- Compter ou exclure le temps entre deux séances, de la même façon.
 - Exporter les tableaux en Excel ou CSV, les diagrammes en PNG ou JPEG.
 
 Détails : [statistiques](statistics.md).
@@ -171,11 +171,11 @@ Détails : [statistiques](statistics.md).
 
 ### Préférences
 
-Français ou anglais, thème clair ou sombre. Un clic sur le profil, en bas à gauche, les ouvre directement 🧪 ; on y trouve aussi le changement de licence sur le bureau, et la page de confidentialité sur le web. Le bureau vérifie les mises à jour et propose de les installer.
+Français ou anglais, thème clair ou sombre. Un clic sur le profil, en bas à gauche, les ouvre directement ; on y trouve aussi le changement de licence sur le bureau, et la page de confidentialité sur le web. Le bureau vérifie les mises à jour et propose de les installer.
 
-🧪 Le thème sombre couvre toutes les pages et les fenêtres détachées. Le graphe et les diagrammes y restent sur fond blanc, identiques à l'image exportée. Le logo affiché dans l'application porte un petit détail à Noël, au Nouvel An, à Pâques et à Halloween.
+Le thème sombre couvre toutes les pages et les fenêtres détachées. Le graphe et les diagrammes y restent sur fond blanc, identiques à l'image exportée. Le logo affiché dans l'application porte un petit détail à Noël, au Nouvel An, à Pâques et à Halloween.
 
-### Assistants IA (MCP) 🧪
+### Assistants IA (MCP)
 
 **ActoGraph ne contient pas d'IA.** L'assistant est un outil extérieur, celui de l'utilisateur (Claude, ChatGPT, Cursor, VS Code ou toute application compatible MCP) : il se connecte à ActoGraph et travaille sur ses chroniques, avec son accord. La fonction est ouverte aussi en accès étudiant et se règle dans Préférences, section repliée « Assistants IA ». Elle est éteinte par défaut sur le bureau. Sur le web, elle est allumée par défaut, mais aucune application n'a d'accès sans l'accord de l'utilisateur.
 
@@ -193,7 +193,7 @@ Français ou anglais, thème clair ou sombre. Un clic sur le profil, en bas à g
 
 Détails : [assistants IA](features/mcp.md).
 
-### Mises à jour, versions et aide 🧪
+### Mises à jour, versions et aide
 
 - Quand le bureau détecte une mise à jour, sa fenêtre s'ouvre directement, sans question préalable. Elle donne le numéro proposé et ce que la version apporte, avant tout téléchargement.
 - Le détail (nouveautés, améliorations, corrections) se déplie avec « Voir le détail ».
@@ -207,10 +207,10 @@ Détails : [historique des versions](features/historique-des-versions.md).
 
 ## Les applications
 
-| Application | Pour qui, pour quoi | État au 24 décembre 2026 |
+| Application | Pour qui, pour quoi | État au 25 décembre 2026 |
 |---|---|---|
-| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.1.3** |
-| **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. 🧪 Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.3.0** |
+| **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
 | **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | En ligne sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
 
@@ -228,32 +228,24 @@ L'installeur est le même pour tous. Au premier lancement, on choisit « étudia
 | Écrans et exports | Tous | Tous |
 | Mention à l'écran | Filigrane « Accès étudiant » sur le graphe, bandeau sur les statistiques | Aucune |
 | Activation | Aucune, même hors ligne | Une clé, saisie une première fois en ligne |
-| Assistants IA (MCP) 🧪 | Tous les outils, mention sur les graphes et les statistiques | Tous les outils, sans mention |
+| Assistants IA (MCP) | Tous les outils, mention sur les graphes et les statistiques | Tous les outils, sans mention |
 
 Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et licences](comptes-et-licences.md). Le texte qui fait foi est la [licence](../LICENSE).
 
 ## Ce qui est disponible, ce qui est en test
 
-| | Version officielle 3.1.3 | 🧪 En test |
-|---|---|---|
-| Types de chronique | En direct, chronomètre, vidéo, saisie manuelle | Parcours, puce de type, changement de type |
-| Protocole | Catégories, observables, CSV et Excel | Groupes, fin explicite |
-| Relevés | Édition, recherche, correction automatique, CSV et Excel | Vue Plages, début à reculer, fin exigée en saisie manuelle |
-| Graphe | Zoom, lignes, frises, arrière-plans, motifs, mini-graphe, PNG, JPEG, SVG | Réglette de période, axe adaptatif, graduations calendaires, traits verticaux, étiquettes de frise, palettes, Ajuster, Annoter, relevés d'origine, Atelier |
-| Statistiques | Globales, par catégorie, mode avancé, exports ; pauses toujours exclues des durées | Pauses et temps entre les séances au choix (comptés par défaut), statistiques par groupe |
-| Mises à jour et aide | Proposition d'installation par une question, sans le contenu de la version | Nouveautés avant téléchargement, historique des versions, rappel, version à l'accueil |
-| Assistants IA extérieurs | Aucun accès | Accès MCP pour l'assistant de l'utilisateur, éteint par défaut sur le bureau, allumé par défaut sur le web |
+Au 25 décembre 2026, tout ce que décrit cette page pour le bureau et le web est dans la version officielle **3.3.0** : rien n'y est marqué 🧪. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
-À la publication d'une version officielle, retirer ici les marques 🧪 devenues inutiles et mettre à jour les numéros de version.
+Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 
 ## Limites à connaître
 
 - **La vidéo n'est pas dans le fichier exporté** : seul son emplacement l'est. Sur un autre poste, il faut la fournir à part.
-- **La fusion** ne reprend pas les relevés d'origine, ni les réglages qui diffèrent entre les deux chroniques. 🧪 Elle refuse de mélanger dates et chronomètre. Dans la version 3.1.3, elle perd le début et la fin de la seconde séance : le graphe et les statistiques s'arrêtent à la première. Une chronique fusionnée ainsi est à refaire depuis les originales.
-- **Ajuster** 🧪 ne déplace ni le début, ni la fin, ni les pauses, et ne s'applique pas aux catégories en arrière-plan. Deux événements placés au même instant se corrigent dans la liste des relevés.
-- **L'Atelier** 🧪 est à l'étroit sur un écran de téléphone.
+- **La fusion** ne reprend pas les relevés d'origine, ni les réglages qui diffèrent entre les deux chroniques. Elle refuse de mélanger dates et chronomètre. Jusqu'à la version 3.1.3, elle perdait le début et la fin de la seconde séance : le graphe et les statistiques s'arrêtaient à la première. Une chronique fusionnée ainsi est à refaire depuis les originales.
+- **Ajuster** ne déplace ni le début, ni la fin, ni les pauses, et ne s'applique pas aux catégories en arrière-plan. Deux événements placés au même instant se corrigent dans la liste des relevés.
+- **L'Atelier** est à l'étroit sur un écran de téléphone.
 - **Les dates** vont de l'an 1 à l'an 9999.
-- **Les nouveautés d'une mise à jour** 🧪 demandent un accès à Internet. Sans lui, la fenêtre indique que le détail n'est pas disponible et l'installation reste proposée.
-- **Les assistants IA** 🧪 n'ont pas été essayés sur Windows ni macOS, ni avec les applications d'IA hébergées. L'IA ne peut ni enregistrer en direct, ni toucher aux vidéos, ni fusionner des chroniques.
+- **Les nouveautés d'une mise à jour** demandent un accès à Internet. Sans lui, la fenêtre indique que le détail n'est pas disponible et l'installation reste proposée.
+- **Les assistants IA** n'ont pas été essayés sur Windows ni macOS, ni avec les applications d'IA hébergées. L'IA ne peut ni enregistrer en direct, ni toucher aux vidéos, ni fusionner des chroniques.
 - **Le cloud** transporte des chroniques sur demande. Il ne synchronise pas les postes en continu.
-- **Le mobile** n'affiche pas le type d'une chronique, ne montre aucune statistique et ne modifie pas le graphe. 🧪 Il dessine le graphe avec les réglages et les annotations du bureau, et rend la chronique au bureau sans perte. La plage de temps choisie sur le bureau n'y est pas appliquée : le graphe entier est affiché.
+- **Le mobile** n'affiche pas le type d'une chronique, ne montre aucune statistique et ne modifie pas le graphe. Il dessine le graphe avec les réglages et les annotations du bureau, et rend la chronique au bureau sans perte. La plage de temps choisie sur le bureau n'y est pas appliquée : le graphe entier est affiché.
