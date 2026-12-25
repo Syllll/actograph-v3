@@ -17,7 +17,14 @@ import {
   startMcpHarness,
 } from '../../test/mcp-harness';
 import { category } from '../read/fixtures';
-import { caller, creation, notes, problemsOf, rowCounts } from './fixtures';
+import {
+  caller,
+  creation,
+  notes,
+  problemsOf,
+  rowCounts,
+  GIVEN,
+} from './fixtures';
 
 const { DATA, START, STOP } = ReadingTypeEnum;
 const utc = (time: string, day = '2026-12-14') => `${day}T${time}:00Z`;
@@ -207,6 +214,7 @@ describe('add_readings', () => {
           { category: 'Lieu', kind: 'state' },
           { category: 'Inutile', kind: 'event' },
         ],
+        protocolBasis: GIVEN,
       },
     );
     expect(answer).toMatchObject({

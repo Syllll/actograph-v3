@@ -4,18 +4,28 @@ import {
   createChronicle,
   CreateChronicleInput,
 } from '../../domain/write/create-chronicle';
-import { DRY_RUN, KIND, READING_ROWS, REQUEST_ID } from './reading-schema';
+import {
+  DRY_RUN,
+  KIND,
+  protocolBasis,
+  READING_ROWS,
+  REQUEST_ID,
+} from './reading-schema';
 
 export const createChronicleTool: McpToolDefinition<CreateChronicleInput> = {
   name: 'create_chronicle',
   title: 'Create a chronicle',
   description:
-    'Creates a complete chronicle ("chronique") in ONE call: protocol ("protocole": categories and their observables), session and all the readings ("relevés"). Clean the notes of the user first: typos, one spelling per observable, dates. Observable names must be unique in the whole protocol. Everything is checked before anything is written: if the call is refused, nothing was created, and "details.problems" lists every error with its place in your arrays. Afterwards read "warnings" and check that "excludedFromAnalysis.count" is 0. It can be undone with undo. To add readings to an existing chronicle, use add_readings.',
+    'Creates a complete chronicle ("chronique") in ONE call: protocol ("protocole": categories and their observables), session and all the readings ("relevés"). The protocol is decided with the user, never invented for them: "protocolBasis" says how, and a call with "protocol" is refused without it (actograph_guide, topic "protocol"). Clean the notes of the user first: typos, one spelling per observable, dates. Observable names must be unique in the whole protocol. Everything is checked before anything is written: if the call is refused, nothing was created, and "details.problems" lists every error with its place in your arrays. Afterwards read "warnings" and check that "excludedFromAnalysis.count" is 0. It can be undone with undo. To add readings to an existing chronicle, use add_readings.',
   inputSchema: {
     type: 'object',
     properties: {
       name: { type: 'string', description: 'Name of the chronicle.' },
-      description: { type: 'string' },
+      description: {
+        type: 'string',
+        description:
+          'Free text. For a protocol built with the user: their goal and hypotheses, in their language.',
+      },
       mode: {
         type: 'string',
         enum: ['calendar', 'chronometer'],
@@ -70,6 +80,7 @@ export const createChronicleTool: McpToolDefinition<CreateChronicleInput> = {
           additionalProperties: false,
         },
       },
+      protocolBasis: protocolBasis('with "protocol"'),
       copyProtocolFrom: {
         type: 'string',
         maxLength: 40,

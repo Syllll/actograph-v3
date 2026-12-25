@@ -1,3 +1,6 @@
+import { BASIS_LIMITS } from '../../domain/write/protocol-basis';
+import { MCP_PROTOCOL_SOURCES } from '../../contracts/settings-api';
+
 /** Champs communs aux outils d'écriture. */
 export const READING_ROWS = {
   type: 'array',
@@ -66,6 +69,51 @@ export const closedObject = (
   properties,
   ...(required.length && { required }),
   additionalProperties: false,
+});
+
+/**
+ * Forme publiée d'une déclaration ; `when` dit quand elle est exigée. Comme pour
+ * `operationList`, tout objet passe : le refus vient de `readProtocolBasis`, qui
+ * dit quoi demander à l'utilisateur, et non du SDK.
+ */
+export const protocolBasis = (when: string) => ({
+  description: `Required ${when}: how the categories were decided. Never invent a protocol: ask the user what they want to observe, why, and their hypotheses; if they do not know, suggest directions as a senior ergonomist would and let them choose; show the protocol and wait for a yes. A protocol given by the user is created as is. The user sees this declaration.`,
+  anyOf: [
+    closedObject(
+      {
+        source: {
+          type: 'string',
+          enum: [...MCP_PROTOCOL_SOURCES],
+          description:
+            '"given_by_user": the user gave the categories and observables. "built_with_user": decided in this conversation from their goal and hypotheses, then shown and accepted; "goal" and "hypotheses" are required. "from_user_notes": deduced from notes the user had already taken; they agreed to the grouping.',
+        },
+        goal: {
+          type: 'string',
+          minLength: BASIS_LIMITS.goal.min,
+          maxLength: BASIS_LIMITS.goal.max,
+          description:
+            'What the user wants to observe and why, in their words and language.',
+        },
+        hypotheses: {
+          type: 'array',
+          minItems: 1,
+          maxItems: BASIS_LIMITS.hypotheses,
+          items: {
+            type: 'string',
+            minLength: BASIS_LIMITS.hypothesis.min,
+            maxLength: BASIS_LIMITS.hypothesis.max,
+          },
+          description:
+            'Starting hypotheses of the user, or the open questions they want to explore.',
+        },
+      },
+      ['source'],
+    ),
+    {
+      type: 'object',
+      description: 'Anything else is refused with an explanation.',
+    },
+  ],
 });
 
 /** Une opération d'un outil de modification, reconnue à son champ `op`. */

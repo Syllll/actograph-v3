@@ -36,3 +36,14 @@ export function cleanText(text: string | undefined): string | null {
       .trim() || null
   );
 }
+
+/**
+ * Texte à montrer à l'utilisateur dans une phrase d'ActoGraph : une ligne, ni
+ * caractère invisible, ni guillemet qui fermerait la citation.
+ */
+export const plainText = (text: string): string =>
+  text
+    .replace(/\s+/g, ' ')
+    .replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '')
+    .replace(/["“”«»„‟]/g, "'")
+    .trim();

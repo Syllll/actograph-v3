@@ -14,7 +14,7 @@ export const historyTool: McpToolDefinition<Input> = {
   name: 'history',
   title: 'History of AI changes',
   description:
-    'Lists the changes made to the chronicles by AI assistants ("interventions"), most recent first, and the chronicles that AI assistants moved to the trash ("corbeille"). Use it before undo, to find what can be undone. It does not show what the user changed or deleted by hand in ActoGraph. The list goes back 30 days; "canUndo" says what can still be undone: the last 30 changes of each chronicle, and every large removal.',
+    'Lists the changes made to the chronicles by AI assistants ("interventions"), most recent first, and the chronicles that AI assistants moved to the trash ("corbeille"). Use it before undo, to find what can be undone. It does not show what the user changed or deleted by hand in ActoGraph. The list goes back 30 days; "canUndo" says what can still be undone: the last 30 changes of each chronicle, and every large removal. "protocolBasis" is what was declared when categories were created: who decided the protocol, the goal and the hypotheses of the user.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -60,6 +60,7 @@ export const historyTool: McpToolDefinition<Input> = {
           tool: row.tool,
           kind: row.kind,
           summary: row.summary,
+          ...(row.protocolBasis && { protocolBasis: row.protocolBasis }),
           status: row.status,
           canUndo: plan !== null,
           ...(plan && {

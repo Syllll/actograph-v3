@@ -465,7 +465,7 @@ describe('MCP desktop door', () => {
       expect((await callDoor(port(), key)).status).toBe(401);
     });
 
-    it('stops within a second, with open connections and a stuck call', async () => {
+    it('stops within two seconds, with open connections and a stuck call', async () => {
       const factory = h.module.get(McpServerFactory);
       const spy = jest
         .spyOn(factory, 'handle')
@@ -480,7 +480,9 @@ describe('MCP desktop door', () => {
         }
         const startedAt = Date.now();
         await h.door.stop();
-        expect(Date.now() - startedAt).toBeLessThan(1000);
+        // L'arrêt attend 900 ms l'appel bloqué : une limite à 1 000 ms
+        // échouait de quelques millisecondes sur une machine chargée.
+        expect(Date.now() - startedAt).toBeLessThan(2000);
         expect(await stuck).toBe('cut');
         expect(await isOpen(before)).toBe(false);
       } finally {

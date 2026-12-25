@@ -888,17 +888,19 @@ describe('create_chronicle', () => {
     const examples = [...recipes.matchAll(/^ {3}(\{"[\s\S]*?\})$/gm)].map(
       ([, text]) => JSON.parse(text),
     );
-    expect(examples).toHaveLength(2);
-    const [toCreate, toAdd] = examples;
+    expect(examples).toHaveLength(3);
+    const [toCreate, ...additions] = examples;
     const created = await call('create_chronicle', toCreate);
     expect(created).toMatchObject({ status: 'done', warnings: [] });
-    const added = await call('add_readings', {
-      ...toAdd,
-      chronicleId: created.id,
-    });
-    expect(added).toMatchObject({
-      status: 'done',
-      excludedFromAnalysis: { count: 0 },
-    });
+    for (const addition of additions) {
+      const added = await call('add_readings', {
+        ...addition,
+        chronicleId: created.id,
+      });
+      expect(added).toMatchObject({
+        status: 'done',
+        excludedFromAnalysis: { count: 0 },
+      });
+    }
   });
 });

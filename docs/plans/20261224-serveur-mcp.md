@@ -208,6 +208,8 @@ Quinze outils. Noms et descriptions en anglais, vocabulaire français d'ActoGrap
 | `delete_chronicles` | Corbeille, après confirmation. |
 | `undo` | Annuler la dernière intervention, ou restaurer une chronique supprimée par l'IA. |
 
+**Décision du 25/12/2026.** Le protocole n'est plus créé d'office par l'IA : il se construit avec l'utilisateur, à partir de ce qu'il veut observer et de ses hypothèses. S'il ne sait pas, l'IA suggère comme un ergonome senior et il choisit ; un protocole donné est créé tel quel. Tout appel qui crée des catégories (`create_chronicle`, `add_readings`, `edit_protocol`) doit porter `protocolBasis`, sinon il est refusé. La déclaration est gardée avec l'intervention, sans migration, et montrée à l'utilisateur. Limite acceptée : le serveur ne peut pas vérifier qu'elle est vraie. Détails : [assistants IA](../features/mcp.md#le-protocole-se-construit-avec-lutilisateur).
+
 La fusion de chroniques est laissée de côté : la relecture a constaté que le service de fusion existant ne garde, pour l'analyse, que la première des deux séances. À corriger d'abord, hors de ce chantier.
 
 Règles de conception **[R]** :

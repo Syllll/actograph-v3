@@ -5,6 +5,22 @@ import type { Door, McpAccessLevel } from './context';
 export type McpInterventionKind = 'create' | 'modify' | 'delete' | 'undo';
 export type McpInterventionStatus = 'done' | 'undone';
 
+/** Comment un protocole a été décidé, selon l'IA. */
+export const MCP_PROTOCOL_SOURCES = [
+  'given_by_user',
+  'built_with_user',
+  'from_user_notes',
+] as const;
+export type McpProtocolSource = typeof MCP_PROTOCOL_SOURCES[number];
+
+/** Déclaré par l'IA quand elle crée des catégories ; rien ne prouve que c'est vrai. */
+export interface McpProtocolBasis {
+  source: McpProtocolSource;
+  /** Ce que l'utilisateur veut observer, et pourquoi. */
+  goal?: string;
+  hypotheses?: string[];
+}
+
 /** Raison du droit ou du refus ; l'interface la traduit. */
 export type McpEntitlementReason =
   | 'student'
@@ -83,6 +99,8 @@ export interface McpInterventionView {
   tool: string;
   kind: McpInterventionKind;
   summary: string;
+  /** Seulement si l'IA a créé des catégories. */
+  protocolBasis?: McpProtocolBasis;
   status: McpInterventionStatus;
   createdAt: number;
   undoneAt: number | null;

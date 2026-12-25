@@ -1,12 +1,18 @@
 import type { McpToolDefinition } from '../../contracts/tool';
 import { addReadings, AddReadingsInput } from '../../domain/write/add-readings';
-import { DRY_RUN, KIND, READING_ROWS, REQUEST_ID } from './reading-schema';
+import {
+  DRY_RUN,
+  KIND,
+  protocolBasis,
+  READING_ROWS,
+  REQUEST_ID,
+} from './reading-schema';
 
 export const addReadingsTool: McpToolDefinition<AddReadingsInput> = {
   name: 'add_readings',
   title: 'Add readings',
   description:
-    'Adds readings ("relevés") to an existing chronicle ("chronique"), all in one call. Call get_chronicle first for the observable names and the time zone. Everything is checked before anything is written: if the call is refused, nothing was added, and "details.problems" lists every error with its place in "readings". The start and end of the session are moved when needed so that every new reading counts; "session.changed" says so. Afterwards read "warnings" and check that "excludedFromAnalysis.count" is 0. It does not change or remove existing readings. It can be undone with undo.',
+    'Adds readings ("relevés") to an existing chronicle ("chronique"), all in one call. Call get_chronicle first for the observable names and the time zone. Everything is checked before anything is written: if the call is refused, nothing was added, and "details.problems" lists every error with its place in "readings". The start and end of the session are moved when needed so that every new reading counts; "session.changed" says so. Afterwards read "warnings" and check that "excludedFromAnalysis.count" is 0. New categories are decided with the user: "newCategories" is refused without "protocolBasis". It does not change or remove existing readings. It can be undone with undo.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -43,6 +49,7 @@ export const addReadingsTool: McpToolDefinition<AddReadingsInput> = {
           additionalProperties: false,
         },
       },
+      protocolBasis: protocolBasis('with "newCategories"'),
       outOfBounds: {
         type: 'string',
         enum: ['extend', 'error'],
