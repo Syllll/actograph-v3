@@ -10,6 +10,7 @@
       @submit="onDialogOK"
     >
       <p>{{ $t('mcp.warning.access') }}</p>
+      <p>{{ $t('mcp.warning.sharing') }}</p>
       <p>{{ $t('mcp.warning.confirmations') }}</p>
       <p>{{ $t('mcp.warning.undo') }}</p>
       <p v-if="student" data-testid="mcp-warning-student">{{ $t('mcp.studentNotice') }}</p>

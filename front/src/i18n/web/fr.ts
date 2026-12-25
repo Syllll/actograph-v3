@@ -1,7 +1,7 @@
 export default {
   dialogs: { createObservation: { electronUnavailable: 'Votre navigateur ne peut pas ouvrir ce fichier.' } },
   services: { electronRequired: 'Cette opération sur le fichier est indisponible dans votre navigateur.' },
-  drawer: { localAccount: 'Mon compte ActoGraph', accountMenuTooltip: 'Compte et préférences' },
+  drawer: { localAccount: 'Mon compte ActoGraph' },
   licenseUi: {
     accessStudent: 'Accès étudiant',
     studentStatsNotice: 'Statistiques affichées en accès étudiant.',

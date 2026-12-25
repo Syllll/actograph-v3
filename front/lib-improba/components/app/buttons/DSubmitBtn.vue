@@ -1,6 +1,7 @@
 <template>
   <DBtn
     color="accent-medium"
+    text-color="white"
     :icon="props.icon"
     :type="props.type"
     :label="props.label ?? undefined"

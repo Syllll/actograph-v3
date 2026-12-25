@@ -1,7 +1,7 @@
 export default {
   dialogs: { createObservation: { electronUnavailable: 'Your browser cannot open this file.' } },
   services: { electronRequired: 'This file operation is unavailable in your browser.' },
-  drawer: { localAccount: 'My ActoGraph account', accountMenuTooltip: 'Account and preferences' },
+  drawer: { localAccount: 'My ActoGraph account' },
   licenseUi: {
     accessStudent: 'Student access',
     studentStatsNotice: 'Statistics shown with student access.',

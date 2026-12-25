@@ -1,6 +1,14 @@
 export default {
-  title: 'AI assistants (MCP)',
-  intro: 'Let your AI assistant work on your chronicles (any MCP-compatible application).',
+  title: 'AI assistants',
+  intro:
+    'Already using an assistant such as Claude? Connect it to ActoGraph and ask it for a hand, in your own words. For example:',
+  examples: {
+    tidy: 'tidy up readings taken on the fly;',
+    protocol: 'prepare an observation protocol;',
+    results: 'produce statistics or a graph.',
+  },
+  control:
+    'You stay in charge: nothing happens without your initial agreement, its recent changes can be undone, and you can turn access off whenever you like.',
   enable: 'Allow my AI assistant',
   undo: 'Undo',
   retry: 'Try again',
@@ -21,6 +29,7 @@ export default {
       'Your AI assistant will be able to read, create, modify and delete your chronicles without asking each time.',
     confirmations:
       'It is instructed to ask for your agreement before deleting a chronicle, emptying it, or going back over your own changes. You answer in a confirmation window or, depending on the application, in the conversation: the assistant then passes on your answer.',
+    sharing: 'What it reads in your chronicles is sent to its provider.',
     undo: 'For 30 days, you can undo from this screen the last 30 changes of each chronicle and every large removal.',
     off: 'You can turn this access off at any time.',
     accept: 'I understand, allow',
@@ -62,7 +71,7 @@ export default {
       sharing: 'What it reads in your chronicles is sent to its provider.',
       confirmations:
         'It is instructed to ask for your agreement before deleting a chronicle, emptying it, or going back over your own changes: in a confirmation window, or in the conversation.',
-      undo: 'For 30 days, you will be able to undo the last 30 changes of each chronicle and every large removal, in Preferences › AI assistants (MCP).',
+      undo: 'For 30 days, you will be able to undo the last 30 changes of each chronicle and every large removal, in Preferences › AI assistants.',
       cut: 'You will be able to cut the access at any time in the same place.',
     },
     onlyIf:
@@ -78,7 +87,7 @@ export default {
     invalidTitle: 'This request is no longer valid',
     invalid: 'Start the connection again from your AI application.',
     disabled:
-      'Access for AI assistants is off for this account. If you started this connection yourself, turn it on in Preferences › AI assistants (MCP), then start again from your AI application.',
+      'Access for AI assistants is off for this account. If you started this connection yourself, turn it on in Preferences › AI assistants, then start again from your AI application.',
     loginTooOld: 'You signed in more than 15 minutes ago. You will come back to this request right after.',
     openApp: 'Open ActoGraph',
     signInNotice:
@@ -87,7 +96,7 @@ export default {
   connections: {
     title: 'Connected applications',
     empty:
-      'No connected application. To connect one, give the address below to your AI application.',
+      'None yet. To connect yours, copy the address below into its settings: it will then ask for your agreement.',
     loadFailed: 'The list could not be read.',
     address: 'Address to give to your AI application',
     new: 'New connection',
@@ -117,7 +126,7 @@ export default {
       internal: 'Access could not start. Restart ActoGraph.',
     },
     refresh: 'Refresh status',
-    noKey: 'Create a key, then paste the configuration into your assistant.',
+    noKey: 'One thing left, connecting your assistant: create a key, then paste the text prepared by ActoGraph into its settings.',
     keyCreated: 'Key created on {date}.',
     keyUsed: 'Last used on {date}.',
     keyUnused: 'Not used yet.',
@@ -131,7 +140,7 @@ export default {
     keyOnce:
       'Your configuration blocks below already contain the key. Copy a block now: the key will not be shown again.',
     keyPlaceholder: 'PASTE_YOUR_KEY_HERE',
-    configTitle: 'Configuration to paste',
+    configTitle: 'Text to paste into your assistant',
     configWithoutKey:
       'This block is incomplete: the key is no longer shown. A new key replaces the old one: then copy the block again into each assistant already set up.',
     newKeyForConfig: 'Create a new key to get a complete block',
@@ -168,9 +177,8 @@ export default {
     merge: 'If the file already lists other servers, add only the {name} entry.',
   },
   history: {
-    title: 'What the AI did',
+    title: 'Latest changes by your assistant',
     refresh: 'Refresh',
-    empty: 'Nothing yet.',
     loadFailed: 'The list could not be read.',
     deletedChronicle: 'Chronicle that no longer exists',
     status: { undone: 'Undone' },
@@ -197,7 +205,7 @@ export default {
       delete_chronicles: 'Chronicle moved to trash',
       undo: 'Undo',
     },
-    keep: 'A chronicle deleted by the AI can be restored here, for 30 days.',
+    keep: 'Not happy with a change? You can undo it here, for 30 days.',
     by: 'by {name}',
     byYou: 'by you',
     detail: 'Details',
@@ -217,7 +225,7 @@ export default {
     undoneManualDisplay:
       'Change undone, along with what you had changed since, including colours and display settings.',
     undoneHere: 'To get them back, use “Undo” on the new “Undo” line.',
-    undoneElsewhere: 'To get them back, undo this undo in Preferences › AI assistants (MCP).',
+    undoneElsewhere: 'To get them back, undo this undo in Preferences › AI assistants.',
     laterTitle: 'Undo the later changes too?',
     laterMessage:
       'The AI has changed this chronicle since. Going back to this state also undoes its more recent changes.',

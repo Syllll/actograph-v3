@@ -78,7 +78,6 @@ export default {
     changeLicenseError:
       'Could not reset license access. Try again or restart the application.',
     localAccount: 'My profile',
-    accountMenuTooltip: 'Account, license and options',
     cloudConnected: 'Connected to the cloud',
     cloudDisconnected: 'Not connected to the cloud',
     collapseMenu: 'Collapse menu',
@@ -300,7 +299,7 @@ export default {
     pausedOverlayTitle: 'Paused',
     pausedOverlaySubtitle: 'Readings locked until resumed',
     startBeforeRecording:
-      'To record a reading, press Rec first.',
+      'To record a reading, press “Start” first.',
     noProtocolLoadedTitle: 'No protocol loaded',
     noProtocolLoadedHint:
       'Add at least one category, then one or more observables.',
@@ -1034,6 +1033,8 @@ export default {
     language: 'Language',
     theme: 'Theme',
     darkMode: 'Dark mode',
+    license: 'License',
+    privacyPage: 'Read the “Data and privacy” page',
     close: 'Close',
     saveFailed: 'Could not save preferences',
   },

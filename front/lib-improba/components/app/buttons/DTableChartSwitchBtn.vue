@@ -4,21 +4,18 @@
       v-if="!props.hideLine"
       icon="mdi-chart-line"
       size="sm"
-      text-color="d-text"
       :color="props.modelValue === 'line' ? 'd-selected' : 'background'"
       @click="$emit('update:modelValue', 'line')"
     />
     <DBtn
       icon="mdi-chart-histogram"
       size="sm"
-      text-color="d-text"
       :color="props.modelValue === 'columns' ? 'd-selected' : 'background'"
       @click="$emit('update:modelValue', 'columns')"
     />
     <DBtn
       icon="mdi-table"
       size="sm"
-      text-color="d-text"
       :color="props.modelValue === 'table' ? 'd-selected' : 'background'"
       @click="$emit('update:modelValue', 'table')"
     />

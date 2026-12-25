@@ -4,7 +4,6 @@
     dense
     size="xs"
     color="white"
-    text-color="black"
     :icon="props.expand ? 'mdi-menu-up' : 'mdi-menu-down'"
     no-caps
   >
