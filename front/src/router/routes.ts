@@ -20,6 +20,11 @@ const routes: RouteRecordRaw[] = [
     name: 'mcp_connect',
     ...popupMeta,
     component: () => import('pages/connect/Index.vue'),
+  }, {
+    path: '/ai-file/:id',
+    name: 'mcp_file',
+    ...popupMeta,
+    component: () => import('pages/ai-file/Index.vue'),
   }] : []),
   {
     path: '/',

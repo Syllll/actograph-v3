@@ -1,6 +1,6 @@
 export default {
   title: 'Assistants IA (MCP)',
-  intro: 'Laissez votre assistant IA (Claude, ChatGPT, Mistral ou toute autre application compatible MCP) travailler sur vos chroniques.',
+  intro: 'Laissez votre assistant IA travailler sur vos chroniques (toute application compatible MCP).',
   enable: 'Autoriser mon assistant IA',
   undo: 'Annuler',
   retry: 'Réessayer',
@@ -18,8 +18,8 @@ export default {
     access:
       'Votre assistant IA pourra lire, créer, modifier et supprimer vos chroniques sans vous demander à chaque fois.',
     confirmations:
-      'Trois actions vous demanderont toujours votre accord : supprimer une chronique, la vider, et revenir en arrière par-dessus vos propres changements.',
-    undo: 'Tout ce qu’il fait peut être annulé depuis cet écran, pendant 30 jours.',
+      'Il a pour consigne de demander votre accord avant de supprimer une chronique, de la vider ou de revenir sur vos propres changements. Vous répondez dans une fenêtre de confirmation ou, selon l’application, dans la conversation : l’assistant transmet alors votre réponse.',
+    undo: 'Pendant 30 jours, vous pouvez annuler depuis cet écran les 30 derniers changements de chaque chronique et toutes les grosses suppressions.',
     off: 'Vous pouvez couper cet accès à tout moment.',
     accept: 'J’ai compris, autoriser',
     cancel: 'Ne pas autoriser',
@@ -44,7 +44,9 @@ export default {
     loading: 'Lecture de la demande…',
     loadFailed: 'La demande n’a pas pu être lue. Vérifiez votre connexion internet, puis réessayez.',
     destination: 'L’accès serait donné à',
-    local: 'une application installée sur cet ordinateur',
+    local: 'une application installée sur cet appareil',
+    international:
+      'Adresse internationalisée : elle peut imiter celle d’un site connu.',
     details: 'Voir l’adresse complète',
     metadata: 'Fiche d’identité de l’application',
     recognized: 'reconnue par ActoGraph',
@@ -57,7 +59,7 @@ export default {
       title: 'Si vous autorisez',
       access: 'L’application pourra lire, créer, modifier et supprimer vos chroniques.',
       confirmations:
-        'Trois actions vous demanderont toujours votre accord : supprimer une chronique, la vider, et revenir en arrière par-dessus vos propres changements.',
+        'Elle a pour consigne de demander votre accord avant de supprimer une chronique, de la vider ou de revenir sur vos propres changements : dans une fenêtre de confirmation, ou dans la conversation.',
       cut: 'Vous pourrez couper l’accès à tout moment dans Préférences › Assistants IA (MCP).',
     },
     onlyIf:
@@ -80,6 +82,19 @@ export default {
     signInNotice:
       'Connectez-vous pour répondre à la demande de votre application d’IA. Se connecter ici ferme votre session ActoGraph sur vos autres appareils.',
   },
+  file: {
+    title: 'Votre assistant IA a préparé un fichier',
+    loading: 'Récupération du fichier…',
+    kilobytes: '{size} Ko',
+    megabytes: '{size} Mo',
+    saving: 'Le téléchargement a commencé. Sinon, utilisez le bouton.',
+    save: 'Enregistrer le fichier',
+    goneTitle: 'Ce fichier n’est plus disponible',
+    gone: 'Redemandez-le à votre assistant.',
+    failed: 'Le fichier n’a pas pu être récupéré. Vérifiez votre connexion internet, puis réessayez.',
+    signInNotice:
+      'Connectez-vous pour récupérer le fichier préparé par votre assistant IA. Se connecter ici ferme votre session ActoGraph sur vos autres appareils.',
+  },
   connections: {
     title: 'Applications connectées',
     empty:
@@ -87,7 +102,7 @@ export default {
     loadFailed: 'La liste n’a pas pu être lue.',
     address: 'Adresse à donner à votre application d’IA',
     new: 'Nouvelle connexion',
-    local: 'Application installée sur un ordinateur',
+    local: 'Application installée sur l’un de vos appareils',
     recognized: 'reconnue par ActoGraph',
     claims: 'Se présente comme « {name} »',
     unrecognized: 'Non reconnue par ActoGraph',
@@ -103,7 +118,7 @@ export default {
     cutFailed: 'L’accès n’a pas pu être coupé. Réessayez.',
   },
   desktop: {
-    listening: 'Prêt. Ouvrez ActoGraph avant votre assistant IA, et laissez-le ouvert.',
+    listening: 'Prêt. Ouvrez ActoGraph avant ou après votre assistant IA ; il doit rester ouvert pendant le travail.',
     stopped: 'L’accès est activé, mais ActoGraph n’écoute pas encore. Actualisez dans un instant.',
     errors: {
       'listen-failed':
@@ -124,15 +139,29 @@ export default {
       'La clé actuelle cessera de fonctionner. Il faudra coller la nouvelle configuration dans votre assistant.',
     keyFailed: 'La clé n’a pas pu être créée. Réessayez.',
     keyLabel: 'Votre clé',
-    keyOnce: 'Copiez-la maintenant : vous ne la reverrez pas.',
+    keyOnce:
+      'Vos blocs de configuration ci-dessous contiennent déjà la clé. Copiez un bloc maintenant : la clé ne sera plus affichée.',
     keyPlaceholder: 'COLLEZ_VOTRE_CLE_ICI',
     configTitle: 'Configuration à coller',
     configWithoutKey:
-      'La clé n’est plus affichée. Remplacez {placeholder} par la vôtre, ou créez-en une nouvelle.',
+      'Ce bloc est incomplet : la clé n’est plus affichée. Une nouvelle clé remplace l’ancienne : recopiez ensuite le bloc dans chaque assistant déjà configuré.',
+    newKeyForConfig: 'Créer une nouvelle clé pour obtenir un bloc complet',
     configFailed: 'ActoGraph n’a pas pu préparer la configuration.',
+    moved: 'Si vous déplacez ActoGraph, recopiez le bloc de configuration.',
+    issues: {
+      translocated:
+        'macOS lance ActoGraph depuis un emplacement provisoire. Fermez ActoGraph, déplacez-le dans le dossier Applications, rouvrez-le, puis revenez ici.',
+      extracted:
+        'FUSE manque sur ce système : certains assistants ne pourront pas lancer ActoGraph. Installez-le (paquet « libfuse2 »), rouvrez ActoGraph, puis copiez le bloc.',
+    },
+    shells: {
+      posix: 'Terminal',
+      powershell: 'PowerShell',
+      cmd: 'Invite de commandes (cmd)',
+    },
     client: 'Votre assistant',
     anyClient:
-      'Toute application MCP capable de lancer une commande sur cet ordinateur peut se connecter. Celles de la liste sont des exemples ; pour les autres, choisissez « Autre application ».',
+      'Toute application MCP installée sur cet ordinateur et capable de lancer une commande : Claude Desktop, Claude Code, Cursor, VS Code… Si la vôtre n’est pas dans la liste, choisissez « Autre application ».',
     otherClient: 'Autre application',
     fields: {
       command: 'Commande',
@@ -142,7 +171,7 @@ export default {
     hints: {
       'claude-desktop':
         'Dans Claude Desktop : Paramètres, Développeur, Modifier la configuration. Collez ce texte, puis redémarrez Claude.',
-      'claude-code': 'Collez cette commande dans un terminal.',
+      'claude-code': 'Collez la commande dans votre terminal.',
       cursor: 'Collez ce texte dans le fichier .cursor/mcp.json de votre dossier personnel.',
       vscode:
         'Dans VS Code, lancez la commande « MCP: Open User Configuration », puis collez ce texte.',
@@ -177,13 +206,31 @@ export default {
       edit_readings: 'Relevés modifiés',
       edit_protocol: 'Protocole modifié',
       edit_chronicle: 'Informations de la chronique modifiées',
-      delete_chronicles: 'Suppression',
+      delete_chronicles: 'Chronique mise à la corbeille',
       undo: 'Annulation',
     },
+    keep: 'Une chronique supprimée par l’IA se restaure ici, pendant 30 jours.',
+    by: 'par {name}',
+    byYou: 'par vous',
+    detail: 'Détail',
+    summary: 'Résumé technique, en anglais :',
+    blocked: {
+      later: 'Pour annuler ce changement, annulez d’abord les plus récents de cette chronique.',
+      expired: 'Ne peut plus être annulé : trop ancien, ou chronique supprimée par vous.',
+    },
+    restore: 'Restaurer la chronique',
+    restoreLabel: 'Restaurer la chronique : {name}',
+    restored: 'Chronique restaurée.',
     undoLabel: 'Annuler : {action}',
     undone: 'Changement annulé.',
-    undoneManual:
-      'Changement annulé, ainsi que ce que vous aviez modifié depuis. Annulez cette annulation pour le retrouver.',
+    undoneManual: 'Changement annulé, ainsi que ce que vous aviez modifié depuis.',
+    undoneDisplay:
+      'Changement annulé. Les couleurs et réglages d’affichage modifiés depuis sont aussi revenus en arrière.',
+    undoneManualDisplay:
+      'Changement annulé, ainsi que ce que vous aviez modifié depuis, couleurs et réglages d’affichage compris.',
+    undoneHere: 'Pour les retrouver, utilisez «\u00a0Annuler\u00a0» sur la nouvelle ligne «\u00a0Annulation\u00a0».',
+    undoneElsewhere:
+      'Pour les retrouver, annulez cette annulation dans Préférences › Assistants IA (MCP).',
     laterTitle: 'Annuler aussi les changements suivants ?',
     laterMessage:
       'L’IA a modifié cette chronique depuis. Revenir à cet état annule aussi ses changements plus récents.',

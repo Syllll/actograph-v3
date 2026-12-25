@@ -1,6 +1,6 @@
 export default {
   title: 'AI assistants (MCP)',
-  intro: 'Let your AI assistant (Claude, ChatGPT, Mistral or any other MCP application) work on your chronicles.',
+  intro: 'Let your AI assistant work on your chronicles (any MCP-compatible application).',
   enable: 'Allow my AI assistant',
   undo: 'Undo',
   retry: 'Try again',
@@ -18,8 +18,8 @@ export default {
     access:
       'Your AI assistant will be able to read, create, modify and delete your chronicles without asking each time.',
     confirmations:
-      'Three actions will still ask for your confirmation: deleting a chronicle, emptying it, and going back over your own changes.',
-    undo: 'Everything it does can be undone from this screen, for 30 days.',
+      'It is instructed to ask for your agreement before deleting a chronicle, emptying it, or going back over your own changes. You answer in a confirmation window or, depending on the application, in the conversation: the assistant then passes on your answer.',
+    undo: 'For 30 days, you can undo from this screen the last 30 changes of each chronicle and every large removal.',
     off: 'You can turn this access off at any time.',
     accept: 'I understand, allow',
     cancel: 'Do not allow',
@@ -43,7 +43,8 @@ export default {
     loading: 'Reading the request…',
     loadFailed: 'The request could not be read. Check your internet connection, then try again.',
     destination: 'Access would be given to',
-    local: 'an application installed on this computer',
+    local: 'an application installed on this device',
+    international: 'Internationalised address: it may imitate that of a known site.',
     details: 'Show the full address',
     metadata: 'Identity document of the application',
     recognized: 'recognised by ActoGraph',
@@ -56,7 +57,7 @@ export default {
       title: 'If you allow it',
       access: 'The application will be able to read, create, modify and delete your chronicles.',
       confirmations:
-        'Three actions will still ask for your confirmation: deleting a chronicle, emptying it, and going back over your own changes.',
+        'It is instructed to ask for your agreement before deleting a chronicle, emptying it, or going back over your own changes: in a confirmation window, or in the conversation.',
       cut: 'You can cut the access at any time in Preferences › AI assistants (MCP).',
     },
     onlyIf:
@@ -78,6 +79,19 @@ export default {
     signInNotice:
       'Sign in to answer the request from your AI application. Signing in here ends your ActoGraph session on your other devices.',
   },
+  file: {
+    title: 'Your AI assistant has prepared a file',
+    loading: 'Getting the file…',
+    kilobytes: '{size} KB',
+    megabytes: '{size} MB',
+    saving: 'The download has started. If not, use the button.',
+    save: 'Save the file',
+    goneTitle: 'This file is no longer available',
+    gone: 'Ask your assistant for it again.',
+    failed: 'The file could not be retrieved. Check your internet connection, then try again.',
+    signInNotice:
+      'Sign in to get the file prepared by your AI assistant. Signing in here ends your ActoGraph session on your other devices.',
+  },
   connections: {
     title: 'Connected applications',
     empty:
@@ -85,7 +99,7 @@ export default {
     loadFailed: 'The list could not be read.',
     address: 'Address to give to your AI application',
     new: 'New connection',
-    local: 'Application installed on a computer',
+    local: 'Application installed on one of your devices',
     recognized: 'recognised by ActoGraph',
     claims: 'Calls itself “{name}”',
     unrecognized: 'Not recognised by ActoGraph',
@@ -101,7 +115,7 @@ export default {
     cutFailed: 'The access could not be cut. Try again.',
   },
   desktop: {
-    listening: 'Ready. Open ActoGraph before your AI assistant, and keep it open.',
+    listening: 'Ready. Open ActoGraph before or after your AI assistant; it must stay open while they work.',
     stopped: 'Access is on, but ActoGraph is not listening yet. Refresh in a moment.',
     errors: {
       'listen-failed':
@@ -122,15 +136,29 @@ export default {
       'The current key will stop working. You will have to paste the new configuration into your assistant.',
     keyFailed: 'The key could not be created. Try again.',
     keyLabel: 'Your key',
-    keyOnce: 'Copy it now: you will not see it again.',
+    keyOnce:
+      'Your configuration blocks below already contain the key. Copy a block now: the key will not be shown again.',
     keyPlaceholder: 'PASTE_YOUR_KEY_HERE',
     configTitle: 'Configuration to paste',
     configWithoutKey:
-      'The key is no longer shown. Replace {placeholder} with yours, or create a new one.',
+      'This block is incomplete: the key is no longer shown. A new key replaces the old one: then copy the block again into each assistant already set up.',
+    newKeyForConfig: 'Create a new key to get a complete block',
     configFailed: 'ActoGraph could not prepare the configuration.',
+    moved: 'If you move ActoGraph, copy the configuration block again.',
+    issues: {
+      translocated:
+        'macOS is running ActoGraph from a temporary location. Quit ActoGraph, move it to the Applications folder, open it again, then come back here.',
+      extracted:
+        'FUSE is missing on this system: some assistants will not be able to launch ActoGraph. Install it (“libfuse2” package), open ActoGraph again, then copy the block.',
+    },
+    shells: {
+      posix: 'Terminal',
+      powershell: 'PowerShell',
+      cmd: 'Command Prompt (cmd)',
+    },
     client: 'Your assistant',
     anyClient:
-      'Any MCP application able to launch a command on this computer can connect. Those in the list are examples; for the others, choose “Other application”.',
+      'Any MCP application installed on this computer and able to launch a command: Claude Desktop, Claude Code, Cursor, VS Code… If yours is not in the list, choose “Other application”.',
     otherClient: 'Other application',
     fields: {
       command: 'Command',
@@ -140,7 +168,7 @@ export default {
     hints: {
       'claude-desktop':
         'In Claude Desktop: Settings, Developer, Edit Config. Paste this text, then restart Claude.',
-      'claude-code': 'Paste this command into a terminal.',
+      'claude-code': 'Paste the command into your terminal.',
       cursor: 'Paste this text into the .cursor/mcp.json file of your home folder.',
       vscode: 'In VS Code, run the command “MCP: Open User Configuration”, then paste this text.',
       other: 'Copy these values into the MCP settings of your application (local server, “stdio”).',
@@ -174,13 +202,30 @@ export default {
       edit_readings: 'Readings changed',
       edit_protocol: 'Protocol changed',
       edit_chronicle: 'Chronicle details changed',
-      delete_chronicles: 'Deletion',
+      delete_chronicles: 'Chronicle moved to trash',
       undo: 'Undo',
     },
+    keep: 'A chronicle deleted by the AI can be restored here, for 30 days.',
+    by: 'by {name}',
+    byYou: 'by you',
+    detail: 'Details',
+    summary: 'Technical summary:',
+    blocked: {
+      later: 'To undo this change, first undo the more recent ones on this chronicle.',
+      expired: 'Can no longer be undone: too old, or chronicle deleted by you.',
+    },
+    restore: 'Restore the chronicle',
+    restoreLabel: 'Restore the chronicle: {name}',
+    restored: 'Chronicle restored.',
     undoLabel: 'Undo: {action}',
     undone: 'Change undone.',
-    undoneManual:
-      'Change undone, along with what you had changed since. Undo this undo to get it back.',
+    undoneManual: 'Change undone, along with what you had changed since.',
+    undoneDisplay:
+      'Change undone. Colours and display settings changed since have also gone back.',
+    undoneManualDisplay:
+      'Change undone, along with what you had changed since, including colours and display settings.',
+    undoneHere: 'To get them back, use “Undo” on the new “Undo” line.',
+    undoneElsewhere: 'To get them back, undo this undo in Preferences › AI assistants (MCP).',
     laterTitle: 'Undo the later changes too?',
     laterMessage:
       'The AI has changed this chronicle since. Going back to this state also undoes its more recent changes.',

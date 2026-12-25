@@ -34,7 +34,10 @@ jest.mock('quasar', () => ({ useQuasar: () => ({ notify: mockNotify }) }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('vue-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('./use-observation', () => ({ useObservation: () => mockObservation }));
-jest.mock('./use-popout', () => ({ usePopout: () => ({ requestClose: jest.fn() }) }));
+const mockUsePopout = jest.fn();
+jest.mock('./use-popout', () => ({
+  usePopout: () => { mockUsePopout(); return { requestClose: jest.fn() }; },
+}));
 jest.mock('./use-window-sync', () => ({ useWindowSync: () => mockWindowSync }));
 
 const activity = useMcpActivity();
@@ -145,6 +148,13 @@ describe('polling', () => {
     expect(localStorage.getItem('actograph_mcp_changed_at')).not.toBeNull();
   });
 
+  it.each([null, { enabled: true, available: false }])('stays off on a server without the feature (%j)', async (answered) => {
+    mockApi.settings.mockResolvedValue(answered);
+    await activity.start();
+    await tick(60_000);
+    expect(mockApi.activity).not.toHaveBeenCalled();
+  });
+
   it('survives a failed request', async () => {
     await startEnabled();
     mockApi.activity.mockRejectedValueOnce(new Error('offline'));
@@ -201,6 +211,8 @@ describe('open chronicle', () => {
     mockObservation.methods.reloadStaleObservation.mockRejectedValueOnce({ response: { status: 404 } });
     await activity.reload();
     expect(activity.state.notice).toMatchObject({ failed: false, deleted: true });
+    // Son contrôle périodique ne démarre pas à cause de nous.
+    expect(mockUsePopout).not.toHaveBeenCalled();
     await activity.closeChronicle();
     expect(mockObservation.methods.closeObservation).toHaveBeenCalled();
     expect(activity.state.notice).toBeNull();
@@ -237,11 +249,14 @@ it('offers to undo a confirmed action on another chronicle', async () => {
   await tick();
   const { message, actions } = mockNotify.mock.calls[0][0];
   expect(message).toBe('mcp.toast.delete');
-  mockApi.undo.mockResolvedValue({ interventionId: 12, observationId: 9, state: 'active' });
+  mockApi.undo.mockResolvedValue({ interventionId: 12, observationId: 9, state: 'active', displayChangesReverted: true });
   actions[0].handler();
   await tick(0);
   expect(mockApi.undo).toHaveBeenCalledWith(11, false);
   expect(activity.state.notice).toBeNull();
+  expect(mockNotify).toHaveBeenLastCalledWith(expect.objectContaining({
+    message: 'mcp.history.undoneDisplay mcp.history.undoneElsewhere',
+  }));
 });
 
 it('signals once an undo made in Preferences, even with the feature off', async () => {

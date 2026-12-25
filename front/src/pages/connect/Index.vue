@@ -30,7 +30,8 @@
             <section v-if="application">
               <div>{{ $t('mcp.connect.destination') }}</div>
               <div class="connect__destination" data-testid="connect-destination">
-                {{ application.local ? $t('mcp.connect.local') : application.redirectHost }}
+                <template v-if="application.local">{{ $t('mcp.connect.local') }}</template>
+                <McpRedirectHost v-else :host="application.redirectHost" />
               </div>
               <details>
                 <summary>{{ $t('mcp.connect.details') }}</summary>
@@ -166,6 +167,8 @@ import {
   type McpWebRequest,
   type McpWebRequestBlocker,
 } from '@services/mcp/index.service';
+import McpRedirectHost from 'src/pages/userspace/_components/mcp/McpRedirectHost.vue';
+import { isRecognized } from 'src/utils/redirect-host';
 import { connectRequest, setConnectRequest } from 'src/platform/web-connect';
 
 const BLOCKERS: Record<string, McpWebRequestBlocker> = {
@@ -182,6 +185,7 @@ const isWebAddress = (address: unknown): address is string =>
 /** Écran d'accord : une application d'IA demande l'accès au compte. Web seulement. */
 export default defineComponent({
   name: 'McpConnect',
+  components: { McpRedirectHost },
   setup() {
     const { t } = useI18n();
     const router = useRouter();
@@ -197,7 +201,7 @@ export default defineComponent({
       signingOut: false,
     });
     const application = computed(() => state.view?.application);
-    const recognized = computed(() => application.value?.origin === 'recognized');
+    const recognized = computed(() => isRecognized(application.value));
     const busy = computed(() => state.deciding !== null || state.signingOut);
     const canOpenApp = computed(() => state.phase === 'invalid'
       || (state.phase === 'ready' && ['disabled', 'not-entitled'].includes(state.blocker ?? '')));

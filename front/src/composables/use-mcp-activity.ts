@@ -17,6 +17,7 @@ import { useRouter } from 'vue-router';
 import { mcpService, type McpActivityEntry, type McpUndoResult } from '@services/mcp/index.service';
 import { isWeb } from 'src/platform/runtime';
 import { externalChangeRevision, staleObservationIds } from 'src/utils/observation-mutation-guard';
+import { undoneMessage } from 'src/utils/mcp-undone';
 import { useMiniGraph } from './use-mini-graph';
 import { useObservation } from './use-observation';
 import { usePopout } from './use-popout';
@@ -58,7 +59,6 @@ export const useMcpActivity = () => {
   const router = useRouter();
   const observation = useObservation();
   const windowSync = useWindowSync();
-  const popout = usePopout();
   const miniGraph = useMiniGraph();
 
   const currentId = () => observation.sharedState.currentObservation?.id ?? null;
@@ -129,10 +129,23 @@ export const useMcpActivity = () => {
     }
   };
 
+  /** Hors des préférences, où la liste montre comment revenir. */
+  const notifyUndone = (results: McpUndoResult[]) => {
+    const key = undoneMessage(results);
+    const lost = key !== 'undone';
+    const message = t(`mcp.history.${key}`);
+    $q.notify({
+      type: lost ? 'warning' : 'positive',
+      message: lost ? `${message} ${t('mcp.history.undoneElsewhere')}` : message,
+      timeout: lost ? 15000 : 5000,
+    });
+  };
+
   const undoAll = async (items: McpActivityEntry[]) => {
     try {
-      for (const item of items) await undo(item.interventionId);
-      $q.notify({ type: 'positive', message: t('mcp.history.undone') });
+      const results: McpUndoResult[] = [];
+      for (const item of items) results.push(await undo(item.interventionId));
+      notifyUndone(results);
     } catch {
       $q.notify({ type: 'negative', message: t('mcp.toast.undoFailed') });
     }
@@ -214,8 +227,9 @@ export const useMcpActivity = () => {
   const readSettings = async () => {
     const current = run;
     try {
-      const { enabled } = await mcpService.settings();
+      const settings = await mcpService.settings();
       if (!started || current !== run) return;
+      const enabled = settings !== null && settings.enabled && settings.available !== false;
       apply(enabled);
       // Web : prolonge le droit d'accès. Bureau : remet le pont à jour.
       if (enabled) await (isWeb ? mcpService.visit() : mcpService.launch());
@@ -313,7 +327,8 @@ export const useMcpActivity = () => {
     if (observationId === undefined || undoId == null) return;
     await settle(async () => {
       try {
-        await undo(undoId);
+        const result = await undo(undoId);
+        if (undoneMessage([result]) !== 'undone') notifyUndone([result]);
       } catch {
         $q.notify({ type: 'negative', message: t('mcp.toast.undoFailed') });
         return;
@@ -324,6 +339,8 @@ export const useMcpActivity = () => {
 
   /** La chronique est à la corbeille, ou ne se recharge pas : rien à garder ouvert. */
   const closeChronicle = async () => {
+    // Ici seulement : `usePopout` lance un contrôle périodique dès l'accueil.
+    const popout = usePopout();
     popout.requestClose('buttons');
     popout.requestClose('video');
     miniGraph.requested.value = false;

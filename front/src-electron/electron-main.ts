@@ -32,6 +32,12 @@ import {
 import { getPort } from 'get-port-please';
 import { autoUpdater } from 'electron-updater';
 import { ensureTestDirectory } from './test-desktop-paths';
+import {
+  describeMcpCommand,
+  installMcpBridge,
+  MCP_BRIDGE,
+  refreshMcpBridge,
+} from './mcp-launch';
 
 const isDesktopTest = process.env.ACTOGRAPH_DESKTOP_CHANNEL === 'test';
 const testProductName = process.env.ACTOGRAPH_DESKTOP_PRODUCT_NAME ?? '';
@@ -353,14 +359,7 @@ function mcpExportEnvironment(): { ACTOGRAPH_MCP_EXPORT_DIR?: string } {
   }
 }
 
-const MCP_BRIDGE = 'actograph-mcp-bridge.cjs';
-
-/**
- * AI clients keep the bridge path in their configuration, but the packaged
- * resources move (AppImage mount, updates). They are given a copy in userData,
- * refreshed here and at no other time.
- */
-function installMcpBridge(): string {
+function findMcpBridge(): string {
   const candidates = process.env.PROD
     ? [path.join(process.resourcesPath, 'src-electron/extra-resources/api', MCP_BRIDGE)]
     : [process.cwd(), app.getAppPath(), path.resolve(app.getAppPath(), '../..')].map(
@@ -368,22 +367,10 @@ function installMcpBridge(): string {
       );
   const source = candidates.find((file) => fs.existsSync(file));
   if (!source) throw new Error('MCP bridge not found in the application');
-  const content = fs.readFileSync(source);
-  const folder = path.join(app.getPath('userData'), 'mcp');
-  const target = path.join(folder, MCP_BRIDGE);
-  if (!fs.existsSync(target) || !fs.readFileSync(target).equals(content)) {
-    fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-    // A client may start the bridge meanwhile: never expose half a file.
-    const temporary = `${target}.${process.pid}.tmp`;
-    try {
-      fs.writeFileSync(temporary, content, { mode: 0o600 });
-      fs.renameSync(temporary, target);
-    } finally {
-      fs.rmSync(temporary, { force: true });
-    }
-  }
-  return target;
+  return source;
 }
+
+const mcpBridgeFolder = () => path.join(app.getPath('userData'), 'mcp');
 
 function createBackend(port: number): BackendSupervisor {
   return new BackendSupervisor({
@@ -549,6 +536,10 @@ if (!hasInstanceLock) {
       testUpdates?.cleanPreviousDownloads();
       ensureActographFolder();
       log.info('Application log:', log.transports.file.getFile().path);
+      // Never awaited: AI access must not delay or fail the start-up.
+      refreshMcpBridge(findMcpBridge, mcpBridgeFolder()).catch((error) =>
+        log.warn('Could not refresh the MCP bridge', error)
+      );
       if (process.env.PROD) {
         try {
           serverPort = await getPort({ host: '127.0.0.1' });
@@ -736,13 +727,12 @@ handleIpc('get-backend-connection', () => {
   return { port: serverPort, token: backendToken };
 });
 
-handleIpc('get-mcp-launch', () => {
+handleIpc('get-mcp-launch', async () => {
   try {
     return {
       success: true,
-      // The mounted executable of an AppImage changes path at each launch.
-      command: process.env.APPIMAGE || process.execPath,
-      bridgePath: installMcpBridge(),
+      ...describeMcpCommand(process.execPath, process.env.APPIMAGE),
+      bridgePath: await installMcpBridge(findMcpBridge(), mcpBridgeFolder()),
       platform,
     };
   } catch (error) {

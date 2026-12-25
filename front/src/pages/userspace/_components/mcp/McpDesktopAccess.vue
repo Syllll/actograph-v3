@@ -60,6 +60,9 @@
         {{ $t('mcp.desktop.configFailed') }}
         <q-btn flat dense no-caps :label="$t('mcp.retry')" @click="methods.loadLaunch" />
       </p>
+      <p v-else-if="issue === 'translocated'" role="alert" class="q-mb-none" data-testid="mcp-move-first">
+        {{ $t('mcp.desktop.issues.translocated') }}
+      </p>
       <template v-else-if="block">
         <p class="q-mb-none">{{ $t('mcp.desktop.anyClient') }}</p>
         <q-select
@@ -77,9 +80,27 @@
             {{ $t('mcp.desktop.merge', { name: serverName }) }}
           </template>
         </p>
-        <p v-if="!state.key" class="q-mb-none">
-          {{ $t('mcp.desktop.configWithoutKey', { placeholder: $t('mcp.desktop.keyPlaceholder') }) }}
+        <p v-if="issue" role="alert" class="q-mb-none" data-testid="mcp-launch-issue">
+          {{ $t(`mcp.desktop.issues.${issue}`) }}
         </p>
+        <p v-if="state.launch?.platform === 'darwin'" class="q-mb-none" data-testid="mcp-moved">
+          {{ $t('mcp.desktop.moved') }}
+        </p>
+        <!-- Sans la clé, un bloc copié ne marcherait pas : rien à copier d'ici là. -->
+        <template v-if="!state.key">
+          <p role="alert" class="q-mb-none" data-testid="mcp-incomplete">
+            <q-icon name="warning" color="warning" /> {{ $t('mcp.desktop.configWithoutKey') }}
+          </p>
+          <q-btn
+            outline
+            no-caps
+            class="self-start"
+            :label="$t('mcp.desktop.newKeyForConfig')"
+            :loading="state.creating"
+            data-testid="mcp-new-key-for-config"
+            @click="methods.askKey"
+          />
+        </template>
         <dl v-if="block.language === 'fields'" class="mcp-access__fields" data-testid="mcp-fields">
           <div v-for="field in block.fields" :key="field.name" class="row no-wrap items-center">
             <div class="col">
@@ -87,6 +108,7 @@
               <dd><code>{{ field.value }}</code></dd>
             </div>
             <q-btn
+              v-if="state.key || field.name !== keyVariable"
               flat
               round
               dense
@@ -96,16 +118,21 @@
             />
           </div>
         </dl>
-        <template v-else>
-          <pre data-testid="mcp-config" tabindex="0">{{ block.text }}</pre>
+        <template v-for="item in texts" v-else :key="item.text">
+          <div v-if="item.shell" class="text-weight-medium">
+            {{ $t(`mcp.desktop.shells.${item.shell}`) }}
+          </div>
+          <pre data-testid="mcp-config" tabindex="0">{{ item.text }}</pre>
           <q-btn
+            v-if="state.key"
             outline
             no-caps
             class="self-start"
             icon="content_copy"
             :label="$t('mcp.copy')"
+            :aria-label="item.shell && `${$t('mcp.copy')} : ${$t(`mcp.desktop.shells.${item.shell}`)}`"
             data-testid="mcp-copy-config"
-            @click="methods.copy(block.text)"
+            @click="methods.copy(item.text)"
           />
         </template>
       </template>
@@ -120,9 +147,14 @@ import { useI18n } from 'vue-i18n';
 import { mcpService, type McpDesktopAccess, type McpLaunch } from '@services/mcp/index.service';
 import {
   buildMcpClientBlocks,
+  MCP_KEY_VARIABLE,
   MCP_SERVER_NAME,
   type McpClientId,
+  type McpShell,
 } from 'src/utils/mcp-client-config';
+
+/** `issue` : la commande ne durera pas, ou marchera mal (`src-electron/mcp-launch.ts`). */
+type Launch = McpLaunch & { issue?: 'translocated' | 'extracted' };
 
 export default defineComponent({
   name: 'McpDesktopAccess',
@@ -138,7 +170,7 @@ export default defineComponent({
       /** Connue seulement juste après sa création, le temps de cet écran. */
       key: null as string | null,
       creating: false,
-      launch: null as McpLaunch | null,
+      launch: null as Launch | null,
       launchFailed: false,
       client: 'claude-desktop' as McpClientId,
     });
@@ -151,6 +183,14 @@ export default defineComponent({
       })
       : []);
     const block = computed(() => blocks.value.find(({ id }) => id === state.client));
+    const issue = computed(() => state.launch?.issue);
+    /** Textes à copier ; le terminal n'est nommé que s'il faut choisir. */
+    const texts = computed((): { text: string; shell?: McpShell }[] => {
+      if (!block.value || block.value.language === 'fields') return [];
+      if (block.value.language === 'json') return [{ text: block.value.text }];
+      const { commands } = block.value;
+      return commands.length > 1 ? commands : [{ text: commands[0].text }];
+    });
     const clientOptions = computed(() =>
       blocks.value.map((item) => ({
         value: item.id,
@@ -207,7 +247,18 @@ export default defineComponent({
 
     onMounted(methods.loadLaunch);
 
-    return { state, block, clientOptions, fieldLabel, methods, formatDate, serverName: MCP_SERVER_NAME };
+    return {
+      state,
+      block,
+      issue,
+      texts,
+      clientOptions,
+      fieldLabel,
+      methods,
+      formatDate,
+      serverName: MCP_SERVER_NAME,
+      keyVariable: MCP_KEY_VARIABLE,
+    };
   },
 });
 </script>

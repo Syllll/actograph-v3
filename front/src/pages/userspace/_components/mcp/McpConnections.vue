@@ -18,8 +18,9 @@
       <div v-if="item.isNew" class="mcp-connections__new" data-testid="mcp-connection-new">
         {{ $t('mcp.connections.new') }}
       </div>
-      <div class="text-weight-medium">{{ where(item) }}</div>
-      <div v-if="item.application.origin === 'recognized'">
+      <div v-if="item.application.local" class="text-weight-medium">{{ where(item) }}</div>
+      <McpRedirectHost v-else :host="item.application.redirectHost" />
+      <div v-if="isRecognized(item.application)">
         <q-icon name="verified" color="positive" aria-hidden="true" />
         {{ item.application.name }}, {{ $t('mcp.connections.recognized') }}
       </div>
@@ -80,10 +81,13 @@ import { copyToClipboard, useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { mcpService, type McpWebConnection } from '@services/mcp/index.service';
 import { externalChangeRevision } from 'src/utils/observation-mutation-guard';
+import { isRecognized, redirectHostText } from 'src/utils/redirect-host';
+import McpRedirectHost from './McpRedirectHost.vue';
 
 /** Web : applications qui ont reçu un accès, et l'adresse à donner aux autres. */
 export default defineComponent({
   name: 'McpConnections',
+  components: { McpRedirectHost },
   setup() {
     const $q = useQuasar();
     const { t, locale } = useI18n();
@@ -96,9 +100,9 @@ export default defineComponent({
       cutting: null as number | null,
     });
 
-    // Pas « cet ordinateur » : la liste peut être lue depuis un autre appareil.
+    // Pas « cet appareil » : la liste peut être lue depuis un autre appareil.
     const where = ({ application }: McpWebConnection) =>
-      application.local ? t('mcp.connections.local') : application.redirectHost;
+      application.local ? t('mcp.connections.local') : redirectHostText(application.redirectHost);
 
     let generation = 0;
     const cut = async (id: number) => {
@@ -166,7 +170,7 @@ export default defineComponent({
     });
     onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibility));
 
-    return { state, address, where, methods, formatDate };
+    return { state, address, isRecognized, where, methods, formatDate };
   },
 });
 </script>

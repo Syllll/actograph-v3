@@ -26,13 +26,14 @@ const mockSignInAgain = jest.fn();
 const mockNotify = jest.fn();
 const mockSetEnabled = jest.fn();
 const mockUndo = jest.fn();
+const mockActivity = { enabled: false };
 /** Boîtes de dialogue demandées ; `accept()` clique sur OK dans la dernière. */
 const mockDialogs: { options: any; ok?: () => void }[] = [];
 const accept = () => mockDialogs[mockDialogs.length - 1].ok?.();
 
 jest.mock('@services/mcp/index.service', () => ({ get mcpService() { return mockApi; } }));
 jest.mock('src/composables/use-mcp-activity', () => ({
-  useMcpActivity: () => ({ setEnabled: mockSetEnabled, undo: mockUndo }),
+  useMcpActivity: () => ({ state: mockActivity, setEnabled: mockSetEnabled, undo: mockUndo }),
 }));
 jest.mock('src/composables/use-mcp-sign-in-again', () => ({ useMcpSignInAgain: () => mockSignInAgain }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref('fr') }) }));
@@ -96,6 +97,7 @@ const open = async (view: object) => {
 beforeEach(() => {
   jest.resetAllMocks();
   mockDialogs.length = 0;
+  mockActivity.enabled = false;
   mockApi.interventions.mockResolvedValue([]);
   mockApi.connections.mockResolvedValue([]);
   mockApi.launch.mockResolvedValue({ command: '/app', bridgePath: '/data/mcp/bridge.cjs', platform: 'linux' });
@@ -108,6 +110,45 @@ it.each([404, 403])('is not rendered when the server answers %i', async (status)
   expect(find('mcp-section').exists()).toBe(false);
   await flushPromises();
   expect(find('mcp-section').exists()).toBe(false);
+});
+
+it.each([
+  ['the network fails', new Error('network')],
+  ['the server fails', { response: { status: 500 } }],
+])('is not rendered when %s, unless the feature was on in this session', async (_, error) => {
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  mockApi.settings.mockRejectedValue(error);
+  const show = async () => {
+    wrapper = mount(McpPreferencesSection, { global: { stubs, mocks: { $t: (key: string) => key } } });
+    await flushPromises();
+  };
+  await show();
+  expect(find('mcp-section').exists()).toBe(false);
+  wrapper.unmount();
+  mockActivity.enabled = true;
+  await show();
+  expect(find('mcp-section').text()).toContain('mcp.loadFailed');
+  expect(find('mcp-section').text()).toContain('mcp.retry');
+  expect(consoleError).not.toHaveBeenCalled();
+  consoleError.mockRestore();
+});
+
+it.each([
+  null,
+  settings({ door: 'web', desktop: undefined, entitled: false, entitlementReason: 'unknown', available: false }),
+])('is not rendered when the server says it has no such feature (%#)', async (answered) => {
+  mockApi.settings.mockResolvedValue(answered);
+  wrapper = mount(McpPreferencesSection, { global: { stubs, mocks: { $t: (key: string) => key } } });
+  await flushPromises();
+  expect(find('mcp-section').exists()).toBe(false);
+});
+
+// Statut d'un professionnel jamais venu ici : seule l'ouverture le fait constater.
+it('stays reachable on the web while the licence has not been looked at', async () => {
+  const web = { door: 'web', desktop: undefined };
+  mockApi.visit.mockResolvedValue(settings(web));
+  await open(settings({ ...web, entitled: false, entitlementReason: 'unknown' }));
+  expect(find('mcp-switch').exists()).toBe(true);
 });
 
 it('reads nothing more than the settings while collapsed', async () => {
@@ -124,10 +165,13 @@ it('explains the licence, without a switch', async () => {
   expect(find('mcp-not-entitled').text()).toBe('mcp.notEntitled');
   expect(find('mcp-switch').exists()).toBe(false);
   expect(find('mcp-turn-off').exists()).toBe(false);
+  expect(wrapper.text()).not.toContain('mcp.intro');
+  expect(mockApi.interventions).not.toHaveBeenCalled();
 });
 
-it('still lets a lapsed licence turn the access off', async () => {
-  await open(settings({ enabled: true, entitled: false, entitlementReason: 'not-professional' }));
+it('still lets a lapsed licence turn the access off and undo', async () => {
+  await open(settings({ enabled: true, enabledAt: 1, entitled: false, entitlementReason: 'not-professional' }));
+  expect(mockApi.interventions).toHaveBeenCalled();
   await find('mcp-turn-off').trigger('click');
   mockApi.disable.mockResolvedValue(settings({ entitled: false }));
   accept();
@@ -201,7 +245,48 @@ describe('what the AI did', () => {
     await find('mcp-undo').trigger('click');
     await flushPromises();
     expect(mockUndo).toHaveBeenCalledWith(2, false);
-    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ message: 'mcp.history.undoneManual' }));
+    expect(find('mcp-undo-lost').text()).toBe('mcp.history.undoneManual mcp.history.undoneHere');
+  });
+
+  it.each([
+    [{ displayChangesReverted: true }, 'mcp.history.undoneDisplay'],
+    [{ displayChangesReverted: true, overwroteManualWork: true }, 'mcp.history.undoneManualDisplay'],
+    [{ overwroteManualWork: false }, null],
+  ])('says what else an undo put back: %j', async (result, message) => {
+    mockApi.interventions.mockResolvedValue([item(2, { canUndo: true })]);
+    await open(settings());
+    mockUndo.mockResolvedValue(result);
+    await find('mcp-undo').trigger('click');
+    await flushPromises();
+    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ message: 'mcp.history.undone' }));
+    expect(find('mcp-undo-lost').exists()).toBe(message !== null);
+    if (message) expect(find('mcp-undo-lost').text()).toContain(message);
+  });
+
+  it('offers to restore a chronicle the AI deleted', async () => {
+    mockApi.interventions.mockResolvedValue([item(2, { kind: 'delete', tool: 'delete_chronicles', canUndo: true })]);
+    await open(settings());
+    expect(find('mcp-history-keep').text()).toBe('mcp.history.keep');
+    expect(find('mcp-undo').text()).toBe('mcp.history.restore');
+    mockUndo.mockResolvedValue({ overwroteManualWork: false });
+    await find('mcp-undo').trigger('click');
+    await flushPromises();
+    expect(mockUndo).toHaveBeenCalledWith(2, false);
+    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ message: 'mcp.history.restored' }));
+  });
+
+  it('explains why a change cannot be undone', async () => {
+    mockApi.interventions.mockResolvedValue([
+      item(9, { canUndo: true }),
+      item(8),
+      item(7, { status: 'undone' }),
+      item(6, { observationId: 8 }),
+      item(5, { observationId: 9, observationName: null }),
+    ]);
+    await open(settings());
+    const rows = wrapper.findAll('[data-testid="mcp-intervention"]');
+    const reasons = rows.map((row) => ['later', 'expired'].filter((id) => row.find(`[data-testid="mcp-${id}"]`).exists()));
+    expect(reasons).toEqual([[], ['later'], [], ['expired'], []]);
   });
 
   it('asks before undoing later changes too', async () => {
@@ -229,12 +314,13 @@ describe('labels of what the AI did', () => {
     ['undo', 'undo', 'mcp.history.kinds.undo'],
     ['tool_of_tomorrow', 'modify', 'mcp.history.kinds.modify'],
     ['constructor', 'delete', 'mcp.history.kinds.delete'],
-  ])('%s (%s) reads as %s, with the stored summary below', async (tool, kind, label) => {
+  ])('%s (%s) reads as %s, with the stored summary folded away', async (tool, kind, label) => {
     mockApi.interventions.mockResolvedValue([item(tool, kind)]);
     await open(settings());
-    const line = find('mcp-intervention').text();
-    expect(line).toContain(label);
-    expect(line.indexOf('Added 3 readings')).toBeGreaterThan(line.indexOf(label));
+    const line = find('mcp-intervention');
+    expect(line.text()).toContain(label);
+    expect(line.find('details').attributes('open')).toBeUndefined();
+    expect(line.find('details [lang="en"]').text()).toBe('Added 3 readings');
   });
 
   it('exist for the 15 tools, in both languages', () => {
@@ -268,6 +354,15 @@ describe('connected applications (web)', () => {
     wrapper.unmount();
     await openWeb(web({ enabled: false }));
     expect(mockApi.connections).not.toHaveBeenCalled();
+  });
+
+  it('never vouches for a local application', async () => {
+    mockApi.connections.mockResolvedValue([connection(1, { name: 'Claude Code', local: true, redirectHost: 'localhost:1' })]);
+    await openWeb();
+    const text = find('mcp-connection').text();
+    expect(text).toContain('mcp.connections.local');
+    expect(text).toContain('mcp.connections.unrecognized');
+    expect(text).not.toContain('mcp.connections.recognized');
   });
 
   it('says how to connect when there is none', async () => {

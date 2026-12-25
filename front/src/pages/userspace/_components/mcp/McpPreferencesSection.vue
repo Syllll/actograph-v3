@@ -14,8 +14,6 @@
           <q-btn outline no-caps :label="$t('mcp.retry')" @click="methods.load" />
         </div>
         <template v-else>
-          <p class="q-mb-none">{{ $t('mcp.intro') }}</p>
-
           <template v-if="!state.settings.entitled">
             <p class="q-mb-none" data-testid="mcp-not-entitled">
               {{ $t(state.settings.entitlementReason === 'unknown' ? 'mcp.statusUnknown' : 'mcp.notEntitled') }}
@@ -33,6 +31,7 @@
             />
           </template>
           <template v-else>
+            <p class="q-mb-none">{{ $t('mcp.intro') }}</p>
             <q-toggle
               :model-value="state.settings.enabled"
               :label="$t('mcp.enable')"
@@ -52,7 +51,10 @@
             />
           </template>
 
-          <McpHistory v-if="state.opened" />
+          <!-- Une licence perdue laisse annuler ce que l'IA a fait. -->
+          <McpHistory
+            v-if="state.opened && (state.settings.entitled || state.settings.enabledAt !== null)"
+          />
         </template>
       </div>
     </q-expansion-item>
@@ -71,6 +73,10 @@ import McpConnections from './McpConnections.vue';
 import McpDesktopAccess from './McpDesktopAccess.vue';
 import McpHistory from './McpHistory.vue';
 import McpWarningDialog from './McpWarningDialog.vue';
+
+/** Null si ce serveur n'offre pas la fonction. */
+const present = (settings: McpSettings | null) =>
+  (settings && settings.available !== false ? settings : null);
 
 export default defineComponent({
   name: 'McpPreferencesSection',
@@ -121,13 +127,14 @@ export default defineComponent({
     const methods = {
       async load() {
         try {
-          state.settings = await mcpService.settings();
+          state.settings = present(await mcpService.settings());
           state.failed = false;
         } catch (error: any) {
           // 404 : fonction absente de ce serveur. 403 : pas pour ce compte.
           const absent = [403, 404].includes(error?.response?.status);
           if (absent) state.settings = null;
-          state.failed = !absent;
+          // Ne rien montrer de cassé à qui ne s'en est jamais servi.
+          state.failed = !absent && activity.state.enabled;
         }
       },
       async onOpen() {
@@ -135,7 +142,7 @@ export default defineComponent({
         if (state.settings?.door !== 'web') return;
         try {
           // Le droit d'activer dépend du statut constaté pour cette session.
-          state.settings = await mcpService.visit();
+          state.settings = present(await mcpService.visit());
         } catch {
           // Le dernier statut connu reste affiché.
         }

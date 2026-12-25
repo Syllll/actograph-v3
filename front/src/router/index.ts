@@ -7,11 +7,15 @@ import {
 } from 'vue-router';
 
 import { isWeb } from 'src/platform/runtime';
+import { captureAiFile } from 'src/platform/web-ai-file';
 import { captureConnectRequest, connectGuard } from 'src/platform/web-connect';
 import routes from './routes';
 
 // Before the history object reads the address.
-if (isWeb) captureConnectRequest();
+if (isWeb) {
+  captureConnectRequest();
+  captureAiFile();
+}
 
 const createHistory = process.env.SERVER
   ? createMemoryHistory

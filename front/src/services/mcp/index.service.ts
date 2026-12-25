@@ -1,7 +1,8 @@
 import { api } from 'src/../lib-improba/boot/axios';
 import httpUtils from '@services/utils/http.utils';
+import { fileNameFrom, type McpFile } from 'src/utils/mcp-file';
 
-// Miroir de `settings-api.ts` et `web-api.ts` dans `api/src/mcp/contracts/`.
+// Miroir de `settings-api.ts`, `web-api.ts` et `files-api.ts` dans `api/src/mcp/contracts/`.
 
 export type McpInterventionKind = 'create' | 'modify' | 'delete' | 'undo';
 
@@ -24,6 +25,8 @@ export interface McpSettings {
     | 'unknown';
   door: 'desktop' | 'web';
   enabledAt: number | null;
+  /** False : ce serveur n'offre pas la fonction, rien n'en est montré. */
+  available?: boolean;
   desktop?: McpDesktopAccess;
 }
 
@@ -60,6 +63,8 @@ export interface McpUndoResult {
   state: 'active' | 'trash';
   reverted: { id: number; summary: string; createdAt: number }[];
   overwroteManualWork: boolean;
+  /** Couleurs et réglages d'affichage changés depuis remis comme avant. */
+  displayChangesReverted?: boolean;
 }
 
 /** Application qui demande ou détient un accès par le web. */
@@ -102,8 +107,9 @@ export interface McpLaunch {
 const adminUrl = () => `${httpUtils.apiUrl()}/mcp-admin`;
 
 export const mcpService = {
-  async settings(): Promise<McpSettings> {
-    return (await api().get(`${adminUrl()}/settings`)).data;
+  /** Vide (204) : ce serveur n'offre pas la fonction. */
+  async settings(): Promise<McpSettings | null> {
+    return (await api().get(`${adminUrl()}/settings`)).data || null;
   },
   async enable(): Promise<McpSettings> {
     return (await api().post(`${adminUrl()}/enable`, { acceptedWarning: true })).data;
@@ -122,7 +128,7 @@ export const mcpService = {
   async activity(since?: number): Promise<{ items: McpActivityEntry[]; lastId: number }> {
     return (await api().get(`${adminUrl()}/activity`, { params: { since } })).data;
   },
-  async interventions(limit = 50): Promise<McpIntervention[]> {
+  async interventions(limit = 200): Promise<McpIntervention[]> {
     return (await api().get(`${adminUrl()}/interventions`, { params: { limit } })).data;
   },
   async undo(id: number, includeLater = false): Promise<McpUndoResult> {
@@ -146,6 +152,14 @@ export const mcpService = {
   },
   async disconnect(id: number): Promise<void> {
     await api().delete(`${adminUrl()}/connections/${id}`);
+  },
+  /** Web : contenu préparé par l'assistant IA, à enregistrer sans l'afficher. */
+  async file(id: string): Promise<McpFile> {
+    const { data, headers } = await api().get(`${adminUrl()}/files/${id}`, {
+      responseType: 'blob',
+      timeout: 120_000,
+    });
+    return { name: fileNameFrom(headers?.['content-disposition'], data.type), blob: data };
   },
   /** Adresse à donner à une application d'IA pour joindre la version web. */
   webAddress: (): string => `${httpUtils.apiUrl()}/mcp`,

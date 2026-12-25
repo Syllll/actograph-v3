@@ -84,6 +84,33 @@ it.each(['metadata-document', 'dynamic-registration', 'something-new'])(
   },
 );
 
+it('never vouches for a local application, whatever the server says', async () => {
+  mockApi.describeRequest.mockResolvedValue(describe_({
+    name: 'Claude Code', local: true, redirectHost: 'localhost:31337', redirectUri: 'http://localhost:31337/callback',
+  }));
+  await open();
+  expect(wrapper.text()).not.toContain('mcp.connect.recognized');
+  expect(find('identity').text()).toContain('mcp.connect.claims{"name":"Claude Code"}');
+  expect(find('unrecognized').exists()).toBe(true);
+});
+
+it('puts forward the domain that really receives the access', async () => {
+  const redirectUri = 'https://claude.ai.evil.example/cb';
+  mockApi.describeRequest.mockResolvedValue(describe_({ origin: 'dynamic-registration', redirectHost: 'claude.ai.evil.example', redirectUri }));
+  await open();
+  expect(find('destination').find('strong').text()).toBe('evil.example');
+  expect(find('destination').text()).toBe('claude.ai.evil.example');
+  expect(find('uri').text()).toBe(redirectUri);
+  expect(wrapper.find('[data-testid="redirect-international"]').exists()).toBe(false);
+});
+
+it('says that an address is internationalised', async () => {
+  mockApi.describeRequest.mockResolvedValue(describe_({ origin: 'dynamic-registration', redirectHost: 'xn--clade-5va.ai' }));
+  await open();
+  expect(find('destination').text()).toContain('xn--clade-5va.ai');
+  expect(find('destination').text()).toContain('mcp.connect.international');
+});
+
 it('says nothing of a name the server withheld', async () => {
   mockApi.describeRequest.mockResolvedValue(describe_({ origin: 'dynamic-registration', name: null }));
   await open();
