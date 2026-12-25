@@ -60,6 +60,7 @@ import {
   ProtocolItem,
   ProtocolItemTypeEnum,
   isObservableNameInUse,
+  isReservedObservableName,
 } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
 import { useI18n } from 'vue-i18n';
@@ -126,8 +127,13 @@ export default defineComponent({
     );
 
     const addObservable = async () => {
-      if (!state.form.name) {
+      if (!state.form.name.trim()) {
         state.error = t('protocolUi.errObservableNameRequired');
+        return;
+      }
+
+      if (isReservedObservableName(state.form.name)) {
+        state.error = t('protocolUi.errObservableNameReserved');
         return;
       }
 
@@ -170,7 +176,7 @@ export default defineComponent({
         await protocol.methods.addObservable({
           protocolId: observation.protocol.sharedState.currentProtocol.id,
           parentId: props.category.id,
-          name: state.form.name,
+          name: state.form.name.trim(),
           description: state.form.description || undefined,
           order: state.form.order,
           type: ProtocolItemTypeEnum.Observable,

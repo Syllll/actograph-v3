@@ -77,6 +77,7 @@
       :message="removeState.message"
       warning=""
       :ok-label="t('rangesUi.delete')"
+      remove-readings
       @category-removed="onRemoved"
     />
   </div>

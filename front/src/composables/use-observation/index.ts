@@ -13,6 +13,7 @@ import { useProtocol } from './use-protocol';
 import { hasPendingReadingWrites, useReadings, waitForPendingReadingSynchronization } from './use-readings';
 import { useDuration } from '../use-duration';
 import { CHRONOMETER_T0 } from '@utils/chronometer.constants';
+import { resolveChronometerStartElapsed } from '@utils/chronometer-start-datetime';
 import { exampleCopyMeta } from '@utils/example-copy-meta';
 import { useWindowSync } from '../use-window-sync';
 import {
@@ -165,6 +166,13 @@ export const useObservation = (options?: { init?: boolean }) => {
       // le temps chronomètre ne avance pas pendant la pause.
       if (isChronometerMode.value) {
         if (!sharedState.startTime) {
+          // Nouvelle séance : le temps reprend après le dernier relevé.
+          if (!usesVideoTime.value) {
+            sharedState.elapsedTime = resolveChronometerStartElapsed(
+              readings.sharedState.currentReadings,
+              sharedState.elapsedTime,
+            );
+          }
           const t0 = chronometerMethods.getT0();
           const elapsedMs = sharedState.elapsedTime * 1000;
           sharedState.currentDate = new Date(t0.getTime() + elapsedMs);

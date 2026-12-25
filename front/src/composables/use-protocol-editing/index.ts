@@ -27,6 +27,7 @@ import {
   ProtocolItemActionEnum,
   protocolService,
   isObservableNameInUse,
+  isReservedObservableName,
   moveObservableToCategory,
   hasObservableGraphPreferences,
   type AddObservableDto,
@@ -396,6 +397,11 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
       return false;
     }
 
+    if (isReservedObservableName(input.name)) {
+      $q.notify({ type: 'negative', message: t('protocolUi.errObservableNameReserved') });
+      return false;
+    }
+
     const items = current._items ?? categories();
     if (isObservableNameInUse(items, input.name)) {
       $q.notify({
@@ -634,9 +640,10 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
   };
 
   /**
-   * Supprime une catégorie et ses relevés, comme la fenêtre de suppression
-   * de la page Protocole (même route, mêmes notifications, protocole par
-   * défaut recréé s'il devient vide). Vrai si supprimée.
+   * Supprime une catégorie, comme la fenêtre de suppression de la page
+   * Protocole (même route, mêmes notifications, protocole par défaut recréé
+   * s'il devient vide). Ses relevés éventuels ne sont pas touchés. Vrai si
+   * supprimée.
    */
   const removeCategory = async (categoryId: string): Promise<boolean> => {
     if (!protocol?.methods || typeof protocol.methods.removeItem !== 'function') return false;

@@ -204,12 +204,12 @@ describe('cibles données au moteur', () => {
 describe('dates seules', () => {
   const day = (index: number) => Date.parse(`2026-10-${20 + index}T12:00:00.000Z`);
 
-  it('accroche à midi ; aucun jour permis entre les voisins : l’instant de départ', () => {
+  // Relevés datés au jour : voir adjust-snap.test.ts.
+  it('un relevé horodaté garde une heure même quand la chronique n’affiche que les dates', () => {
     mockTimeKind.value = 'date';
     const { snapTime } = app.setAdjustOptions.mock.calls[0][0];
     const context = { msPerPixel: 1000, categoryId: 'lieu' };
-    expect(snapTime(day(1) + 3_600_000, { ...context, min: day(0), max: day(5) })).toBe(day(1));
-    expect(snapTime(at(6), { ...context, min: at(2) + 1, max: at(8) - 1 })).toBe(at(5));
+    expect(snapTime(at(6), { ...context, fromMs: at(5), min: at(2) + 1, max: at(8) - 1 })).toBe(at(6));
   });
 
   it('un état déplacé change de jour civil', async () => {

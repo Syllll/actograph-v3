@@ -554,6 +554,8 @@ export default {
       'Cannot edit the category: missing category id',
     errEditCategoryFailed: 'Could not update the category',
     errObservableNameRequired: 'Observable name is required',
+    errObservableNameReserved:
+      'An observable name cannot start with "#", which is reserved for comments: its readings would be ignored by the statistics.',
     errObservableNameAlreadyUsed:
       'The name "{name}" is already used by another observable in this protocol. Please choose a different name.',
     errCannotAddObservableNoProtocolId:

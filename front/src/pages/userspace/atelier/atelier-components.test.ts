@@ -116,6 +116,9 @@ describe('AtelierRowsColumn', () => {
     vm.askRemove(cat('poste', 'Poste', 'Emploi'));
     expect(vm.removeState.open).toBe(true);
     expect(vm.removeState.message).toBe('atelierUi.removeRow:{"name":"Poste","count":2}');
+    await wrapper.vm.$nextTick();
+    // Ce que la confirmation annonce : les plages partent avec la ligne.
+    expect(wrapper.findComponent({ name: 'RemoveCategoryModal' }).vm.$attrs).toHaveProperty('remove-readings');
     expect(mockEditing.removeCategory).toHaveBeenCalledTimes(1);
   });
 

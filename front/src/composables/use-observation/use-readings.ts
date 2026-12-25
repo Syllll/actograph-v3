@@ -986,6 +986,22 @@ export const useReadings = (options: {
       }
     },
 
+    /** Supprime les relevés qui portent l'un de ces noms d'observable. */
+    removeObservableReadings: async (names: readonly string[]) => {
+      requireWritable();
+      const removed = new Set(names);
+      const kept = sharedState.currentReadings.filter(
+        (reading) => reading.type !== ReadingTypeEnum.DATA || !removed.has(reading.name ?? ''),
+      );
+      if (kept.length === sharedState.currentReadings.length) return;
+      sharedState.currentReadings = kept;
+      const { selectedReading } = sharedState;
+      if (selectedReading && !kept.some((reading) => sameReading(reading, selectedReading))) {
+        sharedState.selectedReading = null;
+      }
+      await methods.synchronizeReadings();
+    },
+
     /**
      * Reflète localement un renommage de relevés déjà fait par le serveur
      * (renommage d'une catégorie à fin explicite : l'API renomme l'observable

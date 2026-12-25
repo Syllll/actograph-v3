@@ -162,8 +162,14 @@ function normalizeObservationMeta(
 }
 
 /** Les bases ne gardent que les années 1 à 9999 : au-delà, la date serait faussée sans signal. */
-function parseReadingDate(value: string | Date): Date {
-  const date = new Date(value);
+function parseReadingDate(value: string | Date | null | undefined, readingName: string): Date {
+  // `new Date(null)` vaut 1970 : une date absente ne doit pas en devenir une.
+  const date = new Date(value ?? NaN);
+  if (Number.isNaN(date.getTime())) {
+    throw new ValidationError(
+      `Le relevé « ${readingName} » a une date absente ou illisible${value ? ` : ${String(value)}` : ''}`,
+    );
+  }
   const year = date.getUTCFullYear();
   if (year < 1 || year > 9999) {
     throw new ValidationError(`Date hors des années 1 à 9999 : ${String(value)}`);
@@ -256,7 +262,7 @@ export function normalizeJchronicData(data: IJchronicImport): INormalizedImport 
       name: reading.name,
       description: reading.description,
       type: normalizeReadingType(reading.type),
-      dateTime: parseReadingDate(reading.dateTime),
+      dateTime: parseReadingDate(reading.dateTime, reading.name ?? ''),
       ...(reading.sortOrder != null &&
       Number.isSafeInteger(reading.sortOrder) &&
       reading.sortOrder >= 0

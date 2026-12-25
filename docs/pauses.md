@@ -16,6 +16,8 @@ La barre distingue **Aucune observation en cours**, **Observation en cours** et 
 | Boutons d'observables pendant la pause | Verrouillés | Actifs au temps figé | Actifs au temps de lecture |
 | Relevés créés par Pause et Reprendre | Début et fin de pause aux heures réelles | Début et fin de pause au temps du chronomètre | Aucun marqueur de pause automatique |
 
+Après **Terminer**, **Démarrer** ouvre une nouvelle séance dans la même chronique. Au chronomètre sans vidéo, le temps reprend 1 ms après le dernier relevé (`resolveChronometerStartElapsed`) : repartir de zéro mêlerait les relevés des deux séances.
+
 À la fin de la vidéo, l'observation passe en pause. Pour clôturer la session et appliquer la correction automatique, cliquer sur **Terminer**.
 
 ## Relevés et périodes

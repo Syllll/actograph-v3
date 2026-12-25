@@ -138,7 +138,7 @@ export default defineComponent({
     );
 
     const addCategory = async () => {
-      if (!state.form.name) {
+      if (!state.form.name.trim()) {
         state.error = t('protocolUi.errCategoryNameRequired');
         return;
       }
@@ -164,7 +164,7 @@ export default defineComponent({
 
         await protocol.methods.addCategory({
           protocolId: observation.protocol.sharedState.currentProtocol.id,
-          name: state.form.name,
+          name: state.form.name.trim(),
           description: state.form.description || undefined,
           order: state.form.order,
           action: state.form.action,

@@ -117,7 +117,7 @@ La logique d'édition de la page Protocole (ajout en ligne, flèches et glisser,
 
 Dans une page frontend, importer ce service via `@services/observations/protocol.service`. `addCategory` et `addObservable` prennent des DTO **sans `type`** ; le service ajoute ce champ au payload HTTP. Chaque observable appartient à une catégorie (`parentId`).
 
-Les relevés DATA identifient l'observable par **son nom**, pas par son UUID. `isObservableNameInUse` empêche les doublons de nom dans l'éditeur. Lors d'un renommage ou d'une modification de description, `EditObservableModal` met aussi à jour les relevés correspondants si le nom précédent permet une correspondance non ambiguë. Les fichiers anciens contenant des homonymes ne permettent pas cette cascade fiable.
+Les relevés DATA identifient l'observable par **son nom**, pas par son UUID. `isObservableNameInUse` empêche les doublons de nom dans l'éditeur. Un nom d'observable ne peut pas commencer par « # », lu comme un commentaire et ignoré par les statistiques (`isReservedObservableName`). Lors d'un renommage ou d'une modification de description, `EditObservableModal` met aussi à jour les relevés correspondants si le nom précédent permet une correspondance non ambiguë. Les fichiers anciens contenant des homonymes ne permettent pas cette cascade fiable.
 
 ## Réordonner, déplacer et supprimer
 

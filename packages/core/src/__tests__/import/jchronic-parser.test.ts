@@ -290,4 +290,15 @@ describe('jchronic-parser - normalizeJchronicData', () => {
     const parsed = parseJchronicFile(content);
     expect(parsed.observation.name).toBe('Depuis fichier');
   });
+
+  it.each([['absente', undefined], ['nulle', null], ['illisible', 'pas une date']])(
+    'refuse un relevé à la date %s, en le nommant',
+    (_label, dateTime) => {
+      const data = {
+        observation: { name: 'Obs test' },
+        readings: [{ name: 'Assis', type: 'data', dateTime }],
+      } as unknown as IJchronicImport;
+      expect(() => normalizeJchronicData(data)).toThrow(/« Assis » a une date absente ou illisible/);
+    },
+  );
 });

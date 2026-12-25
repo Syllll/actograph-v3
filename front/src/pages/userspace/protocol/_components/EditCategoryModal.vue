@@ -229,7 +229,8 @@ export default defineComponent({
     );
 
     const editCategory = async () => {
-      if (!state.form.name) {
+      const name = state.form.name.trim();
+      if (!name) {
         state.error = t('protocolUi.errCategoryNameRequired');
         return;
       }
@@ -294,7 +295,7 @@ export default defineComponent({
         const editPayload: EditItemDto = {
           id: state.form.id,
           protocolId: observation.protocol.sharedState.currentProtocol.id,
-          name: state.form.name,
+          name,
           description: state.form.description || undefined,
           action: state.form.action,
           type: ProtocolItemTypeEnum.Category,
@@ -308,14 +309,14 @@ export default defineComponent({
         }
         // Le renommage renomme aussi les relevés de fin côté API : les
         // écritures locales en attente d'abord, comme pour le modèle.
-        if (categoryEditRenamesReadings(category, state.form.name)) {
+        if (categoryEditRenamesReadings(category, name)) {
           await waitForPendingReadingSynchronization();
         }
         await protocol.methods.editProtocolItem(editPayload);
 
         // L'API a renommé l'observable de fin et ses relevés avec la catégorie :
         // on reflète le renommage dans les relevés chargés.
-        if (endObservable && category && state.form.name !== category.name) {
+        if (endObservable && category && name !== category.name) {
           const items = (protocol.sharedState.currentProtocol?._items ??
             []) as ProtocolItem[];
           const reloaded = items.find((item) => item.id === category.id);

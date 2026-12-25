@@ -369,13 +369,13 @@ export class ObservationService extends BaseService<
     options: CreateObservationOptions,
     { uniqueImportName = false } = {},
   ) {
-    if (!isWebMode()) return this.createObservation(options, uniqueImportName);
-
+    // Tout ou rien, sur le bureau comme sur le web : un import refusé en
+    // cours de route ne laisse pas une chronique à moitié créée.
     return withObservationWriteTransaction(
       this.observationRepository.manager.connection,
       [],
       async (manager) => {
-        await assertObservationQuota(manager, options.userId);
+        if (isWebMode()) await assertObservationQuota(manager, options.userId);
         return this.createObservation(options, uniqueImportName, manager);
       },
     );

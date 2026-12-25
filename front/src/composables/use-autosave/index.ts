@@ -24,8 +24,8 @@ const sharedState = {
  * Generate a hash of the observation state for change detection
  * 
  * This hash includes ALL entities associated with the observation:
- * - Observation properties (id, name, description, videoPath, mode, updatedAt)
- * - ALL readings (id, updatedAt, dateTime, type, name) - detects additions, modifications, deletions
+ * - Observation properties (id, name, description, videoPath, mode, meta, updatedAt)
+ * - ALL readings (id, updatedAt, dateTime, type, name, description) - detects additions, modifications, deletions
  * - Protocol (id, updatedAt, items hash) - detects protocol changes
  * - ActivityGraph (id, updatedAt) - detects activity graph changes
  * 
@@ -49,7 +49,7 @@ function generateObservationHash(
   // The composable readings are more reliable as they're always up-to-date
   const allReadings = readings.length > 0 ? readings : (observation.readings || []);
 
-  // Hash all readings - include id, updatedAt, dateTime, type, name
+  // Hash all readings - include id, updatedAt, dateTime, type, name, description
   // This detects: additions, modifications, deletions
   const readingsHash = allReadings.map(reading => ({
     id: reading.id,
@@ -63,6 +63,7 @@ function generateObservationHash(
       : new Date(reading.dateTime).toISOString(),
     type: reading.type,
     name: reading.name,
+    description: reading.description ?? null,
     // Include tempId for readings that haven't been saved yet
     tempId: reading.tempId || null,
   })).sort((a, b) => {
@@ -130,6 +131,7 @@ function generateObservationHash(
     description: observation.description,
     videoPath: observation.videoPath,
     mode: observation.mode,
+    meta: observation.meta ?? null,
     updatedAt: observation.updatedAt instanceof Date
       ? observation.updatedAt.toISOString()
       : new Date(observation.updatedAt).toISOString(),
@@ -253,30 +255,14 @@ export const useAutosave = () => {
     },
   };
 
-  // Watch for observation changes to reset autosave
+  // Une nouvelle chronique ouverte relance la sauvegarde automatique. Les
+  // changements de la chronique ouverte attendent le prochain passage.
   watch(
     () => observation.sharedState.currentObservation?.id,
-    (newId, oldId) => {
-      if (newId !== oldId) {
-        // Observation changed, reset autosave state
-        sharedState.lastObservationHash.value = null;
-        sharedState.lastSaveTime.value = null;
-
-        // Restart autosave for new observation
-        if (newId) {
-          methods.start();
-        } else {
-          methods.stop();
-        }
-      }
-    }
-  );
-
-  // Start autosave when observation is loaded
-  watch(
-    () => observation.sharedState.currentObservation,
-    (newObservation) => {
-      if (newObservation && newObservation.id) {
+    (newId) => {
+      sharedState.lastObservationHash.value = null;
+      sharedState.lastSaveTime.value = null;
+      if (newId) {
         methods.start();
       } else {
         methods.stop();

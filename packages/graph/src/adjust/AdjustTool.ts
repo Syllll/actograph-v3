@@ -445,7 +445,7 @@ export class AdjustTool implements GraphTool {
     if (pointerMs === null) return fromMs;
 
     const wanted = clamp(Math.round(fromMs + pointerMs - originMs), min, max);
-    const snapped = this.options.snapTime?.(wanted, { msPerPixel, min, max, categoryId }) ?? wanted;
+    const snapped = this.options.snapTime?.(wanted, { msPerPixel, min, max, fromMs, categoryId }) ?? wanted;
     return Number.isFinite(snapped) ? clamp(Math.round(snapped), min, max) : wanted;
   }
 

@@ -27,6 +27,15 @@ function noonOfDay(ms: number, timeZone: string): number {
 }
 
 /**
+ * Vrai si cet instant est un midi civil, comme toute saisie en date seule. Un
+ * relevé pris à une heure réelle n'y est pas, même si la chronique n'affiche
+ * que les dates : l'accrocher au jour lui ferait perdre son heure.
+ */
+export function isDateOnlyInstant(ms: number, timeZone: string): boolean {
+  return noonOfDay(ms, timeZone) === ms;
+}
+
+/**
  * Midi du jour visé ou, hors des bornes, du jour permis le plus proche. Aucun
  * jour permis : l'instant de départ, pour que rien ne soit écrit.
  */

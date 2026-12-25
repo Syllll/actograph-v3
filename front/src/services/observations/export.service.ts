@@ -104,7 +104,7 @@ export const exportService = {
     try {
       const autosaveFiles = await autosaveService.listAutosaveFiles();
       const filesToDelete = autosaveFiles.filter(
-        (file) => file.name.includes(`_${observation.id}_`)
+        (file) => file.name.startsWith(`autosave_${observation.id}_`)
       );
       for (const file of filesToDelete) {
         await autosaveService.deleteAutosaveFile(file.path);

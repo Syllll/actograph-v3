@@ -113,7 +113,7 @@ describe('AdjustTool à la souris', () => {
     other.tool.setOptions({ snapTime, formatTime: (ms) => `t${ms}` });
     other.tool.onPointerDown(pointer(200, 115));
     other.tool.onPointerMove(pointer(240, 115));
-    expect(snapTime).toHaveBeenLastCalledWith(1400, { msPerPixel: 10, min: 1, max: 1999, categoryId: 'lieu' });
+    expect(snapTime).toHaveBeenLastCalledWith(1400, { msPerPixel: 10, min: 1, max: 1999, fromMs: 1000, categoryId: 'lieu' });
     expect(other.bubble()).toBe('t1500');
     other.tool.onPointerUp(pointer(295, 115));
     expect(other.drops()).toEqual([expect.objectContaining({ toMs: 1999 })]);
@@ -268,7 +268,7 @@ describe('AdjustTool : segments', () => {
     kit.tool.setOptions({ snapTime });
     kit.tool.onPointerDown(pointer(250, 130));
     kit.tool.onPointerMove(pointer(280, 133));
-    expect(snapTime).toHaveBeenLastCalledWith(1300, { msPerPixel: 10, min: 1, max: 2999, categoryId: 'lieu' });
+    expect(snapTime).toHaveBeenLastCalledWith(1300, { msPerPixel: 10, min: 1, max: 2999, fromMs: 1000, categoryId: 'lieu' });
     expect(kit.bubble()).toBe('1305 ms – 2305 ms');
     // Le sens est verrouillé : descendre ensuite ne change pas de ligne.
     kit.tool.onPointerUp(pointer(280, 165));

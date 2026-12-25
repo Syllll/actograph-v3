@@ -559,6 +559,8 @@ export default {
       'Impossible de modifier la catégorie : identifiant de catégorie manquant',
     errEditCategoryFailed: 'Échec de la modification de la catégorie',
     errObservableNameRequired: 'Le nom de l\'observable est obligatoire',
+    errObservableNameReserved:
+      'Un nom d\'observable ne peut pas commencer par « # », réservé aux commentaires : ses relevés seraient ignorés par les statistiques.',
     errObservableNameAlreadyUsed:
       'Le nom « {name} » est déjà utilisé par un autre observable de ce protocole. Choisissez un nom différent.',
     errCannotAddObservableNoProtocolId:

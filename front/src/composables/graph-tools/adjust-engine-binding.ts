@@ -4,7 +4,7 @@
  * lui.
  */
 import { effectScope, watch } from 'vue';
-import { snapAdjustTime, type AdjustMark, type AdjustModel } from '@actograph/core';
+import { isDateOnlyInstant, snapAdjustTime, type AdjustMark, type AdjustModel } from '@actograph/core';
 import type { AdjustDensityEvent, AdjustDropEvent, AdjustTapEvent, PixiApp } from '@actograph/graph';
 import type { RangeTimeKind } from 'src/pages/userspace/observation/_components/readings-side/range-time-text';
 import { exposeE2eHook } from './e2e-hooks';
@@ -25,9 +25,12 @@ export function createAdjustSnap(
 ): AdjustSnap {
   return (ms, bounds, categoryId, marks) => {
     const { timeKind, timeZone, durationOrigin } = timeOptions();
+    // « Date » n'est parfois qu'un affichage : un relevé pris à une heure
+    // réelle garde une heure, au lieu d'être ramené à midi.
+    const reference = bounds.fromMs === undefined ? marks.map((mark) => mark.atMs) : [bounds.fromMs];
     return snapAdjustTime(ms, {
       ...bounds,
-      dateOnly: timeKind === 'date',
+      dateOnly: timeKind === 'date' && reference.every((at) => isDateOnlyInstant(at, timeZone)),
       magnets: marks.filter((mark) => mark.categoryId !== categoryId).map((mark) => mark.atMs),
       magnetPx: MAGNET_PX,
       timeZone,
@@ -66,12 +69,7 @@ export function bindAdjustEngine(pixiApp: PixiApp, options: AdjustEngineOptions)
   };
 
   pixiApp.setAdjustOptions({
-    snapTime: (ms, { categoryId, ...bounds }) => {
-      // Entre ses bornes, la catégorie n'a que le relevé déplacé.
-      const fromMs = marks.find((mark) =>
-        mark.categoryId === categoryId && mark.atMs >= bounds.min && mark.atMs <= bounds.max)?.atMs;
-      return options.snap(ms, { ...bounds, fromMs }, categoryId, marks);
-    },
+    snapTime: (ms, { categoryId, ...bounds }) => options.snap(ms, bounds, categoryId, marks),
     formatTime: options.formatTime,
   });
 

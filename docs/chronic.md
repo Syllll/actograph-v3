@@ -83,7 +83,7 @@ import { importService } from '@services/observations/import.service';
 const observation = await importService.importFromFile(filePath);
 ```
 
-L'API détecte le format, parse et normalise la chronique, puis crée observation, protocole et relevés avec de nouveaux IDs. L'import se fait pour l'utilisateur local connecté. Le frontend recharge l'observation importée.
+L'API détecte le format, parse et normalise la chronique, puis crée observation, protocole et relevés avec de nouveaux IDs, dans une seule transaction : un import refusé ne laisse rien. Un relevé sans date lisible fait refuser le fichier, avec le nom du relevé. L'import se fait pour l'utilisateur local connecté. Le frontend recharge l'observation importée.
 
 Pour le format V1, le parser partagé se trouve dans `packages/core/src/import/chronic-v1/`. Les clés techniques provenant du fichier sont transformées en éléments du protocole et relevés V3. Ne pas présenter le format V1 comme du JSON, ni tenter une lecture texte de son contenu binaire.
 
@@ -117,7 +117,7 @@ Les contrats des fichiers sont détaillés dans [relevés](reading.md#échange-c
 
 ## Autosave et récupération
 
-`use-autosave` détecte les changements de la chronique ouverte et vérifie la sauvegarde toutes les **10 minutes**. Il appelle l'export API pour obtenir les données persistées récentes, puis écrit un fichier `autosave_<id>_<nom>_<timestamp>.jchronic` dans le dossier autosave exposé par Electron.
+`use-autosave` détecte les changements de la chronique ouverte et vérifie la sauvegarde à l'ouverture, puis toutes les **10 minutes**. Il appelle l'export API pour obtenir les données persistées récentes, puis écrit un fichier `autosave_<id>_<nom>_<timestamp>.jchronic` dans le dossier autosave exposé par Electron.
 
 - Au maximum **20** fichiers sont conservés après sauvegarde.
 - Au démarrage, le nettoyage supprime les fichiers de plus de **7 jours**.

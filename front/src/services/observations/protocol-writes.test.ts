@@ -1,6 +1,8 @@
 /** Écritures du protocole en file, lectures dépassées ignorées. */
 import { reactive } from 'vue';
-import { protocolService, ProtocolItemTypeEnum } from './protocol.service';
+import {
+  isReservedObservableName, observableNamesOnlyIn, protocolService, ProtocolItemTypeEnum, type ProtocolItem,
+} from './protocol.service';
 import { useProtocol } from 'src/composables/use-observation/use-protocol';
 import type { IObservation } from './interface';
 
@@ -57,4 +59,18 @@ it('une lecture dépassée n’écrase pas une lecture plus récente', async () 
   old.resolve(answer('Nouvelle ligne'));
   await slow;
   expect(sharedState.currentProtocol?._items?.[0].name).toBe('Poste');
+});
+
+it('refuse un nom d’observable lu comme un commentaire', () => {
+  expect(isReservedObservableName('  # Assis')).toBe(true);
+  expect(isReservedObservableName('Assis #2')).toBe(false);
+});
+
+it('ne rattache à une catégorie que les noms qu’aucune autre ne porte', () => {
+  const category = (id: string, names: string[]) => ({
+    id, name: id, type: 'category', children: names.map((name) => ({ id: `${id}-${name}`, name, type: 'observable' })),
+  });
+  const items = [category('poste', ['Cheffe', 'Vide']), category('lieu', ['Lyon', 'Vide'])] as unknown as ProtocolItem[];
+  expect(observableNamesOnlyIn(items, 'poste')).toEqual(['Cheffe']);
+  expect(observableNamesOnlyIn(items, 'absente')).toEqual([]);
 });

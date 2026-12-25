@@ -146,6 +146,27 @@ describe('atomic observation deletion', () => {
     await expectChronicleActive(other.id);
   });
 
+  it('leaves nothing behind when a chronicle cannot be created entirely', async () => {
+    const create = observations.create({
+      userId,
+      name: 'Import refusé',
+      protocol: { categories: [{ name: 'Posture', observables: [] }] },
+      readings: [
+        {
+          name: 'Assis',
+          type: ReadingTypeEnum.DATA,
+          dateTime: null as unknown as Date,
+        },
+      ],
+    });
+
+    await expect(create).rejects.toThrow();
+    expect(await dataSource.manager.count(Observation)).toBe(0);
+    expect(await dataSource.manager.count(Protocol)).toBe(0);
+    // The next creation still works: nothing holds the write queue.
+    await expect(createChronicle('Suivante')).resolves.toBeDefined();
+  });
+
   it('allows deletion of a chronicle with no protocol, graph or reading', async () => {
     const target = await observations.create({ userId, name: 'Vide' });
     await observations.delete(target.id);

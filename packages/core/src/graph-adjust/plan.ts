@@ -1,5 +1,5 @@
 import { ReadingTypeEnum } from '../enums';
-import { shiftCivilDays } from '../utils/observation-time-zone';
+import { getLocalTimeZone, shiftCivilDays } from '../utils/observation-time-zone';
 import {
   planRangeDelete,
   simulateRangeOperations,
@@ -10,6 +10,7 @@ import {
   type StateRange,
 } from '../utils/state-ranges';
 import { rangeOperationsToBatch, summarizeBatch } from './batch';
+import { isDateOnlyInstant } from './snap';
 import { placementRefusal } from './spans';
 import type {
   AdjustAction,
@@ -112,11 +113,15 @@ function planMoveSegment(model: AdjustModel, action: ActionOf<'move-segment'>): 
   if (segment.minDeltaMs === segment.maxDeltaMs) return refuse('not-movable');
   const { civilDays } = action;
   const days = Math.round(action.deltaMs / DAY_MS);
-  const shift = (ms: number) =>
-    (civilDays ? shiftCivilDays(ms, days, civilDays.timeZone) : ms + Math.round(action.deltaMs));
-  const moves = [segment.startMarkId, segment.endMarkId]
+  const marks = [segment.startMarkId, segment.endMarkId]
     .map((id) => model.marks.find((mark) => mark.id === id))
-    .filter((mark): mark is AdjustMark => !!mark)
+    .filter((mark): mark is AdjustMark => !!mark);
+  // Des relevés pris à une heure réelle se décalent du temps glissé, même si
+  // la chronique n'affiche que les dates.
+  const byDay = marks.every(({ atMs }) => isDateOnlyInstant(atMs, civilDays?.timeZone ?? getLocalTimeZone()));
+  const shift = (ms: number) =>
+    (civilDays && byDay ? shiftCivilDays(ms, days, civilDays.timeZone) : ms + Math.round(action.deltaMs));
+  const moves = marks
     .map((mark) => ({ mark, toMs: shift(mark.atMs) }))
     .map((move) => ({ ...move, deltaMs: move.toMs - move.mark.atMs }));
   if (moves.every(({ deltaMs }) => deltaMs === 0)) return refuse('no-change');

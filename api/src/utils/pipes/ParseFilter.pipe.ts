@@ -24,30 +24,12 @@ export class ParseFilterPipe implements PipeTransform {
     if (value === undefined) return;
 
     const filter = this.parseAndValidate(value, metadata);
-    if (isWebMode()) {
-      if (filter.length > 512 || filter.includes('\0')) {
-        throw new BadRequestException('Invalid search filter');
-      }
-
-      // Échapper les caractères SQL fournis avant de convertir uniquement
-      // les jokers explicites aux extrémités du filtre.
-      return this.escapeLikeWildcards(filter).replace(/^\*|\*$/g, '%');
+    if (isWebMode() && (filter.length > 512 || filter.includes('\0'))) {
+      throw new BadRequestException('Invalid search filter');
     }
 
-    const parsedValue = [...filter];
-
-    if (parsedValue.length > 0) {
-      if (parsedValue[0] === '*') parsedValue[0] = '%';
-
-      const lastIndex = parsedValue.length - 1;
-      if (parsedValue[lastIndex] === '*') parsedValue[lastIndex] = '%';
-    }
-
-    const joined = parsedValue.join('');
-    if (joined === '%') {
-      return joined;
-    }
-
-    return this.escapeLikeWildcards(joined);
+    // Échapper les caractères SQL fournis avant de convertir uniquement
+    // les jokers explicites aux extrémités du filtre.
+    return this.escapeLikeWildcards(filter).replace(/^\*|\*$/g, '%');
   }
 }

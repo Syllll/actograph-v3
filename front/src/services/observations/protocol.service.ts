@@ -149,6 +149,27 @@ export const isObservableNameInUse = (
 };
 
 /**
+ * Un nom qui commence par « # » est lu comme un commentaire : les statistiques
+ * et le graphe ignoreraient tous les relevés de l'observable.
+ */
+export const isReservedObservableName = (name: string): boolean => name.trim().startsWith('#');
+
+/**
+ * Noms des observables d'une catégorie (fin comprise) qu'aucune autre
+ * catégorie ne porte : leurs relevés lui appartiennent sans ambiguïté.
+ */
+export const observableNamesOnlyIn = (
+  items: ProtocolItem[] | undefined | null,
+  categoryId: string,
+): string[] => {
+  const category = items?.find((item) => item.id === categoryId);
+  const others = (items ?? []).filter((item) => item.id !== categoryId);
+  return (category?.children ?? [])
+    .map((child) => child.name)
+    .filter((name) => !isObservableNameInUse(others, name));
+};
+
+/**
  * Écritures du protocole, une à la fois : l'API relit tout le protocole avant
  * d'écrire et refuse (409) celle qui en croise une autre. Renommer une ligne
  * juste après sa grande catégorie perdait ainsi le nom tapé.

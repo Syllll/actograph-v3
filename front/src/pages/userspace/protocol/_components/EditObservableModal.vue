@@ -60,6 +60,7 @@ import {
   ProtocolItem,
   ProtocolItemTypeEnum,
   isObservableNameInUse,
+  isReservedObservableName,
 } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
 import { useI18n } from 'vue-i18n';
@@ -137,8 +138,15 @@ export default defineComponent({
     );
 
     const editObservable = async () => {
-      if (!state.form.name) {
+      const name = state.form.name.trim();
+      if (!name) {
         state.error = t('protocolUi.errObservableNameRequired');
+        return;
+      }
+
+      // Un ancien nom en « # » reste modifiable par ailleurs (description).
+      if (name !== props.observable?.name && isReservedObservableName(name)) {
+        state.error = t('protocolUi.errObservableNameReserved');
         return;
       }
 
@@ -174,12 +182,12 @@ export default defineComponent({
       if (
         isObservableNameInUse(
           observation.protocol.sharedState.currentProtocol._items,
-          state.form.name,
+          name,
           state.form.id
         )
       ) {
         state.error = t('protocolUi.errObservableNameAlreadyUsed', {
-          name: state.form.name.trim(),
+          name,
         });
         return;
       }
@@ -204,7 +212,7 @@ export default defineComponent({
         await protocol.methods.editProtocolItem({
           id: state.form.id,
           protocolId: observation.protocol.sharedState.currentProtocol.id,
-          name: state.form.name,
+          name,
           description: state.form.description || undefined,
           order: state.form.order,
           type: ProtocolItemTypeEnum.Observable,
@@ -215,10 +223,10 @@ export default defineComponent({
         // Ignoré si l'ancien nom était ambigu (partagé par un autre observable
         // encore présent dans le protocole) : impossible de savoir sans risque
         // quels relevés historiques appartiennent à l'un ou à l'autre.
-        if (previousName && previousName !== state.form.name && !previousNameIsAmbiguous) {
+        if (previousName && previousName !== name && !previousNameIsAmbiguous) {
           await observation.readings.methods.renameObservableReadings(
             previousName,
-            state.form.name
+            name
           );
         }
 
@@ -230,7 +238,7 @@ export default defineComponent({
           && newDescription.trim()
         ) {
           await observation.readings.methods.updateObservableReadingsDescription(
-            state.form.name,
+            name,
             previousDescription,
             newDescription,
           );

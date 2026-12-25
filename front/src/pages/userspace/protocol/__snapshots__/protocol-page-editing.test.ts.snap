@@ -478,7 +478,7 @@ exports[`page Protocole : chargement et affichage rendu inchangé 1`] = `
     </div>
   </div><!-- Composants modales -->
   <edit-category-modal-stub modelvalue="false" categoryindex="0"></edit-category-modal-stub>
-  <remove-category-modal-stub modelvalue="false"></remove-category-modal-stub>
+  <remove-category-modal-stub modelvalue="false" removereadings="false"></remove-category-modal-stub>
   <edit-observable-modal-stub modelvalue="false" categoryid=""></edit-observable-modal-stub>
   <remove-observable-modal-stub modelvalue="false" categoryid=""></remove-observable-modal-stub>
   <move-observable-modal-stub modelvalue="false" sourcecategoryid="" categories="[object Object],[object Object],[object Object],[object Object]"></move-observable-modal-stub>

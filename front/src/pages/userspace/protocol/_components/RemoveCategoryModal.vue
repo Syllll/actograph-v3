@@ -33,7 +33,7 @@
 <script lang="ts">
 import { defineComponent, reactive, PropType } from 'vue';
 import { useQuasar } from 'quasar';
-import { ProtocolItem } from '@services/observations/protocol.service';
+import { observableNamesOnlyIn, ProtocolItem } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
 import { useI18n } from 'vue-i18n';
 
@@ -68,6 +68,8 @@ export default defineComponent({
     message: { type: String as PropType<string | null>, default: null },
     warning: { type: String as PropType<string | null>, default: null },
     okLabel: { type: String as PropType<string | null>, default: null },
+    /** Supprime aussi les relevés de la catégorie (Atelier) ; sinon ils restent dans le tableau. */
+    removeReadings: { type: Boolean, default: false },
     cancelLabel: { type: String as PropType<string | null>, default: null },
   },
 
@@ -104,7 +106,18 @@ export default defineComponent({
         state.loading = true;
         state.error = '';
 
+        const names = props.removeReadings
+          ? observableNamesOnlyIn(protocol.sharedState.currentProtocol?._items, props.category.id)
+          : [];
         const result = await protocol.methods.removeItem(props.category.id);
+        if (names.length > 0) {
+          try {
+            await observation.readings.methods.removeObservableReadings(names);
+          } catch (error) {
+            // La catégorie est supprimée et ses relevés déjà retirés ici : la prochaine synchronisation les enverra.
+            console.error('Failed to save the removal of the category readings:', error);
+          }
+        }
 
         $q.notify({
           type: 'positive',

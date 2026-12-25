@@ -345,7 +345,7 @@ export default defineComponent({
         .filter((reading) => reading.name?.toLowerCase().includes(searchLower))
         .map((reading) => ({
           identity: { id: reading.id, tempId: reading.tempId },
-          name: (reading.name ?? '').replace(regex, replaceValue),
+          name: (reading.name ?? '').replace(regex, () => replaceValue),
         }));
 
       for (const replacement of replacements) {

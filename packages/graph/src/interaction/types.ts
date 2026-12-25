@@ -28,7 +28,7 @@ export interface AdjustTargets {
 
 export interface AdjustOptions {
   /** Accrochage d'un instant pendant un glisser. Absent : l'instant est gardé tel quel, borné. */
-  snapTime?: (ms: number, ctx: { msPerPixel: number; min: number; max: number; categoryId: string }) => number;
+  snapTime?: (ms: number, ctx: { msPerPixel: number; min: number; max: number; fromMs: number; categoryId: string }) => number;
   /** Texte de la bulle de temps. Absent : format de l'axe. */
   formatTime?: (ms: number) => string;
 }

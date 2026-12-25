@@ -118,6 +118,14 @@ describe('move-segment', () => {
     expect(shifted(6 * day + 3_600_000)).toEqual([noon('2026-10-26'), noon('2026-10-29')]);
     expect(shifted(-19 * day)).toEqual([noon('2026-10-01'), noon('2026-10-04')]);
     expect([shifted(7 * day), shifted(-20 * day), shifted(day / 3)]).toEqual(['out-of-bounds', 'out-of-bounds', 'no-change']);
+    // Relevés pris à une heure réelle : ils se décalent du temps glissé.
+    readings[1].dateTime = new Date(noon('2026-10-20') + 60_000);
+    readings[2].dateTime = new Date(noon('2026-10-23') + 60_000);
+    const timed = planAdjust(buildAdjustModel(readings, PROTOCOL),
+      { kind: 'move-segment', segmentId: 'id:2', deltaMs: 3 * 3_600_000, civilDays: { timeZone } });
+    expect(timed.ok && timed.operations.length).toBe(2);
+    expect(timed.ok && applyBatch(readings, timed.operations).readings[1].dateTime.getTime())
+      .toBe(noon('2026-10-20') + 60_000 + 3 * 3_600_000);
   });
 
   it('terminé par Fin ou ouvert : seul le début bouge', () => {

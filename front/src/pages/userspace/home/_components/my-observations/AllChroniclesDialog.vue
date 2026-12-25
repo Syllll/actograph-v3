@@ -249,10 +249,10 @@ export default defineComponent({
           state.loading = true;
         }
         try {
-          // The web API accepts up to 512 characters, including the two
-          // wildcard markers. It escapes literal SQL wildcards in the term.
+          // The API looks for the whole name unless the term has wildcard
+          // markers (512 characters at most on the web). It escapes literal SQL wildcards in the term.
           const term = state.searchText.trim();
-          const searchString = isWeb && term ? `*${term}*` : term;
+          const searchString = term ? `*${term}*` : term;
           const response = await observationService.findWithPagination(
             {
               limit: 500,
