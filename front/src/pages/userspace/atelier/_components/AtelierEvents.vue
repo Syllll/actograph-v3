@@ -5,6 +5,7 @@
       flat
       dense
       no-caps
+      no-wrap
       align="left"
       class="atelier-events__add-line"
       icon="mdi-format-vertical-align-center"
