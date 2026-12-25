@@ -13,14 +13,21 @@ export interface McpClientTarget {
   platform: string;
 }
 
-export type McpClientId = 'claude-desktop' | 'claude-code' | 'cursor' | 'vscode';
+export type McpClientId = 'claude-desktop' | 'claude-code' | 'cursor' | 'vscode' | 'other';
 
-export interface McpClientBlock {
-  id: McpClientId;
-  label: string;
-  language: 'json' | 'shell';
-  text: string;
-}
+export type McpClientBlock =
+  | {
+    id: Exclude<McpClientId, 'other'>;
+    label: string;
+    language: 'json' | 'shell';
+    text: string;
+  }
+  /** Toute autre application MCP : valeurs brutes, à recopier champ par champ. */
+  | {
+    id: 'other';
+    language: 'fields';
+    fields: { name: string; value: string }[];
+  };
 
 const environment = ({ key, endpointFile }: McpClientTarget) => ({
   ELECTRON_RUN_AS_NODE: '1',
@@ -60,6 +67,15 @@ export function buildMcpClientBlocks(target: McpClientTarget): McpClientBlock[] 
       label: 'VS Code',
       language: 'json',
       text: json({ servers: { [MCP_SERVER_NAME]: { type: 'stdio', ...server } } }),
+    },
+    {
+      id: 'other',
+      language: 'fields',
+      fields: [
+        { name: 'command', value: target.command },
+        { name: 'argument', value: target.bridgePath },
+        ...Object.entries(env).map(([name, value]) => ({ name, value })),
+      ],
     },
   ];
 }

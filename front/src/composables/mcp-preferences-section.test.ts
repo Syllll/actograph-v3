@@ -6,6 +6,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, ref } from 'vue';
 import fr from 'src/i18n/fr/mcp';
 import en from 'src/i18n/en-US/mcp';
+import { rememberMcpPreferences } from 'src/platform/mcp-preferences-return';
 import McpPreferencesSection from 'src/pages/userspace/_components/mcp/McpPreferencesSection.vue';
 
 const mockApi = {
@@ -16,7 +17,11 @@ const mockApi = {
   launch: jest.fn(),
   createDesktopKey: jest.fn(),
   interventions: jest.fn(),
+  connections: jest.fn(),
+  disconnect: jest.fn(),
+  webAddress: () => 'https://app.test/api/mcp',
 };
+const mockSignInAgain = jest.fn();
 const mockNotify = jest.fn();
 const mockSetEnabled = jest.fn();
 const mockUndo = jest.fn();
@@ -28,6 +33,7 @@ jest.mock('@services/mcp/index.service', () => ({ get mcpService() { return mock
 jest.mock('src/composables/use-mcp-activity', () => ({
   useMcpActivity: () => ({ setEnabled: mockSetEnabled, undo: mockUndo }),
 }));
+jest.mock('src/composables/use-mcp-sign-in-again', () => ({ useMcpSignInAgain: () => mockSignInAgain }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref('fr') }) }));
 jest.mock('@lib-improba/components', () => ({ DDialogCard: defineComponent({ render: () => h('div') }) }));
 jest.mock('quasar', () => ({
@@ -90,6 +96,7 @@ beforeEach(() => {
   jest.resetAllMocks();
   mockDialogs.length = 0;
   mockApi.interventions.mockResolvedValue([]);
+  mockApi.connections.mockResolvedValue([]);
   mockApi.launch.mockResolvedValue({ command: '/app', bridgePath: '/data/mcp/bridge.cjs', platform: 'linux' });
 });
 afterEach(() => wrapper?.unmount());
@@ -207,6 +214,133 @@ describe('what the AI did', () => {
     accept();
     await flushPromises();
     expect(mockUndo).toHaveBeenLastCalledWith(2, true);
+  });
+});
+
+describe('labels of what the AI did', () => {
+  const item = (tool: string, kind: string) => ({
+    id: 1, observationId: 7, observationName: 'Marche', door: 'web', clientName: 'x', tool, kind,
+    summary: 'Added 3 readings', status: 'done', createdAt: 1, undoneAt: null, canUndo: false,
+  });
+
+  it.each([
+    ['add_readings', 'modify', 'mcp.history.tools.add_readings'],
+    ['undo', 'undo', 'mcp.history.kinds.undo'],
+    ['tool_of_tomorrow', 'modify', 'mcp.history.kinds.modify'],
+    ['constructor', 'delete', 'mcp.history.kinds.delete'],
+  ])('%s (%s) reads as %s, with the stored summary below', async (tool, kind, label) => {
+    mockApi.interventions.mockResolvedValue([item(tool, kind)]);
+    await open(settings());
+    const line = find('mcp-intervention').text();
+    expect(line).toContain(label);
+    expect(line.indexOf('Added 3 readings')).toBeGreaterThan(line.indexOf(label));
+  });
+
+  it('exist for the 15 tools, in both languages', () => {
+    const tools = [
+      'actograph_guide', 'list_chronicles', 'get_chronicle', 'get_readings', 'get_statistics',
+      'render_graph', 'export_chronicle', 'history', 'create_chronicle', 'add_readings',
+      'edit_readings', 'edit_protocol', 'edit_chronicle', 'delete_chronicles', 'undo',
+    ];
+    expect(Object.keys(fr.history.tools).sort()).toEqual([...tools].sort());
+    expect(Object.keys(en.history.tools).sort()).toEqual([...tools].sort());
+  });
+});
+
+describe('connected applications (web)', () => {
+  const web = (values = {}) => settings({ enabled: true, door: 'web', desktop: undefined, ...values });
+  const connection = (id: number, application = {}, values = {}) => ({
+    id, createdAt: 1, lastUsedAt: null, expiresAt: 2, isNew: false, ...values,
+    application: {
+      name: 'Claude', origin: 'recognized', local: false, redirectHost: 'claude.ai',
+      redirectUri: 'https://claude.ai/cb', ...application,
+    },
+  });
+  const openWeb = async (view = web()) => {
+    mockApi.visit.mockResolvedValue(view);
+    await open(view);
+  };
+
+  it('is read only on the web, once opened and turned on', async () => {
+    await open(settings({ enabled: true, desktop }));
+    expect(find('mcp-connections').exists()).toBe(false);
+    wrapper.unmount();
+    await openWeb(web({ enabled: false }));
+    expect(mockApi.connections).not.toHaveBeenCalled();
+  });
+
+  it('says how to connect when there is none', async () => {
+    await openWeb();
+    expect(find('mcp-no-connection').exists()).toBe(true);
+    expect(find('mcp-address').text()).toBe('https://app.test/api/mcp');
+  });
+
+  it('tells apart recognised, unknown and new applications', async () => {
+    mockApi.connections.mockResolvedValue([
+      connection(1),
+      connection(2, { name: 'Zed', origin: 'dynamic-registration', local: true, redirectHost: '127.0.0.1' }, { isNew: true }),
+      connection(3, { name: null, origin: 'metadata-document', redirectHost: 'x.test' }, { lastUsedAt: 5 }),
+    ]);
+    await openWeb();
+    const [known, local, nameless] = wrapper.findAll('[data-testid="mcp-connection"]').map((item) => item.text());
+    expect(known).toContain('claude.ai');
+    expect(known).toContain('mcp.connections.recognized');
+    expect(known).not.toContain('mcp.connections.new');
+    expect(local).toContain('mcp.connections.local');
+    expect(local).toContain('mcp.connections.unrecognized');
+    expect(local).toContain('mcp.connections.new');
+    expect(nameless).toContain('x.test');
+    expect(nameless).not.toContain('mcp.connections.claims');
+    expect(nameless).toContain('mcp.connections.lastUsedAt');
+  });
+
+  it.each([
+    ['cut', undefined, 0],
+    ['already gone', { response: { status: 404 } }, 0],
+    ['not cut', { response: { status: 500 } }, 1],
+  ])('asks, then shows the access as %s', async (_, error, left) => {
+    mockApi.connections.mockResolvedValue([connection(4)]);
+    await openWeb();
+    await find('mcp-cut').trigger('click');
+    expect(mockApi.disconnect).not.toHaveBeenCalled();
+    if (error) mockApi.disconnect.mockRejectedValue(error);
+    accept();
+    await flushPromises();
+    expect(mockApi.disconnect).toHaveBeenCalledWith(4);
+    expect(wrapper.findAll('[data-testid="mcp-connection"]')).toHaveLength(left);
+  });
+
+  it('can be read again after a failure', async () => {
+    mockApi.connections.mockRejectedValueOnce(new Error('network'));
+    await openWeb();
+    expect(find('mcp-no-connection').exists()).toBe(false);
+    await find('mcp-connections').find('[role="alert"] button').trigger('click');
+    await flushPromises();
+    expect(find('mcp-no-connection').exists()).toBe(true);
+  });
+
+  it('asks to sign in again when the sign-in is too old to turn the feature on', async () => {
+    await openWeb(web({ enabled: false }));
+    mockApi.enable.mockRejectedValue({ response: { status: 403, data: { code: 'MCP_LOGIN_TOO_OLD' } } });
+    await find('mcp-switch').trigger('click');
+    accept();
+    await flushPromises();
+    expect(mockNotify).not.toHaveBeenCalled();
+    expect(mockDialogs[1].options.title).toBe('mcp.signInAgain.title');
+    expect(mockSignInAgain).not.toHaveBeenCalled();
+    accept();
+    expect(mockSignInAgain).toHaveBeenCalledWith(rememberMcpPreferences);
+    expect(find('mcp-switch').attributes('aria-checked')).toBe('false');
+  });
+
+  it('opens by itself when coming back from that sign-in', async () => {
+    mockApi.settings.mockResolvedValue(web());
+    mockApi.visit.mockResolvedValue(web());
+    wrapper = mount(McpPreferencesSection, {
+      props: { initiallyOpen: true }, global: { stubs, mocks: { $t: (key: string) => key } },
+    });
+    await flushPromises();
+    expect(mockApi.connections).toHaveBeenCalledTimes(1);
   });
 });
 

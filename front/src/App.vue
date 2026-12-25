@@ -1,6 +1,6 @@
 <template>
   <q-layout v-if="isWeb" :view="compact ? 'hHh lpR fFf' : 'hHh lpR fff'" :class="{ 'compact-workspace': compact }">
-    <q-header>
+    <q-header v-if="!standalone">
       <WebConnectionNotice :workspace="workspace" />
     </q-header>
     <q-page-container class="web-viewport" :class="{ 'q-ml-sm': workspace && !compact && drawer.sharedState.showDrawer }">
@@ -28,9 +28,10 @@ export default defineComponent({
   setup() {
     const route = useRoute();
     const workspace = computed(() => route.matched.some(record => record.name === 'user'));
+    const standalone = computed(() => route.name === 'mcp_connect');
     const compact = computed(() => workspace.value && compactWorkspace.value);
     const testPopup = computed(() => isDesktopTest && (route.name === 'popup' || route.name === 'mini_graph_popup'));
-    return { testPopup, isWeb, workspace, compact, drawer: useDrawer() };
+    return { testPopup, isWeb, standalone, workspace, compact, drawer: useDrawer() };
   },
 });
 </script>

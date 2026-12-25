@@ -1,6 +1,6 @@
 export default {
   title: 'Assistants IA (MCP)',
-  intro: 'Laissez votre assistant IA (Claude, ChatGPT, Cursor…) travailler sur vos chroniques.',
+  intro: 'Laissez votre assistant IA (Claude, ChatGPT, Mistral ou toute autre application compatible MCP) travailler sur vos chroniques.',
   enable: 'Autoriser mon assistant IA',
   undo: 'Annuler',
   retry: 'Réessayer',
@@ -27,9 +27,80 @@ export default {
   disable: {
     title: 'Couper l’accès de l’IA ?',
     messageDesktop: 'L’accès est coupé immédiatement et la clé est supprimée.',
-    messageWeb: 'L’accès est coupé immédiatement et les applications connectées sont déconnectées.',
+    messageWeb: 'L’accès est coupé immédiatement et toutes les applications connectées sont déconnectées.',
     confirm: 'Couper l’accès',
     cancel: 'Garder l’accès',
+  },
+  signInAgain: {
+    title: 'Pour votre sécurité, reconnectez-vous',
+    message:
+      'Votre connexion date de plus de 15 minutes. Reconnectez-vous : vous reviendrez à ces réglages.',
+    action: 'Se reconnecter',
+    unsaved:
+      'Des relevés ne sont pas encore enregistrés. Vérifiez votre connexion internet, puis réessayez.',
+  },
+  connect: {
+    title: 'Une application demande l’accès à vos chroniques ActoGraph',
+    loading: 'Lecture de la demande…',
+    loadFailed: 'La demande n’a pas pu être lue. Vérifiez votre connexion internet, puis réessayez.',
+    destination: 'L’accès serait donné à',
+    local: 'une application installée sur cet ordinateur',
+    details: 'Voir l’adresse complète',
+    metadata: 'Fiche d’identité de l’application',
+    recognized: 'reconnue par ActoGraph',
+    claims: 'Elle se présente comme « {name} ».',
+    unrecognized:
+      'Application non reconnue par ActoGraph : n’acceptez que si vous venez vous-même de lancer cette connexion.',
+    account: 'Votre compte ActoGraph',
+    switchAccount: 'Ce n’est pas vous ? Changer de compte',
+    meaning: {
+      title: 'Si vous autorisez',
+      access: 'L’application pourra lire, créer, modifier et supprimer vos chroniques.',
+      confirmations:
+        'Trois actions vous demanderont toujours votre accord : supprimer une chronique, la vider, et revenir en arrière par-dessus vos propres changements.',
+      cut: 'Vous pourrez couper l’accès à tout moment dans Préférences › Assistants IA (MCP).',
+    },
+    onlyIf:
+      'N’acceptez que si vous avez lancé vous-même cette connexion, à l’instant, depuis votre application d’IA.',
+    validMinutes: 'Demande valable encore {count} min.',
+    validSoon: 'Demande valable encore moins d’une minute.',
+    deny: 'Refuser',
+    approve: 'Autoriser',
+    decisionFailed: 'Votre réponse n’a pas pu être envoyée. Réessayez.',
+    approved: 'Accès autorisé',
+    denied: 'Accès refusé',
+    goBack: 'Vous pouvez revenir à votre application d’IA et fermer cet onglet.',
+    invalidTitle: 'Cette demande n’est plus valable',
+    invalid: 'Recommencez la connexion depuis votre application d’IA.',
+    disabled:
+      'L’accès des assistants IA est désactivé pour ce compte. Si vous avez lancé vous-même cette connexion, activez-le dans Préférences › Assistants IA (MCP), puis recommencez depuis votre application d’IA.',
+    loginTooOld:
+      'Votre connexion date de plus de 15 minutes. Vous reviendrez à cette demande juste après.',
+    openApp: 'Ouvrir ActoGraph',
+    signInNotice:
+      'Connectez-vous pour répondre à la demande de votre application d’IA. Se connecter ici ferme votre session ActoGraph sur vos autres appareils.',
+  },
+  connections: {
+    title: 'Applications connectées',
+    empty:
+      'Aucune application connectée. Pour en connecter une, donnez l’adresse ci-dessous à votre application d’IA.',
+    loadFailed: 'La liste n’a pas pu être lue.',
+    address: 'Adresse à donner à votre application d’IA',
+    new: 'Nouvelle connexion',
+    local: 'Application installée sur un ordinateur',
+    recognized: 'reconnue par ActoGraph',
+    claims: 'Se présente comme « {name} »',
+    unrecognized: 'Non reconnue par ActoGraph',
+    createdAt: 'Connectée le {date}',
+    lastUsedAt: 'Dernière utilisation le {date}',
+    neverUsed: 'Pas encore utilisée',
+    expiresAt: 'Accès valable jusqu’au {date}',
+    cut: 'Couper l’accès',
+    cutLabel: 'Couper l’accès : {where}',
+    cutTitle: 'Couper cet accès ?',
+    cutMessage: '{where} : cette application n’aura plus accès à vos chroniques.',
+    cutDone: 'Accès coupé.',
+    cutFailed: 'L’accès n’a pas pu être coupé. Réessayez.',
   },
   desktop: {
     listening: 'Prêt. ActoGraph doit rester ouvert pour que votre IA travaille.',
@@ -60,6 +131,14 @@ export default {
       'La clé n’est plus affichée. Remplacez {placeholder} par la vôtre, ou créez-en une nouvelle.',
     configFailed: 'ActoGraph n’a pas pu préparer la configuration.',
     client: 'Votre assistant',
+    anyClient:
+      'Toute application MCP capable de lancer une commande sur cet ordinateur peut se connecter. Celles de la liste sont des exemples ; pour les autres, choisissez « Autre application ».',
+    otherClient: 'Autre application',
+    fields: {
+      command: 'Commande',
+      argument: 'Argument',
+      variable: 'Variable d’environnement {name}',
+    },
     hints: {
       'claude-desktop':
         'Dans Claude Desktop : Paramètres, Développeur, Modifier la configuration. Collez ce texte, puis redémarrez Claude.',
@@ -67,6 +146,7 @@ export default {
       cursor: 'Collez ce texte dans le fichier .cursor/mcp.json de votre dossier personnel.',
       vscode:
         'Dans VS Code, lancez la commande « MCP: Open User Configuration », puis collez ce texte.',
+      other: 'Recopiez ces valeurs dans les réglages MCP de votre application (serveur local, « stdio »).',
     },
     merge: 'Si le fichier contient déjà d’autres serveurs, ajoutez seulement l’entrée {name}.',
   },
@@ -83,7 +163,24 @@ export default {
       delete: 'Mise à la corbeille',
       undo: 'Annulation',
     },
-    undoLabel: 'Annuler : {summary}',
+    tools: {
+      actograph_guide: 'Guide consulté',
+      list_chronicles: 'Chroniques listées',
+      get_chronicle: 'Chronique consultée',
+      get_readings: 'Relevés consultés',
+      get_statistics: 'Statistiques consultées',
+      render_graph: 'Graphe créé',
+      export_chronicle: 'Chronique exportée',
+      history: 'Historique consulté',
+      create_chronicle: 'Chronique créée',
+      add_readings: 'Ajout de relevés',
+      edit_readings: 'Relevés modifiés',
+      edit_protocol: 'Protocole modifié',
+      edit_chronicle: 'Informations de la chronique modifiées',
+      delete_chronicles: 'Suppression',
+      undo: 'Annulation',
+    },
+    undoLabel: 'Annuler : {action}',
     undone: 'Changement annulé.',
     undoneManual:
       'Changement annulé, ainsi que ce que vous aviez modifié depuis. Annulez cette annulation pour le retrouver.',

@@ -21,10 +21,11 @@
         <q-item-section>
           <q-item-label>{{ item.observationName ?? $t('mcp.history.deletedChronicle') }}</q-item-label>
           <q-item-label class="text-caption">
-            {{ $t(`mcp.history.kinds.${item.kind}`) }}, {{ formatDate(item.createdAt) }}
+            {{ actionLabel(item) }}, {{ formatDate(item.createdAt) }}
             <strong v-if="item.status === 'undone'">{{ $t('mcp.history.status.undone') }}</strong>
           </q-item-label>
-          <q-item-label class="text-caption">{{ item.summary }}</q-item-label>
+          <!-- Rédigé pour l'IA, en anglais. -->
+          <q-item-label class="text-caption mcp-history__summary" lang="en">{{ item.summary }}</q-item-label>
         </q-item-section>
         <q-item-section v-if="item.canUndo" side>
           <q-btn
@@ -33,7 +34,7 @@
             no-caps
             class="q-px-sm"
             :label="$t('mcp.undo')"
-            :aria-label="$t('mcp.history.undoLabel', { summary: item.summary })"
+            :aria-label="$t('mcp.history.undoLabel', { action: actionLabel(item) })"
             :loading="state.undoing === item.id"
             :disable="state.undoing !== null"
             data-testid="mcp-undo"
@@ -49,6 +50,7 @@
 import { defineComponent, onMounted, reactive, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
+import messages from 'src/i18n/fr/mcp';
 import { mcpService, type McpIntervention } from '@services/mcp/index.service';
 import { useMcpActivity } from 'src/composables/use-mcp-activity';
 import { externalChangeRevision } from 'src/utils/observation-mutation-guard';
@@ -59,6 +61,9 @@ const KNOWN_ERRORS = [
   'ALREADY_UNDONE',
   'CHRONICLE_QUOTA_REACHED',
 ];
+
+/** Outils qui ont un libellé ; pour un outil plus récent, le genre de changement suffit. */
+const KNOWN_TOOLS = Object.keys(messages.history.tools);
 
 export default defineComponent({
   name: 'McpHistory',
@@ -124,6 +129,11 @@ export default defineComponent({
       },
     };
 
+    const actionLabel = ({ tool, kind }: McpIntervention) => {
+      if (kind !== 'undo' && KNOWN_TOOLS.includes(tool)) return t(`mcp.history.tools.${tool}`);
+      return t(`mcp.history.kinds.${kind}`);
+    };
+
     const formatDate = (at: number) => new Date(at).toLocaleString(locale.value, {
       dateStyle: 'short',
       timeStyle: 'short',
@@ -133,7 +143,7 @@ export default defineComponent({
     watch(externalChangeRevision, () => { void methods.load(); });
     onMounted(methods.load);
 
-    return { state, methods, formatDate };
+    return { state, methods, actionLabel, formatDate };
   },
 });
 </script>
@@ -142,6 +152,10 @@ export default defineComponent({
 .mcp-history {
   max-height: 320px;
   overflow-y: auto;
+
+  &__summary {
+    opacity: 0.7;
+  }
 
   // Quasar grise ce côté de la ligne : le bouton paraîtrait inactif.
   :deep(.q-item__section--side) {

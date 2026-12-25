@@ -6,7 +6,12 @@ import {
   createWebHistory,
 } from 'vue-router';
 
+import { isWeb } from 'src/platform/runtime';
+import { captureConnectRequest, connectGuard } from 'src/platform/web-connect';
 import routes from './routes';
+
+// Before the history object reads the address.
+if (isWeb) captureConnectRequest();
 
 const createHistory = process.env.SERVER
   ? createMemoryHistory
@@ -23,6 +28,8 @@ const Router = createRouter({
   // quasar.conf.js -> build -> publicPath
   history: createHistory(process.env.VUE_ROUTER_BASE),
 });
+
+if (isWeb) Router.beforeEach(connectGuard);
 
 export default Router;
 

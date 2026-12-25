@@ -14,8 +14,12 @@ const windows: McpClientTarget = {
   key: 'agk_abc',
   platform: 'win32',
 };
-const text = (target: McpClientTarget, id: string) =>
-  buildMcpClientBlocks(target).find((block) => block.id === id)!.text;
+const find = (target: McpClientTarget, id: string) =>
+  buildMcpClientBlocks(target).find((block) => block.id === id)!;
+const text = (target: McpClientTarget, id: string) => {
+  const block = find(target, id);
+  return 'text' in block ? block.text : '';
+};
 
 it.each([linux, windows])('gives JSON that reads back to the exact paths ($platform)', (target) => {
   const server = {
@@ -32,6 +36,20 @@ it.each([linux, windows])('gives JSON that reads back to the exact paths ($platf
   }
   expect(JSON.parse(text(target, 'vscode'))).toEqual({
     servers: { [MCP_SERVER_NAME]: { type: 'stdio', ...server } },
+  });
+});
+
+it.each([linux, windows])('gives any other application the raw values, unquoted ($platform)', (target) => {
+  expect(find(target, 'other')).toEqual({
+    id: 'other',
+    language: 'fields',
+    fields: [
+      { name: 'command', value: target.command },
+      { name: 'argument', value: target.bridgePath },
+      { name: 'ELECTRON_RUN_AS_NODE', value: '1' },
+      { name: 'ACTOGRAPH_MCP_KEY', value: target.key },
+      { name: 'ACTOGRAPH_MCP_ENDPOINT_FILE', value: target.endpointFile },
+    ],
   });
 });
 

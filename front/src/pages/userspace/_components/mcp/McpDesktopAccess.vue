@@ -61,6 +61,7 @@
         <q-btn flat dense no-caps :label="$t('mcp.retry')" @click="methods.loadLaunch" />
       </p>
       <template v-else-if="block">
+        <p class="q-mb-none">{{ $t('mcp.desktop.anyClient') }}</p>
         <q-select
           v-model="state.client"
           outlined
@@ -79,16 +80,34 @@
         <p v-if="!state.key" class="q-mb-none">
           {{ $t('mcp.desktop.configWithoutKey', { placeholder: $t('mcp.desktop.keyPlaceholder') }) }}
         </p>
-        <pre data-testid="mcp-config" tabindex="0">{{ block.text }}</pre>
-        <q-btn
-          outline
-          no-caps
-          class="self-start"
-          icon="content_copy"
-          :label="$t('mcp.copy')"
-          data-testid="mcp-copy-config"
-          @click="methods.copy(block.text)"
-        />
+        <dl v-if="block.language === 'fields'" class="mcp-access__fields" data-testid="mcp-fields">
+          <div v-for="field in block.fields" :key="field.name" class="row no-wrap items-center">
+            <div class="col">
+              <dt class="text-caption">{{ fieldLabel(field.name) }}</dt>
+              <dd><code>{{ field.value }}</code></dd>
+            </div>
+            <q-btn
+              flat
+              round
+              dense
+              icon="content_copy"
+              :aria-label="`${$t('mcp.copy')} : ${fieldLabel(field.name)}`"
+              @click="methods.copy(field.value)"
+            />
+          </div>
+        </dl>
+        <template v-else>
+          <pre data-testid="mcp-config" tabindex="0">{{ block.text }}</pre>
+          <q-btn
+            outline
+            no-caps
+            class="self-start"
+            icon="content_copy"
+            :label="$t('mcp.copy')"
+            data-testid="mcp-copy-config"
+            @click="methods.copy(block.text)"
+          />
+        </template>
       </template>
     </div>
   </div>
@@ -133,7 +152,14 @@ export default defineComponent({
       : []);
     const block = computed(() => blocks.value.find(({ id }) => id === state.client));
     const clientOptions = computed(() =>
-      blocks.value.map(({ id, label }) => ({ value: id, label })));
+      blocks.value.map((item) => ({
+        value: item.id,
+        label: 'label' in item ? item.label : t('mcp.desktop.otherClient'),
+      })));
+    /** Une variable d'environnement garde son nom exact, à recopier tel quel. */
+    const fieldLabel = (name: string) => name === 'command' || name === 'argument'
+      ? t(`mcp.desktop.fields.${name}`)
+      : t('mcp.desktop.fields.variable', { name });
 
     const createKey = async () => {
       state.creating = true;
@@ -181,7 +207,7 @@ export default defineComponent({
 
     onMounted(methods.loadLaunch);
 
-    return { state, block, clientOptions, methods, formatDate, serverName: MCP_SERVER_NAME };
+    return { state, block, clientOptions, fieldLabel, methods, formatDate, serverName: MCP_SERVER_NAME };
   },
 });
 </script>
@@ -198,6 +224,20 @@ export default defineComponent({
     padding: 12px;
     border: 1px solid var(--accent-strong);
     border-radius: 8px;
+  }
+
+  &__fields {
+    margin: 0;
+
+    > div {
+      gap: 8px;
+      padding: 8px 0;
+      border-top: 1px solid var(--button-rest-bg);
+    }
+
+    dd {
+      margin: 0;
+    }
   }
 
   code,

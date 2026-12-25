@@ -1,8 +1,9 @@
 <template>
-  <div v-if="state.settings || state.failed" data-testid="mcp-section">
+  <div v-if="state.settings || state.failed" ref="root" data-testid="mcp-section">
     <q-separator class="q-mb-sm" />
     <q-expansion-item
       dense
+      :default-opened="initiallyOpen"
       header-class="q-pl-sm q-pr-none text-weight-medium"
       :label="$t('mcp.title')"
       @before-show="methods.onOpen"
@@ -46,7 +47,9 @@
               :access="state.settings.desktop"
               @refresh="methods.load"
             />
-            <!-- Web : les applications connectées prendront place ici. -->
+            <McpConnections
+              v-if="state.opened && state.settings.enabled && state.settings.door === 'web'"
+            />
           </template>
 
           <McpHistory v-if="state.opened" />
@@ -57,22 +60,30 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, onMounted, reactive } from 'vue';
+import { defineComponent, nextTick, onMounted, reactive, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { mcpService, type McpSettings } from '@services/mcp/index.service';
 import { useMcpActivity } from 'src/composables/use-mcp-activity';
+import { rememberMcpPreferences } from 'src/platform/mcp-preferences-return';
+import { useMcpSignInAgain } from 'src/composables/use-mcp-sign-in-again';
+import McpConnections from './McpConnections.vue';
 import McpDesktopAccess from './McpDesktopAccess.vue';
 import McpHistory from './McpHistory.vue';
 import McpWarningDialog from './McpWarningDialog.vue';
 
 export default defineComponent({
   name: 'McpPreferencesSection',
-  components: { McpDesktopAccess, McpHistory },
-  setup() {
+  components: { McpConnections, McpDesktopAccess, McpHistory },
+  props: {
+    initiallyOpen: { type: Boolean, default: false },
+  },
+  setup(props) {
     const $q = useQuasar();
     const { t } = useI18n();
     const activity = useMcpActivity();
+    const signInAgain = useMcpSignInAgain();
+    const root = ref<HTMLElement | null>(null);
 
     const state = reactive({
       settings: null as McpSettings | null,
@@ -81,12 +92,25 @@ export default defineComponent({
       saving: false,
     });
 
+    const askSignIn = () => {
+      $q.dialog({
+        title: t('mcp.signInAgain.title'),
+        message: t('mcp.signInAgain.message'),
+        cancel: { label: t('dialogs.cancel'), flat: true, noCaps: true },
+        ok: { label: t('mcp.signInAgain.action'), color: 'accent-strong', noCaps: true },
+      }).onOk(() => { void signInAgain(rememberMcpPreferences); });
+    };
+
     const save = async (change: () => Promise<McpSettings>) => {
       state.saving = true;
       try {
         state.settings = await change();
         activity.setEnabled(state.settings.enabled);
-      } catch {
+      } catch (error: any) {
+        if (error?.response?.data?.code === 'MCP_LOGIN_TOO_OLD') {
+          askSignIn();
+          return;
+        }
         $q.notify({ type: 'negative', message: t('mcp.saveFailed') });
         await methods.load();
       } finally {
@@ -138,9 +162,15 @@ export default defineComponent({
       },
     };
 
-    onMounted(methods.load);
+    onMounted(async () => {
+      await methods.load();
+      if (!props.initiallyOpen || !state.settings) return;
+      await methods.onOpen();
+      await nextTick();
+      root.value?.scrollIntoView?.({ block: 'start' });
+    });
 
-    return { state, methods };
+    return { root, state, methods };
   },
 });
 </script>

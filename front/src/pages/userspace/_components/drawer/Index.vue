@@ -638,6 +638,7 @@ import { useNotifications } from 'src/composables/use-notifications';
 import { useAuth } from '@lib-improba/composables/use-auth';
 import { useLicense } from 'src/composables/use-license';
 import { cloudEnabled, isDesktopTest, isWeb } from 'src/platform/runtime';
+import { takeMcpPreferencesReturn } from 'src/platform/mcp-preferences-return';
 import { useCloud } from 'src/composables/use-cloud';
 import { getLicenseOwnerLabel } from 'src/utils/license-owner-label';
 import Logo from '@lib-improba/components/layouts/Logo.vue';
@@ -752,6 +753,7 @@ export default defineComponent({
 
     onMounted(() => {
       void cloud?.methods.init();
+      if (isWeb && takeMcpPreferencesReturn()) methods.showPreferences(true);
     });
 
     const methods = {
@@ -821,10 +823,11 @@ export default defineComponent({
         });
       },
 
-      openPreferencesDialog: () => {
+      openPreferencesDialog: () => methods.showPreferences(false),
+      showPreferences: (mcpOpen: boolean) => {
         createDialog({
           component: PreferencesDialog,
-          componentProps: {},
+          componentProps: { mcpOpen },
           persistent: true,
         });
       },

@@ -56,7 +56,7 @@
             />
           </div>
         </template>
-        <McpPreferencesSection />
+        <McpPreferencesSection :initially-open="mcpOpen" />
       </div>
     </DDialogCard>
   </q-dialog>
@@ -80,6 +80,10 @@ import {
 export default defineComponent({
   name: 'PreferencesDialog',
   components: { DDialogCard, McpPreferencesSection },
+  props: {
+    /** Ouvre la section des assistants IA, au retour d'une reconnexion. */
+    mcpOpen: { type: Boolean, default: false },
+  },
   emits: [...useDialogPluginComponent.emits],
   setup() {
     const { dialogRef, onDialogHide, onDialogCancel } = useDialogPluginComponent();

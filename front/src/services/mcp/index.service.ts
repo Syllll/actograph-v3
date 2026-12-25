@@ -1,7 +1,7 @@
 import { api } from 'src/../lib-improba/boot/axios';
 import httpUtils from '@services/utils/http.utils';
 
-// Miroir de `api/src/mcp/contracts/settings-api.ts`.
+// Miroir de `settings-api.ts` et `web-api.ts` dans `api/src/mcp/contracts/`.
 
 export type McpInterventionKind = 'create' | 'modify' | 'delete' | 'undo';
 
@@ -62,6 +62,36 @@ export interface McpUndoResult {
   overwroteManualWork: boolean;
 }
 
+/** Application qui demande ou détient un accès par le web. */
+export interface McpWebApplication {
+  /** Sûr si `recognized`, sinon simplement déclaré par l'application. */
+  name: string | null;
+  origin: 'recognized' | 'metadata-document' | 'dynamic-registration';
+  /** L'accès repart vers l'ordinateur où tourne ce navigateur. */
+  local: boolean;
+  redirectHost: string;
+  redirectUri: string;
+  metadataUrl?: string;
+}
+
+export type McpWebRequestBlocker = 'disabled' | 'not-entitled' | 'login-too-old';
+
+export interface McpWebRequest {
+  application: McpWebApplication;
+  account: { username: string };
+  expiresAt: number;
+  blocker: McpWebRequestBlocker | null;
+}
+
+export interface McpWebConnection {
+  id: number;
+  application: McpWebApplication;
+  createdAt: number;
+  lastUsedAt: number | null;
+  expiresAt: number;
+  isNew: boolean;
+}
+
 /** Ce qu'un client d'IA doit lancer pour joindre l'application de bureau. */
 export interface McpLaunch {
   command: string;
@@ -98,6 +128,27 @@ export const mcpService = {
   async undo(id: number, includeLater = false): Promise<McpUndoResult> {
     return (await api().post(`${adminUrl()}/interventions/${id}/undo`, { includeLater })).data;
   },
+  /** Le jeton scellé voyage toujours dans le corps, jamais dans l'adresse. */
+  async describeRequest(request: string): Promise<McpWebRequest & { remainingMs: number }> {
+    const { data, headers } = await api().post(`${adminUrl()}/oauth/requests/describe`, { request });
+    // L'horloge du poste peut être fausse : compter depuis celle du serveur.
+    const now = Date.parse(headers?.date) || Date.now();
+    return { ...data, remainingMs: data.expiresAt - now };
+  },
+  async decideRequest(
+    decision: 'approve' | 'deny',
+    request: string,
+  ): Promise<{ redirectTo: string }> {
+    return (await api().post(`${adminUrl()}/oauth/requests/${decision}`, { request })).data;
+  },
+  async connections(): Promise<McpWebConnection[]> {
+    return (await api().get(`${adminUrl()}/connections`)).data;
+  },
+  async disconnect(id: number): Promise<void> {
+    await api().delete(`${adminUrl()}/connections/${id}`);
+  },
+  /** Adresse à donner à une application d'IA pour joindre la version web. */
+  webAddress: (): string => `${httpUtils.apiUrl()}/mcp`,
   /** Bureau seulement. Met aussi à jour la copie du pont après une mise à jour. */
   async launch(): Promise<McpLaunch | null> {
     const result = (await window.api?.invoke('get-mcp-launch')) as
