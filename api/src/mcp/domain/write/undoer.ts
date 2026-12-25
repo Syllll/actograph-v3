@@ -1,9 +1,15 @@
 import { lockObservationOwner } from '@core/observations/services/observation-quota';
+import { resolveChronicleType } from '@actograph/core';
 import { Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { UserId } from '../../contracts/context';
 import { McpToolError } from '../../contracts/errors';
 import { formatInterventionId } from '../../contracts/ids';
+import {
+  ChronicleSnapshotV1,
+  sameDisplay,
+  withDisplayOf,
+} from '../../contracts/snapshot';
 import type { McpCallContext } from '../../contracts/tool';
 import { McpDb } from '../../db/mcp-db';
 import { OwnedChronicles } from '../owned-chronicles';
@@ -13,7 +19,12 @@ import { Actor, InterventionRow, Interventions } from './interventions';
 import { writeLimit } from './limits';
 import { assertNotRecording } from './recording';
 import { Restorer } from './restorer';
-import { chronicleHash, withReadings } from './snapshot-codec';
+import {
+  chronicleHash,
+  LoadedChronicle,
+  toSnapshot,
+  withReadings,
+} from './snapshot-codec';
 import { moveToTrash } from './trash';
 import { planUndo, UndoPlan } from './undo-plan';
 
@@ -27,6 +38,25 @@ export interface UndoOutcome {
   state: 'active' | 'trash';
   /** Un travail fait à la main a été défait aussi ; annuler ceci le rend. */
   overwroteManualWork: boolean;
+  /**
+   * Les couleurs et la vue sont revenues en arrière avec le contenu. Faux aussi
+   * quand l'affichage actuel a été gardé, ou n'avait pas changé.
+   */
+  displayChangesReverted: boolean;
+  /** Interventions plus anciennes qui ne peuvent plus être annulées. */
+  evicted: number;
+}
+
+/** Réponse à l'outil : `replayed`, un nouvel essai qui n'a rien défait de plus. */
+export interface AssistantUndoOutcome {
+  chronicleId: number;
+  interventionId: number;
+  evicted: number;
+  /** Null : la réponse de la première fois n'est plus gardée. */
+  done: Omit<UndoOutcome, 'chronicleId' | 'interventionId' | 'evicted'> | null;
+  replayed: boolean;
+  /** Envoi rejoué, dont l'annulation a été annulée depuis. */
+  undone: boolean;
 }
 
 interface UndoRequest {
@@ -34,6 +64,9 @@ interface UndoRequest {
   chronicleId: number;
   toInterventionId?: number;
   includeLater?: boolean;
+  requestId?: string;
+  /** Tous les arguments de l'appel, avec `requestId`. */
+  input?: object;
 }
 
 type Confirm = (
@@ -57,15 +90,31 @@ export class Undoer {
   async undo(
     ctx: McpCallContext,
     request: UndoRequest & { confirmationTicket?: string },
-  ): Promise<UndoOutcome> {
+  ): Promise<AssistantUndoOutcome> {
     const { tool, chronicleId } = request;
     return this.confirmations.guard(ctx, () =>
       this.db.write([chronicleId], async (manager) => {
         await this.db.assertEnabled(manager, ctx);
+        // Avant tout : un nouvel essai après une coupure irait un pas plus loin.
+        const replay = await this.interventions.replay(
+          manager,
+          ctx.userId,
+          request,
+        );
+        if (replay) {
+          return {
+            chronicleId,
+            interventionId: replay.interventionId,
+            evicted: 0,
+            done: replay.result as AssistantUndoOutcome['done'],
+            replayed: true,
+            undone: replay.undone,
+          };
+        }
         await this.interventions.assertWithinLimits(manager, ctx.userId, {
           writes: 1,
         });
-        return this.run(manager, ctx, request, (tx, plan, chronicle) =>
+        const confirm: Confirm = (tx, plan, chronicle) =>
           this.confirmations.require(tx, ctx, {
             tool,
             targets: [{ chronicleId, contentHash: chronicle.contentHash }],
@@ -75,8 +124,21 @@ export class Undoer {
             },
             ticket: request.confirmationTicket,
             sayToUser: question(plan, chronicle.name),
-          }),
+          });
+        const { interventionId, evicted, ...done } = await this.run(
+          manager,
+          ctx,
+          request,
+          confirm,
         );
+        return {
+          chronicleId,
+          interventionId,
+          evicted,
+          done,
+          replayed: false,
+          undone: false,
+        };
       }),
     );
   }
@@ -147,7 +209,10 @@ export class Undoer {
       await assertNotRecording(manager, current, last.contentHashAfter);
     }
     const hash = current.deletedAt ? null : chronicleHash(current);
-    const plan = planUndo(rows, hash, toInterventionId);
+    const plan = planUndo(rows, hash, toInterventionId, {
+      clientName: actor.clientName,
+      now: Date.now(),
+    });
     if (!plan) {
       if (toInterventionId === undefined) {
         throw new McpToolError(
@@ -201,6 +266,18 @@ export class Undoer {
     const snapshot = plan.toTrash
       ? null
       : await this.interventions.snapshot(manager, userId, target.id);
+    // Rien de ce qui est défait n'avait touché à l'affichage : celui que
+    // l'utilisateur a réglé depuis n'a pas à disparaître avec.
+    const keptDisplay =
+      !!snapshot &&
+      !current.deletedAt &&
+      [target, ...later].every(leavesDisplay) &&
+      sameType(current, snapshot);
+    const displayChangesReverted =
+      !!snapshot &&
+      !current.deletedAt &&
+      !keptDisplay &&
+      !sameDisplay(toSnapshot(current), snapshot);
     const interventionId = await this.interventions.record(manager, actor, {
       chronicleId,
       tool,
@@ -211,9 +288,19 @@ export class Undoer {
           : `Undid: ${target.summary}`,
       before: current.deletedAt ? null : current,
       undoTarget: target.id,
+      requestId: request.requestId,
+      input: request.input,
+      keptDisplay,
+      // Seul chemin de retour vers ce que l'utilisateur avait fait ensuite.
+      pinned: plan.overwritesManualWork || plan.toTrash,
     });
-    if (snapshot) await this.restorer.restore(manager, current, snapshot);
-    else await moveToTrash(manager, chronicleId);
+    if (snapshot) {
+      await this.restorer.restore(
+        manager,
+        current,
+        keptDisplay ? withDisplayOf(snapshot, toSnapshot(current)) : snapshot,
+      );
+    } else await moveToTrash(manager, chronicleId);
     const after = snapshot
       ? withReadings(
           await this.chronicles.load(manager, userId, chronicleId, {
@@ -221,22 +308,54 @@ export class Undoer {
           }),
         )
       : null;
-    await this.interventions.complete(manager, interventionId, after);
+    const done = {
+      name: after?.name ?? current.name,
+      reverted: [...later, target],
+      state: after ? ('active' as const) : ('trash' as const),
+      overwroteManualWork: plan.overwritesManualWork,
+      displayChangesReverted,
+    };
+    await this.interventions.complete(manager, interventionId, after, {
+      ...(request.requestId !== undefined && { result: done }),
+    });
     await this.interventions.refreshStatuses(manager, userId, chronicleId);
-    await this.interventions.prune(manager, userId, {
+    const evicted = await this.interventions.prune(manager, userId, {
       chronicleIds: [chronicleId],
       interventionIds: [interventionId],
       strict: false,
     });
-    return {
-      chronicleId,
-      name: after?.name ?? current.name,
-      interventionId,
-      reverted: [...later, target],
-      state: after ? 'active' : 'trash',
-      overwroteManualWork: plan.overwritesManualWork,
-    };
+    return { chronicleId, interventionId, evicted, ...done };
   }
+}
+
+/** Outils qui ne changent que le contenu, sauf un changement de type. */
+const CONTENT_TOOLS: ReadonlySet<string> = new Set([
+  'add_readings',
+  'edit_readings',
+  'edit_chronicle',
+]);
+
+/** Dans le doute, faux : l'affichage revient alors avec le reste, et on le dit. */
+const leavesDisplay = (row: InterventionRow): boolean =>
+  row.kind === 'undo'
+    ? row.keptDisplay
+    : row.kind === 'modify' && CONTENT_TOOLS.has(row.tool);
+
+/** Un type a ses propres réglages d'affichage : ils vont avec lui. */
+function sameType(
+  current: LoadedChronicle,
+  { observation }: ChronicleSnapshotV1,
+): boolean {
+  const mode = observation.mode as LoadedChronicle['mode'] | null;
+  return (
+    (mode ?? 'calendar') === current.mode &&
+    current.chronicleType ===
+      resolveChronicleType({
+        mode,
+        meta: observation.meta,
+        videoPath: current.hasVideo ? 'video' : null,
+      })
+  );
 }
 
 /** Même réponse pour une intervention absente et pour celle d'un autre compte. */

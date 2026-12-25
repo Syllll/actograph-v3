@@ -5,9 +5,10 @@ import { Protocol } from '@core/observations/entities/protocol.entity';
 import { Reading } from '@core/observations/entities/reading.entity';
 import { EntityManager, In, IsNull } from 'typeorm';
 import { McpToolError } from '../../contracts/errors';
-import type { SnapshotReading } from '../../contracts/snapshot';
+import type { SnapshotLike, SnapshotReading } from '../../contracts/snapshot';
 import type { McpCallContext, McpToolDeps } from '../../contracts/tool';
 import { missingOriginals } from './originals';
+import { sortKeys } from './request-hash';
 import { chunks, insertReadings, overwriteReadings } from './save-readings';
 import type { LoadedChronicle } from './snapshot-codec';
 
@@ -137,7 +138,7 @@ export async function guardEmptying(
   request: {
     tool: string;
     before: LoadedChronicle;
-    after: Parameters<typeof write.confirmations.wouldEmpty>[3];
+    after: Pick<SnapshotLike, 'protocol' | 'readings'>;
     operation: unknown;
     ticket?: string;
     dryRun?: boolean;
@@ -155,19 +156,7 @@ export async function guardEmptying(
   }
   return (await write.confirmations.wouldEmpty(manager, ctx, before, after))
     ? [
-        'This would remove most of the content of the chronicle: without "dryRun", ActoGraph will first ask for the agreement of the user.',
+        'This would remove or overwrite most of the content of the chronicle: without "dryRun", ActoGraph will first ask for the agreement of the user.',
       ]
     : [];
-}
-
-/** Le même envoi, clés écrites dans un autre ordre, garde son ticket. */
-function sortKeys(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortKeys);
-  if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([, item]) => item !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : 1))
-      .map(([key, item]) => [key, sortKeys(item)]),
-  );
 }

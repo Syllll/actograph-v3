@@ -6,11 +6,12 @@ import type { Clock } from '../read/times';
 import { DAY, HOUR, MINUTE } from './limits';
 
 const CLOCK = /^([+-])(\d{1,7}):([0-5]\d):([0-5]\d)(?:\.(\d{1,3}))?$/;
-const AMOUNT = /^([+-])(\d{1,12})(?:[.,](\d{1,3}))?\s*(ms|s|min|h|d)$/i;
+const AMOUNT = /^([+-])(\d{1,12})(?:[.,](\d{1,3}))?\s*(ms|s|min|m|h|d)$/i;
 const UNITS: Record<string, number> = {
   ms: 1,
   s: 1_000,
   min: MINUTE,
+  m: MINUTE,
   h: HOUR,
 };
 
@@ -47,7 +48,7 @@ export function parseShift(value: string, field: string): Shift {
       'INVALID_DURATION',
       `${field}: ${quote(
         value,
-      )} is not a shift. Send a sign and a duration, such as "+90s", "-00:02:00", "+1h" or "+1d" ("+" is later, "-" is earlier; whole days keep the clock time).`,
+      )} is not a shift. Send a sign and a duration, such as "+90s", "+2min", "-00:02:00", "+1h" or "+1d", with one unit among ms, s, min, h and d; for 1 h 30 send "+01:30:00" ("+" is later, "-" is earlier; whole days keep the clock time).`,
       { field },
     );
   }

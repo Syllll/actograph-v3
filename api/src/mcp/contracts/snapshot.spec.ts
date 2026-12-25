@@ -1,5 +1,10 @@
 import { ANNOTATIONS_META_KEY } from '@actograph/core';
-import { ChronicleSnapshotV1, contentHash } from './snapshot';
+import {
+  ChronicleSnapshotV1,
+  contentHash,
+  sameDisplay,
+  withDisplayOf,
+} from './snapshot';
 
 const items = (change: Record<string, unknown> = {}) =>
   JSON.stringify([
@@ -137,5 +142,50 @@ describe('contentHash', () => {
 
   it('accepts an unreadable protocol', () => {
     expect(changes((s) => (s.protocol.items = '{'))).toBe(true);
+  });
+});
+
+describe('withDisplayOf', () => {
+  const shown = () => {
+    const current: any = base();
+    current.observation.meta = {
+      ...current.observation.meta,
+      uiScale: 1.5,
+      graphTimeRange: { start: 1, end: 2 },
+      futureKey: 'current',
+    };
+    current.protocol.items = items({
+      name: 'Renamed',
+      graphPreferences: { color: '#abcdef' },
+    });
+    return current;
+  };
+
+  it('takes the display of the current state, and the content of the old one', () => {
+    const merged = withDisplayOf(base(), shown());
+    expect(contentHash(merged)).toBe(contentHash(base()));
+    expect(merged.observation.meta).toEqual({
+      ...(base().observation.meta as object),
+      uiScale: 1.5,
+      graphTimeRange: { start: 1, end: 2 },
+    });
+    expect(JSON.parse(merged.protocol?.items ?? '')).toMatchObject([
+      { name: 'Posture', graphPreferences: { color: '#abcdef' } },
+    ]);
+  });
+
+  it('keeps an unreadable protocol as it was', () => {
+    const damaged: any = base();
+    damaged.protocol.items = '{';
+    expect(withDisplayOf(damaged, shown()).protocol?.items).toBe('{');
+  });
+
+  it('knows whether the display differs', () => {
+    expect(sameDisplay(base(), base())).toBe(true);
+    expect(sameDisplay(base(), shown())).toBe(false);
+    const renamed = base();
+    renamed.observation.name = 'Course';
+    renamed.readings = [];
+    expect(sameDisplay(base(), renamed)).toBe(true);
   });
 });

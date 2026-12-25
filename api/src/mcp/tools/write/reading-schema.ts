@@ -46,7 +46,7 @@ export const KIND = {
 export const REQUEST_ID = {
   type: 'string',
   description:
-    'Your own unique id for this change, 8 to 100 letters, digits, "-", "_" or ".". If the answer is lost, send the same call with the same id: it is applied only once.',
+    'Your own unique id for this change, 8 to 100 letters, digits, "-", "_" or ".". Use one new id per distinct request, a UUID for example. If the answer is lost, send the same call with the same id: it is applied only once.',
 };
 
 export const DRY_RUN = {
@@ -88,5 +88,15 @@ export const operationList = (anyOf: ReturnType<typeof operation>[]) => ({
     'Operations, applied in this order. If one is refused, none is applied.',
   minItems: 1,
   maxItems: 50,
-  items: { anyOf },
+  items: {
+    anyOf: [
+      ...anyOf,
+      // Laisse passer toute autre forme jusqu'à `checkOperations`, qui dit la
+      // faute de la bonne opération ; le SDK, lui, les énumérerait toutes.
+      {
+        type: 'object',
+        description: 'Anything else is refused with an explanation.',
+      },
+    ],
+  },
 });

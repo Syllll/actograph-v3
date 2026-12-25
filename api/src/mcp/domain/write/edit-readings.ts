@@ -33,6 +33,7 @@ import { commentName, readingKey } from './reading-rows';
 import { msOf, Placement, ReadingsDraft } from './readings-draft';
 import { planReplacement, RangeRow } from './replace-range';
 import { changesOf, guardEmptying, saveChanges } from './save-changes';
+import { reviewPauses, reviewSpan } from './session-review';
 import {
   findReadingName,
   findReadings,
@@ -109,6 +110,7 @@ export async function editReadings(
       tool: TOOL,
       chronicleId: parseChronicleId(ctx.door, chronicleId),
       requestId,
+      input,
       dryRun,
       summary: () => summary,
     },
@@ -195,6 +197,19 @@ class ReadingsEdit {
     this.problems.throwIfAny();
     warnings.push(...draft.review(protocol, shown));
     warnings.push(...draft.nowCountedWarning());
+    warnings.push(
+      ...reviewSpan(
+        this.before.chronicleType,
+        shown,
+        new ReadingsDraft(this.before).session().bounds,
+        draft.session().bounds,
+        draft.rows.map(msOf),
+      ),
+      ...reviewPauses(
+        this.before.meta,
+        draft.rows.map((row) => ({ ...row, sent: draft.touched.has(row.id) })),
+      ),
+    );
     const annotationsMoved = this.annotations.changed();
     const excludedFromAnalysis = draft.describeExcluded();
     return {
@@ -388,6 +403,9 @@ class ReadingsEdit {
       });
       return undefined;
     }
+    if ('days' in by && clock.mode === 'calendar') {
+      this.warnSkippedHour(rows, placements, clock);
+    }
     // Un relevé déjà hors séance y reste : le décaler ne doit pas la déplacer.
     const counted = draft.counted('now');
     const start = draft.rows;
@@ -434,6 +452,32 @@ class ReadingsEdit {
       `Shifted ${count(rows.length, 'reading')} by ${operation.by.trim()}`,
     );
     return { shifted: rows.length, by: operation.by.trim() };
+  }
+
+  /** « +1d » garde l'heure de la montre, sauf si elle n'existe pas ce jour-là. */
+  private warnSkippedHour(
+    rows: readonly SnapshotReading[],
+    placements: readonly Placement[],
+    clock: Clock,
+  ): void {
+    const time = (ms: number) => formatTime(ms, clock).slice(11);
+    const changed = placements.flatMap(({ ms }, index) => {
+      const from = msOf(rows[index]);
+      return time(from) === time(ms)
+        ? []
+        : [`${formatTime(from, clock)} became ${formatTime(ms, clock)}`];
+    });
+    if (!changed.length) return;
+    this.warnings.push(
+      `${count(
+        changed.length,
+        'shifted reading',
+      )} could not keep the clock time, which does not exist on the new date because the clocks go forward: ${changed
+        .slice(0, 3)
+        .join(', ')}${
+        changed.length > 3 ? ` and ${changed.length - 3} more` : ''
+      }.`,
+    );
   }
 
   private rename(

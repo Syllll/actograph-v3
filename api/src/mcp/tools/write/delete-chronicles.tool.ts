@@ -4,6 +4,7 @@ import {
   parseChronicleId,
 } from '../../contracts/ids';
 import type { McpToolDefinition } from '../../contracts/tool';
+import { describeEvicted } from '../../domain/write/write-report';
 
 interface Input {
   ids: string[];
@@ -14,7 +15,7 @@ export const CONFIRMATION_TICKET = {
   type: 'string',
   maxLength: 100,
   description:
-    'Only after a "confirmation_required" answer, and only once the user has said yes: the "confirmationTicket" of that answer. Valid 10 minutes, once, for the same arguments.',
+    'Only after a "confirmation_required" answer, and only once the user has said yes: the "confirmationTicket" of that answer. Valid 10 minutes, once, for the same arguments. Never send it on your own initiative: the yes must come from the user, in a message written after the question.',
 };
 
 export const deleteChroniclesTool: McpToolDefinition<Input> = {
@@ -45,7 +46,7 @@ export const deleteChroniclesTool: McpToolDefinition<Input> = {
   },
   kind: 'write',
   async handler(ctx, input, { write }) {
-    const deleted = await write.writer.remove(ctx, {
+    const { deleted, evicted } = await write.writer.remove(ctx, {
       tool: 'delete_chronicles',
       chronicleIds: input.ids.map((id) => parseChronicleId(ctx.door, id)),
       confirmationTicket: input.confirmationTicket,
@@ -63,6 +64,7 @@ export const deleteChroniclesTool: McpToolDefinition<Input> = {
           ),
         })),
         howToRestore: 'Call undo with the id of the chronicle.',
+        ...(evicted && { warnings: describeEvicted(evicted) }),
       },
     };
   },

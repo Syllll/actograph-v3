@@ -42,6 +42,7 @@ import {
   tally,
 } from './reading-rows';
 import { insertReadings } from './save-readings';
+import { reviewSpan } from './session-review';
 import { defaultBounds, planNewSession } from './session-plan';
 import { cleanName, TEXT_LIMITS } from './text';
 import { requestedTimeZone } from './time-zone';
@@ -88,6 +89,7 @@ export async function createChronicle(
     {
       tool: 'create_chronicle',
       requestId: input.requestId,
+      input,
       dryRun: input.dryRun,
       summary: `Created ${quoteName(input.name)} with ${count(
         input.readings?.length ?? 0,
@@ -200,6 +202,13 @@ async function planCreation(
   const session = planNewSession(planned.readings, bounds);
   warnings.push(
     ...reviewReadings(planned.readings, new Set(), mode === 'calendar'),
+    ...reviewSpan(
+      type,
+      clock,
+      null,
+      session.bounds,
+      session.rows.map(({ ms }) => ms),
+    ),
   );
   if (bounds && input.session?.end === undefined) {
     warnings.push(

@@ -14,7 +14,7 @@ export const historyTool: McpToolDefinition<Input> = {
   name: 'history',
   title: 'History of AI changes',
   description:
-    'Lists the changes made to the chronicles by AI assistants ("interventions"), most recent first, and the chronicles that AI assistants moved to the trash ("corbeille"). Use it before undo, to find what can be undone. It does not show what the user changed or deleted by hand in ActoGraph. Kept for 30 days.',
+    'Lists the changes made to the chronicles by AI assistants ("interventions"), most recent first, and the chronicles that AI assistants moved to the trash ("corbeille"). Use it before undo, to find what can be undone. It does not show what the user changed or deleted by hand in ActoGraph. The list goes back 30 days; "canUndo" says what can still be undone: the last 30 changes of each chronicle, and every large removal.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -40,13 +40,14 @@ export const historyTool: McpToolDefinition<Input> = {
   },
   kind: 'read',
   async handler(ctx, input, { write }) {
-    const { door, userId } = ctx;
+    const { door, userId, clientName } = ctx;
     const { interventions, trash } = await write.history.forAssistant(userId, {
       chronicleId:
         input.chronicleId === undefined
           ? undefined
           : parseChronicleId(door, input.chronicleId),
       limit: input.limit ?? 20,
+      clientName,
     });
     return {
       structured: {

@@ -41,6 +41,7 @@ import { Problems } from './problems';
 import { checkDescription, ProtocolDraft } from './protocol-draft';
 import { msOf, ReadingsDraft } from './readings-draft';
 import { ChronicleTarget, changesOf, saveChanges } from './save-changes';
+import { reviewSpan } from './session-review';
 import type { LoadedChronicle } from './snapshot-codec';
 import { cleanName, TEXT_LIMITS } from './text';
 import { canonicalTimeZone } from './time-zone';
@@ -73,6 +74,7 @@ export async function editChronicle(
       tool: 'edit_chronicle',
       chronicleId: parseChronicleId(ctx.door, input.chronicleId),
       requestId,
+      input,
       dryRun,
       summary: () => summary,
     },
@@ -125,6 +127,17 @@ class ChronicleEdit {
     }
     problems.throwIfAny();
 
+    if (closeRecording) {
+      this.warnings.push(
+        ...reviewSpan(
+          this.before.chronicleType,
+          clock,
+          new ReadingsDraft(this.before).session().bounds,
+          draft.session().bounds,
+          draft.rows.map(msOf),
+        ),
+      );
+    }
     const counted = draft.counted('now');
     const excluded = draft.data().filter(({ id }) => !counted.has(id)).length;
     return {

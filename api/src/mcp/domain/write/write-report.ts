@@ -2,6 +2,8 @@ import type { Door } from '../../contracts/context';
 import { formatChronicleId, formatInterventionId } from '../../contracts/ids';
 import { Clock, formatDuration, timeFields } from '../read/times';
 import type { WriteOutcome } from './chronicle-writer';
+import { count } from './confirmations';
+import { writeLimit } from './limits';
 import { MAX_ROWS } from './problems';
 import type { SessionPlan } from './session-plan';
 
@@ -39,21 +41,38 @@ export function describeExcluded(rows: readonly number[]) {
   };
 }
 
+/** Une annulation devenue impossible se dit, au moment où elle le devient. */
+export function describeEvicted(evicted: number): string[] {
+  if (!evicted) return [];
+  const [what, days] = [
+    count(evicted, 'older AI change'),
+    writeLimit('retentionDays'),
+  ];
+  return [
+    `${what} can no longer be undone: for ${days} days, ActoGraph keeps the state before the last ${writeLimit(
+      'snapshotsPerChronicle',
+    )} changes of each chronicle and before every large removal, within a storage limit. "history" says what can still be undone.`,
+  ];
+}
+
 /** Réponse commune aux outils qui ajoutent des relevés. */
 export function answer(
   door: Door,
   outcome: WriteOutcome<WriteAnswer>,
   dryRun = false,
 ): WriteAnswer {
+  const result = outcome.evicted
+    ? withWarnings(outcome.result, describeEvicted(outcome.evicted))
+    : outcome.result;
   if (dryRun) {
     return {
       status: 'dry_run',
       message:
         'Nothing was written. Send the same call without "dryRun" to write it.',
-      ...outcome.result,
+      ...result,
     };
   }
-  const { result, replayed, undone } = outcome;
+  const { replayed, undone } = outcome;
   return {
     status: 'done',
     id: formatChronicleId(door, outcome.chronicleId),
@@ -71,4 +90,12 @@ export function answer(
           }.`,
     }),
   };
+}
+
+function withWarnings(
+  result: WriteAnswer | null,
+  added: readonly string[],
+): WriteAnswer {
+  const warnings = Array.isArray(result?.warnings) ? result?.warnings : [];
+  return { ...result, warnings: [...(warnings ?? []), ...added] };
 }

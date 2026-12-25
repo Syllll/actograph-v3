@@ -1,4 +1,5 @@
 import { foldName, matchName } from '../read/names';
+import { dropHalfCharacters } from './text';
 
 export type IndexedMatch =
   | { kind: 'found'; name: string }
@@ -29,8 +30,10 @@ export class NameIndex {
     return [...this.exact];
   }
 
-  find(wanted: string): IndexedMatch {
-    if (this.exact.has(wanted)) return { kind: 'found', name: wanted };
+  find(sent: string): IndexedMatch {
+    if (this.exact.has(sent)) return { kind: 'found', name: sent };
+    // Les noms du protocole en ont été débarrassés aussi (`cleanName`).
+    const wanted = dropHalfCharacters(sent);
     const same = this.folded.get(foldName(wanted));
     if (!same) return { kind: 'unknown' };
     const match = matchName(wanted, same);

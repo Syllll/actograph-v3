@@ -7,6 +7,7 @@ import {
   editProtocol,
   EditProtocolInput,
 } from '../../domain/write/edit-protocol';
+import { checkOperations } from '../../domain/write/operation-check';
 import { CONFIRMATION_TICKET } from './delete-chronicles.tool';
 import {
   closedObject,
@@ -36,6 +37,109 @@ const POSITION = {
     'Place among its neighbours, from 0, like "order" in get_chronicle. Default: last.',
 };
 
+const OPERATIONS = [
+  operation(
+    'addCategory',
+    'Add a category.',
+    {
+      name: TEXT,
+      kind: KIND,
+      description: TEXT,
+      observables: {
+        type: 'array',
+        items: {
+          anyOf: [
+            TEXT,
+            closedObject({ name: TEXT, description: TEXT }, ['name']),
+          ],
+        },
+      },
+      position: POSITION,
+    },
+    ['name', 'kind'],
+  ),
+  operation(
+    'addObservable',
+    'Add an observable to a category.',
+    {
+      category: TEXT,
+      name: TEXT,
+      description: TEXT,
+      position: POSITION,
+    },
+    ['category', 'name'],
+  ),
+  operation(
+    'rename',
+    'Rename a category, or an observable with its readings.',
+    { ...TARGET, to: TEXT },
+    ['to'],
+  ),
+  operation(
+    'move',
+    'Change the place of a category or an observable, or put an observable in another category of the same kind.',
+    { ...TARGET, position: POSITION, toCategory: TEXT },
+  ),
+  operation(
+    'remove',
+    'Remove a category with its observables, or one observable.',
+    {
+      ...TARGET,
+      readings: {
+        type: 'string',
+        enum: ['refuse', 'delete', 'reassign'],
+        default: 'refuse',
+        description:
+          'Its readings, if any. "refuse": refuse the call and say how many. "delete": remove them. "reassign": give them to "reassignTo".',
+      },
+      reassignTo: {
+        type: 'string',
+        description: 'With "reassign": the observable that takes them.',
+      },
+    },
+  ),
+  operation(
+    'setDisplay',
+    'Change how the graph draws a category or an observable; the readings do not change.',
+    {
+      ...TARGET,
+      color: {
+        type: 'string',
+        maxLength: 60,
+        description: '"#rrggbb" or a CSS colour name.',
+      },
+      strokeWidth: { type: 'number', minimum: 1, maximum: 10 },
+      backgroundPattern: { type: 'string', enum: BACKGROUND_PATTERNS },
+      showLabel: {
+        type: 'boolean',
+        description: 'Name written inside a frieze.',
+      },
+      displayMode: {
+        type: 'string',
+        enum: DISPLAY_MODES,
+        description:
+          'Category only. States: "normal" (lines), "background" ("arrière-plan") or "frieze" ("frise"). Events: "normal" or "verticalLine" ("trait vertical").',
+      },
+      visible: { type: 'boolean', description: 'Category only.' },
+      targetCategory: {
+        type: ['string', 'null'],
+        description:
+          'With "background" or "verticalLine": draw it over this category only; null: over the whole graph.',
+      },
+      targetGroup: {
+        type: ['string', 'null'],
+        description: 'Same, over a group of categories.',
+      },
+    },
+  ),
+  operation(
+    'setKind',
+    'Turn a category of states into events, or the reverse. This changes its statistics.',
+    { category: TEXT, kind: KIND },
+    ['category', 'kind'],
+  ),
+];
+
 export const editProtocolTool: McpToolDefinition<EditProtocolInput> = {
   name: 'edit_protocol',
   title: 'Edit the protocol',
@@ -49,108 +153,7 @@ export const editProtocolTool: McpToolDefinition<EditProtocolInput> = {
         maxLength: 40,
         description: 'Chronicle id, as returned by list_chronicles.',
       },
-      operations: operationList([
-        operation(
-          'addCategory',
-          'Add a category.',
-          {
-            name: TEXT,
-            kind: KIND,
-            description: TEXT,
-            observables: {
-              type: 'array',
-              items: {
-                anyOf: [
-                  TEXT,
-                  closedObject({ name: TEXT, description: TEXT }, ['name']),
-                ],
-              },
-            },
-            position: POSITION,
-          },
-          ['name', 'kind'],
-        ),
-        operation(
-          'addObservable',
-          'Add an observable to a category.',
-          {
-            category: TEXT,
-            name: TEXT,
-            description: TEXT,
-            position: POSITION,
-          },
-          ['category', 'name'],
-        ),
-        operation(
-          'rename',
-          'Rename a category, or an observable with its readings.',
-          { ...TARGET, to: TEXT },
-          ['to'],
-        ),
-        operation(
-          'move',
-          'Change the place of a category or an observable, or put an observable in another category of the same kind.',
-          { ...TARGET, position: POSITION, toCategory: TEXT },
-        ),
-        operation(
-          'remove',
-          'Remove a category with its observables, or one observable.',
-          {
-            ...TARGET,
-            readings: {
-              type: 'string',
-              enum: ['refuse', 'delete', 'reassign'],
-              default: 'refuse',
-              description:
-                'Its readings, if any. "refuse": refuse the call and say how many. "delete": remove them. "reassign": give them to "reassignTo".',
-            },
-            reassignTo: {
-              type: 'string',
-              description: 'With "reassign": the observable that takes them.',
-            },
-          },
-        ),
-        operation(
-          'setDisplay',
-          'Change how the graph draws a category or an observable; the readings do not change.',
-          {
-            ...TARGET,
-            color: {
-              type: 'string',
-              maxLength: 60,
-              description: '"#rrggbb" or a CSS colour name.',
-            },
-            strokeWidth: { type: 'number', minimum: 1, maximum: 10 },
-            backgroundPattern: { type: 'string', enum: BACKGROUND_PATTERNS },
-            showLabel: {
-              type: 'boolean',
-              description: 'Name written inside a frieze.',
-            },
-            displayMode: {
-              type: 'string',
-              enum: DISPLAY_MODES,
-              description:
-                'Category only. States: "normal" (lines), "background" ("arrière-plan") or "frieze" ("frise"). Events: "normal" or "verticalLine" ("trait vertical").',
-            },
-            visible: { type: 'boolean', description: 'Category only.' },
-            targetCategory: {
-              type: ['string', 'null'],
-              description:
-                'With "background" or "verticalLine": draw it over this category only; null: over the whole graph.',
-            },
-            targetGroup: {
-              type: ['string', 'null'],
-              description: 'Same, over a group of categories.',
-            },
-          },
-        ),
-        operation(
-          'setKind',
-          'Turn a category of states into events, or the reverse. This changes its statistics.',
-          { category: TEXT, kind: KIND },
-          ['category', 'kind'],
-        ),
-      ]),
+      operations: operationList(OPERATIONS),
       requestId: REQUEST_ID,
       dryRun: DRY_RUN,
       confirmationTicket: CONFIRMATION_TICKET,
@@ -166,6 +169,7 @@ export const editProtocolTool: McpToolDefinition<EditProtocolInput> = {
   },
   kind: 'write',
   async handler(ctx, input, deps) {
+    checkOperations(input.operations, OPERATIONS);
     return { structured: await editProtocol(ctx, input, deps) };
   },
 };

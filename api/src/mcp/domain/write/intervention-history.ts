@@ -54,13 +54,13 @@ export class InterventionHistory {
    */
   async forAssistant(
     userId: UserId,
-    options: { chronicleId?: number; limit: number },
+    options: { chronicleId?: number; limit: number; clientName?: string },
   ): Promise<{
     interventions: AssistantHistoryEntry[];
     trash: TrashedChronicle[];
   }> {
     return this.db.read(async (manager) => {
-      const { chronicleId, limit } = options;
+      const { chronicleId, limit, clientName } = options;
       const all = await this.touched(manager, userId);
       const visible = new Map(
         all
@@ -99,6 +99,10 @@ export class InterventionHistory {
             rows.filter((other) => other.observationId === row.observationId),
             hashes.get(row.observationId) ?? null,
             row.id,
+            // Annoncer ce que l'annulation demanderait à cette application-ci.
+            clientName === undefined
+              ? undefined
+              : { clientName, now: Date.now() },
           );
           return {
             ...row,

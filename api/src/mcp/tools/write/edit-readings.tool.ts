@@ -3,6 +3,7 @@ import {
   editReadings,
   EditReadingsInput,
 } from '../../domain/write/edit-readings';
+import { checkOperations } from '../../domain/write/operation-check';
 import { CONFIRMATION_TICKET } from './delete-chronicles.tool';
 import {
   closedObject,
@@ -48,6 +49,94 @@ const OUT_OF_BOUNDS = {
 };
 const selected = { ids: IDS, select: SELECT };
 
+const OPERATIONS = [
+  operation(
+    'update',
+    'Change some readings one by one; only the fields sent change.',
+    {
+      readings: {
+        type: 'array',
+        minItems: 1,
+        items: closedObject(
+          {
+            id: { type: 'integer' },
+            time: {
+              ...TIME,
+              description: 'New time, as in add_readings.',
+            },
+            observable: { type: 'string' },
+            comment: {
+              type: 'string',
+              description: 'New text of a comment, without "observable".',
+            },
+            description: {
+              type: 'string',
+              description: 'New note; "" removes it.',
+            },
+          },
+          ['id'],
+        ),
+      },
+      outOfBounds: OUT_OF_BOUNDS,
+    },
+    ['readings'],
+  ),
+  operation(
+    'shift',
+    'Move readings earlier or later by the same duration.',
+    {
+      ...selected,
+      by: {
+        type: 'string',
+        maxLength: 40,
+        description:
+          'Sign and duration: "+90s", "-00:02:00", "+1h". "+1d" keeps the clock time, even when the clocks change.',
+      },
+      outOfBounds: OUT_OF_BOUNDS,
+    },
+    ['by'],
+  ),
+  operation(
+    'rename',
+    'The selected readings of "observable" become readings of "to", another observable of the protocol. Without a selection: all of them.',
+    {
+      ...selected,
+      observable: { type: 'string' },
+      to: { type: 'string' },
+    },
+    ['observable', 'to'],
+  ),
+  operation('delete', 'Remove the selected readings.', selected),
+  operation(
+    'deduplicate',
+    'Where the same observable is several times at the same instant, keep the first. Without a selection: the whole chronicle.',
+    selected,
+  ),
+  operation(
+    'replaceRange',
+    'Replace what a state category contains from "from" (included) to "to" (excluded). The states before and after the period are kept.',
+    {
+      category: { type: 'string' },
+      from: TIME,
+      to: TIME,
+      readings: {
+        type: 'array',
+        description: 'The new states of the period, possibly none.',
+        items: closedObject(
+          {
+            time: TIME,
+            observable: { type: 'string' },
+            description: { type: 'string' },
+          },
+          ['time', 'observable'],
+        ),
+      },
+      outOfBounds: OUT_OF_BOUNDS,
+    },
+    ['category', 'from', 'to', 'readings'],
+  ),
+];
+
 export const editReadingsTool: McpToolDefinition<EditReadingsInput> = {
   name: 'edit_readings',
   title: 'Edit readings',
@@ -61,93 +150,7 @@ export const editReadingsTool: McpToolDefinition<EditReadingsInput> = {
         maxLength: 40,
         description: 'Chronicle id, as returned by list_chronicles.',
       },
-      operations: operationList([
-        operation(
-          'update',
-          'Change some readings one by one; only the fields sent change.',
-          {
-            readings: {
-              type: 'array',
-              minItems: 1,
-              items: closedObject(
-                {
-                  id: { type: 'integer' },
-                  time: {
-                    ...TIME,
-                    description: 'New time, as in add_readings.',
-                  },
-                  observable: { type: 'string' },
-                  comment: {
-                    type: 'string',
-                    description: 'New text of a comment, without "observable".',
-                  },
-                  description: {
-                    type: 'string',
-                    description: 'New note; "" removes it.',
-                  },
-                },
-                ['id'],
-              ),
-            },
-            outOfBounds: OUT_OF_BOUNDS,
-          },
-          ['readings'],
-        ),
-        operation(
-          'shift',
-          'Move readings earlier or later by the same duration.',
-          {
-            ...selected,
-            by: {
-              type: 'string',
-              maxLength: 40,
-              description:
-                'Sign and duration: "+90s", "-00:02:00", "+1h". "+1d" keeps the clock time, even when the clocks change.',
-            },
-            outOfBounds: OUT_OF_BOUNDS,
-          },
-          ['by'],
-        ),
-        operation(
-          'rename',
-          'The selected readings of "observable" become readings of "to", another observable of the protocol. Without a selection: all of them.',
-          {
-            ...selected,
-            observable: { type: 'string' },
-            to: { type: 'string' },
-          },
-          ['observable', 'to'],
-        ),
-        operation('delete', 'Remove the selected readings.', selected),
-        operation(
-          'deduplicate',
-          'Where the same observable is several times at the same instant, keep the first. Without a selection: the whole chronicle.',
-          selected,
-        ),
-        operation(
-          'replaceRange',
-          'Replace what a state category contains from "from" (included) to "to" (excluded). The states before and after the period are kept.',
-          {
-            category: { type: 'string' },
-            from: TIME,
-            to: TIME,
-            readings: {
-              type: 'array',
-              description: 'The new states of the period, possibly none.',
-              items: closedObject(
-                {
-                  time: TIME,
-                  observable: { type: 'string' },
-                  description: { type: 'string' },
-                },
-                ['time', 'observable'],
-              ),
-            },
-            outOfBounds: OUT_OF_BOUNDS,
-          },
-          ['category', 'from', 'to', 'readings'],
-        ),
-      ]),
+      operations: operationList(OPERATIONS),
       timeZone: {
         type: 'string',
         description:
@@ -168,6 +171,7 @@ export const editReadingsTool: McpToolDefinition<EditReadingsInput> = {
   },
   kind: 'write',
   async handler(ctx, input, deps) {
+    checkOperations(input.operations, OPERATIONS);
     return { structured: await editReadings(ctx, input, deps) };
   },
 };

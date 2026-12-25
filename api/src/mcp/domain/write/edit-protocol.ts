@@ -102,6 +102,7 @@ export async function editProtocol(
       tool: TOOL,
       chronicleId: parseChronicleId(ctx.door, chronicleId),
       requestId,
+      input,
       dryRun,
       summary: () => summary,
     },

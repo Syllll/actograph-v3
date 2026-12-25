@@ -10,6 +10,7 @@
  *       chronicleId: parseChronicleId(ctx.door, input.chronicleId),
  *       summary: ({ added }) => `Added ${added} readings`,
  *       requestId: input.requestId,
+ *       input,
  *     },
  *     async (manager, before) => {
  *       const target = compute(before, input);      // en mémoire, tout valider
@@ -36,7 +37,7 @@
  *
  * `dryRun` : `work` écrit normalement, puis tout est annulé.
  *
- * `requestId` rejoué : `work` n'est pas appelé, `replayed` est vrai et `result`
+ * `requestId` rejoué, avec les mêmes arguments (`input`) : `work` n'est pas appelé, `replayed` est vrai et `result`
  * est la réponse d'alors (null si elle a été purgée : le dire à l'IA sans
  * refaire l'écriture). `undone` : elle a été annulée depuis.
  */
@@ -49,7 +50,7 @@ import type { McpCallContext } from '../../contracts/tool';
 import { McpDb } from '../../db/mcp-db';
 import { OwnedChronicles } from '../owned-chronicles';
 import { Confirmations, count, quoteName } from './confirmations';
-import { sizeOf } from './emptying';
+import { countData } from './emptying';
 import { Interventions } from './interventions';
 import { writeLimit } from './limits';
 import { assertNotRecording } from './recording';
@@ -63,6 +64,8 @@ export interface WriteRequest<T> {
   summary: string | ((result: T) => string);
   /** Rend un nouvel essai du même envoi sans effet. */
   requestId?: string;
+  /** Tous les arguments de l'appel : à donner avec `requestId`. */
+  input?: object;
   /**
    * Fait tout, contrôles et plafonds compris, puis annule la transaction : un
    * essai suit ainsi le même chemin que l'écriture. Les identifiants rendus
@@ -80,6 +83,8 @@ export interface WriteOutcome<T> {
   interventionId: number;
   chronicleId: number;
   contentHash: string | null;
+  /** Interventions plus anciennes que cette écriture empêche d'annuler. */
+  evicted: number;
 }
 
 export interface DeletedChronicle {
@@ -116,6 +121,7 @@ export class ChronicleWriter {
       await this.interventions.assertWithinLimits(manager, ctx.userId, {
         writes: 1,
       });
+      if (request.dryRun) this.interventions.noteDryRun(ctx);
       const before = await this.load(manager, ctx, chronicleId);
       const interventionId = await this.interventions.record(manager, ctx, {
         chronicleId,
@@ -124,6 +130,7 @@ export class ChronicleWriter {
         summary: typeof request.summary === 'string' ? request.summary : tool,
         before,
         requestId,
+        input: request.input,
       });
       const result = await work(manager, before);
       return this.finish(
@@ -150,6 +157,7 @@ export class ChronicleWriter {
         writes: 1,
         creations: 1,
       });
+      if (request.dryRun) this.interventions.noteDryRun(ctx);
       await assertQuota(manager, ctx.userId);
       const { chronicleId, result } = await work(manager);
       const interventionId = await this.interventions.record(manager, ctx, {
@@ -159,6 +167,7 @@ export class ChronicleWriter {
         summary: typeof request.summary === 'string' ? request.summary : tool,
         before: null,
         requestId,
+        input: request.input,
       });
       return this.finish(manager, ctx, request, {
         interventionId,
@@ -176,7 +185,7 @@ export class ChronicleWriter {
       chronicleIds: number[];
       confirmationTicket?: string;
     },
-  ): Promise<DeletedChronicle[]> {
+  ): Promise<{ deleted: DeletedChronicle[]; evicted: number }> {
     const { tool } = request;
     // Verrous toujours pris dans le même ordre.
     const ids = [...new Set(request.chronicleIds)].sort((a, b) => a - b);
@@ -202,7 +211,7 @@ export class ChronicleWriter {
           targets.push({
             chronicleId: id,
             name: chronicle.name,
-            readingCount: sizeOf(chronicle).readings,
+            readingCount: countData(chronicle.readings),
             contentHash: chronicleHash(chronicle),
           });
         }
@@ -233,17 +242,18 @@ export class ChronicleWriter {
             kind: 'delete',
             summary: `Moved ${quoteName(name)} to the trash`,
             before,
+            pinned: true,
           });
           await moveToTrash(manager, chronicleId);
           await this.interventions.complete(manager, interventionId, null);
           deleted.push({ chronicleId, name, readingCount, interventionId });
         }
-        await this.interventions.prune(manager, ctx.userId, {
+        const evicted = await this.interventions.prune(manager, ctx.userId, {
           chronicleIds: ids,
           interventionIds: deleted.map(({ interventionId }) => interventionId),
           strict: true,
         });
-        return deleted;
+        return { deleted, evicted };
       }),
     );
   }
@@ -268,7 +278,12 @@ export class ChronicleWriter {
             request,
           );
           if (replay) {
-            return { ...replay, result: replay.result as T, replayed: true };
+            return {
+              ...replay,
+              result: replay.result as T,
+              replayed: true,
+              evicted: 0,
+            };
           }
           return run(manager);
         }),
@@ -334,7 +349,7 @@ export class ChronicleWriter {
         ...(requestId !== undefined && { result: result ?? null }),
       },
     );
-    await this.interventions.prune(manager, ctx.userId, {
+    const evicted = await this.interventions.prune(manager, ctx.userId, {
       chronicleIds: [chronicleId],
       interventionIds: [interventionId],
       strict: true,
@@ -346,6 +361,7 @@ export class ChronicleWriter {
       interventionId,
       chronicleId,
       contentHash,
+      evicted,
     };
   }
 }

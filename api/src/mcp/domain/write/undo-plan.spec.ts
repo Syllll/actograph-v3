@@ -1,4 +1,4 @@
-import { sizeOf, wouldEmpty } from './emptying';
+import { contentOf, survivalOf, wouldEmpty } from './emptying';
 import { activePath, HistoryRow, planUndo } from './undo-plan';
 
 /** `a` → `b` : une intervention ; un nombre en troisième : annule cette cible. */
@@ -89,35 +89,101 @@ describe('planUndo', () => {
     });
   });
 
-  it('confirms the deletion of a chronicle, not the undo of its creation', () => {
-    expect(plan(history([null, 'a']), 'a')?.confirm).toBe(false);
+  it('confirms the deletion of a chronicle, except of a fresh creation', () => {
+    const now = 1_000_000_000;
+    const by = (clientName: string) => ({ clientName, now });
+    const created = (createdAt: number, ...steps: any[]) =>
+      history([null, 'a'], ...steps).map((row) => ({
+        ...row,
+        clientName: 'A',
+        createdAt,
+      }));
+    const confirm = (rows: HistoryRow[], current: string, caller?: any) =>
+      planUndo(rows, current, 1, caller)?.needsConfirmation;
+    const fresh = created(now - 60_000);
+    expect(confirm(fresh, 'a', by('A'))).toBe(false);
+    expect(confirm(fresh, 'a')).toBe(true);
+    expect(confirm(fresh, 'a', by('B'))).toBe(true);
+    expect(confirm(fresh, 'a+hand', by('A'))).toBe(true);
+    expect(confirm(created(now - 31 * 60_000), 'a', by('A'))).toBe(true);
+    // Même si ce qui a suivi a été défait depuis.
+    const worked = created(now - 60_000, ['a', 'b'], ['b', 'a', 2]);
+    expect(confirm(worked, 'a', by('A'))).toBe(true);
     const restored = history(['a', null], [null, 'a', 1]);
     expect(plan(restored, 'a', 2)?.confirm).toBe(true);
   });
 });
 
 describe('wouldEmpty', () => {
-  const size = (readings: number, categories = 2) => ({ readings, categories });
+  /** `Ab` : un relevé de A et un de b ; un point : supprimé ; #: commentaire. */
+  const state = (names: string, protocol = 'Ab|cd|e') => ({
+    protocol: {
+      items: JSON.stringify(
+        protocol.split('|').map((children, index) => ({
+          type: 'category',
+          id: `category-${index}`,
+          children: [...children].map((name) => ({
+            id: `id-${name.toLowerCase()}`,
+            name,
+          })),
+        })),
+      ),
+    },
+    readings: [...names].flatMap((name, id) =>
+      name === '.'
+        ? []
+        : [{ id, type: 'data', name, dateTime: '2026-12-01T10:00:00Z' }],
+    ),
+  });
+  const empties = (
+    before: ReturnType<typeof state>,
+    after: ReturnType<typeof state>,
+  ) => {
+    const baseline = contentOf(before);
+    return wouldEmpty(
+      survivalOf(baseline, baseline),
+      survivalOf(baseline, contentOf(after)),
+    );
+  };
+
   it.each([
-    [size(60), size(30), false],
-    [size(60), size(29), true],
-    [size(60), size(60, 1), false],
-    [size(60), size(60, 0), true],
-    [size(0, 0), size(0, 0), false],
-    [size(1), size(0), true],
-  ])('%j → %j: %s', (baseline, after, expected) => {
-    expect(wouldEmpty(baseline, after)).toBe(expected);
+    ['half remains', 'AAAAAA', 'AAA...', false],
+    ['less than half remains', 'AAAAAA', 'AA....', true],
+    ['replaced by new readings', 'AAAAAA', '......AAAAAA', true],
+    ['half turned into comments', 'AAAAAA', 'AAA###', false],
+    ['most turned into comments', 'AAAAAA', 'AA####', true],
+    ['most given to another observable', 'AAAAAA', 'AAbbbb', true],
+    ['three observables of five', 'AAAAAAbcde', 'AAAAAAbcAA', false],
+    ['two observables of five', 'AAAAAAbcde', 'AAAAAAbAAA', true],
+    ['three readings corrected', 'Abc', 'bcA', false],
+    ['two readings of three deleted', 'Abc', 'A..', true],
+    ['the only reading deleted', 'A', '.', true],
+    ['nothing before', '', '', false],
+  ])('%s: %s → %s', (_, before, after, expected) => {
+    expect(empties(state(before), state(after))).toBe(expected);
   });
 
-  it('counts observations, not session markers', () => {
-    const readings = ['start', 'data', 'data', 'stop'].map((type) => ({
+  it('follows an observable renamed in the protocol', () => {
+    expect(empties(state('AAAAAA'), state('aaaaaa', 'ab|cd|e'))).toBe(false);
+  });
+
+  it('needs one of the categories to remain', () => {
+    const protocol = JSON.stringify([{ type: 'category', id: 'new' }]);
+    const before = state('');
+    expect(empties(before, state('', 'x'))).toBe(false);
+    expect(
+      empties(before, { protocol: { items: protocol }, readings: [] }),
+    ).toBe(true);
+  });
+
+  it('leaves session markers and a damaged protocol out', () => {
+    const readings = ['start', 'data', 'data', 'stop'].map((type, id) => ({
+      id,
       type,
       dateTime: '2026-12-01T10:00:00Z',
     }));
-    const items = JSON.stringify([{ type: 'category' }, { type: 'category' }]);
-    expect(sizeOf({ protocol: { items }, readings })).toEqual(size(2));
-    expect(sizeOf({ protocol: { items: '{' }, readings: [] })).toEqual(
-      size(0, 0),
-    );
+    const content = contentOf({ protocol: { items: '{' }, readings });
+    expect(content.readings.size).toBe(2);
+    expect(content.categories.size).toBe(0);
   });
 });

@@ -16,7 +16,12 @@ export interface HistoryRow {
   contentHashBefore: string | null;
   contentHashAfter: string | null;
   hasSnapshot: boolean;
+  clientName?: string;
+  createdAt?: number;
 }
+
+/** Une création toute fraîche s'annule sans question pendant ce délai. */
+export const FRESH_CREATION_MS = 30 * 60_000;
 
 /**
  * Interventions encore en vigueur, de la plus récente à la plus ancienne.
@@ -59,12 +64,18 @@ export interface UndoPlan<Row extends HistoryRow> {
  * deux « annule » de suite remontent de deux pas. Refaire ce qui vient d'être
  * annulé se demande en désignant l'annulation.
  *
+ * Une cible qui ramène à la corbeille est une suppression : elle se confirme.
+ * Seule exception, `caller` retire aussitôt ce qu'il vient de créer : rien n'a
+ * suivi la création, ni de l'IA, même défait depuis, ni à la main. L'application
+ * se reconnaît à son nom, seul gardé dans le journal.
+ *
  * Rend null si la cible n'existe pas ou n'est plus en vigueur.
  */
 export function planUndo<Row extends HistoryRow>(
   rows: readonly Row[],
   current: string | null,
   targetId?: number,
+  caller?: { clientName: string; now: number },
 ): UndoPlan<Row> | null {
   const path = activePath(rows);
   const index = path.findIndex((row) =>
@@ -89,6 +100,12 @@ export function planUndo<Row extends HistoryRow>(
   }
 
   const toTrash = target.contentHashBefore === null;
+  const freshCreation =
+    target.kind === 'create' &&
+    index === 0 &&
+    !!caller &&
+    caller.clientName === target.clientName &&
+    caller.now - (target.createdAt ?? 0) < FRESH_CREATION_MS;
   return {
     target,
     // Une annulation sur le chemin et ce qu'elle a défait se compensent.
@@ -96,8 +113,6 @@ export function planUndo<Row extends HistoryRow>(
     overwritesManualWork,
     toTrash,
     available: toTrash || target.hasSnapshot,
-    // Refaire une suppression reste une suppression.
-    needsConfirmation:
-      overwritesManualWork || (toTrash && target.kind !== 'create'),
+    needsConfirmation: overwritesManualWork || (toTrash && !freshCreation),
   };
 }

@@ -612,7 +612,7 @@ describe('MCP write pipeline', () => {
       await removeFirst(id, 3);
       const asked = await removeFirst(id, 1).catch((error) => error);
       expect(asked.name).toBe('ConfirmationRequired');
-      expect(asked.sayToUser).toContain('4 readings (now 5)');
+      expect(asked.sayToUser).toContain('would remain unchanged: 4 readings');
       expect(await readingIds(id)).toHaveLength(5);
       expect(await interventions()).toHaveLength(2);
       await removeFirst(id, 1, asked.ticket);

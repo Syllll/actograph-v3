@@ -9,8 +9,9 @@ import type {
 } from '../../contracts/settings-api';
 import type { ChronicleSnapshotV1 } from '../../contracts/snapshot';
 import { McpIntervention } from '../../db/entities/mcp-intervention.entity';
-import { ChronicleSize, sizeOf } from './emptying';
+import { ChronicleContent, contentOf, NO_CONTENT } from './emptying';
 import { DAY, EMPTYING_WINDOW_MS, HOUR, writeLimit } from './limits';
+import { requestHash } from './request-hash';
 import {
   chronicleHash,
   LoadedChronicle,
@@ -31,6 +32,8 @@ export interface InterventionRow extends HistoryRow {
   pinned: boolean;
   createdAt: number;
   undoneAt: number | null;
+  /** Une annulation qui a laissé l'affichage tel que l'utilisateur l'avait. */
+  keptDisplay: boolean;
 }
 
 /** Qui écrit : l'IA (contexte d'un outil), ou l'utilisateur dans l'application. */
@@ -44,7 +47,13 @@ export interface NewIntervention {
   /** Null : la chronique n'existait pas, ou était à la corbeille. */
   before: LoadedChronicle | null;
   requestId?: string;
+  /** Arguments de l'envoi : le même `requestId` avec d'autres est refusé. */
+  input?: object;
   undoTarget?: number;
+  /** Pour une annulation : l'affichage actuel a été gardé. */
+  keptDisplay?: boolean;
+  /** Photographie à garder toute la durée de rétention. */
+  pinned?: boolean;
 }
 
 /** Trace de la première exécution d'un envoi rejoué. */
@@ -58,21 +67,35 @@ export interface Replay {
 }
 
 const SUMMARY_LENGTH = 300;
-const UNDO_REQUEST = /^undo:(\d+):\d+$/;
+const UNDO_REQUEST = /(?:^|:)undo:(\d+):\d+(:content)?$/;
 const REQUEST_ID = /^[\w.-]{8,100}$/;
 
 /**
  * Journal des écritures de l'IA. Toutes les méthodes s'exécutent dans la
  * transaction de l'appelant.
  *
- * Deux informations n'ont pas de colonne à elles :
- * - la cible d'une annulation est dans `requestId` (`undo:<cible>:<instant>`,
- *   forme refusée aux clients) ;
- * - la réponse d'un envoi muni d'un `requestId` suit la photographie dans la
- *   même colonne, après un point, absent de l'alphabet base64.
+ * Plusieurs informations n'ont pas de colonne à elles. `requestId` porte, les
+ * unes après les autres, séparées par « : », que les clients ne peuvent pas
+ * envoyer :
+ * - pour un envoi muni d'un `requestId` : `<requestId>:<empreinte des arguments>` ;
+ * - pour une annulation : `undo:<cible>:<instant>`, puis `:content` si elle a
+ *   gardé l'affichage actuel.
+ * La réponse d'un envoi muni d'un `requestId` suit la photographie dans la même
+ * colonne, après un point, absent de l'alphabet base64. L'empreinte n'y est pas :
+ * elle doit survivre à la purge de la photographie.
+ *
+ * L'index unique ne garantit donc plus seul qu'un `requestId` ne sert qu'une
+ * fois : `replay` le vérifie, sous le verrou du compte ou la file de SQLite.
  */
 @Injectable()
 export class Interventions {
+  /**
+   * Essais (`dryRun`) récents de chaque compte, sur le web : ils font tout le
+   * travail d'une écriture sans laisser de ligne. En mémoire : le site n'a
+   * qu'un processus, et un redémarrage qui les oublie est sans conséquence.
+   */
+  private readonly dryRuns = new Map<number, number[]>();
+
   /** Toutes celles d'une chronique, de la plus ancienne à la plus récente. */
   async ofChronicles(
     manager: EntityManager,
@@ -155,7 +178,63 @@ export class Interventions {
         DAY,
         'create',
       );
+      await this.assertTrashedCreations(manager, userId, added.creations);
     }
+  }
+
+  /** Un essai compte dans le débit horaire du site comme une écriture. */
+  noteDryRun({ userId, door }: Pick<McpContext, 'userId' | 'door'>): void {
+    if (door !== 'web') return;
+    this.dryRuns.set(userId, [...this.recentDryRuns(userId), Date.now()]);
+  }
+
+  private recentDryRuns(userId: number): number[] {
+    const start = Date.now() - HOUR;
+    const recent = (this.dryRuns.get(userId) ?? []).filter((at) => at > start);
+    if (!recent.length) this.dryRuns.delete(userId);
+    return recent;
+  }
+
+  /**
+   * Une IA qui crée puis met à la corbeille en boucle remplirait le stockage
+   * sans jamais atteindre le quota : ses créations encore à la corbeille
+   * comptent dans le même plafond, jusqu'à leur effacement.
+   */
+  private async assertTrashedCreations(
+    manager: EntityManager,
+    userId: UserId,
+    added: number,
+  ): Promise<void> {
+    const limit = writeLimit('creationsPerDay');
+    const created = await this.owned(manager, userId)
+      .select('i."observationId"', 'chronicleId')
+      .addSelect('i.createdAt', 'createdAt')
+      .andWhere('i.kind = :kind', { kind: 'create' })
+      .getRawMany<{ chronicleId: number; createdAt: string | number }>();
+    if (created.length + added <= limit) return;
+    const lasts = await this.owned(manager, userId)
+      .select('MAX(i.id)', 'id')
+      .groupBy('i."observationId"')
+      .getRawMany<{ id: number }>();
+    const trashed = await this.owned(manager, userId)
+      .select('i."observationId"', 'chronicleId')
+      .andWhere('i.id IN (:...ids)', { ids: lasts.map(({ id }) => id) })
+      .andWhere('i."contentHashAfter" IS NULL')
+      .getRawMany<{ chronicleId: number }>();
+    const inTrash = new Set(trashed.map(({ chronicleId }) => chronicleId));
+    const start = Date.now() - DAY;
+    const counted = created.filter(
+      ({ chronicleId, createdAt }) =>
+        Number(createdAt) > start || inTrash.has(chronicleId),
+    ).length;
+    if (counted + added <= limit) return;
+    throw new McpToolError(
+      'LIMIT_REACHED',
+      `Limit reached: at most ${limit} chronicles created by AI assistants, counting those of the last 24 hours and those still in the trash. ActoGraph erases the latter ${writeLimit(
+        'retentionDays',
+      )} days after they were put there. Nothing was changed. Tell the user.`,
+      { limit },
+    );
   }
 
   private async assertRate(
@@ -179,13 +258,17 @@ export class Interventions {
       .select('i.createdAt', 'createdAt')
       .andWhere('i.createdAt > :start', { start: Date.now() - period })
       .orderBy('i.createdAt', 'DESC')
-      // Celle dont la sortie de la fenêtre libérera assez de place.
-      .offset(limit - added)
-      .limit(1);
+      .limit(limit);
     if (kind) query.andWhere('i.kind = :kind', { kind });
-    const blocking = await query.getRawOne<{ createdAt: string | number }>();
-    if (!blocking) return;
-    const retryAt = new Date(Number(blocking.createdAt) + period).toISOString();
+    const written = await query.getRawMany<{ createdAt: string | number }>();
+    const times = [
+      ...written.map(({ createdAt }) => Number(createdAt)),
+      ...(kind ? [] : this.recentDryRuns(userId)),
+    ].sort((a, b) => b - a);
+    // Celle dont la sortie de la fenêtre libérera assez de place.
+    const blocking = times[limit - added];
+    if (blocking === undefined) return;
+    const retryAt = new Date(blocking + period).toISOString();
     throw new McpToolError(
       'LIMIT_REACHED',
       `Limit reached: at most ${limit} ${what} through AI assistants per ${per}. Nothing was changed. Retry after ${retryAt}. Tell the user, and group changes into fewer calls: one call can carry many rows.`,
@@ -194,16 +277,21 @@ export class Interventions {
   }
 
   /**
-   * Retrouve un envoi déjà traité. Le même identifiant pour un autre outil ou
-   * une autre chronique est une erreur de l'IA : lui répondre « déjà fait »
-   * lui ferait croire que ce nouvel envoi a eu lieu.
+   * Retrouve un envoi déjà traité. Le même identifiant pour un autre outil, une
+   * autre chronique ou d'autres arguments est une erreur de l'IA : lui répondre
+   * « déjà fait » lui ferait croire que ce nouvel envoi a eu lieu.
    */
   async replay(
     manager: EntityManager,
     userId: UserId,
-    request: { requestId?: string; tool: string; chronicleId?: number },
+    request: {
+      requestId?: string;
+      input?: object;
+      tool: string;
+      chronicleId?: number;
+    },
   ): Promise<Replay | null> {
-    const { requestId, tool, chronicleId } = request;
+    const { requestId, input, tool, chronicleId } = request;
     if (requestId === undefined) return null;
     if (!REQUEST_ID.test(requestId)) {
       throw new McpToolError(
@@ -213,16 +301,19 @@ export class Interventions {
       );
     }
     const row = await this.owned(manager, userId)
-      .andWhere('i."requestId" = :requestId', { requestId })
+      .andWhere(`substr(i."requestId", 1, ${requestId.length + 1}) = :own`, {
+        own: `${requestId}:`,
+      })
       .getOne();
     if (!row) return null;
     if (
+      row.requestId?.split(':')[1] !== requestHash(input) ||
       row.tool !== tool ||
       (chronicleId !== undefined && row.observationId !== chronicleId)
     ) {
       throw new McpToolError(
         'REQUEST_ID_REUSED',
-        'This "requestId" was already used for a different change. Nothing was changed by this call. Send it again with a new "requestId".',
+        'This "requestId" was already used for a different change. Nothing was changed by this call. Use one new "requestId" per distinct request: send this one again with a new "requestId".',
         { field: 'requestId' },
       );
     }
@@ -242,7 +333,7 @@ export class Interventions {
     actor: Actor,
     intervention: NewIntervention,
   ): Promise<number> {
-    const { chronicleId, before, undoTarget } = intervention;
+    const { chronicleId, before, undoTarget, requestId } = intervention;
     const userId = toUserId(actor.userId);
     const last = await this.owned(manager, userId)
       .select('MAX(i.createdAt)', 'at')
@@ -259,15 +350,25 @@ export class Interventions {
       kind: intervention.kind,
       summary: intervention.summary.slice(0, SUMMARY_LENGTH),
       requestId:
-        undoTarget === undefined
-          ? intervention.requestId ?? null
-          : `undo:${undoTarget}:${createdAt}`,
+        [
+          ...(requestId === undefined
+            ? []
+            : [requestId, requestHash(intervention.input)]),
+          ...(undoTarget === undefined ? [] : ['undo', undoTarget, createdAt]),
+          ...(intervention.keptDisplay ? ['content'] : []),
+        ].join(':') || null,
       snapshot: before && (await pack(toSnapshot(before))),
       contentHashBefore: before && chronicleHash(before),
       status: 'done',
       pinned:
         before !== null &&
-        !(await this.hasSnapshotToday(manager, userId, chronicleId, createdAt)),
+        (intervention.pinned ||
+          !(await this.hasSnapshotToday(
+            manager,
+            userId,
+            chronicleId,
+            createdAt,
+          ))),
       createdAt,
     });
     return Number(identifiers[0].id);
@@ -361,26 +462,27 @@ export class Interventions {
   }
 
   /**
-   * Taille à laquelle comparer une chronique qu'une écriture vide : celle
-   * d'avant les interventions de l'IA des 30 dernières minutes.
+   * États auxquels comparer une chronique qu'une écriture vide : ceux d'avant
+   * les interventions de l'IA des 30 dernières minutes.
    *
-   * Un travail fait à la main entre deux interventions compte aussi. On retient
-   * donc le plus grand de deux états : avant la première intervention de la
-   * fenêtre, et avant la dernière suite d'interventions sans travail manuel.
+   * Un travail fait à la main entre deux interventions compte aussi. On rend
+   * donc deux états : avant la première intervention de la fenêtre, et avant la
+   * dernière suite d'interventions sans travail manuel. `interventionId` : celle
+   * dont la photographie porte cet état.
    */
-  async emptyingBaseline(
+  async emptyingBaselines(
     manager: EntityManager,
     userId: UserId,
     before: LoadedChronicle,
-  ): Promise<ChronicleSize> {
+  ): Promise<Array<{ content: ChronicleContent; interventionId?: number }>> {
     const rows = (await this.ofChronicles(manager, userId, [before.id])).filter(
       // L'intervention en cours est enregistrée, pas encore terminée.
       (row) => row.kind === 'delete' || row.contentHashAfter !== null,
     );
     const start = Date.now() - EMPTYING_WINDOW_MS;
     const recent = rows.filter((row) => row.createdAt > start);
-    const now = sizeOf(before);
-    if (!recent.length) return now;
+    const now = { content: contentOf(before) };
+    if (!recent.length) return [now];
 
     let run: InterventionRow | undefined;
     let hash: string | null = chronicleHash(before);
@@ -389,30 +491,68 @@ export class Interventions {
       run = row;
       hash = row.contentHashBefore;
     }
-    const sizeBefore = async (row: InterventionRow): Promise<ChronicleSize> => {
-      if (row.kind === 'create') return { readings: 0, categories: 0 };
-      // Photographie purgée, ou retour de corbeille : la précédente disponible.
-      const source = rows.filter((r) => r.id <= row.id && r.hasSnapshot).pop();
-      const snapshot =
-        source && (await this.snapshot(manager, userId, source.id));
-      return snapshot ? sizeOf(snapshot) : now;
+    const stateBefore = async (row: InterventionRow) => {
+      if (row.kind === 'create') return [{ content: NO_CONTENT }];
+      const available = rows.filter((other) => other.hasSnapshot);
+      // Retour de corbeille : la précédente. Photographie purgée : aussi la
+      // suivante, qui a vu le travail fait à la main entre les deux.
+      const sources = [
+        available.filter(({ id }) => id <= row.id).pop(),
+        ...(row.hasSnapshot || row.contentHashBefore === null
+          ? []
+          : [available.find(({ id }) => id > row.id)]),
+      ];
+      const found = [];
+      for (const source of sources) {
+        const snapshot =
+          source && (await this.snapshot(manager, userId, source.id));
+        if (!snapshot) continue;
+        found.push({ content: contentOf(snapshot), interventionId: source.id });
+      }
+      return found.length ? found : [now];
     };
-    const sizes = [
-      await sizeBefore(recent[0]),
-      run ? await sizeBefore(run) : now,
-    ];
-    return {
-      readings: Math.max(...sizes.map(({ readings }) => readings)),
-      categories: Math.max(...sizes.map(({ categories }) => categories)),
-    };
+    const first = await stateBefore(recent[0]);
+    if (run?.id === recent[0].id) return first;
+    return [...first, ...(run ? await stateBefore(run) : [now])];
   }
 
   /**
-   * Rétention. La première photographie de chaque journée est épinglée : une
-   * rafale de petites écritures ne chasse pas l'état d'origine.
+   * Épingle l'intervention en cours, et celle qui porte l'état de départ : de
+   * petites suppressions peuvent avoir précédé celle qui a demandé l'accord.
+   */
+  async pinForUndo(
+    manager: EntityManager,
+    userId: UserId,
+    chronicleId: number,
+    baselineId?: number,
+  ): Promise<void> {
+    const [last] = await this.latest(manager, userId, {
+      chronicleIds: [chronicleId],
+      limit: 1,
+    });
+    const ids = [last?.id, baselineId].filter(
+      (id): id is number => id !== undefined,
+    );
+    if (!ids.length) return;
+    await manager.update(McpIntervention, { id: In(ids) }, { pinned: true });
+  }
+
+  /**
+   * Rétention. Pendant 30 jours sont gardées, pour chaque chronique :
+   * - les photographies épinglées, hors compte : la première de la journée, et
+   *   celles d'avant une suppression ou une action confirmée. Une rafale de
+   *   petites écritures ne les chasse pas ;
+   * - celles des 30 dernières interventions encore en vigueur ;
+   * - à part, celles de 30 annulations ou interventions défaites, pour refaire.
+   *   Remonter pas à pas n'use donc pas l'historique qu'on remonte.
+   *
+   * Quand la place du compte manque, ces dernières partent d'abord, puis les
+   * plus anciennes en vigueur. Une photographie épinglée ne part jamais : c'est
+   * l'écriture qui est refusée.
    *
    * `keep` : les interventions en cours. `strict: false` pour une annulation,
-   * qui ne doit jamais être refusée faute de place.
+   * qui ne doit jamais être refusée faute de place. Rend le nombre
+   * d'interventions en vigueur qui ne peuvent plus être annulées : à dire à l'IA.
    */
   async prune(
     manager: EntityManager,
@@ -422,7 +562,7 @@ export class Interventions {
       interventionIds: number[];
       strict: boolean;
     },
-  ): Promise<void> {
+  ): Promise<number> {
     const expired = Date.now() - writeLimit('retentionDays') * DAY;
     await manager
       .createQueryBuilder()
@@ -430,45 +570,64 @@ export class Interventions {
       .from(McpIntervention)
       .where('"userId" = :userId', { userId: toUserId(userId) })
       .andWhere('"createdAt" < :expired', { expired })
+      // Seule trace qu'une chronique a été mise à la corbeille par l'IA :
+      // `RetentionJob` s'en sert pour l'effacer, puis la retire.
+      .andWhere('"contentHashAfter" IS NOT NULL')
       .execute();
 
     const perChronicle = writeLimit('snapshotsPerChronicle');
-    const rows = await this.ofChronicles(manager, userId, keep.chronicleIds);
-    const surplus = keep.chronicleIds.flatMap((chronicleId) =>
-      rows
-        .filter((row) => row.observationId === chronicleId)
-        .filter((row) => row.hasSnapshot && !row.pinned)
-        .slice(0, -perChronicle)
-        .map(({ id }) => id),
+    const surplus: InterventionRow[] = [];
+    const { active, spare } = this.byUse(
+      await this.ofChronicles(manager, userId, keep.chronicleIds),
     );
+    for (const chronicleId of keep.chronicleIds) {
+      for (const pool of [active, spare]) {
+        surplus.push(
+          ...pool
+            .filter((row) => row.observationId === chronicleId && !row.pinned)
+            .slice(0, -perChronicle),
+        );
+      }
+    }
     await this.dropSnapshots(manager, surplus);
+    const lost = surplus.filter((row) => active.includes(row)).length;
 
     const budget = writeLimit('snapshotBytesPerUser');
-    const sizes = await this.owned(manager, userId)
+    const stored = await this.owned(manager, userId)
       .select('i.id', 'id')
-      .addSelect('i.pinned', 'pinned')
+      .addSelect('i."observationId"', 'observationId')
       .addSelect('i.createdAt', 'createdAt')
       .addSelect('LENGTH(i.snapshot)', 'size')
       .andWhere('i.snapshot IS NOT NULL')
       .orderBy('i.id', 'ASC')
       .getRawMany();
-    let total = sizes.reduce((sum, row) => sum + Number(row.size), 0);
-    if (total <= budget) return;
+    let total = stored.reduce((sum, row) => sum + Number(row.size), 0);
+    if (total <= budget) return lost;
+    const sizes = new Map<number, number>(
+      stored.map((row) => [row.id, Number(row.size)]),
+    );
     const kept = new Set(keep.interventionIds);
-    const evicted: number[] = [];
-    for (const row of sizes) {
+    const all = this.byUse(
+      await this.ofChronicles(manager, userId, [
+        ...new Set<number>(stored.map((row) => row.observationId)),
+      ]),
+    );
+    const evicted: InterventionRow[] = [];
+    for (const row of [...all.spare, ...all.active]) {
       if (total <= budget) break;
       if (row.pinned || kept.has(row.id)) continue;
-      evicted.push(row.id);
-      total -= Number(row.size);
+      evicted.push(row);
+      total -= sizes.get(row.id) ?? 0;
     }
     await this.dropSnapshots(manager, evicted);
-    if (total <= budget || !keep.strict) return;
+    if (total <= budget || !keep.strict) {
+      return lost + evicted.filter((row) => all.active.includes(row)).length;
+    }
     const days = writeLimit('retentionDays');
-    const oldest = sizes.find((row) => !kept.has(row.id));
+    const oldest = stored.find((row) => !kept.has(row.id));
     throw new McpToolError(
       'UNDO_STORAGE_FULL',
-      `ActoGraph keeps the previous state of every chronicle an AI changes for ${days} days, and this account has no room left for it. Nothing was changed, because this change could not have been undone. ${
+      `ActoGraph keeps the previous state of the chronicles an AI changes, for ${days} days, and this account has no room left for it. Nothing was changed, because this change could not have been undone without losing the way back from a large removal. ${
         oldest
           ? `Room is freed from ${new Date(
               Number(oldest.createdAt) + days * DAY,
@@ -478,12 +637,39 @@ export class Interventions {
     );
   }
 
+  /**
+   * Photographies présentes, de la plus ancienne à la plus récente : celles qui
+   * servent à annuler ce qui est en vigueur, et celles qui servent à refaire.
+   */
+  private byUse(rows: readonly InterventionRow[]) {
+    const chronicles = new Map<number, InterventionRow[]>();
+    for (const row of rows) {
+      const own = chronicles.get(row.observationId);
+      if (own) own.push(row);
+      else chronicles.set(row.observationId, [row]);
+    }
+    const inEffect = new Set(
+      [...chronicles.values()].flatMap((own) =>
+        activePath(own).filter(({ kind }) => kind !== 'undo'),
+      ),
+    );
+    const present = rows.filter(({ hasSnapshot }) => hasSnapshot);
+    return {
+      active: present.filter((row) => inEffect.has(row)),
+      spare: present.filter((row) => !inEffect.has(row)),
+    };
+  }
+
   private async dropSnapshots(
     manager: EntityManager,
-    ids: number[],
+    rows: readonly InterventionRow[],
   ): Promise<void> {
-    if (!ids.length) return;
-    await manager.update(McpIntervention, { id: In(ids) }, { snapshot: null });
+    if (!rows.length) return;
+    await manager.update(
+      McpIntervention,
+      { id: In(rows.map(({ id }) => id)) },
+      { snapshot: null },
+    );
   }
 
   private owned(
@@ -513,6 +699,7 @@ export class Interventions {
         createdAt: Number(row.createdAt),
         undoneAt: row.undoneAt === null ? null : Number(row.undoneAt),
         undoTarget: undo && Number(undo[1]),
+        keptDisplay: undo?.[2] !== undefined,
         // Sans « avant », la colonne ne porte que la réponse d'un envoi.
         hasSnapshot: Boolean(row.hasSnapshot) && row.contentHashBefore !== null,
       };

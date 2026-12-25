@@ -155,7 +155,11 @@ describe('create_chronicle', () => {
         contentHash: answer.contentHash,
         timeZoneSource: 'stored',
         recording: { state: 'finished' },
-        readings: { count: 62, excludedFromAnalysis: { count: 0 } },
+        readings: {
+          dataReadings: 60,
+          markers: 2,
+          excludedFromAnalysis: { count: 0 },
+        },
       });
       const minutes = await minutesOf(answer.id);
       // Debout, Marche, Assis se suivent toutes les 3, 2 et 1 minutes.

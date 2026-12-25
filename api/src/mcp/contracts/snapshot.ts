@@ -166,6 +166,122 @@ function parseItems(items: string): unknown {
   }
 }
 
+type Displayed = {
+  observation: { meta?: Record<string, unknown> | null };
+  protocol?: { items: string } | null;
+};
+
+const pick = (
+  source: unknown,
+  keep: (key: string) => boolean,
+): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries((source ?? {}) as object).filter(([key]) => keep(key)),
+  );
+
+const isViewKey = (key: string) => VIEW_META_KEYS.has(key);
+const isViewItemKey = (key: string) => VIEW_ITEM_META_KEYS.has(key);
+
+function readItems(items: string | undefined): any[] {
+  try {
+    const parsed: unknown = JSON.parse(items ?? '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Réglages de tracé d'un élément du protocole, enfants exclus. */
+const itemDisplay = (item: any) => ({
+  graphPreferences: item?.graphPreferences ?? null,
+  meta: pick(item?.meta, isViewItemKey),
+});
+
+/** Tout ce que `contentHash` laisse de côté : vue, couleurs, tracés. */
+function displayOf({ observation, protocol }: Displayed) {
+  const items = new Map<string, any>();
+  const visit = (list: any[]) => {
+    for (const item of list) {
+      if (item?.id != null) items.set(String(item.id), item);
+      if (Array.isArray(item?.children)) visit(item.children);
+    }
+  };
+  visit(readItems(protocol?.items));
+  return { meta: pick(observation.meta, isViewKey), items };
+}
+
+/** Vrai si deux états d'une chronique ne se montrent pas de la même façon. */
+export function sameDisplay(a: Displayed, b: Displayed): boolean {
+  const text = (state: Displayed) => {
+    const { meta, items } = displayOf(state);
+    return JSON.stringify(
+      canonical({
+        meta: contentKeys(meta, new Set()),
+        items: Object.fromEntries(
+          [...items].map(([id, item]) => [id, itemDisplay(item)]),
+        ),
+      }),
+    );
+  };
+  return text(a) === text(b);
+}
+
+/**
+ * Le contenu d'une photographie, montré comme la chronique l'est maintenant.
+ * Un élément du protocole qui n'existe plus garde les réglages photographiés.
+ */
+export function withDisplayOf(
+  snapshot: ChronicleSnapshotV1,
+  current: Displayed,
+): ChronicleSnapshotV1 {
+  if (sameDisplay(snapshot, current)) return snapshot;
+  const now = displayOf(current);
+  const { observation, protocol } = snapshot;
+  const meta: Record<string, unknown> = {
+    ...pick(observation.meta, (key) => !isViewKey(key)),
+    ...now.meta,
+  };
+  // Déclaré par la seule interface (3.1.12 et 3.1.13) : le type est du contenu.
+  const { [CHRONICLE_TYPE_META_KEY]: type } = observationMeta(observation.meta);
+  if (type !== undefined) meta[CHRONICLE_TYPE_META_KEY] = type;
+
+  const items = readItems(protocol?.items);
+  const categories = new Set(items.map((item) => item?.id));
+  const show = (item: any): any => {
+    const shown = now.items.get(String(item?.id));
+    const children = Array.isArray(item?.children)
+      ? { children: item.children.map(show) }
+      : {};
+    const support = shown?.graphPreferences?.supportCategoryId;
+    // Dessinée derrière une catégorie que l'annulation retire.
+    if (!shown || (support && !categories.has(support))) {
+      return { ...item, ...children };
+    }
+    const { meta: old } = item;
+    const itemMeta = {
+      ...pick(old, (key) => !isViewItemKey(key)),
+      ...pick(shown.meta, isViewItemKey),
+    };
+    return {
+      ...pick(item, (key) => key !== 'graphPreferences' && key !== 'meta'),
+      ...(shown.graphPreferences !== undefined && {
+        graphPreferences: shown.graphPreferences,
+      }),
+      ...((old || Object.keys(itemMeta).length > 0) && { meta: itemMeta }),
+      ...children,
+    };
+  };
+  return {
+    ...snapshot,
+    observation: { ...observation, meta },
+    protocol: protocol && {
+      ...protocol,
+      // Un protocole illisible reste tel quel.
+      ...(items.length && { items: JSON.stringify(items.map(show)) }),
+    },
+  };
+}
+
 /**
  * Empreinte du contenu, pour savoir si la chronique a été modifiée à la main
  * depuis une intervention. Zoomer, changer une couleur ou une vue ne doit pas

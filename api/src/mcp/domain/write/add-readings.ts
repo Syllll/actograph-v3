@@ -1,5 +1,5 @@
 /** Ajout d'un lot de relevés à une chronique, vérifié contre son protocole. */
-import { ReadingTypeEnum } from '@actograph/core';
+import { hasOnlyAutomaticStart, ReadingTypeEnum } from '@actograph/core';
 import { Observation } from '@core/observations/entities/observation.entity';
 import { Protocol } from '@core/observations/entities/protocol.entity';
 import { EntityManager, IsNull } from 'typeorm';
@@ -25,6 +25,7 @@ import {
 } from './reading-rows';
 import { insertReadings, overwriteReadings } from './save-readings';
 import { lacksEnd, planAddition } from './session-plan';
+import { reviewPauses, reviewSpan } from './session-review';
 import type { LoadedChronicle } from './snapshot-codec';
 import {
   answer,
@@ -56,6 +57,7 @@ export async function addReadings(
       tool: 'add_readings',
       chronicleId: parseChronicleId(ctx.door, input.chronicleId),
       requestId: input.requestId,
+      input,
       dryRun: input.dryRun,
       summary: `Added ${count(input.readings.length, 'reading')}`,
     },
@@ -162,6 +164,18 @@ function planAdditionTo(
   );
   warnings.push(
     ...reviewReadings(planned.readings, known, clock.mode === 'calendar'),
+    ...reviewSpan(
+      before.chronicleType,
+      clock,
+      // Un Début posé par l'application ne dit rien de l'observation.
+      hasOnlyAutomaticStart(before, before.readings) ? null : view.bounds,
+      session.bounds,
+      session.rows.map(({ ms }) => ms),
+    ),
+    ...reviewPauses(
+      before.meta,
+      session.rows.map((row) => ({ ...row, sent: row.index !== undefined })),
+    ),
   );
   if (session.nowCounted) {
     warnings.push(

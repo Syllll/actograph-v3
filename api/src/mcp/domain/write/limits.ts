@@ -2,13 +2,16 @@
  * Plafonds contre un emballement de l'IA, tous réglables par variable
  * d'environnement. Relus à chaque appel : aucun redémarrage de module en test.
  */
+import { isWebMode } from 'config/mode';
+
 const DEFAULTS = {
   /** Relevés envoyés en un appel. */
   readingsPerCall: { variable: 'MCP_MAX_READINGS_PER_CALL', fallback: 5_000 },
   /** Relevés actifs d'une chronique après une écriture de l'IA. */
   readingsPerChronicle: {
     variable: 'MCP_MAX_READINGS_PER_CHRONICLE',
-    fallback: 100_000,
+    // Le serveur web est partagé : plus bas, même sans le Compose fourni.
+    fallback: isWebMode() ? 20_000 : 100_000,
   },
   /** Écritures par compte, sur une heure glissante. */
   writesPerHour: { variable: 'MCP_MAX_WRITES_PER_HOUR', fallback: 300 },

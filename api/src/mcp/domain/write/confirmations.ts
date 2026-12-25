@@ -33,7 +33,7 @@ import type { SnapshotLike } from '../../contracts/snapshot';
 import { ConfirmationRequired, McpCallContext } from '../../contracts/tool';
 import { McpConfirmation } from '../../db/entities/mcp-confirmation.entity';
 import { McpDb } from '../../db/mcp-db';
-import { ChronicleSize, sizeOf, wouldEmpty } from './emptying';
+import { contentOf, Survival, survivalOf, wouldEmpty } from './emptying';
 import { Interventions } from './interventions';
 import { MINUTE, writeLimit } from './limits';
 import { chronicleHash, LoadedChronicle } from './snapshot-codec';
@@ -55,12 +55,7 @@ export interface ConfirmationRequest {
   ticket?: string;
 }
 
-type AfterState = ChronicleSize | Pick<SnapshotLike, 'protocol' | 'readings'>;
-
-const afterSize = (after: AfterState): ChronicleSize =>
-  typeof after.readings === 'number'
-    ? (after as ChronicleSize)
-    : sizeOf(after as SnapshotLike);
+type AfterState = Pick<SnapshotLike, 'protocol' | 'readings'>;
 
 const sha256 = (text: string) =>
   createHash('sha256').update(text).digest('hex');
@@ -116,9 +111,9 @@ export class Confirmations {
   }
 
   /**
-   * À appeler dès qu'une écriture retire des relevés ou des catégories, avant
-   * d'écrire. `after` : l'état calculé, ou ses seuls nombres (`sizeOf`). Sans
-   * effet si l'écriture ne vide pas la chronique.
+   * À appeler dès qu'une écriture peut retirer ou remplacer des relevés ou des
+   * catégories, avant d'écrire. `after` : l'état calculé. Sans effet si
+   * l'écriture ne vide pas la chronique (règle dans `emptying.ts`).
    */
   async requireIfEmptying(
     manager: EntityManager,
@@ -133,22 +128,27 @@ export class Confirmations {
     },
   ): Promise<void> {
     const { tool, before, operation, ticket } = request;
-    const current = sizeOf(before);
-    const after = afterSize(request.after);
-    if (!(await this.wouldEmpty(manager, ctx, before, after))) return;
+    const emptied = await this.emptied(manager, ctx, before, request.after);
+    if (!emptied) return;
     await this.require(manager, ctx, {
       tool,
       operation,
       ticket,
       targets: [{ chronicleId: before.id, contentHash: chronicleHash(before) }],
-      sayToUser: `Remove most of the content of ${quoteName(
+      sayToUser: `Remove or overwrite most of the content of ${quoteName(
         before.name,
-      )}? It would keep ${count(after.readings, 'reading')} (now ${
-        current.readings
-      }) and ${count(after.categories, 'category', 'categories')} (now ${
-        current.categories
-      }). You can undo this for ${writeLimit('retentionDays')} days.`,
+      )}? ${describeSurvival(
+        emptied.survival,
+      )} You can undo this for ${writeLimit('retentionDays')} days.`,
     });
+    // Accordé : ce qui permet d'y revenir est gardé 30 jours, quelles que
+    // soient les écritures suivantes.
+    await this.interventions.pinForUndo(
+      manager,
+      ctx.userId,
+      before.id,
+      emptied.interventionId,
+    );
   }
 
   /** Vrai si cette écriture demanderait un accord : pour le dire dans un essai. */
@@ -156,25 +156,31 @@ export class Confirmations {
     manager: EntityManager,
     ctx: McpCallContext,
     before: LoadedChronicle,
-    target: AfterState,
+    after: AfterState,
   ): Promise<boolean> {
-    const current = sizeOf(before);
-    const after = afterSize(target);
-    // Compléter une chronique déjà vidée n'est pas la vider.
-    const shrunk: ChronicleSize = {
-      readings:
-        after.readings < current.readings ? after.readings : Number.MAX_VALUE,
-      categories:
-        after.categories < current.categories
-          ? after.categories
-          : Number.MAX_VALUE,
-    };
-    const baseline = await this.interventions.emptyingBaseline(
+    return !!(await this.emptied(manager, ctx, before, after));
+  }
+
+  private async emptied(
+    manager: EntityManager,
+    ctx: McpCallContext,
+    before: LoadedChronicle,
+    target: AfterState,
+  ): Promise<{ survival: Survival; interventionId?: number } | undefined> {
+    const current = contentOf(before);
+    const after = contentOf(target);
+    const baselines = await this.interventions.emptyingBaselines(
       manager,
       ctx.userId,
       before,
     );
-    return wouldEmpty(baseline, shrunk);
+    for (const { content, interventionId } of baselines) {
+      const survival = survivalOf(content, after);
+      if (wouldEmpty(survivalOf(content, current), survival)) {
+        return { survival, interventionId };
+      }
+    }
+    return undefined;
   }
 
   /** Exécute une écriture et, si elle attend un accord, prépare la demande. */
@@ -250,6 +256,21 @@ export function quoteName(name: string): string {
   return `"${
     letters.length > 60 ? letters.slice(0, 59).join('') + '…' : clean
   }"`;
+}
+
+function describeSurvival(survival: Survival): string {
+  const { readings, categories, observables } = survival;
+  const list = (key: 'before' | 'kept') =>
+    [
+      count(readings[key], 'reading'),
+      ...(observables.before
+        ? [count(observables[key], 'observable') + ' in use']
+        : []),
+      count(categories[key], 'category', 'categories'),
+    ].join(', ');
+  return `Before the recent AI changes, it had ${list(
+    'before',
+  )}. Of these, would remain unchanged: ${list('kept')}.`;
 }
 
 export function count(
