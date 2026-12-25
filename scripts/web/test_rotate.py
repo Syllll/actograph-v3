@@ -35,6 +35,19 @@ class RotationTest(unittest.TestCase):
             self.assertNotIn(old[87], discarded)
             self.assertIn(old[101], discarded)
 
+    def test_weekly_backups_never_outlive_two_months(self):
+        now = datetime.datetime(2027, 6, 13, 3, 20, tzinfo=datetime.timezone.utc)
+        with tempfile.TemporaryDirectory() as name:
+            folder = pathlib.Path(name)
+            weekly = []
+            for n in range(20):
+                instant = now - datetime.timedelta(weeks=n)
+                path = folder / instant.strftime('%Y%m%dT%H%M%SZ.pg.dump.gpg')
+                path.touch()
+                weekly.append(path)
+            discarded = set(obsolete(folder, now, suffix='.pg.dump.gpg'))
+            self.assertEqual(discarded, set(weekly[8:]))
+
     def test_postgres_rotation_preserves_legacy_backups(self):
         now = datetime.datetime(2026, 12, 14, 14, tzinfo=datetime.timezone.utc)
         with tempfile.TemporaryDirectory() as name:

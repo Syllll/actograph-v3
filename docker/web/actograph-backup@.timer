@@ -1,8 +1,8 @@
 [Unit]
-Description=Daily backup of ActoGraph web (%i)
+Description=Weekly backup of ActoGraph web (%i)
 
 [Timer]
-OnCalendar=*-*-* 03:15:00 UTC
+OnCalendar=Sun *-*-* 03:15:00 UTC
 RandomizedDelaySec=15min
 Persistent=true
 
