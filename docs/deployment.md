@@ -235,6 +235,8 @@ Secrets des environnements `deploy` et `preprod` :
 | `ANDROID_KEY_PASSWORD` | mot de passe de la clé |
 | `PLAY_SERVICE_ACCOUNT_JSON` | clé du compte `actograph-play-service-account@actograph-play.iam.gserviceaccount.com` |
 
+La protection automatique de Google Play, active sur la fiche, refuse un AAB dont `minSdkVersion` est inférieur à 24 (Android 7) : c'est la valeur de `mobile/src-capacitor/android/variables.gradle`.
+
 Le `versionCode` envoyé doit être strictement supérieur à celui déjà présent sur Play. Le script refuse aussi de recréer un tag qui existe déjà.
 Avec cette formule, les composantes `minor` et `patch` doivent rester inférieures à 100 ; après `0.0.99`, utiliser un incrément `minor` plutôt qu'un `patch`.
 
