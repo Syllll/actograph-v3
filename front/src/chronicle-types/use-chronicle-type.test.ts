@@ -92,6 +92,20 @@ describe('planConversion', () => {
     expect(planConversion('chronometer')?.blockers).toEqual(['timeBasisHasReadings']);
   });
 
+  it('annonce le Début automatique et la Fin manquante d’après les relevés', () => {
+    const { planConversion } = useChronicleType();
+    const dateTime = new Date('2026-01-01T10:00:00Z');
+    mockState.sharedState.currentObservation = { id: 7, ...buildChronicleCreation('manual') };
+    mockState.readings.sharedState.currentReadings = [{ type: 'start', dateTime }];
+    expect(planConversion('direct')?.effects).toEqual(['entryToLive', 'automaticStartRemoved']);
+    const data = { type: 'data', dateTime: new Date('2026-01-02T10:00:00Z') };
+    mockState.readings.sharedState.currentReadings = [{ type: 'start', dateTime }, data];
+    expect(planConversion('direct')?.effects).toContain('openStateUntilRecording');
+    const stop = { type: 'stop', dateTime: new Date('2026-01-03T10:00:00Z') };
+    mockState.readings.sharedState.currentReadings = [{ type: 'start', dateTime }, data, stop];
+    expect(planConversion('direct')?.effects).toEqual(['entryToLive', 'recordingAtPresentDate']);
+  });
+
   it('sans chronique : aucun plan', () => {
     mockState.sharedState.currentObservation = null;
     expect(useChronicleType().planConversion('manual')).toBeNull();

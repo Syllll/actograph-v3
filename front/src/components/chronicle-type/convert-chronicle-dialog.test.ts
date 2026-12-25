@@ -130,8 +130,8 @@ describe('textes de conversion', () => {
     const keys = [
       ...Object.values(CONVERSION_BLOCKER_TEXT_KEYS), ...Object.values(CONVERSION_EFFECT_TEXT_KEYS),
       CONVERSION_LOCKED_TEXT_KEY, CONVERSION_NO_EFFECT_TEXT_KEY,
-      ...['title', 'currentType', 'choose', 'submit', 'success', 'error', 'refused', 'videoRequired', 'keptTitle',
-        'kept.protocol', 'kept.readings', 'kept.graph', 'changesTitle', 'reversible', 'irreversible']
+      ...['title', 'currentType', 'choose', 'submit', 'success', 'error', 'refused', 'videoRequired',
+        'intro', 'dataUnchanged', 'dataKept', 'changesTitle', 'reversible', 'irreversible']
         .map((key) => `chronicleTypes.convert.${key}`),
     ];
     for (const messages of [fr, enUS]) {
@@ -224,7 +224,10 @@ describe('ce que la conversion garde et change', () => {
     expect(live.textContent).toBe('');
     await option('manual').trigger('click');
     expect(testId('convert-type-live').element).toBe(live);
+    expect(live.getAttribute('aria-atomic')).toBe('true');
     expect(live.textContent).toContain('effects.entryToManual');
+    // Le message est en tête, avant ce qui change.
+    expect(live.textContent!.trim().startsWith('chronicleTypes.convert.intro')).toBe(true);
   });
 
   it('un Parcours déjà en interface complète n’annonce pas de changement d’écran', async () => {
@@ -242,7 +245,7 @@ describe('ce que la conversion garde et change', () => {
     expect(testId('convert-type-effects').text()).toContain('effects.interfaceToAtelier');
     expect(testId('convert-type-effects').text()).toContain('effects.entryToManual');
     expect(testId('convert-type-effects').text()).not.toContain('effects.timeBasis');
-    expect(testId('convert-type-kept').text()).toContain('kept.protocol');
+    expect(testId('convert-type-data').text()).toBe('chronicleTypes.convert.dataUnchanged');
     expect(testId('convert-type-reversible').text()).toBe('chronicleTypes.convert.reversible');
     expect(confirm().attributes('disabled')).toBeUndefined();
   });

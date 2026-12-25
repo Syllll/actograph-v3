@@ -56,6 +56,8 @@ Le PATCH écrit `meta.chronicleType`, ajuste `meta.entryMode` et retire `meta.in
 
 Les effets annoncés comparent l'interface réellement ouverte avant et après : un Parcours déjà en interface complète, converti en Saisie manuelle, n'annonce pas de changement d'écran. De Vidéo à Saisie manuelle, `videoHidden` prévient que le lecteur disparaît alors que le fichier reste joint.
 
+**Message de confirmation.** Le dialogue dit d'abord ce qu'est la chronique et ce qu'elle va devenir (formes avec article dans `presentation.ts`), puis ce que deviennent les données, puis ce qui change (`conversionMessage`). « Vos données ne changent pas » n'est affiché que si aucun effet ne touche au Début automatique ni aux annotations. Les conséquences indirectes (« Démarrer » sur une chronique qui a déjà des relevés, Fin manquante, heures masquées, réglage des nouvelles catégories) sont aussi des effets du plan (`consequenceEffects`), jamais des conditions dans le composant.
+
 Côté front, `useChronicleType().convertTo` envoie ce PATCH en une seule requête, seule dans la file d'écriture de `meta`, après avoir refait le plan. La puce de type de la chronique ouverte, et les entrées « Changer de type » des menus, ouvrent `ConvertChronicleDialog` par `requestChronicleTypeChange()` ; « Attacher une vidéo » passe par la même conversion (`useAttachVideo`). Les textes des refus et des effets sont dans `front/src/chronicle-types/conversion-texts.ts`. L'API ne valide pas les conversions : les règles sont dans le paquet partagé, elle pourra les appeler.
 
 ## Ouvrir l'Atelier à un autre type

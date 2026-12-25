@@ -241,7 +241,7 @@ describe('PATCH et effets', () => {
     const inFull = { ...sample('parcours'), meta: { ...sample('parcours').meta, interface: 'full' } };
     expect(effects(sample('parcours'), 'manual')).toEqual(['interfaceToFull']);
     expect(effects(inFull, 'manual')).toEqual([]);
-    expect(effects(sample('manual'), 'parcours')).toEqual(['interfaceToAtelier']);
+    expect(effects(sample('manual'), 'parcours')).toEqual(['interfaceToAtelier', 'categoryDefaultsSet']);
   });
 
   it('newCategoryDefaults : retiré quand la saisie devient directe, gardé sinon', () => {
@@ -272,7 +272,7 @@ describe('PATCH et effets', () => {
 
   it('direct → parcours pose les réglages des nouvelles lignes', () => {
     const plan = planChronicleConversion({ mode: null }, 'parcours', WITH_READINGS);
-    expect(plan.effects).toEqual(['interfaceToAtelier', 'entryToManual']);
+    expect(plan.effects).toEqual(['interfaceToAtelier', 'entryToManual', 'categoryDefaultsSet']);
     expect(plan.patch).toEqual({
       meta: {
         chronicleType: 'parcours',
@@ -286,7 +286,9 @@ describe('PATCH et effets', () => {
 
   it('parcours → chronometer change la base de temps et la saisie', () => {
     const plan = planChronicleConversion(sample('parcours'), 'chronometer', EMPTY);
-    expect(plan.effects).toEqual(['interfaceToFull', 'timeBasisToChronometer', 'entryToLive']);
+    expect(plan.effects).toEqual([
+      'interfaceToFull', 'timeBasisToChronometer', 'entryToLive', 'durationsShownInDays', 'categoryDefaultsRemoved',
+    ]);
     expect(plan.patch).toEqual({
       mode: 'chronometer',
       meta: { chronicleType: 'chronometer', interface: null, entryMode: null, newCategoryDefaults: null },
@@ -378,5 +380,69 @@ describe('PATCH et effets', () => {
         chronicleType: 'manual', interface: null, entryMode: 'manual', endRequired: true,
       });
     }
+  });
+});
+
+describe('conséquences annoncées', () => {
+  const effects = (from: Sample, to: ChronicleTypeId, context: ChronicleConversionContext) =>
+    planChronicleConversion(from, to, context).effects;
+  const AUTOMATIC: ChronicleConversionContext = { ...EMPTY, hasAutomaticStart: true, missingEnd: true };
+  const UNFINISHED: ChronicleConversionContext = { ...WITH_READINGS, missingEnd: true };
+  const inDurations = sample('manual', 'chronometer');
+
+  it('vers le direct avec des relevés : à la date du moment, et la Fin si elle manque', () => {
+    expect(effects(sample('manual'), 'direct', WITH_READINGS)).toEqual(['entryToLive', 'recordingAtPresentDate']);
+    expect(effects(sample('manual'), 'direct', UNFINISHED))
+      .toEqual(['entryToLive', 'recordingAtPresentDate', 'openStateUntilRecording']);
+    expect(effects(sample('manual'), 'direct', EMPTY)).toEqual(['entryToLive']);
+  });
+
+  it('vers le chronomètre avec des relevés : repart de zéro ; une vidéo suit sa lecture', () => {
+    expect(effects(inDurations, 'chronometer', UNFINISHED)).toEqual(['entryToLive', 'recordingFromZero']);
+    expect(effects(inDurations, 'video', { ...UNFINISHED, videoPath: VIDEO })).toEqual(['entryToLive', 'videoAttached']);
+  });
+
+  it('vers une saisie manuelle : la Fin manquante bloque les statistiques, si elle est exigée', () => {
+    expect(effects(sample('direct'), 'manual', UNFINISHED)).toEqual(['entryToManual', 'endReadingRequired']);
+    expect(effects(sample('direct'), 'manual', WITH_READINGS)).toEqual(['entryToManual']);
+    expect(effects({ mode: 'calendar', meta: { endRequired: false } }, 'manual', UNFINISHED)).toEqual(['entryToManual']);
+    // Elle manquait déjà : rien ne change entre deux saisies manuelles.
+    expect(effects(sample('parcours'), 'manual', UNFINISHED)).toEqual(['interfaceToFull']);
+  });
+
+  it('dates seules : heures masquées en direct, jours seulement en durées', () => {
+    expect(effects(sample('parcours'), 'direct', EMPTY)).toContain('hoursStayHidden');
+    expect(effects(sample('parcours'), 'manual', EMPTY)).not.toContain('hoursStayHidden');
+    const toChronometer = effects(sample('parcours'), 'chronometer', EMPTY);
+    expect(toChronometer).toContain('durationsShownInDays');
+    expect(toChronometer).not.toContain('hoursStayHidden');
+  });
+
+  it('newCategoryDefaults : annoncé seulement s’il est posé ou retiré', () => {
+    expect(effects(sample('parcours'), 'direct', EMPTY)).toContain('categoryDefaultsRemoved');
+    expect(effects(sample('manual'), 'parcours', EMPTY)).toContain('categoryDefaultsSet');
+    const kept = { ...sample('manual'), meta: { ...sample('parcours').meta, chronicleType: 'manual' } };
+    expect(effects(kept, 'parcours', EMPTY)).not.toContain('categoryDefaultsSet');
+  });
+
+  it.each<[string, Sample, ChronicleTypeId, ChronicleConversionContext, string | null]>([
+    ['manual → direct', sample('manual'), 'direct', AUTOMATIC, 'automaticStartRemoved'],
+    ['parcours → video', sample('parcours'), 'video', AUTOMATIC, 'automaticStartRemoved'],
+    ['manual en durées → parcours', inDurations, 'parcours', AUTOMATIC, 'automaticStartReplaced'],
+    ['manual → parcours', sample('manual'), 'parcours', AUTOMATIC, null],
+    ['chronometer → parcours', sample('chronometer'), 'parcours', EMPTY, 'automaticStartAdded'],
+    ['direct → manual, avec relevés', sample('direct'), 'manual', WITH_READINGS, null],
+    ['manual → direct, avec relevés', sample('manual'), 'direct', WITH_READINGS, null],
+  ])('Début automatique, %s : %#', (_label, from, to, context, expected) => {
+    expect(effects(from, to, context).filter((effect) => effect.startsWith('automaticStart')))
+      .toEqual(expected ? [expected] : []);
+  });
+
+  it('annotations : déplacées seulement si la base de temps change', () => {
+    const annotations = { v: 1, visible: true, items: [{ id: 'a', kind: 'note', at: 1000, text: 'Note' }] };
+    const noted = { ...sample('chronometer'), meta: { ...sample('chronometer').meta, annotations } };
+    expect(effects(noted, 'direct', EMPTY)).toContain('annotationsMoved');
+    expect(effects(noted, 'manual', EMPTY)).not.toContain('annotationsMoved');
+    expect(effects(sample('chronometer'), 'direct', EMPTY)).not.toContain('annotationsMoved');
   });
 });

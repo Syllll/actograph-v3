@@ -7,8 +7,9 @@
  *
  * `blockers` et `effects` sont des codes que l'interface traduit.
  */
-import type { ObservationModeEnum } from '../enums';
-import { OBSERVATION_META_KEYS } from '../utils/observation-graph-meta';
+import { TimeDisplayFormatEnum, type ObservationModeEnum } from '../enums';
+import { readAnnotations } from '../annotations/read-write';
+import { isEndRequired, OBSERVATION_META_KEYS } from '../utils/observation-graph-meta';
 import { CHRONICLE_TIME_BASIS_MODES } from './creation';
 import {
   CHRONICLE_INTERFACE_META_KEY,
@@ -55,12 +56,40 @@ export const CHRONICLE_CONVERSION_EFFECTS = [
   'videoAttached',
   /** Saisie manuelle : le lecteur n'est plus affiché, le fichier reste joint. */
   'videoHidden',
+  /** Vers une saisie en direct, relevés en dates : « Démarrer » enregistre à l'instant présent. */
+  'recordingAtPresentDate',
+  /** Vers une saisie en direct, relevés en durées : « Démarrer » repart de zéro, parmi les relevés. */
+  'recordingFromZero',
+  /** De plus, sans relevé Fin, un état ouvert durerait jusqu'au nouvel enregistrement. */
+  'openStateUntilRecording',
+  /** Vers une saisie manuelle : pas de statistiques tant que la Fin manque. */
+  'endReadingRequired',
+  /** Le réglage d'affichage « dates seules » reste : heures masquées sur un enregistrement. */
+  'hoursStayHidden',
+  /** Le même réglage, en durées : le graphe n'affiche que des jours. */
+  'durationsShownInDays',
+  /** `newCategoryDefaults` posé : les nouvelles catégories sont des frises à fin explicite. */
+  'categoryDefaultsSet',
+  /** `newCategoryDefaults` retiré. */
+  'categoryDefaultsRemoved',
+  /** Le Début automatique est supprimé ; l'observation posera le sien au démarrage. */
+  'automaticStartRemoved',
+  /** Le Début automatique est remplacé par un autre, dans la nouvelle base de temps. */
+  'automaticStartReplaced',
+  /** Une saisie manuelle sans relevé reçoit un Début automatique. */
+  'automaticStartAdded',
+  /** Changement de base de temps : les annotations sont décalées avec l'origine. */
+  'annotationsMoved',
 ] as const;
 export type ChronicleConversionEffect = (typeof CHRONICLE_CONVERSION_EFFECTS)[number];
 
 export interface ChronicleConversionContext {
   /** La chronique a au moins un relevé, sans compter un Début automatique (`hasOnlyAutomaticStart`). */
   hasReadings: boolean;
+  /** Le seul relevé est un Début automatique (`hasOnlyAutomaticStart`) ; faux si absent. */
+  hasAutomaticStart?: boolean;
+  /** Le relevé Fin manque (`hasMissingStopReading`) ; faux si absent. */
+  missingEnd?: boolean;
   /** Un enregistrement en direct est en cours. */
   recording: boolean;
   /** La session a déjà démarré, ou du temps s'est écoulé. */
@@ -234,6 +263,50 @@ function conversionMetaPatch(
 }
 
 /**
+ * Conséquences que les axes ne disent pas : relevés déjà là, réglages gardés
+ * ou retirés, Début automatique, annotations. `metaPatch` est celui de la
+ * conversion : l'annonce ne peut pas s'écarter de ce qui est écrit.
+ */
+function consequenceEffects(
+  observation: ChronicleObservationLike | null | undefined,
+  before: ChronicleFacts,
+  after: ChronicleFacts,
+  metaPatch: Record<string, unknown>,
+  context: ChronicleConversionContext,
+): ChronicleConversionEffect[] {
+  const meta = readChronicleMeta(observation);
+  const { hasReadings, hasAutomaticStart = false, missingEnd = false } = context;
+  const inDates = after.timeBasis === 'calendar';
+  const timeBasisChanges = before.timeBasis !== after.timeBasis;
+  const becomesLive = before.entry === 'manual' && after.entry === 'live';
+  const becomesManual = before.entry === 'live' && after.entry === 'manual';
+  // Avec une vidéo, l'enregistrement suit la lecture : il ne repart pas de lui-même.
+  const recordsAgain = becomesLive && hasReadings && !after.video;
+  const dateOnly = meta.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly;
+  const categoryDefaults = metaPatch[OBSERVATION_META_KEYS.newCategoryDefaults];
+  const dropsStart = hasAutomaticStart && (timeBasisChanges || becomesLive);
+  const annotations = readAnnotations(meta);
+
+  const conditions: ReadonlyArray<readonly [ChronicleConversionEffect, boolean]> = [
+    ['recordingAtPresentDate', recordsAgain && inDates],
+    ['recordingFromZero', recordsAgain && !inDates],
+    // En durées, l'enregistrement repart de zéro : il ne prolonge pas le dernier état.
+    ['openStateUntilRecording', recordsAgain && inDates && missingEnd],
+    ['endReadingRequired',
+      becomesManual && hasReadings && missingEnd && isEndRequired({ ...meta, ...metaPatch })],
+    ['hoursStayHidden', dateOnly && becomesLive && inDates],
+    ['durationsShownInDays', dateOnly && timeBasisChanges && !inDates],
+    ['categoryDefaultsSet', categoryDefaults != null],
+    ['categoryDefaultsRemoved', categoryDefaults === null],
+    ['automaticStartRemoved', dropsStart && after.entry === 'live'],
+    ['automaticStartReplaced', dropsStart && after.entry === 'manual'],
+    ['automaticStartAdded', becomesManual && !hasReadings],
+    ['annotationsMoved', timeBasisChanges && !annotations.readOnly && annotations.items.length > 0],
+  ];
+  return conditions.filter(([, active]) => active).map(([code]) => code);
+}
+
+/**
  * Prépare la conversion sans rien écrire : ce qui la bloque, ce qu'elle
  * change, et le PATCH à envoyer. Protocole et relevés saisis ne sont jamais touchés.
  */
@@ -271,9 +344,11 @@ export function planChronicleConversion(
   // Le PATCH retire la préférence : la cible s'ouvre dans son interface par défaut.
   const nextInterface = target.interfaces[0];
   const interfaceChanges = resolveChronicleInterface(observation) !== nextInterface;
+  const metaPatch = conversionMetaPatch(observation, before, target);
   const effects = [
     ...(interfaceChanges ? [INTERFACE_EFFECTS[nextInterface]] : []),
     ...changes.flatMap((change) => change.effects),
+    ...consequenceEffects(observation, before, after, metaPatch, context),
   ];
 
   const allowed = blockers.length === 0;
@@ -298,7 +373,7 @@ export function planChronicleConversion(
               ? { mode: CHRONICLE_TIME_BASIS_MODES[after.timeBasis] }
               : {}),
             ...(videoPath !== null ? { videoPath } : {}),
-            meta: conversionMetaPatch(observation, before, target),
+            meta: metaPatch,
           }
         : null,
   };
