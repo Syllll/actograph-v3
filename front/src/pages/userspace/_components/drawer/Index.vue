@@ -569,6 +569,7 @@ import MobileNavigation from './MobileNavigation.vue';
 import { compactWorkspace, useDrawer } from 'src/composables/use-drawer';
 import { useRouter } from 'vue-router';
 import { useObservation } from 'src/composables/use-observation';
+import { useLeaveRecording } from 'src/composables/use-leave-recording';
 import { requestChronicleTypeChange } from 'src/chronicle-types/type-change-request';
 import { useChronicleType } from 'src/chronicle-types/use-chronicle-type';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
@@ -612,6 +613,7 @@ export default defineComponent({
     const { isStudentAccess, isProfessionalAccess } = license;
     const cloud = cloudEnabled ? useCloud() : null;
     const observation = useObservation();
+    const { isRecording, leaveRecording } = useLeaveRecording();
     const chronicleType = useChronicleType();
     const { t, locale } = useI18n();
     const chronicleActions = useChronicleActions();
@@ -738,10 +740,13 @@ export default defineComponent({
         const name = observation.sharedState.currentObservation?.name;
         if (!name) return;
 
-        const confirmed = await createDialog({
-          component: CloseChronicleDialog,
-          componentProps: { chronicleName: name },
-        });
+        // Pendant un enregistrement, une seule question : celle qui termine la séance.
+        const confirmed = isRecording()
+          ? await leaveRecording()
+          : await createDialog({
+            component: CloseChronicleDialog,
+            componentProps: { chronicleName: name },
+          });
         if (!confirmed) return;
 
         if (isWeb) {
@@ -795,6 +800,7 @@ export default defineComponent({
       },
 
       logout: async () => {
+        if (!await leaveRecording()) return;
         if (isWeb && observation.sharedState.currentObservation) {
           const saved = await observation.methods.closeObservation();
           if (!saved) {

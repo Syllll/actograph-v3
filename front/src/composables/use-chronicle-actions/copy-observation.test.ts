@@ -6,6 +6,7 @@ const mockSaveAs = jest.fn();
 const mockNotify = jest.fn();
 const mockSettle = jest.fn();
 const mockMetaIdle = jest.fn();
+const mockLeave = jest.fn();
 const mockObservation = {
   sharedState: {
     currentObservation: null as { id: number; name: string } | null,
@@ -19,6 +20,9 @@ jest.mock('quasar', () => ({ useQuasar: () => ({ notify: mockNotify }) }));
 jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
+jest.mock('src/composables/use-leave-recording', () => ({
+  useLeaveRecording: () => ({ isRecording: () => false, leaveRecording: () => mockLeave() }),
+}));
 jest.mock('src/composables/use-observation/use-readings', () => ({ waitForPendingReadingSynchronization: jest.fn() }));
 jest.mock('src/utils/observation-meta-update', () => ({ observationGraphMetaPersistQueue: { whenIdle: (id: number) => mockMetaIdle(id) } }));
 jest.mock('src/composables/use-cloud', () => ({ useCloud: () => ({}) }));
@@ -45,6 +49,7 @@ beforeEach(() => {
   mockObservation.sharedState.startTime = null;
   mockCreateDialog.mockResolvedValue('Copie');
   mockSaveAs.mockResolvedValue(copy);
+  mockLeave.mockResolvedValue(true);
   mockObservation.methods.loadObservation.mockImplementation(async (id: number) => {
     mockObservation.sharedState.currentObservation = { id, name: 'Copie' };
   });
@@ -74,11 +79,26 @@ it('creates nothing when pending readings cannot be saved', async () => {
   expect(messages()).toEqual(['chronicleActions.saveAsError']);
 });
 
-it.each([['playing', true, 5], ['paused', false, 5]])('refuses while a recording is %s', async (_state, isPlaying, startTime) => {
-  Object.assign(mockObservation.sharedState, { isPlaying, startTime });
+it('asks to end a recording before copying, and copies nothing when it goes on', async () => {
+  expect(await useChronicleActions().saveAsObservation()).toBe(true);
+  expect(mockLeave.mock.invocationCallOrder[0]).toBeLessThan(mockSaveAs.mock.invocationCallOrder[0]);
+  mockSaveAs.mockClear();
+  mockLeave.mockResolvedValue(false);
   expect(await useChronicleActions().saveAsObservation(other)).toBe(false);
+  expect(mockSaveAs).not.toHaveBeenCalled();
+});
+
+it('keeps the recording when an example, a merge or a new chronicle is declined', async () => {
+  mockLeave.mockResolvedValue(false);
+  mockCreateDialog.mockResolvedValue({ name: 'Nouvelle', mode: 'calendar' });
+  const actions = useChronicleActions();
+  await actions.loadNamedExample('faire-le-cafe');
+  await actions.mergeObservations();
   expect(mockCreateDialog).not.toHaveBeenCalled();
-  expect(messages()).toEqual(['chronicleActions.saveAsRecording']);
+  await actions.createObservation();
+  expect(mockObservation.methods.cloneExampleObservationByKey).not.toHaveBeenCalled();
+  expect(mockObservation.methods.loadObservation).not.toHaveBeenCalled();
+  expect(messages()).toEqual([]);
 });
 
 it('says the copy exists when it could not be opened', async () => {

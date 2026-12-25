@@ -236,7 +236,6 @@ export default {
     saveAsSuccess: 'La copie est ouverte, l’original n’est pas modifié.',
     saveAsError: 'La copie n’a pas pu être créée. L’original n’est pas modifié.',
     saveAsNotOpened: 'La copie « {name} » est créée. Ouvrez-la depuis « Mes chroniques ».',
-    saveAsRecording: 'Terminez l’enregistrement en cours avant de faire une copie.',
     exampleOpened: 'Voici votre copie de l’exemple. Modifiez-la librement, l’original ne change pas.',
     mergeSuccess: 'Chroniques fusionnées avec succès',
     mergeLoadError: 'Erreur lors du chargement de la chronique fusionnée',
@@ -309,6 +308,9 @@ export default {
     sessionTerminer: 'Terminer',
     observationPausedToast: 'Observation en pause',
     observationEndedToast: 'Observation terminée',
+    leaveRecordingTitle: 'Un enregistrement est en cours',
+    leaveRecordingMessage: 'Pour continuer, ActoGraph termine l’observation de «\u00a0{name}\u00a0» et pose un relevé de fin.',
+    leaveRecordingConfirm: 'Terminer et continuer',
     terminateConfirmTitle: 'Terminer l\'observation',
     terminateConfirmMessage:
       'Mettre fin à cette session d\'observation ? Un relevé de fin sera enregistré.',

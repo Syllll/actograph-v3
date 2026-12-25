@@ -186,6 +186,7 @@ import { useI18n } from 'vue-i18n';
 import { useDialogPluginComponent, useQuasar } from 'quasar';
 import { useCloud } from 'src/composables/use-cloud';
 import { useObservation } from 'src/composables/use-observation';
+import { useLeaveRecording } from 'src/composables/use-leave-recording';
 import {
   actographCloudService,
   type ICloudChronicle,
@@ -202,6 +203,7 @@ export default defineComponent({
     const { t, locale } = useI18n();
     const cloud = useCloud();
     const observation = useObservation();
+    const { leaveRecording } = useLeaveRecording();
 
     const state = reactive({
       downloadingId: null as number | null,
@@ -342,6 +344,7 @@ export default defineComponent({
       },
 
       async downloadChronicle(chronicle: ICloudChronicle) {
+        if (!await leaveRecording()) return;
         state.downloadingId = chronicle.id;
         try {
           const result = await cloud.methods.downloadChronicle(chronicle);

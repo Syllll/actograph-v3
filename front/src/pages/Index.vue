@@ -14,6 +14,7 @@ import UpdateModal from '@components/update-modal/Index.vue';
 import AutosaveFilePicker from '@components/autosave-file-picker/Index.vue';
 import systemService from '@services/system/index.service';
 import { useObservation } from 'src/composables/use-observation';
+import { useLeaveRecording } from 'src/composables/use-leave-recording';
 import { useAutosave } from 'src/composables/use-autosave';
 import { useAvailableUpdate } from 'src/composables/use-available-update';
 import { autosaveService } from '@services/observations/autosave.service';
@@ -36,6 +37,7 @@ export default defineComponent({
     const observation = useObservation({
       init: true,
     });
+    const { leaveRecording } = useLeaveRecording();
 
     // Initialize autosave
     const autosave = useAutosave();
@@ -176,6 +178,7 @@ export default defineComponent({
       });
 
     const restoreAutosaveFile = async (selectedFile: AutosaveFile) => {
+      if (!await leaveRecording()) return;
       const restoredObservation = await importService.importFromFile(
         selectedFile.path,
       );

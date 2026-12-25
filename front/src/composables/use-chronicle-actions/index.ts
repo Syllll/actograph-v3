@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import { cloudEnabled, isWeb } from 'src/platform/runtime';
 import { requestObservationLock } from 'src/composables/use-observation/owner-lock';
 import { useObservation } from 'src/composables/use-observation';
+import { useLeaveRecording } from 'src/composables/use-leave-recording';
 import { useCloud } from 'src/composables/use-cloud';
 import { compactWorkspace } from 'src/composables/use-drawer';
 import { createDialog } from '@lib-improba/utils/dialog.utils';
@@ -47,12 +48,12 @@ export const useChronicleActions = () => {
   const router = useRouter();
   const { t } = useI18n();
   const observation = useObservation();
+  const { isRecording, leaveRecording } = useLeaveRecording();
   const cloud = cloudEnabled ? useCloud() : null;
 
   const deleteObservation = async (target: Pick<IObservation, 'id' | 'name'>): Promise<boolean> => {
     if (!target.id || isObservationMutationBlocked(target.id)) return false;
-    const recording = () => observation.sharedState.currentObservation?.id === target.id
-      && (observation.sharedState.isPlaying || observation.sharedState.startTime != null);
+    const recording = () => observation.sharedState.currentObservation?.id === target.id && isRecording();
     if (recording()) {
       $q.notify({ type: 'warning', message: t('chronicleActions.deleteRecording') });
       return false;
@@ -119,6 +120,7 @@ export const useChronicleActions = () => {
     if (!diagRes || diagRes === false) {
       return;
     }
+    if (!await leaveRecording()) return;
 
     const createOptions: {
       name: string;
@@ -212,6 +214,7 @@ export const useChronicleActions = () => {
       if (dialogResult.canceled || !dialogResult.filePaths || dialogResult.filePaths.length === 0) {
         return;
       }
+      if (!await leaveRecording()) return;
 
       const newObservation = await importService.importFromFile(dialogResult.filePaths[0]);
       await observation.methods.loadObservation(newObservation.id);
@@ -300,24 +303,17 @@ export const useChronicleActions = () => {
       });
       return false;
     }
-    // Ouvrir la copie fermerait la chronique en cours d'enregistrement.
-    const recording = () => {
-      const { isPlaying, startTime } = observation.sharedState;
-      if (!isPlaying && startTime == null) return false;
-      $q.notify({ type: 'warning', message: t('chronicleActions.saveAsRecording') });
-      return true;
-    };
-    if (recording()) return false;
-
     const newName = await createDialog({
       component: SaveAsDialog,
       componentProps: { currentName: target.name },
       persistent: true,
     });
 
-    if (!newName || typeof newName !== 'string' || recording()) {
+    if (!newName || typeof newName !== 'string') {
       return false;
     }
+    // Avant la copie : si elle porte sur la chronique enregistrée, elle a sa fin.
+    if (!await leaveRecording()) return false;
 
     let copy: IObservation;
     try {
@@ -358,6 +354,8 @@ export const useChronicleActions = () => {
   };
 
   const mergeObservations = async () => {
+    // Avant la fenêtre, qui fusionne elle-même : une séance fusionnée a sa fin.
+    if (!await leaveRecording()) return;
     const mergedObservation = await createDialog({
       component: MergeObservationsDialog,
       componentProps: {},
@@ -481,6 +479,7 @@ export const useChronicleActions = () => {
   };
 
   const loadExample = async () => {
+    if (!await leaveRecording()) return;
     try {
       const exampleObservation = await observation.methods.cloneExampleObservation();
       await openExampleCopy(exampleObservation.id);
@@ -497,6 +496,7 @@ export const useChronicleActions = () => {
   };
 
   const loadNamedExample = async (exampleKey: string) => {
+    if (!await leaveRecording()) return;
     try {
       const exampleObservation =
         await observation.methods.cloneExampleObservationByKey(exampleKey);

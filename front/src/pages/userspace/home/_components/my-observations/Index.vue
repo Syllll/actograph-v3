@@ -79,6 +79,7 @@ import { useAppResume } from 'src/composables/use-app-resume';
 import { observationService } from '@services/observations/index.service';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
+import { useLeaveRecording } from 'src/composables/use-leave-recording';
 import { useChronicleNavigation } from 'src/composables/use-chronicle-navigation';
 import { useRelativeDay } from 'src/composables/use-relative-day';
 import AllChroniclesDialog from './AllChroniclesDialog.vue';
@@ -99,6 +100,7 @@ export default defineComponent({
   },
   setup() {
     const observation = useObservation();
+    const { isRecording, leaveRecording } = useLeaveRecording();
     const chronicleNav = useChronicleNavigation();
     const { t, locale } = useI18n();
     const relativeDay = useRelativeDay();
@@ -151,7 +153,12 @@ export default defineComponent({
 
       async loadObservation(id: number) {
         if (deletingObservationIds.size) return;
-        await observation.methods.loadObservation(id);
+        // La chronique enregistrée est déjà ouverte : la recharger couperait la séance.
+        const alreadyRecording = isRecording() && observation.sharedState.currentObservation?.id === id;
+        if (!alreadyRecording) {
+          if (!await leaveRecording()) return;
+          await observation.methods.loadObservation(id);
+        }
         // Une chronique dont l'interface a sa propre page d'arrivée s'y ouvre (choix fait par la navigation).
         if (observation.sharedState.currentObservation?.id === id) await chronicleNav.openPreferredScreen();
       },

@@ -236,7 +236,6 @@ export default {
     saveAsSuccess: 'The copy is open, the original is unchanged.',
     saveAsError: 'The copy could not be created. The original is unchanged.',
     saveAsNotOpened: 'The copy “{name}” has been created. Open it from “My chronicles”.',
-    saveAsRecording: 'End the current recording before making a copy.',
     exampleOpened: 'This is your own copy of the example. Edit it freely, the original stays as it is.',
     mergeSuccess: 'Chronicles merged successfully',
     mergeLoadError: 'Could not load the merged chronicle',
@@ -307,6 +306,9 @@ export default {
     sessionTerminer: 'End',
     observationPausedToast: 'Observation paused',
     observationEndedToast: 'Observation ended',
+    leaveRecordingTitle: 'A recording is in progress',
+    leaveRecordingMessage: 'To continue, ActoGraph will end the observation of “{name}” and record a stop reading.',
+    leaveRecordingConfirm: 'End and continue',
     terminateConfirmTitle: 'End observation',
     terminateConfirmMessage:
       'End this observation session? A stop reading will be recorded.',

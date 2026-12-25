@@ -71,6 +71,8 @@ const filePath = await exportService.exportObservation(currentObservation);
 
 L'observation doit avoir un ID persisté. Une annulation du dialogue ne constitue pas une erreur d'export.
 
+**Quitter pendant un enregistrement.** Toute action qui ouvre ou ferme une chronique (ouvrir, créer, importer, copier, fusionner, télécharger du cloud, restaurer une sauvegarde, fermer, se déconnecter) appelle d'abord `leaveRecording()` de `use-leave-recording` : une question, puis la même fin de séance que **Terminer**, relevés enregistrés. Annuler laisse la séance continuer. Fermer la fenêtre de l'application ou recharger la page n'y passe pas.
+
 **Faire une copie** (`saveAsObservation` de `use-chronicle-actions`) enregistre d'abord les saisies en attente de la chronique ouverte, puis utilise `exportService.saveAsObservation(observation, newName)` pour la copier dans Mes chroniques et ouvrir la copie. Pour obtenir un fichier sur le disque, utiliser **Exporter**. Pour une chronique vidéo, l'application tente de copier la vidéo à côté du fichier source et met à jour le chemin de la copie si l'opération aboutit.
 
 ## Import
