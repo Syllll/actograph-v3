@@ -1,6 +1,6 @@
 <template>
   <div class="relative-position" :style="{ width: '100%', height: height + 'px' }">
-    <div ref="chartContainer" class="fit"></div>
+    <div ref="chartContainer" class="fit chart-sheet"></div>
     <q-btn
       flat
       round
@@ -343,6 +343,17 @@ export default defineComponent({
 </script>
 
 <style scoped lang="scss">
+// Comme le graphe et comme l'image exportée : une feuille blanche, dans les deux thèmes.
+.body--dark .chart-sheet {
+  border-radius: 4px;
+  background: #fff;
+}
+
+// Posé sur la feuille blanche, dans les deux thèmes.
+.body--dark .chart-sheet + .q-btn {
+  color: #586474 !important;
+}
+
 .chart-export-btn {
   top: 0;
   right: 0;

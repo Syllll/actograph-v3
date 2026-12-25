@@ -155,14 +155,14 @@ export default defineComponent({
 <style lang="scss" scoped>
 .active-chronicle {
   .chronicle-header {
-    background: linear-gradient(135deg, rgba(31, 41, 55, 0.08) 0%, rgba(31, 41, 55, 0.05) 100%);
-    border-left: 4px solid var(--primary);
+    background: var(--tint);
+    border-left: 4px solid var(--text-strong);
     border-radius: 0.5rem;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
   }
 
   .cta-btn {
-    background: #fff;
+    background: var(--surface);
     border-radius: 0.5rem;
     font-weight: 500;
   }

@@ -531,7 +531,7 @@ export default defineComponent({
 
 <style scoped lang="scss">
 .readings-scope-warning {
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  background: rgba(0, 0, 0, 0.02);
+  border: 1px solid var(--line);
+  background: var(--tint);
 }
 </style>

@@ -283,7 +283,7 @@ export default defineComponent({
     > div {
       gap: 8px;
       padding: 8px 0;
-      border-top: 1px solid var(--button-rest-bg);
+      border-top: 1px solid var(--line);
     }
 
     dd {

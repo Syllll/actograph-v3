@@ -33,11 +33,8 @@ export default defineComponent({
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  // Posé sur le graphe, qui reste une feuille blanche dans les deux thèmes.
   color: rgba(0, 0, 0, 0.14);
-
-  .body--dark & {
-    color: rgba(255, 255, 255, 0.14);
-  }
   transform: rotate(-24deg);
   user-select: none;
   white-space: nowrap;

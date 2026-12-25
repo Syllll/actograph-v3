@@ -35,7 +35,7 @@ export const CHRONICLE_TYPE_PRESENTATION: Readonly<Record<ChronicleTypeId, Chron
     ...textKeys('direct'),
     icon: 'mdi-binoculars',
     color: 'amber-2',
-    textColor: 'amber-10',
+    textColor: 'deep-orange-10',
     creationFields: ['description', 'protocol'],
   },
   chronometer: {

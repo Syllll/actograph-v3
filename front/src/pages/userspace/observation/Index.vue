@@ -433,8 +433,8 @@ export default defineComponent({
 }
 
 .popout-placeholder {
-  background-color: var(--background, #fcfcfc);
-  color: #777;
+  background-color: var(--surface);
+  color: var(--text-muted);
   text-align: center;
 }
 </style>

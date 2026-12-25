@@ -888,7 +888,8 @@ export default defineComponent({
 
 <style scoped lang="scss">
 .active {
-  color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 .chronicle-nav-block {
@@ -922,7 +923,7 @@ export default defineComponent({
 }
 
 .chronicle-actions-separator {
-  border-bottom: 1px dashed rgba(0, 0, 0, 0.15);
+  border-bottom: 1px dashed var(--line);
 }
 
 .user-bar-list {

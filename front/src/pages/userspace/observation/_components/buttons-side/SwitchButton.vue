@@ -60,8 +60,8 @@ export default defineComponent({
 .switch-button {
   transition: all 0.2s ease;
   position: relative;
-  /* Rest (continuous): --button-rest-bg. Active keeps the same fill and
-     uses a 2px accent ring (transparent here so size does not jump). */
+  /* Rest (continuous): --button-rest-bg. Active adds a light
+     orange fill and a 2px accent ring (transparent here so size does not jump). */
   background-color: var(--button-rest-bg) !important;
   color: var(--text) !important;
   font-weight: normal;
@@ -90,9 +90,10 @@ export default defineComponent({
   transform: translateY(-1px);
 }
 
-/* Active: same rest fill/text, orange ring. Not clickable. */
+/* Active: orange ring and light orange fill, readable at a glance. The label
+   keeps its weight so nothing moves on click. Not clickable. */
 .switch-button.active {
-  background-color: var(--button-rest-bg) !important;
+  background-color: color-mix(in srgb, var(--accent) 24%, var(--button-rest-bg)) !important;
   color: var(--text) !important;
   font-weight: normal;
   border-color: var(--accent) !important;

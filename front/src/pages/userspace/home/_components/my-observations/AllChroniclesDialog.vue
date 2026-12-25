@@ -402,7 +402,7 @@ export default defineComponent({
     :deep(thead tr th) {
       position: sticky;
       z-index: 1;
-      background: var(--neutral-lowest);
+      background: var(--tint);
     }
 
     :deep(tbody tr) {

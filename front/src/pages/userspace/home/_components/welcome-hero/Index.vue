@@ -136,7 +136,7 @@ export default defineComponent({
   box-sizing: border-box;
   padding: 1.5rem 1rem;
   border-radius: 0.75rem;
-  border: 1px solid $grey-4;
+  border: 1px solid var(--line);
   // Fond adapté au thème (clair/sombre) au lieu d'un blanc fixe, qui rendait
   // le texte illisible en thème sombre (retour bêta-test, "noir sur noir").
   background: var(--secondary);

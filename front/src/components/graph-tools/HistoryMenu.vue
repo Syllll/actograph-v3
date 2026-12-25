@@ -133,7 +133,7 @@ export default defineComponent({
 }
 
 .history-menu__undone {
-  color: rgba(0, 0, 0, 0.55);
+  color: var(--text-muted);
   text-decoration: line-through;
 }
 </style>

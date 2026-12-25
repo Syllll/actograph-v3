@@ -182,7 +182,8 @@
                       class="protocol-tree-header__label col row items-center min-width-0"
                     >
                       <div
-                        class="text-weight-medium ellipsis protocol-tree-header__name"
+                        class="ellipsis protocol-tree-header__name"
+                        :class="{ 'text-weight-bold': prop.node.type === 'category' }"
                         :title="
                           methods.itemDescription(prop.node)
                             ? undefined
@@ -201,8 +202,8 @@
                       </div>
                       <q-badge
                         v-if="prop.node.type === 'category' && prop.node.action"
-                        color="primary"
-                        class="q-ml-sm"
+                        color="transparent"
+                        class="protocol-tree-header__kind q-ml-sm"
                       >
                         {{ methods.categoryActionLabel(prop.node.action) }}
                       </q-badge>
@@ -228,7 +229,7 @@
                           round
                           dense
                           size="xs"
-                          color="accent"
+                          color="grey-7"
                           icon="mdi-plus"
                           :aria-label="$t('protocolUi.tooltipAddObservable')"
                           :aria-expanded="state.openObservableDraftCategoryId === prop.node.id ? 'true' : 'false'"
@@ -243,7 +244,7 @@
                           round
                           dense
                           size="xs"
-                          color="accent"
+                          color="grey-7"
                           icon="arrow_upward"
                           :disable="methods.categoryNeighborIndex(prop.node, -1) === -1 || state.movingCategory"
                           :loading="state.movingCategory"
@@ -259,7 +260,7 @@
                           round
                           dense
                           size="xs"
-                          color="accent"
+                          color="grey-7"
                           icon="arrow_downward"
                           :disable="
                             methods.categoryNeighborIndex(prop.node, 1) === -1 ||
@@ -278,6 +279,7 @@
                           round
                           dense
                           size="xs"
+                          color="grey-7"
                           icon="content_copy"
                           :disable="state.duplicatingCategory"
                           :loading="state.duplicatingCategory"
@@ -293,7 +295,7 @@
                           round
                           dense
                           size="xs"
-                          color="primary"
+                          color="grey-7"
                           icon="edit"
                           :aria-label="$t('protocolUi.tooltipEdit')"
                           @click.stop="methods.openEditCategoryModal(prop.node)"
@@ -307,7 +309,7 @@
                           round
                           dense
                           size="xs"
-                          color="dark"
+                          color="grey-7"
                           icon="delete"
                           :aria-label="$t('protocolUi.tooltipRemove')"
                           @click.stop="methods.openRemoveCategoryModal(prop.node)"
@@ -329,7 +331,7 @@
                           round
                           dense
                           size="xs"
-                          color="accent"
+                          color="grey-7"
                           icon="arrow_upward"
                           :disable="!methods.canMoveObservableUp(prop.node) || state.movingObservable"
                           :loading="state.movingObservable"
@@ -345,7 +347,7 @@
                           round
                           dense
                           size="xs"
-                          color="accent"
+                          color="grey-7"
                           icon="arrow_downward"
                           :disable="
                             !methods.canMoveObservableDown(prop.node) || state.movingObservable
@@ -363,6 +365,7 @@
                           round
                           dense
                           size="xs"
+                          color="grey-7"
                           icon="drive_file_move_outline"
                           :aria-label="$t('protocolUi.tooltipMoveObservable')"
                           @click.stop="methods.openMoveObservableModal(prop.node)"
@@ -376,7 +379,7 @@
                           round
                           dense
                           size="xs"
-                          color="primary"
+                          color="grey-7"
                           icon="edit"
                           :aria-label="$t('protocolUi.tooltipEdit')"
                           @click.stop="methods.openEditObservableModal(prop.node)"
@@ -390,7 +393,7 @@
                           round
                           dense
                           size="xs"
-                          color="dark"
+                          color="grey-7"
                           icon="delete"
                           :aria-label="$t('protocolUi.tooltipRemove')"
                           @click.stop="methods.openRemoveObservableModal(prop.node)"
@@ -1304,7 +1307,7 @@ export default defineComponent({
 
 <style scoped lang="scss">
 .protocol-cta-btn {
-  background: #fff;
+  background: var(--surface);
   border-radius: 0.5rem;
   font-weight: 500;
 }
@@ -1320,6 +1323,11 @@ export default defineComponent({
 .protocol-tree-header__name {
   cursor: default;
   max-width: 100%;
+}
+
+.protocol-tree-header__kind {
+  background: color-mix(in srgb, var(--control) 16%, transparent) !important;
+  color: var(--text-muted);
 }
 
 .protocol-tree-header__actions {

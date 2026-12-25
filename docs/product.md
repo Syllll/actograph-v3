@@ -167,6 +167,8 @@ Détails : [statistiques](statistics.md).
 
 Français ou anglais, thème clair ou sombre. Le bureau vérifie les mises à jour et propose de les installer.
 
+🧪 Le thème sombre couvre toutes les pages et les fenêtres détachées. Le graphe et les diagrammes y restent sur fond blanc, identiques à l'image exportée. Le logo affiché dans l'application porte un petit détail à Noël, au Nouvel An, à Pâques et à Halloween.
+
 ### Assistants IA (MCP) 🧪
 
 Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est éteinte par défaut, ouverte aussi en accès étudiant, et ne se trouve que dans Préférences, section repliée « Assistants IA (MCP) ».

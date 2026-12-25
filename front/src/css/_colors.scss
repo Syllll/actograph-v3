@@ -24,7 +24,7 @@ $modernDarkGrey: #1f2937;
 @include defineColorLightAndDark('none', transparent, transparent);
 @include defineColorLightAndDark('text', $black, $white);
 @include defineColorLightAndDark('text-invert', $white, $black);
-@include defineColorLightAndDark('text-link', darken-compat($blue, 30), $blue);
+@include defineColorLightAndDark('text-link', darken-compat($blue, 30), #93c5fd);
 
 // Apply color variations using our mixin
 @include defineColorVariations('accent', $orange);
@@ -34,6 +34,8 @@ $modernDarkGrey: #1f2937;
 // Aligné sur la refonte WCAG mobile « accent-strong ».
 @include defineColorLightAndDark('accent-strong', #c2410c, #c2410c);
 @include defineColorVariations('primary', $modernDarkGrey);
+// Fond de page : blanc, ou gris-bleu foncé plutôt que le noir obtenu par calcul.
+@include defineColorLightAndDark('primary-lowest', $white, #111827);
 @include defineColorVariationsLightAndDark(
   'secondary',
   #fdfdfd,
@@ -49,6 +51,104 @@ $modernDarkGrey: #1f2937;
 // Thème clair : gris clair (#e8e8ec), entre #f5f5f5 (jugé trop blanc) et
 // #e5e7eb (jugé trop foncé en bêta-test). Identique pour tous les boutons
 // non actifs (continu & ponctuel).
-// Thème sombre : identique à --neutral-lower (déjà adapté au thème,
-// texte blanc lisible dessus).
-@include defineColorLightAndDark('button-rest-bg', #e8e8ec, darken-compat($slate, 30));
+// Thème sombre : plus foncé que les cartes, texte blanc lisible dessus.
+@include defineColorLightAndDark('button-rest-bg', #e8e8ec, #111827);
+
+// *****************
+// Jetons d'interface : à utiliser au lieu d'une couleur écrite en dur, qui
+// resterait la même dans les deux thèmes.
+// *****************
+:root body.body--light {
+  --page: #{$white};
+  --surface: #{$white};
+  --surface-raised: #f9f9f9;
+  // Voile léger : en-tête, bandeau d'aide, survol.
+  --tint: rgba(31, 41, 55, 0.04);
+  --line: rgba(15, 23, 42, 0.14);
+  --text-strong: #{$modernDarkGrey};
+  --text-muted: #586474;
+  // Orange porté par un texte ou une icône (--accent est trop clair pour cela).
+  --accent-text: #b93b0a;
+  --danger-text: #c62828;
+  --control: #{$slate};
+  --notice-bg: #fff3e7;
+  --notice-text: #752c0b;
+  --notice-line: #f4cfb3;
+}
+
+:root body.body--dark {
+  --page: #111827;
+  --surface: #{$modernDarkGrey};
+  --surface-raised: #2b3646;
+  --tint: rgba(148, 163, 184, 0.1);
+  --line: rgba(203, 213, 225, 0.2);
+  --text-strong: #e5e7eb;
+  --text-muted: #aab6c6;
+  --accent-text: #fb923c;
+  --danger-text: #f87171;
+  --control: #94a3b8;
+  --notice-bg: #33251d;
+  --notice-text: #fed7aa;
+  --notice-line: #5b3a25;
+  --q-primary: #ea580c;
+}
+
+// Les classes utilisées par `color="…"` de Quasar suivent ces jetons.
+body.body--light,
+body.body--dark {
+  .text-accent,
+  .text-accent-medium,
+  .text-accent-strong {
+    color: var(--accent-text) !important;
+  }
+
+  // Fond orange sous un texte blanc.
+  .bg-accent,
+  .bg-accent-medium {
+    background-color: var(--accent-strong) !important;
+  }
+
+  .text-primary {
+    color: var(--text-strong) !important;
+  }
+
+  .text-negative {
+    color: var(--danger-text) !important;
+  }
+
+  .bg-negative {
+    background-color: #c62828 !important;
+  }
+}
+
+// Gris Quasar pensés pour un fond blanc.
+body.body--dark {
+  .text-grey,
+  .text-grey-5,
+  .text-grey-6,
+  .text-grey-7,
+  .text-grey-8 {
+    color: var(--text-muted) !important;
+  }
+
+  .text-grey-9 {
+    color: var(--text-strong) !important;
+  }
+
+  // Bouton au repos à côté d'un bouton choisi.
+  .bg-grey-3,
+  .bg-grey-8 {
+    background-color: var(--surface-raised) !important;
+  }
+
+  .q-btn.bg-primary,
+  .q-item.bg-primary {
+    background-color: var(--accent-strong) !important;
+  }
+
+  // Bandeau d'avertissement.
+  .bg-orange-1 {
+    background-color: var(--notice-bg) !important;
+    color: var(--notice-text) !important;
+  }
+}

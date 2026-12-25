@@ -40,15 +40,18 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
-$lineColor: var(--danger-low);
-$backgroundColor: white;
-
 .q-chip {
-  color: black;
-  font-weight: bold;
-  background-color: var(--accent);
+  // Une information, pas une action : contour discret.
+  color: var(--text-muted);
+  font-weight: 500;
+  background: transparent;
+  border: 1px solid currentColor;
   padding-top: 0;
   padding-bottom: 0;
   min-height: 1.6em;
+
+  strong {
+    font-weight: inherit;
+  }
 }
 </style>

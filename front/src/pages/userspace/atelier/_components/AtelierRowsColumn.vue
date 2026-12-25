@@ -526,7 +526,7 @@ export default defineComponent({
   position: relative;
   height: 100%;
   overflow: hidden;
-  border-right: 1px solid rgba(0, 0, 0, 0.08);
+  border-right: 1px solid var(--line);
 }
 
 .atelier-rows__frame {
@@ -546,7 +546,7 @@ export default defineComponent({
 
 .atelier-rows__group-name :deep(input) {
   font-weight: 600;
-  color: var(--q-primary, #333);
+  color: var(--text-strong);
 }
 
 .atelier-rows__row {
@@ -554,12 +554,12 @@ export default defineComponent({
   border-radius: 4px;
 
   &:hover {
-    background: rgba(0, 0, 0, 0.03);
+    background: var(--tint);
   }
 }
 
 .atelier-rows__row--drop {
-  outline: 2px dashed var(--q-accent, #888);
+  outline: 2px dashed var(--accent);
 }
 
 .atelier-rows__name :deep(input) {
@@ -578,7 +578,7 @@ export default defineComponent({
 
 .atelier-rows__handle {
   cursor: grab;
-  color: rgba(0, 0, 0, 0.35);
+  color: var(--text-muted);
   font-size: 18px;
 }
 
@@ -586,7 +586,7 @@ export default defineComponent({
   right: auto;
   min-height: 0;
   padding: 0 6px;
-  color: rgba(0, 0, 0, 0.55);
+  color: var(--text-muted);
 }
 
 .atelier-rows__footer {

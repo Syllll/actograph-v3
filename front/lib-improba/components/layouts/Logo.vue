@@ -1,13 +1,7 @@
 <template>
   <div class="q-mx-md" style="flex: none">
     <div class="row">
-      <q-img
-        contain
-        width="6rem"
-        src="actograph_logo_med.jpeg"
-        class="q-ma-none q-pa-none q-mr-sm"
-        @click="methods.goToDashboard"
-      />
+      <AppLogo class="q-mr-sm" @click="methods.goToDashboard" />
       <!--<div
         :class="`text-bold row items-center justify-center ${
           screen?.lt.sm ? 'text-h6' : 'text-h4'
@@ -24,8 +18,10 @@
 import { defineComponent, computed, reactive } from 'vue';
 import { useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
+import AppLogo from 'src/components/app-logo/AppLogo.vue';
 
 export default defineComponent({
+  components: { AppLogo },
   setup(props) {
     const quasar = useQuasar();
     const router = useRouter();

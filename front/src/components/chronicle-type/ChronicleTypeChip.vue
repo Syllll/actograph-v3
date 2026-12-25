@@ -128,6 +128,22 @@ export default defineComponent({
   font-weight: 500;
 }
 
+// Thème sombre : même teinte, en voile sur le fond, au lieu d'un pastel lumineux.
+.body--dark .chronicle-type-chip {
+  @each $name, $tone in (
+    'amber-2': #fcd34d,
+    'blue-2': #93c5fd,
+    'deep-purple-2': #c4b5fd,
+    'blue-grey-2': #cbd5e1,
+    'teal-2': #5eead4
+  ) {
+    &.bg-#{$name} {
+      color: $tone !important;
+      background: rgba($tone, 0.18) !important;
+    }
+  }
+}
+
 .chronicle-type-chip--icon-only {
   padding-inline: 0.4em;
 }

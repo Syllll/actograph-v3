@@ -108,7 +108,7 @@ export default defineComponent({
 
 /* Click flash: punctual only. Continuous active is rest fill + accent ring. */
 .press-button.is-active {
-  background-color: var(--accent-low) !important;
+  background-color: var(--accent-strong) !important;
   color: white !important;
   box-shadow: 0 2px 8px rgba(249, 115, 22, 0.35);
 }

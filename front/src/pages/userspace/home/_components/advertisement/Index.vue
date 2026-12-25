@@ -107,20 +107,20 @@ export default defineComponent({
 <style lang="scss" scoped>
 .advertisement {
   .version-card {
-    background-color: rgba(31, 41, 55, 0.03); // primary color with 3% opacity
-    border-left: 3px solid var(--primary);
+    background-color: var(--tint);
+    border-left: 3px solid var(--text-strong);
     border-radius: 0.5rem;
   }
 
   .license-card {
-    background-color: rgba(31, 41, 55, 0.03); // primary color with 3% opacity
-    border-left: 3px solid var(--primary);
+    background-color: var(--tint);
+    border-left: 3px solid var(--text-strong);
     border-radius: 0.5rem;
   }
 
   .intro-card {
-    background-color: rgba(31, 41, 55, 0.03); // primary color with 3% opacity
-    border-left: 3px solid var(--primary);
+    background-color: var(--tint);
+    border-left: 3px solid var(--text-strong);
     border-radius: 0.5rem;
   }
 }

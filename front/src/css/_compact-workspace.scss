@@ -45,7 +45,7 @@
 
     .box {
       background: var(--secondary);
-      border-color: color-mix(in srgb, var(--text) 15%, transparent);
+      border-color: var(--line);
       padding: 12px;
       min-width: 0;
     }

@@ -73,6 +73,6 @@ export default defineComponent({
 }
 
 .body--dark .calendar-toolbar {
-  background-color: rgba(30, 30, 30, 0.95);
+  background-color: var(--surface);
 }
 </style>
