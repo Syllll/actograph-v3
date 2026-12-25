@@ -19,7 +19,7 @@ import { buildFittedLegendSvg } from './fitted-legend';
 import { graphRenderOptionsFromMeta } from '../export/render-meta';
 import { PixiApp } from '../pixi-app';
 import { hydrateProtocolItemsFromStringIfNeeded, parseProtocolItems } from '../utils/protocol.utils';
-import { combineSvgDocuments, type SvgDocument } from '../utils/svg-document';
+import { COMBINED_PADDING, combineSvgDocuments, type SvgDocument } from '../utils/svg-document';
 import { createFontMeasurer, type FontMeasurer, type HeadlessFonts } from './font-measurer';
 import { installHeadlessAdapter } from './install-adapter';
 
@@ -54,6 +54,8 @@ export interface HeadlessGraph {
   height: number;
   /** Période dessinée ; `null` si l'image n'a pas d'axe du temps. */
   period: { startMs: number; endMs: number } | null;
+  /** Place du graphe dans l'image, quand une légende l'accompagne. */
+  plot?: { x: number; y: number; width: number; height: number };
 }
 
 let measurer: FontMeasurer | undefined;
@@ -116,10 +118,12 @@ export async function renderChronicleToSvg(
     const graph = await engine.exportAsSvg({ timeRange: 'visible' });
     if (!graph) throw new Error('Headless graph: nothing exported');
     const shown = engine.getTimeRange() ?? engine.getDataTimeBounds();
-    return toResult(
-      legendRows.length ? combineSvgDocuments(graph, drawLegend()) : graph,
-      shown && { startMs: shown.start.getTime(), endMs: shown.end.getTime() },
-    );
+    const period = shown && { startMs: shown.start.getTime(), endMs: shown.end.getTime() };
+    if (!legendRows.length) return toResult(graph, period);
+    return {
+      ...toResult(combineSvgDocuments(graph, drawLegend()), period),
+      plot: { x: COMBINED_PADDING, y: COMBINED_PADDING, width: graph.width, height: graph.height },
+    };
   } finally {
     engine.destroy();
   }

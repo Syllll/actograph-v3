@@ -32,6 +32,13 @@
           </template>
           <template v-else>
             <p class="q-mb-none">{{ $t('mcp.intro') }}</p>
+            <p
+              v-if="state.settings.access === 'student'"
+              class="q-mb-none text-caption"
+              data-testid="mcp-student"
+            >
+              {{ $t('mcp.studentNotice') }}
+            </p>
             <q-toggle
               :model-value="state.settings.enabled"
               :label="$t('mcp.enable')"
@@ -152,7 +159,10 @@ export default defineComponent({
           methods.disable();
           return;
         }
-        $q.dialog({ component: McpWarningDialog }).onOk(() => {
+        $q.dialog({
+          component: McpWarningDialog,
+          componentProps: { student: state.settings?.access === 'student' },
+        }).onOk(() => {
           void save(() => mcpService.enable());
         });
       },

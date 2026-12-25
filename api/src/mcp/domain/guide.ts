@@ -220,6 +220,7 @@ ${WRITING.tools}
 5. Ids start with "desk-" (desktop application) or "web-" (website): two separate libraries.
 6. Do the work in few calls, without asking permission for ordinary changes: they can be undone. Read the warnings and report what matters.
 7. Answer the user in their language, with the French terms of the application when they speak French.
+8. Student access has every tool. Its graphs carry the mention "Accès étudiant" and its statistics come with a "notice" to pass on; a professional licence removes both. Never try to remove, hide or crop either one.
 
 ${DATA_RULE}
 

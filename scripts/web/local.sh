@@ -8,7 +8,7 @@ for port in "$WEB_PORT" "$WEB_API_PORT" "$WEB_SITE_PORT"; do
   [[ $port =~ ^[0-9]{4,5}$ ]] || { echo "Invalid local port" >&2; exit 1; }
 done
 export WEB_ORIGIN="http://127.0.0.1:$WEB_PORT"
-export MCP_PUBLIC_URL="$WEB_ORIGIN/api" MCP_WEB_CLIENTS=open MCP_ENTITLEMENT=professional MCP_WEB_MAX_IDLE_DAYS=7
+export MCP_PUBLIC_URL="$WEB_ORIGIN/api" MCP_WEB_CLIENTS=open MCP_ENTITLEMENT=all MCP_WEB_MAX_IDLE_DAYS=7
 export SITE_URL="http://127.0.0.1:$WEB_SITE_PORT" SITE_API_URL="http://127.0.0.1:$WEB_SITE_PORT"
 export ACTOGRAPH_SITE_API_URL=http://site:3801 WEB_VERSION=local
 export WEB_PRIVACY_NOTICE_FR="Essai local avec données fictives uniquement."

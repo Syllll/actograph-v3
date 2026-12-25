@@ -169,7 +169,7 @@ Français ou anglais, thème clair ou sombre. Le bureau vérifie les mises à jo
 
 ### Assistants IA (MCP) 🧪
 
-Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est éteinte par défaut, réservée aux licences professionnelles, et ne se trouve que dans Préférences, section repliée « Assistants IA (MCP) ».
+Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est éteinte par défaut, ouverte aussi en accès étudiant, et ne se trouve que dans Préférences, section repliée « Assistants IA (MCP) ».
 
 - Allumer l'accès après un avertissement unique, l'éteindre à tout moment : la coupure est immédiate.
 - Sur le bureau : créer une clé et coller un bloc de configuration dans l'application d'IA. ActoGraph doit rester ouvert.
@@ -178,6 +178,7 @@ Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application 
 - Trois actions demandent l'accord de l'utilisateur : supprimer des chroniques, vider une chronique, annuler par-dessus un travail fait à la main.
 - « Ce que l'IA a fait » liste ses interventions, avec « Annuler » et « Restaurer la chronique ».
 - Quand l'IA modifie la chronique ouverte, un avis demande de la recharger.
+- En accès étudiant, l'IA dispose de tous les outils. Ses graphes portent la mention « Accès étudiant » et les statistiques qu'elle reçoit le signalent. Une licence professionnelle supprime ces mentions.
 
 Détails : [assistants IA](features/mcp.md).
 
@@ -216,6 +217,7 @@ L'installeur est le même pour tous. Au premier lancement, on choisit « étudia
 | Écrans et exports | Tous | Tous |
 | Mention à l'écran | Filigrane « Accès étudiant » sur le graphe, bandeau sur les statistiques | Aucune |
 | Activation | Aucune, même hors ligne | Une clé, saisie une première fois en ligne |
+| Assistants IA (MCP) 🧪 | Tous les outils, mention sur les graphes et les statistiques | Tous les outils, sans mention |
 
 Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et licences](comptes-et-licences.md). Le texte qui fait foi est la [licence](../LICENSE).
 

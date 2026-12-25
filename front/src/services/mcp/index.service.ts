@@ -17,12 +17,9 @@ export interface McpDesktopAccess {
 export interface McpSettings {
   enabled: boolean;
   entitled: boolean;
-  entitlementReason:
-    | 'open'
-    | 'professional'
-    | 'test-channel'
-    | 'not-professional'
-    | 'unknown';
+  entitlementReason: 'student' | 'professional' | 'not-professional' | 'unknown';
+  /** Niveau d'accès de l'assistant ; null sans droit d'accès. */
+  access: 'student' | 'professional' | null;
   door: 'desktop' | 'web';
   enabledAt: number | null;
   /** False : ce serveur n'offre pas la fonction, rien n'en est montré. */

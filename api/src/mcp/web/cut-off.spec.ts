@@ -114,18 +114,37 @@ describe('MCP web door: cutting the access', () => {
     await deadForGood();
   });
 
-  it('stops when the site no longer sees a licence', async () => {
-    s.professional.set(user.siteId, null);
-    const student = await s.signIn(user.siteId);
-    await s.json(s.asUser(student, 'POST', '/mcp-admin/visit'));
+  /** Niveau que la porte donne à l'appel suivant. */
+  const level = async () => {
+    const found = await s.module
+      .get(WebGrants)
+      .authenticate(tokens.access_token);
+    return 'ctx' in found ? found.ctx.access : found.refusal;
+  };
+  const visit = async (professionalUntil: number | null | undefined) => {
+    s.professional.set(user.siteId, professionalUntil);
+    const session = await s.signIn(user.siteId);
+    await s.json(s.asUser(session, 'POST', '/mcp-admin/visit'));
+  };
+
+  it('falls to student level when the site no longer sees a licence', async () => {
+    expect(await level()).toBe('professional');
+    await visit(null);
+    expect(await status()).toBe(200);
+    expect(await level()).toBe('student');
+    // Site injoignable : ne rend pas la licence.
+    await visit(undefined);
+    expect(await level()).toBe('student');
+  });
+
+  it('stops without a licence on a licences-only server', async () => {
+    process.env.MCP_ENTITLEMENT = 'professional';
+    await visit(null);
     const res = await s.mcp(tokens.access_token);
     expect(res.status).toBe(403);
     expect(res.headers.get('www-authenticate')).toBeNull();
     expect((await res.json()).error).toBe('not_entitled');
-    // Site injoignable : ne rend pas le droit.
-    s.professional.set(user.siteId, undefined);
-    const unknown = await s.signIn(user.siteId);
-    await s.json(s.asUser(unknown, 'POST', '/mcp-admin/visit'));
+    await visit(undefined);
     expect(await status()).toBe(403);
   });
 
@@ -148,13 +167,11 @@ describe('MCP web door: cutting the access', () => {
       'sign_in_required',
     ]);
     // Ouvert à tous les comptes, le serveur garde la règle des sept jours.
-    process.env.MCP_ENTITLEMENT = 'all';
-    expect(await status()).toBe(403);
-    delete process.env.MCP_ENTITLEMENT;
     const back = await s.signIn(user.siteId);
-    expect(await status()).toBe(403);
+    // La licence, vue il y a trop longtemps, attend d'être constatée à nouveau.
+    expect([await status(), await level()]).toEqual([200, 'student']);
     await s.json(s.asUser(back, 'POST', '/mcp-admin/visit'));
-    expect(await status()).toBe(200);
+    expect(await level()).toBe('professional');
   });
 
   it('closes to unknown applications when the server says so', async () => {

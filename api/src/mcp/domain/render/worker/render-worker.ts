@@ -14,6 +14,7 @@ import {
 } from '@actograph/graph-headless';
 import * as opentype from 'opentype.js';
 import { RENDER_FILES, RenderJob, RenderReply, RenderResult } from './protocol';
+import { addStudentWatermark } from './watermark';
 
 // Le moteur écrit sur la console, partagée avec l'API. Ses messages peuvent
 // citer des données, et la sortie standard peut porter un protocole.
@@ -28,14 +29,13 @@ function loadFonts() {
   const regular = read(RENDER_FILES.regular);
   const bold = read(RENDER_FILES.bold);
   const italic = read(RENDER_FILES.italic);
-  configureHeadlessGraph({
-    fonts: {
-      regular: opentype.parse(regular.buffer),
-      bold: opentype.parse(bold.buffer),
-      italic: opentype.parse(italic.buffer),
-    },
-  });
-  return [regular, bold, italic];
+  const fonts = {
+    regular: opentype.parse(regular.buffer),
+    bold: opentype.parse(bold.buffer),
+    italic: opentype.parse(italic.buffer),
+  };
+  configureHeadlessGraph({ fonts });
+  return { buffers: [regular, bold, italic], bold: fonts.bold };
 }
 
 function toPng(
@@ -68,7 +68,7 @@ function toPng(
 
 async function render(
   job: RenderJob,
-  fontBuffers: Uint8Array[],
+  fonts: ReturnType<typeof loadFonts>,
 ): Promise<RenderResult> {
   const { chronicle, width, height, legend, timeRange } = job;
   const { protocolItems, ...observation } = chronicle;
@@ -82,9 +82,17 @@ async function render(
       legendWidth: 'text',
     },
   );
+  const { plot = { x: 0, y: 0, ...drawn }, ...result } = drawn;
+  // Dans le dessin même, avant la conversion : SVG et PNG la portent.
+  const svg = job.studentAccess
+    ? addStudentWatermark(drawn.svg, plot, (text) =>
+        fonts.bold.getAdvanceWidth(text, 1),
+      )
+    : drawn.svg;
   return {
-    ...drawn,
-    ...(job.png && { png: toPng(drawn.svg, drawn, job, fontBuffers) }),
+    ...result,
+    svg,
+    ...(job.png && { png: toPng(svg, drawn, job, fonts.buffers) }),
   };
 }
 

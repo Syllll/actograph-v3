@@ -1,3 +1,4 @@
+import { McpDesktopKey } from '../../db/entities/mcp-desktop-key.entity';
 import {
   addLicense,
   chooseAccess,
@@ -290,15 +291,16 @@ describe('MCP desktop bridge', () => {
       keys.push(next.key);
       key = next.key;
     });
-    try {
-      await chooseAccess('student');
-      const bridge = open();
-      expect(failure(await bridge.list())).toContain('refuses AI access');
-      const { result } = await bridge.ask('tools/list', {});
-      expect(result.tools[0].description).toContain('licence');
-    } finally {
-      await chooseAccess('license');
-    }
+    // La porte tient la clé en mémoire, mais relit son epoch à chaque appel.
+    await h.db.manager.update(
+      McpDesktopKey,
+      { hash: sha256(key) },
+      { epoch: 0 },
+    );
+    const refused = open();
+    expect(failure(await refused.list())).toContain('refuses AI access');
+    const { result } = await refused.ask('tools/list', {});
+    expect(result.tools[0].description).toContain('no longer accepted');
   });
 
   describe('with another program on the port', () => {

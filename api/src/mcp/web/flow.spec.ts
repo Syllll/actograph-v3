@@ -530,18 +530,33 @@ describe('MCP web door: OAuth flow', () => {
     await s.json(s.decide(again, 'approve', request));
   });
 
-  it('refuses an account without the right, even with the feature on', async () => {
+  it('lets a student account consent', async () => {
     const user = await newUser();
     s.professional.set(user.siteId, null);
     const student = await s.signIn(user.siteId);
     const request = s.requestOf(await s.authorize());
     const view = await s.json(s.decide(student, 'describe', request));
-    expect(view.blocker).toBe('not-entitled');
-    const res = await s.decide(student, 'approve', request);
-    expect([res.status, (await res.json()).code]).toEqual([
-      403,
-      'MCP_NOT_ENTITLED',
-    ]);
+    expect(view.blocker).toBeNull();
+    await s.json(s.decide(student, 'approve', request));
+  });
+
+  it('refuses an account without the right on a licences-only server', async () => {
+    const user = await newUser();
+    s.professional.set(user.siteId, null);
+    const student = await s.signIn(user.siteId);
+    const request = s.requestOf(await s.authorize());
+    process.env.MCP_ENTITLEMENT = 'professional';
+    try {
+      const view = await s.json(s.decide(student, 'describe', request));
+      expect(view.blocker).toBe('not-entitled');
+      const res = await s.decide(student, 'approve', request);
+      expect([res.status, (await res.json()).code]).toEqual([
+        403,
+        'MCP_NOT_ENTITLED',
+      ]);
+    } finally {
+      delete process.env.MCP_ENTITLEMENT;
+    }
   });
 
   describe('applications ActoGraph does not know', () => {

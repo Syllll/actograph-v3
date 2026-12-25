@@ -122,7 +122,7 @@ export class WebGrants {
           (body.redirect_uri !== undefined &&
             body.redirect_uri !== grant.redirectUri) ||
           !provesChallenge(body.code_verifier, grant.codeChallenge) ||
-          (await this.access.refusal(manager, grant))
+          (await this.access.decide(manager, grant)).refusal
         ) {
           return this.revoke(manager, id, 'code-rejected');
         }
@@ -143,7 +143,7 @@ export class WebGrants {
       },
       body.client_id,
       async (manager, grant) => {
-        const refusal = await this.access.refusal(manager, grant);
+        const { refusal } = await this.access.decide(manager, grant);
         if (refusal === 'account-inactive') {
           return this.revoke(manager, grant.id, refusal);
         }
@@ -306,7 +306,7 @@ export class WebGrants {
   /** Tout est relu à chaque demande : une coupure vaut dès l'appel suivant. */
   async authenticate(token: string): Promise<Authentication> {
     const hash = sha256(token);
-    const { grant, refusal } = await this.db.read(async (manager) => {
+    const { grant, decision } = await this.db.read(async (manager) => {
       const row = await manager.findOneBy(OAuthToken, {
         hash,
         kind: isKind('access'),
@@ -317,11 +317,12 @@ export class WebGrants {
           : null;
       return {
         grant: found,
-        refusal: await this.access.refusal(manager, found),
+        decision: await this.access.decide(manager, found),
       };
     });
+    const { refusal } = decision;
     if (refusal && isRecoverable(refusal)) return { refusal };
-    if (!grant || refusal) {
+    if (!grant || decision.refusal !== null) {
       if (grant && refusal === 'account-inactive') {
         await this.db.write([], (manager) =>
           this.revoke(manager, grant.id, refusal),
@@ -339,6 +340,7 @@ export class WebGrants {
         clientId: `oauth-grant-${grant.id}`,
         clientName: contextName(grant),
         epoch: grant.epoch,
+        access: decision.access,
         canElicit: false,
         grantId: grant.id,
       },

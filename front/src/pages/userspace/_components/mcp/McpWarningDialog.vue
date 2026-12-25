@@ -12,6 +12,7 @@
       <p>{{ $t('mcp.warning.access') }}</p>
       <p>{{ $t('mcp.warning.confirmations') }}</p>
       <p>{{ $t('mcp.warning.undo') }}</p>
+      <p v-if="student" data-testid="mcp-warning-student">{{ $t('mcp.studentNotice') }}</p>
       <p class="q-mb-none">{{ $t('mcp.warning.off') }}</p>
     </DDialogCard>
   </q-dialog>
@@ -25,6 +26,10 @@ import { DDialogCard } from '@lib-improba/components';
 export default defineComponent({
   name: 'McpWarningDialog',
   components: { DDialogCard },
+  props: {
+    /** Accès étudiant : ce que l'assistant produit porte la mention. */
+    student: { type: Boolean, default: false },
+  },
   emits: [...useDialogPluginComponent.emits],
   setup() {
     const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();

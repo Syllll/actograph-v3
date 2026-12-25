@@ -13,6 +13,8 @@ export default {
   statusUnknown:
     'This feature requires a professional licence, and yours could not be checked. Sign out, sign in again, then come back here.',
   turnOff: 'Turn access off',
+  studentNotice:
+    'With student access, graphs produced by your assistant carry the “Student access” mention and statistics point it out. A professional licence removes these mentions.',
   warning: {
     title: 'Allow your AI assistant?',
     access:

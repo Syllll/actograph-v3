@@ -42,8 +42,11 @@ export function svgBody(markup: string, prefix: string): string {
   ));
 }
 
+/** Marge autour du graphe et de la légende réunis. */
+export const COMBINED_PADDING = 16;
+
 export function combineSvgDocuments(graph: SvgDocument, legend: SvgDocument): SvgDocument {
-  const padding = 16;
+  const padding = COMBINED_PADDING;
   const gap = 24;
   return createSvgDocument(
     padding * 2 + graph.width + gap + legend.width,

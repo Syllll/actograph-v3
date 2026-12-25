@@ -47,6 +47,24 @@ describe('get_statistics', () => {
   });
   afterAll(() => h?.stop());
 
+  it('adds the student notice, and only for a student', async () => {
+    const args = { ids: [`desk-${await add(TYPICAL)}`], kind: 'general' };
+    const read = async (access: 'student' | 'professional') =>
+      (await h.callTool(h.context('alice', { access }), 'get_statistics', args))
+        .structuredContent;
+    const professional = await read('professional');
+    const student = await read('student');
+    expect(professional).not.toHaveProperty('studentAccess');
+    expect(professional).not.toHaveProperty('notice');
+    expect(student).toEqual({
+      ...professional,
+      studentAccess: true,
+      notice:
+        'Statistics produced with student access. A professional licence removes this notice.',
+      noticeInstruction: expect.stringContaining('pass "notice" on'),
+    });
+  });
+
   it.each(ERAS)('computes the time per observable (%s)', async (era) => {
     const id = `desk-${await add(TYPICAL)}`;
     const { structuredContent } = await h.callTool(

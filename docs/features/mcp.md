@@ -2,12 +2,26 @@
 
 Référence du serveur MCP d'ActoGraph : ce que voit l'utilisateur, les deux portes (bureau et web), les outils offerts à l'IA, les garde-fous et le code. MCP (Model Context Protocol) est le protocole par lequel une application d'IA (Claude, ChatGPT, Cursor, VS Code ou toute autre application compatible) utilise des outils fournis par un logiciel.
 
-La fonction est **éteinte par défaut pour chaque utilisateur** et n'apparaît nulle part dans l'interface principale. Elle est réservée aux licences professionnelles (réglage `MCP_ENTITLEMENT` sur le web ; ActoGraph Test en est dispensé). Le mobile n'est pas concerné.
+La fonction est **éteinte par défaut pour chaque utilisateur** et n'apparaît nulle part dans l'interface principale. Elle est ouverte à tous, en accès étudiant comme avec une licence professionnelle. Le mobile n'est pas concerné.
+
+## Qui peut s'en servir
+
+| | Accès étudiant | Licence professionnelle |
+|---|---|---|
+| Outils offerts à l'IA | Tous | Tous |
+| Graphes produits par l'assistant | Portent la mention « Accès étudiant » | Sans mention |
+| Statistiques données à l'assistant | Accompagnées de l'avis d'accès étudiant | Sans avis |
+
+C'est la règle de l'application elle-même : en accès étudiant, tous les écrans et tous les exports sont là, et seules ces mentions changent. Sur le web, le quota de 50 chroniques vaut pour tout le monde.
+
+- **Bureau** : tout le monde y a droit. L'accès est étudiant tant qu'aucune licence professionnelle valide n'est activée. L'application de bureau ne lit aucune variable d'environnement pour ce réglage. ActoGraph Test, qui n'accepte pas les licences professionnelles, est donc en accès étudiant.
+- **Web** : tous les comptes y ont droit par défaut. L'hébergeur peut réserver la fonction aux professionnels avec `MCP_ENTITLEMENT=professional` : les autres comptes voient alors que la fonction ne leur est pas ouverte.
 
 ## Ce que voit l'utilisateur
 
 **Préférences › Assistants IA (MCP)**, section repliée en bas de la fenêtre :
 
+- en accès étudiant, une ligne qui annonce les mentions sur les graphes et les statistiques ; elle est reprise dans l'avertissement ci-dessous ;
 - un interrupteur « Autoriser mon assistant IA ». L'allumer ouvre **un seul avertissement** : l'assistant pourra lire, créer, modifier et supprimer les chroniques sans demander à chaque fois ; il a pour consigne de demander l'accord avant trois actions (voir plus bas) ; les 30 derniers changements de chaque chronique et toutes les grosses suppressions s'annulent pendant 30 jours ; l'accès se coupe à tout moment ;
 - l'éteindre coupe l'accès tout de suite, y compris pour un appel en cours à sa prochaine écriture. Le rallumer ne ranime ni l'ancienne clé ni les anciennes connexions ;
 - « Ce que l'IA a fait » : la liste des interventions, avec « Annuler » et, pour une chronique supprimée par l'IA, « Restaurer la chronique ».

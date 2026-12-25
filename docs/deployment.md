@@ -324,7 +324,7 @@ Sans `MCP_PUBLIC_URL`, cette porte n’existe pas : ses routes répondent 404, s
 | --- | --- |
 | `MCP_PUBLIC_URL` | Vide, ou exactement `WEB_ORIGIN` suivi de `/api` |
 | `MCP_WEB_CLIENTS` | `open` (défaut) : toute application MCP conforme. `known` : seulement celles que le serveur reconnaît. Le passage à `known` coupe aussi les accès existants des autres |
-| `MCP_ENTITLEMENT` | `professional` (défaut) : licence professionnelle requise. `all` : tous les comptes |
+| `MCP_ENTITLEMENT` | `all` (défaut) : tous les comptes, avec la mention « Accès étudiant » sur les graphes et les statistiques sans licence professionnelle. `professional` : licence professionnelle requise |
 | `MCP_WEB_MAX_IDLE_DAYS` | De 1 à 30, 7 par défaut. Délai sans connexion à ActoGraph après lequel l’accès est suspendu |
 | `MCP_MAX_READINGS_PER_CHRONICLE` | De 100 à 999999, 20000 par défaut avec le Compose serveur. Relevés qu’une IA peut laisser dans une chronique. Une chronique plus grande, saisie à la main, reste lisible |
 

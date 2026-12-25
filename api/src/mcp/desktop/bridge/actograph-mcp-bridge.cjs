@@ -62,7 +62,7 @@ const SECTION =
 const NOT_RUNNING = `ActoGraph is not open on this computer, or does not answer yet. Ask the user to open ActoGraph. ${COMES_BACK}`;
 const NO_ENDPOINT = `ActoGraph is not open on this computer, or its AI access is switched off. Ask the user to open ActoGraph and to check that access is switched on in ${SECTION}. ${COMES_BACK}`;
 const BAD_KEY = `The key of this assistant is no longer valid: another key was created since, AI access was switched off, or the configuration is incomplete. Ask the user to open ${SECTION}, create a new key ("Nouvelle clé"), paste the new configuration into this assistant, then restart it.`;
-const REFUSED = `ActoGraph is open but refuses AI access: it was switched off, or the licence of this ActoGraph does not include it. Ask the user to look at ${SECTION}, which says what is missing. ${COMES_BACK}`;
+const REFUSED = `ActoGraph is open but refuses AI access: it was switched off, or this key is no longer accepted. Ask the user to look at ${SECTION}. ${COMES_BACK}`;
 const CONNECTED =
   'ActoGraph is open and connected. List the tools again to see the ActoGraph tools.';
 const INTERRUPTED =

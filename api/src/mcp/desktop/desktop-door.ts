@@ -271,11 +271,11 @@ export class DesktopDoor implements OnApplicationBootstrap, OnModuleDestroy {
       if (settings?.enabled !== true || settings.epoch !== key.epoch) {
         return null;
       }
-      const { entitled } = await this.entitlement.check(manager, userId);
-      return entitled ? { key, userId } : null;
+      const { access } = await this.entitlement.check(manager, userId);
+      return access ? { key, userId, access } : null;
     });
     if (!found) return null;
-    const { key, userId } = found;
+    const { key, userId, access } = found;
     await this.touch(key);
     return {
       userId,
@@ -283,6 +283,7 @@ export class DesktopDoor implements OnApplicationBootstrap, OnModuleDestroy {
       clientId: `desktop-key-${key.id}`,
       clientName: 'Assistant IA (bureau)',
       epoch: key.epoch,
+      access,
       canElicit: false,
     };
   }

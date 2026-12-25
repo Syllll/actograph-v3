@@ -46,5 +46,6 @@ declare module '@actograph/graph-headless' {
     width: number;
     height: number;
     period: { startMs: number; endMs: number } | null;
+    plot?: { x: number; y: number; width: number; height: number };
   }>;
 }

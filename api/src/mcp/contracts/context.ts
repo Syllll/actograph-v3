@@ -1,6 +1,9 @@
 /** Porte d'entrée de l'IA : application de bureau, ou site web. */
 export type Door = 'desktop' | 'web';
 
+/** Niveau du compte : l'accès étudiant marque les graphes et les statistiques. */
+export type McpAccessLevel = 'student' | 'professional';
+
 declare const userIdBrand: unique symbol;
 
 /** Identifiant d'utilisateur vérifié. Seul `toUserId` en produit. */
@@ -29,6 +32,8 @@ export interface McpContext {
   clientName: string;
   /** Epoch de la preuve d'accès (voir `McpDb.assertEnabled`). */
   epoch: number;
+  /** Niveau du compte à cet appel, décidé par la porte à chaque appel. */
+  access: McpAccessLevel;
   /**
    * Le client sait afficher une demande de confirmation. Recalculé par le
    * serveur à chaque appel d'outil ; la porte passe `false`.

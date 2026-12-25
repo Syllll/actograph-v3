@@ -52,6 +52,7 @@ describe('account isolation through the web door', () => {
         clientId: 'test',
         clientName: 'Test',
         epoch,
+        access: 'professional',
         canElicit: false,
         ...overrides,
       }),

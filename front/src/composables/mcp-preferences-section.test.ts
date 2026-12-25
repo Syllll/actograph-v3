@@ -9,6 +9,7 @@ import en from 'src/i18n/en-US/mcp';
 import { rememberMcpPreferences } from 'src/platform/mcp-preferences-return';
 import { externalChangeRevision } from 'src/utils/observation-mutation-guard';
 import McpPreferencesSection from 'src/pages/userspace/_components/mcp/McpPreferencesSection.vue';
+import McpWarningDialog from 'src/pages/userspace/_components/mcp/McpWarningDialog.vue';
 
 const mockApi = {
   settings: jest.fn(),
@@ -37,7 +38,9 @@ jest.mock('src/composables/use-mcp-activity', () => ({
 }));
 jest.mock('src/composables/use-mcp-sign-in-again', () => ({ useMcpSignInAgain: () => mockSignInAgain }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: ref('fr') }) }));
-jest.mock('@lib-improba/components', () => ({ DDialogCard: defineComponent({ render: () => h('div') }) }));
+jest.mock('@lib-improba/components', () => ({
+  DDialogCard: defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) }),
+}));
 jest.mock('quasar', () => ({
   useDialogPluginComponent: Object.assign(() => ({}), { emits: ['ok', 'hide'] }),
   copyToClipboard: jest.fn().mockResolvedValue(undefined),
@@ -81,7 +84,8 @@ const stubs = {
 
 const desktop = { listening: true, port: 1, endpointFile: '/data/mcp-endpoint.json', key: null };
 const settings = (values = {}) => ({
-  enabled: false, entitled: true, entitlementReason: 'professional', door: 'desktop', enabledAt: null,
+  enabled: false, entitled: true, entitlementReason: 'professional', access: 'professional',
+  door: 'desktop', enabledAt: null,
   desktop: { ...desktop, listening: false }, ...values,
 });
 let wrapper: VueWrapper;
@@ -135,7 +139,7 @@ it.each([
 
 it.each([
   null,
-  settings({ door: 'web', desktop: undefined, entitled: false, entitlementReason: 'unknown', available: false }),
+  settings({ door: 'web', desktop: undefined, entitled: false, access: null, entitlementReason: 'unknown', available: false }),
 ])('is not rendered when the server says it has no such feature (%#)', async (answered) => {
   mockApi.settings.mockResolvedValue(answered);
   wrapper = mount(McpPreferencesSection, { global: { stubs, mocks: { $t: (key: string) => key } } });
@@ -147,7 +151,7 @@ it.each([
 it('stays reachable on the web while the licence has not been looked at', async () => {
   const web = { door: 'web', desktop: undefined };
   mockApi.visit.mockResolvedValue(settings(web));
-  await open(settings({ ...web, entitled: false, entitlementReason: 'unknown' }));
+  await open(settings({ ...web, entitled: false, access: null, entitlementReason: 'unknown' }));
   expect(find('mcp-switch').exists()).toBe(true);
 });
 
@@ -161,7 +165,7 @@ it('reads nothing more than the settings while collapsed', async () => {
 });
 
 it('explains the licence, without a switch', async () => {
-  await open(settings({ entitled: false, entitlementReason: 'not-professional' }));
+  await open(settings({ entitled: false, access: null, entitlementReason: 'not-professional' }));
   expect(find('mcp-not-entitled').text()).toBe('mcp.notEntitled');
   expect(find('mcp-switch').exists()).toBe(false);
   expect(find('mcp-turn-off').exists()).toBe(false);
@@ -170,13 +174,50 @@ it('explains the licence, without a switch', async () => {
 });
 
 it('still lets a lapsed licence turn the access off and undo', async () => {
-  await open(settings({ enabled: true, enabledAt: 1, entitled: false, entitlementReason: 'not-professional' }));
+  await open(settings({
+    enabled: true, enabledAt: 1, entitled: false, access: null, entitlementReason: 'not-professional',
+  }));
   expect(mockApi.interventions).toHaveBeenCalled();
   await find('mcp-turn-off').trigger('click');
-  mockApi.disable.mockResolvedValue(settings({ entitled: false }));
+  mockApi.disable.mockResolvedValue(settings({ entitled: false, access: null }));
   accept();
   await flushPromises();
   expect(mockApi.disable).toHaveBeenCalled();
+});
+
+describe('student access', () => {
+  const student = { access: 'student', entitlementReason: 'student' };
+  const warning = (props: object) => mount(McpWarningDialog, {
+    props, global: { stubs: { QDialog: slot }, mocks: { $t: (key: string) => key } },
+  });
+
+  it.each([
+    ['student', student, true],
+    ['professional', {}, false],
+    ['not entitled', { entitled: false, access: null, entitlementReason: 'not-professional' }, false],
+  ])('says what the assistant produces is marked: %s', async (_, values, shown) => {
+    await open(settings(values));
+    expect(find('mcp-student').exists()).toBe(shown);
+    if (shown) expect(find('mcp-student').text()).toBe('mcp.studentNotice');
+  });
+
+  it.each([
+    [student, true],
+    [{}, false],
+  ])('tells the warning dialog about it (%#)', async (values, expected) => {
+    await open(settings(values));
+    await find('mcp-switch').trigger('click');
+    expect(mockDialogs[0].options.componentProps).toEqual({ student: expected });
+  });
+
+  it('adds one paragraph to the warning, for students only', () => {
+    wrapper = warning({ student: true });
+    expect(find('mcp-warning-student').text()).toBe('mcp.studentNotice');
+    wrapper.unmount();
+    wrapper = warning({});
+    expect(find('mcp-warning-student').exists()).toBe(false);
+    expect(wrapper.text()).toContain('mcp.warning.off');
+  });
 });
 
 it('turns on only after the warning is accepted, and off after one question', async () => {

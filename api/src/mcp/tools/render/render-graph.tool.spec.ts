@@ -8,6 +8,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import {
   MAX_PNG_BYTES,
   RENDER_LIMITS,
@@ -31,6 +32,39 @@ function pngSize(base64: string): { width: number; height: number } {
   expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
   expect(png.subarray(-8, -4).toString()).toBe('IEND');
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+
+/** Pixels RGBA d'un PNG 8 bits non entrelacé, tel que resvg l'écrit. */
+function decodePng(base64: string) {
+  const png = Buffer.from(base64, 'base64');
+  const { width, height } = pngSize(base64);
+  expect([png[24], png[25], png[28]]).toEqual([8, 6, 0]);
+  const chunks: Buffer[] = [];
+  for (let at = 8; at < png.length; ) {
+    const length = png.readUInt32BE(at);
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') {
+      chunks.push(png.subarray(at + 8, at + 8 + length));
+    }
+    at += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const stride = width * 4;
+  const data = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const at = y * stride + x;
+      const left = x >= 4 ? data[at - 4] : 0;
+      const up = y ? data[at - stride] : 0;
+      const corner = y && x >= 4 ? data[at - stride - 4] : 0;
+      const p = left + up - corner;
+      const [a, b, c] = [left, up, corner].map((v) => Math.abs(p - v));
+      const paeth = a <= b && a <= c ? left : b <= c ? up : corner;
+      const add = [0, left, up, (left + up) >> 1, paeth][filter];
+      data[at] = raw[y * (stride + 1) + 1 + x] + add;
+    }
+  }
+  return { width, height, data };
 }
 
 /** Balises équilibrées, aucune balise ni entité inattendue. */
@@ -155,6 +189,72 @@ if (!built && process.env.ACTOGRAPH_REQUIRE_GRAPH === '1') {
       // Zone de 1200 px, moins les marges, plus la légende.
       expect(size.width).toBeGreaterThan(1200);
       expect(size.width).toBeLessThan(1500);
+    });
+
+    const student = (args: Record<string, unknown>) =>
+      h.callTool(
+        h.context('alice', { access: 'student' }),
+        'render_graph',
+        args,
+      );
+    const MARK = /<text [^<>]*fill-opacity="0.14">ACCÈS ÉTUDIANT<\/text>/;
+
+    it.each([true, false])(
+      'marks every student graph, and no other (legend: %s)',
+      async (legend) => {
+        for (const extra of [
+          {},
+          { width: 400, height: 1200 },
+          { width: 2400, height: 300 },
+          { from: '2026-12-14 09:20', to: '2026-12-14 09:50' },
+          { deliver: 'file' as const, format: 'both' },
+        ]) {
+          const args = { id, legend, format: 'svg', ...extra };
+          clock += 120_000;
+          const marked = await student(args);
+          const plain = await draw(args);
+          expect(marked.structuredContent).toMatchObject({
+            studentAccess: true,
+            studentAccessNote: expect.stringContaining('professional'),
+          });
+          expect(plain.structuredContent).not.toHaveProperty('studentAccess');
+          if (!plain.structuredContent.svg.content) continue;
+          const svg: string = marked.structuredContent.svg.content;
+          expectWellFormed(svg);
+          expect(svg).toMatch(MARK);
+          expect(plain.structuredContent.svg.content).not.toContain('ACCÈS');
+          // Sans la mention, le dessin professionnel à l'octet près.
+          expect(svg.replace(MARK, '')).toBe(
+            plain.structuredContent.svg.content,
+          );
+        }
+      },
+    );
+
+    it('draws the mention into the PNG, over the plot', async () => {
+      const marked = decodePng(image(await student({ id })));
+      const plain = decodePng(image(await draw({ id })));
+      expect([marked.width, marked.height]).toEqual([
+        plain.width,
+        plain.height,
+      ]);
+      const changed: Array<[number, number]> = [];
+      for (let y = 0; y < plain.height; y++) {
+        for (let x = 0; x < plain.width; x++) {
+          const at = (y * plain.width + x) * 4;
+          if (plain.data[at] !== marked.data[at]) changed.push([x, y]);
+        }
+      }
+      expect(changed.length).toBeGreaterThan(1000);
+      const xs = changed.map(([x]) => x);
+      // La zone de dessin fait 1200 px : la légende, à droite, est intacte.
+      expect(Math.max(...xs)).toBeLessThan(1216);
+      expect(Math.min(...xs)).toBeLessThan(400);
+      expect(Math.max(...xs)).toBeGreaterThan(800);
+      // La demande de l'IA ne change rien au niveau du compte.
+      const forced = await student({ id, studentAccess: false });
+      expect(forced.isError).toBe(true);
+      expect(image(forced)).toBe('');
     });
 
     it('draws in the requested area', async () => {

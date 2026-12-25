@@ -40,7 +40,7 @@ check_postgres_secrets
     echo 'MCP_PUBLIC_URL must be empty or WEB_ORIGIN followed by /api' >&2
     exit 1
 }
-[[ "${MCP_WEB_CLIENTS:-open}" =~ ^(open|known)$ && "${MCP_ENTITLEMENT:-professional}" =~ ^(professional|all)$ ]]
+[[ "${MCP_WEB_CLIENTS:-open}" =~ ^(open|known)$ && "${MCP_ENTITLEMENT:-all}" =~ ^(professional|all)$ ]]
 [[ "${MCP_WEB_MAX_IDLE_DAYS:-7}" =~ ^([1-9]|[12][0-9]|30)$ ]]
 [[ "$WEB_PORT" =~ ^[0-9]{4,5}$ && "$WEB_API_PORT" =~ ^[0-9]{4,5}$ && "$WEB_PORT" != "$WEB_API_PORT" ]]
 if [[ "$channel" = prod ]]; then

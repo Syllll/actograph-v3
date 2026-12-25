@@ -28,6 +28,8 @@ export interface RenderJob {
   width: number;
   height: number;
   legend: boolean;
+  /** La mention « Accès étudiant » est dessinée dans l'image. */
+  studentAccess: boolean;
   /** Absente : la plage enregistrée dans la chronique. */
   timeRange?: { start: Date; end: Date };
   png: boolean;

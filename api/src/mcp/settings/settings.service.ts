@@ -94,6 +94,7 @@ export class McpSettingsService {
       enabled: settings?.enabled === true,
       entitled: entitlement.entitled,
       entitlementReason: entitlement.reason,
+      access: entitlement.access,
       door: isWebMode() ? 'web' : 'desktop',
       enabledAt: settings?.enabledAt ?? null,
       ...(this.door && {

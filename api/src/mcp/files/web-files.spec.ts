@@ -34,6 +34,7 @@ describe('files of the web door', () => {
     clientId: 'test',
     clientName: 'Test',
     epoch: (await s.db.manager.findOneByOrFail(McpSettings, { userId })).epoch,
+    access: 'professional' as const,
     canElicit: false,
   });
   const store = async (owner: Session, text = 'contenu', name = 'a.csv') =>

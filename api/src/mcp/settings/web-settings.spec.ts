@@ -63,13 +63,10 @@ describe('MCP settings (web)', () => {
   it('follows the status seen at the last visit', async () => {
     const reason = async () =>
       (await settings.view(h.users.alice)).entitlementReason;
-    expect(await reason()).toBe('unknown');
+    expect(await reason()).toBe('student');
     // Site injoignable : rien n'est écrit, rien n'est déduit.
     await controller.visit(session(undefined));
     expect(await row()).toBeNull();
-    await expect(settings.enable(h.users.alice, accept)).rejects.toMatchObject({
-      status: 403,
-    });
 
     const view = await controller.visit(session(Date.now() + DAY));
     expect(view).toMatchObject({
@@ -87,11 +84,11 @@ describe('MCP settings (web)', () => {
     await controller.visit(session(undefined));
     expect(await reason()).toBe('professional');
     await controller.visit(session(null));
-    expect(await reason()).toBe('not-professional');
+    expect(await reason()).toBe('student');
     // Le constat ne touche pas à l'activation.
     expect(await row()).toMatchObject({ enabled: true, epoch: 1 });
     await controller.visit(session(Date.now() - 1));
-    expect(await reason()).toBe('not-professional');
+    expect(await reason()).toBe('student');
   });
 
   it('dates the status from the sign-in, however often the page is opened', async () => {
@@ -130,21 +127,21 @@ describe('MCP settings (web)', () => {
     });
   });
 
-  it('ends seven days after the last visit, or as configured', async () => {
+  it('trusts a professional status for seven days, or as configured', async () => {
     const seen = async (days: number) => {
       await h.db.manager.save(McpSettings, {
         userId: h.users.alice,
         verifiedAt: Date.now() - days * DAY,
         verifiedProfessional: true,
       });
-      return (await settings.view(h.users.alice)).entitled;
+      return (await settings.view(h.users.alice)).access;
     };
-    expect(await seen(6.9)).toBe(true);
-    expect(await seen(7.1)).toBe(false);
+    expect(await seen(6.9)).toBe('professional');
+    expect(await seen(7.1)).toBe('student');
     process.env.MCP_WEB_MAX_IDLE_DAYS = '2';
     try {
-      expect(await seen(1.9)).toBe(true);
-      expect(await seen(2.1)).toBe(false);
+      expect(await seen(1.9)).toBe('professional');
+      expect(await seen(2.1)).toBe('student');
     } finally {
       delete process.env.MCP_WEB_MAX_IDLE_DAYS;
     }
@@ -208,20 +205,46 @@ describe('MCP settings (web)', () => {
     ).rejects.toMatchObject({ code: 'MCP_DISABLED' });
   });
 
-  it('opens to all accounts with one server setting', async () => {
-    const check = async () => {
-      const view = await settings.view(h.users.alice);
-      return [view.entitled, view.entitlementReason];
-    };
-    try {
-      process.env.MCP_ENTITLEMENT = 'ALL ';
-      expect(await check()).toEqual([false, 'unknown']);
-      process.env.MCP_ENTITLEMENT = 'all';
-      expect(await check()).toEqual([true, 'open']);
-    } finally {
-      delete process.env.MCP_ENTITLEMENT;
-    }
-  });
+  it.each<[string, number, boolean | null, string, string]>([
+    ['professional', 0, true, 'professional', 'professional'],
+    ['student', 0, false, 'student', 'not-professional'],
+    ['unknown', 0, null, 'student', 'unknown'],
+    ['stale', 8, true, 'student', 'unknown'],
+  ])(
+    'opens to all by default, or to licences only: %s',
+    async (_, days, verifiedProfessional, byDefault, strict) => {
+      await h.db.manager.save(McpSettings, {
+        userId: h.users.alice,
+        verifiedAt: Date.now() - days * DAY,
+        verifiedProfessional,
+      });
+      const check = async () => {
+        const view = await settings.view(h.users.alice);
+        return [view.entitled, view.entitlementReason, view.access];
+      };
+      const open = [true, byDefault, byDefault];
+      try {
+        for (const value of ['', 'all', 'PROFESSIONAL']) {
+          process.env.MCP_ENTITLEMENT = value;
+          expect(await check()).toEqual(open);
+        }
+        process.env.MCP_ENTITLEMENT = 'professional';
+        expect(await check()).toEqual(
+          strict === 'professional' ? open : [false, strict, null],
+        );
+        if (strict !== 'professional') {
+          await expect(
+            settings.enable(h.users.alice, accept),
+          ).rejects.toMatchObject({
+            status: 403,
+            response: { code: 'MCP_NOT_ENTITLED', reason: strict },
+          });
+        }
+      } finally {
+        delete process.env.MCP_ENTITLEMENT;
+      }
+    },
+  );
 
   it('keeps what the AI did private to each account', async () => {
     const epoch = await h.enable('alice');

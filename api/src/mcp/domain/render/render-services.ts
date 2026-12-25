@@ -89,6 +89,8 @@ export class RenderServices {
             width,
             height,
             legend,
+            // Tout ce qui n'est pas professionnel est marqué.
+            studentAccess: ctx.access !== 'professional',
             timeRange: period,
             png: request.format !== 'svg',
             maxPixels: limits.maxPixels,
@@ -99,7 +101,14 @@ export class RenderServices {
     );
     return {
       name: chronicle.name,
-      description: describeGraph(view, result, { legend, asked: !!period }),
+      description: {
+        ...describeGraph(view, result, { legend, asked: !!period }),
+        ...(ctx.access !== 'professional' && {
+          studentAccess: true,
+          studentAccessNote:
+            'The graph carries the "Accès étudiant" (student access) mention. A professional ActoGraph licence removes it.',
+        }),
+      },
       svg: result.svg,
       png: result.png?.data,
     };

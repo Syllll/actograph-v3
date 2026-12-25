@@ -13,6 +13,8 @@ export default {
   statusUnknown:
     'Cette fonction demande une licence professionnelle, et la vôtre n’a pas pu être vérifiée. Déconnectez-vous, reconnectez-vous, puis revenez ici.',
   turnOff: 'Couper l’accès',
+  studentNotice:
+    'En accès étudiant, les graphes produits par votre assistant portent la mention « Accès étudiant » et les statistiques le signalent. Une licence professionnelle supprime ces mentions.',
   warning: {
     title: 'Autoriser votre assistant IA ?',
     access:

@@ -4,9 +4,12 @@ import {
   chooseAccess,
   DesktopHarness,
   endpointFile,
+  folder,
   startDesktopHarness,
   stopDesktopHarness,
 } from '../desktop/desktop-harness';
+import { mkdirSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { DateModeEnum, License } from '@core/security/entities/license.entity';
 import { Electron } from '@core/security/services/security/electron';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -44,13 +47,18 @@ describe('MCP settings (desktop)', () => {
     await addLicense(h);
     await chooseAccess('license');
   };
+  /** Processus d'ActoGraph Test, avec le profil que l'application exige. */
   const onTestChannel = async (work: () => Promise<void>) => {
     const { argv } = process;
-    process.argv = ['', '', '--subprocess', '1', '', '', 'test'];
+    const profile = join(realpathSync(folder), 'ActoGraph Test');
+    mkdirSync(profile, { recursive: true });
+    process.argv = ['', '', '--subprocess', '1', '', profile, 'test'];
+    process.env.PROD = '1';
     try {
       await work();
     } finally {
       process.argv = argv;
+      delete process.env.PROD;
     }
   };
 
@@ -72,22 +80,26 @@ describe('MCP settings (desktop)', () => {
   });
 
   describe('entitlement', () => {
-    const refused = { entitled: false, reason: 'not-professional' };
-    const professional = { entitled: true, reason: 'professional' };
+    const student = { entitled: true, reason: 'student', access: 'student' };
+    const professional = {
+      entitled: true,
+      reason: 'professional',
+      access: 'professional',
+    };
 
-    it('refuses without a professional licence', async () => {
-      expect(await check()).toEqual(refused);
+    it('gives student access without a professional licence', async () => {
+      expect(await check()).toEqual(student);
       await chooseAccess('student');
-      expect(await check()).toEqual(refused);
+      expect(await check()).toEqual(student);
       await chooseAccess('license');
-      expect(await check()).toEqual(refused);
-      await expect(
-        h.settings.enable(h.users.alice, accept),
-      ).rejects.toMatchObject({
-        status: 403,
-        response: { code: 'MCP_NOT_ENTITLED', reason: 'not-professional' },
+      expect(await check()).toEqual(student);
+      await h.settings.enable(h.users.alice, accept);
+      expect(await h.settings.view(h.users.alice)).toMatchObject({
+        enabled: true,
+        entitled: true,
+        entitlementReason: 'student',
+        access: 'student',
       });
-      expect(await row()).toBeNull();
     });
 
     it.each<[string, Partial<License>]>([
@@ -107,18 +119,18 @@ describe('MCP settings (desktop)', () => {
       ['with no end', { endDate: null }],
       ['disabled', { enabled: false }],
       ['spent', { dateMode: DateModeEnum.Duration, duration: 1 }],
-    ])('refuses a licence that is %s', async (_, values) => {
+    ])('keeps a licence that is %s at student level', async (_, values) => {
       await addLicense(h, values);
       await chooseAccess('license');
-      expect(await check()).toEqual(refused);
+      expect(await check()).toEqual(student);
     });
 
-    it('refuses the licence of someone else, or one left aside', async () => {
+    it('ignores the licence of someone else, or one left aside', async () => {
       const license = await addLicense(h, {
         user: { id: h.users.bob } as any,
       });
       await chooseAccess('license');
-      expect(await check()).toEqual(refused);
+      expect(await check()).toEqual(student);
       // Retour à l'accès étudiant : la licence reste activée en base.
       await h.db.manager.update(
         License,
@@ -127,20 +139,24 @@ describe('MCP settings (desktop)', () => {
       );
       expect(await check()).toEqual(professional);
       await chooseAccess('student');
-      expect(await check()).toEqual(refused);
+      expect(await check()).toEqual(student);
     });
 
-    it('opens to the test channel, never through the environment', async () => {
-      process.env.MCP_ENTITLEMENT = 'all';
-      expect(await check()).toEqual(refused);
+    it('gives student access on the test channel', async () => {
       await onTestChannel(async () => {
-        delete process.env.MCP_ENTITLEMENT;
-        expect(await check()).toEqual({
-          entitled: true,
-          reason: 'test-channel',
-        });
+        expect(await check()).toEqual(student);
       });
     });
+
+    it.each(['all', 'professional'])(
+      'reads nothing from the environment (%s)',
+      async (value) => {
+        process.env.MCP_ENTITLEMENT = value;
+        expect(await check()).toEqual(student);
+        await becomeProfessional();
+        expect(await check()).toEqual(professional);
+      },
+    );
   });
 
   describe('activation', () => {
@@ -284,6 +300,7 @@ describe('MCP settings (desktop)', () => {
         enabled: false,
         entitled: true,
         entitlementReason: 'professional',
+        access: 'professional',
         door: 'desktop',
         enabledAt: null,
         desktop: { listening: false, endpointFile, key: null },

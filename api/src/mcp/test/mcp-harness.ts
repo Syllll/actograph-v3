@@ -12,7 +12,8 @@
  * - `h.module` : le vrai `McpModule` ; `h.module.get(McpDb)` rend ses services.
  * - `h.users` : deux comptes, `alice` et `bob`. Aucune ligne MCP au départ :
  *   `h.enable('alice')` active la fonction et rend l'epoch.
- * - `h.context(user, { door: 'web', … })` : ce que la porte aurait établi.
+ * - `h.context(user, { door: 'web', … })` : ce que la porte aurait établi,
+ *   compte professionnel sauf `access: 'student'`.
  * - `h.callTool(ctx, nom, arguments, options)` : passe par HTTP, l'adaptateur
  *   Node et le SDK réels, dans la version `era` du protocole. Le SDK installé ne
  *   contient pas de client : les demandes JSON-RPC sont écrites ici.
@@ -234,6 +235,7 @@ export async function startMcpHarness(): Promise<McpHarness> {
       clientId: 'test-client',
       clientName: 'Test client',
       epoch: 1,
+      access: 'professional',
       canElicit: false,
       ...overrides,
     }),

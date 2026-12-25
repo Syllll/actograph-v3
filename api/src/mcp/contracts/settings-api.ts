@@ -1,4 +1,4 @@
-import type { Door } from './context';
+import type { Door, McpAccessLevel } from './context';
 
 /** Types des routes `/mcp-admin/*`, lues par l'interface d'ActoGraph. */
 
@@ -7,9 +7,8 @@ export type McpInterventionStatus = 'done' | 'undone';
 
 /** Raison du droit ou du refus ; l'interface la traduit. */
 export type McpEntitlementReason =
-  | 'open'
+  | 'student'
   | 'professional'
-  | 'test-channel'
   | 'not-professional'
   | 'unknown';
 
@@ -17,6 +16,8 @@ export interface McpSettingsView {
   enabled: boolean;
   entitled: boolean;
   entitlementReason: McpEntitlementReason;
+  /** Null sans droit. */
+  access: McpAccessLevel | null;
   door: Door;
   /** Millisecondes depuis l'époque Unix, comme tous les instants de ce fichier. */
   enabledAt: number | null;

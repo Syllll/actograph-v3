@@ -20,6 +20,7 @@ import {
 } from 'node:fs';
 import * as http from 'node:http';
 import { connect } from 'node:net';
+import { License } from '@core/security/entities/license.entity';
 import { McpDesktopKey } from '../db/entities/mcp-desktop-key.entity';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import { McpDb } from '../db/mcp-db';
@@ -240,14 +241,38 @@ describe('MCP desktop door', () => {
       expect((await callDoor(port(), key)).status).toBe(200);
     });
 
-    it('checks the entitlement on each request', async () => {
+    it('reads the level of the account on each request', async () => {
+      const id = `desk-${await h.addChronicle('alice', { name: 'Niveau' })}`;
+      /** La porte laisse passer, et l'outil dit à quel niveau. */
+      const studentAccess = async () => {
+        const { status, body } = await callDoor(port(), key, {
+          name: 'get_statistics',
+          args: { ids: [id], kind: 'general' },
+        });
+        expect(status).toBe(200);
+        return body.result.structuredContent.studentAccess === true;
+      };
+      expect(await studentAccess()).toBe(false);
       try {
         await chooseAccess('student');
-        expect((await callDoor(port(), key)).status).toBe(401);
+        expect(await studentAccess()).toBe(true);
+        await chooseAccess('license');
+        expect(await studentAccess()).toBe(false);
+        // La licence expire entre deux appels : sans redémarrage.
+        await h.db.manager.update(
+          License,
+          { enabled: true },
+          { endDate: new Date(Date.now() - 2 * 86_400_000) },
+        );
+        expect(await studentAccess()).toBe(true);
       } finally {
         await chooseAccess('license');
+        await h.db.manager.update(
+          License,
+          { enabled: true },
+          { endDate: new Date(Date.now() + 30 * 86_400_000) },
+        );
       }
-      expect((await callDoor(port(), key)).status).toBe(200);
     });
 
     it('refuses foreign hosts, origins, paths and methods', async () => {

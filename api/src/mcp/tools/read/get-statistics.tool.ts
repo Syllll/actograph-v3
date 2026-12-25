@@ -2,6 +2,14 @@ import type { McpToolDefinition } from '../../contracts/tool';
 import type { StatisticsRequest } from '../../domain/read/statistics';
 import { CHRONICLE_ID, FROM, NAME, READ_ONLY, TO_EXCLUDED } from './shared';
 
+const STUDENT_NOTICE = {
+  studentAccess: true,
+  notice:
+    'Statistics produced with student access. A professional licence removes this notice.',
+  noticeInstruction:
+    'When you present these figures to the user, pass "notice" on to them, in their language.',
+};
+
 export const getStatisticsTool: McpToolDefinition<
   StatisticsRequest & { ids: string[] }
 > = {
@@ -79,6 +87,9 @@ export const getStatisticsTool: McpToolDefinition<
   annotations: READ_ONLY,
   kind: 'read',
   handler: async (ctx, { ids, ...request }, { read }) => ({
-    structured: await read.statistics(ctx, ids, request),
+    structured: {
+      ...(await read.statistics(ctx, ids, request)),
+      ...(ctx.access !== 'professional' && STUDENT_NOTICE),
+    },
   }),
 };

@@ -1,12 +1,11 @@
 import { DateModeEnum, License } from '@core/security/entities/license.entity';
 import { readAccessFile } from '@core/security/services/access-file';
 import { Injectable } from '@nestjs/common';
-import { isDesktopTest } from 'config/desktop-test';
 import { isWebMode } from 'config/mode';
 import { getConfigPath } from 'config/path';
 import * as path from 'node:path';
 import { EntityManager } from 'typeorm';
-import { toUserId, UserId } from '../contracts/context';
+import { McpAccessLevel, toUserId, UserId } from '../contracts/context';
 import type { McpEntitlementReason } from '../contracts/settings-api';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 
@@ -21,32 +20,45 @@ export function maxIdleMs(): number {
 export interface Entitlement {
   entitled: boolean;
   reason: McpEntitlementReason;
+  /** Null sans droit. */
+  access: McpAccessLevel | null;
 }
 
-/** Qui a droit au serveur MCP. Toute la règle tient dans `check`. */
+const granted = (access: McpAccessLevel): Entitlement => ({
+  entitled: true,
+  reason: access,
+  access,
+});
+
+/** Qui a droit au serveur MCP, et à quel niveau. Toute la règle tient dans `check`. */
 @Injectable()
 export class McpEntitlement {
   /**
-   * Web : `MCP_ENTITLEMENT=all` ouvre à tous, étudiants compris. Toute autre
-   * valeur, faute de frappe comprise, garde la règle stricte.
+   * Tout le monde a accès, les étudiants avec les limites de leur version. Un
+   * statut inconnu vaut étudiant : il ne doit jamais donner davantage.
    *
-   * Bureau : la variable est ignorée, car chacun peut en poser une sur son
-   * poste. Seul le canal de test est exempté : il refuse les licences
-   * professionnelles, rien n'y serait essayable.
+   * Web : seul `MCP_ENTITLEMENT=professional` réserve le site aux licences
+   * professionnelles.
+   *
+   * Bureau : aucune variable d'environnement n'est lue, car chacun peut en poser
+   * une sur son poste.
    */
   async check(manager: EntityManager, userId: UserId): Promise<Entitlement> {
     toUserId(userId);
-    if (isWebMode() && process.env.MCP_ENTITLEMENT === 'all') {
-      return { entitled: true, reason: 'open' };
+    if (!isWebMode()) {
+      const licensed = await hasDesktopLicense(manager, userId);
+      return granted(licensed ? 'professional' : 'student');
     }
-    if (isDesktopTest()) return { entitled: true, reason: 'test-channel' };
-    const professional = isWebMode()
-      ? await seenProfessionalOnWeb(manager, userId)
-      : await hasDesktopLicense(manager, userId);
-    if (professional === null) return { entitled: false, reason: 'unknown' };
-    return professional
-      ? { entitled: true, reason: 'professional' }
-      : { entitled: false, reason: 'not-professional' };
+    const professional = await seenProfessionalOnWeb(manager, userId);
+    if (professional) return granted('professional');
+    if (process.env.MCP_ENTITLEMENT !== 'professional') {
+      return granted('student');
+    }
+    return {
+      entitled: false,
+      reason: professional === null ? 'unknown' : 'not-professional',
+      access: null,
+    };
   }
 }
 
