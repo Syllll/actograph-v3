@@ -234,3 +234,15 @@ export function filterByTimeRange(
     );
 }
 
+/** Durée totale de périodes disjointes. */
+export function sumPeriodDurations(periods: readonly IPeriod[]): number {
+  return periods.reduce((sum, period) => sum + (period.end.getTime() - period.start.getTime()), 0);
+}
+
+/**
+ * Durée de référence des pourcentages : la fenêtre, sans les périodes exclues
+ * (pauses, temps entre les séances). Un temps exclu deux fois n'est retiré qu'une fois.
+ */
+export function calculateReferenceDuration(window: IPeriod, ...excluded: IPeriod[][]): number {
+  return sumPeriodDurations(subtractPausesFromPeriods([window], unionPeriods(excluded)));
+}

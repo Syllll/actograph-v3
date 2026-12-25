@@ -40,8 +40,13 @@
               :colors="pieChartColors"
               :height="400"
             />
-            <div v-if="pausesCaption" class="text-caption text-grey-7 q-mt-xs" data-test="pauses-caption">
-              {{ pausesCaption }}
+            <div
+              v-for="caption in setAsideTimeCaptions"
+              :key="caption"
+              class="text-caption text-grey-7 q-mt-xs"
+              data-test="set-aside-time-caption"
+            >
+              {{ caption }}
             </div>
           </div>
 
@@ -181,14 +186,9 @@ export default defineComponent({
       return buildCategoryPieChartColors(resolvedColors, unaccountedPieDuration.value > 0);
     });
 
-    /** Sous le camembert : ce que deviennent les pauses, avec leur durée. */
-    const pausesCaption = computed(() => {
-      const pauseDuration = statistics.sharedState.categoryStatistics?.pauseDuration || 0;
-      if (pauseDuration <= 0) return '';
-      return t(statistics.computedState.pausesCounted.value
-        ? 'statisticsUi.pausesCountedCaption'
-        : 'statisticsUi.pausesExcludedCaption', { duration: statistics.methods.formatDuration(pauseDuration) });
-    });
+    /** Sous le camembert : ce que deviennent les pauses et le temps entre les séances, avec leur durée. */
+    const setAsideTimeCaptions = computed(() =>
+      statistics.methods.describeSetAsideTime(statistics.sharedState.categoryStatistics));
 
     const isContinuousCategory = computed(() => {
       if (!state.selectedCategoryId || !observation.protocol?.sharedState?.currentProtocol) {
@@ -273,7 +273,7 @@ export default defineComponent({
       methods,
       pieChartData,
       pieChartColors,
-      pausesCaption,
+      setAsideTimeCaptions,
       occurrencesBarChartData,
       barChartColors,
       isContinuousCategory,

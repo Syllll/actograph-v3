@@ -26,6 +26,7 @@ export const OBSERVATION_META_KEYS = {
   endRequired: 'endRequired',
   newCategoryDefaults: 'newCategoryDefaults',
   pausesInStatistics: 'pausesInStatistics',
+  sessionGapsInStatistics: 'sessionGapsInStatistics',
 } as const;
 
 /**
@@ -52,6 +53,23 @@ export function normalizePausesInStatistics(value: unknown): PausesInStatistics 
 export function arePausesCountedInStatistics(meta: unknown): boolean {
   const value = isRecord(meta) ? meta[OBSERVATION_META_KEYS.pausesInStatistics] : undefined;
   return normalizePausesInStatistics(value) === 'counted';
+}
+
+/**
+ * Place du temps entre deux séances (`meta.sessionGapsInStatistics`), d'une Fin
+ * au Début suivant :
+ * - `counted` (défaut) : il fait partie de la durée de référence, sans être
+ *   attribué à aucun état (« Non renseigné ») ;
+ * - `excluded` : les pourcentages portent sur les seules séances.
+ * Aucun état ne dure entre deux séances : ses durées ne changent jamais.
+ */
+export const SESSION_GAPS_IN_STATISTICS = ['counted', 'excluded'] as const;
+export type SessionGapsInStatistics = (typeof SESSION_GAPS_IN_STATISTICS)[number];
+
+/** Vrai quand les statistiques de la chronique comptent le temps entre les séances. */
+export function areSessionGapsCountedInStatistics(meta: unknown): boolean {
+  const value = isRecord(meta) ? meta[OBSERVATION_META_KEYS.sessionGapsInStatistics] : undefined;
+  return value !== 'excluded';
 }
 
 /**

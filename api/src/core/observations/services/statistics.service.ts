@@ -13,6 +13,7 @@ import {
   calculateConditionalStatistics,
   scopeReadingsForStatistics,
   arePausesCountedInStatistics,
+  areSessionGapsCountedInStatistics,
 } from '@actograph/core';
 import { GeneralStatisticsDto } from '../dtos/statistics-general.dto';
 import { CategoryStatisticsDto } from '../dtos/statistics-category.dto';
@@ -88,10 +89,13 @@ export class StatisticsService {
    * Get general statistics for an observation.
    * `includePauses` : compter le temps de pause ; absent, le réglage de la
    * chronique (`meta.pausesInStatistics`, pauses comptées par défaut).
+   * `includeSessionGaps` : de même pour le temps entre les séances
+   * (`meta.sessionGapsInStatistics`, compté par défaut).
    */
   async getGeneralStatistics(
     observationId: number,
     includePauses?: boolean,
+    includeSessionGaps?: boolean,
   ): Promise<GeneralStatisticsDto> {
     this.logger.debug(
       `Calculating general statistics for observation ${observationId}`,
@@ -144,6 +148,9 @@ export class StatisticsService {
       includePauses ?? arePausesCountedInStatistics(observation.meta),
       {
         categoryGroups: observation.meta?.categoryGroups,
+        includeSessionGaps:
+          includeSessionGaps ??
+          areSessionGapsCountedInStatistics(observation.meta),
       },
     );
 
@@ -162,6 +169,7 @@ export class StatisticsService {
     observationId: number,
     categoryId: string,
     includePauses?: boolean,
+    includeSessionGaps?: boolean,
   ): Promise<CategoryStatisticsDto> {
     try {
       this.logger.debug(
@@ -226,6 +234,11 @@ export class StatisticsService {
         observationStart,
         observationEnd,
         includePauses ?? arePausesCountedInStatistics(observation.meta),
+        {
+          includeSessionGaps:
+            includeSessionGaps ??
+            areSessionGapsCountedInStatistics(observation.meta),
+        },
       );
 
       this.logger.debug(
@@ -254,6 +267,7 @@ export class StatisticsService {
     observationId: number,
     request: ConditionalStatisticsRequestDto,
     includePauses?: boolean,
+    includeSessionGaps?: boolean,
   ): Promise<ConditionalStatisticsDto> {
     this.logger.debug(
       `Calculating conditional statistics for observation ${observationId}, ` +
@@ -295,6 +309,11 @@ export class StatisticsService {
         protocolItems,
         request,
         includePauses ?? arePausesCountedInStatistics(observation.meta),
+        {
+          includeSessionGaps:
+            includeSessionGaps ??
+            areSessionGapsCountedInStatistics(observation.meta),
+        },
       );
 
     // Calculate filtered duration from the filtered periods
