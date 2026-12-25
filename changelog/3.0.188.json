@@ -1,7 +1,7 @@
 {
   "version": "3.0.188",
   "date": "2026-10-21",
-  "channel": "stable",
+  "targets": ["desktop"],
   "fr": {
     "title": "La saisie manuelle des relevés",
     "summary": [

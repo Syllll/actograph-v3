@@ -174,8 +174,8 @@ Français ou anglais, thème clair ou sombre. Le bureau vérifie les mises à jo
 - « Plus tard » ferme la fenêtre ; un rappel à l'accueil permet de la rouvrir.
 - « Historique des versions », en bas du Centre d'aide de l'accueil et dans Aide, onglet « À propos », liste les versions jusqu'à celle que l'on utilise. Il se lit hors ligne.
 - Le numéro de la version utilisée est affiché à l'accueil, sur le bureau comme sur le web.
-- ActoGraph Test montre aussi les versions de test ; les autres applications ne montrent que les versions stables.
-- Une page « Historique des versions » est en préparation sur actograph.io.
+- Chaque application ne liste que ses propres versions : l'application de bureau celles du bureau, ActoGraph Test celles de test, l'application web celles du web.
+- Sur actograph.io, la page [Historique des versions](https://actograph.io/fr/release-notes) liste les versions de production du bureau et du web.
 
 Détails : [historique des versions](features/historique-des-versions.md).
 

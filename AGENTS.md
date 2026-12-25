@@ -47,19 +47,19 @@ Use `docs/product.md` for what the product does (update it whenever a feature ch
 
 ## Publier une version : changelog obligatoire
 
-Ces règles s'appliquent à tout tag bureau (`desktop`, `desktop-test`) ou web, y compris les anciennes formes de tag et `scripts/publish.sh prod|preprod`. Un tag purement mobile n'en a pas besoin.
+Ces règles s'appliquent à tout tag bureau (`desktop`, `desktop-test`) ou web, y compris les anciennes formes de tag et `scripts/publish.sh prod|preprod`. Un tag purement mobile peut se passer d'entrée ; si le fichier de son numéro existe, il doit lister `mobile`.
 
 1. **Avant le tag, écrire et commiter `changelog/X.Y.Z.json`** (`X.Y.Z` = le numéro du tag) : d'abord le résumé des grandes nouveautés, puis le détail, en français et en anglais, pour des utilisateurs non techniques. Format et règles d'écriture : [changelog/README.md](changelog/README.md). Le fichier est public.
-2. **Couvrir tout ce qui a changé sur `main` depuis la version précédente du même public**, pas seulement la dernière tâche. Version de test : depuis l'entrée précédente, de test ou stable. Version stable : depuis l'entrée **stable** précédente, en regroupant les entrées de test intermédiaires.
-3. **Choisir `channel`** : `stable` si le tag contient `desktop` ou `web` (même un web de test ; seule exception, l'ancien `preprod-v*`) ; `test` pour `desktop-test` seul. Promouvoir une version de test en stable demande un nouveau numéro avec sa propre entrée `stable`.
+2. **Couvrir tout ce qui a changé sur `main` depuis la version précédente de la même cible**, pas seulement la dernière tâche. Version de test : depuis l'entrée `desktop-test` précédente. Version `desktop` ou `web` : depuis l'entrée précédente de cette cible, en regroupant les entrées de test intermédiaires.
+3. **Renseigner `targets`** avec toutes les cibles du tag : `desktop` (bureau diffusé à tous), `desktop-test` (ActoGraph Test), `web`, `mobile` (aussi pour `android` et `ios`). `v3.2.0_desktop_web` demande `["desktop", "web"]`. Chaque application ne montre que les versions de sa propre cible ; le site montre `desktop` et `web`. Promouvoir une version de test demande un nouveau numéro avec sa propre entrée : ne pas ajouter `desktop` à une entrée de test.
 4. **Vérifier** (aucune de ces commandes ne publie) :
 
 ```bash
-bash scripts/changelog.sh check X.Y.Z test     # ou stable
+bash scripts/changelog.sh check X.Y.Z desktop-test   # les cibles à publier
 bash scripts/publish.sh <tag>                  # aperçu d'un tag, ex. v3.1.16_desktop-test
 ```
 
-5. **Ne jamais contourner le contrôle** du script ou de la CI (ni le désactiver, ni marquer `stable` une entrée qui ne décrit pas la version stable). S'il refuse, corriger l'entrée.
+5. **Ne jamais contourner le contrôle** du script ou de la CI (ni le désactiver, ni ajouter une cible à une entrée qui ne décrit pas cette publication). S'il refuse, corriger l'entrée.
 6. **Mettre aussi à jour [docs/product.md](docs/product.md)** quand une fonctionnalité change.
 
 Procédure complète : [docs/deployment.md](docs/deployment.md#changelog-obligatoire). Fonctionnement : [historique des versions](docs/features/historique-des-versions.md). Le flux public est publié dès que `changelog/` change sur `main`.

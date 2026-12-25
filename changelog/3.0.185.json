@@ -1,7 +1,7 @@
 {
   "version": "3.0.185",
   "date": "2026-10-12",
-  "channel": "stable",
+  "targets": ["desktop"],
   "fr": {
     "title": "Des mises à jour plus fiables",
     "summary": [

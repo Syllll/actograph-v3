@@ -34,7 +34,7 @@ Le [parseur](../scripts/release-tag.sh) refuse **tout le tag** si une cible est 
 
 1. Vérifier la révision, le dernier numéro livré sur **chaque destination choisie** et les prérequis. Une même version ne doit pas être redéployée sur la même destination. Le nom du tag est public, même pour les paquets privés.
 2. Pour toute combinaison contenant `desktop-test`, vérifier dans **Settings > Environments > desktop-test > Deployment branches and tags** que la règle de type **Tag** `v*_desktop-test` est présente. Elle couvre toutes les versions de test, sans ajout à chaque livraison. Un tag mixte qui ne finit pas par `_desktop-test` (par exemple `v3.1.6_desktop-test_web`) demande sa propre règle. Le job web d’un tag mixte peut démarrer même si le bureau Test est bloqué.
-3. Pour un tag bureau ou web, **écrire le [changelog](#changelog-obligatoire)** `changelog/X.Y.Z.json`, le vérifier avec `bash scripts/changelog.sh check X.Y.Z test` (ou `stable`), le commiter et le faire arriver sur `main`. Un tag purement mobile passe directement à l'étape suivante.
+3. Pour un tag bureau ou web, **écrire le [changelog](#changelog-obligatoire)** `changelog/X.Y.Z.json`, y lister dans `targets` toutes les cibles du tag, le vérifier avec `bash scripts/changelog.sh check X.Y.Z desktop-test` (les cibles à publier), le commiter et le faire arriver sur `main`. Un tag purement mobile passe directement à l'étape suivante, sauf si le fichier de son numéro existe déjà : il doit alors lister `mobile`.
 4. Prévisualiser le tag. Ce bloc ne publie rien. Choisir un numéro neuf avant de le réutiliser. La prévisualisation est refusée si l'entrée manque ou n'est pas valide.
 
 ```bash
@@ -57,7 +57,7 @@ bash scripts/publish.sh "$tag" --push
 6. Surveiller [Build and Publish Release](https://github.com/Syllll/actograph-v3/actions/workflows/publish.yml). Les jobs hors périmètre sont ignorés. La CI écrit la version du tag dans les copies de compilation, sans modifier les versions de `main`. Les livraisons peuvent réussir ou échouer séparément. Un échec ne retire pas ce qui est déjà livré.
 7. Pour `desktop-test`, terminer la [publication privée](test-native-updates.md#construction-et-publication). Le tag lance les quatre compilations. Les postes voient la nouvelle version une fois le manifeste signé et installé pour leur plateforme. Dès la 3.1.7, transmettre uniquement le lien privé de l’installateur. Les mises à jour sont proposées au démarrage sans mot de passe ni fichier supplémentaire. Pour `web`, vérifier les [prérequis du serveur](#version-web).
 
-En cas d’erreur, lire les journaux avant de relancer uniquement les jobs en échec. Un échec du push peut laisser un tag local. Comparer `git rev-parse "$tag"` et `git ls-remote origin "refs/tags/$tag"`. Ne jamais déplacer un tag publié. Une correction de code nécessite une nouvelle version. Pour une promotion ultérieure du bureau Test vers le bureau stable, [écrire une entrée `stable` sous un nouveau numéro](#promouvoir-une-version-de-test), vérifier le SHA et créer un autre tag portant la cible `desktop` après validation. Le tag de test ne devient jamais stable par lui-même.
+En cas d’erreur, lire les journaux avant de relancer uniquement les jobs en échec. Un échec du push peut laisser un tag local. Comparer `git rev-parse "$tag"` et `git ls-remote origin "refs/tags/$tag"`. Ne jamais déplacer un tag publié. Une correction de code nécessite une nouvelle version. Pour une promotion ultérieure du bureau Test vers le bureau stable, [écrire une entrée `desktop` sous un nouveau numéro](#promouvoir-une-version-de-test), vérifier le SHA et créer un autre tag portant la cible `desktop` après validation. Le tag de test ne devient jamais stable par lui-même.
 
 ### Compatibilité
 
@@ -65,49 +65,57 @@ Les anciens tags `desktop-vX.Y.Z-test`, `web-vX.Y.Z-prod` et `web-vX.Y.Z-test` r
 
 ## Changelog obligatoire
 
-Chaque version du bureau ou du web a son fichier `changelog/X.Y.Z.json`, où `X.Y.Z` est le numéro du tag. L'application, la release GitHub et le flux public le reprennent. Le fonctionnement détaillé est dans [historique des versions](features/historique-des-versions.md).
+Chaque version du bureau ou du web a son fichier `changelog/X.Y.Z.json`, où `X.Y.Z` est le numéro du tag. Il dit aussi où la version est publiée (`targets`). L'application, le site, la release GitHub et le flux public le reprennent. Le fonctionnement détaillé est dans [historique des versions](features/historique-des-versions.md).
 
 ### Quoi écrire
 
 - Un titre, un résumé des grandes nouveautés, puis le détail (nouveautés, améliorations, corrections), **en français et en anglais**.
 - Pour des utilisateurs non techniques, en texte brut : format et règles dans [changelog/README.md](../changelog/README.md).
-- Tout ce qui a changé sur `main` depuis la version précédente du même public.
+- Tout ce qui a changé sur `main` depuis la version précédente de la même cible.
 
-### Test ou stable
+### Cibles
 
-| Cibles du tag | `channel` exigé |
-|---|---|
-| contient `desktop` ou `web` (y compris les tags `web-v…-test`) | `stable` |
-| `desktop-test` sans `desktop` ni `web` | `test` (une entrée `stable` est acceptée) |
-| `preprod-vX.Y.Z` (ancienne préversion du bureau) | `test` (une entrée `stable` est acceptée) |
-| `mobile`, `android`, `ios` seuls | aucune entrée exigée |
+Le champ `targets` de l'entrée doit lister **toutes les cibles du tag**. Une entrée peut en lister d'autres, publiées par un autre tag du même numéro.
 
-ActoGraph Test montre les entrées `test` et `stable`. L'application stable et le web ne montrent que les `stable`.
+| Cible du tag | Dans `targets` | Où la version apparaît |
+|---|---|---|
+| `desktop` (aussi `prod-vX.Y.Z`) | `desktop` | application de bureau diffusée à tous, site |
+| `desktop-test` (aussi `desktop-vX.Y.Z-test`) | `desktop-test` | ActoGraph Test |
+| `web` (aussi `web-vX.Y.Z-prod`) | `web` | application web, site |
+| `mobile`, `android`, `ios` | `mobile` | nulle part pour l'instant |
+
+- **Chaque application ne montre que les versions de sa propre cible** : ActoGraph Test ne liste pas les versions `desktop`, et l'inverse. La fenêtre de mise à jour suit la même règle.
+- `vX.Y.Z_desktop_web` demande `"targets": ["desktop", "web"]`. Si le même numéro part en deux tags (le bureau, puis le web), ajouter la seconde cible à l'entrée, sur `main`, avant le second tag.
+- L'ancienne préversion `preprod-vX.Y.Z` du bureau et un déploiement web de test (`web-vX.Y.Z-test`) n'exigent que l'existence de l'entrée, quelles que soient ses cibles : ils ne sont publiés pour personne, et `web` désigne la production.
+- Le site affiche une version web dès que son entrée arrive sur `main` (une version du bureau attend, elle, sa release). **Commiter une entrée `web`, ou ajouter `web` à une entrée, juste avant le tag web.**
+- Un tag seulement mobile n'exige pas d'entrée. Si le fichier de son numéro existe, il doit lister `mobile`.
+- L'application web ne liste que les versions `web`. Tant qu'aucune n'est publiée, son historique indique qu'il n'est pas encore disponible ; le premier tag web y fait entrer sa propre version.
 
 ### Promouvoir une version de test
 
 1. Choisir un **nouveau numéro**.
-2. Écrire son entrée `stable`, qui regroupe tout ce qu'apportent les entrées de test depuis la version stable précédente.
+2. Écrire son entrée, avec `"targets": ["desktop"]` (et `web` si le tag le publie aussi), qui regroupe tout ce qu'apportent les entrées de test depuis la version `desktop` précédente. Ne pas ajouter `desktop` à une entrée de test : ses lecteurs n'auraient qu'une partie des changements.
 3. La commiter sur `main`, puis vérifier que le code à publier est bien celui qui a été validé en test (`git diff <tag-de-test> HEAD --stat`).
 4. Créer le tag `desktop` (ou `web`) avec ce nouveau numéro, sous la forme explicite `vX.Y.Z_desktop`.
 
-Le numéro d'une version stable doit dépasser celui de toutes les versions de test déjà publiées. Le circuit historique `publish.sh prod` calcule le sien à partir de `front/package.json` (3.1.3 sur `main`, alors que les versions de test ont dépassé 3.1.15) : ne pas l'utiliser pour cette promotion.
+Le numéro d'une version diffusée à tous doit dépasser celui de toutes les versions de test déjà publiées. Le circuit historique `publish.sh prod` calcule le sien à partir de `front/package.json` (3.1.3 sur `main`, alors que les versions de test ont dépassé 3.1.15) : ne pas l'utiliser pour cette promotion.
 
 ### Ce qui est refusé
 
-- `bash scripts/publish.sh <tag>` (aperçu et `--push`) et `publish.sh prod|preprod …` pour le bureau s'arrêtent si l'entrée manque, n'est pas valide, ou si une entrée `test` accompagne une cible qui exige `stable`. L'envoi exige en plus que l'entrée de la version soit commitée : la CI ne voit que les fichiers commités.
+- `bash scripts/publish.sh <tag>` (aperçu et `--push`) et `publish.sh prod|preprod …` s'arrêtent si l'entrée manque, n'est pas valide, ou ne liste pas une cible du tag. L'envoi exige en plus que l'entrée de la version soit commitée : la CI ne voit que les fichiers commités.
 - La CI refait le même contrôle : le job `parse` de [publish.yml](../.github/workflows/publish.yml), dont dépendent les builds et déploiements, et le job `target` de [web-deploy.yml](../.github/workflows/web-deploy.yml). Un tag refusé est déjà poussé : ne pas le déplacer, corriger et publier un nouveau numéro.
 
 ```bash
-bash scripts/changelog.sh check 3.1.16 test          # ou stable
+bash scripts/changelog.sh check 3.1.16 desktop-test  # les cibles à publier
 bash scripts/changelog.sh check-tag v3.1.16_desktop-test
 ```
 
 ### Flux public et release GitHub
 
 - [pages.yml](../.github/workflows/pages.yml) génère le [flux public](https://syllll.github.io/actograph-v3/changelog.json) à chaque changement de `changelog/` (ou de `scripts/changelog.sh`) sur `main`. Une seule entrée invalide fait échouer la publication des pages.
-- L'application bureau lit ce flux quand elle propose une mise à jour. La page « Historique des versions » du site actograph.io, en préparation, lira le même.
-- **Le flux est public et contient aussi des entrées de test** (les 30 plus récentes, avec toutes les entrées stables), dès leur arrivée sur `main`. Le filtrage se fait chez celui qui lit. Sa génération échoue au-delà de 400 Kio.
+- L'application bureau lit ce flux quand elle propose une mise à jour. La page [Historique des versions](https://actograph.io/fr/release-notes) du site actograph.io lit le même.
+- **Le flux est public et contient toutes les cibles**, dès leur arrivée sur `main` : toutes les entrées, sauf celles publiées pour ActoGraph Test seulement, dont il garde les 30 plus récentes. Le filtrage se fait chez celui qui lit. Sa génération échoue au-delà de 400 Kio.
+- Le flux ajoute à chaque entrée un champ `channel` (`stable` si elle liste `desktop` ou `web`, sinon `test`), calculé, pour les applications publiées avant les cibles (ActoGraph Test 3.1.16). Ne pas l'écrire dans les fichiers.
 - La release GitHub du bureau (stable et préversion) prend pour texte l'entrée de la version, en français puis en anglais (`bash scripts/changelog.sh notes X.Y.Z`).
 
 ## Circuits historiques du bureau et du mobile
@@ -133,7 +141,7 @@ Ces tags déclenchent le pipeline historique.
 
 ### Script de publication
 
-**Attention, ces commandes historiques publient immédiatement.** Elles modifient les versions, créent un commit et poussent le tag. Pour le bureau, l'entrée [changelog](#changelog-obligatoire) du **numéro suivant** doit déjà être commitée : `stable` pour `prod`, au moins `test` pour `preprod`.
+**Attention, ces commandes historiques publient immédiatement.** Elles modifient les versions, créent un commit et poussent le tag. Pour le bureau, l'entrée [changelog](#changelog-obligatoire) du **numéro suivant** doit déjà être commitée, avec `desktop` dans ses cibles pour `prod` (et `mobile` pour `desktop-mobile`). Le script contrôle le tag exact qu'il va pousser avant de modifier quoi que ce soit.
 
 ```bash
 # Bureau en production, incrément patch (défaut). Équivaut à : prod desktop

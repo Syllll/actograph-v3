@@ -2,11 +2,14 @@ import {
   CHANGELOG_DETAIL_KINDS,
   CHANGELOG_LANGUAGES,
   CHANGELOG_LIMITS,
+  CHANGELOG_TARGETS,
   ChangelogEntry,
+  ChangelogTarget,
 } from './types';
 import { compareChangelogVersions, isChangelogVersion } from './versions';
 
-const ENTRY_KEYS = ['version', 'date', 'channel', ...CHANGELOG_LANGUAGES];
+const ENTRY_KEYS = ['version', 'date', 'targets', ...CHANGELOG_LANGUAGES];
+const TARGET_NAME = /^[a-z][a-z-]{0,19}$/;
 const TEXT_KEYS = ['title', 'summary', 'details'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -96,6 +99,32 @@ function textProblems(value: unknown, language: string, strictKeys: boolean, pro
   }
 }
 
+function isKnownTarget(value: unknown): value is ChangelogTarget {
+  return (CHANGELOG_TARGETS as readonly unknown[]).includes(value);
+}
+
+/**
+ * Cibles : une liste non vide, sans doublon. Un fichier du dépôt ne nomme que
+ * des cibles connues ; le flux réseau peut en porter une que cette version ne
+ * connaît pas encore, écartée à la lecture par `parseChangelogEntries`.
+ */
+function targetsProblems(value: unknown, strictKeys: boolean, problems: string[]): void {
+  if (!Array.isArray(value) || value.length === 0) {
+    problems.push('targets must be a non-empty list');
+    return;
+  }
+  if (value.length > CHANGELOG_LIMITS.targets)
+    problems.push(`targets must not exceed ${CHANGELOG_LIMITS.targets} items`);
+  value.forEach((target, index) => {
+    if (typeof target !== 'string' || !TARGET_NAME.test(target))
+      problems.push(`targets[${index}] must be a target name`);
+    else if (strictKeys && !isKnownTarget(target))
+      problems.push(`targets[${index}] must be one of ${CHANGELOG_TARGETS.join(', ')}`);
+    else if (value.indexOf(target) !== index)
+      problems.push(`targets[${index}] is listed twice`);
+  });
+}
+
 /**
  * Liste les défauts d'une entrée, en anglais pour les journaux et les tests.
  * Une liste vide signifie que `value` est une `ChangelogEntry` utilisable.
@@ -109,8 +138,7 @@ export function validateChangelogEntry(
   if (!isChangelogVersion(value.version)) problems.push('version must look like 3.1.15');
   if (typeof value.date !== 'string' || !isRealDate(value.date))
     problems.push('date must be a real date written YYYY-MM-DD');
-  if (value.channel !== 'stable' && value.channel !== 'test')
-    problems.push('channel must be "stable" or "test"');
+  targetsProblems(value.targets, strictKeys, problems);
   for (const language of CHANGELOG_LANGUAGES)
     textProblems(value[language], language, strictKeys, problems);
   return problems;
@@ -119,8 +147,9 @@ export function validateChangelogEntry(
 /**
  * Lit des entrées venues d'une source non sûre (fichiers embarqués, flux
  * réseau) : accepte une liste ou un flux `{ entries }`, écarte sans bruit ce
- * qui est invalide ou en double, et rend les entrées de la plus récente à la
- * plus ancienne, plafonnées aux plus récentes. Ne lève jamais d'erreur.
+ * qui est invalide ou en double, ne garde de chaque entrée que les cibles
+ * connues, et rend les entrées de la plus récente à la plus ancienne,
+ * plafonnées aux plus récentes. Ne lève jamais d'erreur.
  */
 export function parseChangelogEntries(value: unknown): ChangelogEntry[] {
   const candidates = Array.isArray(value) ? value : isRecord(value) ? value.entries : undefined;
@@ -128,8 +157,9 @@ export function parseChangelogEntries(value: unknown): ChangelogEntry[] {
   const byVersion = new Map<string, ChangelogEntry>();
   for (const candidate of candidates) {
     if (validateChangelogEntry(candidate).length > 0) continue;
-    const entry = candidate as ChangelogEntry;
-    if (!byVersion.has(entry.version)) byVersion.set(entry.version, entry);
+    const read = candidate as ChangelogEntry;
+    if (byVersion.has(read.version)) continue;
+    byVersion.set(read.version, { ...read, targets: read.targets.filter(isKnownTarget) });
   }
   return [...byVersion.values()]
     .sort((a, b) => compareChangelogVersions(b.version, a.version))

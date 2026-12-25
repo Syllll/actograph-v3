@@ -1,7 +1,7 @@
 {
   "version": "3.1.11",
   "date": "2026-12-23",
-  "channel": "test",
+  "targets": ["desktop-test"],
   "fr": {
     "title": "Les pauses dans les statistiques, au choix",
     "summary": [

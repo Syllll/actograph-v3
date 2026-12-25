@@ -1,7 +1,7 @@
 {
   "version": "3.1.7",
   "date": "2026-12-21",
-  "channel": "test",
+  "targets": ["desktop-test"],
   "fr": {
     "title": "Les mises à jour dès l’installation",
     "summary": [

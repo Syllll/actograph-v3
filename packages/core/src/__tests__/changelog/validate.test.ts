@@ -1,4 +1,6 @@
-import { CHANGELOG_LIMITS, parseChangelogEntries, validateChangelogEntry } from '../../changelog';
+import {
+  CHANGELOG_LIMITS, CHANGELOG_TARGETS, parseChangelogEntries, validateChangelogEntry,
+} from '../../changelog';
 import { changelogEntry } from './fixtures';
 
 const base = changelogEntry('3.1.15');
@@ -24,7 +26,12 @@ describe('validateChangelogEntry', () => {
     ['une date française', { ...base, date: '24/12/2026' }, 'date must be'],
     ['une date impossible', { ...base, date: '2026-02-30' }, 'date must be'],
     ['un mois impossible', { ...base, date: '2026-13-01' }, 'date must be'],
-    ['un canal inconnu', { ...base, channel: 'prod' }, 'channel must be'],
+    ['des cibles absentes', { ...base, targets: undefined }, 'targets must be a non-empty list'],
+    ['des cibles vides', { ...base, targets: [] }, 'targets must be a non-empty list'],
+    ['une cible qui n’est pas une liste', { ...base, targets: 'desktop' }, 'targets must be a non-empty list'],
+    ['une cible qui n’est pas un nom', { ...base, targets: ['Desktop Test'] }, 'targets[0] must be a target name'],
+    ['une cible en double', { ...base, targets: ['web', 'desktop', 'web'] }, 'targets[2] is listed twice'],
+    ['trop de cibles', { ...base, targets: 'abcdefghi'.split('') }, 'targets must not exceed'],
     ['une langue absente', { ...base, en: undefined }, 'en must be an object'],
     ['un titre vide', withFr({ title: '' }), 'fr.title must not be empty'],
     ['un titre entouré d’espaces', withFr({ title: ' a ' }), 'fr.title must not be empty or padded'],
@@ -65,6 +72,21 @@ describe('validateChangelogEntry', () => {
         expect(validateChangelogEntry(withFr({ title }))).toEqual(['fr.title must not be empty or padded']);
     });
 
+  it('accepte chaque cible connue, seule ou avec les autres', () => {
+    for (const target of CHANGELOG_TARGETS)
+      expect(validateChangelogEntry({ ...base, targets: [target] }, { strictKeys: true })).toEqual([]);
+    expect(validateChangelogEntry({ ...base, targets: [...CHANGELOG_TARGETS] }, { strictKeys: true })).toEqual([]);
+  });
+
+  it('ne refuse une cible inconnue ou l’ancien champ channel qu’en mode strict', () => {
+    const value = { ...base, targets: ['desktop', 'web-test'], channel: 'stable' };
+    expect(validateChangelogEntry(value)).toEqual([]);
+    expect(validateChangelogEntry(value, { strictKeys: true })).toEqual([
+      'channel is not a known field',
+      'targets[1] must be one of desktop, desktop-test, web, mobile',
+    ]);
+  });
+
   it('ne refuse les champs inconnus qu’en mode strict', () => {
     const value = { ...withFr({ note: 'a', details: { removed: ['a'] } }), extra: true };
     expect(validateChangelogEntry(value)).toEqual([]);
@@ -88,6 +110,16 @@ describe('parseChangelogEntries', () => {
   it('écarte les entrées invalides et garde la première en cas de doublon', () => {
     const duplicate = { ...base, date: '2020-01-01' };
     expect(parseChangelogEntries([null, { ...base, version: 'x' }, base, duplicate])).toEqual([base]);
+  });
+
+  it('ne garde que les cibles connues, sans écarter l’entrée', () => {
+    const future = { ...changelogEntry('3.3.0'), targets: ['web-test', 'web'], channel: 'stable' };
+    const unknown = { ...changelogEntry('3.2.0'), targets: ['tv'] };
+    expect(parseChangelogEntries([future, unknown]).map((entry) => entry.targets)).toEqual([['web'], []]);
+  });
+
+  it('écarte une entrée de l’ancien format, sans cible', () => {
+    expect(parseChangelogEntries([{ ...base, targets: undefined, channel: 'stable' }])).toEqual([]);
   });
 
   it('garde les plus récentes au-delà du plafond, même en ordre croissant', () => {
