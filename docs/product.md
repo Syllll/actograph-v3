@@ -172,7 +172,7 @@ Français ou anglais, thème clair ou sombre. Un clic sur le profil, en bas à g
 
 ### Assistants IA (MCP) 🧪
 
-Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est ouverte aussi en accès étudiant et se règle dans Préférences, section repliée « Assistants IA ». Elle est éteinte par défaut sur le bureau. Sur le web, elle est allumée par défaut, mais aucune application n'a d'accès sans l'accord de l'utilisateur.
+**ActoGraph ne contient pas d'IA.** L'assistant est un outil extérieur, celui de l'utilisateur (Claude, ChatGPT, Cursor, VS Code ou toute application compatible MCP) : il se connecte à ActoGraph et travaille sur ses chroniques, avec son accord. La fonction est ouverte aussi en accès étudiant et se règle dans Préférences, section repliée « Assistants IA ». Elle est éteinte par défaut sur le bureau. Sur le web, elle est allumée par défaut, mais aucune application n'a d'accès sans l'accord de l'utilisateur.
 
 - **Le protocole se construit avec l'utilisateur, pas à sa place.** L'IA lui demande ce qu'il veut observer, pourquoi, et quelles sont ses hypothèses de départ. S'il ne sait pas, elle suggère des pistes comme le ferait un ergonome senior, et c'est lui qui choisit. Un protocole déjà prêt est créé tel quel ; à partir de notes, l'IA propose un classement et attend l'accord.
 - **La démarche laisse une trace.** ActoGraph refuse une nouvelle catégorie si l'IA ne déclare pas comment elle a été décidée. « Ce que l'IA a fait » montre cette déclaration : d'où vient le protocole, ce que l'utilisateur veut observer, ses hypothèses.
@@ -237,7 +237,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 | Graphe | Zoom, lignes, frises, arrière-plans, motifs, mini-graphe, PNG, JPEG, SVG | Réglette de période, axe adaptatif, graduations calendaires, traits verticaux, étiquettes de frise, palettes, Ajuster, Annoter, relevés d'origine, Atelier |
 | Statistiques | Globales, par catégorie, mode avancé, exports ; pauses toujours exclues des durées | Pauses et temps entre les séances au choix (comptés par défaut), statistiques par groupe |
 | Mises à jour et aide | Proposition d'installation par une question, sans le contenu de la version | Nouveautés avant téléchargement, historique des versions, rappel, version à l'accueil |
-| Assistants IA | Aucun | Accès MCP, éteint par défaut sur le bureau, allumé par défaut sur le web |
+| Assistants IA extérieurs | Aucun accès | Accès MCP pour l'assistant de l'utilisateur, éteint par défaut sur le bureau, allumé par défaut sur le web |
 
 À la publication d'une version officielle, retirer ici les marques 🧪 devenues inutiles et mettre à jour les numéros de version.
 

@@ -1,5 +1,7 @@
 # Assistants IA (serveur MCP) 🧪
 
+**ActoGraph ne contient pas d'IA.** L'assistant est un outil extérieur, choisi et payé par l'utilisateur ; ActoGraph lui ouvre un accès, que l'utilisateur accorde et coupe. Dans tout texte destiné au public, écrire « utiliser ActoGraph depuis son assistant IA », jamais « l'IA d'ActoGraph ».
+
 Référence du serveur MCP d'ActoGraph : ce que voit l'utilisateur, les deux portes (bureau et web), les outils offerts à l'IA, les garde-fous et le code. MCP (Model Context Protocol) est le protocole par lequel une application d'IA (Claude, ChatGPT, Cursor, VS Code ou toute autre application compatible) utilise des outils fournis par un logiciel.
 
 Sur le bureau, la fonction est **éteinte par défaut**. Sur le web, elle est **allumée par défaut pour chaque compte** : allumée ne veut pas dire ouverte, car chaque application d'IA doit encore passer par la connexion au site et l'écran d'accord. Elle n'apparaît nulle part dans l'interface principale. Elle est ouverte à tous, en accès étudiant comme avec une licence professionnelle. Le mobile n'est pas concerné.

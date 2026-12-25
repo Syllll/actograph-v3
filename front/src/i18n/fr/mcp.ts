@@ -1,10 +1,10 @@
 export default {
   title: 'Assistants IA',
   intro:
-    'Vous utilisez déjà un assistant comme Claude ? Reliez-le à ActoGraph et demandez-lui un coup de main, avec vos mots. Par exemple :',
+    'ActoGraph ne contient pas d’IA. Si vous utilisez déjà un assistant comme Claude, vous pouvez le relier à ActoGraph et lui demander un coup de main, avec vos mots. Par exemple :',
   examples: {
     tidy: 'remettre au propre des relevés saisis à la volée ;',
-    protocol: 'préparer un protocole d’observation ;',
+    protocol: 'construire avec vous un protocole d’observation, à partir de vos hypothèses ;',
     results: 'sortir des statistiques ou un graphe.',
   },
   control:
