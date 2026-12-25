@@ -50,6 +50,10 @@
       @focus="times.enter('start')"
       @blur="times.leave('start')"
     />
+    <div v-if="line?.acrossGraph" class="event-edit-panel__hint row no-wrap q-mt-sm" data-test="event-panel-hint">
+      <q-icon :name="EVENT_LINE_ICON" size="18px" class="q-mr-xs" />
+      <span>{{ t('eventPanel.acrossGraph') }}</span>
+    </div>
     <div class="row items-center q-mt-sm q-gutter-xs">
       <q-btn
         v-if="editing"
@@ -82,23 +86,24 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, nextTick, onMounted, reactive, ref, type PropType } from 'vue';
+import { computed, defineComponent, nextTick, onMounted, reactive, ref, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { EventLine, NewEvent } from 'src/composables/use-event-editing';
 import type { RangeEditAnchor } from 'src/composables/use-range-editing';
 import type { RangeTimeKind } from 'src/pages/userspace/observation/_components/readings-side/range-time-text';
 import { anchoredPosition, fittedWidth } from 'src/utils/anchored-position';
+import { EVENT_LINE_ICON } from './event-line-icon';
 import { useRangeTimeFields } from './use-range-time-fields';
 
 const PANEL_WIDTH = 300;
-const PANEL_HEIGHT_ESTIMATE = 230;
+const PANEL_HEIGHT_ESTIMATE = 275;
 
 /**
  * Petit panneau d'un événement (intitulé et date), posé près du geste qui
  * l'a ouvert : ajout, ou correction et suppression (`editing`). Un intitulé
  * d'une autre ligne (`takenNames`, casse ignorée) est refusé sur place. Ne
  * lit ni n'écrit aucun état : émet `submit` avec l'événement voulu,
- * `delete` ou `cancel` ; l'hôte le ferme après l'écriture (`busy` entre-temps).
+ * `delete` ou `cancel`, et `date-change` à chaque date lisible ; l'hôte le ferme après l'écriture (`busy` entre-temps).
  */
 export default defineComponent({
   name: 'EventEditPanel',
@@ -118,7 +123,7 @@ export default defineComponent({
     timeZone: { type: String, required: true },
     durationOrigin: { type: Date as PropType<Date | null>, default: null },
   },
-  emits: ['submit', 'cancel', 'delete'],
+  emits: ['submit', 'cancel', 'delete', 'date-change'],
   setup(props, { emit }) {
     const { t } = useI18n();
     const labelInput = ref<{ focus: () => void } | null>(null);
@@ -129,6 +134,8 @@ export default defineComponent({
       get durationOrigin() { return props.durationOrigin; },
       get initial() { return { start: props.initialDate }; },
     });
+
+    watch(times.start, (date) => emit('date-change', date), { immediate: true });
 
     const fold = (text: string) => text.trim().toLocaleLowerCase();
     const suggestions = computed(() => {
@@ -169,7 +176,7 @@ export default defineComponent({
       void nextTick(() => labelInput.value?.focus());
     });
 
-    return { t, labelInput, state, times, suggestions, labelError, isValid, position, onSave };
+    return { t, EVENT_LINE_ICON, labelInput, state, times, suggestions, labelError, isValid, position, onSave };
   },
 });
 </script>
@@ -182,5 +189,11 @@ export default defineComponent({
   border-radius: 8px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
   border: 1px solid var(--line);
+}
+
+.event-edit-panel__hint {
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--text-muted);
 }
 </style>

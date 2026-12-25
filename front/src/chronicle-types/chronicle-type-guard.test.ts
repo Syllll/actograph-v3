@@ -174,7 +174,7 @@ describe('garde des types de chronique', () => {
   });
 
   it('l’interface n’est lue que par la navigation', () => {
-    const readers = matching(front, [/use-chronicle-interface/, /resolveChronicleInterface|chronicleInterfaceMetaPatch/]);
+    const readers = matching(front, [/use-chronicle-interface/, /resolveChronicleInterface/]);
     expect(readers.filter((path) => !INTERFACE_READERS.some((rule) => rule.test(path)))).toEqual([]);
   });
 

@@ -138,9 +138,28 @@ describe('AtelierRowsColumn', () => {
     expect(top(wrapper, '[data-test=atelier-row-poste]')).toBe('59px');
     expect(top(wrapper, '[data-test=atelier-row-employeur]')).toBe('99px');
     expect(top(wrapper, '[data-test=atelier-row-logement]')).toBe('186px');
-    // Titre de 26 px centré : 30 + 11 - 13 = 28.
-    expect(top(wrapper, '[data-test=atelier-group-Emploi]')).toBe('28px');
-    expect(top(wrapper, '[data-test=atelier-group-Vie]')).toBe('148px');
+    // Titre de 26 px contre sa première ligne : 73 - 14 - 1 - 26 = 32 ; 200 - 41 = 159.
+    expect(top(wrapper, '[data-test=atelier-group-Emploi]')).toBe('32px');
+    expect(top(wrapper, '[data-test=atelier-group-Vie]')).toBe('159px');
+  });
+
+  it('nom complet au survol des lignes et des grandes catégories', () => {
+    const wrapper = mountWith(AtelierRowsColumn, { layout, frame: { top: 0, height: 500 } });
+    expect(wrapper.find('[data-test=atelier-row-poste] [title]').attributes('title')).toBe('Poste');
+    expect(wrapper.find('[data-test=atelier-group-Emploi] [title]').attributes('title')).toBe('Emploi');
+  });
+
+  it('lignes sans grande catégorie : le bouton d’ajout est au pied, s’il y en a une posée', async () => {
+    const button = '[data-test=atelier-add-row-none]';
+    expect(mountWith(AtelierRowsColumn, { layout, frame: { top: 0, height: 500 } }).find(button).exists()).toBe(false);
+    mockObservation.protocol.sharedState.currentProtocol._items.unshift(cat('libre', 'Libre', null));
+    const rows = [{ kind: 'category' as const, categoryId: 'libre', top: 5, height: 20, displayMode: null }, ...layout.rows];
+    const wrapper = mountWith(AtelierRowsColumn, { layout: { ...layout, rows }, frame: { top: 0, height: 500 } });
+    expect(wrapper.find(`.atelier-rows__footer ${button}`).exists()).toBe(true);
+    await wrapper.find(button).trigger('click');
+    expect(mockEditing.addCategory).toHaveBeenLastCalledWith({
+      name: 'atelierUi.newRowName', action: 'continuous', group: null, explicitEnd: true,
+    });
   });
 
   it('suit une nouvelle disposition (zoom, déplacement)', async () => {

@@ -141,10 +141,10 @@ Détails : [ajuster et annoter](features/ajuster-annoter-graphe.md).
 
 L'Atelier réunit saisie et graphe sur un seul écran. C'est l'écran d'ouverture d'un Parcours ; l'interface complète reste à un clic.
 
-- Ajouter des lignes et de grandes catégories, les renommer sur place, les réordonner.
+- Ajouter des lignes et de grandes catégories, les renommer sur place, les réordonner ; glisser une ligne d'une grande catégorie à une autre.
 - Cliquer dans une ligne pour ajouter une plage, sur une plage pour la modifier, ou faire glisser ses bords. Une année seule suffit : `2008`.
 - En cas de chevauchement, voir ce qui sera raccourci ou coupé avant d'accepter.
-- Poser des événements.
+- Poser des événements : des traits verticaux sur tout le graphe, montrés dès la saisie de la date.
 - Régler hauteur, étiquettes et couleurs, puis exporter l'image.
 
 Détails : [Parcours](features/parcours.md), [Atelier](features/atelier.md).

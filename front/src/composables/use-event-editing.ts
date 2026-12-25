@@ -31,6 +31,8 @@ export interface EventLine {
   categoryId: string;
   categoryName: string;
   observableNames: string[];
+  /** Ses événements sont des traits verticaux sur tout le graphe (sinon : sur sa ligne, ou sur une cible). */
+  acrossGraph: boolean;
 }
 
 export interface NewEvent {
@@ -71,6 +73,8 @@ export const useEventEditing = (options: EventEditingOptions = {}) => {
     categoryId: category.id,
     categoryName: category.name,
     observableNames: visibleObservables(category.children).map((child) => child.name),
+    acrossGraph: getEffectiveDisplayMode(category) === DisplayModeEnum.VerticalLine
+      && !category.graphPreferences?.supportCategoryId && !category.graphPreferences?.supportGroupName,
   });
 
   /** Toutes les catégories ponctuelles, dans l'ordre du protocole : leurs événements se corrigent depuis le graphe. */

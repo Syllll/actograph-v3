@@ -53,6 +53,7 @@ class MockPixiApp {
   setGhostReadings = jest.fn();
   setAdjustOptions = jest.fn();
   setAdjustTargets = jest.fn();
+  setSelectedReadingTime = jest.fn();
   destroy() { this.destroyed = true; this.listeners.clear(); }
 }
 
@@ -93,6 +94,12 @@ jest.mock('@components/student-watermark/Index.vue', () => mockStub('StudentWate
 jest.mock('src/pages/userspace/_components/UnmatchedReadingsBanner.vue', () => mockStub('UnmatchedReadingsBanner'));
 jest.mock('src/pages/userspace/_components/MissingEndBanner.vue', () => mockStub('MissingEndBanner'));
 jest.mock('src/pages/userspace/_components/ReadingsAfterLastStopBanner.vue', () => mockStub('ReadingsAfterLastStopBanner'));
+
+const mockPreview = ref<Date | null>(null);
+jest.mock('src/composables/use-event-panel', () => ({
+  ...jest.requireActual('src/composables/use-event-panel'),
+  get eventPreview() { return mockPreview; },
+}));
 
 const DCanvasStub = defineComponent({
   name: 'DCanvas',
@@ -188,4 +195,17 @@ it('écran suivant créé avant le démontage du précédent : réglages gardés
   other.unmount();
   await flushPromises();
   expect(shared.pixiApp).toBeNull();
+});
+
+it('événement en cours de saisie : son trait suit la date, puis disparaît', async () => {
+  const other = mount(OtherScreen, { global });
+  await flushPromises();
+  const [app] = mockInstances;
+  mockPreview.value = new Date(1000);
+  await flushPromises();
+  expect(app.setSelectedReadingTime).toHaveBeenLastCalledWith(1000);
+  mockPreview.value = null;
+  await flushPromises();
+  expect(app.setSelectedReadingTime).toHaveBeenLastCalledWith(null);
+  other.unmount();
 });

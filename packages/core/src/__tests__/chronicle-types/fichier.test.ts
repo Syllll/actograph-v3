@@ -29,11 +29,11 @@ describe('type et interface à travers un fichier .jchronic', () => {
     expect(resolveChronicleType(read)).toBe(id);
   });
 
-  it.each(['atelier', 'full'] as const)('Parcours : la préférence « %s » est conservée', (preference) => {
+  it('Parcours avec interface full écrit par la 3.3.0 : la clé voyage, il s’ouvre dans l’Atelier', () => {
     const { mode, meta } = buildChronicleCreation('parcours');
-    const read = throughFile({ mode, meta: { ...meta, interface: preference } });
-    expect(read.meta).toMatchObject({ chronicleType: 'parcours', interface: preference });
-    expect(resolveChronicleInterface(read)).toBe(preference);
+    const read = throughFile({ mode, meta: { ...meta, interface: 'full' } });
+    expect(read.meta).toMatchObject({ chronicleType: 'parcours', interface: 'full' });
+    expect(resolveChronicleInterface(read)).toBe('atelier');
   });
 
   it('fichier 3.1.13 sans type déclaré : lu Parcours, dans l’Atelier', () => {

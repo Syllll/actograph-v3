@@ -6,6 +6,7 @@
  */
 import {
   CHRONICLE_INTERFACE_IDS,
+  chronicleOffersInterface,
   resolveChronicleInterface,
   type ChronicleInterfaceId,
   type ChronicleObservationLike,
@@ -48,7 +49,7 @@ export function interfaceOfRoute(name: unknown): ChronicleInterfaceId | null {
     (CHRONICLE_INTERFACE_ROUTES[id].pages as readonly unknown[]).includes(name)) ?? null;
 }
 
-/** Page habituelle de la chronique, dans son interface courante. */
+/** Page habituelle de la chronique, dans l'interface de son type. */
 export function resolveHomeRouteName(observation: ObservationLike): string {
   return CHRONICLE_INTERFACE_ROUTES[resolveChronicleInterface(observation)].home;
 }
@@ -67,13 +68,18 @@ export function resolveCreationRouteName(created: ChronicleObservationLike, fall
   return resolveOpeningRouteName(created) ?? fallback;
 }
 
+/** Vrai pour une page commune où l'on reste dans l'interface d'où l'on vient. */
+export function keepsInterface(name: unknown): boolean {
+  return name === 'user_statistics';
+}
+
 /**
  * Page à afficher après une restauration web : la page de l'adresse, sauf si
- * elle appartient à une autre interface que celle de la chronique.
+ * elle appartient à une interface que le type de la chronique ne propose pas.
  */
 export function resolveRestoredRouteName(page: string, observation: ObservationLike): string {
   const pageInterface = interfaceOfRoute(page);
-  return pageInterface === null || pageInterface === resolveChronicleInterface(observation)
+  return pageInterface === null || chronicleOffersInterface(observation, pageInterface)
     ? page
     : resolveHomeRouteName(observation);
 }

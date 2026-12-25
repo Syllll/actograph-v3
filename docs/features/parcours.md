@@ -17,7 +17,7 @@ Parcours est l'un des cinq [types de chronique](types-de-chronique.md). Il racon
 | `readingsView` | `ranges` | La liste des relevés s'ouvre sur la vue Plages |
 | `newCategoryDefaults` | `{ explicitEnd: true, displayMode: 'frieze' }` | Une nouvelle catégorie continue est une frise avec une fin explicite |
 
-`interface` n'est pas écrite : la chronique s'ouvre dans l'Atelier tant qu'aucun autre choix n'est enregistré. Toutes les options générales restent modifiables. L'unité de l'axe n'est pas imposée : l'axe automatique s'adapte à la durée visible.
+La chronique s'ouvre dans l'Atelier. Toutes les options générales restent modifiables. L'unité de l'axe n'est pas imposée : l'axe automatique s'adapte à la durée visible.
 
 Convertir une chronique existante en Parcours ne pose que `newCategoryDefaults`, et `endRequired` si la saisie devient manuelle, chacune seulement si elle est absente. Les autres réglages (dates sans heures, frises, vue Plages) ne sont pas modifiés ; ils se règlent un à un. À l'inverse, convertir un Parcours vers un type en saisie directe, possible seulement sans relevé, retire `newCategoryDefaults` ; les réglages d'affichage restent.
 
@@ -31,6 +31,6 @@ L'accueil permet aussi de copier la chronique d'exemple, un parcours fictif de 2
 
 ## Interface
 
-Dans l'Atelier, le menu présente « Atelier » et « Statistiques » ; en interface complète, les étapes habituelles précédées d'une entrée « Atelier ». Le choix est retenu dans `meta.interface`. Règles de navigation et contenu de l'écran : [Atelier](atelier.md).
+Dans l'Atelier, le menu présente « Atelier » et « Statistiques » ; en interface complète, les étapes habituelles précédées d'une entrée « Atelier ». Le passage en interface complète n'est pas retenu : l'accueil ou une nouvelle ouverture ramène à l'Atelier. Règles de navigation et contenu de l'écran : [Atelier](atelier.md).
 
 Les Parcours créés avec les versions de test 3.1.12 et 3.1.13 n'ont que `meta.interface = 'parcours'` : voir [Compatibilité](types-de-chronique.md#compatibilité).

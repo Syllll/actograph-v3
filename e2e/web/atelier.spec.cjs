@@ -81,13 +81,10 @@ test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et
 
   const token = await page.evaluate(() => localStorage.getItem('token'));
   const headers = { Authorization: 'Bearer ' + token };
-  // La préférence part par une file d'enregistrement différé : on attend qu'elle soit arrivée.
-  let created;
-  await expect.poll(async () => {
-    const observations = await (await page.request.get(origin + '/api/observations', { headers })).json();
-    created = observations.find(observation => observation.name === name);
-    return created?.meta?.interface ?? null;
-  }, { timeout: 15000 }).toBe('atelier');
+  // Passer par l'interface complète n'enregistre aucun choix d'écran.
+  const observations = await (await page.request.get(origin + '/api/observations', { headers })).json();
+  const created = observations.find(observation => observation.name === name);
+  expect(created.meta.interface ?? null).toBeNull();
   const readings = await (await page.request.get(origin + '/api/observations/readings/paginate', {
     headers, params: { observationId: created.id, limit: 100 },
   })).json();
@@ -150,5 +147,153 @@ test('Changer de type : une saisie manuelle devient un Parcours par la puce, pui
 
   expect(unexpected).toEqual([]);
   const cleanup = await page.request.delete(origin + '/api/users/current', { headers });
+  expect(cleanup.status()).toBe(204);
+});
+
+test('Chronique convertie en Parcours depuis le Graphe : rouverte dans l’Atelier, sans lignes superposées', async ({ page }) => {
+  const unexpected = [];
+  page.on('pageerror', error => unexpected.push(error.message));
+  const drawer = page.locator('.q-drawer');
+  const protocol = drawer.getByText('Protocole', { exact: true });
+  const name = 'Chronique à convertir ' + Date.now();
+  await login(page, 733);
+
+  // Chronique classique : des lignes sans grande catégorie, puis une grande catégorie titrée.
+  const at = month => new Date(Date.UTC(2020, month, 1, 12)).toISOString();
+  const lines = ['Milieu', 'Contrat', 'Postes', 'Un intitulé de ligne nettement plus long que la colonne', 'Horaires'];
+  const file = {
+    version: '1.0.0', exportedAt: at(0),
+    observation: { name, mode: 'calendar', createdAt: at(0), updatedAt: at(0),
+      meta: { categoryGroups: [{ name: 'Travail', showTitle: true }] } },
+    protocol: { name, items: lines.map((line, order) => ({
+      type: 'category', name: line, action: 'continuous', order,
+      ...(order > 2 ? { meta: { group: 'Travail' } } : {}),
+      graphPreferences: { displayMode: 'frieze' },
+      children: [{ type: 'observable', name: line + ' A', order: 0 }],
+    })) },
+    readings: [['start', '', 0], ...lines.map((line, i) => ['data', line + ' A', i + 1]), ['stop', '', 11]]
+      .map(([type, label, month], sortOrder) => ({ type, name: label, dateTime: at(month), sortOrder })),
+  };
+
+  // Importée depuis le Graphe d'une autre chronique, puis affichée sur son graphe.
+  await drawer.getByText('Nouvelle chronique', { exact: true }).click();
+  await chooseChronicleType(page, 'Saisie manuelle');
+  await page.getByRole('dialog').locator('input[type=text]:not([readonly])').first().fill(name + ' (départ)');
+  await page.getByRole('dialog').getByRole('button', { name: 'Créer', exact: true }).click();
+  await expect(page).toHaveURL(/#\/userspace\/protocol/);
+  await drawer.getByText('Graphe', { exact: true }).click();
+  await expect(page).toHaveURL(/#\/userspace\/analyse/);
+  const [picker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    drawer.getByText('Importer depuis un fichier', { exact: true }).click(),
+  ]);
+  await picker.setFiles({ name: 'classique.jchronic', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(drawer.getByText(name, { exact: true }).first()).toBeVisible();
+  await expect(protocol).toBeVisible();
+
+  await convertChronicleType(page, 'parcours', { chip: drawer.locator('.chronicle-type-chip') });
+  await expect(page).toHaveURL(/#\/userspace\/atelier/);
+  await expect(protocol).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/userspace\/analyse/);
+  await drawer.getByText('Mes chroniques', { exact: true }).click();
+  await expect(page).toHaveURL(/#\/userspace\/home/);
+  await expect(protocol).toHaveCount(0);
+  await page.locator('.my-observations .observation-item', { hasText: name }).filter({ hasNotText: '(départ)' }).first().click();
+  await expect(page).toHaveURL(/#\/userspace\/atelier/);
+  await expect(protocol).toHaveCount(0);
+
+  // Aucune ligne de la colonne n'en recouvre une autre.
+  await expect(page.locator('input[data-test=atelier-row-name]')).toHaveCount(lines.length);
+  await expect(page.locator('[data-test=atelier-add-row-none]')).toBeVisible();
+  await expect.poll(() => page.locator('[data-test=atelier-rows-frame]').evaluate(frame => {
+    const boxes = [...frame.children].map(child => child.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+    return boxes.filter((box, i) => i > 0 && box.top < boxes[i - 1].bottom - 0.5).length;
+  })).toBe(0);
+
+  expect(unexpected).toEqual([]);
+  const token = await page.evaluate(() => localStorage.getItem('token'));
+  const cleanup = await page.request.delete(origin + '/api/users/current', {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  expect(cleanup.status()).toBe(204);
+});
+
+test('Atelier : glisse une ligne vers une autre grande catégorie, puis ajoute un événement', async ({ page }) => {
+  const unexpected = [];
+  page.on('pageerror', error => unexpected.push(error.message));
+  const drawer = page.locator('.q-drawer');
+  const name = 'Parcours à réordonner ' + Date.now();
+  await login(page, 734);
+
+  const at = year => new Date(Date.UTC(year, 0, 15, 12)).toISOString();
+  const lines = [['Poste', 'Travail'], ['Contrat', 'Travail'], ['Suivi', 'Santé']];
+  const file = {
+    version: '1.0.0', exportedAt: at(2020),
+    observation: { name, mode: 'calendar', createdAt: at(2020), updatedAt: at(2020),
+      meta: { chronicleType: 'parcours', entryMode: 'manual', timeZone: 'Europe/Paris',
+        categoryGroups: [{ name: 'Travail', showTitle: true }, { name: 'Santé', showTitle: true }] } },
+    protocol: { name, items: lines.map(([line, group], order) => ({
+      type: 'category', name: line, action: 'continuous', order, meta: { group },
+      graphPreferences: { displayMode: 'frieze' },
+      children: [{ type: 'observable', name: line + ' A', order: 0 }],
+    })) },
+    readings: [['start', '', 2010], ...lines.map(([line], i) => ['data', line + ' A', 2011 + i]), ['stop', '', 2020]]
+      .map(([type, label, year], sortOrder) => ({ type, name: label, dateTime: at(year), sortOrder })),
+  };
+  const [picker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    drawer.getByText('Importer depuis un fichier', { exact: true }).click(),
+  ]);
+  await picker.setFiles({ name: 'ordre.jchronic', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(page).toHaveURL(/#\/userspace\/atelier/);
+  await expect(page.locator('input[data-test=atelier-row-name]')).toHaveCount(lines.length);
+
+  // Titres et lignes de la colonne, de haut en bas.
+  const column = () => page.locator('[data-test=atelier-rows-frame]').evaluate(frame => [...frame.children]
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+    .map(child => child.querySelector('input').value));
+  await expect.poll(column).toEqual(['Travail', 'Poste', 'Contrat', 'Santé', 'Suivi']);
+
+  // La dernière ligne de « Travail », lâchée sur le titre « Santé », devient sa première.
+  const contract = page.locator('.atelier-rows__row', { has: page.locator('input[title="Contrat"]') });
+  await contract.locator('[data-test=atelier-row-handle]')
+    .dragTo(page.locator('[data-test="atelier-group-Santé"]'));
+  const moved = ['Travail', 'Poste', 'Santé', 'Contrat', 'Suivi'];
+  await expect.poll(column).toEqual(moved);
+  await page.reload();
+  await expect.poll(column).toEqual(moved);
+
+  // Annuler puis Échap : aucune ligne d'événements n'est créée.
+  const first = page.locator('[data-test=atelier-add-first-event]');
+  const panel = page.locator('[data-test=event-edit-panel]');
+  await first.click();
+  await panel.locator('[data-test=event-panel-cancel]').click();
+  await expect(panel).toHaveCount(0);
+  await first.click();
+  await expect(panel.locator('input').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('[data-test=atelier-event-line-name]')).toHaveCount(0);
+
+  // Validation : la ligne « Événements » naît avec son premier événement.
+  await first.click();
+  await panel.locator('input').first().fill('Déménagement');
+  const date = panel.locator('input[data-test=event-panel-date]');
+  await date.click();
+  await date.press('Control+a');
+  await date.press('Backspace');
+  await date.pressSequentially('15062015120000');
+  await panel.locator('[data-test=event-panel-save]').click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('input[data-test=atelier-event-line-name]')).toHaveValue('Événements');
+  await expect(page.locator('[data-test^="atelier-add-event-"]')).toBeVisible();
+  await expect(first).toHaveCount(0);
+
+  expect(unexpected).toEqual([]);
+  const token = await page.evaluate(() => localStorage.getItem('token'));
+  const cleanup = await page.request.delete(origin + '/api/users/current', {
+    headers: { Authorization: 'Bearer ' + token },
+  });
   expect(cleanup.status()).toBe(204);
 });

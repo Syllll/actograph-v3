@@ -243,7 +243,8 @@ describe('PATCH et effets', () => {
     const effects = (from: Sample, to: ChronicleTypeId) => planChronicleConversion(from, to, WITH_READINGS).effects;
     const inFull = { ...sample('parcours'), meta: { ...sample('parcours').meta, interface: 'full' } };
     expect(effects(sample('parcours'), 'manual')).toEqual(['interfaceToFull']);
-    expect(effects(inFull, 'manual')).toEqual([]);
+    // Un `full` laissé par la 3.3.0 ne change rien à l'annonce.
+    expect(effects(inFull, 'manual')).toEqual(['interfaceToFull']);
     expect(effects(sample('manual'), 'parcours')).toEqual(['interfaceToAtelier', 'categoryDefaultsSet']);
   });
 

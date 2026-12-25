@@ -25,7 +25,7 @@ jest.mock('quasar', () => ({ useQuasar: () => ({
     return chain;
   },
 }) }));
-jest.mock('vue-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock('vue-router', () => ({ useRouter: () => ({  push: mockPush , currentRoute: { value: { name: 'user_home' } } }) }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('src/composables/use-observation/use-readings', () => ({ waitForPendingReadingSynchronization: () => mockReadingIdle() }));

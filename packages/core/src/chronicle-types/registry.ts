@@ -22,7 +22,10 @@ export type ChronicleInterfaceId = (typeof CHRONICLE_INTERFACE_IDS)[number];
 /** Clé de `observation.meta` qui porte le type déclaré. */
 export const CHRONICLE_TYPE_META_KEY = 'chronicleType' as const;
 
-/** Clé de `observation.meta` qui porte l'interface préférée. */
+/**
+ * Ancienne clé de `observation.meta` : interface choisie (jusqu'à la 3.3.0), ou
+ * type Parcours des versions 3.1.12 et 3.1.13. Plus jamais écrite, sauf pour la retirer.
+ */
 export const CHRONICLE_INTERFACE_META_KEY = 'interface' as const;
 
 /** Base de temps, mêmes valeurs que `observation.mode` : dates ou durées. */

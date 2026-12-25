@@ -2,9 +2,10 @@
  * Petit panneau d'un événement ponctuel (`EventEditPanel`, affiché par
  * `EventPanelHost`) : ajout, correction, suppression. Il ne se ferme qu'après
  * l'écriture, faite par `useEventEditing`. Un seul panneau ouvert à la fois,
- * tous composants confondus.
+ * tous composants confondus ; `eventPreview` est la date qu'il désigne, que le
+ * graphe montre d'un trait avant toute écriture.
  */
-import { computed, reactive } from 'vue';
+import { computed, reactive, readonly, shallowRef } from 'vue';
 import {
   getLocalTimeZone,
   getObservationTimeZone,
@@ -21,6 +22,9 @@ import {
 import { trackOpenEditor } from 'src/utils/open-editors';
 
 let closeOpened: (() => void) | null = null;
+const preview = shallowRef<Date | null>(null);
+/** Date saisie dans le panneau ouvert, si l'événement sera un trait sur tout le graphe. */
+export const eventPreview = readonly(preview);
 
 export function useEventPanel(options: Pick<EventEditingOptions, 'confirmStartMove'> = {}) {
   const observation = useObservation();
@@ -42,15 +46,19 @@ export function useEventPanel(options: Pick<EventEditingOptions, 'confirmStartMo
 
   const close = () => {
     state.line = null;
-    if (closeOpened === close) closeOpened = null;
+    if (closeOpened !== close) return;
+    closeOpened = null;
+    preview.value = null;
+  };
+  const setPreview = (date: Date | null) => {
+    if (state.line) preview.value = state.line.acrossGraph ? date : null;
   };
 
   const show = (
-    categoryId: string,
+    line: EventLine | undefined,
     anchor: RangeEditAnchor | null,
     initial: { date: Date | null; name: string; readingRef: string | null },
   ) => {
-    const line = events.discreteLines.value.find((entry) => entry.categoryId === categoryId);
     if (!line || !events.available.value) return;
     if (closeOpened !== close) closeOpened?.();
     closeOpened = close;
@@ -65,14 +73,24 @@ export function useEventPanel(options: Pick<EventEditingOptions, 'confirmStartMo
     });
   };
 
+  const lineOf = (categoryId: string) =>
+    events.discreteLines.value.find((entry) => entry.categoryId === categoryId);
+
   /** Ajout dans une catégorie ponctuelle, à une date proposée. */
   const create = (categoryId: string, date: Date | null, anchor: RangeEditAnchor | null, name = '') =>
-    show(categoryId, anchor, { date, name, readingRef: null });
+    show(lineOf(categoryId), anchor, { date, name, readingRef: null });
+
+  /** Premier événement : sa ligne, nommée `lineName`, n'est créée qu'à la validation. */
+  const createFirst = (lineName: string, anchor: RangeEditAnchor | null) => show(
+    { categoryId: '', categoryName: lineName, observableNames: [], acrossGraph: true },
+    anchor,
+    { date: null, name: '', readingRef: null },
+  );
 
   /** Correction ou suppression d'un événement posé. */
   const edit = (categoryId: string, readingRef: string, anchor: RangeEditAnchor | null) => {
     const found = events.findEvent(readingRef);
-    if (found) show(categoryId, anchor, { date: found.date, name: found.name, readingRef: found.readingRef });
+    if (found) show(lineOf(categoryId), anchor, { date: found.date, name: found.name, readingRef: found.readingRef });
   };
 
   const write = async (action: () => Promise<boolean>) => {
@@ -85,11 +103,22 @@ export function useEventPanel(options: Pick<EventEditingOptions, 'confirmStartMo
     state.busy = false;
     if (done) close();
   };
+  const addInNewLine = async (event: NewEvent, lineName: string): Promise<boolean> => {
+    const { key } = state;
+    if (!(await events.addEventLine(lineName))) return false;
+    const line = events.eventLines.value.find((entry) => entry.categoryName === lineName);
+    if (!line) return false;
+    // Si l'événement est refusé, un nouvel essai va dans la ligne déjà créée.
+    if (state.key === key && state.line) state.line = line;
+    return events.addEvent({ ...event, categoryId: line.categoryId });
+  };
   const submit = (event: NewEvent) => {
-    const { readingRef } = state;
-    return write(() => (readingRef
-      ? events.updateEvent(readingRef, { name: event.name, date: event.date })
-      : events.addEvent(event)));
+    const { readingRef, line } = state;
+    if (!line) return Promise.resolve();
+    return write(() => {
+      if (readingRef) return events.updateEvent(readingRef, { name: event.name, date: event.date });
+      return line.categoryId ? events.addEvent(event) : addInNewLine(event, line.categoryName);
+    });
   };
   const remove = async () => {
     const { readingRef } = state;
@@ -113,7 +142,7 @@ export function useEventPanel(options: Pick<EventEditingOptions, 'confirmStartMo
     };
   });
 
-  return { state, takenNames, time, create, edit, submit, remove, close };
+  return { state, takenNames, time, create, createFirst, edit, setPreview, submit, remove, close };
 }
 
 export type EventPanelController = ReturnType<typeof useEventPanel>;

@@ -12,14 +12,17 @@ const mockRouterPush = jest.fn();
 const mockStopWatching = jest.fn();
 let mockNavigationGuard: (to: { name: string }) => void;
 const mockNotify = jest.fn();
+const mockImport = jest.fn();
+const mockLoadObservation = jest.fn();
 const mockObservation = {
-  sharedState: { currentObservation: { id: 55 } },
-  methods: { createObservation: mockCreateObservation },
+  sharedState: { currentObservation: { id: 55 } as Record<string, unknown> },
+  methods: { createObservation: mockCreateObservation, loadObservation: mockLoadObservation },
   protocol: { methods: { loadProtocol: mockLoadProtocol } },
 };
 jest.mock('quasar', () => ({ useQuasar: () => ({ notify: mockNotify }) }));
 jest.mock('vue-router', () => ({ useRouter: () => ({
   push: mockRouterPush,
+  currentRoute: { value: { name: 'user_home' } },
   beforeEach: (guard: typeof mockNavigationGuard) => { mockNavigationGuard = guard; return mockStopWatching; },
 }) }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
@@ -29,7 +32,7 @@ jest.mock('@services/observations/index.service', () => ({ observationService: {
 jest.mock('src/composables/use-cloud', () => ({ useCloud: () => ({}) }));
 jest.mock('@lib-improba/utils/dialog.utils', () => ({ createDialog: () => mockCreateDialog() }));
 jest.mock('@services/observations/export.service', () => ({ exportService: {} }));
-jest.mock('@services/observations/import.service', () => ({ importService: {} }));
+jest.mock('@services/observations/import.service', () => ({ importService: { importFromFile: (path: string) => mockImport(path) } }));
 jest.mock('@services/observations/protocol.service', () => ({ protocolService: { cloneProtocol: (...args: unknown[]) => mockCloneProtocol(...args) } }));
 jest.mock('@pages/userspace/home/_components/active-chronicle/CreateObservationDialog.vue', () => ({}));
 jest.mock('@pages/userspace/home/_components/active-chronicle/SaveAsDialog.vue', () => ({}));
@@ -109,4 +112,17 @@ describe('manual creation navigation and payload', () => {
     expect(mockCreateObservation).not.toHaveBeenCalled();
     expect(mockRouterPush).not.toHaveBeenCalled();
   });
+});
+
+it('importer un Parcours ouvre l’Atelier', async () => {
+  const imported = { id: 77, name: 'Importé', mode: 'calendar', meta: { chronicleType: 'parcours', entryMode: 'manual' } };
+  Object.assign(window, { api: {
+    showOpenDialog: async () => ({ canceled: false, filePaths: ['/p.jchronic'] }),
+    readFile: jest.fn(),
+  } });
+  mockImport.mockResolvedValue(imported);
+  mockLoadObservation.mockImplementation(async () => { mockObservation.sharedState.currentObservation = imported; });
+  await useChronicleActions().importObservation();
+  expect(mockImport).toHaveBeenCalledWith('/p.jchronic');
+  expect(mockRouterPush).toHaveBeenCalledWith({ name: 'user_atelier' });
 });

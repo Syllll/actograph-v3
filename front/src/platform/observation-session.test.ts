@@ -156,17 +156,14 @@ describe('interface de la chronique (Atelier)', () => {
       expect(redirect).not.toHaveBeenCalled();
     });
 
-  it("Parcours : une étape de l'interface complète rouvre l'Atelier ; l'Atelier est restauré", async () => {
+  it('Parcours : la page de l’adresse est restaurée, dans les deux interfaces', async () => {
     const parcours = { ...withMeta({ entryMode: 'manual', chronicleType: 'parcours' }), videoPath: null };
     load.mockImplementation(async () => { state.currentObservation = parcours; });
-    reload();
-    openWith('user_protocol');
-    await Promise.resolve();
-    expect(redirect).toHaveBeenCalledWith('user_atelier');
-    redirect.mockClear();
-    reload();
-    openWith('user_atelier');
-    await Promise.resolve();
+    for (const page of ['user_protocol', 'user_atelier']) {
+      reload();
+      openWith(page);
+      await Promise.resolve();
+    }
     expect(load).toHaveBeenCalledTimes(2);
     expect(redirect).not.toHaveBeenCalled();
     load.mockImplementation(async (_id: number) => { state.currentObservation = observation; });

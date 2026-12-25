@@ -280,6 +280,49 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
     }
   };
 
+  /**
+   * Place une catégorie avant ou après une autre, dans la grande catégorie de
+   * celle-ci (glisser dans l'Atelier) : rang et groupe en une seule écriture.
+   * Un groupe quitté par sa dernière catégorie disparaît. Vrai si écrit.
+   */
+  const placeCategory = async (
+    draggedId: string,
+    targetId: string,
+    side: 'before' | 'after',
+  ): Promise<boolean> => {
+    const protocolId = currentProtocol()?.id;
+    if (!protocolId || !protocol?.methods || busy.movingCategory || draggedId === targetId) return false;
+    const list = categories();
+    const dragged = list.find((c) => c.id === draggedId);
+    // L'API retire la catégorie, puis l'insère : le rang se compte sans elle.
+    const others = list.filter((c) => c.id !== draggedId);
+    const targetIndex = others.findIndex((c) => c.id === targetId);
+    if (!dragged || targetIndex === -1) return false;
+    const order = side === 'before' ? targetIndex : targetIndex + 1;
+    const group = getCategoryGroup(others[targetIndex]);
+    const groupChanged = group !== getCategoryGroup(dragged);
+    if (!groupChanged && order === getCategoryIndex(dragged)) return false;
+    busy.movingCategory = true;
+    try {
+      await protocol.methods.editProtocolItem({
+        id: draggedId,
+        protocolId,
+        type: ProtocolItemTypeEnum.Category,
+        order,
+        ...(groupChanged ? { meta: { ...(dragged.meta || {}), group } } : {}),
+      });
+      if (groupChanged) void categoryGroups.syncCategoryGroupsWithProtocol();
+      await changed({ categoryId: draggedId });
+      return true;
+    } catch (error) {
+      console.error('Failed to place category:', error);
+      $q.notify({ type: 'negative', message: t('protocolUi.moveCategoryFailed') });
+      return false;
+    } finally {
+      busy.movingCategory = false;
+    }
+  };
+
   /** Change un observable de catégorie (glisser ou fenêtre de déplacement). */
   const moveObservableToOtherCategory = async (observableId: string, targetCategoryId: string) => {
     const protocolId = currentProtocol()?.id;
@@ -685,6 +728,7 @@ export const useProtocolEditing = (options: ProtocolEditingOptions = {}) => {
     moveObservable,
     moveCategory,
     reorderCategory,
+    placeCategory,
     moveObservableToOtherCategory,
     reorderObservable,
     addCategory,

@@ -97,9 +97,10 @@ export class GraphEngine {
     // Temps entre deux séances : tout au fond, il ne cache aucun relevé.
     this.worldRoot.addChild(this.sessionGapLayer.container);
     this.worldRoot.addChild(this.backgroundLayer.container);
-    // Traits verticaux : au-dessus des arrière-plans, sous les frises et séries.
-    this.worldRoot.addChild(this.verticalLineLayer.container);
     this.worldRoot.addChild(this.friezeLayer.container);
+    // Traits verticaux : au-dessus des arrière-plans et des frises, qui les
+    // cacheraient sur toute leur hauteur ; sous les séries, plus fines qu'eux.
+    this.worldRoot.addChild(this.verticalLineLayer.container);
     this.worldRoot.addChild(this.seriesLayer.container);
     this.worldRoot.addChild(this.pauseLayer.container);
 

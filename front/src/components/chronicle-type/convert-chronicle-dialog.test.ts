@@ -252,13 +252,12 @@ describe('ce que la conversion garde et change', () => {
     expect(live.textContent!.trim().startsWith('chronicleTypes.convert.intro')).toBe(true);
   });
 
-  it('un Parcours déjà en interface complète n’annonce pas de changement d’écran', async () => {
+  it('un Parcours laissé en interface complète par la 3.3.0 annonce le changement d’écran', async () => {
     openAs('parcours', 1);
     mockState.sharedState.currentObservation!.meta.interface = 'full';
     await flushPromises();
     await option('manual').trigger('click');
-    expect(testId('convert-type-effects').text()).not.toContain('effects.');
-    expect(testId('convert-type-effects').text()).toContain(CONVERSION_NO_EFFECT_TEXT_KEY);
+    expect(testId('convert-type-effects').text()).toContain('effects.interfaceToFull');
   });
 
   it('les effets du plan, et ce qui est conservé', async () => {

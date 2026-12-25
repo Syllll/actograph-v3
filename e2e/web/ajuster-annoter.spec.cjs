@@ -339,7 +339,7 @@ test('Pied de la colonne de l’Atelier : tout reste entier à l’écran', asyn
   // Écran large : la réglette tient sur une ligne, moins haute que le pied. Marge d'arrondi : une fraction de pixel.
   for (const [width, height] of [[1720, 900], [1366, 768], [1024, 700]]) {
     await page.setViewportSize({ width, height });
-    await expect(page.locator('[data-test=atelier-add-event-line]')).toBeInViewport({ ratio: 0.95 });
+    await expect(page.locator('[data-test=atelier-add-first-event]')).toBeInViewport({ ratio: 0.95 });
     await expect(page.locator('[data-test=atelier-add-group]')).toBeInViewport({ ratio: 0.95 });
   }
 });
