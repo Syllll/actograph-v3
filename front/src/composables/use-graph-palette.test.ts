@@ -7,10 +7,11 @@ import { useGraphPalette } from './use-graph-palette';
 const mockNotify = jest.fn();
 const mockDialog = jest.fn();
 const mockUpdate = jest.fn(async () => undefined);
-const mockFind = jest.fn(async () => ({ id: 9, _items: [] }));
+const mockLoad = jest.fn(async () => undefined);
 const mockObservation = {
   sharedState: { currentObservation: { id: 1, meta: { categoryGroups: [{ name: 'G', showTitle: true }] } } },
   protocol: {
+    methods: { loadProtocol: (...args: unknown[]) => mockLoad(...(args as [])) },
     sharedState: {
       currentProtocol: { id: 9, _items: [{ id: 'a', name: 'a', meta: { group: 'G' }, children: [] }] } as Record<string, unknown>,
     },
@@ -25,7 +26,6 @@ jest.mock('src/pages/userspace/analyse/_components/graph-customization-drawer/Ap
 jest.mock('@services/observations/protocol.service', () => ({
   protocolService: {
     updateItemGraphPreferences: (...args: unknown[]) => mockUpdate(...(args as [])),
-    findOneFromObservationId: (...args: unknown[]) => mockFind(...(args as [])),
   },
 }));
 
@@ -43,15 +43,19 @@ beforeEach(() => jest.clearAllMocks());
 describe('useGraphPalette', () => {
   it('ouvre ApplyPaletteDialog avec les catégories et les groupes, puis écrit et recharge', async () => {
     mockDialog.mockReturnValue(dialogAnswering([
-      { observableId: 'o1', observableName: 'A', categoryName: 'a', currentColor: '#000', newColor: '#123456', changed: true },
+      { observableId: 'o1', observableName: 'A', categoryId: 'a', categoryName: 'a', currentColor: '#000', newColor: '#123456', changed: true, inherited: false },
     ]));
     await useGraphPalette().openPaletteDialog();
     expect(mockDialog.mock.calls[0][0]).toMatchObject({
       component: { name: 'ApplyPaletteDialog' },
       componentProps: { groupNames: ['G'] },
     });
-    expect(mockUpdate).toHaveBeenCalledWith(9, 'o1', { color: '#123456' });
-    expect(mockFind).toHaveBeenCalledWith(1);
+    expect(mockUpdate.mock.calls).toEqual([
+      [9, 'o1', { color: '#123456' }],
+      [9, 'a', { color: '#123456' }],
+    ]);
+    expect(mockLoad).toHaveBeenCalledTimes(1);
+    expect(mockLoad).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
     expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }));
   });
 
@@ -65,6 +69,6 @@ describe('useGraphPalette', () => {
   it('couleur d’un observable : route des préférences puis rechargement', async () => {
     await expect(useGraphPalette().setObservableColor('o1', '#abcdef')).resolves.toBe(true);
     expect(mockUpdate).toHaveBeenCalledWith(9, 'o1', { color: '#abcdef' });
-    expect(mockFind).toHaveBeenCalledWith(1);
+    expect(mockLoad).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
   });
 });

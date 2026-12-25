@@ -11,7 +11,7 @@ import { useI18n } from 'vue-i18n';
 import { syncCategoryGroups } from '@actograph/core';
 import { protocolService, type ProtocolItem } from '@services/observations/protocol.service';
 import { useObservation } from 'src/composables/use-observation';
-import { writePaletteColors } from 'src/utils/graph-palette-plan';
+import { categoryColorsFromRows, writePaletteColors } from 'src/utils/graph-palette-plan';
 import { useGraph } from 'src/pages/userspace/analyse/_components/graph/use-graph';
 import ApplyPaletteDialog, {
   type ApplyPaletteDialogResult,
@@ -30,17 +30,12 @@ export const useGraphPalette = () => {
     (protocol.sharedState.currentProtocol?._items ?? []) as unknown as Array<{ meta?: Record<string, unknown> }>,
   ).map((group) => group.name));
 
-  /**
-   * Écrit les couleurs de la palette observable par observable, en série
-   * (la route n'écrit qu'un item à la fois), puis recharge le protocole une
-   * seule fois : l'assignation déclenche un seul redessin du graphe.
-   */
   /** Recharge le protocole (un seul redessin) ; en cas d'échec, redessine. */
   const reloadProtocol = async () => {
     const current = observation.sharedState.currentObservation;
     if (!current) return;
     try {
-      protocol.sharedState.currentProtocol = await protocolService.findOneFromObservationId(current.id);
+      await protocol.methods.loadProtocol(current);
     } catch (error) {
       console.error('Failed to reload the protocol after a color change:', error);
       graph.requestRedraw();
@@ -62,11 +57,26 @@ export const useGraphPalette = () => {
     return true;
   };
 
+  /**
+   * Écrit les couleurs de la palette observable par observable, en série
+   * (la route n'écrit qu'un item à la fois), puis la couleur des catégories,
+   * et recharge le protocole une seule fois : un seul redessin du graphe.
+   */
   const applyPaletteRows = async (protocolId: number, rows: ApplyPaletteDialogResult) => {
     const result = await writePaletteColors(rows, (observableId, color) =>
       protocolService.updateItemGraphPreferences(protocolId, observableId, { color }));
     const total = result.applied.length + (result.failed ? 1 : 0) + result.skipped.length;
 
+    if (!result.failed) {
+      try {
+        for (const [categoryId, color] of categoryColorsFromRows(rows)) {
+          await protocolService.updateItemGraphPreferences(protocolId, categoryId, { color });
+        }
+      } catch (error) {
+        // Le graphe a déjà ses couleurs : seule une pastille de catégorie reste ancienne.
+        console.error('Failed to set a category color from the palette:', error);
+      }
+    }
     if (result.applied.length > 0) await reloadProtocol();
 
     if (result.failed) {

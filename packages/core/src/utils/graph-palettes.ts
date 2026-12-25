@@ -177,8 +177,9 @@ function makeDistinct(colors: string[], taken: Set<string> = new Set()): string[
   });
 }
 
-function hueGap(a: string, b: string): number {
-  const gap = Math.abs(hexToHsl(a).h - hexToHsl(b).h) % 360;
+/** Écart entre deux teintes, en degrés (0 à 180). */
+function hueGap(a: number, b: number): number {
+  const gap = Math.abs(a - b) % 360;
   return Math.min(gap, 360 - gap);
 }
 
@@ -188,22 +189,18 @@ function hueGap(a: string, b: string): number {
  * éloigné). Au-delà des candidats, les couleurs restantes suivent l'ordre.
  */
 function pickSpreadHues(candidates: string[], count: number, reserved: readonly string[]): string[] {
+  const reservedHues = reserved.map((color) => hexToHsl(color).h);
+  // Écart de chaque candidat avec la teinte retenue la plus proche, tenu à jour.
+  const pool = candidates.map((color) => {
+    const { h } = hexToHsl(color);
+    return { color, h, gap: Math.min(360, ...reservedHues.map((reservedHue) => hueGap(h, reservedHue))) };
+  });
   const chosen: string[] = [];
-  const pool = [...candidates];
   while (chosen.length < count && pool.length > 0) {
-    const anchors = [...reserved, ...chosen];
-    let bestIndex = 0;
-    let bestGap = -1;
-    pool.forEach((candidate, index) => {
-      const gap = anchors.length === 0
-        ? 360
-        : Math.min(...anchors.map((anchor) => hueGap(candidate, anchor)));
-      if (gap > bestGap) {
-        bestGap = gap;
-        bestIndex = index;
-      }
-    });
-    chosen.push(pool.splice(bestIndex, 1)[0]!);
+    const best = pool.reduce((kept, candidate) => (candidate.gap > kept.gap ? candidate : kept));
+    pool.splice(pool.indexOf(best), 1);
+    chosen.push(best.color);
+    for (const candidate of pool) candidate.gap = Math.min(candidate.gap, hueGap(candidate.h, best.h));
   }
   return chosen;
 }
@@ -243,6 +240,12 @@ function lightestAllowedLightness(hsl: Hsl): number {
   return 0;
 }
 
+/**
+ * Luminosité HSL de la nuance la plus foncée : plus bas, la teinte ne se
+ * distingue plus du noir et toutes les palettes se ressemblent.
+ */
+const DARKEST_SHADE_LIGHTNESS = 0.3;
+
 /** `count` nuances d'une même teinte, de la plus claire à la plus foncée. */
 export function shadesOfColor(base: string, count: number): string[] {
   if (count <= 0) return [];
@@ -251,7 +254,7 @@ export function shadesOfColor(base: string, count: number): string[] {
   const hsl = hexToHsl(safeBase);
   const tone = { ...hsl, s: Math.max(hsl.s, 0.35) };
   const lightest = lightestAllowedLightness(tone);
-  const darkest = Math.min(0.2, lightest);
+  const darkest = Math.min(DARKEST_SHADE_LIGHTNESS, lightest);
   const shades = Array.from({ length: count }, (_, i) =>
     ensureContrastWithWhite(hslToHex({ ...tone, l: lightest - ((lightest - darkest) * i) / (count - 1) })));
   return makeDistinct(shades);
@@ -286,13 +289,14 @@ interface PaletteCategoryLike<TObservable extends PaletteObservableLike> {
 }
 
 /**
- * Catégorie en traits verticaux : ses événements se croisent sur tout le
- * graphe, ils reçoivent des teintes nettement distinctes plutôt que des
- * nuances d'une même teinte.
+ * Catégorie dont chaque observable reçoit une teinte nettement distincte
+ * plutôt qu'une nuance d'une même teinte : en traits verticaux, ses événements
+ * se croisent sur tout le graphe ; en arrière-plan, ses couleurs sont si
+ * transparentes que des nuances se confondent.
  */
 function wantsDistinctHues(category: PaletteCategoryLike<PaletteObservableLike>): boolean {
-  return getEffectiveDisplayMode(category as Parameters<typeof getEffectiveDisplayMode>[0]) ===
-    DisplayModeEnum.VerticalLine;
+  const mode = getEffectiveDisplayMode(category as Parameters<typeof getEffectiveDisplayMode>[0]);
+  return mode === DisplayModeEnum.VerticalLine || mode === DisplayModeEnum.Background;
 }
 
 /** Observables coloriables d'une catégorie : l'observable de fin est exclu. */
@@ -311,14 +315,24 @@ export interface PaletteAssignment {
 }
 
 /**
+ * Vrai si une palette donne une teinte par catégorie, en nuances : quand
+ * plusieurs catégories ont des observables à colorer. Seule, une catégorie
+ * reçoit les couleurs de la palette, même quand la cible est tout le graphe.
+ */
+export function paletteUsesShades(categories: readonly PaletteCategoryLike<PaletteObservableLike>[]): boolean {
+  return categories.filter((category) => paletteObservablesOf(category).length > 0).length > 1;
+}
+
+/**
  * Couleurs d'une palette pour des catégories : une seule catégorie reçoit des
  * couleurs distinctes de la palette ; plusieurs catégories (un groupe, tout le
- * graphe) reçoivent une teinte chacune, déclinée en nuances pour leurs observables.
+ * graphe) reçoivent une teinte chacune, déclinée en nuances pour leurs observables
+ * (sauf les traits verticaux et les arrière-plans, voir `wantsDistinctHues`).
  */
 export function assignPaletteColors<TObservable extends PaletteObservableLike>(
   palette: GraphPalette,
   categories: readonly PaletteCategoryLike<TObservable>[],
-  mode: 'distinct' | 'shades' = categories.length > 1 ? 'shades' : 'distinct',
+  mode: 'distinct' | 'shades' = paletteUsesShades(categories) ? 'shades' : 'distinct',
 ): PaletteAssignment[] {
   const observablesByCategory = categories.map((category) => paletteObservablesOf(category));
   if (mode === 'distinct') {
@@ -337,7 +351,8 @@ export function assignPaletteColors<TObservable extends PaletteObservableLike>(
     shades = shadedColorsForCategories(palette, observablesByCategory.map((observables) => observables.length));
   } else {
     // Une teinte par catégorie en nuances, puis une teinte propre à chaque
-    // événement des catégories en traits verticaux, toutes distinctes.
+    // observable des catégories en traits verticaux ou en arrière-plan,
+    // toutes distinctes.
     const shadedCount = distinct.filter((value) => !value).length;
     const ownHues = observablesByCategory.reduce(
       (sum, observables, index) => sum + (distinct[index] ? observables.length : 0), 0);

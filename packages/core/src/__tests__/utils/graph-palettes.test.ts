@@ -6,6 +6,7 @@ import {
   getGraphPalette,
   GRAPH_PALETTES,
   MIN_GRAPH_COLOR_CONTRAST_WITH_WHITE,
+  paletteUsesShades,
   relativeLuminance,
   shadedColorsForCategories,
   shadesOfColor,
@@ -140,8 +141,18 @@ describe('graph-palettes : protocole', () => {
     expectValidSet(assignments.map((a) => a.color));
   });
 
-  it('accepte une catégorie sans observable', () => {
-    expect(assignPaletteColors(getGraphPalette('vivid'), [{ id: 'vide', children: [] }, poste])).toHaveLength(2);
+  it('accepte une catégorie sans observable, qui ne compte pas dans le choix des nuances', () => {
+    const palette = getGraphPalette('vivid');
+    const vide = { id: 'vide', children: [] };
+    expect(paletteUsesShades([vide, poste])).toBe(false);
+    expect(paletteUsesShades([lieu, poste])).toBe(true);
+    expect(assignPaletteColors(palette, [vide, poste]).map((a) => a.color)).toEqual(colorsForObservables(palette, 2));
+  });
+
+  it('garde une teinte reconnaissable dans la nuance la plus foncée', () => {
+    const darkest = GRAPH_PALETTES.map((palette) => shadesOfColor(palette.colors[0]!, 5).at(-1)!);
+    for (const color of darkest) expect(contrastWithWhite(color)).toBeLessThan(13);
+    expect(new Set(darkest).size).toBe(GRAPH_PALETTES.length);
   });
 });
 
@@ -178,6 +189,26 @@ describe('graph-palettes : catégories en traits verticaux', () => {
       }
     }
     expectValidSet(assignments.map((a) => a.color));
+  });
+
+  it('donne aussi des teintes distinctes à une catégorie en arrière-plan', () => {
+    const fond = {
+      id: 'fond', action: 'continuous', graphPreferences: { displayMode: 'background' },
+      children: [obs('matin'), obs('midi'), obs('soir')],
+    };
+    const colors = assignPaletteColors(getGraphPalette('tolBright'), [poste, fond])
+      .filter((a) => a.categoryId === 'fond').map((a) => a.color);
+    expect(colors).toHaveLength(3);
+    for (const [i, a] of colors.entries()) {
+      for (const b of colors.slice(i + 1)) expect(hueGap(a, b)).toBeGreaterThan(30);
+    }
+  });
+
+  it('reste rapide avec beaucoup d’événements', () => {
+    const many = { ...evenements, children: Array.from({ length: 300 }, (_, i) => obs(`e${i}`)) };
+    const start = Date.now();
+    expect(new Set(assignPaletteColors(getGraphPalette('vivid'), [poste, many]).map((a) => a.color)).size).toBe(302);
+    expect(Date.now() - start).toBeLessThan(1000);
   });
 
   it('sans trait vertical : nuances par catégorie inchangées', () => {

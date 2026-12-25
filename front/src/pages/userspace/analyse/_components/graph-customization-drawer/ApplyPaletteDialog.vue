@@ -88,13 +88,15 @@ import { useDialogPluginComponent } from 'quasar';
 import { DDialogCard } from '@lib-improba/components';
 import {
   colorsForObservables,
-  DEFAULT_GRAPH_PALETTE_ID,
   GRAPH_PALETTES,
+  paletteUsesShades,
   type GraphPaletteId,
 } from '@actograph/core';
 import type { ProtocolItem } from '@services/observations/protocol.service';
 import {
   buildPalettePreview,
+  categoriesForPaletteTarget,
+  detectCurrentPalette,
   paletteTargetKey,
   parsePaletteTargetKey,
   type PalettePreviewRow,
@@ -125,7 +127,7 @@ export default defineComponent({
     const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();
 
     const state = reactive({
-      paletteId: DEFAULT_GRAPH_PALETTE_ID as GraphPaletteId,
+      paletteId: detectCurrentPalette(props.items) as GraphPaletteId,
       targetKey: paletteTargetKey({ kind: 'graph' }),
     });
 
@@ -151,7 +153,7 @@ export default defineComponent({
 
     const target = computed(() => parsePaletteTargetKey(state.targetKey));
     const isSingleCategory = computed(() => target.value.kind === 'category');
-    const isShades = computed(() => !isSingleCategory.value);
+    const isShades = computed(() => paletteUsesShades(categoriesForPaletteTarget(props.items, target.value)));
     const preview = computed(() => buildPalettePreview(props.items, state.paletteId, target.value));
     const changedCount = computed(() => preview.value.filter((row) => row.changed).length);
 

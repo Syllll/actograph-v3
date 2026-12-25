@@ -10,6 +10,8 @@ import ApplyPaletteDialog from './ApplyPaletteDialog.vue';
 import {
   buildPalettePreview,
   categoriesForPaletteTarget,
+  categoryColorsFromRows,
+  detectCurrentPalette,
   paletteTargetKey,
   parsePaletteTargetKey,
   writePaletteColors,
@@ -103,6 +105,34 @@ describe('plan d’application d’une palette', () => {
     expect(rows.map((row) => row.newColor)).toEqual(shadedColorsForCategories(getGraphPalette('tolBright'), [2, 1]).flat());
   });
 
+  it('donne les couleurs de la palette quand le graphe n’a qu’une catégorie à colorer', () => {
+    const single = [items[0], { id: 'vide', name: 'Vide', type: 'category', children: [] }];
+    const target = { kind: 'category', categoryId: 'poste' } as const;
+    expect(buildPalettePreview(single, 'vivid', { kind: 'graph' })).toEqual(buildPalettePreview(single, 'vivid', target));
+  });
+
+  it('retrouve la palette des couleurs actuelles, appliquée au graphe ou par catégorie', () => {
+    const colored = (rows: PalettePreviewRow[]) => items.map((category) => ({
+      ...category,
+      children: category.children.map((child) => {
+        const color = rows.find((row) => row.observableId === child.id)?.newColor;
+        return color ? { ...child, graphPreferences: { color } } : child;
+      }),
+    }));
+    expect(detectCurrentPalette(colored(buildPalettePreview(items, 'soft', { kind: 'graph' })))).toBe('soft');
+    expect(detectCurrentPalette(colored(items.flatMap((category) =>
+      buildPalettePreview(items, 'vivid', { kind: 'category', categoryId: category.id }))))).toBe('vivid');
+    expect(detectCurrentPalette(items)).toBe('okabeIto');
+    expect(detectCurrentPalette([])).toBe('okabeIto');
+  });
+
+  it('donne à chaque catégorie la couleur de son observable du milieu', () => {
+    const rows = buildPalettePreview(items, 'tolBright', { kind: 'graph' });
+    expect([...categoryColorsFromRows(rows)]).toEqual([
+      ['poste', rows[0].newColor], ['lieu', rows[2].newColor], ['faits', rows[3].newColor],
+    ]);
+  });
+
   it('écrit en série, saute les lignes inchangées et s’arrête au premier échec', async () => {
     const rows = buildPalettePreview(items, 'okabeIto', { kind: 'graph' });
     const calls: string[] = [];
@@ -124,6 +154,16 @@ describe('plan d’application d’une palette', () => {
     expect(result.skipped.map((row) => row.observableId)).toEqual(
       rows.filter((row) => row.changed).slice(2).map((row) => row.observableId),
     );
+  });
+
+  it('écrit aussi une couleur héritée inchangée, que la nouvelle couleur de la catégorie modifierait', async () => {
+    const inherits = [{ id: 'c', name: 'C', type: 'category', graphPreferences: { color: '#0072b2' },
+      children: ['a', 'b'].map((id) => ({ id, name: id, type: 'observable' })) }];
+    const rows = buildPalettePreview(inherits, 'okabeIto', { kind: 'graph' });
+    expect(rows.map((row) => row.changed)).toEqual([false, true]);
+    const write = jest.fn();
+    await writePaletteColors(rows, write);
+    expect(write.mock.calls).toEqual([['a', '#0072b2'], ['b', '#e69f00']]);
   });
 
   it('n’écrit rien quand tout est déjà à jour', async () => {

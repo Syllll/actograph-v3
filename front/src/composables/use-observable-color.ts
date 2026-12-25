@@ -29,7 +29,7 @@ export const useObservableColor = () => {
     const current = observation.sharedState.currentObservation;
     if (!current) return true;
     try {
-      protocol.sharedState.currentProtocol = await protocolService.findOneFromObservationId(current.id);
+      await protocol.methods.loadProtocol(current);
     } catch (error) {
       console.error('Failed to reload the protocol after a color change:', error);
     }

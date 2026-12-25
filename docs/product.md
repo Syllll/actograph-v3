@@ -100,7 +100,7 @@ Détails : [relevés](reading.md), [pauses](pauses.md).
 - 🧪 Dessiner des événements en traits verticaux sur tout le graphe.
 - 🧪 Le temps entre deux séances (Terminer, puis Démarrer) est grisé comme une pause.
 - 🧪 Écrire le nom des états dans les frises et régler leur hauteur.
-- 🧪 Appliquer une palette de couleurs en une fois.
+- 🧪 Appliquer une palette de couleurs en une fois ; la fenêtre s'ouvre sur la palette en place.
 - 🧪 Retrouver le format du temps, les graduations, les axes, les frises et les annotations sous un seul bouton, « Affichage ».
 
 **Exporter**
