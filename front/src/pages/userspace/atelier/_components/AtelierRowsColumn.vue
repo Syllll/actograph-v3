@@ -308,7 +308,10 @@ export default defineComponent({
         }
         const groupIndex = groupSections.indexOf(section);
         return {
-          key: name ?? `none-${sectionIndex}`,
+          // Clé indépendante du nom : renommer la grande catégorie ne doit pas
+          // recréer la section, sinon un champ en cours de saisie dans une de
+          // ses lignes perd son focus et sa frappe.
+          key: section.categories[0]?.id ?? `section-${sectionIndex}`,
           name,
           title,
           first: groupIndex === 0,
