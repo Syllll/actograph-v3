@@ -56,6 +56,13 @@ jest.mock('src/composables/use-event-editing', () => ({
 jest.mock('src/composables/use-graph-palette', () => ({ useGraphPalette: () => mockPalette }));
 jest.mock('src/pages/userspace/protocol/_components/RemoveCategoryModal.vue', () => ({ name: 'RemoveCategoryModal', render: () => null }));
 jest.mock('src/components/graph-tools/GraphToolsBar.vue', () => ({ name: 'GraphToolsBar', render: () => null }));
+// Le contenu du menu « Affichage » est rendu à plat : les réglages restent vérifiables sans l'ouvrir.
+jest.mock('src/components/graph-tools/GraphDisplayMenu.vue', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const vue = require('vue');
+  return vue.defineComponent({ name: 'GraphDisplayMenu', props: ['density', 'wide'],
+    setup: (_: unknown, { slots }: Item) => () => vue.h('div', { class: 'stub-GraphDisplayMenu' }, [slots.start?.(), slots.end?.()]) });
+});
 jest.mock('src/components/chronicle-interface/FullInterfaceButton.vue', () => ({
   name: 'FullInterfaceButton', props: ['target', 'label', 'icon'], render: () => null,
 }));

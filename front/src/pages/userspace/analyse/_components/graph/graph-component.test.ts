@@ -97,7 +97,14 @@ function mockStub(name: string) {
     setup: () => () => vue.h('div', { class: `stub-${name}` }) });
 }
 jest.mock('src/components/graph-tools/GraphToolsBar.vue', () => mockStub('GraphToolsBar'));
-jest.mock('src/components/graph-tools/AdjustHintBar.vue', () => mockStub('AdjustHintBar'));
+// Le contenu du menu « Affichage » est rendu à plat : les réglages restent vérifiables sans l'ouvrir.
+jest.mock('src/components/graph-tools/GraphDisplayMenu.vue', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const vue = require('vue');
+  return vue.defineComponent({ name: 'GraphDisplayMenu', props: ['density', 'wide'],
+    setup: (_: unknown, { slots }: Item) => () => vue.h('div', { class: 'stub-GraphDisplayMenu' }, [slots.start?.(), slots.end?.()]) });
+});
+jest.mock('src/components/graph-tools/GraphToolStrip.vue', () => mockStub('GraphToolStrip'));
 jest.mock('src/components/ranges/EventPanelHost.vue', () => mockStub('EventPanelHost'));
 jest.mock('src/composables/graph-tools/use-graph-tools-attachment', () => ({
   useGraphToolsAttachment: () => ({ eventPanel: {} }),

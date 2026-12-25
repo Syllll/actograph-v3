@@ -288,6 +288,7 @@ test('Annoter : une bulle est retrouvée après rechargement, et l’interrupteu
   await page.reload();
   await expect(page.getByTestId('graph-tools-bar')).toBeVisible();
   expect(JSON.stringify((await observationNamed(page, name)).meta)).toContain('Reprise du calme');
+  await page.getByTestId('graph-display-menu').click();
   const toggle = page.getByTestId('graph-annotations-toggle');
   await expect(toggle).toBeVisible();
   await expect.poll(() => shownAnnotations(page)).toEqual(['Reprise du calme']);

@@ -825,7 +825,6 @@ export default {
     exportSectionRange: 'Period',
     exportRangeVisible: 'Visible range',
     exportRangeFull: 'Whole chronicle',
-    axesTitle: 'Axes',
     xAxisFontSize: 'Horizontal text size',
     yAxisFontSize: 'Vertical text size',
     xAxisOrientation: 'Horizontal text orientation',

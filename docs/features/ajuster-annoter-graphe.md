@@ -42,6 +42,16 @@ Les constantes sont dans `packages/graph/src/interaction/constants.ts`.
 
 **Prendre la main** (Ajuster et Annoter). Au doigt, l'appui maintenu remplit un anneau qui dépasse du doigt ; plein, il passe au vert, l'appareil vibre s'il le permet, la cible suit le doigt. Bouger avant la fin : le graphe se déplace, rien n'est modifié. Deux doigts : toujours zoom ou déplacement, et un second doigt pendant un glisser l'annule. À la souris, le survol montre la cible, et appuyer puis glisser la déplace. Lâcher vaut une action. Échap, ou revenir au départ, n'écrit rien. Un toucher court n'écrit jamais dans les relevés.
 
+### La barre du graphe
+
+La même sur la page Graphe (`GraphToolbar.vue`) et dans l'Atelier (`AtelierDisplayBar.vue`), sur une seule rangée, dans cet ordre :
+
+1. **Ce que je fais** (`GraphToolsBar.vue`) : Consulter, Ajuster, Annoter, puis annuler, rétablir et la liste des actions (`HistoryMenu.vue`).
+2. **Ce que je vois** : zoom (page Graphe) ou couleurs (Atelier), puis « Affichage » (`GraphDisplayMenu.vue`) : annotations, relevés d'origine, et les réglages propres à l'écran (temps, axes et frises ; ou hauteur, étiquettes et « Tous les réglages »).
+3. **Ce que je sors** : exporter.
+
+Ce qui ne sert qu'à un outil va dans le bandeau de l'outil, ce qui change l'aspect du graphe sans toucher aux relevés va dans « Affichage ». La barre ne passe jamais à la ligne : `useBarDensity` mesure sa largeur (pas celle de la fenêtre, que le menu et le panneau de droite réduisent aussi) et rend `large` (icônes et libellés), `medium` (outils sans icône) ou `small` (icônes seules ; le zoom, ou les couleurs de l'Atelier, passent dans « Affichage »).
+
 ### Règles d'Ajuster
 
 **Cibles** : une poignée par changement d'état et par fin explicite, un cercle par événement ponctuel. Un segment est le corps d'un état entre deux changements. Début, Fin et pauses ne sont pas des cibles. Les catégories en arrière-plan n'ont pas de cibles ; en traits verticaux, les poignées seulement.
@@ -66,7 +76,7 @@ Les constantes sont dans `packages/graph/src/interaction/constants.ts`.
 
 **« Agrandir ici »** divise la période visible par `DENSE_ZOOM_FACTOR` autour du point, par le même chemin que la réglette de temps (les champs « Du / Au » suivent), et remet la loupe à zéro. Deux points au même instant exact peuvent rester trop proches quel que soit l'agrandissement : le menu propose alors aussi leurs dates exactes.
 
-**Bandeau** (`AdjustHintBar.vue`), dans l'outil Ajuster seulement, sur toute la largeur de l'écran, au-dessus du graphe : les gestes selon la politique (menu ou éditeur), puis « N points trop rapprochés : agrandissez pour les ajuster. » s'il y en a. Les gestes sont dits pour le pointeur du dernier appui (`use-pointer-kind`) ; avant tout appui, le doigt sur un appareil mobile, la souris ailleurs. Sous 600 px (`NARROW_WINDOW_PX`), une seule ligne : le nombre de points trop rapprochés, sinon les gestes en bref.
+**Bandeau de l'outil** (`GraphToolStrip.vue`), sur toute la largeur de l'écran, entre la barre et le graphe ; absent avec Consulter. Avec Ajuster : les gestes en une phrase (le détail selon la politique, menu ou éditeur, est dans l'infobulle), « N points trop rapprochés : agrandissez. » s'il y en a, et le menu « Relevés d'origine » (superposer au graphe, voir, rétablir). Avec Annoter : le choix Bulle ou Zone et le geste correspondant. Les gestes sont dits pour le pointeur du dernier appui (`use-pointer-kind`) ; avant tout appui, le doigt sur un appareil mobile, la souris ailleurs. Sous 600 px (`NARROW_WINDOW_PX`), une seule ligne : le nombre de points trop rapprochés, sinon les gestes en bref.
 
 **Refus.** Un geste refusé n'écrit rien : l'aperçu est effacé et un message court en donne la raison (`graphTools.refused.*`, une par motif de `planAdjust`).
 
@@ -80,7 +90,7 @@ Après chaque action, un message en haut de l'écran (la réglette de temps est 
 - **Sans texte, pas d'annotation** : une création fermée vide n'est pas écrite ; vider le texte d'une annotation existante la supprime (annulable).
 - On déplace la bulle (décalage), la pointe (nouvel ancrage) et les bords d'une zone avec la même prise en main que dans Ajuster.
 - Une note neuve est décalée de 56 px au-dessus de sa pointe.
-- Dans Consulter et Ajuster, les annotations sont affichées et ne se modifient pas. L'interrupteur les affiche ou les masque ; choisir Annoter les affiche. Sur une chronique en lecture seule, ce choix reste local à la session.
+- Dans Consulter et Ajuster, les annotations sont affichées et ne se modifient pas. L'interrupteur du menu « Affichage » les affiche ou les masque ; choisir Annoter les affiche. Sur une chronique en lecture seule, ce choix reste local à la session.
 
 **Ancrage.** Un instant, plus une ligne (catégorie et, si possible, observable) ou, à défaut, une hauteur relative. La position verticale suit le mode d'affichage du moment : ligne de l'observable, bandeau, haut de la zone, haut du trait. Catégorie masquée ou supprimée : l'annotation n'est pas affichée et reste dans le fichier. La ligne est désignée par identifiant **et** par nom : `.jchronic` retire les identifiants, `reconcileAnnotationRows` les retrouve par le nom et met à jour les noms après un renommage.
 

@@ -100,6 +100,7 @@ Détails : [relevés](reading.md), [pauses](pauses.md).
 - 🧪 Le temps entre deux séances (Terminer, puis Démarrer) est grisé comme une pause.
 - 🧪 Écrire le nom des états dans les frises et régler leur hauteur.
 - 🧪 Appliquer une palette de couleurs en une fois.
+- 🧪 Retrouver le format du temps, les graduations, les axes, les frises et les annotations sous un seul bouton, « Affichage ».
 
 **Exporter**
 - Exporter le graphe, la légende ou les deux, en PNG (fond transparent possible), JPEG ou SVG.
@@ -123,7 +124,7 @@ Trois outils, sur la page Graphe et dans l'Atelier : **Consulter** ne modifie ri
 
 **Annoter**
 - Poser une bulle avec une flèche, une infobulle qui s'ouvre au survol, ou une zone colorée avec un titre.
-- Afficher ou masquer les annotations d'un geste.
+- Afficher ou masquer les annotations, avec le bouton « Affichage ».
 - Les retrouver dans le fichier `.jchronic`, dans les images exportées et dans une feuille « Annotations » de l'export Excel.
 
 **Revenir en arrière** : annuler et rétablir chaque action, choisir dans la liste jusqu'où revenir, ou tout annuler. Cette liste s'efface à la fermeture de la chronique.

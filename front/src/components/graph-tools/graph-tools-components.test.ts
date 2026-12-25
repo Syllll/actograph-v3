@@ -30,13 +30,16 @@ const mockOriginal = reactive({ exists: false, readable: true, missing: [] as un
 
 jest.mock('src/composables/graph-tools/use-graph-tools', () => ({
   useGraphTools: () => ({
-    tool: mockTool, annotationKind: mockKind, asking: ref(false), selectTool: mockSelectTool,
+    tool: mockTool, annotationKind: mockKind, disabledTargetCount: ref(0), asking: ref(false), selectTool: mockSelectTool,
     availability: {
       block: mockBlock,
       canAdjust: computed(() => mockBlock.value === null || mockBlock.value === 'consent'),
       canAnnotate: computed(() => mockBlock.value !== 'locked'),
     },
   }),
+}));
+jest.mock('src/composables/use-observation', () => ({
+  useObservation: () => ({ sharedState: { currentObservation: { mode: 'calendar', meta: {} } } }),
 }));
 jest.mock('src/composables/graph-tools/use-graph-history', () => ({ useGraphHistory: () => mockHistory }));
 jest.mock('src/composables/graph-tools/use-graph-annotations', () => ({
@@ -79,6 +82,8 @@ jest.mock('@lib-improba/components', () => {
 // Chargés après Quasar : un `import` passerait avant.
 const { default: GraphToolsBar } = jest.requireActual('./GraphToolsBar.vue');
 const { isEditorOpen } = jest.requireActual('src/utils/open-editors');
+const { default: GraphToolStrip } = jest.requireActual('./GraphToolStrip.vue');
+const { default: GraphDisplayMenu } = jest.requireActual('./GraphDisplayMenu.vue');
 const { default: HistoryMenu } = jest.requireActual('./HistoryMenu.vue');
 const { default: AdjustConsentDialog } = jest.requireActual('./AdjustConsentDialog.vue');
 const { default: RestoreOriginalDialog } = jest.requireActual('./RestoreOriginalDialog.vue');
@@ -112,6 +117,8 @@ const openDialog = async (component: unknown) => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockTool.value = 'view';
+  mockKind.value = 'note';
+  mockVisible.value = true;
   mockBlock.value = null;
   Object.assign(mockOriginal, { exists: false, readable: true, missing: [], extra: [], kept: 0, keeps: false, reordered: false });
   mockHistory.entries.value = [];
@@ -133,17 +140,22 @@ it('textes : mêmes clés en français et en anglais, sans tiret cadratin', () =
 });
 
 describe('GraphToolsBar', () => {
-  it('trois outils, le courant marqué ; Bulle et Zone seulement pour Annoter', async () => {
+  it('trois outils, le courant marqué', () => {
     mountIt(GraphToolsBar);
     expect(find('graph-tool-view')?.getAttribute('aria-pressed')).toBe('true');
     expect(find('graph-tool-adjust')?.textContent).toContain('Ajuster');
-    expect(find('graph-annotation-zone')).toBeNull();
     find('graph-tool-annotate')?.click();
     expect(mockSelectTool).toHaveBeenCalledWith('annotate');
-    mockTool.value = 'annotate';
-    await nextTick();
-    find('graph-annotation-zone')?.click();
-    expect(mockKind.value).toBe('zone');
+  });
+
+  it.each([
+    ['large', 'Ajuster', true], ['medium', 'Ajuster', false], ['small', '', true],
+  ])('selon la place (%s) : libellé « %s », icône %s, nom toujours lisible par un lecteur d’écran', (density, label, icon) => {
+    mountIt(GraphToolsBar, { density });
+    const button = find('graph-tool-adjust');
+    expect(button?.textContent?.trim()).toBe(label);
+    expect(!!button?.querySelector('.q-icon')).toBe(icon);
+    expect(button?.getAttribute('aria-label')).toBe('Ajuster');
   });
 
   it('indisponible pendant un enregistrement ; avec l’avertissement à accepter, Ajuster reste cliquable', async () => {
@@ -155,26 +167,60 @@ describe('GraphToolsBar', () => {
     await nextTick();
     expect(find('graph-tool-adjust')?.hasAttribute('disabled')).toBe(false);
   });
+});
 
-  it('« Avant ajustement » et « Relevés d’origine » seulement avec une copie', async () => {
-    mountIt(GraphToolsBar);
-    expect(find('graph-ghost-toggle')).toBeNull();
+describe('GraphToolStrip', () => {
+  it('rien avec Consulter ; Bulle et Zone seulement pour Annoter', async () => {
+    const wrapper = mountIt(GraphToolStrip);
+    expect(wrapper.find('.graph-tool-strip').exists()).toBe(false);
+    mockTool.value = 'adjust';
+    await nextTick();
+    expect(find('adjust-hint')).not.toBeNull();
+    expect(find('graph-annotation-zone')).toBeNull();
+    mockTool.value = 'annotate';
+    await nextTick();
+    expect(find('annotate-hint')?.textContent?.trim()).toBe('Choisissez l’endroit de la bulle.');
+    find('graph-annotation-zone')?.click();
+    await nextTick();
+    expect(mockKind.value).toBe('zone');
+    expect(find('annotate-hint')?.textContent?.trim()).toBe('Faites glisser pour tracer la zone.');
+  });
+
+  it('« Relevés d’origine » avec Ajuster ; avant la copie, sa place est réservée si elle viendra', async () => {
+    mockTool.value = 'adjust';
+    mountIt(GraphToolStrip);
     expect(find('graph-original-menu')).toBeNull();
-    expect(find('graph-annotations-toggle')).not.toBeNull();
+    mockOriginal.keeps = true;
+    await nextTick();
+    expect(find('graph-original-menu')?.classList.contains('invisible')).toBe(true);
+    mockOriginal.exists = true;
+    await nextTick();
+    expect(find('graph-original-menu')?.classList.contains('invisible')).toBe(false);
+    find('graph-original-menu')?.click();
+    await flushPromises();
+    expect(['graph-ghost-toggle', 'graph-original-view', 'graph-original-restore'].map((id) => !!find(id))).toEqual([true, true, true]);
+    expect(isEditorOpen()).toBe(true);
+  });
+});
+
+describe('GraphDisplayMenu', () => {
+  it('annotations affichées ou masquées ; relevés d’origine seulement avec une copie, quel que soit l’outil', async () => {
+    mountIt(GraphDisplayMenu);
+    find('graph-display-menu')?.click();
+    await flushPromises();
+    find('graph-annotations-toggle')?.click();
+    expect(mockSetVisible).toHaveBeenCalledWith(false);
+    expect(find('graph-ghost-toggle')).toBeNull();
     mockOriginal.exists = true;
     await nextTick();
     expect(find('graph-ghost-toggle')).not.toBeNull();
-    expect(find('graph-original-menu')).not.toBeNull();
+    expect(find('graph-original-view')).not.toBeNull();
   });
 
-  it('avant la copie, leur place est réservée si elle viendra', async () => {
-    mockOriginal.keeps = true;
-    mountIt(GraphToolsBar);
-    const reserved = () => ['graph-ghost-toggle', 'graph-original-menu'].map((id) => find(id)?.classList.contains('invisible'));
-    expect(reserved()).toEqual([true, true]);
-    mockOriginal.exists = true;
-    await nextTick();
-    expect(reserved()).toEqual([false, false]);
+  it('place réduite : icône seule, nom gardé', () => {
+    mountIt(GraphDisplayMenu, { density: 'small' });
+    expect(find('graph-display-menu')?.textContent?.trim()).toBe('');
+    expect(find('graph-display-menu')?.getAttribute('aria-label')).toBe('Affichage');
   });
 });
 

@@ -163,8 +163,8 @@ L'application PixiJS est configurée avec :
 En chronomètre, l'axe X et le survol affichent des durées calculées à
 partir du zéro du chronomètre. En calendrier, ils affichent des dates et des
 heures dans le fuseau de la chronique, ou dans celui de la machine en
-l'absence de fuseau enregistré. Le menu **Format d'affichage du temps**
-propose le format automatique ou des formats fixes. En automatique, les
+l'absence de fuseau enregistré. Le réglage **Format d'affichage du temps**
+(bouton « Affichage ») propose le format automatique ou des formats fixes. En automatique, les
 libellés de l'axe suivent la durée visible (voir
 [Calcul des graduations adaptatives](#calcul-des-graduations-adaptatives)) et
 le survol suit l'échelle de l'axe : le jour sur des mois ou des années, la
@@ -775,7 +775,7 @@ export default defineComponent({
 Le composant de la page Graphe (`analyse/_components/graph/Index.vue`) assemble deux composants qui partagent les mêmes réglages :
 - `use-graph-settings.ts` (`useGraphSettings`) : réglages du graphe (format du temps, étirement et libellés des axes, unité et origine, hauteur et étiquettes des frises, plage visible, zoom, erreurs de dessin, export), leur restauration depuis `observation.meta` et leur persistance par la file partagée du meta ; la plage visible est enregistrée après une pause de 500 ms et au démontage. Une instance par graphe monté, créée par l'écran.
 - `GraphCore.vue` (prop `settings`) : `d-canvas` et moteur (`useGraph({ init: { canvasRef } })`), réglette de temps, outils du graphe (`use-graph-tools-attachment.ts`), bandeaux d'avertissement et d'erreur de dessin. Rendu en fragment, sans conteneur propre : l'écran fournit la colonne.
-- `GraphToolbar.vue` (prop `settings`) : zoom, format du temps, unité, menu Axes, export.
+- `GraphToolbar.vue` (prop `settings`) : [barre du graphe](features/ajuster-annoter-graphe.md#la-barre-du-graphe), sur une rangée : outils et historique, zoom, « Affichage » (temps, axes, frises, annotations), export.
 
 Un autre écran peut monter `GraphCore` seul avec `useGraphSettings()` et piloter quelques réglages par `settings.methods` (`setFriezeHeight`, `setFriezeLabels`, `runExport` avec `settings.exportSelection`…). Le moteur reste partagé au niveau du module `use-graph` : un seul graphe d'analyse monté à la fois (`graph-core-lifecycle.test.ts`).
 

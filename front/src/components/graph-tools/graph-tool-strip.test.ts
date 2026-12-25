@@ -4,7 +4,7 @@
  */
 import { mount } from '@vue/test-utils';
 import { nextTick, reactive, ref } from 'vue';
-import AdjustHintBar from './AdjustHintBar.vue';
+import GraphToolStrip from './GraphToolStrip.vue';
 
 const mockTool = ref('adjust');
 const mockDisabled = ref(0);
@@ -17,12 +17,17 @@ jest.mock('vue-i18n', () => ({
 }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('src/composables/graph-tools/use-graph-tools', () => ({
-  useGraphTools: () => ({ tool: mockTool, disabledTargetCount: mockDisabled }),
+  useGraphTools: () => ({ tool: mockTool, annotationKind: ref('note'), disabledTargetCount: mockDisabled }),
 }));
+jest.mock('src/composables/graph-tools/use-original-readings', () => ({
+  useOriginalReadings: () => ({ hasOriginal: ref(false), keepsOriginal: ref(false) }),
+}));
+jest.mock('./OriginalReadingsItems.vue', () => ({ render: () => null }));
+jest.mock('./GraphSegmented.vue', () => ({ render: () => null }));
 
 const DIRECT = { mode: 'calendar', meta: {} };
 const MANUAL = { mode: 'calendar', meta: { entryMode: 'manual' } };
-const show = () => mount(AdjustHintBar, { global: { stubs: { QIcon: true } } });
+const show = () => mount(GraphToolStrip, { global: { stubs: { QIcon: true, QBtn: true, QMenu: true, QList: true, QTooltip: { template: '<i class="tip"><slot /></i>' } } } });
 const press = async (pointerType: string) => {
   const event = Object.assign(new Event('pointerdown', { bubbles: true }), { pointerType });
   window.dispatchEvent(event);
@@ -37,9 +42,9 @@ beforeEach(() => {
   mockObservation.sharedState.currentObservation = DIRECT;
 });
 
-it('absent hors de l’outil Ajuster', () => {
+it('absent avec Consulter', () => {
   mockTool.value = 'view';
-  expect(show().find('.adjust-hint-bar').exists()).toBe(false);
+  expect(show().find('.graph-tool-strip').exists()).toBe(false);
 });
 
 it.each([
@@ -50,7 +55,9 @@ it.each([
 ])('avant tout appui, selon l’appareil (mobile : %s) et le type de chronique', (mobile, observation, key) => {
   mockQuasar.platform.is.mobile = mobile;
   mockObservation.sharedState.currentObservation = observation;
-  expect(show().get('[data-testid=adjust-hint]').text()).toBe(key);
+  const hint = show().get('[data-testid=adjust-hint]');
+  expect(hint.get('.tip').text()).toBe(key);
+  expect(hint.text()).toContain(mobile ? 'graphTools.hint.touchLine' : 'graphTools.hint.mouseLine');
 });
 
 it('compte les points trop rapprochés, seulement s’il y en a', async () => {
@@ -58,22 +65,24 @@ it('compte les points trop rapprochés, seulement s’il y en a', async () => {
   expect(wrapper.find('[data-testid=adjust-dense-hint]').exists()).toBe(false);
   mockDisabled.value = 3;
   await nextTick();
-  expect(wrapper.get('[data-testid=adjust-dense-hint]').text()).toBe('graphTools.hint.dense:3');
+  expect(wrapper.get('[data-testid=adjust-dense-hint]').text()).toContain('graphTools.hint.denseShort:3');
+  expect(wrapper.get('[data-testid=adjust-dense-hint] .tip').text()).toBe('graphTools.hint.dense:3');
 });
 
 it('fenêtre étroite : une seule phrase courte à la fois', async () => {
   mockQuasar.screen.width = 412;
   const wrapper = show();
-  expect(wrapper.text()).toBe('graphTools.hint.mouseShort');
+  expect(wrapper.text()).toContain('graphTools.hint.mouseShort');
   mockDisabled.value = 3;
   await nextTick();
-  expect(wrapper.text()).toBe('graphTools.hint.denseShort:3');
+  expect(wrapper.text()).toContain('graphTools.hint.denseShort:3');
+  expect(wrapper.find('[data-testid=adjust-hint]').exists()).toBe(false);
 });
 
 // En dernier : le dernier pointeur vaut pour toute la page, donc pour la suite du fichier.
 it('suit le dernier pointeur employé', async () => {
   const wrapper = show();
-  const hint = () => wrapper.get('[data-testid=adjust-hint]').text();
+  const hint = () => wrapper.get('[data-testid=adjust-hint] .tip').text();
   await press('touch');
   expect(hint()).toBe('graphTools.hint.touchMenu');
   await press('mouse');

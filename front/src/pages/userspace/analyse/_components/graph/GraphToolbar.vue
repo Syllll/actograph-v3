@@ -1,341 +1,317 @@
 <template>
-  <!-- Header avec contrôles de zoom -->
-  <div class="graph-header row items-center justify-end q-pa-sm">
-    <graph-tools-bar class="graph-header__tools" />
-    <div class="zoom-controls row items-center q-gutter-sm">
+  <!-- Outils et historique à gauche, vue et sortie à droite : une seule rangée. -->
+  <div class="graph-header row items-center no-wrap">
+    <q-resize-observer @resize="onResize" />
+    <graph-tools-bar :density="density" />
+    <q-space />
+    <div v-if="density !== 'small'" class="row items-center no-wrap">
       <q-btn
+        v-for="action in zoomActions"
+        :key="action.icon"
         flat
-        round
         dense
-        icon="add"
-        color="grey-8"
-        @click="methods.zoomIn"
-        :disable="graphControlsDisabled || state.zoomLevel >= 5"
+        class="graph-bar-btn"
+        :icon="action.icon"
+        :aria-label="action.label"
+        :disable="action.disabled"
+        @click="action.run"
       >
-        <q-tooltip>{{ $t('graphUi.tooltipZoomIn') }}</q-tooltip>
+        <q-tooltip>{{ action.label }}</q-tooltip>
       </q-btn>
-      <q-btn
-        flat
-        round
-        dense
-        icon="remove"
-        color="grey-8"
-        @click="methods.zoomOut"
-        :disable="graphControlsDisabled || state.zoomLevel <= 0.1"
-      >
-        <q-tooltip>{{ $t('graphUi.tooltipZoomOut') }}</q-tooltip>
-      </q-btn>
-      <q-separator v-if="showSeparatorBeforeReset" vertical />
-      <q-btn
-        flat
-        round
-        dense
-        icon="restart_alt"
-        color="grey-8"
-        :disable="graphControlsDisabled"
-        @click="methods.resetView"
-      >
-        <q-tooltip>{{ $t('graphUi.tooltipResetView') }}</q-tooltip>
-      </q-btn>
-      <q-separator v-if="showSeparatorBeforeReset" vertical />
-      <q-select
-        dense
-        outlined
-        emit-value
-        map-options
-        options-dense
-        :model-value="timeDisplayFormat"
-        :options="timeFormatOptions"
-        :label="$t('graphUi.timeFormatLabel')"
-        style="min-width: 190px"
-        @update:model-value="methods.setTimeDisplayFormat"
-      >
-        <template #prepend>
-          <q-icon name="mdi-clock-outline" size="xs" />
+      <q-separator vertical class="graph-bar-separator" />
+    </div>
+
+    <graph-display-menu :density="density" wide>
+      <template #start>
+        <template v-if="density === 'small'">
+          <h3>{{ $t('graphTools.display.zoom') }}</h3>
+          <div class="row items-center no-wrap">
+            <q-btn
+              v-for="action in zoomActions"
+              :key="action.icon"
+              flat
+              dense
+              class="graph-bar-btn"
+              :icon="action.icon"
+              :aria-label="action.label"
+              :disable="action.disabled"
+              @click="action.run"
+            />
+          </div>
         </template>
-      </q-select>
-      <q-select
-        v-if="isCalendarMode"
-        dense
-        outlined
-        emit-value
-        map-options
-        options-dense
-        data-test="graph-axis-unit"
-        :model-value="axisOptions.graphAxisUnit"
-        :options="axisUnitOptions"
-        :label="$t('graphUi.axisUnitLabel')"
-        style="min-width: 140px"
-        @update:model-value="methods.setAxisUnit"
-      />
-      <q-separator v-if="showSeparatorBeforeReset" vertical />
-      <q-btn
-        flat
-        round
-        dense
-        icon="mdi-tune"
-        color="grey-8"
-        :aria-label="$t('graphUi.axesTitle')"
-      >
-        <q-tooltip>{{ $t('graphUi.axesTitle') }}</q-tooltip>
-        <q-menu anchor="bottom right" self="top right" :offset="[0, 8]">
-          <div class="q-pa-md" style="min-width: 260px">
-            <div class="text-weight-medium q-mb-sm">{{ $t('graphUi.axesTitle') }}</div>
-
-            <div class="text-caption text-grey-7">{{ $t('graphUi.axisScaleXLabel') }}</div>
-            <q-slider
-              :model-value="axisStretch.x"
-              :min="0.5"
-              :max="3"
-              :step="0.25"
+        <h3>{{ $t('graphTools.display.time') }}</h3>
+        <q-select
+          dense
+          outlined
+          emit-value
+          map-options
+          options-dense
+          :model-value="timeDisplayFormat"
+          :options="timeFormatOptions"
+          :label="$t('graphUi.timeFormatLabel')"
+          @update:model-value="methods.setTimeDisplayFormat"
+        />
+        <q-select
+          v-if="isCalendarMode"
+          dense
+          outlined
+          emit-value
+          map-options
+          options-dense
+          data-test="graph-axis-unit"
+          :model-value="axisOptions.graphAxisUnit"
+          :options="axisUnitOptions"
+          :label="$t('graphUi.axisUnitLabel')"
+          @update:model-value="methods.setAxisUnit"
+        />
+        <template v-if="isCalendarMode">
+          <div class="text-caption q-mt-sm">{{ $t('graphUi.axisOriginLabel') }}</div>
+          <div class="row items-center no-wrap q-gutter-x-sm q-mb-md">
+            <q-input
+              class="col"
               dense
-              color="primary"
-              label
-              :label-value="`${axisStretch.x}×`"
-              class="q-mb-md"
-              @update:model-value="methods.onAxisStretchXChange"
-            />
-
-            <div class="text-caption text-grey-7">{{ $t('graphUi.axisScaleYLabel') }}</div>
-            <q-slider
-              :model-value="axisStretch.y"
-              :min="0.4"
-              :max="1"
-              :step="0.1"
-              dense
-              color="primary"
-              label
-              :label-value="`${axisStretch.y}×`"
-              class="q-mb-md"
-              @update:model-value="methods.onAxisStretchYChange"
-            />
-
-            <q-separator class="q-mb-md" />
-            <div class="row justify-between text-caption text-grey-7">
-              <span>{{ $t('graphUi.xAxisFontSize') }}</span><span>{{ axisLabels.xAxisFontSize }} px</span>
-            </div>
-            <q-slider
-              :model-value="axisLabels.xAxisFontSize" :min="10" :max="24" :step="1"
-              dense label :label-value="`${axisLabels.xAxisFontSize} px`"
-              :aria-label="$t('graphUi.xAxisFontSize')"
-              @update:model-value="methods.setAxisLabels({ xAxisFontSize: $event })"
-            />
-            <div class="row justify-between text-caption text-grey-7">
-              <span>{{ $t('graphUi.yAxisFontSize') }}</span><span>{{ axisLabels.yAxisFontSize }} px</span>
-            </div>
-            <q-slider
-              :model-value="axisLabels.yAxisFontSize" :min="10" :max="24" :step="1"
-              dense label :label-value="`${axisLabels.yAxisFontSize} px`"
-              :aria-label="$t('graphUi.yAxisFontSize')"
-              @update:model-value="methods.setAxisLabels({ yAxisFontSize: $event })"
-            />
-            <q-select
-              class="q-my-md" dense outlined emit-value map-options options-dense
-              :model-value="axisLabels.xAxisLabelOrientation" :options="axisOrientationOptions"
-              :label="$t('graphUi.xAxisOrientation')"
-              @update:model-value="methods.setAxisLabels({ xAxisLabelOrientation: $event })"
-            />
-            <div class="row justify-between text-caption text-grey-7">
-              <span>{{ $t('graphUi.friezeHeight') }}</span><span>{{ axisOptions.graphFriezeHeight }} px</span>
-            </div>
-            <q-slider
-              :model-value="axisOptions.graphFriezeHeight" :min="12" :max="80" :step="2"
-              dense label :label-value="`${axisOptions.graphFriezeHeight} px`"
-              data-test="graph-frieze-height"
-              :aria-label="$t('graphUi.friezeHeight')"
-              @update:model-value="methods.setFriezeHeight"
-            />
-            <q-select
-              class="q-my-md" dense outlined emit-value map-options options-dense
-              data-test="graph-frieze-labels"
-              :model-value="axisOptions.graphFriezeLabels"
-              :options="friezeLabelOptions"
-              :label="$t('graphUi.friezeLabels')"
-              @update:model-value="methods.setFriezeLabels"
-            />
-            <template v-if="isCalendarMode">
-              <q-separator class="q-mb-md" />
-              <div class="text-caption text-grey-7">{{ $t('graphUi.axisOriginLabel') }}</div>
-              <div class="row items-center no-wrap q-gutter-x-sm q-mb-md">
-                <q-input
-                  class="col"
-                  dense
-                  outlined
-                  mask="##/##/####"
-                  fill-mask="_"
-                  data-test="graph-axis-origin"
-                  :model-value="axisOriginField.text"
-                  :placeholder="$t('graphUi.timeRange.placeholder.date')"
-                  :error="axisOriginField.invalid"
-                  :error-message="$t('graphUi.axisOriginInvalid')"
-                  :hint="axisOptions.graphAxisOrigin ? $t('graphUi.axisOriginHint') : $t('graphUi.axisOriginAutoHint')"
-                  :aria-label="$t('graphUi.axisOriginLabel')"
-                  @update:model-value="methods.onAxisOriginInput"
-                >
-                  <template #prepend>
-                    <q-icon name="event" class="cursor-pointer">
-                      <q-popup-proxy cover transition-show="scale" transition-hide="scale">
-                        <q-date
-                          :model-value="axisOriginField.text"
-                          mask="DD/MM/YYYY"
-                          @update:model-value="methods.onAxisOriginInput"
-                        >
-                          <div class="row items-center justify-end">
-                            <q-btn v-close-popup :label="$t('common.ok')" color="primary" flat />
-                          </div>
-                        </q-date>
-                      </q-popup-proxy>
-                    </q-icon>
-                  </template>
-                </q-input>
-                <q-btn
-                  flat
-                  dense
-                  no-caps
-                  color="primary"
-                  :label="$t('graphUi.axisOriginAuto')"
-                  :disable="!axisOptions.graphAxisOrigin"
-                  @click="methods.setAxisOrigin(null)"
-                />
-              </div>
-            </template>
+              outlined
+              mask="##/##/####"
+              fill-mask="_"
+              data-test="graph-axis-origin"
+              :model-value="axisOriginField.text"
+              :placeholder="$t('graphUi.timeRange.placeholder.date')"
+              :error="axisOriginField.invalid"
+              :error-message="$t('graphUi.axisOriginInvalid')"
+              :hint="axisOptions.graphAxisOrigin ? $t('graphUi.axisOriginHint') : $t('graphUi.axisOriginAutoHint')"
+              :aria-label="$t('graphUi.axisOriginLabel')"
+              @update:model-value="methods.onAxisOriginInput"
+            >
+              <template #prepend>
+                <q-icon name="event" class="cursor-pointer">
+                  <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                    <q-date
+                      :model-value="axisOriginField.text"
+                      mask="DD/MM/YYYY"
+                      @update:model-value="methods.onAxisOriginInput"
+                    >
+                      <div class="row items-center justify-end">
+                        <q-btn v-close-popup :label="$t('common.ok')" color="primary" flat />
+                      </div>
+                    </q-date>
+                  </q-popup-proxy>
+                </q-icon>
+              </template>
+            </q-input>
             <q-btn
               flat
               dense
               no-caps
               color="primary"
-              :label="$t('graphUi.axesReset')"
-              class="full-width"
-              @click="methods.resetAxes"
+              :label="$t('graphUi.axisOriginAuto')"
+              :disable="!axisOptions.graphAxisOrigin"
+              @click="methods.setAxisOrigin(null)"
             />
           </div>
-        </q-menu>
-      </q-btn>
-      <q-separator v-if="showSeparatorBeforeReset" vertical />
-      <q-btn
-        flat
-        dense
-        no-caps
-        color="grey-8"
-        icon="mdi-download"
-        :label="$t('graphUi.exportMenuLabel')"
-      >
-        <q-menu anchor="bottom right" self="top right" :offset="[0, 8]">
-          <div class="q-pa-md" style="min-width: 280px">
-            <div class="text-weight-medium q-mb-sm">{{ $t('graphUi.exportSectionContent') }}</div>
+        </template>
+      </template>
+      <template #end>
+        <h3>{{ $t('graphTools.display.axes') }}</h3>
+        <template v-for="slider in axisSliders" :key="slider.label">
+          <div class="graph-display-menu__value"><span>{{ slider.label }}</span><span>{{ slider.value }} {{ slider.unit }}</span></div>
+          <q-slider
+            dense
+            color="primary"
+            :aria-label="slider.label"
+            :model-value="slider.value"
+            :min="slider.min"
+            :max="slider.max"
+            :step="slider.step"
+            @update:model-value="slider.update"
+          />
+        </template>
+        <q-select
+          class="q-mt-sm" dense outlined emit-value map-options options-dense
+          :model-value="axisLabels.xAxisLabelOrientation" :options="axisOrientationOptions"
+          :label="$t('graphUi.xAxisOrientation')"
+          @update:model-value="methods.setAxisLabels({ xAxisLabelOrientation: $event })"
+        />
+        <h3>{{ $t('graphTools.display.friezes') }}</h3>
+        <div class="graph-display-menu__value">
+          <span>{{ $t('graphUi.friezeHeight') }}</span><span>{{ axisOptions.graphFriezeHeight }} px</span>
+        </div>
+        <q-slider
+          dense
+          color="primary"
+          data-test="graph-frieze-height"
+          :aria-label="$t('graphUi.friezeHeight')"
+          :model-value="axisOptions.graphFriezeHeight"
+          :min="12"
+          :max="80"
+          :step="2"
+          @update:model-value="methods.setFriezeHeight"
+        />
+        <q-select
+          class="q-mt-sm" dense outlined emit-value map-options options-dense
+          data-test="graph-frieze-labels"
+          :model-value="axisOptions.graphFriezeLabels"
+          :options="friezeLabelOptions"
+          :label="$t('graphUi.friezeLabels')"
+          @update:model-value="methods.setFriezeLabels"
+        />
+        <q-btn
+          flat
+          dense
+          no-caps
+          color="primary"
+          :label="$t('graphUi.axesReset')"
+          class="full-width q-mt-md"
+          @click="methods.resetAxes"
+        />
+      </template>
+    </graph-display-menu>
+
+    <q-btn
+      flat
+      dense
+      no-caps
+      no-wrap
+      class="graph-bar-btn"
+      icon="mdi-download"
+      :label="density === 'small' ? undefined : $t('graphUi.exportMenuLabel')"
+      :aria-label="$t('graphUi.exportMenuLabel')"
+      data-testid="graph-export-menu"
+    >
+      <q-menu anchor="bottom right" self="top right" :offset="[0, 8]">
+        <div class="q-pa-md" style="min-width: 280px">
+          <div class="text-weight-medium q-mb-sm">{{ $t('graphUi.exportSectionContent') }}</div>
+          <q-option-group
+            v-model="exportSelection.content"
+            type="radio"
+            color="primary"
+            dense
+            :options="[
+              { label: $t('graphUi.exportContentGraph'), value: 'graph' },
+              { label: $t('graphUi.exportContentLegend'), value: 'legend' },
+              { label: $t('graphUi.exportContentCombined'), value: 'combined' },
+            ]"
+            class="q-mb-md"
+          />
+          <div class="text-weight-medium q-mb-sm">{{ $t('graphUi.exportSectionFormat') }}</div>
+          <div class="row q-gutter-sm q-mb-md">
+            <q-btn
+              v-for="opt in exportFormatOptions"
+              :key="opt.value"
+              :label="opt.label"
+              :color="exportSelection.format === opt.value ? 'primary' : 'grey-3'"
+              :text-color="exportSelection.format === opt.value ? 'white' : 'grey-9'"
+              no-caps
+              unelevated
+              class="col"
+              @click="exportSelection.format = opt.value"
+            />
+          </div>
+          <template v-if="exportSelection.content !== 'legend' && isTimeRangeActive">
+            <div class="text-weight-medium q-mb-sm">{{ $t('graphUi.exportSectionRange') }}</div>
             <q-option-group
-              v-model="exportSelection.content"
+              v-model="exportSelection.timeRange"
               type="radio"
               color="primary"
               dense
+              data-test="export-time-range"
               :options="[
-                { label: $t('graphUi.exportContentGraph'), value: 'graph' },
-                { label: $t('graphUi.exportContentLegend'), value: 'legend' },
-                { label: $t('graphUi.exportContentCombined'), value: 'combined' },
+                { label: $t('graphUi.exportRangeVisible'), value: 'visible' },
+                { label: $t('graphUi.exportRangeFull'), value: 'full' },
               ]"
               class="q-mb-md"
             />
-            <div class="text-weight-medium q-mb-sm">{{ $t('graphUi.exportSectionFormat') }}</div>
-            <div class="row q-gutter-sm q-mb-md">
-              <q-btn
-                v-for="opt in exportFormatOptions"
-                :key="opt.value"
-                :label="opt.label"
-                :color="exportSelection.format === opt.value ? 'primary' : 'grey-3'"
-                :text-color="exportSelection.format === opt.value ? 'white' : 'grey-9'"
-                no-caps
-                unelevated
-                class="col"
-                @click="exportSelection.format = opt.value"
-              />
-            </div>
-            <template v-if="exportSelection.content !== 'legend' && isTimeRangeActive">
-              <div class="text-weight-medium q-mb-sm">{{ $t('graphUi.exportSectionRange') }}</div>
-              <q-option-group
-                v-model="exportSelection.timeRange"
-                type="radio"
-                color="primary"
-                dense
-                data-test="export-time-range"
-                :options="[
-                  { label: $t('graphUi.exportRangeVisible'), value: 'visible' },
-                  { label: $t('graphUi.exportRangeFull'), value: 'full' },
-                ]"
-                class="q-mb-md"
-              />
-            </template>
-            <q-checkbox
-              v-if="exportSelection.content !== 'legend' && hasAnnotations"
-              v-model="exportWithAnnotations"
-              :label="$t('graphAnnotations.includeInExport')"
-              data-testid="export-with-annotations"
-              dense class="full-width q-mb-md"
-            />
-            <q-checkbox
-              v-if="exportSelection.format === 'png'"
-              v-model="exportSelection.transparentBackground"
-              :label="$t('graphUi.transparentBackground')"
-              dense class="q-mb-md"
-            />
-            <q-btn
-              color="primary"
-              no-caps
-              unelevated
-              icon="mdi-download"
-              :label="$t('graphUi.exportAction')"
-              :disable="exportSelection.content !== 'legend' && graphControlsDisabled"
-              class="full-width"
-              v-close-popup
-              @click="methods.runExport"
-            />
-          </div>
-        </q-menu>
-      </q-btn>
-    </div>
+          </template>
+          <q-checkbox
+            v-if="exportSelection.content !== 'legend' && hasAnnotations"
+            v-model="exportWithAnnotations"
+            :label="$t('graphAnnotations.includeInExport')"
+            data-testid="export-with-annotations"
+            dense class="full-width q-mb-md"
+          />
+          <q-checkbox
+            v-if="exportSelection.format === 'png'"
+            v-model="exportSelection.transparentBackground"
+            :label="$t('graphUi.transparentBackground')"
+            dense class="q-mb-md"
+          />
+          <q-btn
+            color="primary"
+            no-caps
+            unelevated
+            icon="mdi-download"
+            :label="$t('graphUi.exportAction')"
+            :disable="exportSelection.content !== 'legend' && graphControlsDisabled"
+            class="full-width"
+            v-close-popup
+            @click="methods.runExport"
+          />
+        </div>
+      </q-menu>
+    </q-btn>
   </div>
 </template>
 
 <script lang="ts">
-import { defineComponent, type PropType } from 'vue';
+import { computed, defineComponent, type PropType } from 'vue';
+import { useI18n } from 'vue-i18n';
+import GraphDisplayMenu from 'src/components/graph-tools/GraphDisplayMenu.vue';
 import GraphToolsBar from 'src/components/graph-tools/GraphToolsBar.vue';
+import { useBarDensity } from 'src/composables/graph-tools/use-bar-density';
 import type { GraphSettings } from './use-graph-settings';
 
+/** Largeurs de la barre, en px : icônes et libellés, puis libellés seuls. */
+const LARGE_FROM = 880;
+const MEDIUM_FROM = 720;
+
 /**
- * Barre d'outils du graphe d'analyse : outils (`GraphToolsBar`), zoom, format
- * du temps, unité de l'axe, menu Axes, export. Pilote les réglages reçus (`useGraphSettings`).
+ * Barre du graphe d'analyse, sur une rangée : outils et historique
+ * (`GraphToolsBar`), zoom, « Affichage » (tous les réglages de lecture),
+ * export. Pilote les réglages reçus (`useGraphSettings`).
  */
 export default defineComponent({
   name: 'GraphToolbar',
-  components: { GraphToolsBar },
+  components: { GraphDisplayMenu, GraphToolsBar },
   props: {
     settings: { type: Object as PropType<GraphSettings>, required: true },
   },
   setup(props) {
-    // Mêmes noms que les réglages : le gabarit est celui d'avant l'extraction.
-    return { ...props.settings };
+    const { t } = useI18n();
+    const { graphControlsDisabled, state, methods, axisStretch, axisLabels } = props.settings;
+    const zoomActions = computed(() => [
+      { icon: 'mdi-minus', label: t('graphUi.tooltipZoomOut'), run: methods.zoomOut,
+        disabled: graphControlsDisabled.value || state.zoomLevel <= 0.1 },
+      { icon: 'mdi-plus', label: t('graphUi.tooltipZoomIn'), run: methods.zoomIn,
+        disabled: graphControlsDisabled.value || state.zoomLevel >= 5 },
+      { icon: 'mdi-fit-to-screen-outline', label: t('graphUi.tooltipResetView'), run: methods.resetView,
+        disabled: graphControlsDisabled.value },
+    ]);
+    const axisSliders = computed(() => [
+      { label: t('graphUi.axisScaleXLabel'), value: axisStretch.x, unit: '×', min: 0.5, max: 3, step: 0.25,
+        update: methods.onAxisStretchXChange },
+      { label: t('graphUi.axisScaleYLabel'), value: axisStretch.y, unit: '×', min: 0.4, max: 1, step: 0.1,
+        update: methods.onAxisStretchYChange },
+      { label: t('graphUi.xAxisFontSize'), value: axisLabels.xAxisFontSize, unit: 'px', min: 10, max: 24, step: 1,
+        update: (value: number | null) => methods.setAxisLabels({ xAxisFontSize: value }) },
+      { label: t('graphUi.yAxisFontSize'), value: axisLabels.yAxisFontSize, unit: 'px', min: 10, max: 24, step: 1,
+        update: (value: number | null) => methods.setAxisLabels({ yAxisFontSize: value }) },
+    ]);
+    return {
+      ...props.settings,
+      ...useBarDensity(LARGE_FROM, MEDIUM_FROM),
+      zoomActions,
+      axisSliders,
+    };
   },
 });
 </script>
 
 <style scoped lang="scss">
 .graph-header {
+  position: relative;
   flex-shrink: 0;
-  gap: 8px;
+  min-height: 52px;
+  padding: 6px 12px;
   background-color: var(--surface);
   border-bottom: 1px solid var(--line);
-}
-
-.graph-header__tools {
-  margin-right: auto;
-}
-
-.zoom-controls {
-  padding: 4px;
-  
-  :deep(.q-separator--vertical) {
-    height: 24px;
-    margin: 0 4px;
-    align-self: center;
-  }
 }
 </style>

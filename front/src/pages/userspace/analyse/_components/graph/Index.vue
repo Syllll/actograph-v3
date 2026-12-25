@@ -5,7 +5,7 @@
   -->
   <div class="fit column graph-shell">
     <graph-toolbar :settings="settings" />
-    <adjust-hint-bar />
+    <graph-tool-strip />
     <graph-core :settings="settings" />
   </div>
 </template>
@@ -14,7 +14,7 @@
 import { defineComponent } from 'vue';
 import { useGraphCustomization } from '../graph-customization-drawer/use-graph-customization';
 import { useGraphSettings } from './use-graph-settings';
-import AdjustHintBar from 'src/components/graph-tools/AdjustHintBar.vue';
+import GraphToolStrip from 'src/components/graph-tools/GraphToolStrip.vue';
 import GraphToolbar from './GraphToolbar.vue';
 import GraphCore from './GraphCore.vue';
 
@@ -34,7 +34,7 @@ import GraphCore from './GraphCore.vue';
  */
 export default defineComponent({
   components: {
-    AdjustHintBar,
+    GraphToolStrip,
     GraphToolbar,
     GraphCore,
   },
