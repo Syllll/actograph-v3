@@ -37,6 +37,7 @@ import { contentOf, Survival, survivalOf, wouldEmpty } from './emptying';
 import { Interventions } from './interventions';
 import { MINUTE, writeLimit } from './limits';
 import { chronicleHash, LoadedChronicle } from './snapshot-codec';
+import { plainText } from './text';
 
 export interface ConfirmationTarget {
   chronicleId: number;
@@ -257,11 +258,7 @@ function targetsHashOf(
  * fichier reçu : ni caractère invisible, ni guillemet qui fermerait la citation.
  */
 export function quoteName(name: string): string {
-  const clean = name
-    .replace(/\s+/g, ' ')
-    .replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '')
-    .replace(/["“”«»„‟]/g, "'")
-    .trim();
+  const clean = plainText(name);
   const letters = [...clean];
   return `"${
     letters.length > 60 ? letters.slice(0, 59).join('') + '…' : clean

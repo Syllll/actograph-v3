@@ -41,6 +41,7 @@ import {
   reviewReadings,
   tally,
 } from './reading-rows';
+import { DeclaredBasis, readProtocolBasis } from './protocol-basis';
 import { insertReadings } from './save-readings';
 import { reviewSpan } from './session-review';
 import { defaultBounds, planNewSession } from './session-plan';
@@ -72,6 +73,7 @@ export interface CreateChronicleInput {
   type?: typeof CREATABLE_TYPES[number];
   protocol?: CategoryInput[];
   copyProtocolFrom?: string;
+  protocolBasis?: object;
   session?: { start?: string; end?: string };
   readings?: ReadingInput[];
   requestId?: string;
@@ -84,6 +86,10 @@ export async function createChronicle(
   deps: Pick<McpToolDeps, 'chronicles' | 'write'>,
 ): Promise<WriteAnswer> {
   assertReadingsPerCall(input.readings?.length ?? 0);
+  const declared = readProtocolBasis(
+    input.protocol !== undefined,
+    input.protocolBasis,
+  );
   const outcome = await deps.write.writer.create(
     ctx,
     {
@@ -95,9 +101,10 @@ export async function createChronicle(
         input.readings?.length ?? 0,
         'reading',
       )}`,
+      protocolBasis: declared.basis,
     },
     async (manager) => {
-      const plan = await planCreation(ctx, input, deps, manager);
+      const plan = await planCreation(ctx, input, declared, deps, manager);
       const chronicleId = await save(manager, ctx.userId, plan);
       return { chronicleId, result: plan.report };
     },
@@ -108,10 +115,11 @@ export async function createChronicle(
 async function planCreation(
   ctx: McpCallContext,
   input: CreateChronicleInput,
+  declared: DeclaredBasis,
   { chronicles }: Pick<McpToolDeps, 'chronicles'>,
   manager: EntityManager,
 ) {
-  const problems = new Problems();
+  const problems = new Problems(declared.problems);
   const warnings: string[] = [];
   const { mode, type = 'manual' } = input;
   const rows = input.readings ?? [];

@@ -26,7 +26,7 @@ import { quote } from '../read/names';
 import { AnnotationsDraft } from './annotations-draft';
 import { count } from './confirmations';
 import { applyDisplay, clearSupport, DisplayInput } from './display-settings';
-import { Problems } from './problems';
+import { Problem, Problems } from './problems';
 import {
   addCheckedCategory,
   addCheckedObservable,
@@ -40,6 +40,7 @@ import {
   ObservableInput,
   ProtocolDraft,
 } from './protocol-draft';
+import { DeclaredBasis, readProtocolBasis } from './protocol-basis';
 import { ReadingsDraft } from './readings-draft';
 import { changesOf, guardEmptying, saveChanges } from './save-changes';
 import type { LoadedChronicle } from './snapshot-codec';
@@ -80,12 +81,23 @@ type Operation<Name> = Extract<ProtocolOperation, { op: Name }>;
 export interface EditProtocolInput {
   chronicleId: string;
   operations: ProtocolOperation[];
+  protocolBasis?: object;
   requestId?: string;
   dryRun?: boolean;
   confirmationTicket?: string;
 }
 
 const TOOL = 'edit_protocol';
+
+/** Aussi lue par l'outil, qui contrôle la forme des opérations avant tout. */
+export const declaredBasis = ({
+  operations,
+  protocolBasis,
+}: Pick<EditProtocolInput, 'operations' | 'protocolBasis'>): DeclaredBasis =>
+  readProtocolBasis(
+    operations.some((operation) => operation?.op === 'addCategory'),
+    protocolBasis,
+  );
 
 type Report = Record<string, unknown>;
 
@@ -95,6 +107,7 @@ export async function editProtocol(
   deps: Pick<McpToolDeps, 'write'>,
 ): Promise<WriteAnswer> {
   const { chronicleId, operations, requestId, dryRun } = input;
+  const declared = declaredBasis(input);
   let summary = '';
   const outcome = await deps.write.writer.modify(
     ctx,
@@ -105,9 +118,14 @@ export async function editProtocol(
       input,
       dryRun,
       summary: () => summary,
+      protocolBasis: declared.basis,
     },
     async (manager, before) => {
-      const edit = new ProtocolEdit(toView(ctx, before), before);
+      const edit = new ProtocolEdit(
+        toView(ctx, before),
+        before,
+        declared.problems,
+      );
       const report = edit.run(operations);
       summary = edit.sentences.join('; ');
       const { items } = edit.protocol;
@@ -147,14 +165,16 @@ class ProtocolEdit {
    */
   changesObservations = false;
 
-  private readonly problems = new Problems();
+  private readonly problems: Problems;
   private readonly warnings: string[] = [];
   private readonly annotations: AnnotationsDraft;
 
   constructor(
     private readonly view: ChronicleView,
     private readonly before: LoadedChronicle,
+    known: readonly Problem[],
   ) {
+    this.problems = new Problems(known);
     assertProtocolReadable(view);
     this.protocol = new ProtocolDraft(view.items, before.meta);
     this.draft = new ReadingsDraft(before);

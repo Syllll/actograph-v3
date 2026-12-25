@@ -1,7 +1,7 @@
 import type { McpContext } from '../../contracts/context';
 import { guideText } from '../../domain/guide';
 import { McpHarness, startMcpHarness } from '../../test/mcp-harness';
-import { caller, EVENTS, POSTURE } from './fixtures';
+import { caller, EVENTS, GIVEN, POSTURE } from './fixtures';
 
 /** Objets JSON écrits dans un texte, accolades équilibrées. */
 function jsonIn(text: string): any[] {
@@ -49,6 +49,7 @@ describe('examples of the guide', () => {
         timeZone: 'Europe/Paris',
         session: { start: '2026-12-14 09:00', end: '2026-12-14 12:00' },
         protocol: [POSTURE, EVENTS],
+        protocolBasis: GIVEN,
         readings: [
           ['09:05', 'Debout'],
           ['09:10', 'Marche'],
@@ -71,12 +72,21 @@ describe('examples of the guide', () => {
 
     const [creation] = jsonIn(section('Messy notes to a new chronicle'));
     expect((await call('create_chronicle', creation)).status).toBe('done');
-    const [addition] = jsonIn(section('Add readings to an existing chronicle'));
-    const added = await call('add_readings', {
-      ...addition,
-      chronicleId: await create(),
-    });
-    expect(added.status).toBe('done');
+    const additions = jsonIn(
+      section('Add readings to an existing chronicle'),
+    ).filter(({ chronicleId }) => chronicleId);
+    expect(additions).toHaveLength(2);
+    for (const addition of additions) {
+      const added = await call('add_readings', {
+        ...addition,
+        chronicleId: await create(),
+      });
+      expect(added.status).toBe('done');
+    }
+    // Celui du sujet « protocol » : la déclaration d'un protocole construit.
+    const [built] = jsonIn(guideText('protocol'));
+    expect(built.source).toBe('built_with_user');
+    await create({ protocolBasis: built });
 
     let run = 0;
     const accepted = async (tool: string, args: Record<string, unknown>) => {

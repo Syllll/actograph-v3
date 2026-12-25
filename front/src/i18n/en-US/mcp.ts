@@ -202,6 +202,13 @@ export default {
     byYou: 'by you',
     detail: 'Details',
     summary: 'Technical summary:',
+    protocol: {
+      given_by_user: 'Protocol: the AI states that you gave it.',
+      built_with_user: 'Protocol: the AI states that it built it with you.',
+      from_user_notes: 'Protocol: the AI states that it deduced it from your notes, with your agreement.',
+      goal: 'What you want to observe:',
+      hypotheses: 'Your hypotheses:',
+    },
     blocked: {
       later: 'To undo this change, first undo the more recent ones on this chronicle.',
       expired: 'Can no longer be undone: too old, or chronicle deleted by you.',

@@ -6,6 +6,7 @@ import { McpToolError } from '../../contracts/errors';
 import type {
   McpInterventionKind,
   McpInterventionStatus,
+  McpProtocolBasis,
 } from '../../contracts/settings-api';
 import type { ChronicleSnapshotV1 } from '../../contracts/snapshot';
 import { McpIntervention } from '../../db/entities/mcp-intervention.entity';
@@ -28,6 +29,7 @@ export interface InterventionRow extends HistoryRow {
   clientName: string;
   tool: string;
   summary: string;
+  protocolBasis?: McpProtocolBasis;
   status: McpInterventionStatus;
   pinned: boolean;
   createdAt: number;
@@ -44,6 +46,8 @@ export interface NewIntervention {
   tool: string;
   kind: McpInterventionKind;
   summary: string;
+  /** Ce que l'IA déclare du protocole qu'elle crée. */
+  protocolBasis?: McpProtocolBasis;
   /** Null : la chronique n'existait pas, ou était à la corbeille. */
   before: LoadedChronicle | null;
   requestId?: string;
@@ -80,6 +84,8 @@ const REQUEST_ID = /^[\w.-]{8,100}$/;
  * - pour un envoi muni d'un `requestId` : `<requestId>:<empreinte des arguments>` ;
  * - pour une annulation : `undo:<cible>:<instant>`, puis `:content` si elle a
  *   gardé l'affichage actuel.
+ * `summary` porte une phrase, sur une ligne, et sur la suivante la déclaration
+ * `protocolBasis` en JSON, quand il y en a une (`packSummary`).
  * La réponse d'un envoi muni d'un `requestId` suit la photographie dans la même
  * colonne, après un point, absent de l'alphabet base64. L'empreinte n'y est pas :
  * elle doit survivre à la purge de la photographie.
@@ -348,7 +354,7 @@ export class Interventions {
       clientName: actor.clientName,
       tool: intervention.tool,
       kind: intervention.kind,
-      summary: intervention.summary.slice(0, SUMMARY_LENGTH),
+      summary: packSummary(intervention.summary, intervention.protocolBasis),
       requestId:
         [
           ...(requestId === undefined
@@ -393,7 +399,11 @@ export class Interventions {
     manager: EntityManager,
     id: number,
     after: LoadedChronicle | null,
-    options: { summary?: string; result?: unknown } = {},
+    options: {
+      summary?: string;
+      protocolBasis?: McpProtocolBasis;
+      result?: unknown;
+    } = {},
   ): Promise<string | null> {
     const contentHashAfter = after && chronicleHash(after);
     await manager.update(
@@ -402,7 +412,7 @@ export class Interventions {
       {
         contentHashAfter,
         ...(options.summary !== undefined && {
-          summary: options.summary.slice(0, SUMMARY_LENGTH),
+          summary: packSummary(options.summary, options.protocolBasis),
         }),
       },
     );
@@ -691,10 +701,11 @@ export class Interventions {
     query: SelectQueryBuilder<McpIntervention>,
   ): Promise<InterventionRow[]> {
     const rows = await query.getRawMany();
-    return rows.map(({ requestId, ...row }) => {
+    return rows.map(({ requestId, summary, ...row }) => {
       const undo = UNDO_REQUEST.exec(requestId ?? '');
       return {
         ...row,
+        ...unpackSummary(summary),
         pinned: Boolean(row.pinned),
         createdAt: Number(row.createdAt),
         undoneAt: row.undoneAt === null ? null : Number(row.undoneAt),
@@ -705,6 +716,18 @@ export class Interventions {
       };
     });
   }
+}
+
+/** Seul le saut de ligne sépare les deux : la phrase n'en garde aucun. */
+const packSummary = (summary: string, basis?: McpProtocolBasis): string =>
+  summary.replace(/\s+/g, ' ').slice(0, SUMMARY_LENGTH) +
+  (basis ? `\n${JSON.stringify(basis)}` : '');
+
+function unpackSummary(
+  stored: string,
+): Pick<InterventionRow, 'summary' | 'protocolBasis'> {
+  const [summary, basis] = stored.split('\n');
+  return { summary, ...(basis && { protocolBasis: JSON.parse(basis) }) };
 }
 
 const COLUMNS = [

@@ -112,6 +112,7 @@ describe('files of the web door', () => {
             observables: ['Debout', 'Assis'],
           },
         ],
+        protocolBasis: { source: 'given_by_user' },
         readings: Array.from({ length: 1_200 }, (_, index) => ({
           time: new Date(Date.UTC(2026, 11, 3, 8) + index * 5_000)
             .toISOString()

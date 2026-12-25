@@ -37,6 +37,13 @@ export interface McpActivityEntry {
   confirmed: boolean;
 }
 
+/** Comment un protocole a été décidé : déclaré par l'IA, non vérifié. */
+export interface McpProtocolBasis {
+  source: 'given_by_user' | 'built_with_user' | 'from_user_notes';
+  goal?: string;
+  hypotheses?: string[];
+}
+
 export interface McpIntervention {
   id: number;
   observationId: number;
@@ -46,6 +53,8 @@ export interface McpIntervention {
   tool: string;
   kind: McpInterventionKind;
   summary: string;
+  /** Seulement si l'IA a créé des catégories. */
+  protocolBasis?: McpProtocolBasis;
   status: 'done' | 'undone';
   createdAt: number;
   undoneAt: number | null;

@@ -16,6 +16,7 @@ import { instantReader } from './instants';
 import { missingOriginals } from './originals';
 import { listRows, Problems } from './problems';
 import { addCategories, CategoryInput, ProtocolDraft } from './protocol-draft';
+import { DeclaredBasis, readProtocolBasis } from './protocol-basis';
 import {
   planReadings,
   ReadingInput,
@@ -40,6 +41,7 @@ export interface AddReadingsInput {
   timeZone?: string;
   onUnknownObservable?: 'error' | 'add';
   newCategories?: Array<Omit<CategoryInput, 'observables'>>;
+  protocolBasis?: object;
   outOfBounds?: 'extend' | 'error';
   requestId?: string;
   dryRun?: boolean;
@@ -51,6 +53,10 @@ export async function addReadings(
   deps: Pick<McpToolDeps, 'write'>,
 ): Promise<WriteAnswer> {
   assertReadingsPerCall(input.readings.length);
+  const declared = readProtocolBasis(
+    !!input.newCategories?.length,
+    input.protocolBasis,
+  );
   const outcome = await deps.write.writer.modify(
     ctx,
     {
@@ -60,9 +66,10 @@ export async function addReadings(
       input,
       dryRun: input.dryRun,
       summary: `Added ${count(input.readings.length, 'reading')}`,
+      protocolBasis: declared.basis,
     },
     async (manager, before) => {
-      const plan = planAdditionTo(ctx, before, input);
+      const plan = planAdditionTo(ctx, before, input, declared);
       await save(manager, before, plan);
       return plan.report;
     },
@@ -74,10 +81,11 @@ function planAdditionTo(
   ctx: McpCallContext,
   before: LoadedChronicle,
   input: AddReadingsInput,
+  declared: DeclaredBasis,
 ) {
   const view = toView(ctx, before);
   assertProtocolReadable(view);
-  const problems = new Problems();
+  const problems = new Problems(declared.problems);
   const warnings: string[] = [];
   const adds = input.onUnknownObservable === 'add';
 

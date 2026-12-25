@@ -6,6 +6,7 @@ import {
 import type { McpContext } from '../../contracts/context';
 import { ERAS, McpHarness, startMcpHarness } from '../../test/mcp-harness';
 import { category } from '../read/fixtures';
+import { GIVEN } from './fixtures';
 import { at, DAY, editing, StoredChronicle, utc } from './edit-fixtures';
 
 describe('edit_protocol', () => {
@@ -21,9 +22,17 @@ describe('edit_protocol', () => {
 
   const tools = () => editing(h, () => alice);
   const edit = (operations: unknown[], chronicle = id, options = {}) =>
-    tools().editAndUndo('edit_protocol', chronicle, { operations }, options);
+    tools().editAndUndo(
+      'edit_protocol',
+      chronicle,
+      { operations, protocolBasis: GIVEN },
+      options,
+    );
   const refusals = (operations: unknown[], chronicle = id) =>
-    tools().refusals('edit_protocol', chronicle, { operations });
+    tools().refusals('edit_protocol', chronicle, {
+      operations,
+      protocolBasis: GIVEN,
+    });
   const names = ({ items }: StoredChronicle) =>
     items.map(({ name, children }) => [
       name,

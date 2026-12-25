@@ -7,7 +7,7 @@
  * tout objet (`operationList`), et la forme est vérifiée ici, d'après `op`.
  */
 import { quote, quoteList } from '../read/names';
-import { Problems } from './problems';
+import { Problem, Problems } from './problems';
 
 /** La part de JSON Schema qu'emploient nos outils. */
 interface Schema {
@@ -28,15 +28,20 @@ interface Schema {
 
 const MAX_PER_CALL = 200;
 
-/** Lance `INVALID_INPUT`, avec tous les défauts, ou ne fait rien. */
+/**
+ * Lance `INVALID_INPUT`, avec tous les défauts, ou ne fait rien. `others` :
+ * défauts trouvés ailleurs dans l'envoi, joints à ceux des opérations mais sans
+ * effet si elles sont bien formées : `editProtocol` les annonce alors.
+ */
 export function checkOperations(
   operations: readonly unknown[],
   shapes: readonly Schema[],
+  others: readonly Problem[] = [],
 ): void {
   const byName = new Map(
     shapes.map((shape) => [shape.properties?.op?.enum?.[0], shape]),
   );
-  const problems = new Problems();
+  const problems = new Problems(others);
   const check = new Check(problems);
   operations.forEach((operation, index) => {
     const at = `operations[${index}]`;
@@ -56,7 +61,7 @@ export function checkOperations(
       }. Send one of ${quoteList([...byName.keys()].map(String), 20)}.`,
     });
   });
-  problems.throwIfAny();
+  if (problems.count > others.length) problems.throwIfAny();
 }
 
 class Check {

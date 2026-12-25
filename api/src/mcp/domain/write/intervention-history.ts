@@ -157,6 +157,7 @@ export class InterventionHistory {
           tool: row.tool,
           kind: row.kind,
           summary: row.summary,
+          ...(row.protocolBasis && { protocolBasis: row.protocolBasis }),
           status: row.status,
           createdAt: row.createdAt,
           undoneAt: row.undoneAt,

@@ -174,6 +174,8 @@ Français ou anglais, thème clair ou sombre. Le bureau vérifie les mises à jo
 
 Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est ouverte aussi en accès étudiant et se règle dans Préférences, section repliée « Assistants IA (MCP) ». Elle est éteinte par défaut sur le bureau. Sur le web, elle est allumée par défaut, mais aucune application n'a d'accès sans l'accord de l'utilisateur.
 
+- **Le protocole se construit avec l'utilisateur, pas à sa place.** L'IA lui demande ce qu'il veut observer, pourquoi, et quelles sont ses hypothèses de départ. S'il ne sait pas, elle suggère des pistes comme le ferait un ergonome senior, et c'est lui qui choisit. Un protocole déjà prêt est créé tel quel ; à partir de notes, l'IA propose un classement et attend l'accord.
+- **La démarche laisse une trace.** ActoGraph refuse une nouvelle catégorie si l'IA ne déclare pas comment elle a été décidée. « Ce que l'IA a fait » montre cette déclaration : d'où vient le protocole, ce que l'utilisateur veut observer, ses hypothèses.
 - Éteindre l'accès à tout moment : la coupure est immédiate. L'allumer demande de lire un avertissement, repris sur le web dans l'écran d'accord.
 - Sur le bureau : créer une clé et coller un bloc de configuration dans l'application d'IA. ActoGraph doit rester ouvert.
 - Sur le web : l'application d'IA demande l'accès, et un écran d'accord montre où l'accès repart et si l'application est reconnue. Les applications connectées se coupent une à une.

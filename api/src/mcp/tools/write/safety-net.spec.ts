@@ -12,7 +12,7 @@ import {
 } from '../../test/mcp-harness';
 import { category } from '../read/fixtures';
 import { editing } from './edit-fixtures';
-import { creation } from './fixtures';
+import { creation, GIVEN } from './fixtures';
 
 const NAMES = ['Debout', 'Assis', 'Penché', 'Appel', 'Alarme'];
 const utc = (minute: number) =>
@@ -188,6 +188,7 @@ describe('confirmations and the way back', () => {
           { op: 'remove', category: 'Posture' },
           { op: 'remove', category: 'Événements' },
         ],
+        protocolBasis: GIVEN,
       });
     });
 

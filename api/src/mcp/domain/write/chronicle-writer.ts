@@ -46,6 +46,7 @@ import { assertObservationQuota } from '@core/observations/services/observation-
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { McpToolError } from '../../contracts/errors';
+import type { McpProtocolBasis } from '../../contracts/settings-api';
 import type { McpCallContext } from '../../contracts/tool';
 import { McpDb } from '../../db/mcp-db';
 import { OwnedChronicles } from '../owned-chronicles';
@@ -62,6 +63,8 @@ export interface WriteRequest<T> {
   tool: string;
   /** Une phrase en anglais, montrée à l'utilisateur dans l'historique. */
   summary: string | ((result: T) => string);
+  /** Ce que l'IA déclare du protocole qu'elle crée, gardé avec le résumé. */
+  protocolBasis?: McpProtocolBasis;
   /** Rend un nouvel essai du même envoi sans effet. */
   requestId?: string;
   /** Tous les arguments de l'appel : à donner avec `requestId`. */
@@ -128,6 +131,7 @@ export class ChronicleWriter {
         tool,
         kind: 'modify',
         summary: typeof request.summary === 'string' ? request.summary : tool,
+        protocolBasis: request.protocolBasis,
         before,
         requestId,
         input: request.input,
@@ -165,6 +169,7 @@ export class ChronicleWriter {
         tool,
         kind: 'create',
         summary: typeof request.summary === 'string' ? request.summary : tool,
+        protocolBasis: request.protocolBasis,
         before: null,
         requestId,
         input: request.input,
@@ -319,7 +324,7 @@ export class ChronicleWriter {
   private async finish<T>(
     manager: EntityManager,
     ctx: McpCallContext,
-    { summary, requestId }: WriteRequest<T>,
+    { summary, protocolBasis, requestId }: WriteRequest<T>,
     done: { interventionId: number; chronicleId: number; result: T },
     readingsBefore = 0,
   ): Promise<WriteOutcome<T>> {
@@ -345,7 +350,10 @@ export class ChronicleWriter {
       interventionId,
       after,
       {
-        ...(typeof summary === 'function' && { summary: summary(result) }),
+        ...(typeof summary === 'function' && {
+          summary: summary(result),
+          protocolBasis,
+        }),
         ...(requestId !== undefined && { result: result ?? null }),
       },
     );

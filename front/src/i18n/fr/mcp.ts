@@ -206,6 +206,13 @@ export default {
     byYou: 'par vous',
     detail: 'Détail',
     summary: 'Résumé technique, en anglais :',
+    protocol: {
+      given_by_user: 'Protocole : l’IA déclare que vous l’avez donné.',
+      built_with_user: 'Protocole : l’IA déclare l’avoir construit avec vous.',
+      from_user_notes: 'Protocole : l’IA déclare l’avoir déduit de vos notes, avec votre accord.',
+      goal: 'Ce que vous voulez observer :',
+      hypotheses: 'Vos hypothèses :',
+    },
     blocked: {
       later: 'Pour annuler ce changement, annulez d’abord les plus récents de cette chronique.',
       expired: 'Ne peut plus être annulé : trop ancien, ou chronique supprimée par vous.',

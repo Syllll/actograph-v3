@@ -60,6 +60,34 @@ Quand l'application d'IA sait afficher une carte de confirmation (élicitation M
 
 Jamais par MCP : vider la corbeille, supprimer le compte, activer ou désactiver cet accès.
 
+## Le protocole se construit avec l'utilisateur
+
+Un protocole porte une question et des hypothèses : c'est le travail de l'ergonome. L'IA questionne, propose et vérifie ; elle n'invente pas un protocole à partir de « fais-moi un protocole », qui donnerait la même grille à tout le monde. Cela vaut sur le bureau et sur le web, en accès étudiant comme avec une licence.
+
+**Trois situations**, décrites à l'IA dans le guide (`actograph_guide`, sujet `protocol`), et en une ligne dans les consignes reçues à la connexion :
+
+| L'utilisateur… | L'IA… |
+|---|---|
+| donne un protocole précis | le crée tel quel, sans l'interroger. Elle signale seulement une règle non respectée, avec une question |
+| a déjà des notes | en déduit les observables, propose le classement en catégories dans un seul message court, attend l'accord, puis crée tout en un appel |
+| demande un protocole, ou ne sait pas quoi observer | dialogue : quelle activité, que veut-il comprendre et pour qui, quelles hypothèses de départ, qu'est-ce qui les confirmerait. S'il ne sait pas, elle prend la posture d'un ergonome senior et suggère deux à quatre angles ; c'est lui qui choisit |
+
+L'IA vérifie aussi avec l'utilisateur les règles d'un protocole solide : une seule dimension par catégorie ; dans une catégorie continue, des observables mutuellement exclusifs qui couvrent tout le temps ; une catégorie ponctuelle pour ce qui n'a pas de durée ; deux catégories pour deux choses possibles en même temps ; des comportements visibles ou audibles plutôt que des interprétations ; une courte définition par observable.
+
+**Ce que le serveur exige.** Tout appel qui crée des catégories porte une déclaration, `protocolBasis` :
+
+| `source` | Quand | À fournir |
+|---|---|---|
+| `given_by_user` | L'utilisateur a donné les catégories et les observables | Rien d'autre |
+| `built_with_user` | Construit dans la discussion, montré et accepté | `goal` (ce qu'il veut observer et pourquoi, 10 à 500 caractères) et `hypotheses` (1 à 10, de 5 à 300 caractères ; une question à explorer compte) |
+| `from_user_notes` | Déduit de ses notes, classement accepté | Rien d'autre |
+
+Elle est exigée par `create_chronicle` avec `protocol`, `add_readings` avec `newCategories` et `edit_protocol` avec `addCategory`. Elle ne l'est pas pour copier le protocole d'une autre chronique, ajouter un observable à une catégorie existante ou écrire des relevés. Sans elle, ou incomplète, l'appel est refusé avec `PROTOCOL_BASIS_REQUIRED` dans `details.problems`, à côté des autres erreurs, et rien n'est écrit. Le message du refus rappelle à l'IA quoi demander à l'utilisateur.
+
+**La trace.** La déclaration est gardée avec l'intervention, nettoyée des caractères invisibles. L'utilisateur la lit dans « Ce que l'IA a fait », sous « Détail » : d'où vient le protocole, ce qu'il veut observer, ses hypothèses. L'outil `history` la rend aussi. En base, elle suit le résumé dans la colonne `summary`, sur une seconde ligne en JSON (`interventions.ts`).
+
+**Ce que cela ne garantit pas.** Le serveur ne voit pas la discussion : une application d'IA peut ignorer les consignes et déclarer ce qu'elle veut. L'exigence l'oblige à passer par la question au bon moment, et la trace permet à l'utilisateur de voir ce qui a été déclaré en son nom.
+
 ## Les deux portes
 
 | | Bureau | Web |
@@ -83,12 +111,12 @@ Variables d'hébergement : [déploiement](../deployment.md).
 
 | Outil | Rôle |
 |---|---|
-| `actograph_guide` | Mode d'emploi pour l'IA : vocabulaire, heures, recettes |
+| `actograph_guide` | Mode d'emploi pour l'IA : vocabulaire, construction du protocole, heures, recettes |
 | `list_chronicles`, `get_chronicle`, `get_readings` | Lire les chroniques, le protocole et les relevés (par pages) |
 | `get_statistics` | Durées, pourcentages, nombres, comparaisons, par le moteur de l'application |
 | `render_graph` | Le graphe d'activité en PNG ou SVG, avec les réglages d'affichage enregistrés |
 | `export_chronicle` | `.jchronic` et tableaux |
-| `create_chronicle` | Une chronique complète en un appel : protocole et jusqu'à 5 000 relevés |
+| `create_chronicle` | Une chronique complète en un appel : protocole [décidé avec l'utilisateur](#le-protocole-se-construit-avec-lutilisateur) et jusqu'à 5 000 relevés |
 | `add_readings` | Ajouter des relevés en lot |
 | `edit_readings`, `edit_protocol`, `edit_chronicle` | Corriger en masse, plusieurs opérations par appel |
 | `delete_chronicles` | Mettre à la corbeille (confirmation) |

@@ -37,6 +37,18 @@
             <div v-if="blocked(item) === 'later'" data-testid="mcp-later">
               {{ $t('mcp.history.blocked.later') }}
             </div>
+            <div v-if="item.protocolBasis" class="q-mb-xs" data-testid="mcp-protocol-basis">
+              {{ $t(`mcp.history.protocol.${item.protocolBasis.source}`) }}
+              <div v-if="item.protocolBasis.goal">
+                {{ $t('mcp.history.protocol.goal') }} {{ item.protocolBasis.goal }}
+              </div>
+              <template v-if="item.protocolBasis.hypotheses">
+                {{ $t('mcp.history.protocol.hypotheses') }}
+                <ul class="q-my-none">
+                  <li v-for="(hypothesis, index) in item.protocolBasis.hypotheses" :key="index">{{ hypothesis }}</li>
+                </ul>
+              </template>
+            </div>
             <!-- Rédigé pour l'IA, en anglais. -->
             <div>{{ $t('mcp.history.summary') }} <span lang="en">{{ item.summary }}</span></div>
           </details>
