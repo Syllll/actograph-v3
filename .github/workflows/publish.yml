@@ -108,9 +108,9 @@ jobs:
           - os: macos-15 # Apple Silicon arm64 runner
             electron_arch: "arm64"
     # GitHub ne fournit plus de machine macos-15 arm64 à temps (annulations répétées
-    # fin décembre 2026). Le paquet Test Apple Silicon se construit sur macos-26 ;
-    # la stable garde macos-15. Le nom de la cible (matrix.os) ne change pas.
-    runs-on: ${{ matrix.channel == 'test' && matrix.os == 'macos-15' && 'macos-26' || matrix.os }}
+    # fin décembre 2026). Les paquets Apple Silicon, stable et Test, se construisent
+    # donc sur macos-26. Le nom de la cible (matrix.os) ne change pas.
+    runs-on: ${{ matrix.os == 'macos-15' && 'macos-26' || matrix.os }}
     # Un tag qui livre la stable et le Test lance deux builds Windows. Chacun ouvre
     # une session de signature Certum avec un code à usage unique : l'un après l'autre.
     concurrency:
