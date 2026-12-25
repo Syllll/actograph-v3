@@ -8,7 +8,10 @@ import type { SessionPlan } from './session-plan';
 export type WriteAnswer = Record<string, unknown>;
 
 /** Bornes de la séance après l'écriture, et ce qui a bougé. */
-export function describeSession(plan: SessionPlan, clock: Clock) {
+export function describeSession(
+  plan: Pick<SessionPlan, 'bounds' | 'moved'>,
+  clock: Clock,
+) {
   if (!plan.bounds) return null;
   const { startMs, endMs } = plan.bounds;
   return {

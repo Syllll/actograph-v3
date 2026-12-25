@@ -14,8 +14,8 @@ export interface Problem {
 }
 
 const MAX_PROBLEMS = 50;
-/** En comparaisons de caractères : environ une seconde. */
-const MAX_SUGGESTION_EFFORT = 10_000_000;
+/** En comparaisons de caractères : une seconde au plus sur un poste lent. */
+const MAX_SUGGESTION_EFFORT = 1_000_000;
 export const MAX_ROWS = 50;
 
 /**

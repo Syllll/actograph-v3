@@ -26,10 +26,13 @@ export interface TimedReading {
   ms: number;
   name: string;
   description: string | null;
+  /** Relevé qui existe déjà et change d'instant ; absent : un nouveau relevé. */
+  id?: number;
+  tempId?: string | null;
 }
 
 /** Un relevé de la chronique telle qu'elle sera ; `id` absent : à créer. */
-interface Row {
+export interface Row {
   id?: number;
   index?: number;
   type: ReadingTypeEnum;
@@ -57,6 +60,8 @@ export interface SessionPlan {
   /** Relevés déjà présents dont la prise en compte change. */
   nowCounted: number;
   noLongerCounted: number;
+  /** Tous les relevés, dans l'ordre, après l'écriture. */
+  rows: readonly Row[];
   /** Aucune Fin après le dernier Début, ou aucune Fin. */
   open: boolean;
 }
@@ -89,14 +94,22 @@ const marker = (type: ReadingTypeEnum, ms: number): Row => ({
   tempId: null,
 });
 
-const toRow = ({ index, ms, name, description }: TimedReading): Row => ({
+const toRow = ({
+  id,
+  index,
+  ms,
+  name,
+  description,
+  tempId = null,
+}: TimedReading): Row => ({
+  id,
   index,
   type: DATA,
   ms,
   name,
   description,
   sortOrder: null,
-  tempId: null,
+  tempId,
 });
 
 const toReading = (row: Row): IReading => ({
@@ -106,7 +119,7 @@ const toReading = (row: Row): IReading => ({
   sortOrder: row.sortOrder,
 });
 
-const stored = ({
+export const stored = ({
   type,
   ms,
   name,
@@ -145,9 +158,16 @@ export function planNewSession(
   return summarize(rows, new Set(), new Map(), []);
 }
 
+const fromSnapshot = ({ dateTime, type, ...row }: SnapshotReading): Row => ({
+  ...row,
+  type: type as ReadingTypeEnum,
+  ms: new Date(dateTime).getTime(),
+});
+
 /**
- * Ajoute des relevés à une chronique. `extend` : déplace les bornes le moins
- * possible pour que chaque relevé compte ; sinon elles ne bougent pas, et
+ * Place des relevés dans une chronique : nouveaux, ou déjà là (`id`) et qui
+ * changent d'instant. `extend` : déplace les bornes le moins possible pour que
+ * chaque relevé compte, ou ceux qu'il désigne ; sinon elles ne bougent pas, et
  * `excluded` dit lesquels seraient ignorés.
  */
 export function planAddition(
@@ -156,15 +176,11 @@ export function planAddition(
     readings: readonly SnapshotReading[];
   },
   added: readonly TimedReading[],
-  extend: boolean,
+  extend: boolean | ((reading: TimedReading) => boolean),
 ): SessionPlan {
-  const before = byTime(
-    chronicle.readings.map(({ dateTime, type, ...row }) => ({
-      ...row,
-      type: type as ReadingTypeEnum,
-      ms: new Date(dateTime).getTime(),
-    })),
-  );
+  const moving = new Set(added.map(({ id }) => id));
+  const present = byTime(chronicle.readings.map(fromSnapshot));
+  const before = present.filter(({ id }) => !moving.has(id));
   const countedBefore = new Set(scopeOf(before).map(({ id }) => id));
   if (!added.length) {
     return summarize(before, countedBefore, new Map(), []);
@@ -173,15 +189,17 @@ export function planAddition(
   const moves = new Map<Row, number>();
   const created: Row[] = [];
   const bounds = defaultBounds(added);
-  if (!before.length) {
+  if (!present.length) {
     created.push(marker(START, bounds.startMs), marker(STOP, bounds.endMs));
-  } else if (hasOnlyAutomaticStart(chronicle, before)) {
+  } else if (hasOnlyAutomaticStart(chronicle, present)) {
     // Posé par l'application à l'ouverture d'une saisie manuelle encore vide,
     // à l'heure de cette ouverture : il ne dit rien de l'observation.
     moves.set(before[0], bounds.startMs);
     created.push(marker(STOP, bounds.endMs));
   } else if (extend) {
-    for (const [row, ms] of extendBounds(before, added)) moves.set(row, ms);
+    const counting =
+      typeof extend === 'function' ? added.filter(extend) : added;
+    for (const [row, ms] of extendBounds(before, counting)) moves.set(row, ms);
   }
 
   const after = place(before, added.map(toRow), created, moves);
@@ -204,6 +222,19 @@ export function planAddition(
     ),
   ];
   return summarize(after.rows, countedBefore, after.changed, moved);
+}
+
+/** Termine la chronique par une Fin, placée après tout ce que contient son instant. */
+export function planClosing(
+  readings: readonly SnapshotReading[],
+  endMs: number,
+): SessionPlan {
+  const before = byTime(readings.map(fromSnapshot));
+  const countedBefore = new Set(scopeOf(before).map(({ id }) => id));
+  const after = place(before, [], [marker(STOP, endMs)], new Map());
+  return summarize(after.rows, countedBefore, after.changed, [
+    { bound: 'end', fromMs: null, toMs: endMs },
+  ]);
 }
 
 /** Pour chaque relevé hors séance, la borne la plus proche va jusqu'à lui. */
@@ -312,6 +343,7 @@ function place(
       changed.set(row.id as number, row);
     }
   }
+  for (const row of added) if (row.id !== undefined) changed.set(row.id, row);
   return { rows: byTime([...rows, ...created, ...added]), changed };
 }
 
@@ -331,10 +363,13 @@ function summarize(
 ): SessionPlan {
   const counted = new Set(scopeOf(rows));
   const { bounds } = getGraphDisplayScope(rows.map(toReading));
-  const existing = rows.filter(({ id }) => id !== undefined);
+  const existing = rows.filter(
+    ({ id, index }) => id !== undefined && index === undefined,
+  );
   let last: ReadingTypeEnum | undefined;
   for (const { type } of rows) if (type === START || type === STOP) last = type;
   return {
+    rows,
     inserts: rows.filter(({ id }) => id === undefined).map(stored),
     updates: [...changed].map(([id, row]) => ({ id, ...stored(row) })),
     bounds,

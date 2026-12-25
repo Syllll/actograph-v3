@@ -55,6 +55,13 @@ export interface ConfirmationRequest {
   ticket?: string;
 }
 
+type AfterState = ChronicleSize | Pick<SnapshotLike, 'protocol' | 'readings'>;
+
+const afterSize = (after: AfterState): ChronicleSize =>
+  typeof after.readings === 'number'
+    ? (after as ChronicleSize)
+    : sizeOf(after as SnapshotLike);
+
 const sha256 = (text: string) =>
   createHash('sha256').update(text).digest('hex');
 
@@ -119,7 +126,7 @@ export class Confirmations {
     request: {
       tool: string;
       before: LoadedChronicle;
-      after: ChronicleSize | Pick<SnapshotLike, 'protocol' | 'readings'>;
+      after: AfterState;
       /** Arguments de l'appel, sans le ticket. */
       operation: unknown;
       ticket?: string;
@@ -127,10 +134,32 @@ export class Confirmations {
   ): Promise<void> {
     const { tool, before, operation, ticket } = request;
     const current = sizeOf(before);
-    const after =
-      typeof request.after.readings === 'number'
-        ? (request.after as ChronicleSize)
-        : sizeOf(request.after as SnapshotLike);
+    const after = afterSize(request.after);
+    if (!(await this.wouldEmpty(manager, ctx, before, after))) return;
+    await this.require(manager, ctx, {
+      tool,
+      operation,
+      ticket,
+      targets: [{ chronicleId: before.id, contentHash: chronicleHash(before) }],
+      sayToUser: `Remove most of the content of ${quoteName(
+        before.name,
+      )}? It would keep ${count(after.readings, 'reading')} (now ${
+        current.readings
+      }) and ${count(after.categories, 'category', 'categories')} (now ${
+        current.categories
+      }). You can undo this for ${writeLimit('retentionDays')} days.`,
+    });
+  }
+
+  /** Vrai si cette écriture demanderait un accord : pour le dire dans un essai. */
+  async wouldEmpty(
+    manager: EntityManager,
+    ctx: McpCallContext,
+    before: LoadedChronicle,
+    target: AfterState,
+  ): Promise<boolean> {
+    const current = sizeOf(before);
+    const after = afterSize(target);
     // Compléter une chronique déjà vidée n'est pas la vider.
     const shrunk: ChronicleSize = {
       readings:
@@ -145,20 +174,7 @@ export class Confirmations {
       ctx.userId,
       before,
     );
-    if (!wouldEmpty(baseline, shrunk)) return;
-    await this.require(manager, ctx, {
-      tool,
-      operation,
-      ticket,
-      targets: [{ chronicleId: before.id, contentHash: chronicleHash(before) }],
-      sayToUser: `Remove most of the content of ${quoteName(
-        before.name,
-      )}? It would keep ${count(after.readings, 'reading')} (now ${
-        current.readings
-      }) and ${count(after.categories, 'category', 'categories')} (now ${
-        current.categories
-      }). You can undo this for ${writeLimit('retentionDays')} days.`,
-    });
+    return wouldEmpty(baseline, shrunk);
   }
 
   /** Exécute une écriture et, si elle attend un accord, prépare la demande. */

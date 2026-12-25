@@ -5,7 +5,7 @@
  * `addObservable` : identifiants, place, observable de fin) et l'interface
  * (`use-protocol.ts` : couleurs, réglages des nouvelles catégories). Une
  * création directe les perdrait : elles sont donc réunies ici, sans base de
- * données. Les futurs outils de modification du protocole s'en servent aussi.
+ * données. La modification du protocole (`edit-protocol.ts`) s'en sert aussi.
  */
 import {
   buildStateEndObservableName,
@@ -22,7 +22,7 @@ import {
   type IProtocolItem,
 } from '@actograph/core';
 import { randomUUID } from 'node:crypto';
-import { foldName, quote } from '../read/names';
+import { foldName, quote, quoteList } from '../read/names';
 import { NameIndex } from './name-index';
 import type { Problems } from './problems';
 import { cleanName, cleanText, TEXT_LIMITS } from './text';
@@ -47,15 +47,28 @@ export const MAX_OBSERVABLES = 500;
 /** Un observable et la catégorie qui le contient. */
 export interface KnownObservable {
   name: string;
+  item: IProtocolItem;
   category: IProtocolItem;
 }
 
 export class ProtocolDraft {
   readonly items: IProtocolItem[];
 
+  private readonly folded = new Map<string, string>();
+
   /** `meta` : celle de la chronique, qui porte les réglages d'une nouvelle catégorie. */
   constructor(items: readonly IProtocolItem[], private readonly meta: unknown) {
     this.items = JSON.parse(JSON.stringify(items));
+  }
+
+  /** `foldName`, retenu : chaque ajout compare son nom à tous les autres. */
+  fold(name: string): string {
+    let folded = this.folded.get(name);
+    if (folded === undefined) {
+      folded = foldName(name);
+      this.folded.set(name, folded);
+    }
+    return folded;
   }
 
   categoryNames(): string[] {
@@ -64,8 +77,9 @@ export class ProtocolDraft {
 
   observables(): KnownObservable[] {
     return this.items.flatMap((category) =>
-      (category.children ?? []).map(({ name }) => ({
-        name: name ?? '',
+      (category.children ?? []).map((item) => ({
+        name: item.name ?? '',
+        item,
         category,
       })),
     );
@@ -181,44 +195,83 @@ export function addCategories(
     });
     return;
   }
-  categories.forEach((input, index) => {
-    const at = `${field}[${index}]`;
-    const name = checkName(input.category, `${at}.category`, problems);
-    const twin = draft
-      .categoryNames()
-      .find((other) => name && foldName(other) === foldName(name));
-    if (twin !== undefined) {
-      problems.add({
-        field: `${at}.category`,
-        code: 'DUPLICATE_CATEGORY',
-        message: `${at}.category: there is already a category named ${quote(
-          twin,
-        )}. Put all its observables together, or choose another name.`,
-      });
-    }
-    // Ajoutée même fautive : les défauts de ses observables sont dits aussi.
-    const category = draft.addCategory({
-      name,
-      kind: input.kind,
-      description: checkDescription(
-        input.description,
-        `${at}.description`,
-        problems,
-      ),
-    });
-    (input.observables ?? []).forEach((entry, rank) => {
-      const { name, description } =
-        typeof entry === 'string' ? { name: entry, description: '' } : entry;
-      addCheckedObservable(
-        draft,
-        category,
-        { name, description },
-        `${at}.observables[${rank}]`,
-        problems,
-        warnings,
-      );
-    });
+  categories.forEach((input, index) =>
+    addCheckedCategory(
+      draft,
+      input,
+      `${field}[${index}]`,
+      'category',
+      problems,
+      warnings,
+    ),
+  );
+}
+
+/** `nameField` : argument qui porte le nom de la catégorie dans cet envoi. */
+export function addCheckedCategory(
+  draft: ProtocolDraft,
+  input: CategoryInput,
+  at: string,
+  nameField: string,
+  problems: Problems,
+  warnings: string[],
+): IProtocolItem {
+  const name = checkCategoryName(
+    draft,
+    input.category,
+    `${at}.${nameField}`,
+    problems,
+  );
+  // Ajoutée même fautive : les défauts de ses observables sont dits aussi.
+  const category = draft.addCategory({
+    name,
+    kind: input.kind,
+    description: checkDescription(
+      input.description,
+      `${at}.description`,
+      problems,
+    ),
   });
+  (input.observables ?? []).forEach((entry, rank) => {
+    const { name, description } =
+      typeof entry === 'string' ? { name: entry, description: '' } : entry;
+    addCheckedObservable(
+      draft,
+      category,
+      { name, description },
+      `${at}.observables[${rank}]`,
+      problems,
+      warnings,
+    );
+  });
+  return category;
+}
+
+/** `renamed` : la catégorie qui change de nom, à ne pas comparer à elle-même. */
+export function checkCategoryName(
+  draft: ProtocolDraft,
+  text: string,
+  field: string,
+  problems: Problems,
+  renamed?: IProtocolItem,
+): string {
+  const name = checkName(text, field, problems);
+  const twin = draft.items.find(
+    (other) =>
+      name &&
+      other !== renamed &&
+      draft.fold(other.name ?? '') === draft.fold(name),
+  );
+  if (twin) {
+    problems.add({
+      field,
+      code: 'DUPLICATE_CATEGORY',
+      message: `${field}: there is already a category named ${quote(
+        twin.name,
+      )}. Put all its observables together, or choose another name.`,
+    });
+  }
+  return name;
 }
 
 /** Rend l'élément ajouté, ou `false` si un défaut a été noté. */
@@ -230,8 +283,50 @@ export function addCheckedObservable(
   problems: Problems,
   warnings: string[],
 ): boolean {
-  const name = checkName(input.name, field, problems);
+  // Avant de comparer les noms : des milliers de lignes peuvent être de trop.
+  const { length } = draft.observables();
+  if (length >= MAX_OBSERVABLES) {
+    problems.add({
+      field,
+      code: 'PROTOCOL_TOO_LARGE',
+      message: `${field}: the protocol already has ${length} observables, the maximum is ${MAX_OBSERVABLES}. ${quote(
+        cleanName(input.name),
+      )} cannot be added.`,
+    });
+    return false;
+  }
+  const name = checkObservableName(
+    draft,
+    category,
+    input.name,
+    field,
+    problems,
+    warnings,
+  );
   if (!name) return false;
+  draft.addObservable(category, {
+    name,
+    description: checkDescription(
+      input.description,
+      `${field}.description`,
+      problems,
+    ),
+  });
+  return true;
+}
+
+/** Nom libre dans tout le protocole, ou `null` si un défaut a été noté. */
+export function checkObservableName(
+  draft: ProtocolDraft,
+  category: IProtocolItem,
+  text: string,
+  field: string,
+  problems: Problems,
+  warnings: string[],
+  renamed?: IProtocolItem,
+): string | null {
+  const name = checkName(text, field, problems);
+  if (!name) return null;
   if (name.startsWith('#')) {
     problems.add({
       field,
@@ -240,21 +335,9 @@ export function addCheckedObservable(
         name.replace(/^[#\s]+/, '') || 'another name',
       )} instead.`,
     });
-    return false;
+    return null;
   }
-  const known = draft.observables();
-  if (known.length >= MAX_OBSERVABLES) {
-    problems.add({
-      field,
-      code: 'PROTOCOL_TOO_LARGE',
-      message: `${field}: the protocol already has ${
-        known.length
-      } observables, the maximum is ${MAX_OBSERVABLES}. ${quote(
-        name,
-      )} cannot be added.`,
-    });
-    return false;
-  }
+  const known = draft.observables().filter(({ item }) => item !== renamed);
   const twin = known.find((other) => other.name === name);
   if (twin) {
     const reserved = getStateEndObservable(twin.category)?.name === name;
@@ -275,11 +358,10 @@ export function addCheckedObservable(
             `${name} (${category.name.toLowerCase()})`,
           )}, here and in the readings.`,
     });
-    return false;
+    return null;
   }
-  const lookalike = known.find(
-    (other) => foldName(other.name) === foldName(name),
-  );
+  const folded = draft.fold(name);
+  const lookalike = known.find((other) => draft.fold(other.name) === folded);
   if (lookalike) {
     warnings.push(
       `The observables ${quote(lookalike.name)} (${quote(
@@ -289,15 +371,7 @@ export function addCheckedObservable(
       )}) differ only by case, accents or spaces. ActoGraph treats them as two observables: check that this is intended.`,
     );
   }
-  draft.addObservable(category, {
-    name,
-    description: checkDescription(
-      input.description,
-      `${field}.description`,
-      problems,
-    ),
-  });
-  return true;
+  return name;
 }
 
 /**
@@ -331,13 +405,18 @@ export function copyItems(items: readonly IProtocolItem[]): IProtocolItem[] {
   return copies;
 }
 
-/** Catégorie désignée par l'IA, ou `undefined` si un défaut a été noté. */
+/**
+ * Catégorie désignée par l'IA, par son nom ou son identifiant (le seul moyen de
+ * viser l'une de deux homonymes), ou `undefined` si un défaut a été noté.
+ */
 export function findCategory(
   draft: ProtocolDraft,
   wanted: string,
   field: string,
   problems: Problems,
 ): IProtocolItem | undefined {
+  const byId = draft.items.find(({ id }) => id === wanted);
+  if (byId) return byId;
   const names = draft.categoryNames();
   const match = new NameIndex(names).find(wanted);
   if (match.kind === 'found') {
@@ -352,6 +431,58 @@ export function findCategory(
       near.length
         ? `Did you mean ${near.map(quote).join(', ')}?`
         : `Categories: ${names.slice(0, 12).map(quote).join(', ') || 'none'}.`
+    }`,
+    ...(near.length && { suggestions: near }),
+  });
+  return undefined;
+}
+
+/**
+ * Observable désigné par l'IA, comme `findCategory`. `unique` : refuse un nom
+ * porté par plusieurs observables, ce que les vieux protocoles permettaient.
+ */
+export function findObservable(
+  draft: ProtocolDraft,
+  wanted: string,
+  field: string,
+  problems: Problems,
+  unique = false,
+): KnownObservable | undefined {
+  const known = draft.observables();
+  const byId = known.find(({ item }) => item.id === wanted);
+  if (byId) return byId;
+  const names = known.map(({ name }) => name);
+  const match = new NameIndex(names).find(wanted);
+  if (match.kind === 'found') {
+    const twins = known.filter(({ name }) => name === match.name);
+    if (twins.length === 1 || !unique) return twins[0];
+    problems.add({
+      field,
+      code: 'AMBIGUOUS_NAME',
+      message: `${field}: several categories have an observable named ${quote(
+        match.name,
+      )}. Send the id of the one you mean, from get_chronicle: ${twins
+        .map(
+          ({ item, category }) =>
+            `${quote(item.id)} in ${quote(category.name)}`,
+        )
+        .join(', ')}.`,
+    });
+    return undefined;
+  }
+  const ambiguous = match.kind === 'ambiguous';
+  const near = ambiguous ? match.names : problems.suggest(wanted, names);
+  problems.add({
+    field,
+    code: ambiguous ? 'AMBIGUOUS_NAME' : 'UNKNOWN_OBSERVABLE',
+    message: `${field}: ${
+      ambiguous
+        ? `${quote(wanted)} matches several observables.`
+        : `there is no observable named ${quote(wanted)} in the protocol.`
+    } ${
+      near.length
+        ? `Did you mean ${quoteList(near)}?`
+        : `Observables: ${quoteList(names) || 'none'}.`
     }`,
     ...(near.length && { suggestions: near }),
   });

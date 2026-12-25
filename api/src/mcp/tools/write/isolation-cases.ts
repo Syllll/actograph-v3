@@ -89,6 +89,80 @@ export const WRITE_ISOLATION_CASES: Record<string, IsolationCase> = {
     ],
     check: refused('NOT_FOUND'),
   },
+  edit_readings: {
+    setup,
+    calls: (bob, { alice = 'desk-1', bobTicket }) => [
+      {
+        chronicleId: bob.chronicleId,
+        operations: [{ op: 'delete', select: {} }],
+      },
+      {
+        chronicleId: bob.chronicleId,
+        operations: [{ op: 'delete', select: {} }],
+        confirmationTicket: bobTicket ?? 'x',
+      },
+      // Dans sa propre chronique, Alice vise un relevé et un observable de Bob.
+      {
+        chronicleId: alice,
+        operations: [
+          { op: 'delete', ids: [bob.readingId] },
+          { op: 'shift', ids: [bob.readingId], by: '+1s' },
+          {
+            op: 'update',
+            readings: [{ id: bob.readingId, description: 'x' }],
+          },
+          { op: 'rename', observable: bob.itemId, to: bob.itemId },
+        ],
+      },
+    ],
+    check: refused('NOT_FOUND', 'INVALID_INPUT'),
+  },
+  edit_protocol: {
+    setup,
+    calls: (bob, { alice = 'desk-1', bobTicket }) => [
+      {
+        chronicleId: bob.chronicleId,
+        operations: [{ op: 'rename', category: bob.itemId, to: 'x' }],
+      },
+      {
+        chronicleId: bob.chronicleId,
+        operations: [
+          { op: 'remove', category: bob.itemId, readings: 'delete' },
+        ],
+        confirmationTicket: bobTicket ?? 'x',
+      },
+      {
+        chronicleId: alice,
+        operations: [
+          { op: 'rename', category: bob.itemId, to: 'x' },
+          { op: 'remove', observable: bob.itemId, readings: 'delete' },
+          { op: 'setDisplay', category: bob.itemId, color: 'red' },
+        ],
+      },
+    ],
+    check: refused('NOT_FOUND', 'INVALID_INPUT'),
+  },
+  edit_chronicle: {
+    setup,
+    calls: (bob, { alice = 'desk-1' }) => [
+      { chronicleId: bob.chronicleId, set: { name: 'Alice' } },
+      { chronicleId: bob.chronicleId, closeRecording: {}, dryRun: true },
+      {
+        chronicleId: alice,
+        annotations: {
+          add: [
+            {
+              kind: 'note',
+              at: '2026-12-01 10:00',
+              text: 'x',
+              observable: bob.itemId,
+            },
+          ],
+        },
+      },
+    ],
+    check: refused('NOT_FOUND', 'INVALID_INPUT'),
+  },
   delete_chronicles: {
     setup,
     calls: (bob, { alice = 'desk-1', bobTicket }) => [

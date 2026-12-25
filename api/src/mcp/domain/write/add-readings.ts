@@ -1,29 +1,19 @@
 /** Ajout d'un lot de relevés à une chronique, vérifié contre son protocole. */
-import {
-  freezeOriginalReadings,
-  getLocalTimeZone,
-  hasOnlyAutomaticStart,
-  ORIGINAL_READINGS_META_KEY,
-  ReadingTypeEnum,
-  resolveGraphEditingPolicy,
-} from '@actograph/core';
+import { ReadingTypeEnum } from '@actograph/core';
 import { Observation } from '@core/observations/entities/observation.entity';
 import { Protocol } from '@core/observations/entities/protocol.entity';
 import { EntityManager, IsNull } from 'typeorm';
 import { McpToolError } from '../../contracts/errors';
 import { parseChronicleId } from '../../contracts/ids';
 import type { McpCallContext, McpToolDeps } from '../../contracts/tool';
-import {
-  assertProtocolReadable,
-  ChronicleView,
-  toCoreReadings,
-  toView,
-} from '../read/chronicle-view';
+import { assertProtocolReadable, toView } from '../read/chronicle-view';
 import { quote } from '../read/names';
-import { Clock, describeClock, formatTime } from '../read/times';
+import { describeClock, formatTime } from '../read/times';
+import { clockFor } from './chronicle-clock';
 import { assertReadingsPerCall } from './chronicle-writer';
 import { count } from './confirmations';
 import { instantReader } from './instants';
+import { missingOriginals } from './originals';
 import { listRows, Problems } from './problems';
 import { addCategories, CategoryInput, ProtocolDraft } from './protocol-draft';
 import {
@@ -36,7 +26,6 @@ import {
 import { insertReadings, overwriteReadings } from './save-readings';
 import { lacksEnd, planAddition } from './session-plan';
 import type { LoadedChronicle } from './snapshot-codec';
-import { canonicalTimeZone } from './time-zone';
 import {
   answer,
   describeExcluded,
@@ -93,7 +82,7 @@ function planAdditionTo(
   const { clock, stored, sentOnly } = clockFor(
     ctx,
     view,
-    input,
+    input.timeZone,
     problems,
     warnings,
   );
@@ -193,11 +182,11 @@ function planAdditionTo(
     );
   } else if (lacksEnd(before, session)) {
     warnings.push(
-      'This chronicle has no end reading: ActoGraph shows no statistics until the user enters the end. Tell them.',
+      'This chronicle has no end reading: ActoGraph shows no statistics until it has an end. Ask the user when the observation ended, then send "closeRecording" with edit_chronicle.',
     );
   } else if (session.open) {
     warnings.push(
-      'This chronicle was recorded live and never stopped: no end was added. Its analysis stops at the last reading until the user ends the recording in ActoGraph.',
+      'This chronicle was recorded live and never stopped: no end was added. Its analysis stops at the last reading until it has an end. Once the user says when the observation ended, send "closeRecording" with edit_chronicle.',
     );
   }
 
@@ -226,97 +215,14 @@ function planAdditionTo(
   };
 }
 
-/**
- * Heures de la chronique. Un fuseau envoyé sert à lire cet envoi ; il n'est
- * enregistré que dans une chronique encore vide, où il ne change l'heure
- * affichée d'aucun relevé.
- */
-function clockFor(
-  { door }: McpCallContext,
-  view: ChronicleView,
-  { timeZone: sent }: AddReadingsInput,
-  problems: Problems,
-  warnings: string[],
-): { clock: Clock | null; stored?: string; sentOnly?: boolean } {
-  const { clock, chronicle } = view;
-  if (clock.mode === 'chronometer') {
-    if (sent !== undefined) {
-      warnings.push(
-        '"timeZone" was ignored: this chronicle uses elapsed times.',
-      );
-    }
-    return { clock };
-  }
-  const asked = sent === undefined ? undefined : canonicalTimeZone(sent);
-  if (sent !== undefined && !asked) {
-    problems.add({
-      field: 'timeZone',
-      code: 'INVALID_TIME_ZONE',
-      message: `timeZone: ${quote(
-        sent,
-      )} is not a time zone name. Send an IANA name such as "Europe/Paris", not an offset.`,
-    });
-    return { clock: null };
-  }
-  if (clock.timeZoneSource === 'stored') {
-    if (asked && asked !== clock.timeZone) {
-      problems.add({
-        field: 'timeZone',
-        code: 'TIME_ZONE_CONFLICT',
-        message: `timeZone: this chronicle uses ${clock.timeZone}. Send its local times in that zone without "timeZone", or send instants with their offset.`,
-      });
-      return { clock: null };
-    }
-    return { clock };
-  }
-  if (!asked && door === 'web') {
-    problems.add({
-      field: 'timeZone',
-      code: 'TIME_ZONE_REQUIRED',
-      message:
-        'timeZone: no time zone is stored in this chronicle. Send one, for example "Europe/Paris", after asking the user.',
-    });
-    return { clock: null };
-  }
-  const timeZone = asked ?? getLocalTimeZone();
-  const { readings = [] } = chronicle;
-  const empty = !readings.length || hasOnlyAutomaticStart(chronicle, readings);
-  return empty
-    ? {
-        clock: { mode: 'calendar', timeZone, timeZoneSource: 'stored' },
-        stored: timeZone,
-      }
-    : asked
-    ? { clock: { ...clock, timeZone: asked }, sentOnly: true }
-    : { clock };
-}
-
 /** `meta` à écrire, ou `null` si rien n'y change. */
 function metaAfter(
   before: LoadedChronicle,
   timeZone: string | undefined,
 ): Record<string, unknown> | null {
-  // Une observation enregistrée garde la copie de ses relevés d'origine, prise
-  // avant la première modification, comme lors d'un ajustement sur le graphe.
-  const freeze =
-    before.readings.length > 0 &&
-    !before.meta?.[ORIGINAL_READINGS_META_KEY] &&
-    resolveGraphEditingPolicy({
-      mode: before.mode,
-      meta: before.meta,
-      videoPath: before.hasVideo ? 'video' : null,
-    }).keepOriginal;
-  if (!freeze && !timeZone) return null;
-  return {
-    ...before.meta,
-    ...(timeZone && { timeZone }),
-    ...(freeze && {
-      [ORIGINAL_READINGS_META_KEY]: freezeOriginalReadings(
-        toCoreReadings(before),
-        new Date(),
-      ),
-    }),
-  };
+  const originals = missingOriginals(before);
+  if (!originals && !timeZone) return null;
+  return { ...before.meta, ...(timeZone && { timeZone }), ...originals };
 }
 
 async function save(

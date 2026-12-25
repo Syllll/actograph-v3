@@ -198,7 +198,7 @@ export function planReadings(
   };
 }
 
-function commentName(
+export function commentName(
   { comment, category }: ReadingInput,
   at: string,
   problems: Problems,

@@ -1,4 +1,4 @@
-/** Champs communs à `create_chronicle` et `add_readings`. */
+/** Champs communs aux outils d'écriture. */
 export const READING_ROWS = {
   type: 'array',
   description:
@@ -55,3 +55,38 @@ export const DRY_RUN = {
   description:
     'Check everything and return the same report without writing. Rarely useful: a refused call writes nothing, and a call can be undone.',
 };
+
+type Properties = Record<string, Record<string, unknown>>;
+
+export const closedObject = (
+  properties: Properties,
+  required: string[] = [],
+) => ({
+  type: 'object',
+  properties,
+  ...(required.length && { required }),
+  additionalProperties: false,
+});
+
+/** Une opération d'un outil de modification, reconnue à son champ `op`. */
+export const operation = (
+  op: string,
+  description: string,
+  properties: Properties,
+  required: string[] = [],
+) => ({
+  description,
+  ...closedObject({ op: { type: 'string', enum: [op] }, ...properties }, [
+    'op',
+    ...required,
+  ]),
+});
+
+export const operationList = (anyOf: ReturnType<typeof operation>[]) => ({
+  type: 'array',
+  description:
+    'Operations, applied in this order. If one is refused, none is applied.',
+  minItems: 1,
+  maxItems: 50,
+  items: { anyOf },
+});

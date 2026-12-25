@@ -31,9 +31,11 @@ export type GuideTopic = typeof GUIDE_TOPICS[number];
 const WRITING = {
   tools: `- New chronicle, with its protocol and readings, or with the protocol of another one: create_chronicle
 - Add readings, and observables they need: add_readings
+- Correct, shift, rename or remove existing readings: edit_readings
+- Change categories, observables, colours and display: edit_protocol
+- Change the name, description, type, time zone or annotations, or close an open recording: edit_chronicle
 - Move chronicles to the trash (corbeille): delete_chronicles (asks for a confirmation)
-- What the AI did, and undo it: history, undo
-- Not available yet: changing or removing existing readings, renaming or removing categories and observables, changing colours, name, description, time zone, session or annotations. Tell the user to do it in ActoGraph; for a chronicle you have just created, undo and create it again.`,
+- What the AI did, and undo it: history, undo`,
 
   create: `### Messy notes to a new chronicle
 1. Read all the notes. Fix typos ("assi" is "Assis"), expand abbreviations, choose one spelling per observable. Work out the dates; "yesterday" is relative to "now" in list_chronicles, or to the date the user gives.
@@ -64,12 +66,34 @@ A "parcours" (life or career course) draws its state categories as friezes and a
 4. Check that "excludedFromAnalysis.count" is 0 and read "warnings" before telling the user it is done.
 After a timeout, send the same call again with the same "requestId": it is applied only once. This works for create_chronicle too.`,
 
-  fix: `### Fix mistakes
-The tools that change existing readings and protocols do not exist yet. You can:
-- undo your last change with undo, then send it again corrected;
-- add what is missing with add_readings;
-- otherwise tell the user exactly what to correct in ActoGraph.
-Do not delete a chronicle of the user to create a corrected copy, unless they ask for it.`,
+  fix: `### Correct readings: edit_readings
+Read first with get_readings, for the ids and the exact times. Send every correction of one request in ONE call, as "operations": they are applied in order, all or none, and undone together. To choose readings, send "ids", or "select" with any of "from", "to" (both included), "category", "observable", "comment"; {} selects all.
+- One by one, only the fields sent change: {"op": "update", "readings": [{"id": 4812, "time": "2026-12-14 09:12"}, {"id": 4815, "observable": "Assis"}]}
+- The watch was wrong: {"op": "shift", "select": {"from": "2026-12-14 10:00"}, "by": "+90s"}. Also "-00:02:00", or "+1d" to keep the clock time on another date.
+- The wrong observable was noted: {"op": "rename", "select": {"to": "2026-12-14 10:00"}, "observable": "Marche", "to": "Debout"}
+- {"op": "delete", "select": {"observable": "Alarme"}}
+- The same reading entered twice: {"op": "deduplicate"}
+- A period of a state category was wrong: {"op": "replaceRange", "category": "Posture", "from": "2026-12-14 09:30", "to": "2026-12-14 10:00", "readings": [{"time": "2026-12-14 09:30", "observable": "Assis"}]}. "from" is included, "to" excluded; the states before and after are kept.
+For example: edit_readings {"chronicleId": "desk-12", "operations": [{"op": "deduplicate"}, {"op": "shift", "select": {}, "by": "+1h"}]}
+Start, end and pause readings are never changed directly. The start and the end move only to contain the readings; "outOfBounds": "error" refuses the call instead.
+
+### Change the protocol: edit_protocol
+Same principle, with "operations". "category" and "observable" accept a name or an id.
+- {"op": "addCategory", "name": "Lieu", "kind": "state", "observables": ["Poste 3", "Magasin"]}
+- {"op": "addObservable", "category": "Posture", "name": "Accroupi"}
+- {"op": "rename", "observable": "Marche", "to": "Déplacement"} also renames its readings: their durations and counts stay the same.
+- {"op": "move", "observable": "Assis", "position": 0}
+- {"op": "remove", "observable": "Alarme", "readings": "delete"}. Without "readings", removing something that has readings is refused and says how many: ask the user. To merge two observables: {"op": "remove", "observable": "Marche", "readings": "reassign", "reassignTo": "Debout"}
+- {"op": "setDisplay", "observable": "Debout", "color": "#2563eb"}. For a category also: {"op": "setDisplay", "category": "Posture", "displayMode": "frieze"}
+- {"op": "setKind", "category": "Événements", "kind": "state"} changes its statistics.
+
+### Change the chronicle itself: edit_chronicle
+- {"chronicleId": "desk-12", "set": {"name": "Poste 3, matin"}}
+- {"chronicleId": "desk-12", "set": {"timeZone": "America/Montreal"}} changes the hours shown, not the instants. If the hours shown were right and only the zone was wrong, shift the readings as well.
+- {"chronicleId": "desk-12", "annotations": {"add": [{"kind": "note", "at": "2026-12-14 09:30", "text": "Livraison", "category": "Posture"}]}}
+- A recording that was never stopped: {"chronicleId": "desk-12", "closeRecording": {"end": "2026-12-14 12:00"}}
+
+Say what you changed, with the numbers of the answer. If something went wrong, undo and send the call again corrected.`,
 
   undo: `Every change made through this connection is saved as an intervention first, so it can be undone for 30 days.
 - "Undo that": undo {"chronicleId": "desk-12"} reverts the latest intervention on that chronicle. Say which one it was ("reverted" in the answer). Called again, it goes one step further back.
@@ -81,7 +105,7 @@ Do not delete a chronicle of the user to create a corrected copy, unless they as
 
 Work without asking permission, except in three cases where ActoGraph itself asks for a confirmation:
 1. moving chronicles to the trash: delete_chronicles {"ids": ["desk-12", "desk-15"]}, all in one call;
-2. emptying a chronicle (most readings, or all categories);
+2. emptying a chronicle: removing more than half of its readings, or all its categories, in one call or in several close together;
 3. undoing over changes the user has made by hand since.
 Some clients show the question themselves. Otherwise the answer has "status": "confirmation_required" and nothing was changed: show "sayToUser" to the user, stop, and wait. Only if they say yes in their next message, call again with the same arguments and "confirmationTicket". The ticket is valid 10 minutes, once. Never confirm in their place.`,
 } as const;
@@ -117,7 +141,7 @@ ${DATA_RULE}`,
 **Calendar mode.** Send the time the clock showed, in the time zone of the chronicle: "2026-12-14 09:05", "2026-12-14 09:05:12" or "2026-12-14 09:05:12.250". Do not add an offset and do not convert to UTC. An instant with its offset ("2026-12-14T09:05:00+01:00") is also accepted. Time zones are IANA names: "Europe/Paris", "America/Montreal".
 - As a period bound (from, to), a date alone means the whole day. As the time of a reading, it means noon.
 - Answers give "local" (say this one to the user) and "instant" (exact, UTC).
-- "timeZoneSource": "stored" is reliable. "computer": the chronicle has none, the computer's zone is used. "utc": unknown, ask the user before quoting hours, and send "timeZone" to add_readings.
+- "timeZoneSource": "stored" is reliable. "computer": the chronicle has none, the computer's zone is used. "utc": unknown, ask the user before quoting hours, and send "timeZone" to add_readings or edit_readings.
 - After midnight the date changes: 23:50 then 00:10 is the next day.
 - Clock changes: the night the clocks go back, one hour happens twice. "2026-10-25 02:30" in Paris is refused (AMBIGUOUS_TIME); send "2026-10-25T02:30:00+02:00" for the first or "+01:00" for the second. In spring one hour does not exist (NONEXISTENT_TIME). Durations are always real elapsed time: that night from 22:00 to 06:00 lasts 9 hours.
 
@@ -164,9 +188,9 @@ ${WRITING.undo}`,
 - One tool result holds about 60 KB. Lists are paged ("nextCursor"); other answers are refused with TOO_LARGE and say which filter to add. Nothing is cut silently.
 - get_readings: 200 readings by default, 1,000 at most per page. Prefer format "csv" for long lists.
 - get_statistics: 20 chronicles per call.
-- Writing: 5,000 readings per call, 100,000 per chronicle, 100 categories and 500 observables per protocol sent. Send hundreds of readings in one call rather than many calls.
+- Writing: 5,000 readings per call, 100,000 per chronicle, 100 categories and 500 observables per protocol, 50 operations per call. Send hundreds of readings in one call rather than many calls.
 - A chronicle being recorded live cannot be changed until the recording ends.
-- Not possible here: recording live, video files, merging chronicles, emptying the trash, accounts and licences, turning this access on or off. Tell the user to do it in ActoGraph.
+- Not possible here: recording live, video files, moving the start or the end of a session inwards, pauses, groups of categories, descriptions of existing categories and observables, merging chronicles, emptying the trash, accounts and licences, turning this access on or off. Tell the user to do it in ActoGraph.
 - The desktop application must be open for "desk-" chronicles.
 - Tools that are not in your tool list do not exist in this version of ActoGraph.`,
 };
@@ -195,7 +219,7 @@ ${WRITING.tools}
 ${DATA_RULE}
 
 ## Topics
-Call actograph_guide with "topic": vocabulary, times, recipes (notes to a chronicle, adding readings, comparing), statistics, export, undo, limits.`;
+Call actograph_guide with "topic": vocabulary, times, recipes (notes to a chronicle, adding and correcting, comparing), statistics, export, undo, limits.`;
 
 export function guideText(topic: GuideTopic = 'overview'): string {
   return topic === 'overview' ? OVERVIEW : TOPICS[topic];
