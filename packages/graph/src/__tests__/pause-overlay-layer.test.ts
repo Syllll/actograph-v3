@@ -78,6 +78,26 @@ describe('PauseOverlayLayer', () => {
     layer.commit();
     displayClearSpy.mockRestore();
   });
+
+  it('dessine le temps entre deux séances avec le gris des pauses', () => {
+    const gap = { start: new Date(100), end: new Date(300) };
+    const ctx = createMockGraphContext({
+      sessionGaps: [gap],
+      getDateTimePos: (date) => new Date(date).getTime(),
+    });
+    const drawn = (layer: PauseOverlayLayer) => layer.container.children.flatMap((child) => {
+      const graphic = child as unknown as { rect: jest.Mock; fill: jest.Mock };
+      return graphic.rect.mock.calls.map((rect, i) => [rect, graphic.fill.mock.calls[i]?.[0]]);
+    });
+    const pauses = new PauseOverlayLayer({} as Application);
+    const gaps = new PauseOverlayLayer({} as Application, 'sessionGap', (c) => c.sessionGaps);
+
+    pauses.prepare(ctx);
+    gaps.prepare(ctx);
+
+    expect(drawn(pauses)).toEqual([]);
+    expect(drawn(gaps)).toEqual([[[100, 0, 200, 400], { color: 0x888888, alpha: 1 }]]);
+  });
 });
 
 describe('FriezeLayer double buffer', () => {

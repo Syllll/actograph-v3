@@ -109,6 +109,7 @@ function createMockDataArea(): DataArea {
     getGraphRenderOptions: () => ({}),
     getAxisStretch: () => ({ x: 1, y: 1 }),
     getPausePeriods: () => [],
+    getSessionGaps: () => [],
     getReadingsPerCategory: () => [
       {
         category,

@@ -69,6 +69,7 @@ export class GraphEngine {
   private readonly friezeLayer: FriezeLayer;
   private readonly seriesLayer: SeriesLayer;
   private readonly pauseLayer: PauseOverlayLayer;
+  private readonly sessionGapLayer: PauseOverlayLayer;
 
   private lastDrawErrors: ReadonlyArray<DrawError> = [];
   /**
@@ -91,7 +92,10 @@ export class GraphEngine {
     this.friezeLayer = new FriezeLayer(options.app, this.patternStore);
     this.seriesLayer = new SeriesLayer(options.app, this.patternStore);
     this.pauseLayer = new PauseOverlayLayer(options.app);
+    this.sessionGapLayer = new PauseOverlayLayer(options.app, 'sessionGap', (ctx) => ctx.sessionGaps);
 
+    // Temps entre deux séances : tout au fond, il ne cache aucun relevé.
+    this.worldRoot.addChild(this.sessionGapLayer.container);
     this.worldRoot.addChild(this.backgroundLayer.container);
     // Traits verticaux : au-dessus des arrière-plans, sous les frises et séries.
     this.worldRoot.addChild(this.verticalLineLayer.container);
@@ -118,6 +122,7 @@ export class GraphEngine {
       graphRenderOptions: dataArea.getGraphRenderOptions(),
       axisStretch: dataArea.getAxisStretch(),
       pausePeriods: dataArea.getPausePeriods(),
+      sessionGaps: dataArea.getSessionGaps(),
       readingsPerCategory: dataArea.getReadingsPerCategory(),
       getYPos: (categoryId: string, observableName: string) =>
         // Lookup scopé : un "On"/"Off" d'une autre catégorie ne doit pas
@@ -206,6 +211,7 @@ export class GraphEngine {
     this.friezeLayer.prepare(ctx, prepareOptions);
     this.seriesLayer.prepare(ctx, prepareOptions);
     this.pauseLayer.prepare(ctx);
+    this.sessionGapLayer.prepare(ctx);
 
     const clipRect = this.xAxis.isTimeRangeActive()
       ? computeWorldClipRect(
@@ -221,6 +227,7 @@ export class GraphEngine {
     this.friezeLayer.commit();
     this.seriesLayer.commit();
     this.pauseLayer.commit();
+    this.sessionGapLayer.commit();
     // Applied with the commit so the clip and the world stay coherent.
     this.applyWorldClip(clipRect);
 
@@ -300,6 +307,7 @@ export class GraphEngine {
     this.friezeLayer.clearAll();
     this.seriesLayer.clearAll();
     this.pauseLayer.clear();
+    this.sessionGapLayer.clear();
   }
 
   /** Legacy teardown — destroys display immediately; not used by full-paint path. */

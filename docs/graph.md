@@ -699,6 +699,7 @@ Une pause marque un intervalle temporel avec `PAUSE_START` et `PAUSE_END`.
 - `maskPauses: true` → overlay masqué (segments seuls, toujours continus).
 - Cette option appartient à l'API du moteur de rendu.
 - Intervalles : `getGraphPausePeriods` → `calculatePausePeriods` (`@actograph/core`).
+- Même gris pour le temps entre deux séances (`getGraphSessionGaps` → `calculateSessionGaps`), dans une couche `sessionGap` placée sous toutes les autres.
 
 ### Statistiques
 

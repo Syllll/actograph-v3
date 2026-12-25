@@ -270,6 +270,7 @@ describe('GraphEngine : ordre des couches', () => {
       getGraphRenderOptions: () => ({}),
       getAxisStretch: () => ({ x: 1, y: 1 }),
       getPausePeriods: () => [],
+      getSessionGaps: () => [],
       getReadingsPerCategory: () => [],
       getCategoryById: () => null,
       prepareHitArea: jest.fn(),
@@ -285,10 +286,12 @@ describe('GraphEngine : ordre des couches', () => {
     const internals = engine as unknown as Record<string, { container: unknown }>;
     const order = (engine.worldRoot as unknown as { children: unknown[] }).children;
     const indexOf = (key: string) => order.indexOf(internals[key]!.container);
-    expect(indexOf('backgroundLayer')).toBe(0);
-    expect(indexOf('verticalLineLayer')).toBe(1);
-    expect(indexOf('friezeLayer')).toBe(2);
-    expect(indexOf('seriesLayer')).toBe(3);
+    expect(indexOf('sessionGapLayer')).toBe(0);
+    expect(indexOf('backgroundLayer')).toBe(1);
+    expect(indexOf('verticalLineLayer')).toBe(2);
+    expect(indexOf('friezeLayer')).toBe(3);
+    expect(indexOf('seriesLayer')).toBe(4);
+    expect(indexOf('pauseLayer')).toBe(5);
   });
 });
 

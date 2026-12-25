@@ -1,5 +1,7 @@
 import { Application, Container } from 'pixi.js';
+import type { IPeriod } from '@actograph/core';
 import type { GraphContext } from '../engine/GraphContext';
+import type { LayerId } from '../engine/types';
 import { BaseLayer } from './Layer';
 import { BaseGraphic } from '../lib/base-graphic';
 import {
@@ -8,13 +10,22 @@ import {
 } from '../utils/pause-overlay.utils';
 import { safeRect } from '../utils/safe-graphics.utils';
 
+/**
+ * Bandes grises pleine hauteur du temps non observé. Sert deux fois : les pauses,
+ * par-dessus les tracés qui les traversent, et le temps entre deux séances, sous
+ * toutes les autres couches (rien n'y est tracé, un relevé isolé reste visible).
+ */
 export class PauseOverlayLayer extends BaseLayer {
   readonly container: Container;
   private displayGraphic: BaseGraphic;
   private paintGraphic: BaseGraphic;
 
-  constructor(private readonly app: Application) {
-    super('pause');
+  constructor(
+    app: Application,
+    id: LayerId = 'pause',
+    private readonly getPeriods: (ctx: GraphContext) => readonly IPeriod[] = (ctx) => ctx.pausePeriods,
+  ) {
+    super(id);
     this.container = new Container();
     this.displayGraphic = new BaseGraphic(app);
     this.paintGraphic = new BaseGraphic(app);
@@ -33,11 +44,11 @@ export class PauseOverlayLayer extends BaseLayer {
 
     const { bottomLeft, topRight } = bounds;
     this.paintGraphic.clear();
-    // Plage visible active : pauses bornées à la plage (sinon à l'axe entier).
+    // Plage visible active : bandes bornées à la plage (sinon à l'axe entier).
     const visibleX = ctx.getVisibleXBounds();
 
     const rects = computePauseOverlayRects(
-      [...ctx.pausePeriods],
+      [...this.getPeriods(ctx)],
       {
         leftX: visibleX?.left ?? bottomLeft.x,
         rightX: visibleX?.right ?? topRight.x,

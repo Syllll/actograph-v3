@@ -1,6 +1,6 @@
 import { ReadingTypeEnum } from '@actograph/core';
 import type { IReading } from '@actograph/core';
-import { getGraphPausePeriods } from '../utils/pause-periods.utils';
+import { getGraphPausePeriods, getGraphSessionGaps } from '../utils/pause-periods.utils';
 
 function mk(
   partial: Pick<IReading, 'type' | 'dateTime'> &
@@ -41,5 +41,20 @@ describe('pause-periods.utils', () => {
     ];
 
     expect(getGraphPausePeriods(readings)).toEqual([]);
+  });
+
+  it('renvoie le temps entre deux séances, jamais les pauses', () => {
+    const at = (minute: number) => new Date(Date.UTC(2024, 0, 1, 10, minute));
+    const readings = [
+      mk({ type: ReadingTypeEnum.START, dateTime: at(0) }),
+      mk({ type: ReadingTypeEnum.PAUSE_START, dateTime: at(2) }),
+      mk({ type: ReadingTypeEnum.PAUSE_END, dateTime: at(3) }),
+      mk({ type: ReadingTypeEnum.STOP, dateTime: at(10) }),
+      mk({ type: ReadingTypeEnum.START, dateTime: at(20) }),
+      mk({ type: ReadingTypeEnum.STOP, dateTime: at(30) }),
+    ];
+
+    expect(getGraphSessionGaps(readings)).toEqual([{ start: at(10), end: at(20) }]);
+    expect(getGraphPausePeriods(readings)).toEqual([{ start: at(2), end: at(3) }]);
   });
 });

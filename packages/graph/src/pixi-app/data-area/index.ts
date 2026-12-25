@@ -64,6 +64,7 @@ export class DataArea extends BaseGroup {
   private protocol: IProtocol | null = null;
   protected observation: IObservation | null = null;
   private pausePeriods: IPeriod[] = [];
+  private sessionGaps: IPeriod[] = [];
   private graphRenderOptions: IGraphRenderOptions = { ...DEFAULT_GRAPH_RENDER_OPTIONS };
   private axisStretch = { x: 1, y: 1 };
 
@@ -85,6 +86,10 @@ export class DataArea extends BaseGroup {
 
   public getPausePeriods(): readonly IPeriod[] {
     return this.pausePeriods;
+  }
+
+  public getSessionGaps(): readonly IPeriod[] {
+    return this.sessionGaps;
   }
 
   public getGraphRenderOptions(): IGraphRenderOptions {
@@ -212,6 +217,10 @@ export class DataArea extends BaseGroup {
 
   public setPausePeriods(periods: IPeriod[]): void {
     this.pausePeriods = periods;
+  }
+
+  public setSessionGaps(gaps: IPeriod[]): void {
+    this.sessionGaps = gaps;
   }
 
   public setGraphRenderOptions(options: IGraphRenderOptions): void {
