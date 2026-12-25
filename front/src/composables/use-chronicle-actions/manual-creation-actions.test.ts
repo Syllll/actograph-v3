@@ -9,6 +9,8 @@ const mockCreateObservation = jest.fn();
 const mockCloneProtocol = jest.fn();
 const mockLoadProtocol = jest.fn();
 const mockRouterPush = jest.fn();
+const mockStopWatching = jest.fn();
+let mockNavigationGuard: (to: { name: string }) => void;
 const mockNotify = jest.fn();
 const mockObservation = {
   sharedState: { currentObservation: { id: 55 } },
@@ -16,7 +18,10 @@ const mockObservation = {
   protocol: { methods: { loadProtocol: mockLoadProtocol } },
 };
 jest.mock('quasar', () => ({ useQuasar: () => ({ notify: mockNotify }) }));
-jest.mock('vue-router', () => ({ useRouter: () => ({ push: mockRouterPush }) }));
+jest.mock('vue-router', () => ({ useRouter: () => ({
+  push: mockRouterPush,
+  beforeEach: (guard: typeof mockNavigationGuard) => { mockNavigationGuard = guard; return mockStopWatching; },
+}) }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('src/composables/use-observation/use-readings', () => ({ waitForPendingReadingSynchronization: jest.fn() }));
@@ -72,6 +77,30 @@ describe('manual creation navigation and payload', () => {
       meta: { entryMode: 'manual', interface: 'atelier' } });
     await useChronicleActions().createObservation();
     expect(mockRouterPush).toHaveBeenCalledWith({ name: 'user_protocol' });
+  });
+
+  it('keeps the page opened by the user while the chronicle was being created', async () => {
+    mockCreateDialog.mockResolvedValue({ name: 'Direct', mode: 'calendar' });
+    mockCreateObservation.mockImplementationOnce(async () => { mockNavigationGuard({ name: 'user_protocol' }); });
+    await useChronicleActions().createObservation();
+    expect(mockRouterPush).not.toHaveBeenCalled();
+    expect(mockStopWatching).toHaveBeenCalledTimes(1);
+  });
+
+  it('still opens the arrival page after the automatic redirect to the usual page', async () => {
+    mockCreateDialog.mockResolvedValue({ name: 'Notes', mode: 'calendar', meta: { entryMode: 'manual' } });
+    mockCreateObservation.mockImplementationOnce(async () => { mockNavigationGuard({ name: 'user_observation' }); });
+    await useChronicleActions().createObservation();
+    expect(mockRouterPush).toHaveBeenCalledWith({ name: 'user_protocol' });
+  });
+
+  it('stops watching navigation when the creation fails', async () => {
+    jest.spyOn(console, 'error').mockImplementationOnce(() => undefined);
+    mockCreateDialog.mockResolvedValue({ name: 'Direct', mode: 'calendar' });
+    mockCreateObservation.mockRejectedValueOnce(new Error('offline'));
+    await useChronicleActions().createObservation();
+    expect(mockNotify).toHaveBeenCalled();
+    expect(mockStopWatching).toHaveBeenCalledTimes(1);
   });
 
   it('has no side effects when cancelled', async () => {

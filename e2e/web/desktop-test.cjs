@@ -43,6 +43,8 @@ async function createRecordedChronicle(page, chronicle) {
   await drawer.getByText('Nouvelle chronique', { exact: true }).click();
   await dialog.locator('input[type=text]:not([readonly])').first().fill(chronicle.name);
   await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
+  // La page Observation s'ouvre d'elle-même juste après la création.
+  await expect(page).toHaveURL(/#\/userspace\/observation/);
   await page.getByText('Constituer mon protocole', { exact: true }).click();
 
   const row = page.locator('.protocol-inline-add input:visible:not([readonly])').first();
