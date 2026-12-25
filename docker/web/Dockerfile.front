@@ -1,14 +1,14 @@
 FROM node:20 AS build
 WORKDIR /app/packages/core
 COPY packages/core/ ./
-RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile --non-interactive && yarn build
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn,sharing=locked yarn install --frozen-lockfile --non-interactive && yarn build
 WORKDIR /app/packages/graph
 COPY packages/graph/ ./
-RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile --non-interactive && yarn build
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn,sharing=locked yarn install --frozen-lockfile --non-interactive && yarn build
 WORKDIR /app/front
 COPY front/package.json front/yarn.lock ./
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
-RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile --non-interactive
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn,sharing=locked yarn install --frozen-lockfile --non-interactive
 COPY front/ ./
 # quasar.config.js reads ../changelog/*.json and the released version.
 COPY changelog/ /app/changelog/
