@@ -185,6 +185,7 @@ Le thème sombre couvre toutes les pages et les fenêtres détachées. Le graphe
 - Sur le bureau : créer une clé et coller un bloc de configuration dans l'application d'IA. ActoGraph doit rester ouvert.
 - Sur le web : l'application d'IA demande l'accès, et un écran d'accord montre où l'accès repart et si l'application est reconnue. Les applications connectées se coupent une à une.
 - L'IA peut lire les chroniques, calculer les statistiques, exporter, dessiner le graphe, créer une chronique complète avec des dizaines de relevés d'un coup, et corriger en masse.
+- 🧪 Votre assistant peut ranger les catégories dans des groupes (les grandes catégories dans l'Atelier d'un Parcours) : créer un groupe, y placer une catégorie ou l'en sortir, le renommer, le réordonner, le dissoudre. Il propose, vous décidez, et tout s'annule.
 - Un fichier trop gros pour la discussion est enregistré dans `Documents/Actograph/IA` sur le bureau. Sur le web, l'IA donne un lien de téléchargement direct, sans connexion, valable une heure pour toute personne qui l'a.
 - Trois actions demandent l'accord de l'utilisateur : supprimer des chroniques, vider une chronique, annuler par-dessus un travail fait à la main.
 - Dans les préférences, « Derniers changements de votre assistant » liste ses interventions, avec « Annuler » et « Restaurer la chronique ».
@@ -234,7 +235,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 
 ## Ce qui est disponible, ce qui est en test
 
-Au 25 décembre 2026, tout ce que décrit cette page pour le bureau et le web est dans la version officielle **3.3.0** : rien n'y est marqué 🧪. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
+Au 25 décembre 2026, tout ce que décrit cette page pour le bureau et le web est dans la version officielle **3.3.0**, sauf ce qui est marqué 🧪. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
 Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 

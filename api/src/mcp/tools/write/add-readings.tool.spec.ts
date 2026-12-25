@@ -247,6 +247,56 @@ describe('add_readings', () => {
     expect(await state(id)).toEqual(before);
   });
 
+  it('puts a new category in a group, after the others', async () => {
+    const id = await seed({
+      meta: {
+        timeZone: 'Europe/Paris',
+        categoryGroups: [{ name: 'Corps', showTitle: false }],
+      },
+      items: [
+        category('Posture', 'continuous', ['Debout', 'Assis', 'Penché'], {
+          meta: { group: 'Corps' },
+        }),
+        category('Événements', 'discrete', ['Appel']),
+      ],
+    });
+    const metaOf = async () => {
+      const [{ meta }] = await h.db.query(
+        `SELECT meta FROM observations WHERE id = ${id}`,
+      );
+      return typeof meta === 'string' ? JSON.parse(meta) : meta;
+    };
+    const [before, metaBefore] = [await state(id), await metaOf()];
+    const answer = await add(
+      id,
+      [{ ...local('09:30', 'Magasin'), category: 'Lieu' }],
+      {
+        onUnknownObservable: 'add',
+        newCategories: [
+          { category: 'Lieu', kind: 'state', group: 'Contexte' },
+          { category: 'Inutile', kind: 'event', group: 'Vide' },
+        ],
+        protocolBasis: GIVEN,
+      },
+    );
+    expect(answer.groups).toEqual([
+      { name: 'Corps', showTitle: false, categories: ['Posture'] },
+      { name: 'Contexte', showTitle: true, categories: ['Lieu'] },
+    ]);
+    expect((await metaOf()).categoryGroups).toEqual([
+      { name: 'Corps', showTitle: false },
+      { name: 'Contexte', showTitle: true },
+    ]);
+    expect((await state(id)).items[2].meta).toEqual({ group: 'Contexte' });
+    const { interventions } = await call('history', {});
+    expect(interventions[0].summary).toBe(
+      'Added 1 reading; put the new category "Lieu" in the group "Contexte"',
+    );
+    await call('undo', { chronicleId: `desk-${id}` });
+    expect(await state(id)).toEqual(before);
+    expect(await metaOf()).toEqual(metaBefore);
+  });
+
   it('never adds a name that matches several observables', async () => {
     const id = await seed({
       items: [category('Posture', 'continuous', ['Debout', 'debout'])],

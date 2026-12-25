@@ -83,6 +83,34 @@ function expectWellFormed(svg: string): void {
   expect(rest).not.toMatch(/&(?!(?:amp|lt|gt|quot|apos);)/);
 }
 
+/**
+ * Rendu factice retenu jusqu'à `release()` : l'ordre d'arrivée dans la file ne
+ * dépend plus de la vitesse de la base (30 ms ne suffisaient pas sur PostgreSQL).
+ */
+function heldRender() {
+  let open = false;
+  const held: Array<() => void> = [];
+  return {
+    wait: (): Promise<void> =>
+      open ? Promise.resolve() : new Promise((resolve) => held.push(resolve)),
+    release(): void {
+      open = true;
+      held.splice(0).forEach((resolve) => resolve());
+    },
+  };
+}
+
+/** Attend qu'un des appels soit refusé, pendant que les rendus sont retenus. */
+function firstRefusal(calls: Array<Promise<{ isError?: boolean }>>) {
+  return Promise.race(
+    calls.map((call) =>
+      call.then((result) =>
+        result.isError ? result : new Promise<never>(() => undefined),
+      ),
+    ),
+  );
+}
+
 const long = (count: number): ChronicleSeed => ({
   name: `${count} relevés`,
   meta: { timeZone: 'Europe/Paris' },
@@ -521,14 +549,18 @@ if (!built && process.env.ACTOGRAPH_REQUIRE_GRAPH === '1') {
       const render = jest.spyOn(host, 'render');
       let running = 0;
       let most = 0;
+      const gate = heldRender();
       render.mockImplementation(async () => {
         most = Math.max(most, ++running);
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await gate.wait();
         running--;
         return { svg: '<svg/>', width: 1, height: 1, period: null };
       });
       try {
-        const results = await Promise.all([1, 2, 3].map(() => draw({ id })));
+        const calls = [1, 2, 3].map(() => draw({ id }));
+        await firstRefusal(calls);
+        gate.release();
+        const results = await Promise.all(calls);
         expect(most).toBe(1);
         const errors = results.filter(({ isError }) => isError);
         expect(errors).toHaveLength(1);
@@ -552,21 +584,22 @@ if (!built && process.env.ACTOGRAPH_REQUIRE_GRAPH === '1') {
 
     it('leaves room for the other accounts on the website', async () => {
       const render = jest.spyOn(host, 'render');
+      const gate = heldRender();
       render.mockImplementation(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await gate.wait();
         return { svg: '<svg/>', width: 1, height: 1, period: null };
       });
       try {
         const theirs = await h.addChronicle('bob', TYPICAL);
         const door = 'web' as const;
         const webId = id.replace('desk', 'web');
-        const [first, second, other] = await Promise.all([
-          draw({ id: webId }, door),
-          draw({ id: webId }, door),
-          h.callTool(h.context('bob', { door }), 'render_graph', {
-            id: `web-${theirs}`,
-          }),
-        ]);
+        const mine = [draw({ id: webId }, door), draw({ id: webId }, door)];
+        const others = h.callTool(h.context('bob', { door }), 'render_graph', {
+          id: `web-${theirs}`,
+        });
+        await firstRefusal(mine);
+        gate.release();
+        const [first, second, other] = await Promise.all([...mine, others]);
         expect([first.isError, second.isError].filter(Boolean)).toHaveLength(1);
         expect(other.isError).toBeFalsy();
         // La place se libère à la fin du rendu.

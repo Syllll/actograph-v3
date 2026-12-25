@@ -12,6 +12,7 @@ import {
   collectProtocolColors,
   colorsForObservables,
   DEFAULT_GRAPH_PALETTE_ID,
+  getCategoryGroup,
   getNewCategoryDefaults,
   getGraphPalette,
   getStateEndObservable,
@@ -38,6 +39,8 @@ export interface CategoryInput {
   category: string;
   kind: CategoryKind;
   description?: string;
+  /** Groupe de catégories, créé s'il n'existe pas encore. */
+  group?: string;
   observables?: Array<string | ObservableInput>;
 }
 
@@ -89,6 +92,7 @@ export class ProtocolDraft {
     name: string;
     kind: CategoryKind;
     description?: string | null;
+    group?: string | null;
   }): IProtocolItem {
     const action =
       input.kind === 'state'
@@ -101,6 +105,7 @@ export class ProtocolDraft {
       action,
       ...(input.description && { description: input.description }),
       ...defaults,
+      ...(input.group && { meta: { ...defaults.meta, group: input.group } }),
       graphPreferences: {
         ...defaults.graphPreferences,
         ...colorFor(this.items),
@@ -231,6 +236,15 @@ export function addCheckedCategory(
       `${at}.description`,
       problems,
     ),
+    ...(input.group !== undefined && {
+      group: checkGroupName(
+        draft,
+        input.group,
+        `${at}.group`,
+        problems,
+        warnings,
+      ),
+    }),
   });
   (input.observables ?? []).forEach((entry, rank) => {
     const { name, description } =
@@ -270,6 +284,46 @@ export function checkCategoryName(
         twin.name,
       )}. Put all its observables together, or choose another name.`,
     });
+  }
+  return name;
+}
+
+/**
+ * Nom de groupe à écrire, ou `null` si un défaut a été noté. Comme dans
+ * l'application, seul le nom exact, après `trim`, désigne un groupe existant.
+ */
+export function checkGroupName(
+  draft: ProtocolDraft,
+  text: string,
+  field: string,
+  problems: Problems,
+  warnings: string[],
+  renamed?: string,
+): string | null {
+  const known = [
+    ...new Set(draft.items.map(getCategoryGroup).filter(Boolean)),
+  ] as string[];
+  if (known.includes(text.trim())) return text.trim();
+  const name = cleanName(text);
+  if (!name || name.length > TEXT_LIMITS.itemName) {
+    problems.add({
+      field,
+      code: 'INVALID_NAME',
+      message: name
+        ? `${field}: this name has ${name.length} characters, the maximum is ${TEXT_LIMITS.itemName}. Shorten it.`
+        : `${field}: the name of the group is empty. Send a name.`,
+    });
+    return null;
+  }
+  const lookalike = known.find(
+    (other) => other !== renamed && draft.fold(other) === draft.fold(name),
+  );
+  if (lookalike && lookalike !== name) {
+    warnings.push(
+      `The groups ${quote(lookalike)} and ${quote(
+        name,
+      )} differ only by case, accents or spaces. ActoGraph treats them as two groups: check that this is intended.`,
+    );
   }
   return name;
 }

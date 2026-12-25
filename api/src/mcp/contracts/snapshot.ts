@@ -2,6 +2,7 @@ import {
   ANNOTATIONS_META_KEY,
   CHRONICLE_INTERFACE_META_KEY,
   CHRONICLE_TYPE_META_KEY,
+  getCategoryGroup,
   MOBILE_GRAPH_STROKE_WIDTH_META_KEY,
   MOBILE_GRAPH_SUPPORT_CATEGORY_ID_META_KEY,
   OBSERVATION_META_KEYS,
@@ -247,14 +248,22 @@ export function withDisplayOf(
 
   const items = readItems(protocol?.items);
   const categories = new Set(items.map((item) => item?.id));
+  const groupsOf = (list: any[]) => new Set(list.map(getCategoryGroup));
+  const groups = groupsOf(items);
+  const groupsNow = groupsOf(readItems(current.protocol?.items));
   const show = (item: any): any => {
     const shown = now.items.get(String(item?.id));
     const children = Array.isArray(item?.children)
       ? { children: item.children.map(show) }
       : {};
     const support = shown?.graphPreferences?.supportCategoryId;
-    // Dessinée derrière une catégorie que l'annulation retire.
-    if (!shown || (support && !categories.has(support))) {
+    const group = shown?.graphPreferences?.supportGroupName?.trim();
+    // Dessinée derrière une catégorie ou un groupe que l'annulation retire.
+    if (
+      !shown ||
+      (support && !categories.has(support)) ||
+      (group && groupsNow.has(group) && !groups.has(group))
+    ) {
       return { ...item, ...children };
     }
     const { meta: old } = item;

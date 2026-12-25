@@ -757,6 +757,67 @@ describe('create_chronicle', () => {
       expect((await minutesOf(answer.id))('Ouvrier')).toBe(days * 1_440);
     });
 
+    it('creates the groups of the categories, in their order', async () => {
+      const [posture, place, events] = creation().protocol;
+      const answer = await done({
+        protocol: [
+          posture,
+          { ...place, group: ' Contexte ' },
+          { ...events, group: 'Contexte' },
+        ],
+      });
+      const { items, observation } = await stored(answer.id);
+      expect(items.map(({ meta }: any) => meta?.group)).toEqual([
+        undefined,
+        'Contexte',
+        'Contexte',
+      ]);
+      expect((observation.meta as any).categoryGroups).toEqual([
+        { name: 'Contexte', showTitle: true },
+      ]);
+      const groups = [
+        {
+          name: 'Contexte',
+          showTitle: true,
+          categories: ['Lieu', 'Événements'],
+        },
+      ];
+      expect(answer.protocol.groups).toEqual(groups);
+      const { protocol } = await call('get_chronicle', { id: answer.id });
+      expect(protocol.groups).toEqual(groups);
+
+      const problems = problemsOf(
+        await refused({
+          protocol: [{ ...posture, group: ' ' }, place, events],
+        }),
+      );
+      expect(problems).toEqual([
+        expect.objectContaining({
+          field: 'protocol[0].group',
+          code: 'INVALID_NAME',
+        }),
+      ]);
+    });
+
+    it('keeps the explicit end of a parcours in a group', async () => {
+      const answer = await done({
+        type: 'parcours',
+        readings: [],
+        protocol: [
+          {
+            category: 'Emploi',
+            kind: 'state',
+            observables: ['Ouvrier'],
+            group: 'Travail',
+          },
+        ],
+      });
+      expect((await stored(answer.id)).items[0].meta).toEqual({
+        explicitEnd: true,
+        group: 'Travail',
+      });
+    });
+
     it('copies the protocol of another chronicle of the same user', async () => {
       const source = await done({ readings: [] });
       const { items: original } = await stored(source.id);

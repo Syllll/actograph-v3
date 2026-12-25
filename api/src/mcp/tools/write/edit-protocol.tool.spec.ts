@@ -3,6 +3,8 @@ import {
   ORIGINAL_READINGS_META_KEY,
   readOriginalReadings,
 } from '@actograph/core';
+import { Protocol } from '@core/observations/entities/protocol.entity';
+import { Items } from '@core/observations/services/protocol/items';
 import type { McpContext } from '../../contracts/context';
 import { ERAS, McpHarness, startMcpHarness } from '../../test/mcp-harness';
 import { category } from '../read/fixtures';
@@ -398,6 +400,318 @@ describe('edit_protocol', () => {
         'INVALID_DISPLAY',
         'RESERVED_OBSERVABLE',
       ]);
+    });
+  });
+
+  describe('groups of categories', () => {
+    /** Vie : Posture. Travail (sans titre) : Tâche et Événements, qui vise Vie. */
+    const GROUPED = {
+      ...DAY,
+      meta: {
+        ...DAY.meta,
+        categoryGroups: [
+          { name: 'Travail', showTitle: false },
+          { name: 'Vie', showTitle: true },
+        ],
+      },
+      items: (DAY.items as any[]).map((entry, index) => ({
+        ...entry,
+        meta: { ...entry.meta, group: index ? 'Travail' : 'Vie' },
+        ...(index === 2 && {
+          graphPreferences: {
+            displayMode: 'verticalLine',
+            supportGroupName: 'Vie',
+          },
+        }),
+      })),
+    };
+    const grouped = () => h.addChronicle('alice', GROUPED);
+    const groupsOf = ({ items }: StoredChronicle) =>
+      items.map(({ meta }) => meta?.group ?? null);
+    const target = (chronicle: StoredChronicle) =>
+      item(chronicle, 'Événements').graphPreferences.supportGroupName;
+
+    it.each(ERAS)('creates groups, without a declaration (%s)', async (era) => {
+      const operations = [
+        { op: 'setGroup', category: 'tâche', group: ' Travail ' },
+        { op: 'setGroup', category: 'Posture', group: 'Corps' },
+        { op: 'setGroup', category: 'Événements', group: 'Travail' },
+      ];
+      const { answer, before, after } = await tools().editAndUndo(
+        'edit_protocol',
+        id,
+        { operations },
+        { era },
+      );
+      expect(before.meta).not.toHaveProperty('categoryGroups');
+      expect(groupsOf(after)).toEqual(['Corps', 'Travail', 'Travail']);
+      // Dans l'ordre des opérations, et non du protocole.
+      expect(after.meta?.categoryGroups).toEqual([
+        { name: 'Travail', showTitle: true },
+        { name: 'Corps', showTitle: true },
+      ]);
+      expect(item(after, 'Tâche').meta.explicitEnd).toBe(true);
+      expect(after.readings).toEqual(before.readings);
+      expect(answer.operations).toEqual([
+        {
+          op: 'setGroup',
+          category: 'Tâche',
+          group: 'Travail',
+          groupCreated: true,
+        },
+        {
+          op: 'setGroup',
+          category: 'Posture',
+          group: 'Corps',
+          groupCreated: true,
+        },
+        { op: 'setGroup', category: 'Événements', group: 'Travail' },
+      ]);
+      expect(answer.protocol.groups).toEqual([
+        {
+          name: 'Travail',
+          showTitle: true,
+          categories: ['Tâche', 'Événements'],
+        },
+        { name: 'Corps', showTitle: true, categories: ['Posture'] },
+      ]);
+      expect(answer.warnings).toEqual([
+        expect.stringMatching(
+          /order of the categories.*"Tâche", "Événements", "Posture"/,
+        ),
+      ]);
+    });
+
+    it('tells the history what changed', async () => {
+      const { edit: apply, call } = tools();
+      const chronicle = await grouped();
+      await apply('edit_protocol', chronicle, {
+        operations: [
+          { op: 'setGroup', category: 'Posture', group: 'Corps' },
+          { op: 'setGroup', category: 'Tâche', group: null },
+          { op: 'editGroup', group: 'Corps', to: 'Gestes', position: 0 },
+          { op: 'editGroup', group: 'Gestes', showTitle: false },
+          { op: 'removeGroup', group: 'Travail' },
+        ],
+      });
+      const { interventions } = await call('history', {
+        chronicleId: `desk-${chronicle}`,
+      });
+      expect(interventions[0].summary).toBe(
+        'Put "Posture" in the new group "Corps"; Took "Tâche" out of the group "Travail"; Renamed the group "Corps" to "Gestes"; Moved the group "Gestes"; Hid the title of the group "Gestes"; Removed the group "Travail" and kept its 1 category',
+      );
+    });
+
+    it('adds a category in a new group, or in an existing one', async () => {
+      const add = (name: string, group: string) => ({
+        op: 'addCategory',
+        name,
+        kind: 'event',
+        observables: [`${name} 1`],
+        group,
+      });
+      const { answer, after } = await edit(
+        [add('Bruit', 'Milieu'), add('Pause', 'Vie')],
+        await grouped(),
+      );
+      expect(item(after, 'Bruit').meta).toEqual({ group: 'Milieu' });
+      expect(item(after, 'Pause').meta).toEqual({ group: 'Vie' });
+      expect(after.meta?.categoryGroups.map(({ name }: any) => name)).toEqual([
+        'Travail',
+        'Vie',
+        'Milieu',
+      ]);
+      expect(answer.operations[0]).toMatchObject({ group: 'Milieu' });
+      expect(answer.warnings).toEqual([]);
+      // La déclaration reste exigée pour une catégorie.
+      const [problem] = await tools().refusals('edit_protocol', id, {
+        operations: [add('Bruit', 'Milieu')],
+      });
+      expect(problem.code).toBe('PROTOCOL_BASIS_REQUIRED');
+    });
+
+    it('drops a group that loses its last category, and its targets', async () => {
+      const { answer, after } = await edit(
+        [{ op: 'setGroup', category: 'Posture', group: null }],
+        await grouped(),
+      );
+      expect(item(after, 'Posture')).not.toHaveProperty('meta');
+      expect(after.meta?.categoryGroups).toEqual([
+        { name: 'Travail', showTitle: false },
+      ]);
+      expect(target(after)).toBeNull();
+      expect(answer.warnings.join()).toMatch(
+        /"Vie" has no category left.*"Événements" was drawn over the group "Vie"/,
+      );
+      const removed = await edit(
+        [{ op: 'remove', category: 'Posture', readings: 'delete' }],
+        await grouped(),
+      );
+      expect(removed.after.meta?.categoryGroups).toHaveLength(1);
+      expect(target(removed.after)).toBeNull();
+    });
+
+    it('keeps the place and title of a group emptied then filled again', async () => {
+      const { answer, after } = await edit(
+        [
+          { op: 'setGroup', category: 'Posture', group: null },
+          { op: 'setGroup', category: 'Tâche', group: 'Vie' },
+        ],
+        await grouped(),
+      );
+      expect(after.meta?.categoryGroups).toEqual(GROUPED.meta.categoryGroups);
+      expect(target(after)).toBe('Vie');
+      expect(answer.warnings.join()).not.toMatch(/no category left/);
+    });
+
+    it('renames a group with its targets, its place and its title', async () => {
+      const { answer, after } = await edit(
+        [
+          { op: 'editGroup', group: 'Vie', to: ' Vie   privée ' },
+          { op: 'editGroup', group: 'Travail', to: 'Emploi' },
+        ],
+        await grouped(),
+      );
+      expect(groupsOf(after)).toEqual(['Vie privée', 'Emploi', 'Emploi']);
+      expect(target(after)).toBe('Vie privée');
+      expect(after.meta?.categoryGroups).toEqual([
+        { name: 'Emploi', showTitle: false },
+        { name: 'Vie privée', showTitle: true },
+      ]);
+      expect(answer.warnings).toEqual([]);
+    });
+
+    it('merges two groups when the new name is taken, like the application', async () => {
+      const chronicle = await grouped();
+      const { answer, after } = await edit(
+        [{ op: 'editGroup', group: 'Vie', to: 'Travail' }],
+        chronicle,
+      );
+      expect(answer.operations[0]).toMatchObject({ merged: true });
+      expect(answer.warnings.join()).toMatch(/already a group "Travail"/);
+
+      const twin = await grouped();
+      const repository = h.db.getRepository(Protocol);
+      const service = {
+        findOne: (key: number) => repository.findOneBy({ id: key }),
+      };
+      const [{ id: protocolId }] = await h.db.query(
+        `SELECT id FROM protocols WHERE "observationId" = ${twin}`,
+      );
+      await new Items(service as any, repository as any).renameCategoryGroup({
+        protocolId,
+        from: 'Vie',
+        to: 'Travail',
+      });
+      const byApp = await tools().stored(twin);
+      expect(after.items).toEqual(byApp.items);
+      expect(after.meta).toEqual(byApp.meta);
+      expect(target(after)).toBe('Travail');
+    });
+
+    it('moves a group and shows its title', async () => {
+      const { answer, after } = await edit(
+        [
+          { op: 'editGroup', group: 'Travail', position: 9, showTitle: true },
+          { op: 'editGroup', group: 'Vie', showTitle: false },
+        ],
+        await grouped(),
+      );
+      expect(after.meta?.categoryGroups).toEqual([
+        { name: 'Vie', showTitle: false },
+        { name: 'Travail', showTitle: true },
+      ]);
+      expect(answer.operations[0]).toEqual({
+        op: 'editGroup',
+        group: 'Travail',
+        position: 1,
+        showTitle: true,
+      });
+      expect(answer.warnings).toEqual([]);
+    });
+
+    it('dissolves a group and keeps everything else', async () => {
+      const { answer, before, after } = await edit(
+        [{ op: 'removeGroup', group: 'Vie' }],
+        await grouped(),
+      );
+      expect(names(after)).toEqual([POSTURE, TASK, EVENTS]);
+      expect(groupsOf(after)).toEqual([null, 'Travail', 'Travail']);
+      expect(after.readings).toEqual(before.readings);
+      expect(target(after)).toBeNull();
+      expect(answer.operations[0]).toMatchObject({
+        categoriesKept: ['Posture'],
+      });
+      expect(answer.warnings.join()).toMatch(/over the whole graph/);
+    });
+
+    it('targets a group created in the same call', async () => {
+      const { after } = await edit([
+        { op: 'setGroup', category: 'Posture', group: 'Corps' },
+        {
+          op: 'setDisplay',
+          category: 'Événements',
+          displayMode: 'verticalLine',
+          targetGroup: 'Corps',
+        },
+        { op: 'editGroup', group: 'Corps', to: 'Gestes' },
+      ]);
+      expect(target(after)).toBe('Gestes');
+    });
+
+    it('refuses what it cannot do, with the groups there are', async () => {
+      const chronicle = await grouped();
+      const problems = await refusals(
+        [
+          { op: 'setGroup', category: 'Tâche', group: 'Nouveau' },
+          { op: 'editGroup', group: 'vie', showTitle: true },
+          { op: 'removeGroup', group: 'Loisirs' },
+          { op: 'editGroup', group: 'Vie' },
+          { op: 'editGroup', group: 'Vie', to: 'Vie' },
+          { op: 'editGroup', group: 'Vie', to: '  ' },
+          { op: 'setGroup', category: 'Postur', group: 'Vie' },
+          { op: 'setGroup', category: 'Posture', group: 'Vie' },
+          { op: 'setGroup', category: 'Posture', group: '' },
+          { op: 'setGroup', category: 'Posture', group: 'x'.repeat(201) },
+        ],
+        chronicle,
+      );
+      expect(problems.map(({ field, code }) => `${field} ${code}`)).toEqual([
+        'operations[1].group UNKNOWN_GROUP',
+        'operations[2].group UNKNOWN_GROUP',
+        'operations[3] NOTHING_TO_CHANGE',
+        'operations[4].to NOTHING_TO_CHANGE',
+        'operations[5].to INVALID_NAME',
+        'operations[6].category UNKNOWN_CATEGORY',
+        'operations[7].group NOTHING_TO_CHANGE',
+        'operations[8].group INVALID_NAME',
+        'operations[9].group INVALID_NAME',
+      ]);
+      expect(problems[0].suggestions).toEqual(['Vie']);
+      expect(problems[1].message).toContain(
+        'Groups: "Travail", "Vie", "Nouveau".',
+      );
+      const [none] = await refusals([{ op: 'removeGroup', group: 'Vie' }]);
+      expect(none.message).toContain('Groups: none.');
+      const [ungrouped] = await refusals([
+        { op: 'setGroup', category: 'Posture', group: null },
+      ]);
+      expect(ungrouped.message).toContain('already without a group');
+    });
+
+    it('warns about two groups that look the same', async () => {
+      const { answer } = await edit([
+        { op: 'setGroup', category: 'Posture', group: 'Vie' },
+        { op: 'setGroup', category: 'Tâche', group: 'vie' },
+      ]);
+      expect(answer.warnings.join()).toMatch(/groups "Vie" and "vie" differ/);
+    });
+
+    it('writes nothing when nothing changes', async () => {
+      const error = await tools().refuse('edit_protocol', await grouped(), {
+        operations: [{ op: 'editGroup', group: 'Travail', position: 0 }],
+      });
+      expect(error.code).toBe('NOTHING_TO_CHANGE');
     });
   });
 

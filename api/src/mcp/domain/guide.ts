@@ -35,14 +35,14 @@ const WRITING = {
   tools: `- New chronicle, with its protocol and readings, or with the protocol of another one: create_chronicle
 - Add readings, and observables they need: add_readings
 - Correct, shift, rename or remove existing readings: edit_readings
-- Change categories, observables, colours and display: edit_protocol
+- Change categories, their groups, observables, colours and display: edit_protocol
 - Change the name, description, type, time zone or annotations, or close an open recording: edit_chronicle
 - Move chronicles to the trash (corbeille): delete_chronicles (asks for a confirmation)
 - What the AI did, and undo it: history, undo`,
 
   create: `### Messy notes to a new chronicle
 1. Read all the notes. Fix typos ("assi" is "Assis"), expand abbreviations, choose one spelling per observable. Work out the dates; "yesterday" is relative to "now" in list_chronicles, or to the date the user gives.
-2. The protocol. If the user gives one, or names a chronicle that has it, use it as is. If not, deduce the observables from the notes and propose the grouping in ONE short message: each category, its kind, its observables. Add what else you need to know, such as the end time. Wait for a yes or corrections (topic "protocol"), then create everything in one call.
+2. The protocol. If the user gives one, or names a chronicle that has it, use it as is. If not, deduce the observables from the notes and propose the grouping in ONE short message: each category, its kind, its observables, and its group if you suggest any. Add what else you need to know, such as the end time. Wait for a yes or corrections (topic "protocol"), then create everything in one call.
 3. Every observable name must be unique in the whole protocol, because readings refer to observables by name. "Autre" in two categories must become "Autre (posture)" and "Autre (lieu)".
 4. Notes typed afterwards are type "manual", the default. "direct" and "chronometer" are for observations the user will record live.
 5. Send everything in ONE create_chronicle call: name, mode, time zone, session, protocol, readings. For example:
@@ -93,6 +93,7 @@ Same principle, with "operations". "category" and "observable" accept a name or 
 - {"op": "remove", "observable": "Alarme", "readings": "delete"}. Without "readings", removing something that has readings is refused and says how many: ask the user. To merge two observables: {"op": "remove", "observable": "Marche", "readings": "reassign", "reassignTo": "Debout"}
 - {"op": "setDisplay", "observable": "Debout", "color": "#2563eb"}. For a category also: {"op": "setDisplay", "category": "Posture", "displayMode": "frieze"}
 - {"op": "setKind", "category": "Événements", "kind": "state"} changes its statistics.
+- Groups of categories, agreed with the user (topic "protocol"): "setGroup" puts a category in a group, created if it is new, or takes it out with null; "editGroup" renames a group ("to"), moves it among the groups ("position") or hides its title on the graph ("showTitle"); "removeGroup" dissolves a group and keeps its categories. No "protocolBasis" is needed. For example: {"chronicleId": "desk-12", "operations": [{"op": "setGroup", "category": "Posture", "group": "Activité"}, {"op": "setGroup", "category": "Événements", "group": "Contexte"}, {"op": "editGroup", "group": "Contexte", "position": 0, "showTitle": false}]}
 Here too, "excludedFromAnalysis" counts only the readings that this call renamed or reassigned: 0 says nothing about the others.
 
 ### Change the chronicle itself: edit_chronicle
@@ -156,10 +157,15 @@ Check them with the user:
 - Every observable name is unique in the whole protocol.
 - Advice, not a limit: live, few observables are easier to record reliably. A video can be watched several times.
 
+## Groups of categories
+Categories can be put in groups ("groupes"; called "grandes catégories" in the Atelier of a "parcours" chronicle), for example "Emploi" and "Formation" in "Vie professionnelle". A group has a title on the graph and its own statistics (get_statistics, kind "general"). Groups are optional and hold categories, never observables or other groups. The graph draws the categories without a group first, then each group in order.
+You may SUGGEST groups when there are many categories or natural themes, but the user decides, as for the rest of the protocol. Show the groups in the table they accept, and never group silently. Then send "group" with each new category, or "setGroup" in edit_protocol for a category that exists.
+
+## Drawing
 How the graph draws a category is a separate choice, made afterwards with "setDisplay" in edit_protocol: a state as lines, a frieze ("frise") or a background ("arrière-plan"); an event on its own row or as vertical lines ("trait vertical"). A "parcours" chronicle (life or career course) draws its states as friezes and gives each an end marker. In the other types, the user turns on an explicit end ("fin explicite") in ActoGraph.
 
 ## Before creating
-1. Show the protocol as a small table: category, kind, observables with their definitions. Say which hypothesis each category serves.
+1. Show the protocol as a small table: group if there are any, category, kind, observables with their definitions. Say which hypothesis each category serves.
 2. Wait for an explicit yes. Apply the corrections.
 3. Create it. Write the goal and the hypotheses in "description" of the chronicle, in the user's language, and declare them, in the user's words:
    "protocolBasis": {"source": "built_with_user", "goal": "Comprendre pourquoi les préparateurs ont mal au dos en fin de poste", "hypotheses": ["Ils se penchent surtout pour les produits du bas", "Le rythme augmente après 11 h"]}
@@ -172,6 +178,7 @@ const TOPICS: Record<Exclude<GuideTopic, 'overview'>, string> = {
 | Chronicle (chronique) | One observation: a name, a protocol, readings, a graph. |
 | Protocol (protocole) | The observation grid: categories containing observables. |
 | State category (catégorie continue), kind "state" | One observable at a time; it lasts until the next reading of the same category, or the end of the session. Has durations. |
+| Group of categories (groupe, or grande catégorie in the Atelier) | Optional: categories shown together under a title, with their own statistics. |
 | Event category (catégorie ponctuelle), kind "event" | Points in time. Has counts, never durations. |
 | Observable | What is observed: "Debout", "Appel". Its name is unique in the protocol. |
 | Reading (relevé) | One line of the chronicle, at one instant. |
@@ -246,7 +253,7 @@ ${WRITING.undo}`,
 - get_statistics: 20 chronicles per call.
 - Writing: 5,000 readings per call, 100,000 per chronicle (20,000 on the website), 100 categories and 500 observables per protocol, 50 operations per call, 300 changes per hour (on the website, dry runs count too). Send hundreds of readings in one call rather than many calls.
 - A chronicle being recorded live cannot be changed until the recording ends.
-- Not possible here: recording live, video files, moving the start or the end of a session inwards, pauses, groups of categories, descriptions of existing categories and observables, merging chronicles, emptying the trash, accounts and licences, turning this access on or off. Tell the user to do it in ActoGraph.
+- Not possible here: recording live, video files, moving the start or the end of a session inwards, pauses, descriptions of existing categories and observables, merging chronicles, emptying the trash, accounts and licences, turning this access on or off. Tell the user to do it in ActoGraph.
 - The desktop application must be open for "desk-" chronicles.
 - Tools that are not in your tool list do not exist in this version of ActoGraph.`,
 };

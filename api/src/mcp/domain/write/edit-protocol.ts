@@ -10,9 +10,8 @@ import {
   hasExplicitStateEnd,
   isContinuousCategory,
   isStateEndObservable,
-  OBSERVATION_META_KEYS,
+  getCategoryGroup,
   ProtocolItemActionEnum,
-  syncCategoryGroups,
   type IProtocolItem,
 } from '@actograph/core';
 import { parseChronicleId } from '../../contracts/ids';
@@ -22,16 +21,19 @@ import {
   ChronicleView,
   toView,
 } from '../read/chronicle-view';
-import { quote } from '../read/names';
+import { quote, quoteList } from '../read/names';
+import { categoriesOf, describeGroups, GROUPS_KEY } from '../category-groups';
 import { AnnotationsDraft } from './annotations-draft';
 import { count } from './confirmations';
 import { applyDisplay, clearSupport, DisplayInput } from './display-settings';
+import { GroupsDraft, setCategoryGroup } from './groups-draft';
 import { Problem, Problems } from './problems';
 import {
   addCheckedCategory,
   addCheckedObservable,
   CategoryKind,
   checkCategoryName,
+  checkGroupName,
   checkObservableName,
   findCategory,
   findObservable,
@@ -58,6 +60,7 @@ export type ProtocolOperation =
       name: string;
       kind: CategoryKind;
       description?: string;
+      group?: string;
       observables?: Array<string | ObservableInput>;
       position?: number;
     }
@@ -74,7 +77,16 @@ export type ProtocolOperation =
       reassignTo?: string;
     })
   | (Target & DisplayInput & { op: 'setDisplay' })
-  | { op: 'setKind'; category: string; kind: CategoryKind };
+  | { op: 'setKind'; category: string; kind: CategoryKind }
+  | { op: 'setGroup'; category: string; group: string | null }
+  | {
+      op: 'editGroup';
+      group: string;
+      to?: string;
+      position?: number;
+      showTitle?: boolean;
+    }
+  | { op: 'removeGroup'; group: string };
 
 type Operation<Name> = Extract<ProtocolOperation, { op: Name }>;
 
@@ -168,6 +180,9 @@ class ProtocolEdit {
   private readonly problems: Problems;
   private readonly warnings: string[] = [];
   private readonly annotations: AnnotationsDraft;
+  private readonly groups: GroupsDraft;
+  /** Vrai si une catégorie est entrée dans un groupe, ou en est sortie. */
+  private regrouped = false;
 
   constructor(
     private readonly view: ChronicleView,
@@ -179,15 +194,30 @@ class ProtocolEdit {
     this.protocol = new ProtocolDraft(view.items, before.meta);
     this.draft = new ReadingsDraft(before);
     this.annotations = new AnnotationsDraft(before, this.protocol.items);
+    this.groups = new GroupsDraft(
+      before.meta?.[GROUPS_KEY],
+      view.items,
+      this.protocol.items,
+    );
   }
 
   run(operations: readonly ProtocolOperation[]) {
     const { draft, protocol, warnings, view } = this;
-    const done = operations.map((operation, index) => ({
-      op: operation.op,
-      ...this.apply(operation, `operations[${index}]`),
-    }));
+    const done = operations.map((operation, index) => {
+      const report = this.apply(operation, `operations[${index}]`);
+      this.groups.track();
+      return { op: operation.op, ...report };
+    });
     this.problems.throwIfAny();
+    this.groups.settle(warnings);
+    if (this.regrouped && this.groups.reordered()) {
+      warnings.push(
+        `The order of the categories on the graph changed, because those without a group come first, then each group: ${quoteList(
+          this.groups.namesInOrder(),
+        )}.`,
+      );
+    }
+    const groups = describeGroups(this.groups.live(), protocol.items);
     this.annotations.reconcile(protocol);
     warnings.push(...draft.review(protocol, view.clock));
     const annotationsChanged = this.annotations.changed();
@@ -198,6 +228,7 @@ class ProtocolEdit {
         categories: protocol.items.length,
         observables: protocol.observables().length,
         endMarkers: protocol.endMarkers(),
+        ...(groups.length && { groups }),
       },
       readings: draft.tally(protocol),
       ...(annotationsChanged && { annotationsChanged }),
@@ -207,14 +238,7 @@ class ProtocolEdit {
   }
 
   metaChange(): Record<string, unknown> {
-    const key = OBSERVATION_META_KEYS.categoryGroups;
-    const groups = this.before.meta?.[key];
-    const synced =
-      Array.isArray(groups) && syncCategoryGroups(groups, this.protocol.items);
-    return {
-      ...this.annotations.metaChange(),
-      ...(synced && synced.length !== groups.length && { [key]: synced }),
-    };
+    return { ...this.annotations.metaChange(), ...this.groups.metaChange() };
   }
 
   private apply(operation: ProtocolOperation, at: string): Report | undefined {
@@ -233,6 +257,12 @@ class ProtocolEdit {
         return this.setDisplay(operation, at);
       case 'setKind':
         return this.setKind(operation, at);
+      case 'setGroup':
+        return this.setGroup(operation, at);
+      case 'editGroup':
+        return this.editGroup(operation, at);
+      case 'removeGroup':
+        return this.removeGroup(operation, at);
     }
   }
 
@@ -269,8 +299,18 @@ class ProtocolEdit {
         )} has no observable yet: nothing can be recorded in it. Add some with "addObservable".`,
       );
     }
-    this.sentences.push(`Added the category ${quote(category.name)}`);
-    return { category: category.name, observables, position };
+    const group = getCategoryGroup(category);
+    this.sentences.push(
+      `Added the category ${quote(category.name)}${
+        group ? ` in the group ${quote(group)}` : ''
+      }`,
+    );
+    return {
+      category: category.name,
+      ...(group && { group }),
+      observables,
+      position,
+    };
   }
 
   private addObservable(
@@ -709,6 +749,136 @@ class ProtocolEdit {
     }
     this.sentences.push(`Made ${quote(category.name)} a category of ${kind}s`);
     return { category: category.name, kind, readingsAffected: affected };
+  }
+
+  private setGroup(
+    { category: wanted, group }: Operation<'setGroup'>,
+    at: string,
+  ): Report | undefined {
+    const { protocol, problems, warnings } = this;
+    const category = this.category(wanted, at);
+    const field = `${at}.group`;
+    const name =
+      group === null
+        ? null
+        : checkGroupName(protocol, group, field, problems, warnings);
+    if (!category || (group !== null && name === null)) return undefined;
+    const from = getCategoryGroup(category);
+    if (from === name) {
+      problems.add({
+        field,
+        code: 'NOTHING_TO_CHANGE',
+        message: `${field}: ${quote(category.name)} is already ${
+          name === null ? 'without a group' : `in the group ${quote(name)}`
+        }. Remove this operation.`,
+      });
+      return undefined;
+    }
+    const created = name !== null && !categoriesOf(protocol.items, name).length;
+    setCategoryGroup(category, name);
+    this.regrouped = true;
+    this.sentences.push(
+      name === null
+        ? `Took ${quote(category.name)} out of the group ${quote(from ?? '')}`
+        : `Put ${quote(category.name)} in the ${
+            created ? 'new ' : ''
+          }group ${quote(name)}`,
+    );
+    return {
+      category: category.name,
+      group: name,
+      ...(from !== null && { from }),
+      ...(created && { groupCreated: true }),
+    };
+  }
+
+  private editGroup(
+    { group: wanted, to, position, showTitle }: Operation<'editGroup'>,
+    at: string,
+  ): Report | undefined {
+    const { groups, protocol, problems, warnings } = this;
+    const known = groups.find(wanted, `${at}.group`, problems);
+    if (to === undefined && position === undefined && showTitle === undefined) {
+      problems.add({
+        field: at,
+        code: 'NOTHING_TO_CHANGE',
+        message: `${at}: send at least one of "to" (new name), "position" and "showTitle".`,
+      });
+      return undefined;
+    }
+    const name =
+      to === undefined || !known
+        ? known?.name
+        : checkGroupName(
+            protocol,
+            to,
+            `${at}.to`,
+            problems,
+            warnings,
+            known.name,
+          );
+    if (!known || !name) return undefined;
+    const from = known.name;
+    if (to !== undefined && !this.changes(from, name, at)) return undefined;
+    const merged =
+      name !== from && categoriesOf(protocol.items, name).length > 0;
+    const done: string[] = [];
+    if (name !== from) {
+      groups.rename(from, name);
+      if (merged) {
+        this.regrouped = true;
+        warnings.push(
+          `There was already a group ${quote(name)}: the categories of ${quote(
+            from,
+          )} joined it.`,
+        );
+      }
+      done.push(
+        merged
+          ? `Merged the group ${quote(from)} into ${quote(name)}`
+          : `Renamed the group ${quote(from)} to ${quote(name)}`,
+      );
+    }
+    let placed: number | undefined;
+    if (position !== undefined) {
+      placed = groups.moveTo(name, position);
+      done.push(`Moved the group ${quote(name)}`);
+    }
+    if (showTitle !== undefined) {
+      groups.showTitle(name, showTitle);
+      done.push(
+        `${showTitle ? 'Showed' : 'Hid'} the title of the group ${quote(name)}`,
+      );
+    }
+    this.sentences.push(...done);
+    return {
+      group: from,
+      ...(name !== from && { to: name }),
+      ...(merged && { merged }),
+      ...(placed !== undefined && { position: placed }),
+      ...(showTitle !== undefined && { showTitle }),
+    };
+  }
+
+  private removeGroup(
+    { group: wanted }: Operation<'removeGroup'>,
+    at: string,
+  ): Report | undefined {
+    const known = this.groups.find(wanted, `${at}.group`, this.problems);
+    if (!known) return undefined;
+    const members = this.groups.dissolve(known.name, this.warnings);
+    this.regrouped = true;
+    this.sentences.push(
+      `Removed the group ${quote(known.name)} and kept its ${count(
+        members.length,
+        'category',
+        'categories',
+      )}`,
+    );
+    return {
+      group: known.name,
+      categoriesKept: members.map(({ name }) => name),
+    };
   }
 
   private category(

@@ -1,5 +1,6 @@
 import { ProtocolRepository } from '@core/observations/repositories/protocol.repository';
 import { ProtocolService } from './index.service';
+import { renameCategoryGroupInItems } from './rename-category-group';
 import {
   BadRequestException,
   ConflictException,
@@ -1185,21 +1186,7 @@ export class Items {
     }
     const originalItems = protocol.items;
     const items = this.getItemsAsJson(protocol.items);
-    for (const item of items) {
-      if (!isGraphCategoryType(item.type)) continue;
-      if (
-        typeof item.meta?.group === 'string' &&
-        item.meta.group.trim() === from
-      ) {
-        item.meta = { ...item.meta, group: to };
-      }
-      if (item.graphPreferences?.supportGroupName === from) {
-        item.graphPreferences = {
-          ...item.graphPreferences,
-          supportGroupName: to,
-        };
-      }
-    }
+    renameCategoryGroupInItems(items, from, to);
     protocol.items = JSON.stringify(items);
 
     let categoryGroups: unknown = [];

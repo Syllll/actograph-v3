@@ -12,6 +12,7 @@ import {
   ReadingTypeEnum,
   resolveGraphColor,
 } from '@actograph/core';
+import { describeGroups, GROUPS_KEY } from '../category-groups';
 import { describeAnnotations } from './annotations';
 import {
   CategoryView,
@@ -132,7 +133,12 @@ function describeProtocol(
       readingCount: counts.get(name) ?? 0,
       ...(stateEnd && { marksStateEnd: true }),
     }));
+  const groups = describeGroups(
+    view.chronicle.meta?.[GROUPS_KEY],
+    view.categories.map(({ item }) => item),
+  );
   return {
+    ...(groups.length && { groups }),
     categories: view.categories.map((category, order) => {
       const { item, name, kind } = category;
       const group = getCategoryGroup(item);

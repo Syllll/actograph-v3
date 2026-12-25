@@ -11,7 +11,6 @@ import {
   getChronicleTypeDefinition,
   getLocalTimeZone,
   normalizeCategoryGroups,
-  OBSERVATION_META_KEYS,
   ObservationType,
   validateProtocolStructure,
 } from '@actograph/core';
@@ -21,10 +20,12 @@ import { Protocol } from '@core/observations/entities/protocol.entity';
 import { EntityManager } from 'typeorm';
 import { parseChronicleId } from '../../contracts/ids';
 import type { McpCallContext, McpToolDeps } from '../../contracts/tool';
+import { describeGroups, GROUPS_KEY } from '../category-groups';
 import { assertProtocolReadable, toView } from '../read/chronicle-view';
 import { Clock, formatTime } from '../read/times';
 import { assertReadingsPerCall } from './chronicle-writer';
 import { count, quoteName } from './confirmations';
+import { groupsChange } from './groups-draft';
 import { instantReader } from './instants';
 import { Problems } from './problems';
 import {
@@ -166,10 +167,8 @@ async function planCreation(
     draft = new ProtocolDraft(copyItems(source.items), meta);
     protocolDescription = source.chronicle.protocol?.description ?? null;
     // L'ordre et les titres des groupes de catégories vont avec le protocole.
-    const groups = normalizeCategoryGroups(
-      source.chronicle.meta?.[OBSERVATION_META_KEYS.categoryGroups],
-    );
-    if (groups.length) meta[OBSERVATION_META_KEYS.categoryGroups] = groups;
+    const groups = normalizeCategoryGroups(source.chronicle.meta?.[GROUPS_KEY]);
+    if (groups.length) meta[GROUPS_KEY] = groups;
     if (!validateProtocolStructure(draft.items).valid) {
       problems.add({
         field: 'copyProtocolFrom',
@@ -187,6 +186,7 @@ async function planCreation(
       });
     }
     draft = draftProtocol(input.protocol ?? [], meta, problems, warnings);
+    Object.assign(meta, groupsChange(undefined, undefined, [], draft.items));
   }
 
   const readInstant = clock && instantReader(clock);
@@ -228,6 +228,7 @@ async function planCreation(
   }
 
   const endMarkers = draft.endMarkers();
+  const groups = describeGroups(meta[GROUPS_KEY], draft.items);
   return {
     name,
     description,
@@ -250,6 +251,7 @@ async function planCreation(
           endMarkersNote:
             'A state lasts until the next one of its category. To end it without starting another, add a reading with the end marker of the category.',
         }),
+        ...(groups.length && { groups }),
       },
       readings: tally(planned.readings),
       ...(planned.matchedNames.length && {
