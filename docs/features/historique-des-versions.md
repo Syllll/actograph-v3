@@ -39,7 +39,7 @@ Un fichier par version, `changelog/X.Y.Z.json`, avec `version`, `date`, `targets
 
 Chaque application ne montre que les versions de sa propre cible, dans l'historique comme dans la fenêtre de mise à jour. Les versions `mobile` ne sont montrées nulle part pour l'instant. Une entrée `desktop` regroupe donc tout ce qui a changé depuis la version `desktop` précédente. Ce que chaque tag exige est dans [Cibles](../deployment.md#cibles).
 
-L'application web ne liste que les versions `web` : tant qu'aucune n'est publiée (c'est le cas au 25 décembre 2026), son historique affiche « L'historique de cette version n'est pas encore disponible. ». Le premier tag web y fait entrer sa propre version, puisque son entrée doit lister `web`.
+L'application web ne liste que les versions `web` : la première est la 3.2.0. Chaque tag web y fait entrer sa propre version, puisque son entrée doit lister `web`.
 
 ## Le trajet des données
 

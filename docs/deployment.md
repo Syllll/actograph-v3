@@ -89,7 +89,7 @@ Le champ `targets` de l'entrée doit lister **toutes les cibles du tag**. Une en
 - L'ancienne préversion `preprod-vX.Y.Z` du bureau et un déploiement web de test (`web-vX.Y.Z-test`) n'exigent que l'existence de l'entrée, quelles que soient ses cibles : ils ne sont publiés pour personne, et `web` désigne la production.
 - Le site affiche une version web dès que son entrée arrive sur `main` (une version du bureau attend, elle, sa release). **Commiter une entrée `web`, ou ajouter `web` à une entrée, juste avant le tag web.**
 - Un tag seulement mobile n'exige pas d'entrée. Si le fichier de son numéro existe, il doit lister `mobile`.
-- L'application web ne liste que les versions `web`. Tant qu'aucune n'est publiée, son historique indique qu'il n'est pas encore disponible ; le premier tag web y fait entrer sa propre version.
+- L'application web ne liste que les versions `web`. La première est la 3.2.0.
 
 ### Promouvoir une version de test
 

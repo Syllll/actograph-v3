@@ -51,7 +51,7 @@ Voir les sources du [chargement](../front/src/pages/gateway/Loading.vue), de la 
 
 ## Quel accès dans le navigateur ?
 
-**ActoGraph Web fonctionne en développement local.** L’adresse `https://v3.actograph.io` reste la cible de déploiement. Le service n’est pas ouvert au public. La [version web locale](web.md) utilise des comptes fictifs sur un site simulé. Ne jamais y saisir de vrais identifiants.
+**ActoGraph Web est ouvert à l’adresse `https://v3.actograph.io`**, avec les comptes d’actograph.io. La [version web locale](web.md) du développement utilise des comptes fictifs sur un site simulé : ne jamais y saisir de vrais identifiants.
 
 Le formulaire utilise la [connexion du site](authentification.md#version-web). Avec le service de comptes réel, l’inscription et la récupération du mot de passe renvoient au site. L’application retrouve le profil associé à l’identifiant du site ou le crée à la première connexion. À chaque connexion, le site vérifie les licences du compte.
 
