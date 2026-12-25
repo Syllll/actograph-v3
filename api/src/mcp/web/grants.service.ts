@@ -1,7 +1,7 @@
 import { lockObservationOwner } from '@core/observations/services/observation-quota';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { EntityManager, IsNull, LessThanOrEqual } from 'typeorm';
+import { EntityManager, In, IsNull, LessThanOrEqual, Like } from 'typeorm';
 import { toUserId, UserId } from '../contracts/context';
 import type {
   McpWebClientOrigin,
@@ -25,11 +25,22 @@ const ACCESS_LIFETIME = 3600 * SECOND;
 const GRANT_LIFETIME = 30 * 86_400 * SECOND;
 /** Plusieurs processus d'un même client, ou une réponse perdue en route. */
 const REUSE_GRACE = 60 * SECOND;
+/** Jetons différents rendus à qui présente le même dans ce délai. */
+const MAX_CHILDREN = 8;
 const LAST_USED_PRECISION = 60 * SECOND;
 
 export const ACCESS_PREFIX = 'agw_at_';
 const REFRESH_PREFIX = 'agw_rt_';
 const CODE_PREFIX = 'agw_ac_';
+
+/**
+ * `kind` porte aussi l'origine du jeton, faute d'une colonne pour elle : un
+ * renouvellement cite celui (ou le code) dont il est né, un accès cite le
+ * renouvellement délivré avec lui.
+ */
+const refreshFrom = (parent: string) => `refresh:${parent}`;
+const accessWith = (refresh: string) => `access:${refresh}`;
+const isKind = (kind: 'access' | 'refresh') => Like(`${kind}:%` as typeof kind);
 
 const newSecret = (prefix: string) =>
   prefix + randomBytes(32).toString('base64url');
@@ -115,7 +126,7 @@ export class WebGrants {
         ) {
           return this.revoke(manager, id, 'code-rejected');
         }
-        return this.issue(manager, grant);
+        return this.issue(manager, grant, codeHash);
       },
     );
   }
@@ -126,7 +137,7 @@ export class WebGrants {
       async (manager) => {
         const token = await manager.findOneBy(OAuthToken, {
           hash,
-          kind: 'refresh',
+          kind: isKind('refresh'),
         });
         return token && manager.findOneBy(OAuthGrant, { id: token.grantId });
       },
@@ -140,27 +151,57 @@ export class WebGrants {
         // `/mcp`, mais l'application reprend seule à la prochaine connexion.
         if (refusal && !isRecoverable(refusal)) return null;
         const now = Date.now();
-        const consumed = await manager.update(
-          OAuthToken,
-          { hash, usedAt: IsNull() },
-          { usedAt: now },
-        );
-        if (consumed.affected !== 1) {
-          const token = await manager.findOneBy(OAuthToken, { hash });
-          if (!token?.usedAt) return null;
+        const token = await manager.findOneBy(OAuthToken, { hash });
+        if (!token) return null;
+        if (token.usedAt === null) {
+          await manager.update(OAuthToken, { hash }, { usedAt: now });
+          await this.dropSiblings(manager, token);
+        } else {
           if (now - token.usedAt > REUSE_GRACE) {
             this.logger.warn(
               `Refresh token reused: connection ${grant.id} revoked`,
             );
             return this.revoke(manager, grant.id, 'refresh-reused');
           }
+          const children = await manager.findBy(OAuthToken, {
+            grantId: grant.id,
+            kind: refreshFrom(hash),
+          });
+          // Un descendant a déjà servi : en rendre un autre ferait une seconde
+          // lignée, que plus rien ne départagerait.
+          if (
+            children.length >= MAX_CHILDREN ||
+            children.some(({ usedAt }) => usedAt !== null)
+          ) {
+            return null;
+          }
         }
         if (!this.refreshes.take(grant.id)) {
           throw new OAuthError('temporarily_unavailable', 'Too many', 429);
         }
-        return this.issue(manager, grant);
+        return this.issue(manager, grant, hash);
       },
     );
+  }
+
+  /**
+   * Un jeton présenté deux fois dans le délai a donné plusieurs suites. Dès que
+   * l'une sert, les autres tombent avec leurs accès : il ne reste qu'une lignée,
+   * et une copie volée ne survit pas à côté de l'originale.
+   */
+  private async dropSiblings(
+    manager: EntityManager,
+    { hash, grantId, kind }: OAuthToken,
+  ): Promise<void> {
+    const siblings = (await manager.findBy(OAuthToken, { grantId, kind }))
+      .map((token) => token.hash)
+      .filter((other) => other !== hash);
+    if (!siblings.length) return;
+    await manager.delete(OAuthToken, { grantId, hash: In(siblings) });
+    await manager.delete(OAuthToken, {
+      grantId,
+      kind: In(siblings.map(accessWith)),
+    });
   }
 
   /** Demandée par l'application : détenir le jeton suffit pour y renoncer. */
@@ -228,6 +269,8 @@ export class WebGrants {
   private async issue(
     manager: EntityManager,
     grant: OAuthGrant,
+    /** Empreinte du code ou du jeton présenté. */
+    parent: string,
   ): Promise<TokenResponse> {
     const now = Date.now();
     const access = newSecret(ACCESS_PREFIX);
@@ -241,13 +284,13 @@ export class WebGrants {
       {
         hash: sha256(access),
         grantId: grant.id,
-        kind: 'access',
+        kind: accessWith(sha256(refresh)),
         expiresAt: accessEnd,
       },
       {
         hash: sha256(refresh),
         grantId: grant.id,
-        kind: 'refresh',
+        kind: refreshFrom(parent),
         expiresAt: grant.expiresAt,
       },
     ]);
@@ -264,7 +307,10 @@ export class WebGrants {
   async authenticate(token: string): Promise<Authentication> {
     const hash = sha256(token);
     const { grant, refusal } = await this.db.read(async (manager) => {
-      const row = await manager.findOneBy(OAuthToken, { hash, kind: 'access' });
+      const row = await manager.findOneBy(OAuthToken, {
+        hash,
+        kind: isKind('access'),
+      });
       const found =
         row && row.expiresAt > Date.now()
           ? await manager.findOneBy(OAuthGrant, { id: row.grantId })

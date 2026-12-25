@@ -25,11 +25,14 @@ psql_ci() { docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres; 
 psql_ci <<SQL
 CREATE ROLE actograph_ci LOGIN PASSWORD '$DB_PASSWORD';
 CREATE DATABASE actograph_ci OWNER actograph_ci;
+CREATE DATABASE actograph_transfer OWNER actograph_ci;
 SQL
 node test/web/postgres.cjs
+# The commands of scripts/web/import-sqlite.sh, on a target of their own.
+node ../e2e/web/import-sqlite.cjs
 psql_ci <<'SQL'
 ALTER DATABASE actograph_ci RENAME TO actograph_imported;
 CREATE DATABASE actograph_ci OWNER actograph_ci;
 SQL
 ./node_modules/.bin/jest --runInBand web-observations.spec.ts web-session.spec.ts \
-  src/mcp/db src/mcp/domain src/mcp/test src/mcp/tools/read src/mcp/tools/write src/mcp/web web-settings.spec.ts
+  src/mcp/db src/mcp/domain src/mcp/test src/mcp/tools/read src/mcp/tools/write src/mcp/tools/render src/mcp/tools/list-chronicles src/mcp/files src/mcp/web web-settings.spec.ts

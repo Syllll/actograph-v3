@@ -34,9 +34,15 @@ export function redirectKind(uri: unknown, ownHost: string): RedirectKind {
     return 'invalid';
   }
   if (/^[^/]*\/\/[^/?]*@/.test(uri)) return 'invalid';
-  // L'écran d'accord dirait que l'accès va à ActoGraph.
+  // Un point final mène au même serveur sous un autre nom : aucune application
+  // n'en a besoin, et les comparaisons qui suivent ne le verraient pas.
+  if (url.hostname.endsWith('.')) return 'invalid';
+  // L'écran d'accord dirait que l'accès va à ActoGraph, quel que soit le port.
+  // Sauf en local, où d'autres programmes ont leur port sur la même adresse.
+  const own = ownHost.replace(/:\d+$/, '');
   if (
     url.host === ownHost ||
+    (url.hostname === own && !LOOPBACK_HOSTS.includes(own)) ||
     url.hostname === 'actograph.io' ||
     url.hostname.endsWith('.actograph.io')
   ) {

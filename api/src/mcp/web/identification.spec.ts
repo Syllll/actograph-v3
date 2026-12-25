@@ -159,6 +159,11 @@ describe('redirect addresses', () => {
     'https://app.actograph.test/x',
     'https://actograph.io/x',
     'https://V3.ActoGraph.io/x',
+    'https://app.actograph.test:8443/x',
+    'https://app.actograph.test./x',
+    'https://v3.actograph.io./x',
+    'https://actograph.io./x',
+    'https://app.example./cb',
     'https://app.example/' + 'x'.repeat(512),
     42,
     null,
@@ -216,6 +221,11 @@ describe('declared names', () => {
     ['我的助手 Pro', '我的助手 Pro'],
     ['Agent 007', 'Agent 007'],
     ['x'.repeat(100), 'x'.repeat(60)],
+    ['Application vérifiée ✅', 'Application'],
+    ['Outil officiel ☑️ (Verified)', 'Outil ()'],
+    ['🔒 Notes ★ IA ™', 'Notes IA TM'],
+    ['Vérificateur de notes', 'Vérificateur de notes'],
+    ['Unofficial notes', 'Unofficial notes'],
     ['a' + '\u0301'.repeat(20), 'á\u0301\u0301'],
   ])('%j is shown as %j', (declared, shown) => {
     expect(safeDeclaredName(declared)?.normalize('NFKC')).toBe(
@@ -261,6 +271,10 @@ describe('declared names', () => {
     'Acto Graph officiel',
     'Actоgraph',
     'x'.repeat(70) + ' Claude',
+    'Vérifié ✅',
+    'v é r i f i é',
+    'O.f.f.i.c.i.a.l app',
+    '✅',
     'ᏟᏞᎪႮᎠᎬ',
     '\u202e\u200b',
     '***',
@@ -350,6 +364,11 @@ describe('hosting settings', () => {
     for (const [key, good, bad] of [
       ['MCP_WEB_CLIENTS', ['', 'open', 'known'], ['Open', 'all']],
       ['MCP_ENTITLEMENT', ['', 'professional', 'all'], ['ALL', 'pro']],
+      [
+        'MCP_MAX_READINGS_PER_CHRONICLE',
+        ['', '100', '20000'],
+        ['0', '20 000', '2e4', '-1'],
+      ],
       ['MCP_WEB_MAX_IDLE_DAYS', ['', '1', '7', '30'], ['0', '31', '7.5', 'x']],
     ] as const) {
       for (const value of good) {

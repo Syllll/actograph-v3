@@ -42,6 +42,8 @@ jobs:
 
       - name: Check API
         working-directory: api
+        env:
+          ACTOGRAPH_REQUIRE_GRAPH: '1'
         run: |
           yarn install --frozen-lockfile --non-interactive
           yarn lint

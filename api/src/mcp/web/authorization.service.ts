@@ -58,7 +58,10 @@ export class WebAuthorization {
   /**
    * Rend l'adresse où envoyer le navigateur. Tant que l'application et son
    * adresse de retour ne sont pas prouvées, une erreur est levée au lieu d'une
-   * redirection : rien ne part vers une adresse inconnue.
+   * redirection : rien ne part vers une adresse inconnue. Une application non
+   * reconnue a déclaré son adresse elle-même, sans rien prouver : le navigateur
+   * n'y va qu'après un choix sur l'écran d'accord. Sinon un lien vers ActoGraph
+   * mènerait n'importe qui n'importe où.
    */
   async begin(
     query: Record<string, unknown>,
@@ -74,8 +77,12 @@ export class WebAuthorization {
     if (state && state.length > MAX_STATE) {
       throw new OAuthError('invalid_request', 'state is too long');
     }
-    const reject = (error: string) =>
-      callbackUrl(redirectUri, { error, state, iss: issuer });
+    const reject = (error: string) => {
+      if (client.origin !== 'recognized') {
+        throw new OAuthError(error, 'This authorization request is not valid');
+      }
+      return callbackUrl(redirectUri, { error, state, iss: issuer });
+    };
     const names = [
       'response_type',
       'response_mode',

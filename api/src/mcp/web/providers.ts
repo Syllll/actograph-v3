@@ -10,6 +10,7 @@ import { HttpsMetadataFetcher, MetadataFetcher } from './metadata-fetcher';
 import { OAuthController } from './oauth.controller';
 import { OAuthLimitGuard } from './oauth-limit.guard';
 import { WebDoorPurge } from './purge';
+import { ReadingsBudget } from './readings-budget';
 import { McpWebAdminController } from './web-admin.controller';
 
 const exists = webDoorConfig() !== null;
@@ -28,6 +29,7 @@ export const WEB_PROVIDERS: Provider[] = exists
       WebGrants,
       McpTokenGuard,
       OAuthLimitGuard,
+      ReadingsBudget,
       WebDoorPurge,
     ]
   : [];

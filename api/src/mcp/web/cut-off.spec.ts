@@ -306,6 +306,30 @@ describe('MCP web door: cutting the access', () => {
     expect(await isNew(last)).toEqual([false]);
   });
 
+  it('points out a connection made after the feature was turned on again', async () => {
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now');
+    clock.mockReturnValue(now + 3_600_000);
+    const later = await s.signIn(user.siteId);
+    // L'ancienne connexion a été vue, puis coupée avec le reste.
+    clock.mockReturnValue(now + 7_200_000);
+    const thief = await s.signIn(user.siteId);
+    await connections(thief);
+    await s.disable(thief);
+    const { enabledAt } = await s.enable(thief);
+    expect(enabledAt).toBe(now + 7_200_000);
+    await s.connect(thief);
+    expect(await connections(thief)).toMatchObject([{ isNew: true }]);
+    clock.mockReturnValue(now + 10_800_000);
+    const owner = await s.signIn(later.siteId);
+    expect(await connections(owner)).toMatchObject([
+      { isNew: true, createdAt: now + 7_200_000 },
+    ]);
+    expect(
+      await s.json(s.asUser(owner, 'GET', '/mcp-admin/settings')),
+    ).toMatchObject({ enabled: true, enabledAt: now + 7_200_000 });
+  });
+
   it('leaves nothing after the account is erased, or expired', async () => {
     const own = async () =>
       [

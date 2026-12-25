@@ -14,7 +14,7 @@ COPY api/package.json api/yarn.lock ./
 ENV npm_config_nodedir=/usr/local
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn yarn install --frozen-lockfile --non-interactive && node -e "require('better-sqlite3')(':memory:').close()"
 COPY api/ ./
-RUN yarn generate:indexes && yarn build && test -f dist/src/main.js && test -f dist/mcp-render/render-worker.js
+RUN yarn generate:indexes && yarn build && test -f dist/src/main.js && test -f dist/mcp-render/render-worker.js && test -f dist/mcp-render/read-worker.js
 
 FROM node:20-bookworm-slim
 WORKDIR /app/api

@@ -82,5 +82,8 @@ export function validateWebDoor(env: NodeJS.ProcessEnv): void {
   if (env.MCP_PUBLIC_URL) parsePublicUrl(env.MCP_PUBLIC_URL, env.FRONTEND_URL);
   check('MCP_WEB_CLIENTS', (value) => ['open', 'known'].includes(value));
   check('MCP_ENTITLEMENT', (value) => ['professional', 'all'].includes(value));
+  check('MCP_MAX_READINGS_PER_CHRONICLE', (value) =>
+    /^[1-9]\d{2,5}$/.test(value),
+  );
   check('MCP_WEB_MAX_IDLE_DAYS', (value) => /^([1-9]|[12]\d|30)$/.test(value));
 }

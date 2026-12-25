@@ -1,11 +1,14 @@
 /**
  * Le client officiel du SDK MCP, de la première erreur 401 à l'appel d'un outil
- * et au renouvellement automatique. Le SDK client n'est pas une dépendance de
- * l'API : la suite ne tourne que si `ACTOGRAPH_MCP_CLIENT_DIR` désigne un
- * dossier où `@modelcontextprotocol/client` est installé.
+ * et au renouvellement automatique. Les paquets installés avec l'API (`server`,
+ * `node`, `core`) ne contiennent pas ce client, et il n'en est pas une
+ * dépendance : la suite est donc sautée, en CI aussi, sauf si
+ * `ACTOGRAPH_MCP_CLIENT_DIR` désigne un dossier où `@modelcontextprotocol/client`
+ * est installé. `flow.spec.ts` suit les mêmes échanges sans lui.
  */
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { IsNull, Like } from 'typeorm';
 import { OAuthToken } from '../db/entities/oauth-token.entity';
 import { Session, startWebDoor, WebDoorHarness } from './web-harness';
 
@@ -36,7 +39,8 @@ const DOCUMENT = 'https://agent.example/client.json';
 
   it.each([
     [
-      'recognized',
+      // Reconnue, mais montrée comme une déclaration : son adresse est locale.
+      'metadata-document',
       'https://claude.ai/oauth/claude-code-client-metadata',
       'Claude Code',
     ],
@@ -87,7 +91,11 @@ const DOCUMENT = 'https://agent.example/client.json';
       client.callTool({ name: 'list_chronicles', arguments: {} });
     expect((await list()).structuredContent.source).toBe('web');
     const before = memory.tokens.access_token;
-    await s.db.manager.update(OAuthToken, { kind: 'access' }, { expiresAt: 0 });
+    await s.db.manager.update(
+      OAuthToken,
+      { usedAt: IsNull(), kind: Like('access:%' as 'access') },
+      { expiresAt: 0 },
+    );
     expect((await list()).structuredContent.source).toBe('web');
     expect(memory.tokens.access_token).not.toBe(before);
     await client.close();

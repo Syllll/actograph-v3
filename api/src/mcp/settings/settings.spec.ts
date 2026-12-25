@@ -483,6 +483,7 @@ describe('MCP settings (desktop)', () => {
         const done = await undo(first, { includeLater: true }).expect(200);
         expect(done.body).toEqual({
           interventionId: expect.any(Number),
+          displayChangesReverted: false,
           observationId: chronicle,
           observationName: 'Marche',
           state: 'active',

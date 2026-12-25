@@ -80,6 +80,7 @@ export class McpActivityService {
           createdAt,
         })),
         overwroteManualWork: outcome.overwroteManualWork,
+        displayChangesReverted: outcome.displayChangesReverted,
       };
     } catch (error) {
       if (!(error instanceof McpToolError)) throw error;

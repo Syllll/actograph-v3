@@ -9,8 +9,12 @@ import {
 import { QuietErrorsFilter } from './quiet-errors.filter';
 import { PublicWebRoute } from '@users/guards/web-route.guard';
 import type { Request, Response } from 'express';
+import type { GrantContext } from '../db/mcp-db';
 import { McpServerFactory } from '../server/mcp-server';
+import { secondsToNextMinute } from './limits';
 import { McpRequest, McpTokenGuard } from './mcp-token.guard';
+import { ReadingsBudget } from './readings-budget';
+import { AccountTurns, Place } from './turns';
 
 const MAX_BODY = 8 * 1024 * 1024;
 
@@ -18,7 +22,12 @@ const MAX_BODY = 8 * 1024 * 1024;
 @Controller()
 @UseFilters(QuietErrorsFilter)
 export class McpWebController {
-  constructor(private readonly server: McpServerFactory) {}
+  private readonly turns = new AccountTurns();
+
+  constructor(
+    private readonly server: McpServerFactory,
+    private readonly budget: ReadingsBudget,
+  ) {}
 
   @All('mcp')
   @PublicWebRoute()
@@ -35,22 +44,136 @@ export class McpWebController {
       res.status(405).json({ error: 'method_not_allowed' });
       return;
     }
-    const body = await readJson(req);
-    if (typeof body === 'number') {
-      // Le reste de l'envoi n'est pas lu : la connexion ne peut pas resservir.
+    // Prise avant la lecture : elle borne aussi les corps gardés en mémoire.
+    const place = this.turns.enter(ctx.userId);
+    if (!place) {
       res.setHeader('Connection', 'close');
-      res.status(body).json({
-        jsonrpc: '2.0',
-        id: null,
-        error: {
-          code: body === 400 ? -32700 : -32600,
-          message: body === 413 ? 'Request too large' : 'Invalid JSON body',
-        },
-      });
+      busy(res, undefined);
       return;
     }
-    await this.server.handle(req, res, ctx, body);
+    try {
+      const body = await readJson(req);
+      if (typeof body === 'number') refuseBody(res, body);
+      else await this.answer(req, res, ctx, body, place);
+    } finally {
+      place.leave();
+    }
   }
+
+  private async answer(
+    req: McpRequest,
+    res: Response,
+    ctx: GrantContext,
+    body: object,
+    place: Place,
+  ): Promise<void> {
+    const calls = [body].flat().filter(isToolCall);
+    if (!calls.length) {
+      // Léger, ou flux gardé ouvert (`subscriptions/listen`) : hors de la file.
+      place.leave();
+      await this.server.handle(req, res, ctx, body);
+      return;
+    }
+    // Un lot, permis par les anciens protocoles, contournerait file et débits.
+    if (calls.length > 1) {
+      rpcError(res, 400, null, -32600, 'Send one tool call per request');
+      return;
+    }
+    const [{ id, params }] = calls;
+    if (!(await this.budget.take(ctx.userId, params?.arguments))) {
+      const wait = secondsToNextMinute();
+      res.setHeader('Retry-After', String(wait));
+      rpcError(
+        res,
+        429,
+        id,
+        BUSY,
+        `Too much work on large chronicles in one minute. Nothing was done. Try again in ${wait} seconds.`,
+      );
+      return;
+    }
+    if (!(await place.turn())) {
+      busy(res, id);
+      return;
+    }
+    if (res.destroyed) return;
+    await this.server.handle(req, unattended(res), ctx, body);
+  }
+}
+
+interface ToolCall {
+  id?: unknown;
+  params?: { arguments?: unknown };
+}
+
+const isToolCall = (message: unknown): message is ToolCall =>
+  (message as { method?: unknown } | null)?.method === 'tools/call';
+
+/** Code JSON-RPC laissé aux serveurs. */
+const BUSY = -32000;
+const RETRY_AFTER = 5;
+
+function rpcError(
+  res: Response,
+  status: number,
+  id: unknown,
+  code: number,
+  message: string,
+): void {
+  res.status(status).json({
+    jsonrpc: '2.0',
+    id: typeof id === 'string' || typeof id === 'number' ? id : null,
+    error: { code, message },
+  });
+}
+
+function busy(res: Response, id: unknown): void {
+  res.setHeader('Retry-After', String(RETRY_AFTER));
+  rpcError(
+    res,
+    429,
+    id,
+    BUSY,
+    'ActoGraph is still working on earlier calls from this account. Nothing was done. Send calls one at a time, and try again in a few seconds.',
+  );
+}
+
+function refuseBody(res: Response, status: number): void {
+  // Le reste de l'envoi n'est pas lu : la connexion ne peut pas resservir.
+  res.setHeader('Connection', 'close');
+  rpcError(
+    res,
+    status,
+    null,
+    status === 400 ? -32700 : -32600,
+    status === 413 ? 'Request too large' : 'Invalid JSON body',
+  );
+}
+
+/**
+ * Le SDK rend la main dès que le client raccroche, alors que l'outil travaille
+ * encore : raccrocher libérerait le tour, et une rafale passerait quand même.
+ * Le départ du client lui est donc caché, et ce qu'il écrit ensuite, perdu.
+ */
+function unattended(res: Response): Response {
+  return new Proxy(res, {
+    get(target, key) {
+      if (key === 'destroyed') return false;
+      if (key === 'write') {
+        return (chunk: Uint8Array) => target.destroyed || target.write(chunk);
+      }
+      if (key === 'on') {
+        return (event: string, listener: () => void) => {
+          if (event === 'close') return;
+          target.on(event, listener);
+          // Plus rien ne se videra : ne pas attendre pour toujours.
+          if (event === 'drain') target.on('close', listener);
+        };
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
 }
 
 /** Corps analysé, ou code HTTP du refus. */

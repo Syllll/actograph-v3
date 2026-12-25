@@ -23,7 +23,7 @@ describe('MCP web door, when it does not exist', () => {
     process.env = originalEnv;
   });
 
-  it('has no route on a website without a public MCP address', async () => {
+  it('only says that it is absent on a website without a public MCP address', async () => {
     for (const env of [{}, { MCP_PUBLIC_URL: '' }] as Record<
       string,
       string
@@ -34,9 +34,15 @@ describe('MCP web door, when it does not exist', () => {
       const s = await startWebDoor({ publicPath: null, env });
       try {
         const session = await s.signIn(1);
+        // Demandé à chaque ouverture : un 404 s'afficherait dans la console.
+        const settings = await s.asUser(session, 'GET', '/mcp-admin/settings');
+        expect([settings.status, await settings.text()]).toEqual([204, '']);
+        expect((await s.call('/mcp-admin/settings')).status).toBe(401);
         for (const [method, path] of [
           ...ROUTES,
-          ['GET', '/mcp-admin/settings'],
+          ['POST', '/mcp-admin/enable'],
+          ['POST', '/mcp-admin/visit'],
+          ['GET', '/mcp-admin/activity'],
         ]) {
           const res = await s.asUser(session, method, path);
           expect([method, path, res.status]).toEqual([method, path, 404]);

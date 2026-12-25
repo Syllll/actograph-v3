@@ -24,7 +24,8 @@ export class OAuthToken {
   grant?: OAuthGrant;
 
   @Column({ type: 'text' })
-  kind!: 'access' | 'refresh';
+  /** `access` ou `refresh`, suivi de `:` et du jeton parent (lignée d'un renouvellement). */
+  kind!: string;
 
   @Column(epochMs())
   @Index('IDX_oauth_tokens_expiry')

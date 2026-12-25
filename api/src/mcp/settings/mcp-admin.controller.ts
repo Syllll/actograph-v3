@@ -88,6 +88,22 @@ interface SessionRequest {
   user: WebVisit & { id: number };
 }
 
+/**
+ * Web sans adresse publique : la fonction n'existe pas. Le dire par une réponse
+ * vide, et non par un 404 : l'interface, qui pose la question à chaque
+ * ouverture, masque la section et le navigateur n'affiche aucune erreur.
+ */
+@Controller('mcp-admin')
+@UseGuards(JwtAuthGuard, UserRolesGuard)
+@Roles(...allMainUsers)
+export class McpAbsentController {
+  @Get('settings')
+  @HttpCode(204)
+  view(): void {
+    // Rien à dire de plus.
+  }
+}
+
 /** Réglages MCP de l'interface. L'IA n'y a jamais accès. */
 @Controller('mcp-admin')
 @UseGuards(JwtAuthGuard, UserRolesGuard)

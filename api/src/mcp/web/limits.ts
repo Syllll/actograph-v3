@@ -12,20 +12,23 @@ export class RateLimit {
 
   constructor(private readonly max: number) {}
 
-  /** Faux : limite atteinte pour cette clé, jusqu'à la minute suivante. */
-  take(key: string | number): boolean {
+  /**
+   * Faux : limite atteinte pour cette clé, jusqu'à la minute suivante. Une
+   * première prise plus grosse que la limite passe, mais l'épuise.
+   */
+  take(key: string | number, cost = 1): boolean {
     const minute = Math.floor(Date.now() / MINUTE);
     if (minute !== this.minute) {
       this.counts.clear();
       this.minute = minute;
     }
     const count = this.counts.get(key) ?? 0;
-    if (count >= this.max) return false;
+    if (count && count + cost > this.max) return false;
     if (!count && this.counts.size >= MAX_KEYS) {
       const [oldest] = this.counts.keys();
       this.counts.delete(oldest);
     }
-    this.counts.set(key, count + 1);
+    this.counts.set(key, count + cost);
     return true;
   }
 }

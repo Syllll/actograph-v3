@@ -42,6 +42,8 @@ services:
       MCP_WEB_CLIENTS: ${MCP_WEB_CLIENTS:-open}
       MCP_ENTITLEMENT: ${MCP_ENTITLEMENT:-professional}
       MCP_WEB_MAX_IDLE_DAYS: ${MCP_WEB_MAX_IDLE_DAYS:-7}
+      # Every tool loads the whole chronicle in this single shared process.
+      MCP_MAX_READINGS_PER_CHRONICLE: ${MCP_MAX_READINGS_PER_CHRONICLE:-20000}
       DB_TYPE: postgres
       DB_HOST: postgres
       DB_PORT: "5432"

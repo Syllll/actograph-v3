@@ -310,7 +310,7 @@ ProxyPassReverse / http://127.0.0.1:18481/
 
 #### Ouvrir l’accès distant des applications d’IA (MCP)
 
-Sans `MCP_PUBLIC_URL`, cette porte n’existe pas et aucune de ses routes ne répond. Ouvrir la porte ne donne accès à aucun compte : chaque utilisateur active la fonction lui-même, puis accepte chaque application.
+Sans `MCP_PUBLIC_URL`, cette porte n’existe pas : ses routes répondent 404, sauf `GET /mcp-admin/settings`, vide (204), qui dit à l’interface de masquer la section. Ouvrir la porte ne donne accès à aucun compte : chaque utilisateur active la fonction lui-même, puis accepte chaque application.
 
 | Variable de `server.env` | Valeur |
 | --- | --- |
@@ -318,6 +318,9 @@ Sans `MCP_PUBLIC_URL`, cette porte n’existe pas et aucune de ses routes ne ré
 | `MCP_WEB_CLIENTS` | `open` (défaut) : toute application MCP conforme. `known` : seulement celles que le serveur reconnaît. Le passage à `known` coupe aussi les accès existants des autres |
 | `MCP_ENTITLEMENT` | `professional` (défaut) : licence professionnelle requise. `all` : tous les comptes |
 | `MCP_WEB_MAX_IDLE_DAYS` | De 1 à 30, 7 par défaut. Délai sans connexion à ActoGraph après lequel l’accès est suspendu |
+| `MCP_MAX_READINGS_PER_CHRONICLE` | De 100 à 999999, 20000 par défaut avec le Compose serveur. Relevés qu’une IA peut laisser dans une chronique. Une chronique plus grande, saisie à la main, reste lisible |
+
+L’API est un processus unique et partagé. Chaque compte y exécute donc un seul appel d’outil à la fois, avec cinq autres en attente pendant dix secondes au plus, et dispose par minute de 240 demandes et de 400 000 relevés lus. Au-delà, l’application d’IA reçoit une réponse 429 avec `Retry-After` et l’invitation à réessayer.
 
 Relayer les deux adresses `/.well-known/` comme dans l’exemple ci-dessus. Les journaux d’accès du proxy ne doivent pas contenir l’en-tête `Authorization`. Changer `JWT_SECRET` oblige les applications enregistrées dynamiquement à s’enregistrer de nouveau à leur prochaine demande d’accord.
 

@@ -12,7 +12,10 @@ import { DesktopDoor } from '../desktop/desktop-door';
 import { DESKTOP_PROVIDERS } from '../desktop/providers';
 import { ChronicleWriter } from '../domain/write/chronicle-writer';
 import { McpHarness, startMcpHarness } from '../test/mcp-harness';
-import { McpAdminController } from './mcp-admin.controller';
+import {
+  McpAbsentController,
+  McpAdminController,
+} from './mcp-admin.controller';
 import { SETTINGS_CONTROLLERS } from './providers';
 import { McpSettingsService } from './settings.service';
 
@@ -51,7 +54,9 @@ describe('MCP settings (web)', () => {
     delete process.env.MCP_PUBLIC_URL;
     jest.isolateModules(() => {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
-      expect(require('./providers').SETTINGS_CONTROLLERS).toEqual([]);
+      const [only, ...others] = require('./providers').SETTINGS_CONTROLLERS;
+      expect(only.name).toBe(McpAbsentController.name);
+      expect(others).toEqual([]);
     });
   });
 

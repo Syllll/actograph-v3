@@ -34,7 +34,7 @@ const MAX_URIS = 20;
 const MAX_CLIENT_ID = 4096;
 const FOUND_FOR = 3_600_000;
 const FAILED_FOR = 300_000;
-const MAX_CACHED = 500;
+const MAX_CACHED = 2000;
 
 /**
  * Qui demande l'accès. Trois façons d'être connu, aucune n'écrit en base :
@@ -48,7 +48,9 @@ export class WebClients {
     string,
     { until: number; client: Promise<WebClient | null> }
   >();
-  private readonly fetches = new RateLimit(120);
+  // Bien plus que quelques adresses à leur maximum : une poignée ne doit pas
+  // fermer la porte aux applications de tous les autres.
+  private readonly fetches = new RateLimit(1000);
   private readonly fetchesPerAddress = new RateLimit(20);
 
   constructor(private readonly fetcher: MetadataFetcher) {}

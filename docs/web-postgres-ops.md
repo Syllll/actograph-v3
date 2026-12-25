@@ -67,7 +67,7 @@ bash scripts/web/local.sh import-sqlite "$snapshot" --apply
 bash scripts/web/local.sh up
 ```
 
-`db` démarre uniquement PostgreSQL. L'import initialise le schéma par les migrations TypeORM, puis contrôle et transfère les données. Le test à blanc annule les écritures de données et conserve le schéma initialisé. Utiliser une nouvelle base cible pour recommencer après un transfert réussi. Les sessions SQLite ne sont pas reprises. Après vérification des comptes et des chroniques, retirer le fichier de travail privé. Pour conserver le dernier état de l'ancienne version web, suspendre les écritures avant de prendre le point de reprise final.
+`db` démarre uniquement PostgreSQL. L'import crée la première version du schéma, la seule qu'il sache remplir, puis contrôle et transfère les données. L'API applique les migrations suivantes à son premier démarrage. Ne pas lancer `migration:run` sur la cible avant le transfert : il serait refusé. Le test à blanc annule les écritures de données et conserve le schéma initialisé. Utiliser une nouvelle base cible pour recommencer après un transfert réussi. Les sessions SQLite ne sont pas reprises. Après vérification des comptes et des chroniques, retirer le fichier de travail privé. Pour conserver le dernier état de l'ancienne version web, suspendre les écritures avant de prendre le point de reprise final.
 
 ## Basculer un canal SQLite existant
 

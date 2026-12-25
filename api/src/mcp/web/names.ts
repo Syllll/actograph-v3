@@ -21,6 +21,10 @@ const RESERVED = [
   'actograph',
 ];
 
+/** Mots qui parlent au nom d'ActoGraph : retirés, ils ne prouvent rien. */
+const CLAIMS =
+  'verified verifie verifiee verifies verifiees official officiel officielle officiels officielles approved approuve approuvee certified certifie certifiee trusted recognized recognised reconnu reconnue';
+
 /** Lettres d'autres alphabets, ou barrées, qui se lisent comme les nôtres. */
 const LOOKALIKES: Record<string, string> = {
   а: 'a',
@@ -110,6 +114,26 @@ function skeleton(text: string): string {
 }
 
 const reserved = RESERVED.map(skeleton);
+const claims = CLAIMS.split(' ').map(skeleton);
+const WORDS = /[\p{L}\p{M}\p{N}]+/gu;
+/** Ni émojis, ni coches, ni symboles : ils imitent une marque de confiance. */
+const SYMBOLS = /[^\p{L}\p{M}\p{N} .,:;'’"«»()&+/_\-–—!?#@·]/gu;
+
+function withoutClaims(name: string): string | null {
+  const shown = name
+    .replace(SYMBOLS, ' ')
+    .replace(WORDS, (word) => (claims.includes(skeleton(word)) ? '' : word))
+    .replace(/\s+/gu, ' ')
+    .trim();
+  // Épelé (« v é r i f i é ») : ce qu'aucun mot ne dit seul, l'œil le lit.
+  const words = (shown.match(WORDS) ?? []).map(skeleton);
+  const spelled = claims.some(
+    (claim) =>
+      skeleton(shown).includes(claim) &&
+      !words.some((word) => word.includes(claim)),
+  );
+  return spelled ? null : shown;
+}
 
 const KNOWN_SCRIPTS =
   /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Devanagari}\p{Script=Thai}\p{Script=Common}\p{Script=Inherited}]*$/u;
@@ -134,8 +158,6 @@ export function safeDeclaredName(declared: unknown): string | null {
     .replace(/(\p{M}{2})\p{M}+/gu, '$1')
     .replace(/\s+/gu, ' ')
     .trim();
-  const short = [...name].slice(0, MAX_NAME).join('').trim();
-  if (!/[\p{L}\p{N}]/u.test(short)) return null;
   if (!KNOWN_SCRIPTS.test(name) || ODD_LATIN.test(name)) return null;
   // Un mot qui mêle le latin et un alphabet ressemblant cherche à tromper.
   for (const word of name.split(/[^\p{L}\p{M}]+/u)) {
@@ -148,5 +170,7 @@ export function safeDeclaredName(declared: unknown): string | null {
   }
   // Sur le nom entier : la coupe ne doit pas cacher ce qu'il imitait.
   const seen = skeleton(name);
-  return reserved.some((word) => seen.includes(word)) ? null : short;
+  if (reserved.some((word) => seen.includes(word))) return null;
+  const short = [...(withoutClaims(name) ?? '')].slice(0, MAX_NAME).join('');
+  return /[\p{L}\p{N}]/u.test(short) ? short.trim() : null;
 }
