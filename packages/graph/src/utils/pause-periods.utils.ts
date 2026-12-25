@@ -1,4 +1,4 @@
-import { calculatePausePeriods } from '@actograph/core';
+import { calculatePausePeriods, calculateSessionGaps } from '@actograph/core';
 import type { IPeriod, IReading } from '@actograph/core';
 
 /**
@@ -7,4 +7,9 @@ import type { IPeriod, IReading } from '@actograph/core';
  */
 export function getGraphPausePeriods(readings: IReading[]): IPeriod[] {
   return calculatePausePeriods(readings);
+}
+
+/** Temps non observé entre deux séances, d'une Fin au Début suivant : dessiné comme une pause. */
+export function getGraphSessionGaps(readings: IReading[]): IPeriod[] {
+  return calculateSessionGaps(readings);
 }

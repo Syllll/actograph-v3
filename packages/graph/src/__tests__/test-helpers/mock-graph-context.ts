@@ -16,6 +16,7 @@ export function createMockGraphContext(
     graphRenderOptions: { ...DEFAULT_GRAPH_RENDER_OPTIONS },
     axisStretch: { x: 1, y: 1 },
     pausePeriods: [],
+    sessionGaps: [],
     readingsPerCategory: [],
     getYPos: () => 100,
     getDateTimePos: () => 50,

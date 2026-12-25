@@ -97,6 +97,7 @@ Détails : [relevés](reading.md), [pauses](pauses.md).
 - Afficher chaque catégorie en lignes, en frise ou en arrière-plan, ou la masquer.
 - Régler couleurs, épaisseurs et motifs ; étirer les axes ; régler la taille des textes et l'inclinaison des dates.
 - 🧪 Dessiner des événements en traits verticaux sur tout le graphe.
+- 🧪 Le temps entre deux séances (Terminer, puis Démarrer) est grisé comme une pause.
 - 🧪 Écrire le nom des états dans les frises et régler leur hauteur.
 - 🧪 Appliquer une palette de couleurs en une fois.
 

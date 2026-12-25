@@ -21,6 +21,7 @@ export type LayerId =
   | 'frieze'
   | 'verticalLine'
   | 'pause'
+  | 'sessionGap'
   | 'axis'
   | 'hover';
 

@@ -38,6 +38,8 @@ export interface GraphContext {
   readonly graphRenderOptions: IGraphRenderOptions;
   readonly axisStretch: { x: number; y: number };
   readonly pausePeriods: readonly IPeriod[];
+  /** Temps entre deux séances (d'une Fin au Début suivant). */
+  readonly sessionGaps: readonly IPeriod[];
   readonly readingsPerCategory: ReadonlyArray<CategoryReadingsEntry>;
   readonly getYPos: (categoryId: string, observableName: string) => number;
   readonly getDateTimePos: (date: Date | string) => number;

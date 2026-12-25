@@ -13,7 +13,7 @@ import type {
 } from '@actograph/core';
 import { filterReadingsForGraphDisplay } from '@actograph/core';
 import { PIXI_DESTROY_OWNED } from '../utils/display-object.utils';
-import { getGraphPausePeriods } from '../utils/pause-periods.utils';
+import { getGraphPausePeriods, getGraphSessionGaps } from '../utils/pause-periods.utils';
 import { getObservableGraphPreferences, hydrateProtocolItemsFromStringIfNeeded } from '../utils/protocol.utils';
 import { bindPatternTextureStore, unbindPatternTextureStore } from '../lib/pattern-textures';
 import { PatternTextureStore } from '../gpu/PatternTextureStore';
@@ -313,6 +313,7 @@ export class PixiApp {
     this.dirtyRegistry.register('frieze');
     this.dirtyRegistry.register('verticalLine');
     this.dirtyRegistry.register('pause');
+    this.dirtyRegistry.register('sessionGap');
     this.dirtyRegistry.register('hover');
   }
 
@@ -960,6 +961,7 @@ export class PixiApp {
     this.xAxis.setData(graphObservation);
     this.emitTimeRangeIfChanged(previousTimeRange);
     this.dataArea.setPausePeriods(this.pausePeriods);
+    this.dataArea.setSessionGaps(getGraphSessionGaps(graphObservation.readings ?? []));
     this.dataArea.setGraphRenderOptions(this.graphRenderOptions);
     this.dataArea.setData(graphObservation);
     this.hoverLayer.setObservation(graphObservation);

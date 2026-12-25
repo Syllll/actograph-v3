@@ -30,6 +30,7 @@ const mockContext: GraphContext = {
   graphRenderOptions: { ...DEFAULT_GRAPH_RENDER_OPTIONS },
   axisStretch: { x: 1, y: 1 },
   pausePeriods: [],
+  sessionGaps: [],
   readingsPerCategory: [],
   getYPos: () => 0,
   getDateTimePos: () => 0,

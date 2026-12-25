@@ -35,7 +35,9 @@ La [correction automatique](reading.md#correction-automatique) peut retirer des 
 
 Les marqueurs `PAUSE_START` et `PAUSE_END` laissent les tracés continus et ne dessinent pas de points. `STOP` ferme la série de la session. Une paire de pause de durée positive dessine un rectangle gris opaque sur toute la hauteur de la zone de données. Le moteur calcule la géométrie dans `computePauseOverlayRects()` et l'applique via `PauseOverlayLayer`, au-dessus des segments.
 
-L'option `IGraphRenderOptions.maskPauses` vaut `false` par défaut, ce qui affiche la couche des pauses. La valeur `true` masque cette couche. Le réglage est disponible dans l'API du moteur de rendu. Voir [graphiques](graph.md#pauses).
+Le temps entre deux séances (d'une Fin au Début suivant, quand on clique sur **Terminer** puis de nouveau sur **Démarrer**) est dessiné avec le même gris : rien n'y a été observé. Cette bande vient de `getGraphSessionGaps()` et passe sous toutes les autres couches, pour ne cacher aucun relevé isolé. Jusqu'à la version de test 3.1.19, cette zone restait blanche.
+
+L'option `IGraphRenderOptions.maskPauses` vaut `false` par défaut, ce qui affiche les bandes grises (pauses et temps entre deux séances). La valeur `true` les masque. Le réglage est disponible dans l'API du moteur de rendu. Voir [graphiques](graph.md#pauses).
 
 ## Statistiques
 
