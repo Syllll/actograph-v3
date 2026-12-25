@@ -111,6 +111,11 @@ jobs:
     # fin décembre 2026). Le paquet Test Apple Silicon se construit sur macos-26 ;
     # la stable garde macos-15. Le nom de la cible (matrix.os) ne change pas.
     runs-on: ${{ matrix.channel == 'test' && matrix.os == 'macos-15' && 'macos-26' || matrix.os }}
+    # Un tag qui livre la stable et le Test lance deux builds Windows. Chacun ouvre
+    # une session de signature Certum avec un code à usage unique : l'un après l'autre.
+    concurrency:
+      group: ${{ matrix.os == 'windows-latest' && 'desktop-windows-signing' || format('desktop-{0}-{1}-{2}', github.run_id, matrix.channel, matrix.os) }}
+      cancel-in-progress: false
     # Existing native signing identities stay in their original environment.
     # The Test build never runs the stable configuration or publication steps.
     environment: ${{ matrix.channel == 'test' && matrix.os == 'ubuntu-latest' && 'desktop-test' || 'deploy' }}
