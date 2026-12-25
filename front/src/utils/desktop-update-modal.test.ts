@@ -101,6 +101,12 @@ describe('desktop update modal', () => {
     expect(await modal.render()).toMatch(/<article style="display:none;?">/);
   });
 
+  it('stays open when the application moves from its startup page to the home page', async () => {
+    const modal = setup();
+    await modal.view.methods.init();
+    expect(await modal.render()).toContain('no-route-dismiss');
+  });
+
   it('renders an error after readiness instead of hiding it behind the success text', async () => {
     const modal = setup();
     await modal.view.methods.init();

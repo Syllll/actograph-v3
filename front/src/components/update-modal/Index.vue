@@ -1,5 +1,8 @@
 <template>
+  <!-- La mise à jour peut être détectée avant la fin du démarrage : le passage à l'accueil ne doit
+       pas refermer la fenêtre (`no-route-dismiss`). -->
   <DDialog
+    no-route-dismiss
     :title="$t(isDesktopTest ? 'updateModal.titleTest' : 'updateModal.title', { version })"
     size="lg"
     :model-value="$props.triggerOpen"
