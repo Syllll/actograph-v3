@@ -299,11 +299,37 @@ ProxyRequests Off
 ProxyPreserveHost On
 RequestHeader unset X-Forwarded-For
 RequestHeader set X-Forwarded-Proto "https"
+# Serveur MCP uniquement : découverte à la racine, relayée sans réécriture.
+ProxyPass        /.well-known/oauth-protected-resource http://127.0.0.1:13236/.well-known/oauth-protected-resource
+ProxyPass        /.well-known/oauth-authorization-server http://127.0.0.1:13236/.well-known/oauth-authorization-server
 ProxyPass        /api/ http://127.0.0.1:13236/
 ProxyPassReverse /api/ http://127.0.0.1:13236/
 ProxyPass        / http://127.0.0.1:18481/
 ProxyPassReverse / http://127.0.0.1:18481/
 ```
+
+#### Ouvrir l’accès distant des applications d’IA (MCP)
+
+Sans `MCP_PUBLIC_URL`, cette porte n’existe pas et aucune de ses routes ne répond. Ouvrir la porte ne donne accès à aucun compte : chaque utilisateur active la fonction lui-même, puis accepte chaque application.
+
+| Variable de `server.env` | Valeur |
+| --- | --- |
+| `MCP_PUBLIC_URL` | Vide, ou exactement `WEB_ORIGIN` suivi de `/api` |
+| `MCP_WEB_CLIENTS` | `open` (défaut) : toute application MCP conforme. `known` : seulement celles que le serveur reconnaît. Le passage à `known` coupe aussi les accès existants des autres |
+| `MCP_ENTITLEMENT` | `professional` (défaut) : licence professionnelle requise. `all` : tous les comptes |
+| `MCP_WEB_MAX_IDLE_DAYS` | De 1 à 30, 7 par défaut. Délai sans connexion à ActoGraph après lequel l’accès est suspendu |
+
+Relayer les deux adresses `/.well-known/` comme dans l’exemple ci-dessus. Les journaux d’accès du proxy ne doivent pas contenir l’en-tête `Authorization`. Changer `JWT_SECRET` oblige les applications enregistrées dynamiquement à s’enregistrer de nouveau à leur prochaine demande d’accord.
+
+Après livraison, vérifier depuis l’extérieur :
+
+```bash
+curl -fsS https://v3.actograph.io/.well-known/oauth-protected-resource/api/mcp
+curl -fsS https://v3.actograph.io/.well-known/oauth-authorization-server/api
+curl -si -X POST https://v3.actograph.io/api/mcp | grep -i '^HTTP\|^www-authenticate'
+```
+
+Les deux premières renvoient un document JSON, la dernière un refus 401 avec l’en-tête `WWW-Authenticate`. Ajouter ensuite l’adresse `https://v3.actograph.io/api/mcp` dans une application d’IA réelle et terminer l’accord avec un compte d’essai.
 
 Le numéro affiché dans l’application web est celui du tag déployé (`WEB_VERSION`, transmis au build par `ACTOGRAPH_APP_VERSION`), et l’historique embarqué est celui du dossier `changelog/` de la révision.
 

@@ -58,6 +58,41 @@ describe('Web HTTP configuration', () => {
     ).toThrow('ACTOGRAPH_SITE_API_URL');
   });
 
+  it('refuses to start with MCP settings that would open something else', () => {
+    const check = (env: object) => () =>
+      validateWebConfig({ ...valid, ...env });
+    for (const env of [
+      { MCP_PUBLIC_URL: '' },
+      {
+        MCP_PUBLIC_URL: 'https://app.example.org/api',
+        MCP_WEB_CLIENTS: 'known',
+        MCP_ENTITLEMENT: 'all',
+        MCP_WEB_MAX_IDLE_DAYS: '30',
+      },
+    ]) {
+      expect(check(env)).not.toThrow();
+    }
+    for (const MCP_PUBLIC_URL of [
+      'nonsense',
+      'http://app.example.org/api',
+      'https://other.example.org/api',
+      'https://app.example.org/api/',
+      'https://app.example.org/api?a=1',
+      'https://user@app.example.org/api',
+      'https://app.example.org/mcp',
+    ]) {
+      expect(check({ MCP_PUBLIC_URL })).toThrow('Invalid MCP_PUBLIC_URL');
+    }
+    for (const [key, value] of [
+      ['MCP_WEB_CLIENTS', 'Known'],
+      ['MCP_ENTITLEMENT', 'everyone'],
+      ['MCP_WEB_MAX_IDLE_DAYS', '0'],
+      ['MCP_WEB_MAX_IDLE_DAYS', '31'],
+    ]) {
+      expect(check({ [key]: value })).toThrow('Invalid ' + key);
+    }
+  });
+
   it('filters browser requests before parsing and redacts SQL errors', async () => {
     @Controller()
     class TestController {

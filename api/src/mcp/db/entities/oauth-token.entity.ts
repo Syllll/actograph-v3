@@ -15,9 +15,9 @@ export class OAuthToken {
   @PrimaryColumn({ type: 'text' })
   hash!: string;
 
-  @Column({ type: 'text' })
+  @Column({ type: 'integer' })
   @Index('IDX_oauth_tokens_grant')
-  grantId!: string;
+  grantId!: number;
 
   @ManyToOne(() => OAuthGrant, { onDelete: 'CASCADE', nullable: false })
   @JoinColumn({ name: 'grantId' })

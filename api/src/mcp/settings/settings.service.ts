@@ -27,6 +27,46 @@ import { endpointFilePath } from '../desktop/endpoint-file';
 import { findLocalUserId } from '../desktop/local-user';
 import { McpEntitlement } from './entitlement';
 
+/** Ce que la session web sait du compte (voir `WebUser`). */
+export interface WebVisit {
+  signedInAt?: number;
+  professionalUntil?: number | null;
+}
+
+const RECENT_SIGN_IN = 15 * 60_000;
+
+/**
+ * Ouvrir un accès durable demande de s'être connecté au site à l'instant : un
+ * jeton de session volé, ou un poste laissé ouvert, n'y suffit pas.
+ */
+export function signedInRecently({ signedInAt }: WebVisit): boolean {
+  return (
+    typeof signedInAt === 'number' && Date.now() - signedInAt < RECENT_SIGN_IN
+  );
+}
+
+export const loginTooOld = () =>
+  new ForbiddenException({
+    statusCode: 403,
+    code: 'MCP_LOGIN_TOO_OLD',
+    message: 'Sign in again before giving access to an AI application',
+  });
+
+/** Dans une transaction qui tient déjà le verrou du compte. */
+export async function recordWebStatus(
+  manager: EntityManager,
+  userId: UserId,
+  { signedInAt, professionalUntil }: WebVisit,
+): Promise<void> {
+  if (professionalUntil === undefined || signedInAt === undefined) return;
+  await manager.save(McpSettings, {
+    userId,
+    verifiedAt: signedInAt,
+    verifiedProfessional:
+      professionalUntil !== null && professionalUntil > Date.now(),
+  });
+}
+
 /** Activation de la fonction, par utilisateur. */
 @Injectable()
 export class McpSettingsService {
@@ -150,24 +190,18 @@ export class McpSettingsService {
    * injoignable) ne prolonge ni ne retire rien ; `null` (étudiant) retire le
    * droit tout de suite.
    *
+   * Daté de la connexion, pas de la visite : revenir dans une session ouverte
+   * ne prouve rien de plus sur le compte et ne repousse aucune échéance.
+   *
    * Crée la ligne si elle manque, car le droit d'activer en dépend : l'interface
    * n'appelle donc ceci que pour qui ouvre la section ou a activé la fonction.
    */
-  async recordWebVisit(
-    id: UserId,
-    professionalUntil: number | null | undefined,
-  ): Promise<void> {
+  async recordWebVisit(id: UserId, session: WebVisit): Promise<void> {
     const userId = toUserId(id);
-    if (professionalUntil === undefined) return;
-    await this.write(userId, async (manager) => {
-      const now = Date.now();
-      await manager.save(McpSettings, {
-        userId,
-        verifiedAt: now,
-        verifiedProfessional:
-          professionalUntil !== null && professionalUntil > now,
-      });
-    });
+    if (session.professionalUntil === undefined) return;
+    await this.write(userId, (manager) =>
+      recordWebStatus(manager, userId, session),
+    );
   }
 
   /** Verrou du compte d'abord, dans l'ordre suivi par l'effacement de compte. */

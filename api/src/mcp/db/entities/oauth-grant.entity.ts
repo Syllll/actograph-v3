@@ -5,16 +5,16 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
 } from 'typeorm';
+import type { McpWebClientOrigin } from '../../contracts/web-api';
 import { epochMs } from '../columns';
 
 /** Une application connectée par OAuth (porte web), et sa famille de jetons. */
 @Entity('oauth_grants')
 export class OAuthGrant {
-  /** UUID. */
-  @PrimaryColumn({ type: 'text' })
-  id!: string;
+  @PrimaryGeneratedColumn()
+  id!: number;
 
   @Column({ type: 'integer' })
   @Index('IDX_oauth_grants_user')
@@ -29,6 +29,14 @@ export class OAuthGrant {
 
   @Column({ type: 'text' })
   clientId!: string;
+
+  /** Comment l'application s'est fait connaître au moment de l'accord. */
+  @Column({ type: 'text' })
+  clientOrigin!: McpWebClientOrigin;
+
+  /** Nom sûr, ou nom déclaré déjà nettoyé ; null si aucun ne peut être montré. */
+  @Column({ type: 'text', nullable: true })
+  clientName!: string | null;
 
   @Column({ type: 'text' })
   redirectUri!: string;
@@ -64,6 +72,13 @@ export class OAuthGrant {
 
   @Column(epochMs({ nullable: true }))
   revokedAt!: number | null;
+
+  /**
+   * Première liste des connexions demandée par une session ouverte après
+   * l'accord. Celle qui a donné l'accord, peut-être volée, ne compte pas.
+   */
+  @Column(epochMs({ nullable: true }))
+  seenAt!: number | null;
 
   @Column({ type: 'text', nullable: true })
   revokeReason!: string | null;

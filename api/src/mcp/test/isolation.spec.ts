@@ -1,38 +1,7 @@
 import { MCP_TOOLS } from '../tools';
-import { READ_ISOLATION_CASES } from '../tools/read/isolation-cases';
-import { RENDER_ISOLATION_CASES } from '../tools/render/isolation-cases';
-import { WRITE_ISOLATION_CASES } from '../tools/write/isolation-cases';
-import { BobFixture, IsolationCase, SECRET } from './isolation-case';
+import { BobFixture, SECRET } from './isolation-case';
+import { ISOLATION_CASES as CASES } from './isolation-cases';
 import { ERAS, McpHarness, startMcpHarness } from './mcp-harness';
-
-/**
- * Isolation entre comptes. Chaque outil du registre doit avoir ici un cas : un
- * outil ajouté sans cas fait échouer la suite.
- *
- * Un cas appelle l'outil avec le contexte d'Alice et, s'il en prend, tous les
- * identifiants de Bob (chronique, relevé, élément de protocole, intervention,
- * ticket, fichier). `SECRET` est dans toutes les données de Bob : il ne doit
- * jamais apparaître dans une réponse, ni les données de Bob changer.
- */
-const CASES: Record<string, IsolationCase> = {
-  list_chronicles: {
-    calls: (bob) => [
-      {},
-      { search: SECRET },
-      { cursor: bob.chronicleId },
-      { limit: 200 },
-    ],
-    check: (result) => {
-      expect(result.isError).toBeFalsy();
-      for (const { name } of result.structuredContent.chronicles) {
-        expect(name).toBe('Alice');
-      }
-    },
-  },
-  ...READ_ISOLATION_CASES,
-  ...RENDER_ISOLATION_CASES,
-  ...WRITE_ISOLATION_CASES,
-};
 
 describe('account isolation', () => {
   let h: McpHarness;

@@ -166,6 +166,9 @@ export async function startMcpHarness(): Promise<McpHarness> {
       res.end(String(error));
     });
   });
+  // Par défaut Node ferme une connexion inactive après 5 s, au moment même où
+  // `fetch` la reprend après un test long : « fetch failed » au hasard.
+  http.keepAliveTimeout = 60_000;
   await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${(http.address() as AddressInfo).port}/mcp`;
 

@@ -12,6 +12,12 @@ import { McpSettings } from '../db/entities/mcp-settings.entity';
 
 const DAY = 86_400_000;
 
+/** Web : au-delà, sans nouvelle connexion au site, l'accès MCP s'arrête. */
+export function maxIdleMs(): number {
+  const configured = Number(process.env.MCP_WEB_MAX_IDLE_DAYS);
+  return (configured > 0 ? configured : 7) * DAY;
+}
+
 export interface Entitlement {
   entitled: boolean;
   reason: McpEntitlementReason;
@@ -53,9 +59,7 @@ async function seenProfessionalOnWeb(
   if (!settings?.verifiedAt || settings.verifiedProfessional === null) {
     return null;
   }
-  const configured = Number(process.env.MCP_WEB_MAX_IDLE_DAYS);
-  const maxDays = configured > 0 ? configured : 7;
-  if (Date.now() - settings.verifiedAt > maxDays * DAY) return null;
+  if (Date.now() - settings.verifiedAt > maxIdleMs()) return null;
   return settings.verifiedProfessional;
 }
 

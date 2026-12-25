@@ -5,10 +5,16 @@ import {
 } from '@core/observations/services/observation-write-lock';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, IsNull } from 'typeorm';
 import { McpContext, toUserId } from '../contracts/context';
 import { McpToolError } from '../contracts/errors';
 import { McpSettings } from './entities/mcp-settings.entity';
+import { OAuthGrant } from './entities/oauth-grant.entity';
+
+/** Contexte posé par la porte web : l'appel tient à une connexion précise. */
+export interface GrantContext extends McpContext {
+  grantId: number;
+}
 
 /**
  * Seul passage du code MCP vers la base.
@@ -61,8 +67,8 @@ export class McpDb {
   }
 
   /**
-   * Refuse si la fonction est désactivée, ou si la preuve d'accès date d'une
-   * activation passée. À appeler en premier dans chaque écriture d'outil : une
+   * Refuse si la fonction est désactivée, si la preuve d'accès date d'une
+   * activation passée ou si la connexion web a été supprimée. À appeler en premier dans chaque écriture d'outil : une
    * désactivation arrête ainsi un appel déjà lancé.
    *
    * En écriture sur PostgreSQL, la ligne reste verrouillée jusqu'au COMMIT :
@@ -83,6 +89,16 @@ export class McpDb {
     if (settings?.enabled !== true || settings.epoch !== ctx.epoch) {
       throw disabled();
     }
+    const { grantId } = ctx as Partial<GrantContext>;
+    if (grantId === undefined) return;
+    // La révocation prend le verrou du compte : elle est déjà visible, ou
+    // attend la fin de cette écriture.
+    const grant = await manager.findOneBy(OAuthGrant, {
+      id: grantId,
+      userId,
+      revokedAt: IsNull(),
+    });
+    if (!grant) throw disabled();
   }
 
   private async lockOwner(manager: EntityManager, userId: number) {

@@ -38,10 +38,11 @@ const rows = (userId: number, tag: string): Record<string, object> => ({
     expiresAt: 1,
   },
   oauth_grants: {
-    id: 'g' + tag,
     userId,
     epoch: 1,
     clientId: 'c',
+    clientOrigin: 'recognized',
+    clientName: 'Claude',
     redirectUri: 'https://x.invalid',
     scope: 's',
     resource: 'r',
@@ -53,7 +54,6 @@ const rows = (userId: number, tag: string): Record<string, object> => ({
   },
   oauth_tokens: {
     hash: 't' + tag,
-    grantId: 'g' + tag,
     kind: 'refresh',
     expiresAt: 1,
   },
@@ -81,8 +81,14 @@ describe('MCP schema', () => {
   });
 
   const insert = async (userId: number, tag: string) => {
+    // PostgreSQL attribue lui-même l'identifiant de l'autorisation.
+    let grantId: number | undefined;
     for (const [table, row] of Object.entries(rows(userId, tag))) {
-      await db.manager.insert(table, row);
+      const { identifiers } = await db.manager.insert(
+        table,
+        table === 'oauth_tokens' ? { ...row, grantId } : row,
+      );
+      if (table === 'oauth_grants') grantId = identifiers[0].id;
     }
   };
   const counts = () =>
@@ -136,7 +142,7 @@ describe('MCP schema', () => {
     if (db.options.type === 'postgres') return;
     const { AllMigrations } = await import('../../database/all-migrations');
     const previous = AllMigrations.filter(({ name }) => !/^AddMcp/.test(name));
-    expect(previous).toHaveLength(AllMigrations.length - 1);
+    expect(previous).toHaveLength(AllMigrations.length - 2);
     const dir = mkdtempSync(join(tmpdir(), 'actograph-mcp-'));
     try {
       const database = join(dir, 'newer.db');

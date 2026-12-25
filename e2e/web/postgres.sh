@@ -31,4 +31,5 @@ psql_ci <<'SQL'
 ALTER DATABASE actograph_ci RENAME TO actograph_imported;
 CREATE DATABASE actograph_ci OWNER actograph_ci;
 SQL
-./node_modules/.bin/jest --runInBand web-observations.spec.ts web-session.spec.ts
+./node_modules/.bin/jest --runInBand web-observations.spec.ts web-session.spec.ts \
+  src/mcp/db src/mcp/domain src/mcp/test src/mcp/tools/read src/mcp/tools/write src/mcp/web web-settings.spec.ts

@@ -193,10 +193,11 @@ describe('MCP settings (desktop)', () => {
           expiresAt: now,
         });
         await manager.insert(OAuthGrant, {
-          id: name,
+          id: 1000 + userId,
           userId,
           epoch: 1,
           clientId: 'c',
+          clientOrigin: 'recognized',
           redirectUri: 'r',
           scope: 's',
           resource: 'r',
@@ -208,7 +209,7 @@ describe('MCP settings (desktop)', () => {
         });
         await manager.insert(OAuthToken, {
           hash: name,
-          grantId: name,
+          grantId: 1000 + userId,
           kind: 'refresh',
           expiresAt: now,
         });
@@ -221,7 +222,7 @@ describe('MCP settings (desktop)', () => {
       expect(await manager.count(McpDesktopKey)).toBe(0);
       expect(
         (await manager.find(OAuthToken)).map(({ grantId }) => grantId),
-      ).toEqual([`u${bob}`]);
+      ).toEqual([1000 + bob]);
       expect(await manager.findOneBy(OAuthGrant, { userId: alice })).toEqual(
         expect.objectContaining({
           revokedAt: expect.any(Number),

@@ -23,8 +23,12 @@ describe('MCP settings (web)', () => {
   let h: McpHarness;
   let settings: McpSettingsService;
   let controller: McpAdminController;
-  const session = (professionalUntil?: number | null) => ({
-    user: { id: h.users.alice as number, professionalUntil },
+  const session = (professionalUntil?: number | null, age = 0) => ({
+    user: {
+      id: h.users.alice as number,
+      professionalUntil,
+      signedInAt: Date.now() - age,
+    },
   });
   const row = () =>
     h.db.manager.findOneBy(McpSettings, { userId: h.users.alice });
@@ -85,6 +89,42 @@ describe('MCP settings (web)', () => {
     expect(await reason()).toBe('not-professional');
   });
 
+  it('dates the status from the sign-in, however often the page is opened', async () => {
+    await controller.visit(session(Date.now() + DAY, DAY - 1000));
+    const first = await row();
+    expect(Date.now() - (first?.verifiedAt ?? 0)).toBeGreaterThan(DAY - 2000);
+    await controller.visit(session(Date.now() + DAY, DAY - 1000));
+    expect((await row())?.verifiedAt).toBeLessThan(Date.now() - DAY + 2000);
+    // Une session sans date de connexion ne prouve rien.
+    await controller.visit({
+      user: { ...session(null).user, signedInAt: undefined },
+    });
+    expect((await row())?.verifiedProfessional).toBe(true);
+  });
+
+  it('is turned on only just after signing in to the site', async () => {
+    const until = Date.now() + DAY;
+    await controller.visit(session(until));
+    for (const user of [
+      session(until, 15 * 60_000).user,
+      { ...session(until).user, signedInAt: undefined },
+    ]) {
+      await expect(controller.enable({ user }, accept)).rejects.toMatchObject({
+        status: 403,
+        response: { code: 'MCP_LOGIN_TOO_OLD' },
+      });
+    }
+    expect(await row()).toMatchObject({ enabled: false });
+    const recent = session(until, 14 * 60_000);
+    expect(await controller.enable(recent, accept)).toMatchObject({
+      enabled: true,
+    });
+    // Couper reste possible à tout moment.
+    expect(await controller.disable(session(until, DAY))).toMatchObject({
+      enabled: false,
+    });
+  });
+
   it('ends seven days after the last visit, or as configured', async () => {
     const seen = async (days: number) => {
       await h.db.manager.save(McpSettings, {
@@ -111,10 +151,11 @@ describe('MCP settings (web)', () => {
     await controller.enable(session(), accept);
     const now = Date.now();
     await h.db.manager.insert(OAuthGrant, {
-      id: 'g',
+      id: 1,
       userId: alice,
       epoch: 1,
       clientId: 'c',
+      clientOrigin: 'recognized',
       redirectUri: 'r',
       scope: 's',
       resource: 'r',
@@ -126,7 +167,7 @@ describe('MCP settings (web)', () => {
     });
     await h.db.manager.insert(OAuthToken, {
       hash: 't',
-      grantId: 'g',
+      grantId: 1,
       kind: 'access',
       expiresAt: now,
     });
@@ -152,7 +193,7 @@ describe('MCP settings (web)', () => {
     expect(await row()).toMatchObject({ enabled: false, epoch: 2 });
     expect(await h.db.manager.count(OAuthToken)).toBe(0);
     expect(
-      await h.db.manager.findOneByOrFail(OAuthGrant, { id: 'g' }),
+      await h.db.manager.findOneByOrFail(OAuthGrant, { id: 1 }),
     ).toMatchObject({
       revokedAt: expect.any(Number),
       revokeReason: 'disabled',

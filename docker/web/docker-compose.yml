@@ -37,6 +37,11 @@ services:
       WEB_MAX_OBSERVATIONS_PER_USER: ${WEB_MAX_OBSERVATIONS_PER_USER:-50}
       WEB_INACTIVE_ACCOUNT_RETENTION_DAYS: ${WEB_INACTIVE_ACCOUNT_RETENTION_DAYS:-}
       JWT_SECRET: ${JWT_SECRET:?required}
+      # Empty: the MCP web door does not exist.
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-}
+      MCP_WEB_CLIENTS: ${MCP_WEB_CLIENTS:-open}
+      MCP_ENTITLEMENT: ${MCP_ENTITLEMENT:-professional}
+      MCP_WEB_MAX_IDLE_DAYS: ${MCP_WEB_MAX_IDLE_DAYS:-7}
       DB_TYPE: postgres
       DB_HOST: postgres
       DB_PORT: "5432"

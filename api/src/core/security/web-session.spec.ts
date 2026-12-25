@@ -505,10 +505,10 @@ describe(`Web API with site identities on ${
       },
       { id, userId, name: 'a', mime: 'b', bytes: '', expiresAt: 1 },
       {
-        id,
         userId,
         epoch: 1,
         clientId: 'claude',
+        clientOrigin: 'recognized',
         redirectUri: 'https://client.invalid',
         scope: 'x',
         resource: 'x',
@@ -517,11 +517,16 @@ describe(`Web API with site identities on ${
         codeExpiresAt: 1,
         ...at,
       },
-      { hash: id, grantId: id, kind: 'access', expiresAt: 1 },
+      { hash: id, kind: 'access', expiresAt: 1 },
       { hash: id, userId, expiresAt: 1 },
     ];
+    let grantId: number | undefined;
     for (const [index, table] of MCP_TABLES.entries()) {
-      await db.manager.insert(table, rows[index]);
+      const { identifiers } = await db.manager.insert(
+        table,
+        table === 'oauth_tokens' ? { ...rows[index], grantId } : rows[index],
+      );
+      if (table === 'oauth_grants') grantId = identifiers[0].id;
     }
   }
 

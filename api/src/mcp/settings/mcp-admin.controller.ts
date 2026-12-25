@@ -38,7 +38,12 @@ import type {
   McpUndoResponse,
 } from '../contracts/settings-api';
 import { McpActivityService } from './activity.service';
-import { McpSettingsService } from './settings.service';
+import {
+  loginTooOld,
+  McpSettingsService,
+  signedInRecently,
+  WebVisit,
+} from './settings.service';
 
 export class EnableMcpDto implements McpEnableRequest {
   @Equals(true)
@@ -80,7 +85,7 @@ export class UndoInterventionDto implements McpUndoRequest {
 
 /** Compte de la session, posé par `JwtAuthGuard`. */
 interface SessionRequest {
-  user: { id: number; professionalUntil?: number | null };
+  user: WebVisit & { id: number };
 }
 
 /** Réglages MCP de l'interface. L'IA n'y a jamais accès. */
@@ -105,6 +110,7 @@ export class McpAdminController {
     @Body() body: EnableMcpDto,
   ): Promise<McpSettingsView> {
     const userId = await this.owner(req);
+    if (isWebMode() && !signedInRecently(req.user)) throw loginTooOld();
     await this.settings.enable(userId, body);
     return this.settings.view(userId);
   }
@@ -130,7 +136,7 @@ export class McpAdminController {
   async visit(@Req() req: SessionRequest): Promise<McpSettingsView> {
     if (!isWebMode()) throw new NotFoundException();
     const userId = await this.owner(req);
-    await this.settings.recordWebVisit(userId, req.user.professionalUntil);
+    await this.settings.recordWebVisit(userId, req.user);
     return this.settings.view(userId);
   }
 

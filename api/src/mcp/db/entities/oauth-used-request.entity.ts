@@ -10,8 +10,9 @@ import {
 import { epochMs } from '../columns';
 
 /**
- * Demande d'autorisation déjà consommée. Les demandes sont des jetons scellés,
- * jamais stockés : seul l'usage, après authentification, écrit une ligne.
+ * Demande d'autorisation ouverte par un compte, et par lui seul. Les demandes
+ * sont des jetons scellés, jamais stockés : une ligne n'est écrite qu'après
+ * authentification, quand un compte qui a activé la fonction ouvre la demande.
  */
 @Entity('oauth_used_requests')
 export class OAuthUsedRequest {
@@ -29,4 +30,8 @@ export class OAuthUsedRequest {
   @Column(epochMs())
   @Index('IDX_oauth_used_requests_expiry')
   expiresAt!: number;
+
+  /** Accord ou refus donné : la demande ne sert qu'une fois. */
+  @Column(epochMs({ nullable: true }))
+  usedAt!: number | null;
 }

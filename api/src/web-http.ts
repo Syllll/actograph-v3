@@ -7,9 +7,17 @@ import {
   Logger,
 } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { ErrorRequestHandler, json, RequestHandler, Response } from 'express';
+import {
+  ErrorRequestHandler,
+  json,
+  RequestHandler,
+  Response,
+  urlencoded,
+} from 'express';
 import { QueryFailedError } from 'typeorm';
 import { validateWebDatabase } from '../config/web-database';
+import { addressKey } from './mcp/web/addresses';
+import { validateWebDoor, webDoorConfig } from './mcp/web/config';
 
 export const WEB_SESSION_PATH = '/security/web/session';
 
@@ -41,6 +49,7 @@ export function validateWebConfig(env: NodeJS.ProcessEnv) {
       throw new Error('Invalid ' + key);
     }
   }
+  validateWebDoor(env);
 }
 
 /** Compteurs en mémoire, une seule instance d'API et une seule fenêtre retenue. */
@@ -71,7 +80,7 @@ function perIp(limit: number): RequestHandler {
   const counter = new MinuteLimit(limit);
   return (req, res, next) => {
     try {
-      counter.check(req.ip || 'unknown');
+      counter.check(addressKey(req.ip));
     } catch {
       res.set('Retry-After', String(60 - (Math.floor(Date.now() / 1000) % 60)));
       res.status(429).json({ message: 'Too many requests' });
@@ -123,9 +132,42 @@ class WebQueryErrorFilter implements ExceptionFilter {
   }
 }
 
-function webRequestPolicy(origin: string | undefined): RequestHandler {
+/**
+ * Routes de la porte MCP du web (`mcp/web/`). Mêmes règles qu'Express pour la
+ * casse et la barre finale : une adresse servie par la route ne doit pas
+ * échapper à ces exceptions, ni l'inverse.
+ */
+const OAUTH_FORM = /^\/oauth\/(token|revoke)\/?$/i;
+const OAUTH_REGISTER = /^\/oauth\/register\/?$/i;
+const OAUTH_AUTHORIZE = /^\/oauth\/authorize\/?$/i;
+const OAUTH_DISCOVERY =
+  /^\/\.well-known\/oauth-(protected-resource|authorization-server)(\/|$)/i;
+const MCP = /^\/mcp\/?$/i;
+const MCP_DOOR = [
+  OAUTH_FORM,
+  OAUTH_REGISTER,
+  OAUTH_AUTHORIZE,
+  OAUTH_DISCOVERY,
+  MCP,
+];
+const isOneOf = (routes: RegExp[], path: string) =>
+  routes.some((route) => route.test(path));
+
+function webRequestPolicy(
+  origin: string | undefined,
+  mcpDoor: boolean,
+): RequestHandler {
   return (req, res, next) => {
-    if (req.headers.origin !== undefined && req.headers.origin !== origin) {
+    // Appelées par des applications, sans session ni cookie : l'origine n'y
+    // protège rien. Elle reste contrôlée sur `/mcp` et sur l'écran d'accord.
+    const anyOrigin =
+      mcpDoor &&
+      isOneOf([OAUTH_FORM, OAUTH_REGISTER, OAUTH_DISCOVERY], req.path);
+    if (
+      !anyOrigin &&
+      req.headers.origin !== undefined &&
+      req.headers.origin !== origin
+    ) {
       res.status(403).json({ message: 'Forbidden origin' });
       return;
     }
@@ -137,9 +179,12 @@ function webRequestPolicy(origin: string | undefined): RequestHandler {
       /^\/observations\/(import|\d+\/exchange\/legacy-protocol)\/?$/i.test(
         req.path,
       );
+    const form = mcpDoor && OAUTH_FORM.test(req.path);
     if (
       hasBody &&
-      !req.is('application/json') &&
+      !req.is(
+        form ? 'application/x-www-form-urlencoded' : 'application/json',
+      ) &&
       !(upload && req.is('multipart/form-data'))
     ) {
       res.status(415).json({ message: 'Unsupported media type' });
@@ -168,8 +213,14 @@ export function configureWebHttp(
   app.use(headers);
   // Une salle de cours peut partager une même IP. Les limites plus fines
   // portent sur les comptes vérifiés dans WebSessionService.
-  app.use(perIp(18000));
-  app.use(webRequestPolicy(origin));
+  const mcpDoor = webDoorConfig() !== null;
+  const everyone = perIp(18000);
+  app.use(((req, res, next) => {
+    // La porte MCP a ses propres compteurs (`mcp/web/`).
+    if (mcpDoor && isOneOf(MCP_DOOR, req.path)) return next();
+    return everyone(req, res, next);
+  }) as RequestHandler);
+  app.use(webRequestPolicy(origin, mcpDoor));
   const exchanges = perIp(180);
   app.use(WEB_SESSION_PATH, ((req, res, next) => {
     if (req.method === 'POST') return exchanges(req, res, next);
@@ -180,6 +231,22 @@ export function configureWebHttp(
     [WEB_SESSION_PATH, '/auth-jwt/refreshToken'],
     json({ limit: '16kb', inflate: false }),
   );
-  app.use(json({ limit: '25mb', inflate: false }));
+  const business = json({ limit: '25mb', inflate: false });
+  const small = json({ limit: '16kb', inflate: false });
+  const form = urlencoded({
+    extended: false,
+    limit: '16kb',
+    parameterLimit: 50,
+    inflate: false,
+  });
+  app.use(((req, res, next) => {
+    if (mcpDoor) {
+      // Lu par la route elle-même, une fois le jeton contrôlé.
+      if (MCP.test(req.path)) return next();
+      if (OAUTH_FORM.test(req.path)) return form(req, res, next);
+      if (isOneOf(MCP_DOOR, req.path)) return small(req, res, next);
+    }
+    return business(req, res, next);
+  }) as RequestHandler);
   app.use(parserError);
 }

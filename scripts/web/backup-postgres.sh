@@ -19,7 +19,11 @@ dest="$WEB_BACKUP_DEST/$COMPOSE_PROJECT_NAME"
 mkdir -p -- "$dest"
 temp=$(mktemp "$dest/.snapshot.XXXXXXXX")
 trap 'rm -f -- "$temp"' EXIT
-"${postgres[@]}" pg_dump --format=custom --exclude-table-data=public.web_sessions --no-owner --no-acl --lock-wait-timeout=10s | \
+# Sign-ins and AI access stay out: a restored copy must not bring either back.
+# A pattern that matches no table is accepted, so older schemas still work.
+"${postgres[@]}" pg_dump --format=custom --exclude-table-data=public.web_sessions \
+  --exclude-table-data='public.oauth_*' --exclude-table-data=public.mcp_confirmations \
+  --exclude-table-data=public.mcp_files --no-owner --no-acl --lock-wait-timeout=10s | \
   gpg --batch --trust-model always --encrypt --recipient "$WEB_BACKUP_RECIPIENT" > "$temp"
 test -s "$temp"
 name="$(date -u +%Y%m%dT%H%M%SZ).pg.dump.gpg"
