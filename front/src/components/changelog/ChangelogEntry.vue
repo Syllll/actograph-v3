@@ -3,9 +3,6 @@
     <div class="row items-center changelog-entry__meta text-caption text-neutral-high">
       <span class="text-weight-bold">{{ $t('changelog.version', { version: entry.version }) }}</span>
       <time :datetime="entry.date">{{ date }}</time>
-      <span v-if="entry.channel === 'test'" class="changelog-entry__badge">
-        {{ $t('changelog.testVersion') }}
-      </span>
     </div>
     <h3 class="changelog-entry__title">{{ text.title }}</h3>
     <ul class="changelog-entry__list text-body2">
@@ -70,13 +67,6 @@ export default defineComponent({
 
   &__meta {
     gap: 2px 8px;
-  }
-
-  &__badge {
-    padding: 0 8px;
-    border-radius: 999px;
-    background: var(--warning-20);
-    color: var(--text);
   }
 
   &__title {

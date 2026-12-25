@@ -149,13 +149,14 @@ describe('chronicle merge in SQLite', () => {
     const readings = destination.readings.sort(
       (a, b) => (a.sortOrder ?? -1) - (b.sortOrder ?? -1),
     );
-    expect(readings.map((reading) => reading.sortOrder)).toEqual([0, 1, 2]);
+    expect(readings.map((reading) => reading.sortOrder)).toEqual([0, 1, 2, 3]);
     expect(readings.map((reading) => reading.type)).toEqual([
+      ReadingTypeEnum.START,
       ReadingTypeEnum.DATA,
       ReadingTypeEnum.DATA,
       ReadingTypeEnum.STOP,
     ]);
-    expect(readings.slice(0, 2)).toMatchObject([
+    expect(readings.slice(1, 3)).toMatchObject([
       {
         name: 'Même observable',
         description: 'Seconde chronique',

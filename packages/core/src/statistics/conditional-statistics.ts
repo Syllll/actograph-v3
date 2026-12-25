@@ -21,6 +21,7 @@ import {
   unionPeriods,
   filterByTimeRange,
   subtractPausesFromPeriods,
+  sumPeriodDurations,
 } from './period-calculator';
 import {
   findObservablePeriods,
@@ -28,6 +29,7 @@ import {
   splitCategoryObservables,
 } from './category-statistics';
 import { scopeReadingsForStatistics } from './reading-scope';
+import { calculateSessionGaps } from '../utils/reading-sessions';
 import { getGraphDisplayTimeBounds } from '../utils/reading-graph-scope';
 
 export interface IConditionalStatisticsOptions {
@@ -244,6 +246,7 @@ export function calculateCategoryStatisticsForPeriods(
   includePauses = false,
   /** Fin de la chronique : un état encore ouvert dure jusque-là. */
   observationEnd: Date | null = null,
+  options: { includeSessionGaps?: boolean } = {},
 ): ICategoryStatistics {
   const category = protocolItems.find(
     (item) => item.id === categoryId && item.type === ProtocolItemTypeEnum.Category,
@@ -330,14 +333,13 @@ export function calculateCategoryStatisticsForPeriods(
     0,
   );
 
-  const periodsDuration = periods.reduce(
-    (sum, period) => sum + (period.end.getTime() - period.start.getTime()),
-    0,
-  );
-  const pauseDurationInPeriods = intersectPeriods([pausePeriods, periods]).reduce(
-    (sum, pause) => sum + (pause.end.getTime() - pause.start.getTime()),
-    0,
-  );
+  const sessionGapsInPeriods = intersectPeriods([calculateSessionGaps(readings), periods]);
+  // Aucun état ne dure entre deux séances : seule la durée de référence change.
+  const countedPeriods = options.includeSessionGaps === false
+    ? subtractPausesFromPeriods(periods, sessionGapsInPeriods)
+    : periods;
+  const periodsDuration = sumPeriodDurations(countedPeriods);
+  const pauseDurationInPeriods = sumPeriodDurations(intersectPeriods([pausePeriods, countedPeriods]));
 
   // Durée de référence des pourcentages : la fenêtre filtrée, sans son temps
   // de pause quand les pauses sont exclues. La même base sert aux tableaux,
@@ -365,6 +367,9 @@ export function calculateCategoryStatisticsForPeriods(
     categoryName: category.name || '',
     observables: observableStatsWithCategoryPercentage,
     pauseDuration: pauseDurationInPeriods,
+    ...(sessionGapsInPeriods.length > 0
+      ? { sessionGapDuration: sumPeriodDurations(sessionGapsInPeriods) }
+      : {}),
     totalCategoryDuration,
     observationDuration:
       periodsDuration > 0 ? effectiveObservationDuration : undefined,
@@ -381,6 +386,7 @@ export function calculateConditionalStatistics(
   protocolItems: IProtocolItem[],
   request: IConditionalStatisticsRequest,
   includePauses = false,
+  options: { includeSessionGaps?: boolean } = {},
 ): { categoryStatistics: ICategoryStatistics; filteredPeriods: IPeriod[] } {
   const { scopedReadings, observationStart, observationEnd } =
     scopeReadingsForStatistics(readings);
@@ -416,10 +422,13 @@ export function calculateConditionalStatistics(
     filteredPeriods,
     includePauses,
     observationEnd,
+    options,
   );
 
   return {
     categoryStatistics: targetCategoryStats,
-    filteredPeriods,
+    filteredPeriods: options.includeSessionGaps === false
+      ? subtractPausesFromPeriods(filteredPeriods, calculateSessionGaps(scopedReadings))
+      : filteredPeriods,
   };
 }

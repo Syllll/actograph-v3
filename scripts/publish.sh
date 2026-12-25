@@ -14,7 +14,8 @@
 # `prod` alone is the same as `prod desktop`.
 # A tag without a target suffix (prod-vX.Y.Z) builds desktop only.
 # -mobile builds Android and iOS; -android and -ios build only one platform.
-# Desktop and web releases are refused without changelog/X.Y.Z.json.
+# Desktop and web releases are refused without changelog/X.Y.Z.json, and any
+# release whose entry does not list the targets of its tag.
 
 if [ -z "$BASH_VERSION" ]; then
     echo "This script must be run with bash, not sh"
@@ -268,12 +269,12 @@ fi
 newVersion=$(bump_version "$currentVersion")
 echo "New version: $newVersion"
 
-if [ "$target" = "desktop" ] || [ "$target" = "desktop-mobile" ]; then
-    changelogChannel=stable
-    [ "$deployType" = "prod" ] || changelogChannel=test
-    bash "$scriptFolderPath/changelog.sh" check "$newVersion" "$changelogChannel"
-    (cd "$repoRoot" && require_committed_changelog "$newVersion")
-fi
+# The tag this run will push. Refuse it before changing anything when the
+# changelog entry of the new version does not cover what the tag publishes.
+releaseTag=$(bash "$scriptFolderPath/release-tag.sh" format "$deployType" "$target" "$newVersion")
+bash "$scriptFolderPath/changelog.sh" check-tag "$releaseTag" >/dev/null
+# `|| exit 1`: bash 3.2 does not stop on a failing subshell.
+(cd "$repoRoot" && require_committed_changelog "$newVersion") || exit 1
 
 if [ "$target" != "desktop" ]; then
     IFS=. read -r new_major new_minor new_patch <<< "$newVersion"
@@ -283,8 +284,6 @@ if [ "$target" != "desktop" ]; then
         exit 1
     fi
 fi
-
-releaseTag=$(bash "$scriptFolderPath/release-tag.sh" format "$deployType" "$target" "$newVersion")
 
 if git rev-parse -q --verify "refs/tags/$releaseTag" >/dev/null; then
     echo "Tag $releaseTag already exists"

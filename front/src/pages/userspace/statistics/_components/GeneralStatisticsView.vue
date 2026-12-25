@@ -152,7 +152,13 @@ export default defineComponent({
     const tableRows = computed(() => {
       const stats = statistics.sharedState.generalStatistics;
       return stats
-        ? buildGeneralMetricRows(stats, t, statistics.methods.formatDuration, statistics.computedState.pausesCounted.value)
+        ? buildGeneralMetricRows(
+            stats,
+            t,
+            statistics.methods.formatDuration,
+            statistics.computedState.pausesCounted.value,
+            statistics.computedState.sessionGapsCounted.value,
+          )
         : [];
     });
 

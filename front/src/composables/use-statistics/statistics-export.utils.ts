@@ -75,13 +75,14 @@ export const formatObservableOnPercentage = (
  * l'export. Sans aucune pause, les lignes de pauses n'apportent rien (la
  * durée sans pauses égale la durée totale) : elles sont omises. Avec des
  * pauses, la dernière ligne dit si elles sont comptées ou exclues : un export
- * lu seul reste interprétable.
+ * lu seul reste interprétable. De même pour le temps entre les séances.
  */
 export const buildGeneralMetricRows = (
   stats: IGeneralStatistics,
   t: TranslateFn,
   formatDuration: FormatDurationFn,
   pausesCounted = true,
+  sessionGapsCounted = true,
 ): Array<{ label: string; value: string | number }> => {
   const hasPauses = stats.pauseCount > 0 || stats.pauseDuration > 0;
   return [
@@ -103,23 +104,44 @@ export const buildGeneralMetricRows = (
           },
         ]
       : []),
+    ...(stats.sessionGapDuration
+      ? [
+          { label: t('statisticsUi.metricSessionGapDuration'), value: formatDuration(stats.sessionGapDuration) },
+          {
+            label: t('statisticsUi.metricSessionGapsHandling'),
+            value: t(sessionGapsCounted ? 'statisticsUi.sessionGapsHandlingCounted' : 'statisticsUi.sessionGapsHandlingExcluded'),
+          },
+        ]
+      : []),
   ];
 };
 
-/** Ligne de fin des feuilles par catégorie : durée des pauses et ce qu'elles deviennent. */
-const buildPausesExportRow = (
-  category: Pick<ICategoryStatistics, 'pauseDuration'>,
-  pausesCounted: boolean,
+/**
+ * Dernières lignes des feuilles par catégorie : durée des pauses et du temps
+ * entre les séances, et ce qu'ils deviennent.
+ */
+const buildSetAsideTimeRows = (
+  category: Pick<ICategoryStatistics, 'pauseDuration' | 'sessionGapDuration'>,
+  { pausesCounted, sessionGapsCounted }: { pausesCounted: boolean; sessionGapsCounted: boolean },
   t: TranslateFn,
   formatDuration: FormatDurationFn,
-) => ((category.pauseDuration || 0) > 0
-  ? [{
-      observableName: t(pausesCounted ? 'statisticsUi.exportPausesCountedRow' : 'statisticsUi.exportPausesExcludedRow'),
-      onDuration: formatDuration(category.pauseDuration || 0),
-      onPercentage: '',
-      onCount: '',
-    }]
-  : []);
+) => [
+  {
+    duration: category.pauseDuration || 0,
+    label: pausesCounted ? 'statisticsUi.exportPausesCountedRow' : 'statisticsUi.exportPausesExcludedRow',
+  },
+  {
+    duration: category.sessionGapDuration || 0,
+    label: sessionGapsCounted ? 'statisticsUi.exportSessionGapsCountedRow' : 'statisticsUi.exportSessionGapsExcludedRow',
+  },
+]
+  .filter(({ duration }) => duration > 0)
+  .map(({ duration, label }) => ({
+    observableName: t(label),
+    onDuration: formatDuration(duration),
+    onPercentage: '',
+    onCount: '',
+  }));
 
 /** Durée d'une catégorie de la vue globale : « — » pour une catégorie ponctuelle, qui n'a pas de durée. */
 export const formatCategorySummaryDuration = (
@@ -147,6 +169,8 @@ export interface BuildStatisticsWorksheetsInput {
   categoryIsContinuous?: (categoryId: string) => boolean;
   /** Réglage de la chronique : les pauses sont comptées (défaut) ou exclues. */
   pausesCounted?: boolean;
+  /** De même pour le temps entre les séances. */
+  sessionGapsCounted?: boolean;
 }
 
 export const buildStatisticsWorksheets = (
@@ -163,7 +187,9 @@ export const buildStatisticsWorksheets = (
     generalBreakdown = 'category',
     categoryIsContinuous,
     pausesCounted = true,
+    sessionGapsCounted = true,
   } = input;
+  const setAsideTime = { pausesCounted, sessionGapsCounted };
 
   if (activeTab === 'general') {
     if (!generalStatistics) return null;
@@ -175,7 +201,7 @@ export const buildStatisticsWorksheets = (
           { header: t('statisticsUi.colMetric'), key: 'label', width: 40 },
           { header: t('statisticsUi.colValue'), key: 'value', width: 20 },
         ],
-        rows: buildGeneralMetricRows(generalStatistics, t, formatDuration, pausesCounted),
+        rows: buildGeneralMetricRows(generalStatistics, t, formatDuration, pausesCounted, sessionGapsCounted),
       },
     ];
 
@@ -246,7 +272,7 @@ export const buildStatisticsWorksheets = (
             onPercentage: formatObservableOnPercentage(obs, totalCategoryDuration),
             onCount: obs.onCount,
           })),
-          ...buildPausesExportRow(categoryStatistics, pausesCounted, t, formatDuration),
+          ...buildSetAsideTimeRows(categoryStatistics, setAsideTime, t, formatDuration),
         ],
       },
     ];
@@ -292,7 +318,7 @@ export const buildStatisticsWorksheets = (
         rows: [
           summaryRow,
           ...observableRows,
-          ...(targetCategoryIsContinuous ? buildPausesExportRow(targetCategory, pausesCounted, t, formatDuration) : []),
+          ...(targetCategoryIsContinuous ? buildSetAsideTimeRows(targetCategory, setAsideTime, t, formatDuration) : []),
         ],
       },
     ];

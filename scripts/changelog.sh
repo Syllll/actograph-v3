@@ -1,14 +1,17 @@
 #!/bin/bash
 
 # Check and publish the version history kept in changelog/X.Y.Z.json.
-# bash scripts/changelog.sh check 3.1.16 [test|stable]
+# bash scripts/changelog.sh check 3.1.16 [TARGET...]   (desktop, desktop-test, web, mobile)
 # bash scripts/changelog.sh check-tag v3.1.16_desktop-test
 # bash scripts/changelog.sh feed _site/changelog.json
 # bash scripts/changelog.sh notes 3.1.16
 # The rules mirror packages/core/src/changelog/validate.ts: an entry accepted
 # here must never be dropped by the application that reads the public feed.
-# The feed holds every stable entry, but only the latest test entries: an
-# application needs what follows its own version, and the site shows stable ones.
+# Each entry lists its targets: where that version was published. A tag is
+# refused unless the entry lists every target the tag publishes.
+# The feed holds every entry, except those published to ActoGraph Test only:
+# of these it keeps the latest, since an application needs what follows its
+# own version and nothing else shows them.
 
 if [ -z "$BASH_VERSION" ]; then
     echo "This script must be run with bash, not sh" >&2
@@ -79,33 +82,48 @@ def real_date:
   (. as $date | try (strptime("%Y-%m-%d") | mktime | strftime("%Y-%m-%d") == $date) catch false);
 if length != 1 or (.[0] | type) != "object" then "the file must contain one JSON object"
 else .[0] |
-  unknown(["version", "date", "channel", "fr", "en"]; ""),
+  unknown(["version", "date", "targets", "fr", "en"]; ""),
   (if .version != $version then "version must be \"\($version)\", like the file name" else empty end),
   (if .date | real_date then empty else "date must be a real date written YYYY-MM-DD" end),
-  (if .channel | IN("test", "stable") then empty else "channel must be \"test\" or \"stable\"" end),
+  (.targets |
+    if type != "array" or length == 0 then "targets must be a non-empty list"
+    else
+      (to_entries[] | select(.value | IN($targets | split(" ")[]) | not) |
+        "targets[\(.key)] must be one of \($targets | split(" ") | join(", "))"),
+      (if length != (unique | length) then "targets must not list a target twice" else empty end)
+    end),
   (.fr | text("fr")),
   (.en | text("en"))
 end'
+
+# The same list, in the same order, as CHANGELOG_TARGETS in packages/core.
+# A new name must match ^[a-z][a-z-]{0,19}$: applications already installed
+# drop the whole entry otherwise (TARGET_NAME in validate.ts).
+knownTargets=(desktop desktop-test web mobile)
 
 is_version() {
     local part='(0|[1-9][0-9]{0,5})'
     [[ "$1" =~ ^$part\.$part\.$part$ ]]
 }
 
+# Usage: check_entry X.Y.Z [TARGET...]: the entry is valid and lists each target.
 check_entry() {
-    local version="$1" channel="${2:-test}" file problems
+    local version="$1" file problems target targets
+    shift
     if ! is_version "$version"; then
         echo "Invalid version: $version (expected X.Y.Z)" >&2
         return 1
     fi
-    if [[ "$channel" != test && "$channel" != stable ]]; then
-        echo "Invalid channel: $channel (expected test or stable)" >&2
-        return 1
-    fi
+    for target in "$@"; do
+        if [[ " ${knownTargets[*]} " != *" $target "* ]]; then
+            echo "Invalid target: $target (expected one of: ${knownTargets[*]})" >&2
+            return 1
+        fi
+    done
     file="$changelogDir/$version.json"
     if [[ ! -f "$file" ]]; then
         echo "No changelog for version $version." >&2
-        echo "Create changelog/$version.json with \"channel\": \"$channel\" (format: changelog/README.md)." >&2
+        echo "Create changelog/$version.json${1:+ with \"targets\": [$(printf '"%s", ' "$@" | sed 's/, $//')]} (format: changelog/README.md)." >&2
         return 1
     fi
     # jq skips a byte order mark, JSON.parse in the application build does not.
@@ -113,7 +131,7 @@ check_entry() {
         echo "changelog/$version.json starts with a byte order mark (BOM). Save it as UTF-8 without BOM." >&2
         return 1
     fi
-    if ! problems=$(jq -rs --arg version "$version" "$problemsFilter" "$file"); then
+    if ! problems=$(jq -rs --arg version "$version" --arg targets "${knownTargets[*]}" "$problemsFilter" "$file"); then
         echo "changelog/$version.json could not be read as JSON. Fix its syntax (format: changelog/README.md)." >&2
         return 1
     fi
@@ -122,30 +140,43 @@ check_entry() {
         printf '%s\n' "$problems" | sed 's/^/  - /' >&2
         return 1
     fi
-    if [[ "$channel" = stable && $(jq -r .channel "$file") != stable ]]; then
-        echo "changelog/$version.json is a test entry, but the stable desktop and the web need a \"stable\" one." >&2
-        echo "Choose a new version number and write its own stable entry (see changelog/README.md)." >&2
+    targets=$(jq -r '.targets | join(" ")' "$file")
+    for target in "$@"; do
+        [[ " $targets " != *" $target "* ]] || continue
+        echo "changelog/$version.json does not list the target \"$target\" (it lists: $targets)." >&2
+        if [[ "$targets" = desktop-test && " $* " != *" desktop-test "* ]]; then
+            echo "It describes a version of ActoGraph Test. A version for everyone needs a new version number" >&2
+            echo "and its own entry, covering everything since the previous one (see changelog/README.md)." >&2
+        else
+            echo "Add \"$target\" to its \"targets\" if the entry describes that release too (see changelog/README.md)." >&2
+        fi
         return 1
-    fi
+    done
 }
 
 check_tag() {
     local tag="$1"
+    local -a required=()
     # shellcheck source=release-tag.sh
     source "$scriptDir/release-tag.sh"
     if ! parse_release_tag "$tag"; then
         echo "Cannot check the changelog of tag $tag" >&2
         return 1
     fi
-    if [[ "$RELEASE_WEB" = true ||
-          ( "$RELEASE_DESKTOP_STABLE" = true && "$RELEASE_CANAL" != preprod ) ]]; then
-        check_entry "$RELEASE_VERSION" stable || return 1
-    elif [[ "$RELEASE_DESKTOP" = true ]]; then
-        check_entry "$RELEASE_VERSION" test || return 1
-    else
+    # A legacy preprod desktop build is not published to anyone: any entry will do.
+    if [[ "$RELEASE_DESKTOP_STABLE" = true && "$RELEASE_CANAL" != preprod ]]; then required+=(desktop); fi
+    if [[ "$RELEASE_DESKTOP_TEST" = true ]]; then required+=(desktop-test); fi
+    # A test web deployment is shown to no one either: only production lists "web".
+    if [[ "$RELEASE_WEB" = true && "$RELEASE_WEB_CHANNEL" != test ]]; then required+=(web); fi
+    if [[ "$RELEASE_MOBILE" = true ]]; then required+=(mobile); fi
+    # Mobile alone may skip the entry: no application shows it yet.
+    if [[ "$RELEASE_WEB" = false && "$RELEASE_DESKTOP" = false &&
+          ! -f "$changelogDir/$RELEASE_VERSION.json" ]]; then
         echo "No changelog required for mobile tag $tag"
         return 0
     fi
+    # Written for bash 3.2, where an empty array is unbound under `set -u`.
+    check_entry "$RELEASE_VERSION" ${required[@]+"${required[@]}"} || return 1
     echo "Changelog ready for $tag"
 }
 
@@ -162,12 +193,19 @@ write_feed() {
         check_entry "$(basename "$file" .json)" || failed=true
     done
     [[ "$failed" = false ]] || return 1
+    # "channel" is for applications published before targets existed: they show
+    # "stable" entries to everyone and "test" ones in ActoGraph Test only.
     feed=$(jq -cs --argjson testEntries "$feedTestEntries" '
 def by_version: sort_by(.version | split(".") | map(tonumber)) | reverse;
+def test_only: .targets == ["desktop-test"];
+def with_channel:
+  {version, date, targets,
+   channel: (if .targets | any(. == "desktop" or . == "web") then "stable" else "test" end),
+   fr, en};
 {schema: 1, entries: (
-  map(select(.channel == "stable")) +
-  (map(select(.channel == "test")) | by_version | .[:$testEntries])
-  | by_version)}' "${files[@]}") || return 1
+  map(select(test_only | not)) +
+  (map(select(test_only)) | by_version | .[:$testEntries])
+  | by_version | map(with_channel))}' "${files[@]}") || return 1
     bytes=$(printf '%s\n' "$feed" | wc -c)
     if (( bytes > feedMaxBytes )); then
         echo "The changelog feed is too large: $((bytes)) bytes, limit $feedMaxBytes." >&2
@@ -204,15 +242,15 @@ def text($added; $improved; $fixed):
 }
 
 usage() {
-    echo "Usage: bash scripts/changelog.sh {check X.Y.Z [test|stable] | check-tag TAG | feed FILE | notes X.Y.Z}" >&2
+    echo "Usage: bash scripts/changelog.sh {check X.Y.Z [TARGET...] | check-tag TAG | feed FILE | notes X.Y.Z}" >&2
     exit 1
 }
 
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 
 case "${1:-}:$#" in
-    check:2|check:3)
-        check_entry "$2" "${3:-test}"
+    check:[2-9])
+        check_entry "${@:2}"
         echo "changelog/$2.json is valid"
         ;;
     check-tag:2) check_tag "$2" ;;

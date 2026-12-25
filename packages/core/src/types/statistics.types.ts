@@ -37,6 +37,7 @@ export interface ICategoryStatistics {
   categoryName: string;
   observables: IObservableStatistics[];
   pauseDuration?: number; // Total pause duration in milliseconds for this observation
+  sessionGapDuration?: number; // Temps entre les séances (ms) ; absent sans séance suivante
   totalCategoryDuration?: number; // Total duration of all observables in this category (milliseconds)
   // The window used as the percentage basis (milliseconds): for
   // calculateCategoryStatistics, the observation span (first START to last
@@ -85,6 +86,7 @@ export interface IGeneralStatistics {
   pauseCount: number;
   pauseDuration: number; // Total pause duration in milliseconds
   observationDuration: number; // Duration minus pauses in milliseconds
+  sessionGapDuration?: number; // Temps entre les séances (ms) ; absent sans séance suivante
   categories: ICategoryStatisticsSummary[];
   /** Présent seulement quand au moins une catégorie a un groupe. */
   groups?: ICategoryGroupStatistics[];

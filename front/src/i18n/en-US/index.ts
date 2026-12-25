@@ -427,6 +427,8 @@ export default {
     autoCorrectMoveStartFront: 'Move the “start” reading to the beginning of the list',
     autoCorrectRepositionStop:
       'Reposition the “end” reading after the last reading ({dateTime})',
+    autoCorrectRepositionSessionStop:
+      'Reposition the “end” reading of a session after its last reading ({dateTime})',
     autoCorrectAddStopAfterLast:
       'Add missing “end” reading after the last reading ({dateTime})',
     autoCorrectRemoveUnpairedPauseStarts:
@@ -764,6 +766,16 @@ export default {
     pausesExcludedCaption: 'Pauses excluded from durations: {duration}',
     exportPausesCountedRow: 'Pauses (counted in durations)',
     exportPausesExcludedRow: 'Pauses (excluded from durations)',
+    metricSessionGapDuration: 'Time between sessions',
+    metricSessionGapsHandling: 'Handling of time between sessions',
+    sessionGapsHandlingCounted: 'Counted in durations and percentages',
+    sessionGapsHandlingExcluded: 'Excluded from durations and percentages',
+    sessionGapsToggleLabel: 'Count time between sessions',
+    sessionGapsToggleHint: 'On: the time between the end of a session and the start of the next one counts in the total duration and appears as not recorded. Off: percentages cover the sessions only. The choice applies to the tables, the charts and the export of this chronicle.',
+    sessionGapsCountedCaption: 'Time between sessions counted in the duration: {duration}',
+    sessionGapsExcludedCaption: 'Time between sessions excluded from the duration: {duration}',
+    exportSessionGapsCountedRow: 'Time between sessions (counted in the duration)',
+    exportSessionGapsExcludedRow: 'Time between sessions (excluded from the duration)',
     categoryPickerTitle: 'Select a category',
     categoryStatsHeading: 'Statistics: {name}',
     categoryOnTimePieTitle: 'On-time share within the category',
@@ -949,8 +961,9 @@ export default {
     history: 'Version history',
     historyEmpty: 'The history of this version is not available yet.',
     version: 'Version {version}',
-    currentVersion: 'You are using version {version}.',
-    testVersion: 'Test version',
+    currentVersionDesktop: 'Versions of the desktop application. You are using version {version}.',
+    currentVersionDesktopTest: 'Versions of ActoGraph Test. You are using version {version}.',
+    currentVersionWeb: 'Versions of the web application. You are using version {version}.',
     showDetails: 'Show details',
     showDetailsOf: 'Show details of version {version}',
     added: 'New',
@@ -1216,6 +1229,9 @@ export default {
       pickTwoDifferent: 'Please select two different chronicles',
       mergeError: 'Error merging chronicles',
       observableConflict: 'Differences in how the protocols define “{observable}” prevent the merge from matching its readings. In both protocols, compare the observable’s type (continuous or discrete) and the categories where it appears ({categories}).',
+      sessionsHint: 'Each session keeps its start and end. Two overlapping sessions become one. With the chronometer, the second chronicle is placed right after the first.',
+      timeBasisMismatch: 'A chronicle with dates and a chronometer chronicle cannot be merged.',
+      missingEnd: 'The chronicle “{name}” has no end reading. Add it before merging.',
     },
     saveAs: {
       title: 'Duplicate chronicle',

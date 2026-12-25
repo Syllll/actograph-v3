@@ -5,7 +5,8 @@ import {
   IGeneralStatistics,
   ICategoryStatisticsSummary,
 } from '../types';
-import { calculatePausePeriods } from './period-calculator';
+import { calculatePausePeriods, calculateReferenceDuration, sumPeriodDurations } from './period-calculator';
+import { calculateSessionGaps } from '../utils/reading-sessions';
 import {
   calculateContinuousObservableDurations,
   calculateDiscreteObservableCount,
@@ -17,6 +18,8 @@ import { calculateCategoryGroupStatistics } from './group-statistics';
 export interface IGeneralStatisticsOptions {
   /** `observation.meta.categoryGroups` : ordre des groupes. */
   categoryGroups?: unknown;
+  /** Compter le temps entre les séances dans la durée de référence (défaut). */
+  includeSessionGaps?: boolean;
 }
 
 /**
@@ -62,9 +65,12 @@ export function calculateGeneralStatistics(
     0,
   );
   const pauseCount = pausePeriods.length;
-  const observationDuration = includePauses
-    ? totalDuration
-    : totalDuration - pauseDuration;
+  const sessionGaps = calculateSessionGaps(scopedReadings);
+  const observationDuration = calculateReferenceDuration(
+    { start: observationStart, end: observationEnd },
+    includePauses ? [] : pausePeriods,
+    options.includeSessionGaps === false ? sessionGaps : [],
+  );
 
   const categories = calculateCategorySummaries(
     protocolItems,
@@ -88,6 +94,7 @@ export function calculateGeneralStatistics(
     pauseCount,
     pauseDuration,
     observationDuration,
+    ...(sessionGaps.length > 0 ? { sessionGapDuration: sumPeriodDurations(sessionGaps) } : {}),
     categories,
     ...(groups.length > 0 ? { groups } : {}),
   };

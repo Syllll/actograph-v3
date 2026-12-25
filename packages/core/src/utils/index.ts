@@ -7,6 +7,7 @@ export {
   sortCategoryReadingsByTime,
 } from './reading-order';
 export * from './reading-recording-state';
+export * from './reading-sessions';
 export * from './mobile-compat';
 export * from './electron-local-auth';
 export * from './graph-color';

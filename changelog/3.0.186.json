@@ -1,7 +1,7 @@
 {
   "version": "3.0.186",
   "date": "2026-10-13",
-  "channel": "stable",
+  "targets": ["desktop"],
   "fr": {
     "title": "Activation des licences Ultimate Éducation",
     "summary": [

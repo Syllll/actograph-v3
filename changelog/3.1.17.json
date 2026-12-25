@@ -1,0 +1,53 @@
+{
+  "version": "3.1.17",
+  "date": "2026-12-25",
+  "targets": ["desktop-test"],
+  "fr": {
+    "title": "Des fusions qui gardent toutes les séances",
+    "summary": [
+      "La fusion de deux chroniques garde maintenant toutes les séances dans le graphe et les statistiques.",
+      "Si vous avez déjà fusionné des chroniques, refaites la fusion depuis les originales.",
+      "L’historique des versions d’ActoGraph Test ne liste plus que les versions d’ActoGraph Test."
+    ],
+    "details": {
+      "added": [
+        "Dans Statistiques, « Compter le temps entre les séances » permet de compter ou d’exclure la coupure entre deux séances."
+      ],
+      "improved": [
+        "La fusion conserve le type de chronique et met deux chronomètres bout à bout.",
+        "La fusion refuse, en expliquant pourquoi, de mélanger des dates et un chronomètre, ou une saisie manuelle sans relevé de fin.",
+        "Une observation terminée puis reprise garde ses deux séances : la coupure ne compte plus dans la dernière activité.",
+        "La fenêtre de mise à jour ne présente que les nouveautés des versions de test.",
+        "L’historique indique en tête de quelle application il liste les versions."
+      ],
+      "fixed": [
+        "Après une fusion, le graphe et les statistiques ne s’arrêtent plus à la fin de la première séance.",
+        "La correction automatique des relevés ne réunit plus des séances séparées."
+      ]
+    }
+  },
+  "en": {
+    "title": "Merges that keep every session",
+    "summary": [
+      "Merging two chronicles now keeps every session in the graph and the statistics.",
+      "If you have already merged chronicles, merge them again from the originals.",
+      "The version history of ActoGraph Test now lists ActoGraph Test versions only."
+    ],
+    "details": {
+      "added": [
+        "In Statistics, “Count time between sessions” lets you count or exclude the gap between two sessions."
+      ],
+      "improved": [
+        "A merge keeps the chronicle type and places two stopwatches end to end.",
+        "A merge refuses, and explains why, to mix dates with a stopwatch, or a manual entry without an end reading.",
+        "An observation that was ended and then resumed keeps its two sessions: the gap no longer counts in the last activity.",
+        "The update window only presents what is new in test versions.",
+        "The history says at the top which application its versions belong to."
+      ],
+      "fixed": [
+        "After a merge, the graph and the statistics no longer stop at the end of the first session.",
+        "Automatic correction of readings no longer joins separate sessions."
+      ]
+    }
+  }
+}

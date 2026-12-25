@@ -42,6 +42,7 @@
           :error="duplicateSelection"
           :error-message="duplicateSelection ? $t('dialogs.mergeObservation.pickTwoDifferent') : undefined"
         />
+        <div class="text-caption text-grey-7">{{ $t('dialogs.mergeObservation.sessionsHint') }}</div>
         <q-input
           v-model="state.name"
           :placeholder="$t('dialogs.mergeObservation.mergedNamePlaceholder')"
@@ -70,7 +71,6 @@
 
 <script lang="ts">
 import { defineComponent, reactive, nextTick, ref, onMounted, onUnmounted, computed, watch } from 'vue';
-import { isAxiosError } from 'axios';
 import { useI18n } from 'vue-i18n';
 import { useDialogPluginComponent, useQuasar } from 'quasar';
 import { DDialogCard } from '@lib-improba/components';
@@ -79,6 +79,7 @@ import { observationService } from '@services/observations/index.service';
 interface MergeErrorResponse {
   code?: string;
   observableName?: string;
+  chronicleName?: string;
   categoryNames?: string[];
   message?: string | string[];
 }
@@ -159,9 +160,10 @@ export default defineComponent({
       Boolean(val && val.trim().length > 0) || t('dialogs.mergeObservation.nameRequired');
 
     const getMergeErrorDetail = (error: unknown): string => {
-      if (!isAxiosError<MergeErrorResponse>(error) || !error.response) return '';
-      const { data, status } = error.response;
-      if (status < 400 || status >= 500) return '';
+      // Sur le web, l'erreur ne garde que `response` (voir `use-auth/web.ts`) :
+      // ce n'est plus une erreur Axios.
+      const { data, status } = (error as { response?: { status?: number; data?: MergeErrorResponse } } | null)?.response ?? {};
+      if (!status || status < 400 || status >= 500) return '';
 
       if (
         data?.code === 'MERGE_OBSERVABLE_CONFLICT' &&
@@ -174,6 +176,13 @@ export default defineComponent({
           observable: data.observableName,
           categories: data.categoryNames.join(', '),
         });
+      }
+
+      if (data?.code === 'MERGE_TIME_BASIS_MISMATCH') {
+        return t('dialogs.mergeObservation.timeBasisMismatch');
+      }
+      if (data?.code === 'MERGE_MISSING_END' && typeof data.chronicleName === 'string') {
+        return t('dialogs.mergeObservation.missingEnd', { name: data.chronicleName });
       }
 
       const message = data?.message;

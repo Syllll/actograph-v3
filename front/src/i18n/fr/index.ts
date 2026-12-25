@@ -432,6 +432,8 @@ export default {
       'Déplacer le relevé « Début » au début de la liste',
     autoCorrectRepositionStop:
       'Repositionner le relevé « Fin » après le dernier relevé ({dateTime})',
+    autoCorrectRepositionSessionStop:
+      'Repositionner le relevé « Fin » d\'une séance après son dernier relevé ({dateTime})',
     autoCorrectAddStopAfterLast:
       'Ajouter un relevé « Fin » manquant après le dernier relevé ({dateTime})',
     autoCorrectRemoveUnpairedPauseStarts:
@@ -770,6 +772,16 @@ export default {
     pausesExcludedCaption: 'Pauses exclues des durées : {duration}',
     exportPausesCountedRow: 'Pauses (comptées dans les durées)',
     exportPausesExcludedRow: 'Pauses (exclues des durées)',
+    metricSessionGapDuration: 'Temps entre les séances',
+    metricSessionGapsHandling: 'Prise en compte du temps entre les séances',
+    sessionGapsHandlingCounted: 'Compté dans les durées et les pourcentages',
+    sessionGapsHandlingExcluded: 'Exclu des durées et des pourcentages',
+    sessionGapsToggleLabel: 'Compter le temps entre les séances',
+    sessionGapsToggleHint: 'Activé : le temps entre la fin d\'une séance et le début de la suivante compte dans la durée totale et apparaît « Non renseigné ». Désactivé : les pourcentages portent seulement sur les séances. Le choix vaut pour les tableaux, les diagrammes et l\'export de cette chronique.',
+    sessionGapsCountedCaption: 'Temps entre les séances compté dans la durée : {duration}',
+    sessionGapsExcludedCaption: 'Temps entre les séances exclu de la durée : {duration}',
+    exportSessionGapsCountedRow: 'Temps entre les séances (compté dans la durée)',
+    exportSessionGapsExcludedRow: 'Temps entre les séances (exclu de la durée)',
     categoryPickerTitle: 'Sélectionner une catégorie',
     categoryStatsHeading: 'Statistiques : {name}',
     categoryOnTimePieTitle: 'Pourcentage de temps « on » au sein de la catégorie',
@@ -955,8 +967,9 @@ export default {
     history: 'Historique des versions',
     historyEmpty: 'L’historique de cette version n’est pas encore disponible.',
     version: 'Version {version}',
-    currentVersion: 'Vous utilisez la version {version}.',
-    testVersion: 'Version de test',
+    currentVersionDesktop: 'Versions de l’application de bureau. Vous utilisez la version {version}.',
+    currentVersionDesktopTest: 'Versions d’ActoGraph Test. Vous utilisez la version {version}.',
+    currentVersionWeb: 'Versions de l’application web. Vous utilisez la version {version}.',
     showDetails: 'Voir le détail',
     showDetailsOf: 'Voir le détail de la version {version}',
     added: 'Nouveautés',
@@ -1222,6 +1235,9 @@ export default {
       pickTwoDifferent: 'Veuillez sélectionner deux chroniques différentes',
       mergeError: 'Erreur lors de la fusion des chroniques',
       observableConflict: 'Les différences de définition de l’observable « {observable} » empêchent d’associer ses relevés lors de la fusion. Dans les protocoles des deux chroniques, comparez son type (continu ou discret) et les catégories où il figure ({categories}).',
+      sessionsHint: 'Chaque séance garde son début et sa fin. Deux séances qui se chevauchent n’en font qu’une. Au chronomètre, la deuxième chronique est placée à la suite de la première.',
+      timeBasisMismatch: 'Une chronique en dates et une chronique au chronomètre ne peuvent pas être fusionnées.',
+      missingEnd: 'La chronique « {name} » n’a pas de relevé de fin. Ajoutez-le avant de fusionner.',
     },
     saveAs: {
       title: 'Dupliquer la chronique',

@@ -1,5 +1,6 @@
 import type { IProtocolItem, IReading } from '@actograph/core';
 import {
+  compareReadingsByTime,
   getGraphDisplayScope,
   getStateEndObservable,
   isReadingSessionOpen,
@@ -28,14 +29,10 @@ export function isStateEndReading(
     reading.name === endObservableName;
 }
 
-function getReadingTimeMs(reading: IReading): number {
-  return new Date(reading.dateTime).getTime();
-}
-
 function sortReadingsByTime(readings: IReading[]): IReading[] {
-  return [...readings]
-    .filter((reading) => Number.isFinite(getReadingTimeMs(reading)))
-    .sort((a, b) => getReadingTimeMs(a) - getReadingTimeMs(b));
+  return readings
+    .filter((reading) => Number.isFinite(new Date(reading.dateTime).getTime()))
+    .sort(compareReadingsByTime);
 }
 
 /** Global STOP markers injected into every continuous category. */
@@ -64,6 +61,9 @@ export function buildOpenStateEndReading(
 /**
  * Merges category DATA readings with global STOP markers and trims
  * entries before the first DATA (e.g. leading STOP markers).
+ *
+ * À instant égal, l'ordre enregistré décide : quand une séance commence à
+ * l'instant exact où la précédente finit, son premier état suit le STOP.
  */
 export function mergeContinuousCategoryReadings(
   categoryDataReadings: IReading[],
