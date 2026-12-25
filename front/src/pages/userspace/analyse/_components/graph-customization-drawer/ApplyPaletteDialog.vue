@@ -9,6 +9,10 @@
       @cancel="onDialogCancel"
       @submit="onSubmit"
     >
+      <template #footer-hint>
+        <span v-if="disabledReason" role="status" data-testid="palette-disabled-reason">{{ disabledReason }}</span>
+      </template>
+
       <div class="column q-gutter-md">
         <div>
           <div class="text-subtitle2 q-mb-xs">{{ $t('graphUi.paletteLabel') }}</div>
@@ -157,6 +161,12 @@ export default defineComponent({
     const preview = computed(() => buildPalettePreview(props.items, state.paletteId, target.value));
     const changedCount = computed(() => preview.value.filter((row) => row.changed).length);
 
+    /** Pourquoi « Appliquer » est bloqué, dit à côté du bouton. */
+    const disabledReason = computed(() => {
+      if (changedCount.value > 0) return '';
+      return t(preview.value.length === 0 ? 'graphUi.palettePreviewEmpty' : 'graphUi.paletteAlreadyApplied');
+    });
+
     const onSubmit = () => {
       if (changedCount.value === 0) return;
       onDialogOK(preview.value);
@@ -174,6 +184,7 @@ export default defineComponent({
       isShades,
       preview,
       changedCount,
+      disabledReason,
     };
   },
 });

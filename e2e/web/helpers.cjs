@@ -36,9 +36,9 @@ async function chooseChronicleType(page, label, gesture = 'click') {
   await expect(field).toContainText(label);
 }
 
-// Convertit la chronique ouverte par sa puce (par défaut celle de la barre de session).
+// Convertit la chronique ouverte par sa puce (par défaut celle du bandeau).
 async function convertChronicleType(page, typeId, {
-  chip = page.locator('.observation-session-bar .chronicle-type-chip'), gesture = 'click',
+  chip = page.locator('.chronicle-header-bar .chronicle-type-chip'), gesture = 'click',
 } = {}) {
   await chip[gesture]();
   const dialog = page.getByTestId('convert-type-dialog');

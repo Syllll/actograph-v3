@@ -38,7 +38,7 @@ jest.mock('@lib-improba/components', () => ({
     name: 'DDialogCard',
     props: { submitDisable: Boolean },
     emits: ['submit', 'cancel'],
-    setup: (_, { slots }) => () => h('section', slots.default?.()),
+    setup: (_, { slots }) => () => h('section', [slots.default?.(), slots['footer-hint']?.()]),
   }),
 }));
 // Le dialogue ne doit rien écrire : toute écriture passerait par ce service.
@@ -175,8 +175,8 @@ describe('plan d’application d’une palette', () => {
 });
 
 describe('ApplyPaletteDialog', () => {
-  const mountDialog = () => mount(ApplyPaletteDialog, {
-    props: { items: items as never, groupNames: ['Vie pro'] },
+  const mountDialog = (protocol: unknown = items) => mount(ApplyPaletteDialog, {
+    props: { items: protocol as never, groupNames: ['Vie pro'] },
     global: {
       plugins: [{ install: (app: App) => Reflect.apply(Quasar.install, Quasar, [app, { config: {} }, { req: { headers: {} } }]) }],
       mocks: { $t: (key: string) => key },
@@ -222,6 +222,34 @@ describe('ApplyPaletteDialog', () => {
       buildPalettePreview(items, 'vivid', { kind: 'category', categoryId: 'poste' }).map((row) => row.newColor),
     );
     expect(mockUpdatePreferences).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('dit pourquoi « Appliquer » est bloqué : palette déjà en place, ou rien à colorer', async () => {
+    const colored = items.map((category) => ({
+      ...category,
+      children: category.children.map((child) => {
+        const row = buildPalettePreview(items, 'soft', { kind: 'graph' }).find((r) => r.observableId === child.id);
+        return row ? { ...child, graphPreferences: { color: row.newColor } } : child;
+      }),
+    }));
+    const wrapper = mountDialog([...colored, { id: 'vide', name: 'Vide', type: 'category', children: [] }]);
+    const state = (wrapper.vm as unknown as { state: { paletteId: string; targetKey: string } }).state;
+    const reason = () => wrapper.find('[data-testid="palette-disabled-reason"]');
+    const blocked = () => wrapper.findComponent({ name: 'DDialogCard' }).props('submitDisable');
+    expect(state.paletteId).toBe('soft');
+    expect(blocked()).toBe(true);
+    expect(reason().text()).toBe('graphUi.paletteAlreadyApplied');
+
+    state.paletteId = 'vivid';
+    await flushPromises();
+    expect(blocked()).toBe(false);
+    expect(reason().exists()).toBe(false);
+
+    state.targetKey = paletteTargetKey({ kind: 'category', categoryId: 'vide' });
+    await flushPromises();
+    expect(blocked()).toBe(true);
+    expect(reason().text()).toBe('graphUi.palettePreviewEmpty');
     wrapper.unmount();
   });
 

@@ -1,5 +1,5 @@
 <template>
-  <div class="buttons-side-container q-pa-sm column fit" :class="{ 'board-flow': compactWorkspace }">
+  <div class="buttons-side-container column fit" :class="{ 'board-flow': compactWorkspace }">
     <div class="col-auto observation-panel-title-row row items-center q-mb-sm dashboard-header">
       <div class="col text-h6 dashboard-title">
         {{ $t('observation.observationDashboardTitle') }}
@@ -1222,6 +1222,8 @@ export default defineComponent({
 }
 
 .buttons-side-container {
+  /* À gauche, la marge commune aux pages (bandeau, barres, titres). */
+  padding: 8px 8px 8px 16px;
   display: flex;
   flex-direction: column;
   min-height: 0;

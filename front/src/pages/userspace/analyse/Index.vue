@@ -1,5 +1,6 @@
 <template>
   <DPage>
+    <template #header><chronicle-header /></template>
     <WorkspacePanels
       first-icon="mdi-chart-line" :first-label="$t('chronicle.navGraph')"
       second-icon="mdi-tune" :second-label="$t('web.mobile.settings')"
@@ -55,6 +56,7 @@
 <script lang="ts">
 import { compactWorkspace } from 'src/composables/use-drawer';
 import WorkspacePanels from '../_components/WorkspacePanels.vue';
+import ChronicleHeader from 'src/components/chronicle-identity/ChronicleHeader.vue';
 import { defineComponent, reactive, watch, computed, ref, onMounted, onUnmounted } from 'vue';
 import Graph from './_components/graph/Index.vue';
 import GraphCustomizationDrawer from './_components/graph-customization-drawer/Index.vue';
@@ -72,6 +74,7 @@ const DRAWER_DEFAULT_WIDTH_PERCENT = 30;
 
 export default defineComponent({
   components: {
+    ChronicleHeader,
     WorkspacePanels,
     Graph,
     GraphCustomizationDrawer,

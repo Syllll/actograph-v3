@@ -1,5 +1,6 @@
 <template>
   <Page>
+    <template v-if="$slots.header" #header><slot name="header"></slot></template>
     <slot></slot>
   </Page>
 </template>

@@ -145,7 +145,7 @@ export default defineComponent({
 .graph-tool-strip {
   height: 40px;
   gap: 12px;
-  padding: 0 12px;
+  padding: 0 12px 0 16px;
   font-size: 13px;
   color: var(--text-muted);
   background: var(--tint);

@@ -4,6 +4,7 @@
     no-caps
     :icon="icon ?? 'mdi-view-dashboard-outline'"
     :label="label ?? $t('atelierUi.fullInterface')"
+    :aria-label="label ?? $t('atelierUi.fullInterface')"
     data-test="full-interface"
     @click="switchToFull"
   >

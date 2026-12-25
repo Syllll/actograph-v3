@@ -1,10 +1,11 @@
 <template>
   <DPage>
-    <div class="protocol-workspace fit row q-pa-md">
+    <template #header><chronicle-header /></template>
+    <div class="protocol-workspace fit row q-px-md q-py-sm">
       <div class="col-12">
         <div v-if="state.currentProtocol">
-          <q-card-section>
-            <div class="protocol-heading row items-center no-wrap q-mb-md"><div class="text-h6 col">{{ computedState.pageHeading.value }}</div>
+          <q-card-section class="q-px-none q-py-xs">
+            <div class="protocol-heading row items-center no-wrap q-mb-md"><div class="text-h6 col">{{ $t('chronicle.navProtocol') }}</div>
               <tabular-exchange-actions kind="protocol" @applied="methods.loadProtocol" /></div>
             <unmatched-readings-banner class="q-mb-sm" />
             <p v-if="state.currentProtocol.description">
@@ -497,6 +498,7 @@ import {
 import { useRouter } from 'vue-router';
 import TabularExchangeActions from 'src/pages/userspace/_components/TabularExchangeActions.vue';
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
+import ChronicleHeader from 'src/components/chronicle-identity/ChronicleHeader.vue';
 import { useObservation } from 'src/composables/use-observation';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
@@ -545,6 +547,7 @@ const resolveInlineAddExpose = (
 
 export default defineComponent({
   components: {
+    ChronicleHeader,
     UnmatchedReadingsBanner,
     TabularExchangeActions,
     EditCategoryModal,
@@ -560,7 +563,7 @@ export default defineComponent({
     const observation = useObservation();
     const protocol = observation.protocol;
     const $q = useQuasar();
-    const { t, locale } = useI18n();
+    const { t } = useI18n();
 
     const emptyCategoryInlineRef = ref<ProtocolInlineAddFieldsExpose | null>(null);
     const extraCategoryInlineRef = ref<ProtocolInlineAddFieldsExpose | null>(null);
@@ -638,15 +641,6 @@ export default defineComponent({
       }
       return nodes;
     });
-
-    const computedState = {
-      pageHeading: computed(() => {
-        void locale.value;
-        const chronicleName =
-          observation.sharedState.currentObservation?.name?.trim() ?? '';
-        return t('protocolUi.pageHeading', { chronicleName });
-      }),
-    };
 
     // Validate protocol service
     if (!protocol || !protocol.methods) {
@@ -1289,7 +1283,6 @@ export default defineComponent({
     return {
       state,
       methods,
-      computedState,
       displayTreeData,
       protocol,
       observation,

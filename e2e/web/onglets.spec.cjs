@@ -86,10 +86,11 @@ test('panneaux synchronisés, consultation dans un second onglet puis reprise du
   await second.getByRole('button', { name: 'Démarrer', exact: true }).click();
   await second.getByRole('button', { name: 'Assis', exact: true }).click();
   await second.getByRole('button', { name: 'Fermer cette chronique' }).click();
-  await second.getByRole('dialog').getByRole('button', { name: 'Fermer', exact: true }).click();
+  // Séance en cours : une seule question, qui pose aussi le relevé de fin.
+  await second.getByRole('dialog').getByRole('button', { name: 'Terminer et continuer', exact: true }).click();
   await expect(second).toHaveURL(home);
   await second.locator('.observation-item').getByText(title, { exact: true }).first().click();
   await openObservation.click();
-  await expect(labels).toHaveCount(5);
+  await expect(labels).toHaveCount(4); // la correction retire le second Début et la pause sans reprise
   await expect.poll(() => labels.evaluateAll(nodes => nodes.filter(node => node.value === 'Assis').length)).toBe(2);
 });

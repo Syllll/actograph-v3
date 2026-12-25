@@ -5,7 +5,6 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { reactive } from 'vue';
 import { registerChronicleTypeChangeHandler } from 'src/chronicle-types/type-change-request';
-import OpenChronicleChip from '../chronicle-identity/OpenChronicleChip.vue';
 import ChronicleTypeChip from './ChronicleTypeChip.vue';
 
 const mockSharedState = reactive({ currentObservation: null as Record<string, unknown> | null });
@@ -111,14 +110,5 @@ describe('puce du type de chronique', () => {
     await wrapper.find('.q-chip').trigger('click');
     expect(handler).toHaveBeenCalledTimes(3);
     expect(wrapper.emitted('change-type')).toHaveLength(3);
-  });
-
-  it('la puce d’identité montre la chronique ouverte, cliquable', () => {
-    const unregister = registerChronicleTypeChangeHandler(jest.fn());
-    mockSharedState.currentObservation = { mode: 'calendar' };
-    const wrapper = mountChip({}, OpenChronicleChip);
-    expect(wrapper.text()).toContain('chronicleTypes.direct.label');
-    expect(wrapper.find('.q-chip').attributes('role')).toBe('button');
-    unregister();
   });
 });

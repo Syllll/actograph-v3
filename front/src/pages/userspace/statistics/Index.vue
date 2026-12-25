@@ -1,5 +1,6 @@
 <template>
   <DPage>
+    <template #header><chronicle-header /></template>
     <unmatched-readings-banner analysis class="q-ma-sm" />
     <div v-if="!statistics.computedState.canCalculateStatistics.value" class="fit column items-center justify-center">
       <q-icon name="mdi-chart-box" size="64px" color="grey-6" class="q-mb-md" />
@@ -177,10 +178,12 @@ import GeneralStatisticsView from './_components/GeneralStatisticsView.vue';
 import CategoryStatisticsView from './_components/CategoryStatisticsView.vue';
 import ConditionalStatisticsView from './_components/ConditionalStatisticsView.vue';
 import ReadingsAfterLastStopBanner from 'src/pages/userspace/_components/ReadingsAfterLastStopBanner.vue';
+import ChronicleHeader from 'src/components/chronicle-identity/ChronicleHeader.vue';
 
 export default defineComponent({
   name: 'StatisticsPage',
   components: {
+    ChronicleHeader,
     UnmatchedReadingsBanner,
     GeneralStatisticsView,
     CategoryStatisticsView,
@@ -290,6 +293,11 @@ export default defineComponent({
 <style scoped lang="scss">
 .statistics-toolbar {
   flex-shrink: 0;
+}
+
+// Une marge négative (q-gutter) imbriquée décalait les cartes d'un onglet à l'autre.
+:deep(.statistics-cards) {
+  gap: 16px;
 }
 
 .statistics-export-btn {

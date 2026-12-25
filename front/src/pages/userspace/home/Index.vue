@@ -112,6 +112,8 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
+// Avec les 4 px de chaque panneau, la marge gauche commune aux pages.
+.home-workspace { padding: 4px 12px; }
 .home-panels { min-height: 0; }
 .web-home { overflow-wrap: anywhere; }
 

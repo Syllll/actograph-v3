@@ -47,6 +47,12 @@ L'activation d'une nouvelle licence pro contacte le serveur de licences. Une lic
 
 Le dépôt utilise des références `file:` sans workspaces. Vite consomme les sources partagées. L'API dépend de core compilé dans `dist`. Voir [monorepo et builds](monorepo-build.md).
 
+## Le bandeau de la chronique et la marge des pages
+
+`ChronicleHeader` (`front/src/components/chronicle-identity/`) est le même en haut de Protocole, Observation, Graphe, Statistiques et Atelier : nom complet (deux lignes au plus, une sur un écran bas, le reste dans l'info-bulle), puce du type et « Faire une copie ». Une page le place dans l'emplacement `header` de `DPage` : la page prend alors la hauteur de la fenêtre et défile sous lui. Une commande propre à la page va dans son emplacement par défaut (« Interface complète » dans l'Atelier). Ses libellés deviennent des icônes selon la largeur du bandeau, pas celle de la fenêtre. Les fenêtres détachées ne l'ont pas : le nom est dans leur titre, le type dans la barre de session.
+
+Le contenu d'une page commence à 16 px du menu de gauche : bandeau, titre, barre d'outils, cartes. Dans ce menu, icônes et libellés sont alignés d'une section à l'autre ; quand la fenêtre est trop basse, « Voir la suite » signale les entrées cachées.
+
 ## Application web
 
 La [SPA](web.md) réutilise le routeur, les écrans et les packages du bureau. Quasar choisit la cible au build. En SPA, le routeur conserve le hash, le démarrage installe une implémentation navigateur de `window.api` et les routes de la passerelle bureau renvoient à l’espace utilisateur protégé. Electron conserve son preload natif, son superviseur et ses fichiers locaux. Le mode [de l’API](../api/config/mode.ts) dépend du sous-processus ou de `DEV_ELECTRON`, indépendamment du build du front.

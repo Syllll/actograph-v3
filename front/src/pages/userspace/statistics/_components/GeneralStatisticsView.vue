@@ -8,7 +8,7 @@
       {{ t('statisticsUi.errorPrefix') }} {{ statistics.sharedState.error }}
     </div>
 
-    <div v-else-if="statistics.sharedState.generalStatistics" class="column q-gutter-md">
+    <div v-else-if="statistics.sharedState.generalStatistics" class="column statistics-cards">
       <DCard bgColor="background">
         <DCardSection>
           <div class="text-h6 q-mb-md">{{ t('statisticsUi.generalSectionTitle') }}</div>

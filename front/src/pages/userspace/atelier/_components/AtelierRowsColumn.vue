@@ -561,7 +561,7 @@ export default defineComponent({
 .atelier-rows__row,
 .atelier-rows__add {
   position: absolute;
-  left: 4px;
+  left: 8px;
   right: 4px;
 }
 
@@ -619,7 +619,7 @@ export default defineComponent({
 
 .atelier-rows__footer-content {
   position: relative;
-  padding: 6px 4px 4px;
+  padding: 6px 4px 4px 8px;
   gap: 2px;
   align-items: flex-start;
 

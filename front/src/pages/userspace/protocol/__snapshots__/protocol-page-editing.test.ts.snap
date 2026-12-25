@@ -2,12 +2,12 @@
 
 exports[`page Protocole : chargement et affichage rendu inchangé 1`] = `
 "<div class="d-page">
-  <div class="protocol-workspace fit row q-pa-md">
+  <div class="protocol-workspace fit row q-px-md q-py-sm">
     <div class="col-12">
       <div>
-        <div class="q-card__section q-card__section--vert">
+        <div class="q-card__section q-card__section--vert q-px-none q-py-xs">
           <div class="protocol-heading row items-center no-wrap q-mb-md">
-            <div class="text-h6 col">protocolUi.pageHeading:{"chronicleName":"Chronique"}</div>
+            <div class="text-h6 col">chronicle.navProtocol</div>
             <tabular-exchange-actions-stub kind="protocol"></tabular-exchange-actions-stub>
           </div>
           <unmatched-readings-banner-stub class="q-mb-sm"></unmatched-readings-banner-stub>
@@ -476,7 +476,7 @@ exports[`page Protocole : chargement et affichage rendu inchangé 1`] = `
         </div>
       </div>
     </div>
-  </div><!-- Composants modales -->
+  </div>
   <edit-category-modal-stub modelvalue="false" categoryindex="0"></edit-category-modal-stub>
   <remove-category-modal-stub modelvalue="false" removereadings="false"></remove-category-modal-stub>
   <edit-observable-modal-stub modelvalue="false" categoryid=""></edit-observable-modal-stub>

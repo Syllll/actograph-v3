@@ -2,7 +2,7 @@
   <div class="observation-session-bar">
     <div v-if="isManualEntry" class="manual-entry-notice">
       <div class="row items-center q-gutter-xs">
-        <chronicle-type-chip size="md" clickable class="q-my-none" />
+        <chronicle-type-chip v-if="detached" size="md" class="q-my-none" />
         <q-space />
         <MiniGraphToggle />
       </div>
@@ -44,7 +44,7 @@
         </q-tooltip>
       </span>
 
-      <chronicle-type-chip size="md" clickable class="q-ma-none" />
+      <chronicle-type-chip v-if="detached" size="md" class="q-ma-none" />
 
       <div
         v-if="sessionStatusChip"
@@ -96,6 +96,7 @@ import {
 } from '@actograph/core';
 import MiniGraphToggle from 'src/components/mini-graph/MiniGraphToggle.vue';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
+import { chronicleTypeChangeAvailable } from 'src/chronicle-types/type-change-request';
 import {
   confirmAndCompleteObservationStop,
   handleRecPauseClick,
@@ -239,7 +240,11 @@ export default defineComponent({
       },
     };
 
+    // Fenêtre détachée : pas de bandeau de la chronique, la barre dit son type.
+    const detached = computed(() => !chronicleTypeChangeAvailable.value);
+
     return {
+      detached,
       observation,
       isManualEntry,
       currentMode,
@@ -275,6 +280,8 @@ export default defineComponent({
 
 .timer-chip-wrapper {
   position: relative;
+  /* À droite, même quand la barre passe à la ligne. */
+  margin-left: auto;
   display: inline-flex;
   flex-shrink: 0;
   height: var(--observation-toolbar-h);

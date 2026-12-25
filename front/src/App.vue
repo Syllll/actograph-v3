@@ -3,7 +3,7 @@
     <q-header v-if="!standalone">
       <WebConnectionNotice :workspace="workspace" />
     </q-header>
-    <q-page-container class="web-viewport" :class="{ 'q-ml-sm': workspace && !compact && drawer.sharedState.showDrawer }">
+    <q-page-container class="web-viewport">
       <router-view />
     </q-page-container>
   </q-layout>
@@ -17,7 +17,7 @@
 <script lang="ts">
 import { computed, defineComponent } from 'vue';
 import { useRoute } from 'vue-router';
-import { compactWorkspace, useDrawer } from 'src/composables/use-drawer';
+import { compactWorkspace } from 'src/composables/use-drawer';
 import DesktopTestNotice from 'src/components/DesktopTestNotice.vue';
 import { isDesktopTest, isWeb } from 'src/platform/runtime';
 import WebConnectionNotice from 'src/components/WebConnectionNotice.vue';
@@ -31,7 +31,7 @@ export default defineComponent({
     const standalone = computed(() => route.name === 'mcp_connect');
     const compact = computed(() => workspace.value && compactWorkspace.value);
     const testPopup = computed(() => isDesktopTest && (route.name === 'popup' || route.name === 'mini_graph_popup'));
-    return { testPopup, isWeb, standalone, workspace, compact, drawer: useDrawer() };
+    return { testPopup, isWeb, standalone, workspace, compact };
   },
 });
 </script>

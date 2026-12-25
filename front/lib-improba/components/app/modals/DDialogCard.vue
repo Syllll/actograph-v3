@@ -19,6 +19,10 @@
 
     <div v-if="hasFooter" class="d-dialog-card__footer">
       <div class="row items-center justify-end full-width q-gutter-md">
+        <!-- À côté des boutons : pourquoi l'un d'eux est bloqué, par exemple. -->
+        <div v-if="$slots['footer-hint']" class="d-dialog-card__hint col">
+          <slot name="footer-hint" />
+        </div>
         <slot name="actions">
           <DCancelBtn
             v-if="cancelLabel"
@@ -127,6 +131,12 @@ export default defineComponent({
     padding-top: 16px;
     // Le contenu s'efface sous le pied au lieu d'être coupé net.
     background: linear-gradient(to bottom, transparent, var(--surface) 12px);
+  }
+
+  &__hint {
+    min-width: 0;
+    font-size: 13px;
+    color: var(--text-muted);
   }
 
   // La marge intérieure de la carte passe dans le pied, pour qu'il la garde une fois collé.

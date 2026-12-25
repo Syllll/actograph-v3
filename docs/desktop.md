@@ -41,8 +41,9 @@ Les noms d'observables doivent être uniques dans le protocole : les relevés le
 ## Enregistrer une observation
 
 En dehors du mode manuel, la barre de session regroupe **Démarrer / Pause /
-Reprendre**, le mode et l'horloge. **Terminer** apparaît seulement pendant une
-session réellement démarrée, y compris pendant sa pause :
+Reprendre** et l'horloge ; le type est dans le bandeau de la chronique.
+**Terminer** apparaît seulement pendant une session réellement démarrée, y
+compris pendant sa pause :
 
 1. **Démarrer** commence une nouvelle session ; **Reprendre** reprend une pause de la session courante.
 2. **Pause** suspend l'enregistrement sans clôturer la session.

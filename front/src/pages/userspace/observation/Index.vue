@@ -1,5 +1,6 @@
 <template>
   <DPage>
+    <template #header><chronicle-header /></template>
     <WorkspacePanels
       :class="{ 'video-workspace': hasVideo }"
       first-icon="mdi-view-grid-outline" :first-label="$t('web.mobile.board')"
@@ -182,6 +183,7 @@
 <script lang="ts">
 import { compactWorkspace } from 'src/composables/use-drawer';
 import WorkspacePanels from '../_components/WorkspacePanels.vue';
+import ChronicleHeader from 'src/components/chronicle-identity/ChronicleHeader.vue';
 import { defineComponent, reactive, ref, computed, onMounted, onUnmounted } from 'vue';
 import { isWeb } from 'src/platform/runtime';
 import { openPanelWindow } from '@utils/panel-window';
@@ -197,6 +199,7 @@ import { usePopout, PopoutComponent } from 'src/composables/use-popout';
 
 export default defineComponent({
   components: {
+    ChronicleHeader,
     WorkspacePanels,
     ButtonsSideIndex,
     ReadingsSideIndex,

@@ -22,7 +22,7 @@
       <q-spinner color="primary" size="3em" />
     </div>
 
-    <div v-else-if="statistics.sharedState.categoryStatistics" class="column q-gutter-md">
+    <div v-else-if="statistics.sharedState.categoryStatistics" class="column statistics-cards">
       <DCard bgColor="background">
         <DCardSection>
           <div class="text-h6 q-mb-md">

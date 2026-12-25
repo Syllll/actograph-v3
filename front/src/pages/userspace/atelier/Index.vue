@@ -1,25 +1,11 @@
 <template>
   <DPage>
+    <template #header>
+      <chronicle-header :editable="!readOnly">
+        <full-interface-button dense />
+      </chronicle-header>
+    </template>
     <div class="atelier-workspace fit column no-wrap">
-      <div class="atelier-header row items-center no-wrap q-px-md q-py-sm">
-        <q-input
-          :model-value="nameDraft ?? chronicleName"
-          class="col atelier-header__name"
-          dense
-          borderless
-          :readonly="readOnly || !hasChronicle"
-          :aria-label="$t('atelierUi.chronicleName')"
-          data-test="atelier-chronicle-name"
-          @update:model-value="(value: string | number | null) => { nameDraft = String(value ?? '') }"
-          @focus="selectAll"
-          @blur="renameChronicle"
-          @keydown.enter="blurTarget"
-          @keydown.esc="cancelRename"
-        />
-        <open-chronicle-chip />
-        <full-interface-button class="q-ml-sm" />
-      </div>
-
       <template v-if="hasChronicle">
         <atelier-display-bar v-if="hasCategories" :settings="settings" :read-only="readOnly" />
 
@@ -82,8 +68,6 @@
 <script lang="ts">
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { Notify } from 'quasar';
-import { useI18n } from 'vue-i18n';
 import type { GraphRowLayout, PixiApp } from '@actograph/graph';
 import { useObservation } from 'src/composables/use-observation';
 import { RANGE_EDITING_PRESENTER } from 'src/composables/use-range-editing';
@@ -91,7 +75,7 @@ import { useGraphSettings } from 'src/pages/userspace/analyse/_components/graph/
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
 import GraphCore from 'src/pages/userspace/analyse/_components/graph/GraphCore.vue';
 import FullInterfaceButton from 'src/components/chronicle-interface/FullInterfaceButton.vue';
-import OpenChronicleChip from 'src/components/chronicle-identity/OpenChronicleChip.vue';
+import ChronicleHeader from 'src/components/chronicle-identity/ChronicleHeader.vue';
 import GraphToolStrip from 'src/components/graph-tools/GraphToolStrip.vue';
 import RangeEditPanel from 'src/components/ranges/RangeEditPanel.vue';
 import { useRangeEditPanel } from 'src/components/ranges/use-range-edit-panel';
@@ -115,7 +99,7 @@ export default defineComponent({
     GraphToolStrip,
     GraphCore,
     FullInterfaceButton,
-    OpenChronicleChip,
+    ChronicleHeader,
     RangeEditPanel,
     AtelierRowsColumn,
     AtelierDisplayBar,
@@ -125,7 +109,6 @@ export default defineComponent({
   },
   setup() {
     const router = useRouter();
-    const { t } = useI18n();
     const observation = useObservation();
     const settings = useGraphSettings();
     const availability = usePlotEditingAvailability();
@@ -133,7 +116,6 @@ export default defineComponent({
     const panel = useRangeEditPanel({ confirmStartMove: async () => true });
     provide(RANGE_EDITING_PRESENTER, panel.presenter);
 
-    const chronicleName = computed(() => observation.sharedState.currentObservation?.name ?? '');
     const hasChronicle = computed(() => !!observation.sharedState.currentObservation);
     const hasCategories = computed(() =>
       (observation.protocol.sharedState.currentProtocol?._items ?? []).some((item) => item.type === 'category'));
@@ -188,27 +170,6 @@ export default defineComponent({
     /** Groupe créé depuis l'état vide : la colonne met son titre en saisie. */
     const focusGroup = ref<string | null>(null);
 
-    // Nom de la chronique, modifiable sur place.
-    const nameDraft = ref<string | null>(null);
-    const renameChronicle = async () => {
-      const value = nameDraft.value?.trim() ?? '';
-      nameDraft.value = null;
-      const current = observation.sharedState.currentObservation;
-      if (!current?.id || !value || value === current.name || readOnly.value) return;
-      try {
-        await observation.methods.updateObservation(current.id, { name: value });
-      } catch (error) {
-        console.error('Failed to rename the chronicle:', error);
-        Notify.create({ type: 'negative', message: t('atelierUi.renameFailed') });
-      }
-    };
-    const cancelRename = (event: KeyboardEvent) => {
-      nameDraft.value = null;
-      (event.target as HTMLElement | null)?.blur();
-    };
-    const selectAll = (event: FocusEvent) => (event.target as HTMLInputElement | null)?.select?.();
-    const blurTarget = (event: KeyboardEvent) => (event.target as HTMLElement | null)?.blur();
-
     let resizeObserver: ResizeObserver | null = null;
     const observe = () => {
       resizeObserver?.disconnect();
@@ -229,7 +190,6 @@ export default defineComponent({
       settings,
       availability,
       panel,
-      chronicleName,
       hasChronicle,
       hasCategories,
       readOnly,
@@ -240,26 +200,12 @@ export default defineComponent({
       frame,
       footerHeight,
       focusGroup,
-      nameDraft,
-      renameChronicle,
-      cancelRename,
-      selectAll,
-      blurTarget,
     };
   },
 });
 </script>
 
 <style lang="scss" scoped>
-.atelier-header {
-  border-bottom: 1px solid var(--line);
-}
-
-.atelier-header__name :deep(input) {
-  font-size: 1.25rem;
-  font-weight: 500;
-}
-
 .atelier-hint {
   min-height: 32px;
   background: var(--tint);
@@ -271,7 +217,7 @@ export default defineComponent({
 }
 
 .atelier-column {
-  width: 260px;
+  width: 264px;
   flex-shrink: 0;
   min-height: 0;
 }

@@ -36,7 +36,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, computed, reactive, onMounted, onUnmounted } from 'vue';
+import { defineComponent, computed, reactive, onMounted, onUnmounted, watchEffect } from 'vue';
 import { isWeb } from 'src/platform/runtime';
 import { useRoute } from 'vue-router';
 import MiniGraphHost from 'src/components/mini-graph/MiniGraphHost.vue';
@@ -72,6 +72,12 @@ export default defineComponent({
     const popout = usePopout();
     const windowSync = useWindowSync();
     const componentName = computed(() => props.component || '');
+
+    // Pas de bandeau ici : le nom de la chronique est dans le titre de la fenêtre.
+    watchEffect(() => {
+      const name = observation.sharedState.currentObservation?.name;
+      if (name) document.title = `${name} - ${isWeb ? t('web.title') : 'ActoGraph'}`;
+    });
 
     const state = reactive({
       loading: false,

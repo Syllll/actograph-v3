@@ -109,7 +109,7 @@ const MENTIONS = [
  * le type. Nommée ici plutôt qu'acceptée grâce à son nom de dossier : tout
  * autre fichier de `chronicle-identity/` est refusé.
  */
-const ATELIER_TYPE_BRICK = 'src/components/chronicle-identity/OpenChronicleChip.vue';
+const ATELIER_TYPE_BRICK = 'src/components/chronicle-identity/ChronicleHeader.vue';
 const withoutTypeBrick = (text: string) => text.split(`'${ATELIER_TYPE_BRICK}'`).join("''");
 
 /** Seuls fichiers qui peuvent importer `use-chronicle-interface`. */
@@ -256,7 +256,7 @@ describe('les motifs détectent une infraction', () => {
   it('mentions', () => {
     expect(detects(MENTIONS, "import { useChronicleType } from 'src/chronicle-types/use-chronicle-type';")).toBe(true);
     expect(detects(MENTIONS, "import { useChronicleInterface } from 'src/composables/use-chronicle-interface';")).toBe(true);
-    const chip = `import OpenChronicleChip from '${ATELIER_TYPE_BRICK}';`;
+    const chip = `import ChronicleHeader from '${ATELIER_TYPE_BRICK}';`;
     expect(detects(MENTIONS, chip)).toBe(true);
     expect(detects(MENTIONS, withoutTypeBrick(chip))).toBe(false);
     expect(detects(MENTIONS, withoutTypeBrick("import X from 'src/components/chronicle-identity/Autre.vue';"))).toBe(true);

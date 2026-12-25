@@ -33,7 +33,7 @@
             computedState.isMiniRail.value
               ? 'justify-center q-px-xs q-pb-xs'
               : computedState.isDesktopDrawer.value
-                ? 'items-start q-px-sm q-pb-md'
+                ? 'items-start q-px-sm q-pb-sm'
                 : 'justify-center q-px-md q-pb-md'
           "
         >
@@ -88,7 +88,7 @@
 
         <q-separator />
 
-        <q-list dense class="q-py-md">
+        <q-list dense class="q-py-sm">
           <q-item
             clickable
             v-ripple
@@ -176,13 +176,15 @@
 
         <q-separator />
 
-        <q-scroll-area class="col drawer-nav-scroll">
+        <div class="col relative-position drawer-nav-scroll">
+        <q-scroll-area ref="navScroll" class="fit" @scroll="onNavScroll">
           <q-list class="q-py-xs">
             <template
               v-for="(menuItem, index) in computedState.menuList.value"
               :key="index"
             >
               <q-item
+                dense
                 clickable
                 :active="menuItem.isActive()"
                 v-ripple
@@ -436,10 +438,23 @@
             </div>
           </q-list>
         </q-scroll-area>
+        <!-- Fenêtre basse : la suite du menu est sous le bord, autant le dire. -->
+        <button
+          v-if="navHidden > 8"
+          type="button"
+          class="drawer-nav-more"
+          :aria-label="$t('drawer.moreBelow')"
+          data-testid="drawer-nav-more"
+          @click="scrollNav"
+        >
+          <q-icon name="mdi-chevron-down" size="20px" aria-hidden="true" />
+          <span v-if="!computedState.isMiniRail.value">{{ $t('drawer.moreBelow') }}</span>
+        </button>
+        </div>
 
         <q-separator />
 
-        <q-list dense class="q-py-md col-auto">
+        <q-list dense class="q-py-sm col-auto">
           <q-item
             v-if="computedState.hasAutosaveRestore.value"
             clickable
@@ -485,7 +500,7 @@
 
         <q-separator />
 
-        <q-list dense class="col-auto user-bar-list q-py-md">
+        <q-list dense class="col-auto user-bar-list q-py-sm">
           <q-item v-if="isWeb" clickable v-ripple :aria-label="$t('web.signOut')" @click="methods.logout">
             <q-item-section avatar><q-icon name="logout" size="sm" /></q-item-section>
             <q-item-section>{{ $t('web.signOut') }}</q-item-section>
@@ -562,8 +577,8 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, computed, inject, onMounted, watch } from 'vue';
-import { useQuasar } from 'quasar';
+import { defineComponent, computed, inject, onMounted, ref, watch } from 'vue';
+import { useQuasar, type QScrollArea } from 'quasar';
 import { menu } from './menu';
 import MobileNavigation from './MobileNavigation.vue';
 import { compactWorkspace, useDrawer } from 'src/composables/use-drawer';
@@ -622,6 +637,17 @@ export default defineComponent({
     const autosaveRestore = inject<(() => void | Promise<void>) | undefined>(
       'autosaveRestore'
     );
+
+    /** Hauteur du menu encore cachée sous le bord. */
+    const navHidden = ref(0);
+    const navScroll = ref<QScrollArea | null>(null);
+    const onNavScroll = (info: { verticalPosition: number; verticalSize: number; verticalContainerSize: number }) => {
+      navHidden.value = info.verticalSize - info.verticalContainerSize - info.verticalPosition;
+    };
+    const scrollNav = () => {
+      const position = navScroll.value?.getScrollPosition().top ?? 0;
+      navScroll.value?.setScrollPosition('vertical', position + navHidden.value, 200);
+    };
 
     const computedState = {
       menuList: computed(() => {
@@ -818,6 +844,7 @@ export default defineComponent({
     };
 
     return {
+      navHidden, navScroll, onNavScroll, scrollNav,
       chronicleType,
       requestChronicleTypeChange,
       compactWorkspace, cloudEnabled, isWeb, isDesktopTest,
@@ -840,7 +867,7 @@ export default defineComponent({
 }
 
 .chronicle-nav-block {
-  margin: 4px 8px 8px;
+  margin: 4px 8px;
   padding: 4px 0;
   border-radius: 8px;
   overflow: hidden;
@@ -850,6 +877,11 @@ export default defineComponent({
 
 .chronicle-subitems {
   box-shadow: inset 3px 0 0 var(--accent);
+
+  /* 8px + the card gutter: icons and labels line up with the entries above. */
+  .q-item {
+    padding-left: 8px;
+  }
 }
 
 .drawer-nav-scroll {
@@ -861,6 +893,23 @@ export default defineComponent({
     width: 100%;
     max-width: 100%;
   }
+}
+
+.drawer-nav-more {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 8px 4px;
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent-text);
+  background: linear-gradient(to bottom, transparent, var(--secondary) 55%);
+  cursor: pointer;
 }
 
 .chronicle-header-item {

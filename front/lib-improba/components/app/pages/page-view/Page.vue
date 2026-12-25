@@ -1,5 +1,9 @@
 <template>
-  <q-page class="col column bg-primary-lowest text-text">
+  <q-page
+    class="col column no-wrap bg-primary-lowest text-text"
+    :style-fn="$slots.header && !compactWorkspace ? windowHeight : undefined"
+  >
+    <slot name="header"></slot>
     <div class="page-scroll" :class="computedState.myClass" style="overflow: auto">
       <div class="col page-body" style="display: flex; flex-wrap: wrap">
         <div class="page-content" style="flex: 1 0 100%">
@@ -12,6 +16,7 @@
 
 <script lang="ts">
 import { defineComponent, reactive, computed } from 'vue';
+import { compactWorkspace } from 'src/composables/use-drawer';
 
 export default defineComponent({
   props: {
@@ -24,7 +29,11 @@ export default defineComponent({
       ),
     });
 
-    return { computedState, props };
+    // Avec un bandeau, la page tient dans la fenêtre et défile sous lui. En
+    // écran compact, _compact-workspace.scss fixe déjà cette hauteur.
+    const windowHeight = (offset: number, height: number) => ({ height: `${height - offset}px` });
+
+    return { computedState, props, compactWorkspace, windowHeight };
   },
 });
 </script>

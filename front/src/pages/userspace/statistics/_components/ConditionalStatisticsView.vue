@@ -111,7 +111,7 @@
       <q-spinner color="primary" size="3em" />
     </div>
 
-    <div v-else-if="statistics.sharedState.conditionalStatistics" class="column q-gutter-md">
+    <div v-else-if="statistics.sharedState.conditionalStatistics" class="column statistics-cards">
       <q-banner
         v-if="hasNoMatchingConditions"
         dense

@@ -85,7 +85,7 @@ Un nouveau blocage ou effet de conversion exige son texte : sans lui, `conversio
 | `packages/core/src/__tests__/chronicle-types/registry.test.ts` | Contenu du registre |
 | `resolve.test.ts`, `creation.test.ts`, `conversion.test.ts` (même dossier) | Résolution, valeurs de départ, conversions entre tous les types |
 | `fichier.test.ts` (même dossier) | Type et interface conservés à travers un fichier `.jchronic` |
-| `front/src/chronicle-types/chronicle-type-guard.test.ts` | Dans `front/src` : pas de lecture directe de `meta.chronicleType`, `meta.interface` ni `meta.entryMode`, pas de comparaison à un identifiant de type ou d'interface ni de test d'appartenance à une liste littérale, interface lue par la seule navigation ; aucune mention dans l'Atelier (sauf la puce `OpenChronicleChip`, nommée), le moteur et les statistiques |
+| `front/src/chronicle-types/chronicle-type-guard.test.ts` | Dans `front/src` : pas de lecture directe de `meta.chronicleType`, `meta.interface` ni `meta.entryMode`, pas de comparaison à un identifiant de type ou d'interface ni de test d'appartenance à une liste littérale, interface lue par la seule navigation ; aucune mention dans l'Atelier (sauf le bandeau `ChronicleHeader`, nommé), le moteur et les statistiques |
 | `front/src/chronicle-types/automatic-start.test.ts` | Début automatique : aller-retour, ordre, échecs, autres fenêtres |
 | `front/src/chronicle-types/presentation.test.ts` | Chaque type a sa présentation, ses textes et les champs conformes à ses règles |
 
