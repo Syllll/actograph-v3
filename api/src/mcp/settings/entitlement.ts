@@ -1,6 +1,7 @@
 import { DateModeEnum, License } from '@core/security/entities/license.entity';
 import { readAccessFile } from '@core/security/services/access-file';
 import { Injectable } from '@nestjs/common';
+import { isDesktopTest } from 'config/desktop-test';
 import { isWebMode } from 'config/mode';
 import { getConfigPath } from 'config/path';
 import * as path from 'node:path';
@@ -85,6 +86,8 @@ async function hasDesktopLicense(
   manager: EntityManager,
   userId: UserId,
 ): Promise<boolean> {
+  // ActoGraph Test refuse les licences, même venues d'un profil recopié.
+  if (isDesktopTest()) return false;
   const access = await readAccessFile(
     path.join(await getConfigPath(), 'access.json'),
   );

@@ -12,7 +12,7 @@ import { epochMs } from '../columns';
 /** Fichier produit par un outil, à télécharger (porte web). */
 @Entity('mcp_files')
 export class McpFile {
-  /** Identifiant aléatoire, imprévisible. */
+  /** Empreinte SHA-256 du secret du lien, qui n'est écrit nulle part. */
   @PrimaryColumn({ type: 'text' })
   id!: string;
 
@@ -23,6 +23,13 @@ export class McpFile {
   @ManyToOne(() => User, { onDelete: 'CASCADE', nullable: false })
   @JoinColumn({ name: 'userId' })
   user?: User;
+
+  /**
+   * Connexion (`oauth_grants`) qui a produit le fichier. Nulle : personne ne
+   * peut le télécharger.
+   */
+  @Column({ type: 'integer', nullable: true })
+  grantId!: number | null;
 
   @Column({ type: 'text' })
   name!: string;

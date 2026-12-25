@@ -159,14 +159,14 @@ describe('MCP web door: cutting the access', () => {
     });
     expect(verifiedAt).toBeLessThanOrEqual(now);
     clock.mockReturnValue(now + 7 * DAY + 60_000);
-    // Le renouvellement passe, pour reprendre plus tard, mais n'ouvre rien.
+    // Le renouvellement passe, pour reprendre plus tard, mais n'ouvre rien, même
+    // sur un serveur ouvert à tous les comptes.
     tokens = await s.json(s.refresh(tokens.refresh_token));
     const res = await s.mcp(tokens.access_token);
     expect([res.status, (await res.json()).error]).toEqual([
       403,
       'sign_in_required',
     ]);
-    // Ouvert à tous les comptes, le serveur garde la règle des sept jours.
     const back = await s.signIn(user.siteId);
     // La licence, vue il y a trop longtemps, attend d'être constatée à nouveau.
     expect([await status(), await level()]).toEqual([200, 'student']);

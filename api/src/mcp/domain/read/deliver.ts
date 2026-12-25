@@ -31,7 +31,7 @@ export type DeliveredDocument =
 
 const INSTRUCTIONS = {
   file: 'The file is saved on the computer of the user. Give them "path" in full. You cannot read the file through ActoGraph.',
-  link: 'Give "url" to the user exactly as it is: it opens ActoGraph, which downloads the file after they sign in. Only this user can open it, for one hour. You cannot open it yourself.',
+  link: 'Give "url" to the user exactly as it is: it downloads the file directly, needs no sign-in and works for one hour. Anyone who has the link can download the file, so do not post it anywhere else.',
 };
 
 /**

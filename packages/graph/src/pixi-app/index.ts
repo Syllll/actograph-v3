@@ -31,7 +31,7 @@ import {
 import type { GraphTimeRangeInput } from '../utils/time-range.utils';
 import type { GraphRowLayout } from '../types/row-layout';
 import { exportSvgScene } from '../engine/svg-scene-exporter';
-import type { SvgDocument } from '../utils/svg-document';
+import type { GraphSvgDocument } from '../utils/svg-document';
 import { HoverLayer } from '../layers/HoverLayer';
 import { AxisLabelOverlay } from '../layers/AxisLabelOverlay';
 import { FriezeLabelOverlay } from '../layers/FriezeLabelOverlay';
@@ -2589,17 +2589,24 @@ export class PixiApp {
     ));
   }
 
-  public async exportAsSvg(options: GraphSvgExportOptions = {}): Promise<SvgDocument | null> {
+  public async exportAsSvg(options: GraphSvgExportOptions = {}): Promise<GraphSvgDocument | null> {
     const snapshot = { ...options };
     return this.queueExport(() => this.exportPipeline.capturePreparedScene(
       (stage) => {
         // Match renderer.extract's local-bounds frame, including labels that
         // extend outside the canvas (long Y labels and rotated X labels).
         const bounds = stage.getLocalBounds();
-        return exportSvgScene(
-          stage, Math.max(1, Math.floor(bounds.width)), Math.max(1, Math.floor(bounds.height)),
-          new Set([this.hoverLayer.container]), { x: bounds.minX, y: bounds.minY },
-        );
+        const plot = this.getPlotBoundsInOverlay();
+        return {
+          ...exportSvgScene(
+            stage, Math.max(1, Math.floor(bounds.width)), Math.max(1, Math.floor(bounds.height)),
+            new Set([this.hoverLayer.container]), { x: bounds.minX, y: bounds.minY },
+          ),
+          plot: plot && {
+            x: plot.leftX - bounds.minX, y: plot.topY - bounds.minY,
+            width: plot.rightX - plot.leftX, height: plot.bottomY - plot.topY,
+          },
+        };
       },
       this.prepareExportWithTools(snapshot.timeRange, snapshot.annotations !== false),
     ));

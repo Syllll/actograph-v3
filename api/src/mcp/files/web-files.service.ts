@@ -6,10 +6,11 @@ import {
 } from '@nestjs/common';
 import { isWebMode } from 'config/mode';
 import { randomBytes } from 'node:crypto';
-import { McpContext, toUserId, UserId } from '../contracts/context';
+import { McpContext, toUserId } from '../contracts/context';
 import { McpToolError } from '../contracts/errors';
 import { McpFile } from '../db/entities/mcp-file.entity';
-import { McpDb } from '../db/mcp-db';
+import { GrantContext, McpDb } from '../db/mcp-db';
+import { sha256 } from '../web/seal';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -20,14 +21,6 @@ export const FILE_LIMITS = {
   maxFiles: 20,
   maxBytes: 50 * 1024 * 1024,
 };
-
-const FILE_ID = /^[A-Za-z0-9_-]{22,64}$/;
-
-export interface StoredFile {
-  name: string;
-  mime: string;
-  content: Buffer;
-}
 
 /** Fichiers de la porte web, gardés en base le temps d'un téléchargement. */
 @Injectable()
@@ -48,6 +41,7 @@ export class WebFiles implements OnModuleInit, OnModuleDestroy {
     clearInterval(this.timer);
   }
 
+  /** Rend le secret du lien, qui n'existe en clair qu'ici. */
   async store(
     ctx: McpContext,
     {
@@ -55,8 +49,11 @@ export class WebFiles implements OnModuleInit, OnModuleDestroy {
       mime,
       content,
     }: { name: string; mime: string; content: Uint8Array },
-  ): Promise<{ id: string; expiresAt: number }> {
+  ): Promise<{ token: string; expiresAt: number }> {
     const userId = toUserId(ctx.userId);
+    const { grantId } = ctx as Partial<GrantContext>;
+    // Sans connexion, rien ne couperait le lien.
+    if (!grantId) throw new Error('A file link needs a web connection');
     const size = content.byteLength;
     const bytes = Buffer.from(
       content.buffer,
@@ -89,41 +86,20 @@ export class WebFiles implements OnModuleInit, OnModuleDestroy {
       ) {
         throw tooManyFiles(size > maxBytes ? null : Number(used?.next) - now);
       }
-      const id = randomBytes(24).toString('base64url');
+      const token = randomBytes(32).toString('base64url');
       const expiresAt = now + lifetimeMs;
       await manager.insert(McpFile, {
-        id,
+        id: sha256(token),
         userId,
+        grantId,
         name,
         mime,
         bytes,
         size,
         expiresAt,
       });
-      return { id, expiresAt };
+      return { token, expiresAt };
     });
-  }
-
-  /** `null` pour un fichier inconnu, expiré ou d'un autre compte, sans distinction. */
-  async find(userId: UserId, id: string): Promise<StoredFile | null> {
-    const owner = toUserId(userId);
-    if (!FILE_ID.test(id)) return null;
-    // Conditions écrites : TypeORM retire d'un `where` objet une valeur absente.
-    const file = await this.db.read((manager) =>
-      manager
-        .createQueryBuilder(McpFile, 'file')
-        .where('file.id = :id', { id })
-        .andWhere('file."userId" = :owner', { owner })
-        .andWhere('file."expiresAt" > :now', { now: Date.now() })
-        .getOne(),
-    );
-    return (
-      file && {
-        name: file.name,
-        mime: file.mime,
-        content: Buffer.from(file.bytes, 'base64'),
-      }
-    );
   }
 
   /** Efface les fichiers périmés de tous les comptes. */

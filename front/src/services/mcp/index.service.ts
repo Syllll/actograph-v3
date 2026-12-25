@@ -1,8 +1,7 @@
 import { api } from 'src/../lib-improba/boot/axios';
 import httpUtils from '@services/utils/http.utils';
-import { fileNameFrom, type McpFile } from 'src/utils/mcp-file';
 
-// Miroir de `settings-api.ts`, `web-api.ts` et `files-api.ts` dans `api/src/mcp/contracts/`.
+// Miroir de `settings-api.ts` et `web-api.ts` dans `api/src/mcp/contracts/`.
 
 export type McpInterventionKind = 'create' | 'modify' | 'delete' | 'undo';
 
@@ -149,14 +148,6 @@ export const mcpService = {
   },
   async disconnect(id: number): Promise<void> {
     await api().delete(`${adminUrl()}/connections/${id}`);
-  },
-  /** Web : contenu préparé par l'assistant IA, à enregistrer sans l'afficher. */
-  async file(id: string): Promise<McpFile> {
-    const { data, headers } = await api().get(`${adminUrl()}/files/${id}`, {
-      responseType: 'blob',
-      timeout: 120_000,
-    });
-    return { name: fileNameFrom(headers?.['content-disposition'], data.type), blob: data };
   },
   /** Adresse à donner à une application d'IA pour joindre la version web. */
   webAddress: (): string => `${httpUtils.apiUrl()}/mcp`,

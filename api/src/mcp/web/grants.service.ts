@@ -7,6 +7,7 @@ import type {
   McpWebClientOrigin,
   McpWebConnectionView,
 } from '../contracts/web-api';
+import { McpFile } from '../db/entities/mcp-file.entity';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import { OAuthGrant } from '../db/entities/oauth-grant.entity';
 import { OAuthToken } from '../db/entities/oauth-token.entity';
@@ -254,6 +255,8 @@ export class WebGrants {
     revokeReason: string,
   ): Promise<null> {
     await manager.delete(OAuthToken, { grantId: id });
+    // Leurs liens sont déjà morts avec la connexion : ceci rend la place.
+    await manager.delete(McpFile, { grantId: id });
     await manager.update(
       OAuthGrant,
       { id, revokedAt: IsNull() },

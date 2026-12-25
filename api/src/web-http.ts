@@ -143,12 +143,15 @@ const OAUTH_AUTHORIZE = /^\/oauth\/authorize\/?$/i;
 const OAUTH_DISCOVERY =
   /^\/\.well-known\/oauth-(protected-resource|authorization-server)(\/|$)/i;
 const MCP = /^\/mcp\/?$/i;
+/** Téléchargement par lien : la forme exacte, et aucune de ses voisines. */
+const MCP_FILE = /^\/mcp-files\/[^/]+\/[^/]+\/?$/i;
 const MCP_DOOR = [
   OAUTH_FORM,
   OAUTH_REGISTER,
   OAUTH_AUTHORIZE,
   OAUTH_DISCOVERY,
   MCP,
+  MCP_FILE,
 ];
 const isOneOf = (routes: RegExp[], path: string) =>
   routes.some((route) => route.test(path));

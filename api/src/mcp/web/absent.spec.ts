@@ -14,6 +14,7 @@ const ROUTES = [
   ['POST', '/mcp-admin/oauth/requests/deny'],
   ['GET', '/mcp-admin/connections'],
   ['DELETE', '/mcp-admin/connections/1'],
+  ['GET', `/mcp-files/${'a'.repeat(43)}/a.csv`],
 ];
 
 describe('MCP web door, when it does not exist', () => {

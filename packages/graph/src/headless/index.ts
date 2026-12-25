@@ -54,7 +54,7 @@ export interface HeadlessGraph {
   height: number;
   /** Période dessinée ; `null` si l'image n'a pas d'axe du temps. */
   period: { startMs: number; endMs: number } | null;
-  /** Place du graphe dans l'image, quand une légende l'accompagne. */
+  /** Zone du tracé (entre les axes) dans l'image ; absente d'une légende seule. */
   plot?: { x: number; y: number; width: number; height: number };
 }
 
@@ -119,10 +119,11 @@ export async function renderChronicleToSvg(
     if (!graph) throw new Error('Headless graph: nothing exported');
     const shown = engine.getTimeRange() ?? engine.getDataTimeBounds();
     const period = shown && { startMs: shown.start.getTime(), endMs: shown.end.getTime() };
-    if (!legendRows.length) return toResult(graph, period);
+    const plot = graph.plot ?? undefined;
+    if (!legendRows.length) return { ...toResult(graph, period), plot };
     return {
       ...toResult(combineSvgDocuments(graph, drawLegend()), period),
-      plot: { x: COMBINED_PADDING, y: COMBINED_PADDING, width: graph.width, height: graph.height },
+      plot: plot && { ...plot, x: plot.x + COMBINED_PADDING, y: plot.y + COMBINED_PADDING },
     };
   } finally {
     engine.destroy();

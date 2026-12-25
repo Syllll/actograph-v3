@@ -143,7 +143,10 @@ describe('MCP settings (desktop)', () => {
     });
 
     it('gives student access on the test channel', async () => {
+      await addLicense(h);
       await onTestChannel(async () => {
+        // Un profil recopié d'ActoGraph, licence comprise, n'y change rien.
+        await chooseAccess('license');
         expect(await check()).toEqual(student);
       });
     });

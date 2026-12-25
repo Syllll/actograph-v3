@@ -5,8 +5,7 @@
  * Bureau : le fichier est enregistré dans le dossier d'export d'ActoGraph
  * (`ACTOGRAPH_MCP_EXPORT_DIR`, donné par l'application) ; l'outil rend son
  * chemin. Web : le fichier est gardé une heure côté serveur ; l'outil rend un
- * lien vers l'application, qui le télécharge avec la session de l'utilisateur.
- * L'IA ne reçoit jamais le contenu : seul son utilisateur peut l'ouvrir.
+ * lien de téléchargement direct, sans connexion ni passage par l'interface.
  */
 
 /** Ce que l'outil répond à la place du contenu. */
@@ -21,7 +20,7 @@ export type McpDeliveredFile =
     }
   | {
       delivery: 'link';
-      /** `<application>/#/ai-file/<id>` : à donner tel quel à l'utilisateur. */
+      /** À donner tel quel à l'utilisateur. Contient un secret : voir plus bas. */
       url: string;
       fileName: string;
       mimeType: string;
@@ -31,13 +30,10 @@ export type McpDeliveredFile =
     };
 
 /**
- * `GET mcp-admin/files/:id` (web, session de l'application) : le contenu, avec
- * `Content-Type` et `Content-Disposition: attachment`. 404 pour un identifiant
- * inconnu, expiré ou d'un autre compte, sans distinction. L'identifiant est
- * une chaîne aléatoire de l'alphabet URL (`[A-Za-z0-9_-]{22,}`), jamais un
- * numéro qui se devine.
+ * `GET <MCP_PUBLIC_URL>/mcp-files/<secret>/<nom>` (web, sans session) : le
+ * contenu, toujours en pièce jointe. Le secret (32 octets au hasard) est la
+ * seule preuve demandée : qui a le lien a le fichier, pendant une heure et tant
+ * que la connexion qui l'a produit n'est pas coupée. La base n'en garde que
+ * l'empreinte. 404 identique pour tout lien faux, expiré, effacé ou coupé.
  */
-export const MCP_FILE_ROUTE = 'mcp-admin/files';
-
-/** Page de l'application qui télécharge le fichier : `/#/ai-file/:id`. */
-export const MCP_FILE_PAGE = '/ai-file';
+export const MCP_FILE_ROUTE = 'mcp-files';

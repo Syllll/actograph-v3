@@ -183,7 +183,7 @@ Y must be an observable of a state category. If it is an event, a duration "whil
 - "jchronic": the whole chronicle, to import it in ActoGraph on another computer.
 - "readings_table", "protocol_table": tables that ActoGraph can import again. Cells starting with = + - @ are protected with an apostrophe; leave it.
 - "statistics_table": for a spreadsheet. Row "observation" is the total observed time; a row with an empty observable is the whole category.
-Look at "delivery". "inline": the document is in "content"; when you save it as a file, copy it exactly, including the first invisible character of tables, which tells spreadsheets the encoding. "file" (ActoGraph on the user's computer): the document was too large for an answer and was saved on their computer; give them "path". "link" (ActoGraph online): give them "url" exactly as it is; only they can open it, signed in, for one hour. You never receive the content of a file or a link: do not pretend to have read it.
+Look at "delivery". "inline": the document is in "content"; when you save it as a file, copy it exactly, including the first invisible character of tables, which tells spreadsheets the encoding. "file" (ActoGraph on the user's computer): the document was too large for an answer and was saved on their computer; give them "path". "link" (ActoGraph online): give them "url" exactly as it is; it downloads the file directly, needs no sign-in, works for one hour, several times if needed, and stops at once if the user cuts your access. Anyone who has the link can download the file: do not post it anywhere else. The content of a file or a link is not in the answer: do not pretend to have read it.
 For a report, get_statistics is usually what you need.`,
 
   undo: `# Undo and confirmations

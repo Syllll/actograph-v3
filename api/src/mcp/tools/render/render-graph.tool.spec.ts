@@ -257,6 +257,24 @@ if (!built && process.env.ACTOGRAPH_REQUIRE_GRAPH === '1') {
       expect(image(forced)).toBe('');
     });
 
+    it('keeps the mention on the plot when a few rows leave a blank above', async () => {
+      const flat = await add(long(6));
+      const [marked, plain] = [
+        await student({ id: flat, format: 'svg' }),
+        await draw({ id: flat, format: 'svg' }),
+      ].map(({ structuredContent }) => structuredContent.svg.content as string);
+      const [mark] = MARK.exec(marked) ?? [''];
+      const [, cx, cy] = /rotate\(\S+ (\S+) (\S+)\)/.exec(mark) ?? [];
+      const height = Number(/height="([\d.]+)"/.exec(plain)?.[1]);
+      // Tracé : 1000 px de large environ, tout en bas de l'image.
+      expect(Number(cx)).toBeGreaterThan(600);
+      expect(Number(cx)).toBeLessThan(700);
+      expect(Number(cy)).toBeGreaterThan(height * 0.65);
+      expect(Number(/font-size="([\d.]+)"/.exec(mark)?.[1])).toBeGreaterThan(
+        30,
+      );
+    });
+
     it('draws in the requested area', async () => {
       const sizes = [];
       for (const [width, height] of [

@@ -81,19 +81,6 @@ export default {
     signInNotice:
       'Sign in to answer the request from your AI application. Signing in here ends your ActoGraph session on your other devices.',
   },
-  file: {
-    title: 'Your AI assistant has prepared a file',
-    loading: 'Getting the file…',
-    kilobytes: '{size} KB',
-    megabytes: '{size} MB',
-    saving: 'The download has started. If not, use the button.',
-    save: 'Save the file',
-    goneTitle: 'This file is no longer available',
-    gone: 'Ask your assistant for it again.',
-    failed: 'The file could not be retrieved. Check your internet connection, then try again.',
-    signInNotice:
-      'Sign in to get the file prepared by your AI assistant. Signing in here ends your ActoGraph session on your other devices.',
-  },
   connections: {
     title: 'Connected applications',
     empty:

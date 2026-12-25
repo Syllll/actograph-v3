@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { McpContext } from '../contracts/context';
-import { McpDeliveredFile, MCP_FILE_PAGE } from '../contracts/files-api';
+import { McpDeliveredFile, MCP_FILE_ROUTE } from '../contracts/files-api';
+import { webDoorConfig } from '../web/config';
 import { writeExport } from './export-folder';
-import { fileBase } from './file-name';
+import { fileBase, urlName } from './file-name';
 import { WebFiles } from './web-files.service';
 
 export interface FileToDeliver {
@@ -55,17 +56,17 @@ export class McpFiles {
       const fileName = path.split(/[\\/]/).pop() ?? '';
       return { delivery: 'file', path, fileName, mimeType: mime, bytes };
     }
-    const origin = process.env.FRONTEND_URL;
-    if (!origin) return null;
+    const door = webDoorConfig();
+    if (!door) return null;
     const fileName = fileNameOf(file);
-    const { id, expiresAt } = await this.web.store(ctx, {
+    const { token, expiresAt } = await this.web.store(ctx, {
       name: fileName,
       mime,
       content,
     });
     return {
       delivery: 'link',
-      url: `${origin}/#${MCP_FILE_PAGE}/${id}`,
+      url: `${door.issuer}/${MCP_FILE_ROUTE}/${token}/${urlName(fileName)}`,
       fileName,
       mimeType: mime,
       bytes,

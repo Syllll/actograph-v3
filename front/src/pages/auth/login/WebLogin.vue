@@ -39,7 +39,6 @@
             </section>
             <p v-else>{{ $t('web.signInHint') }}</p>
             <p v-if="connecting" data-testid="connect-sign-in">{{ $t('mcp.connect.signInNotice') }}</p>
-            <p v-else-if="fetching" data-testid="ai-file-sign-in">{{ $t('mcp.file.signInNotice') }}</p>
             <q-form class="column q-gutter-y-md" @submit.prevent="submit">
               <q-banner v-if="errorKey" role="alert" rounded class="bg-red-10 text-white">
                 {{ $t(errorKey) }}
@@ -89,7 +88,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAuth } from '@lib-improba/composables/use-auth';
 import { webDestination } from 'src/platform/web-session';
-import { aiFileId } from 'src/platform/web-ai-file';
 import { CONNECT_PATH } from 'src/platform/web-connect';
 import { siteUrl } from 'src/platform/site';
 import { loadPreferences, savePreferences } from 'src/utils/preferences.utils';
@@ -135,7 +133,6 @@ export default defineComponent({
     return {
       email, password, busy, reveal, configured, errorKey, submit, locale, demo,
       connecting: computed(() => webDestination(route.query.r) === CONNECT_PATH),
-      fetching: computed(() => aiFileId(webDestination(route.query.r)) !== null),
       session: auth.sharedState,
       signOut: () => auth.methods.logout(),
       retry: () => window.location.reload(),

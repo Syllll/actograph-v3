@@ -82,11 +82,14 @@ async function render(
       legendWidth: 'text',
     },
   );
-  const { plot = { x: 0, y: 0, ...drawn }, ...result } = drawn;
+  const { plot, ...result } = drawn;
   // Dans le dessin même, avant la conversion : SVG et PNG la portent.
   const svg = job.studentAccess
-    ? addStudentWatermark(drawn.svg, plot, (text) =>
-        fonts.bold.getAdvanceWidth(text, 1),
+    ? addStudentWatermark(
+        drawn.svg,
+        // Axes introuvables : en travers de toute l'image.
+        plot ?? { x: 0, y: 0, width: drawn.width, height: drawn.height },
+        (text) => fonts.bold.getAdvanceWidth(text, 1),
       )
     : drawn.svg;
   return {

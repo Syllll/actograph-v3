@@ -4,6 +4,11 @@ export interface SvgDocument {
   height: number;
 }
 
+/** Export du graphe, avec la zone du tracé (entre les axes) en px du document. */
+export interface GraphSvgDocument extends SvgDocument {
+  plot: { x: number; y: number; width: number; height: number } | null;
+}
+
 export function escapeXml(value: string): string {
   // XML 1.0 excludes unpaired surrogates and U+FFFE/U+FFFF as well as controls.
   return value.replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '')

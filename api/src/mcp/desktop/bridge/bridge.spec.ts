@@ -298,9 +298,9 @@ describe('MCP desktop bridge', () => {
       { epoch: 0 },
     );
     const refused = open();
-    expect(failure(await refused.list())).toContain('refuses AI access');
+    expect(failure(await refused.list())).toContain('create a new key');
     const { result } = await refused.ask('tools/list', {});
-    expect(result.tools[0].description).toContain('no longer accepted');
+    expect(result.tools[0].description).toContain('no longer valid');
   });
 
   describe('with another program on the port', () => {

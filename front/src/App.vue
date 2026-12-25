@@ -28,7 +28,7 @@ export default defineComponent({
   setup() {
     const route = useRoute();
     const workspace = computed(() => route.matched.some(record => record.name === 'user'));
-    const standalone = computed(() => route.name === 'mcp_connect' || route.name === 'mcp_file');
+    const standalone = computed(() => route.name === 'mcp_connect');
     const compact = computed(() => workspace.value && compactWorkspace.value);
     const testPopup = computed(() => isDesktopTest && (route.name === 'popup' || route.name === 'mini_graph_popup'));
     return { testPopup, isWeb, standalone, workspace, compact, drawer: useDrawer() };

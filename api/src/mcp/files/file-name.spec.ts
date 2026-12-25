@@ -1,4 +1,4 @@
-import { attachment, fileBase } from './file-name';
+import { attachment, fileBase, urlName } from './file-name';
 
 describe('fileBase', () => {
   it.each([
@@ -27,6 +27,14 @@ describe('fileBase', () => {
     expect(Buffer.byteLength(wide)).toBeLessThanOrEqual(180);
     // Aucune lettre coupée en deux.
     expect(wide).toMatch(/^😀+$/u);
+  });
+
+  it.each([
+    ['Réunion (3) d’été_2026-12-25.csv', 'Reunion_3_d_ete_2026-12-25.csv'],
+    ['日本語_2026-12-25.svg', '2026-12-25.svg'],
+    ['a?b#c%2F&d.csv', 'a_b_c_2F_d.csv'],
+  ])('writes %j in an address as %j', (name, expected) => {
+    expect(urlName(name)).toBe(expected);
   });
 
   it('writes a download header no name can break', () => {

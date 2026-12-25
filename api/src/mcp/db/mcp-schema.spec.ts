@@ -139,11 +139,37 @@ describe('MCP schema', () => {
     }
   });
 
+  it('ties each file to its connection, and can go back', async () => {
+    const postgres = db.options.type === 'postgres';
+    const { AllMigrations } = await import('../../database/all-migrations');
+    const { WebMigrations } = await import('../../../migrations/postgres');
+    const last = (postgres ? WebMigrations : AllMigrations).at(-1);
+    if (!last) throw new Error('No migration');
+    const migration = new last();
+    expect(last.name).toMatch(/McpFileLink1798150000000$/);
+    const columns = async () => {
+      const [file] = await db.query('SELECT * FROM mcp_files');
+      return Object.keys(file);
+    };
+    // Une ligne d'avant garde son contenu dans les deux sens, sans connexion.
+    expect(await columns()).toContain('grantId');
+    const runner = db.createQueryRunner();
+    try {
+      await migration.down(runner);
+      expect(await columns()).not.toContain('grantId');
+      await migration.up(runner);
+    } finally {
+      await runner.release();
+    }
+    const files = await db.manager.find<any>('mcp_files');
+    expect(files).toMatchObject([{ name: 'a.csv', grantId: null }]);
+  });
+
   it('opens with the migration list of the previous version', async () => {
     if (db.options.type === 'postgres') return;
     const { AllMigrations } = await import('../../database/all-migrations');
     const previous = AllMigrations.filter(({ name }) => !/^AddMcp/.test(name));
-    expect(previous).toHaveLength(AllMigrations.length - 3);
+    expect(previous).toHaveLength(AllMigrations.length - 4);
     const dir = mkdtempSync(join(tmpdir(), 'actograph-mcp-'));
     try {
       const database = join(dir, 'newer.db');

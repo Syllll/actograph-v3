@@ -945,6 +945,7 @@ describe('MCP web door: OAuth flow', () => {
       'public GET /.well-known/oauth-authorization-server/api',
       'public GET /.well-known/oauth-protected-resource',
       'public GET /.well-known/oauth-protected-resource/api/mcp',
+      'public GET /mcp-files/:token/:name',
       'public GET /oauth/authorize',
       'public GET /security/say-hi',
       'public POST /auth-jwt/refreshToken',

@@ -47,13 +47,23 @@ describe('get_statistics', () => {
   });
   afterAll(() => h?.stop());
 
-  it('adds the student notice, and only for a student', async () => {
-    const args = { ids: [`desk-${await add(TYPICAL)}`], kind: 'general' };
+  it.each([
+    { kind: 'general' },
+    { kind: 'category', from: '2026-12-14 09:20', to: '2026-12-14 09:50' },
+    {
+      kind: 'conditional',
+      target: 'Posture',
+      conditions: [{ observable: 'Alarme active' }],
+    },
+  ])('adds the student notice, and only for a student (%j)', async (kind) => {
+    const ids = [`desk-${await add(TYPICAL)}`, `desk-${await add(TYPICAL)}`];
+    const args = { ids, ...kind };
     const read = async (access: 'student' | 'professional') =>
       (await h.callTool(h.context('alice', { access }), 'get_statistics', args))
         .structuredContent;
     const professional = await read('professional');
     const student = await read('student');
+    expect(professional.rows.length).toBeGreaterThan(0);
     expect(professional).not.toHaveProperty('studentAccess');
     expect(professional).not.toHaveProperty('notice');
     expect(student).toEqual({

@@ -91,6 +91,8 @@ Routes `/mcp-admin/*` de l'API principale, protégées par la session habituelle
 - `GET interventions`, `POST interventions/:id/undo` : l'utilisateur annule lui-même.
 - Web : `GET connections`, `DELETE connections/:id` ; `GET files/:id` (téléchargement).
 
+**Décision du 25/12/2026.** Sur le web, un fichier se télécharge par un lien direct, sans connexion et sans passer par l'interface : `GET /mcp-files/<secret>/<nom>`. Le secret est tiré au hasard, seule son empreinte est en base (`mcp_files.id`), et `mcp_files.grantId` lie le lien à la connexion qui l'a produit : la couper, ou éteindre la fonction, coupe le lien. Il dure une heure. La route `GET mcp-admin/files/:id` et la page `/#/ai-file/<id>` disparaissent. Risque accepté : toute personne qui a le lien peut télécharger le fichier pendant cette heure.
+
 **Droit d'accès** : une fonction `McpEntitlement.check(userId)` et un réglage `MCP_ENTITLEMENT` : `professional` (défaut proposé) ou `all`. Bureau : licence professionnelle active ; le canal de test est exempté, pour pouvoir essayer. Web : statut professionnel constaté à une connexion récente. Passer à `all` ouvre aux étudiants sans autre changement.
 
 **Décision du 25/12/2026.** Le MCP est ouvert aux étudiants, avec les limites de l'accès étudiant : tous les outils, mais la mention « Accès étudiant » sur les graphes produits et un avis avec les statistiques. Une licence professionnelle retire les deux. Sur le bureau, tout le monde y a droit et aucune variable d'environnement n'est lue ; l'exemption du canal de test disparaît. Sur le web, `all` devient le défaut et `MCP_ENTITLEMENT=professional` garde l'ancienne règle. Ce paragraphe remplace le précédent.

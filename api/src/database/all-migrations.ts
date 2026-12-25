@@ -25,6 +25,7 @@ import { AddReadingSortOrder1792600000000 } from '../../migrations/1792600000000
 import { AddMcp1798120000000 } from '../../migrations/1798120000000-add-mcp';
 import { AddMcpOauth1798130000000 } from '../../migrations/1798130000000-add-mcp-oauth';
 import { AddMcpFileSize1798140000000 } from '../../migrations/1798140000000-add-mcp-file-size';
+import { AddMcpFileLink1798150000000 } from '../../migrations/1798150000000-add-mcp-file-link';
 
 // Export all migrations as an array for TypeORM configuration
 // Order matters! Migrations are run in the order they appear in this array.
@@ -45,4 +46,5 @@ export const AllMigrations = [
   AddMcp1798120000000,
   AddMcpOauth1798130000000,
   AddMcpFileSize1798140000000,
+  AddMcpFileLink1798150000000,
 ];

@@ -84,19 +84,6 @@ export default {
     signInNotice:
       'Connectez-vous pour répondre à la demande de votre application d’IA. Se connecter ici ferme votre session ActoGraph sur vos autres appareils.',
   },
-  file: {
-    title: 'Votre assistant IA a préparé un fichier',
-    loading: 'Récupération du fichier…',
-    kilobytes: '{size} Ko',
-    megabytes: '{size} Mo',
-    saving: 'Le téléchargement a commencé. Sinon, utilisez le bouton.',
-    save: 'Enregistrer le fichier',
-    goneTitle: 'Ce fichier n’est plus disponible',
-    gone: 'Redemandez-le à votre assistant.',
-    failed: 'Le fichier n’a pas pu être récupéré. Vérifiez votre connexion internet, puis réessayez.',
-    signInNotice:
-      'Connectez-vous pour récupérer le fichier préparé par votre assistant IA. Se connecter ici ferme votre session ActoGraph sur vos autres appareils.',
-  },
   connections: {
     title: 'Applications connectées',
     empty:

@@ -76,33 +76,6 @@ it('does not exist on the desktop', () => {
   jest.doMock('src/platform/runtime', () => ({ isWeb: false, isDesktop: true, isDesktopTest: false }));
   const routes = require('src/router/routes').default;
   expect(JSON.stringify(routes)).not.toContain('/connect');
-  expect(JSON.stringify(routes)).not.toContain('/ai-file');
-});
-
-describe('a file prepared by the assistant', () => {
-  const FILE = `/ai-file/${'aB3-_'.repeat(5)}`;
-
-  it('opens for a signed-in user, and asks others to sign in first', async () => {
-    await load(`#${FILE}`, true);
-    expect(here().name).toBe('mcp_file');
-    await load(`#${FILE}`);
-    expect(here().name).toBe('auth_login');
-    expect(here().query).toEqual({ r: FILE });
-    expect(session.webDestination(here().query.r)).toBe(FILE);
-  });
-
-  it('is found again after a session that ends and reloads the sign-in page', async () => {
-    await load(`#${FILE}`);
-    await load('#/auth/login');
-    expect(session.webDestination(undefined)).toBe(FILE);
-    connect.setConnectRequest('SEALED');
-    expect(session.webDestination(undefined)).toBe('/connect');
-  });
-
-  it.each(['/ai-file/short', `${FILE}?x=1`, `${FILE}/..`, `${FILE}/../../admin`])('does not remember %s', async (path) => {
-    await load(`#${path}`);
-    expect(sessionStorage.length).toBe(0);
-  });
 });
 
 it('waits for the notice of the web version before opening something over it', async () => {
@@ -123,7 +96,7 @@ it('waits for the notice of the web version before opening something over it', a
 describe('where to go after signing in', () => {
   beforeEach(() => load('#/auth/login'));
 
-  it.each(['/connect', `/ai-file/${'a'.repeat(22)}`, '/userspace/analyse', '/popup/buttons?observationId=12'])('accepts %s', (target) => {
+  it.each(['/connect', '/userspace/analyse', '/popup/buttons?observationId=12'])('accepts %s', (target) => {
     expect(session.webDestination(target)).toBe(target);
   });
 
@@ -132,9 +105,6 @@ describe('where to go after signing in', () => {
     '/connect\n', ' /connect', 'connect', '/Connect', '/connected', 'https://evil.test/connect',
     'https://evil.test/userspace/', 'javascript:alert(1)', '/admin', '/', '', undefined, null,
     ['/connect'], { path: '/connect' },
-    '/ai-file/', `/ai-file/${'a'.repeat(21)}`, `/ai-file/${'a'.repeat(22)}/x`, `/ai-file/${'a'.repeat(22)}?x=1`,
-    `/ai-file/${'a'.repeat(22)}#x`, `/ai-file/${'a'.repeat(22)}\n`, `//ai-file/${'a'.repeat(22)}`,
-    `/ai-file/${'a'.repeat(22)}%2e`, `/AI-FILE/${'a'.repeat(22)}`, `/ai-file/../${'a'.repeat(22)}`,
   ])('refuses %p', (target) => {
     expect(session.webDestination(target)).toEqual({ name: 'user_home' });
   });

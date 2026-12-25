@@ -30,6 +30,19 @@ export function fileBase(title: string): string {
 }
 
 /**
+ * Nom montré dans l'adresse d'un lien. En lettres simples : une adresse avec
+ * accents ou parenthèses se coupe quand elle est recopiée dans une discussion.
+ * Le nom exact est donné par l'en-tête du téléchargement.
+ */
+export function urlName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^A-Za-z0-9.-]+/g, '_')
+    .replace(/^[_.]+/, '');
+}
+
+/**
  * `Content-Disposition` d'un téléchargement (RFC 6266) : le nom exact en UTF-8,
  * et une forme ASCII pour les anciens lecteurs.
  */

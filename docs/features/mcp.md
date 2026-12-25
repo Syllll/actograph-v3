@@ -15,7 +15,9 @@ La fonction est **éteinte par défaut pour chaque utilisateur** et n'apparaît 
 C'est la règle de l'application elle-même : en accès étudiant, tous les écrans et tous les exports sont là, et seules ces mentions changent. Sur le web, le quota de 50 chroniques vaut pour tout le monde.
 
 - **Bureau** : tout le monde y a droit. L'accès est étudiant tant qu'aucune licence professionnelle valide n'est activée. L'application de bureau ne lit aucune variable d'environnement pour ce réglage. ActoGraph Test, qui n'accepte pas les licences professionnelles, est donc en accès étudiant.
-- **Web** : tous les comptes y ont droit par défaut. L'hébergeur peut réserver la fonction aux professionnels avec `MCP_ENTITLEMENT=professional` : les autres comptes voient alors que la fonction ne leur est pas ouverte.
+- **Web** : tous les comptes y ont droit par défaut. L'hébergeur peut réserver la fonction aux professionnels avec `MCP_ENTITLEMENT=professional` : les autres comptes voient alors que la fonction ne leur est pas ouverte. La licence est celle constatée à la dernière connexion au site ; jamais vue, ou vue il y a plus de `MCP_WEB_MAX_IDLE_DAYS` jours, l'accès est étudiant, ou refusé avec ce réglage.
+
+Le niveau est relu à chaque appel : une licence qui expire sur le bureau, ou un retour à l'accès étudiant, vaut dès l'appel suivant. La mention est dessinée en travers du tracé, dans l'image même, PNG ou SVG. Comme dans l'application, c'est un signalement et non une protection : un SVG reste un texte modifiable.
 
 ## Ce que voit l'utilisateur
 
@@ -38,7 +40,12 @@ C'est la règle de l'application elle-même : en accès étudiant, tous les écr
 
 **Quand l'IA modifie la chronique ouverte**, un avis bloquant « Votre IA a modifié cette chronique » propose « Recharger ». La saisie est suspendue tant que la chronique n'est pas rechargée. Pour une autre chronique, un message discret suffit.
 
-**Un fichier trop gros pour une réponse** (export d'une longue chronique, SVG) est enregistré dans `Documents/Actograph/IA` sur le bureau ; sur le web, l'IA donne un lien `/#/ai-file/…` que seul l'utilisateur connecté peut ouvrir, pendant une heure.
+**Un fichier trop gros pour une réponse** (export d'une longue chronique, SVG) est enregistré dans `Documents/Actograph/IA` sur le bureau ; sur le web, l'IA donne un lien qui télécharge le fichier directement, sans se connecter ni passer par ActoGraph. Ce lien :
+
+- marche pendant une heure, autant de fois qu'il le faut ;
+- ouvre ce seul fichier, et rien d'autre du compte ;
+- cesse de marcher dès que l'utilisateur éteint la fonction ou coupe la connexion de l'application qui l'a produit ;
+- **peut être utilisé par toute personne qui l'a** : ne pas le publier ni le transférer.
 
 ## Les trois actions à confirmer
 
@@ -89,6 +96,7 @@ Règles communes : tout est contrôlé avant d'écrire, et toutes les erreurs d'
 ## Garde-fous
 
 - **Isolation entre comptes** : l'utilisateur vient du seul justificatif (clé ou accord), jamais d'un argument. Toute chronique passe par un chargeur unique dont le filtre propriétaire est écrit en SQL. Une suite de tests appelle chaque outil avec les identifiants d'un autre compte.
+- **Liens de téléchargement (web)** : `<MCP_PUBLIC_URL>/mcp-files/<secret>/<nom>`. Le secret, 32 octets tirés au hasard, est la seule preuve demandée : aucune session ni aucun cookie n'est lu. La base n'en garde que l'empreinte SHA-256, et ni l'API ni le nginx du projet ne l'écrivent dans un journal. À chaque téléchargement, l'accès de l'application qui a produit le fichier est contrôlé comme pour un appel d'outil. Un lien faux, expiré, effacé ou coupé reçoit la même réponse 404. Le fichier est toujours remis en pièce jointe, jamais affiché. Plafonds : 120 téléchargements par minute et par adresse, 3 à la fois par lien, 20 fichiers et 50 Mo en attente par compte.
 - **Annulation** : les 30 derniers changements de chaque chronique et toute grosse suppression, pendant 30 jours, 50 Mo par compte. Une écriture qui ferait perdre une photographie protégée est refusée. Une chronique supprimée par l'IA est effacée définitivement après 30 jours.
 - **Plafonds** : 5 000 relevés par appel, 100 000 par chronique (20 000 sur le web), 300 écritures par heure, 100 créations par jour, 50 chroniques par suppression.
 - **Charge** : le rendu du graphe et les gros calculs de lecture tournent dans des fils à part, avec plafonds de temps et de mémoire. Les écritures, elles, tournent dans l'API : sur une très grosse chronique (95 000 relevés), décaler tous les relevés ou annuler occupe l'application du bureau 4 à 5 secondes.
@@ -105,9 +113,9 @@ Règles communes : tout est contrôlé avant d'écrire, et toutes les erreurs d'
 | `api/src/mcp/settings/` | Activation, droit d'accès, routes `mcp-admin/*` |
 | `api/src/mcp/domain/` | Chargeur des chroniques, lecture, écriture et annulation, rendu, guide |
 | `api/src/mcp/tools/` | Un fichier par outil |
-| `api/src/mcp/files/` | Fichiers remis à l'utilisateur |
+| `api/src/mcp/files/` | Fichiers remis à l'utilisateur : dossier du bureau, liens de téléchargement du web |
 | `packages/graph/src/headless/` | Moteur du graphe sous Node, sans navigateur |
-| `front/src/pages/userspace/_components/mcp/`, `front/src/pages/connect/`, `front/src/pages/ai-file/` | Section des préférences, écran d'accord, téléchargement |
+| `front/src/pages/userspace/_components/mcp/`, `front/src/pages/connect/` | Section des préférences, écran d'accord |
 
 L'API a besoin de `packages/graph` construit en CommonJS (`yarn build:cjs`) pour fabriquer le dossier de rendu `dist/mcp-render`.
 
@@ -117,6 +125,7 @@ L'API a besoin de `packages/graph` construit en CommonJS (`yarn build:cjs`) pour
 - L'IA ne peut pas : enregistrer en direct, toucher aux vidéos, déplacer le début ou la fin d'une séance vers l'intérieur, modifier les pauses ou les groupes de catégories, fusionner des chroniques.
 - Sur macOS, déplacer l'application change le chemin écrit dans les blocs de configuration : il faut les recopier.
 - Sous Linux, l'AppImage demande FUSE pour que l'assistant puisse lancer le programme de liaison.
+- Web : toute personne qui a le lien d'un fichier peut le télécharger pendant une heure, sauf si l'accès est coupé avant. Le lien reste dans la discussion avec l'assistant, donc chez le fournisseur de l'application d'IA, et dans l'historique du navigateur.
 - Les limites de débit sont en mémoire : une seule instance de l'API web.
 - Les résumés des interventions sont rédigés en anglais (ils sont écrits pour l'IA) ; l'interface affiche un libellé traduit et replie le résumé sous « Détail ».
 

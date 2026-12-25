@@ -332,6 +332,18 @@ L’API est un processus unique et partagé. Chaque compte y exécute donc un se
 
 Relayer les deux adresses `/.well-known/` comme dans l’exemple ci-dessus. Les journaux d’accès du proxy ne doivent pas contenir l’en-tête `Authorization`. Changer `JWT_SECRET` oblige les applications enregistrées dynamiquement à s’enregistrer de nouveau à leur prochaine demande d’accord.
 
+Les adresses `/api/mcp-files/…` sont des liens de téléchargement sans connexion : l’adresse contient le secret. Aucun journal ne doit la garder, ni celui des accès ni celui des erreurs. Le nginx du conteneur frontal le fait déjà, mais en production Apache relaie `/api/` directement. **Ajouter donc au vhost, avant d’ouvrir la porte** (module `setenvif`), et adapter la ligne `CustomLog` existante au lieu d’en ajouter une seconde :
+
+```apache
+SetEnvIfNoCase Request_URI "^/api/mcp-files/" sans_journal
+CustomLog ${APACHE_LOG_DIR}/v3-access.log combined env=!sans_journal
+<LocationMatch "(?i)^/api/mcp-files/">
+  LogLevel emerg
+</LocationMatch>
+```
+
+Vérifier qu’aucun `CustomLog` global, ni un éventuel relais placé devant Apache, n’enregistre ces adresses : après un téléchargement, `grep -r mcp-files /var/log/apache2/` ne doit rien trouver.
+
 Après livraison, vérifier depuis l’extérieur :
 
 ```bash
