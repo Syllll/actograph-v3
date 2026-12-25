@@ -166,6 +166,20 @@ Détails : [statistiques](statistics.md).
 
 Français ou anglais, thème clair ou sombre. Le bureau vérifie les mises à jour et propose de les installer.
 
+### Assistants IA (MCP) 🧪
+
+Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est éteinte par défaut, réservée aux licences professionnelles, et ne se trouve que dans Préférences, section repliée « Assistants IA (MCP) ».
+
+- Allumer l'accès après un avertissement unique, l'éteindre à tout moment : la coupure est immédiate.
+- Sur le bureau : créer une clé et coller un bloc de configuration dans l'application d'IA. ActoGraph doit rester ouvert.
+- Sur le web : l'application d'IA demande l'accès, et un écran d'accord montre où l'accès repart et si l'application est reconnue. Les applications connectées se coupent une à une.
+- L'IA peut lire les chroniques, calculer les statistiques, exporter, dessiner le graphe, créer une chronique complète avec des dizaines de relevés d'un coup, et corriger en masse.
+- Trois actions demandent l'accord de l'utilisateur : supprimer des chroniques, vider une chronique, annuler par-dessus un travail fait à la main.
+- « Ce que l'IA a fait » liste ses interventions, avec « Annuler » et « Restaurer la chronique ».
+- Quand l'IA modifie la chronique ouverte, un avis demande de la recharger.
+
+Détails : [assistants IA](features/mcp.md).
+
 ### Mises à jour, versions et aide 🧪
 
 - Quand le bureau détecte une mise à jour, sa fenêtre s'ouvre directement, sans question préalable. Elle donne le numéro proposé et ce que la version apporte, avant tout téléchargement.
@@ -214,6 +228,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 | Graphe | Zoom, lignes, frises, arrière-plans, motifs, mini-graphe, PNG, JPEG, SVG | Réglette de période, axe adaptatif, graduations calendaires, traits verticaux, étiquettes de frise, palettes, Ajuster, Annoter, relevés d'origine, Atelier |
 | Statistiques | Globales, par catégorie, mode avancé, exports ; pauses toujours exclues des durées | Pauses au choix (comptées par défaut), statistiques par groupe |
 | Mises à jour et aide | Proposition d'installation par une question, sans le contenu de la version | Nouveautés avant téléchargement, historique des versions, rappel, version à l'accueil |
+| Assistants IA | Aucun | Accès MCP sur le bureau et le web, éteint par défaut |
 
 À la publication d'une version officielle, retirer ici les marques 🧪 devenues inutiles et mettre à jour les numéros de version.
 
@@ -225,5 +240,6 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 - **L'Atelier** 🧪 est à l'étroit sur un écran de téléphone.
 - **Les dates** vont de l'an 1 à l'an 9999.
 - **Les nouveautés d'une mise à jour** 🧪 demandent un accès à Internet. Sans lui, la fenêtre indique que le détail n'est pas disponible et l'installation reste proposée.
+- **Les assistants IA** 🧪 n'ont pas été essayés sur Windows ni macOS, ni avec les applications d'IA hébergées. L'IA ne peut ni enregistrer en direct, ni toucher aux vidéos, ni fusionner des chroniques.
 - **Le cloud** transporte des chroniques sur demande. Il ne synchronise pas les postes en continu.
 - **Le mobile** ne connaît pas les types de chronique et n'affiche pas les traits verticaux ; il conserve ces réglages. 🧪 Il affiche les annotations, sans pouvoir les modifier.
