@@ -25,6 +25,9 @@ const sharedState = reactive({
   currentProtocol: null as IProtocol | null,
 });
 
+// Rang des lectures du protocole : la dernière demandée, la plus récente affichée.
+const lastLoad = { asked: 0, shown: 0 };
+
 // Garde pour n'installer qu'une seule fois la synchronisation inter-fenêtres.
 let hasSetupProtocolWindowSync = false;
 
@@ -76,6 +79,7 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
           ? shouldApply()
           : sharedStateFromObservation.currentObservation?.id === observation.id);
       if (!canApply()) return;
+      const order = ++lastLoad.asked;
       const protocol = await protocolService.findOneFromObservationId(
         observation.id,
         {
@@ -84,6 +88,9 @@ export const useProtocol = (options: { sharedStateFromObservation: any }) => {
       );
 
       if (!canApply()) return;
+      // Réponse dépassée par une lecture plus récente déjà affichée : elle est ignorée.
+      if (order < lastLoad.shown) return protocol;
+      lastLoad.shown = order;
 
       // Update the current protocol in the shared state
       // Ensure reactivity by creating a new object reference

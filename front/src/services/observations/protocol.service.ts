@@ -1,4 +1,5 @@
 import { api } from 'src/../lib-improba/boot/axios';
+import type { AxiosResponse } from 'axios';
 import httpUtils from '@services/utils/http.utils';
 import {
   PaginationOptions,
@@ -147,6 +148,18 @@ export const isObservableNameInUse = (
   return false;
 };
 
+/**
+ * Écritures du protocole, une à la fois : l'API relit tout le protocole avant
+ * d'écrire et refuse (409) celle qui en croise une autre. Renommer une ligne
+ * juste après sa grande catégorie perdait ainsi le nom tapé.
+ */
+let lastWrite: Promise<unknown> = Promise.resolve();
+const writeInOrder = (write: () => Promise<AxiosResponse>): Promise<AxiosResponse> => {
+  const result = lastWrite.then(write);
+  lastWrite = result.catch(() => undefined);
+  return result;
+};
+
 export const protocolService = {
   /**
    * Get protocols with pagination
@@ -215,10 +228,10 @@ export const protocolService = {
   addCategory: async (
     data: Omit<AddCategoryDto, 'type'>
   ): Promise<ProtocolItem> => {
-    const response = await api().post(`${apiUrl}/observations/protocols/item`, {
+    const response = await writeInOrder(() => api().post(`${apiUrl}/observations/protocols/item`, {
       ...data,
       type: ProtocolItemTypeEnum.Category,
-    });
+    }));
     return response.data;
   },
 
@@ -228,10 +241,10 @@ export const protocolService = {
   addObservable: async (
     data: Omit<AddObservableDto, 'type'>
   ): Promise<ProtocolItem> => {
-    const response = await api().post(`${apiUrl}/observations/protocols/item`, {
+    const response = await writeInOrder(() => api().post(`${apiUrl}/observations/protocols/item`, {
       ...data,
       type: ProtocolItemTypeEnum.Observable,
-    });
+    }));
     return response.data;
   },
 
@@ -241,10 +254,10 @@ export const protocolService = {
   editItem: async (
     data: Omit<EditItemDto, 'type'> & { type: ProtocolItemTypeEnum }
   ): Promise<ProtocolItem> => {
-    const response = await api().patch(
+    const response = await writeInOrder(() => api().patch(
       `${apiUrl}/observations/protocols/item/${data.id}`,
       data
-    );
+    ));
     return response.data;
   },
 
@@ -252,9 +265,9 @@ export const protocolService = {
    * Delete a protocol item (category or observable)
    */
   deleteItem: async (itemId: string, protocolId: number): Promise<void> => {
-    const response = await api().delete(
+    const response = await writeInOrder(() => api().delete(
       `${apiUrl}/observations/protocols/item/${protocolId}/${itemId}`
-    );
+    ));
     return response.data;
   },
 
@@ -268,10 +281,10 @@ export const protocolService = {
     from: string;
     to: string;
   }): Promise<{ items: ProtocolItem[]; categoryGroups: unknown }> => {
-    const response = await api().post(
+    const response = await writeInOrder(() => api().post(
       `${apiUrl}/observations/protocols/category-groups/rename`,
       data
-    );
+    ));
     return response.data;
   },
 
@@ -299,10 +312,10 @@ export const protocolService = {
     itemId: string,
     preferences: Partial<IGraphPreferences>
   ): Promise<void> {
-    const response = await api().patch(
+    const response = await writeInOrder(() => api().patch(
       `${apiUrl}/observations/protocols/item/${protocolId}/${itemId}/graph-preferences`,
       preferences
-    );
+    ));
     return response.data;
   },
 
@@ -326,13 +339,13 @@ export const protocolService = {
     sourceObservationId: number,
     targetObservationId: number
   ): Promise<IProtocol> {
-    const response = await api().post(
+    const response = await writeInOrder(() => api().post(
       `${apiUrl}/observations/protocols/clone`,
       {
         sourceObservationId,
         targetObservationId,
       }
-    );
+    ));
     return response.data;
   },
 
