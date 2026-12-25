@@ -100,10 +100,10 @@
     <!-- Dialog ajout commentaire sur un relevé -->
     <q-dialog v-model="state.showCommentDialog">
       <q-card style="min-width: 320px">
-        <q-card-section class="bg-info text-white">
+        <q-card-section class="bg-info-strong text-white">
           <div class="text-h6">Ajouter un commentaire</div>
           <div v-if="state.selectedReading" class="text-caption q-mt-xs">
-            Relevé du {{ methods.formatDate(state.selectedReading.date) }}
+            {{ timeDisplay.label }} : {{ methods.formatDate(state.selectedReading.date) }}
           </div>
         </q-card-section>
 
@@ -128,7 +128,7 @@
         <q-card-actions align="right" class="q-px-md q-pb-md">
           <q-btn flat label="Annuler" v-close-popup />
           <q-btn
-            color="info"
+            color="info-strong"
             label="Ajouter"
             @click="methods.saveComment"
             :loading="state.savingComment"
@@ -148,7 +148,7 @@ import { observationService } from '@services/observation.service';
 import { DPage } from '@components';
 import type { IReadingEntity, ReadingType } from '@database/repositories/reading.repository';
 import { QTableColumn } from 'quasar';
-import { toAbsoluteTimeString } from '@utils/date-time';
+import { getReadingTimeDisplay } from '@utils/date-time';
 import { getObservationTimeZone } from '@actograph/core';
 
 const TYPE_LABELS: Record<ReadingType, string> = {
@@ -176,7 +176,18 @@ export default defineComponent({
     const $q = useQuasar();
     const chronicle = useChronicle();
 
-    const columns: QTableColumn[] = [
+    const readings = computed(() => chronicle.sharedState.currentReadings as IReadingEntity[]);
+
+    const timeDisplay = computed(() => {
+      const meta = chronicle.sharedState.currentChronicle?.meta;
+      return getReadingTimeDisplay(readings.value, {
+        elapsed: !chronicle.isCalendarMode.value,
+        timeZone: getObservationTimeZone(meta),
+        timeDisplayFormat: meta?.timeDisplayFormat,
+      });
+    });
+
+    const columns = computed<QTableColumn[]>(() => [
       {
         name: 'type',
         label: 'Type',
@@ -185,10 +196,11 @@ export default defineComponent({
       },
       {
         name: 'date',
-        label: 'Heure',
+        label: timeDisplay.value.label,
         field: 'date',
         align: 'left',
-        style: 'width: 90px',
+        // Une date suivie de l'heure passe sur deux lignes.
+        style: 'width: 90px; white-space: normal',
       },
       {
         name: 'name',
@@ -196,7 +208,7 @@ export default defineComponent({
         field: 'name',
         align: 'left',
       },
-    ];
+    ]);
 
     const state = reactive({
       search: '',
@@ -205,8 +217,6 @@ export default defineComponent({
       commentText: '',
       savingComment: false,
     });
-
-    const readings = computed(() => chronicle.sharedState.currentReadings as IReadingEntity[]);
 
     const filteredReadings = computed(() => {
       if (!state.search) {
@@ -250,7 +260,7 @@ export default defineComponent({
 
       formatDate: (dateStr: string): string => {
         if (!dateStr) return '-';
-        return toAbsoluteTimeString(dateStr, true, getObservationTimeZone(chronicle.sharedState.currentChronicle?.meta));
+        return timeDisplay.value.format(dateStr);
       },
 
       openCommentDialog: (reading: IReadingEntity) => {
@@ -297,6 +307,7 @@ export default defineComponent({
     return {
       chronicle,
       columns,
+      timeDisplay,
       readings,
       state,
       filteredReadings,
@@ -356,7 +367,7 @@ export default defineComponent({
 }
 
 .comment-reading {
-  color: #3b82f6 !important;
+  color: var(--info-text) !important;
   font-weight: 500;
 }
 

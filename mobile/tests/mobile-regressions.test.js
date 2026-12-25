@@ -477,7 +477,7 @@ test('fall-back session preserves instants and exact durations in UTC', async ()
     description: reading.description ?? null,
     type: reading.type.toLowerCase(),
     dateTime: new Date(reading.date),
-  })), []);
+  })), [], false);
   expect(stats).toMatchObject({
     totalDuration: 55 * 60 * 1000,
     pauseDuration: 15 * 60 * 1000,
@@ -725,4 +725,209 @@ parisTest('clock change notice: an hour before the clock goes back, then during 
   expect(at('2026-10-25T01:10:00Z')).toMatchObject({ phase: 'repeated', title: 'Heure répétée jusqu’à 03:00' });
   expect(at('2026-10-25T02:00:00Z')).toBeNull();
   expect(at('2026-03-29T00:30:00Z')).toBeNull();
+});
+
+// ---------------------------------------------------------------------------
+// Chroniques venues du bureau
+// ---------------------------------------------------------------------------
+
+const T0 = Date.parse('1989-02-09T00:00:00.000Z');
+const seconds = (reading) => (new Date(reading.date).getTime() - T0) / 1000;
+
+async function importDesktop({ observation = {}, protocol, readings = [] } = {}) {
+  const result = await importService.importJchronic(JSON.stringify({
+    version: '1.0',
+    observation: { name: 'Du bureau', mode: 'calendar', ...observation },
+    protocol: protocol ?? { name: 'Protocole', items: [
+      { type: 'category', name: 'Posture', action: 'continuous', children: [
+        { type: 'observable', name: 'Assis' }, { type: 'observable', name: 'Debout' },
+      ] },
+    ] },
+    readings,
+  }), 'bureau.jchronic');
+  expect(result.error).toBeUndefined();
+  return result.observationId;
+}
+const exportedOf = async (id) => JSON.parse((await exportService.exportToJchronic(id)).content);
+
+test('a chronometer chronicle records elapsed time, frozen during pauses and between sessions', async () => {
+  const id = await importDesktop({ observation: { mode: 'chronometer' } });
+  jest.useFakeTimers().setSystemTime(new Date('2026-09-09T10:00:00Z'));
+  global.window = { setInterval, clearInterval };
+  const chronicle = useChronicle();
+  await chronicle.methods.loadChronicle(id);
+  await chronicle.methods.startRecording(['Assis']);
+  jest.advanceTimersByTime(5000);
+  expect(chronicle.formattedTime.value).toMatch(/^00:00:05/);
+  await chronicle.methods.toggleObservable('Debout');
+  jest.advanceTimersByTime(5000);
+  await chronicle.methods.pauseRecording();
+  jest.advanceTimersByTime(60000);
+  await chronicle.methods.resumeRecording();
+  jest.advanceTimersByTime(2000);
+  await chronicle.methods.stopRecording();
+  // Une seconde séance, une heure plus tard, continue la durée.
+  jest.advanceTimersByTime(3600000);
+  await chronicle.methods.startRecording(['Assis']);
+  jest.advanceTimersByTime(3000);
+  expect(chronicle.formattedTime.value).toMatch(/^00:00:15/);
+  await chronicle.methods.stopRecording();
+
+  const readings = await observationService.getReadings(id);
+  expect(readings.map((reading) => [reading.type, seconds(reading)])).toEqual([
+    ['START', 0], ['DATA', 0], ['DATA', 5], ['PAUSE_START', 10], ['PAUSE_END', 10], ['STOP', 12],
+    ['START', 12], ['DATA', 12], ['STOP', 15],
+  ]);
+  const exported = await exportedOf(id);
+  expect(exported.observation.mode).toBe('chronometer');
+  expect(JSON.stringify(exported)).not.toContain('chronometer_origin');
+});
+
+test('a chronometer session survives the app being closed', async () => {
+  const id = await importDesktop({ observation: { mode: 'chronometer' } });
+  jest.useFakeTimers().setSystemTime(new Date('2026-09-09T10:00:00Z'));
+  global.window = { setInterval, clearInterval };
+  const chronicle = useChronicle();
+  await observationService.startRecording(id, ['Assis']);
+  jest.setSystemTime(new Date('2026-09-09T10:00:30Z'));
+  await chronicle.methods.loadChronicle(id);
+  expect(chronicle.sharedState.isPlaying).toBe(true);
+  expect(chronicle.sharedState.elapsedTime).toBe(30);
+  await chronicle.methods.stopRecording();
+  expect((await observationService.getReadings(id)).map(seconds)).toEqual([0, 0, 30]);
+});
+
+test('an unfinished chronometer session from another device resumes at its last reading', async () => {
+  const id = await importDesktop({ observation: { mode: 'chronometer' }, readings: [
+    { type: 'start', name: 'Début', dateTime: '1989-02-09T00:00:00.000Z' },
+    { type: 'data', name: 'Assis', dateTime: '1989-02-09T00:20:00.000Z' },
+  ] });
+  jest.useFakeTimers().setSystemTime(new Date('2026-09-09T10:00:00Z'));
+  global.window = { setInterval, clearInterval };
+  const chronicle = useChronicle();
+  await chronicle.methods.loadChronicle(id);
+  jest.setSystemTime(new Date('2026-09-09T10:00:07Z'));
+  await chronicle.methods.stopRecording();
+  expect((await observationService.getReadings(id)).map(seconds)).toEqual([0, 1200, 1207]);
+});
+
+test('real dates written by older versions in a chronometer chronicle stay dates', async () => {
+  const id = await importDesktop({ observation: { mode: 'chronometer' } });
+  db.run("INSERT INTO readings (observation_id, type, date) VALUES (?, 'START', ?)", [id, '2026-03-02T10:00:00.000Z']);
+  jest.useFakeTimers().setSystemTime(new Date('2026-03-02T10:00:05Z'));
+  await observationService.stopRecording(id);
+  expect((await observationService.getReadings(id)).map(({ date }) => date))
+    .toEqual(['2026-03-02T10:00:00.000Z', '2026-03-02T10:00:05.000Z']);
+  expect((await exportedOf(id)).observation.mode).toBe('calendar');
+  // Un mélange avec des durées garde le mode d'origine.
+  db.run("INSERT INTO readings (observation_id, type, date) VALUES (?, 'START', ?)", [id, '1989-02-09T00:00:01.000Z']);
+  expect((await exportedOf(id)).observation.mode).toBe('chronometer');
+});
+
+const PARCOURS_META = {
+  chronicleType: 'parcours', entryMode: 'manual', endRequired: true, timeDisplayFormat: 'dateOnly',
+  readingsView: 'ranges', graphAxisUnit: 'year', graphAxisOrigin: '1990-01-01',
+  graphTimeRange: { start: '1994-01-01T00:00:00Z', end: '1999-01-01T00:00:00Z' },
+  newCategoryDefaults: { explicitEnd: true, displayMode: 'frieze' }, interface: 'atelier',
+  graphFriezeHeight: 26, vendorMetadata: { retained: true },
+};
+
+test.each([
+  ['parcours', { mode: 'calendar', meta: PARCOURS_META }, 'direct', 'Calendar'],
+  ['parcours from 3.1.12', { mode: 'calendar', meta: { entryMode: 'manual', interface: 'parcours' } }, 'direct', 'Calendar'],
+  ['manual entry in durations', { mode: 'chronometer', meta: { entryMode: 'manual' } }, 'chronometer', 'Chronometer'],
+  ['video', { mode: 'chronometer', videoPath: '/films/a.mp4', meta: { chronicleType: 'video' } }, 'chronometer', 'Chronometer'],
+])('%s is only displayed, and starts a recordable observation', async (_name, observation, type, mode) => {
+  const date = observation.mode === 'calendar' ? '1994-09-01T00:00:00.000Z' : '1989-02-09T00:00:01.000Z';
+  const id = await importDesktop({ observation, readings: [{ type: 'start', name: 'Début', dateTime: date }] });
+  const before = await exportedOf(id);
+
+  // Un Début sans Fin n'est pas un enregistrement en cours : rien n'est ajouté en quittant.
+  const other = await sample();
+  const chronicle = useChronicle();
+  await chronicle.methods.loadChronicle(id);
+  expect(chronicle.canRecord.value).toBe(false);
+  expect(chronicle.sharedState.isPlaying).toBe(false);
+  await chronicle.methods.loadChronicle(other.id);
+  for (const action of [
+    () => observationService.startRecording(id, ['Assis']),
+    () => observationService.toggleObservable(id, 'Assis'),
+    () => observationService.addComment(id, 'Note'),
+  ]) await expect(action()).rejects.toThrow('se consulte seulement');
+  const after = await exportedOf(id);
+  expect({ ...after, exportedAt: null }).toEqual({ ...before, exportedAt: null });
+
+  const copy = await observationService.duplicateWithoutReadings(id);
+  expect(copy.mode).toBe(mode);
+  expect(copy.video_path ?? null).toBeNull();
+  const { getConsultOnlyReason } = require('../src/utils/chronicle-recording');
+  expect(getConsultOnlyReason(copy)).toBeNull();
+  if (copy.meta.chronicleType) expect(copy.meta.chronicleType).toBe(type);
+  for (const key of ['entryMode', 'endRequired', 'timeDisplayFormat', 'readingsView', 'graphAxisUnit',
+    'graphAxisOrigin', 'graphTimeRange', 'newCategoryDefaults', 'interface']) {
+    expect(copy.meta).not.toHaveProperty(key);
+  }
+  if (observation.meta === PARCOURS_META) {
+    expect(copy.meta).toMatchObject({ graphFriezeHeight: 26, vendorMetadata: { retained: true } });
+  }
+  await observationService.startRecording(copy.id, ['Assis']);
+  await observationService.stopRecording(copy.id);
+});
+
+test('a desktop chronicle comes back with every protocol setting, description and video', async () => {
+  const items = [
+    { type: 'category', name: 'Contexte', description: 'Où ?', action: 'continuous', order: 0,
+      graphPreferences: { visible: false, displayMode: 'background', supportGroupName: 'Travail', color: '#112233', strokeWidth: 3 },
+      children: [{ type: 'observable', name: 'Bureau', description: 'Au poste', order: 0, graphPreferences: { showLabel: false } }] },
+    { type: 'category', name: 'Alertes', action: 'discrete', order: 1, meta: { group: 'Travail' },
+      graphPreferences: { displayMode: 'verticalLine', supportCategoryName: 'Contexte' },
+      children: [{ type: 'observable', name: 'Appel', order: 0 }] },
+  ];
+  const id = await importDesktop({
+    observation: { mode: 'chronometer', videoPath: 'C:\\films\\séance.mp4', description: 'Séance filmée' },
+    protocol: { name: 'Protocole de la mairie', description: 'Version 2', items },
+  });
+
+  // L'édition du protocole sur le téléphone ne perd rien non plus.
+  await protocolRepository.saveDraft(id, clone(await protocolService.getByObservationId(id)), 1);
+  const exported = await exportedOf(id);
+  expect(exported.observation).toMatchObject({ mode: 'chronometer', videoPath: 'C:\\films\\séance.mp4', description: 'Séance filmée' });
+  expect(exported.protocol).toMatchObject({ name: 'Protocole de la mairie', description: 'Version 2', items });
+  expect(JSON.stringify(exported)).not.toContain('graphExtras');
+
+  const copy = await exportedOf((await observationService.duplicateWithoutReadings(id)).id);
+  expect(copy.protocol).toMatchObject({ name: 'Protocole de la mairie', description: 'Version 2', items });
+  expect(copy.observation.videoPath).toBeUndefined();
+});
+
+test('version 3 databases gain the new columns without losing data', async () => {
+  const observation = await sample();
+  for (const [table, column] of [['observations', 'video_path'], ['observations', 'chronometer_origin'],
+    ['protocols', 'name'], ['protocols', 'description'], ['protocol_items', 'description']]) {
+    db.run(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+  }
+  db.run('PRAGMA user_version = 3');
+  await sqliteService.runMigrations();
+  await sqliteService.runMigrations();
+  expect(db.exec('PRAGMA user_version')[0].values[0][0]).toBe(4);
+  const { protocol } = await observationService.getById(observation.id);
+  expect(protocol.map(({ name }) => name)).toEqual(['Posture', 'Activité']);
+  expect((await exportedOf(observation.id)).protocol.name).toBe('Terrain');
+});
+
+test('readings show a duration, a date, a date and time, or a time', () => {
+  const { getReadingTimeDisplay } = require('../src/utils/date-time');
+  const show = (dates, options) => {
+    const { label, format } = getReadingTimeDisplay(dates.map((date) => ({ date })), { timeZone: 'Europe/Paris', ...options });
+    return [label, ...dates.map(format)];
+  };
+  expect(show(['1989-02-09T00:00:00.000Z', '1989-02-10T01:02:03.004Z'], { elapsed: true }))
+    .toEqual(['Durée', '00:00:00.000', '25:02:03.004']);
+  expect(show(['1994-08-31T22:00:00.000Z', '2024-01-01T11:00:00.000Z'], { elapsed: false, timeDisplayFormat: 'dateOnly' }))
+    .toEqual(['Date', '01/09/1994', '01/01/2024']);
+  expect(show(['2026-02-01T09:00:00.000Z', '2026-02-02T09:00:00.000Z'], { elapsed: false }))
+    .toEqual(['Date et heure', '01/02/2026 10:00:00.000', '02/02/2026 10:00:00.000']);
+  expect(show(['2026-02-01T09:00:00.000Z', '2026-02-01T09:00:01.500Z'], { elapsed: false, timeDisplayFormat: 'auto' }))
+    .toEqual(['Heure', '10:00:00.000', '10:00:01.500']);
+  expect(show([], { elapsed: false })).toEqual(['Heure']);
 });

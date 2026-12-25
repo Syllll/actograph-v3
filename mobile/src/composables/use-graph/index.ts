@@ -30,12 +30,11 @@
 
 import { reactive, computed, watch, onUnmounted, type Ref } from 'vue';
 import { PixiApp, type DrawError } from '@actograph/graph';
+import { graphRenderOptionsFromMeta } from '@actograph/graph/export/render-meta';
 import {
   type IMobileObservation,
   type IMobileProtocolItem,
   type IMobileReading,
-  getObservationTimeZone,
-  isEndRequired,
   readAnnotations,
   resolveAnnotationsForGraph,
 } from '@actograph/core';
@@ -127,11 +126,12 @@ export function useGraph(options: UseGraphOptions) {
 
       console.log('[useGraph] Drawing', observation.readings?.length, 'readings');
 
-      // Même tracé que le bureau pour les états sans fin.
-      pixiAppInstance.setGraphRenderOptions({
-        timeZone: getObservationTimeZone(chronicle.sharedState.currentChronicle.meta),
-        drawOpenStates: isEndRequired(chronicle.sharedState.currentChronicle.meta),
-      }, { redraw: false });
+      // Réglages faits sur le bureau. La plage visible et l'étirement des axes
+      // n'en font pas partie : rien ici ne permettrait de les changer.
+      pixiAppInstance.setGraphRenderOptions(
+        graphRenderOptionsFromMeta(chronicle.sharedState.currentChronicle.meta),
+        { redraw: false },
+      );
       pixiAppInstance.setData(observation);
       // Annotations affichées, sans modification sur mobile : les infobulles
       // sont dessinées en bulles.
@@ -383,13 +383,9 @@ export function useGraph(options: UseGraphOptions) {
     { deep: true }
   );
 
-  // Refresh the graph when the timezone, the End requirement or the annotations change.
+  // Refresh the graph when its settings or the annotations change.
   watch(
-    () => [
-      chronicle.sharedState.currentChronicle?.meta?.timeZone,
-      chronicle.sharedState.currentChronicle?.meta?.endRequired,
-      chronicle.sharedState.currentChronicle?.meta?.annotations,
-    ],
+    () => chronicle.sharedState.currentChronicle?.meta,
     () => {
       if (sharedState.ready && pixiAppInstance) {
         void drawGraph();

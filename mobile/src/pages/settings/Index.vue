@@ -66,10 +66,10 @@
 
       <q-item clickable @click="methods.confirmClearData">
         <q-item-section avatar>
-          <q-icon name="mdi-delete" color="negative" />
+          <q-icon name="mdi-delete" color="danger" />
         </q-item-section>
         <q-item-section>
-          <q-item-label class="text-negative">Supprimer toutes les données</q-item-label>
+          <q-item-label class="text-danger">Supprimer toutes les données</q-item-label>
           <q-item-label caption>
             Supprime toutes les chroniques et observations
           </q-item-label>
@@ -83,12 +83,12 @@
 
       <q-item>
         <q-item-section avatar>
-          <q-icon name="mdi-copyright" color="grey" />
+          <q-icon name="mdi-copyright" color="muted" />
         </q-item-section>
         <q-item-section>
           <q-item-label>ActoGraph Mobile</q-item-label>
           <q-item-label caption>
-            © 2025 SymAlgo Technologies
+            © 2026 SymAlgo Technologies
           </q-item-label>
         </q-item-section>
       </q-item>
@@ -98,7 +98,7 @@
     <q-dialog v-model="state.showConfirmDialog" persistent>
       <q-card>
         <q-card-section class="row items-center">
-          <q-avatar icon="mdi-alert" color="negative" text-color="white" />
+          <q-avatar icon="mdi-alert" color="negative-strong" text-color="white" />
           <span class="q-ml-sm text-h6">Confirmation</span>
         </q-card-section>
 
@@ -113,7 +113,7 @@
           <q-btn
             flat
             label="Supprimer"
-            color="negative"
+            color="danger"
             @click="methods.clearAllData"
           />
         </q-card-actions>

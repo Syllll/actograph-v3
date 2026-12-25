@@ -3,12 +3,16 @@ import { sqliteService } from '../sqlite.service';
 
 export interface IProtocolEntity extends IBaseEntity {
   observation_id: number;
+  /** Nom et description donnés sur le bureau, gardés pour l'export. */
+  name?: string | null;
+  description?: string | null;
 }
 
 export interface IProtocolItemEntity extends IBaseEntity {
   protocol_id: number;
   parent_id: number | null;
   name: string;
+  description?: string | null;
   type: 'category' | 'observable';
   color?: string;
   action?: string;
@@ -45,6 +49,7 @@ export class ProtocolRepository extends BaseRepository<IProtocolEntity> {
       const protocolId = raw.protocol_id ?? raw.protocolId ?? raw.PROTOCOL_ID;
       const parentId = raw.parent_id ?? raw.parentId ?? raw.PARENT_ID;
       const name = raw.name ?? raw.NAME;
+      const description = raw.description ?? raw.DESCRIPTION;
       const type = raw.type ?? raw.TYPE;
       const color = raw.color ?? raw.COLOR;
       const action = raw.action ?? raw.ACTION;
@@ -78,6 +83,7 @@ export class ProtocolRepository extends BaseRepository<IProtocolEntity> {
         protocol_id: Number(protocolId),
         parent_id: this.normalizeParentId(parentId as string | number | null | undefined),
         name: String(name),
+        description: description ? String(description) : undefined,
         type: String(type) as 'category' | 'observable',
         color: color ? String(color) : undefined,
         action: action ? String(action) : undefined,
@@ -238,7 +244,7 @@ export class ProtocolRepository extends BaseRepository<IProtocolEntity> {
    */
   async updateItem(
     itemId: number,
-    data: Partial<Pick<IProtocolItemEntity, 'name' | 'color' | 'action' | 'display_mode' | 'background_pattern' | 'sort_order' | 'meta'>>
+    data: Partial<Pick<IProtocolItemEntity, 'name' | 'description' | 'color' | 'action' | 'display_mode' | 'background_pattern' | 'sort_order' | 'meta'>>
   ): Promise<IProtocolItemEntity | null> {
     const currentRows = await sqliteService.query<Record<string, unknown>>(
       'SELECT * FROM protocol_items WHERE id = ?', [itemId]

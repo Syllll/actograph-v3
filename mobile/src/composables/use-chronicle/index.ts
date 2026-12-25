@@ -12,6 +12,7 @@ import { observationService } from '@services/observation.service';
 import type { IProtocolItemWithChildren } from '@database/repositories/protocol.repository';
 import type { IReadingEntity } from '@database/repositories/reading.repository';
 import { toAbsoluteTimeString } from '@utils/date-time';
+import { canRecordChronicle, usesElapsedTime } from '@utils/chronicle-recording';
 
 interface IChronicleObservation {
   id: number;
@@ -19,6 +20,7 @@ interface IChronicleObservation {
   description?: string | null;
   type: string;
   mode: 'Calendar' | 'Chronometer';
+  video_path?: string | null;
   meta?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
@@ -28,6 +30,8 @@ interface ChronicleState {
   currentChronicle: IChronicleObservation | null;
   currentProtocol: IProtocolItemWithChildren[];
   currentReadings: IReadingEntity[];
+  /** Instant réel du zéro du chronomètre pendant un enregistrement en durées, sinon null. */
+  chronometerOrigin: string | null;
   isPlaying: boolean;
   isPaused: boolean;
   elapsedTime: number;
@@ -39,6 +43,7 @@ const sharedState = reactive<ChronicleState>({
   currentChronicle: null,
   currentProtocol: [],
   currentReadings: [],
+  chronometerOrigin: null,
   isPlaying: false,
   isPaused: false,
   elapsedTime: 0,
@@ -60,12 +65,28 @@ function getCoreReadings() {
   return convertMobileReadings(sharedState.currentReadings);
 }
 
+/**
+ * Temps de la séance en cours, en secondes : au chronomètre, la durée depuis
+ * son zéro, celle qu'écrira le prochain relevé.
+ */
+function getElapsedSeconds(): number {
+  return (sharedState.chronometerOrigin
+    ? Date.now() - new Date(sharedState.chronometerOrigin).getTime()
+    : getActiveRecordingElapsedMs(getCoreReadings())) / 1000;
+}
+
 export const useChronicle = () => {
   const hasChronicle = computed(() => !!sharedState.currentChronicle);
   const hasReadings = computed(() => sharedState.currentReadings.length > 0);
 
   const isCalendarMode = computed(() =>
-    sharedState.currentChronicle?.mode === 'Calendar'
+    !!sharedState.currentChronicle
+    && !usesElapsedTime(sharedState.currentChronicle, sharedState.currentReadings)
+  );
+
+  /** Faux pour une chronique que le téléphone montre sans pouvoir l'enregistrer. */
+  const canRecord = computed(() =>
+    !!sharedState.currentChronicle && canRecordChronicle(sharedState.currentChronicle)
   );
 
   const formattedTime = computed(() => {
@@ -103,11 +124,13 @@ export const useChronicle = () => {
           sharedState.currentChronicle = data.observation as IChronicleObservation;
           sharedState.currentProtocol = data.protocol;
           sharedState.currentReadings = data.readings;
+          sharedState.chronometerOrigin = await observationService.getChronometerOrigin(id);
           methods.syncRecordingStateFromReadings();
         } else {
           sharedState.currentChronicle = null;
           sharedState.currentProtocol = [];
           sharedState.currentReadings = [];
+          sharedState.chronometerOrigin = null;
           methods.stopTimer();
         }
       } finally {
@@ -140,6 +163,7 @@ export const useChronicle = () => {
       sharedState.currentChronicle = null;
       sharedState.currentProtocol = [];
       sharedState.currentReadings = [];
+      sharedState.chronometerOrigin = null;
       methods.stopTimer();
     },
 
@@ -149,7 +173,7 @@ export const useChronicle = () => {
      */
     syncRecordingStateFromReadings: () => {
       const coreReadings = getCoreReadings();
-      const recording = isRecordingActiveFromReadings(coreReadings);
+      const recording = canRecord.value && isRecordingActiveFromReadings(coreReadings);
       const paused = isRecordingPausedFromReadings(coreReadings);
 
       if (!recording) {
@@ -159,7 +183,7 @@ export const useChronicle = () => {
         return;
       }
 
-      sharedState.elapsedTime = getActiveRecordingElapsedMs(coreReadings) / 1000;
+      sharedState.elapsedTime = getElapsedSeconds();
       sharedState.currentDate = new Date();
 
       if (paused) {
@@ -180,7 +204,7 @@ export const useChronicle = () => {
         isRecordingActiveFromReadings(coreReadings) &&
         !isRecordingPausedFromReadings(coreReadings)
       ) {
-        sharedState.elapsedTime = getActiveRecordingElapsedMs(coreReadings) / 1000;
+        sharedState.elapsedTime = getElapsedSeconds();
       }
 
       const startTime = Date.now() - sharedState.elapsedTime * 1000;
@@ -188,7 +212,7 @@ export const useChronicle = () => {
       sharedState.isPaused = false;
       sharedState.currentDate = new Date();
 
-      const interval = sharedState.currentChronicle?.mode === 'Calendar' ? 1000 : 10;
+      const interval = isCalendarMode.value ? 1000 : 10;
 
       timerInterval = window.setInterval(() => {
         sharedState.elapsedTime = (Date.now() - startTime) / 1000;
@@ -224,8 +248,8 @@ export const useChronicle = () => {
         sharedState.currentChronicle.id,
         initialContinuousObservableNames
       );
-      methods.startTimer();
       await methods.refreshReadings();
+      methods.startTimer();
     },
 
     stopRecording: async () => {
@@ -246,8 +270,8 @@ export const useChronicle = () => {
     resumeRecording: async () => {
       if (!sharedState.currentChronicle) return;
       await observationService.resumeRecording(sharedState.currentChronicle.id);
-      methods.startTimer();
       await methods.refreshReadings();
+      methods.startTimer();
     },
 
     toggleObservable: async (observableName: string) => {
@@ -261,10 +285,12 @@ export const useChronicle = () => {
 
     refreshReadings: async () => {
       if (!sharedState.currentChronicle) return;
-      const readings = await observationService.getReadings(
-        sharedState.currentChronicle.id
-      );
+      const { id } = sharedState.currentChronicle;
+      const readings = await observationService.getReadings(id);
+      const origin = await observationService.getChronometerOrigin(id);
+      if (sharedState.currentChronicle?.id !== id) return;
       sharedState.currentReadings = readings;
+      sharedState.chronometerOrigin = origin;
     },
 
     formatDuration: (seconds: number): string => {
@@ -306,6 +332,7 @@ export const useChronicle = () => {
     hasChronicle,
     hasReadings,
     isCalendarMode,
+    canRecord,
     formattedTime,
     methods,
   };

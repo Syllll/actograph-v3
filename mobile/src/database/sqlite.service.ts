@@ -107,7 +107,13 @@ class SQLiteService {
       await this.db.execute('PRAGMA user_version = 3');
     }
 
-    console.log('Database migrations completed. Current version: 3');
+    // Migration 4: Columns kept for the desktop, and the chronometer origin
+    if (currentVersion < 4) {
+      await this.migration_004_add_desktop_round_trip_columns();
+      await this.db.execute('PRAGMA user_version = 4');
+    }
+
+    console.log('Database migrations completed. Current version: 4');
   }
 
   /**
@@ -245,6 +251,39 @@ class SQLiteService {
       }
     } catch (error) {
       console.error('Migration 003 failed:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Migration 004: colonnes ajoutées, toutes facultatives.
+   *
+   * - `observations.video_path`, `protocols.name`, `protocols.description` et
+   *   `protocol_items.description` : le téléphone ne s'en sert pas ou peu, mais
+   *   les rend au bureau tels quels.
+   * - `observations.chronometer_origin` : instant réel (ISO) du zéro du
+   *   chronomètre pendant un enregistrement. Propre à l'appareil, jamais exporté.
+   */
+  private async migration_004_add_desktop_round_trip_columns(): Promise<void> {
+    if (!this.db) return;
+
+    const columns: [table: string, column: string][] = [
+      ['observations', 'video_path'],
+      ['observations', 'chronometer_origin'],
+      ['protocols', 'name'],
+      ['protocols', 'description'],
+      ['protocol_items', 'description'],
+    ];
+
+    try {
+      for (const [table, column] of columns) {
+        if (!(await this.hasColumn(table, column))) {
+          await this.db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+        }
+      }
+      console.log('Migration 004: Added desktop round-trip columns');
+    } catch (error) {
+      console.error('Migration 004 failed:', error);
       throw error;
     }
   }

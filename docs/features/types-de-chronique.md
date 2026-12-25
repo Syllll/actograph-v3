@@ -92,7 +92,13 @@ La même garde interdit de nommer `entryMode` dans `front/src` hors tests : le f
 
 **Versions de test sur une chronique actuelle** : la 3.1.13 ne reconnaît que `interface: 'parcours'` ; elle ouvre un Parcours actuel dans l'interface complète.
 
-**Mobile** : il ne connaît pas le type et ne l'affiche pas. Il copie `meta` à l'import et à l'export (`mobile/src/services/`), ce qui le conserve ; établi par lecture du code, sans essai.
+**Mobile** : il n'affiche pas le nom du type, mais interroge le registre (`mobile/src/utils/chronicle-recording.ts`) :
+
+- une saisie manuelle (dont Parcours) ou une vidéo se **consulte seulement** : relevés et graphe, sans bouton d'enregistrement. « Nouvelle observation » crée une chronique en direct, en dates ou au chronomètre, avec le même protocole ; la vidéo et les réglages propres à la saisie manuelle ne suivent pas ;
+- une chronique au chronomètre s'enregistre en durées depuis le zéro du chronomètre, comme sur le bureau. Le temps s'arrête en pause et entre deux séances. L'origine réelle est gardée dans la base du téléphone (`observations.chronometer_origin`), pour survivre à la fermeture de l'application, et n'est jamais exportée ;
+- d'anciennes versions du mobile écrivaient des dates réelles dans ces chroniques : elles se lisent, se poursuivent et s'exportent en dates.
+
+`meta`, `videoPath`, les descriptions et toutes les préférences graphiques du protocole reviennent au bureau tels quels.
 
 ### Chroniques des versions de test 3.1.12 et 3.1.13
 

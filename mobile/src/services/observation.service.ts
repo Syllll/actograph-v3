@@ -14,10 +14,18 @@ import {
 } from '@database/repositories/reading.repository';
 import { computeNextDuplicateName } from '@utils/chronicle-name';
 import {
-  ANNOTATIONS_META_KEY,
+  buildLiveCopy,
+  canRecordChronicle,
+  dateToElapsedMs,
+  elapsedToDate,
+  usesElapsedTime,
+} from '@utils/chronicle-recording';
+import {
+  convertMobileReadings,
   getLocalTimeZone,
-  ORIGINAL_READINGS_META_KEY,
-  READINGS_ADJUSTMENT_META_KEY,
+  isRecordingActiveFromReadings,
+  isRecordingPausedFromReadings,
+  MOBILE_GRAPH_SUPPORT_CATEGORY_ID_META_KEY,
 } from '@actograph/core';
 
 export interface IObservationFull {
@@ -42,16 +50,60 @@ export interface ICreateObservationInput {
   };
 }
 
+function isClockRunning(readings: IReadingEntity[]): boolean {
+  const coreReadings = convertMobileReadings(readings);
+  return isRecordingActiveFromReadings(coreReadings) && !isRecordingPausedFromReadings(coreReadings);
+}
+
+/** Durée affichée par le chronomètre au dernier relevé ; 0 avant le premier. */
+function lastElapsedMs(readings: IReadingEntity[]): number {
+  const last = readings[readings.length - 1];
+  return last ? Math.max(0, dateToElapsedMs(last.date)) : 0;
+}
+
 /**
- * Compare actual instants, since readings can contain local or UTC dates.
- * DST changes do not need any adjustment. Keep the ordering guard only for
- * genuine clock corrections or a chronicle containing a future reading.
+ * Date du prochain relevé en direct. Refuse une chronique en consultation.
+ *
+ * En dates : l'instant présent. Compare actual instants, since readings can
+ * contain local or UTC dates; the ordering guard only serves genuine clock
+ * corrections or a chronicle containing a future reading.
+ *
+ * Au chronomètre : le zéro du chronomètre plus la durée écoulée, comme sur le
+ * bureau. Le temps n'avance ni en pause, ni entre deux séances.
  */
 async function nextLiveDate(observationId: number): Promise<Date> {
+  const observation = await observationRepository.findById(observationId);
+  if (!observation) throw new Error('Chronique introuvable');
+  if (!canRecordChronicle(observation)) {
+    throw new Error('Cette chronique se consulte seulement sur le téléphone. Commencez une nouvelle observation.');
+  }
+  const readings = await readingRepository.findByObservationId(observationId);
+
+  if (usesElapsedTime(observation, readings)) {
+    const frozenMs = lastElapsedMs(readings);
+    if (!observation.chronometer_origin || !isClockRunning(readings)) return elapsedToDate(frozenMs);
+    const runningMs = Date.now() - new Date(observation.chronometer_origin).getTime();
+    return elapsedToDate(Math.max(runningMs, frozenMs));
+  }
+
   const now = new Date();
-  const last = await readingRepository.getLastReading(observationId);
+  const last = readings[readings.length - 1];
   if (!last || now.getTime() >= new Date(last.date).getTime()) return now;
   return new Date(new Date(last.date).getTime() + 1);
+}
+
+/**
+ * Relance le chronomètre à partir de `date`, juste avant d'écrire le relevé
+ * qui le fait repartir. L'origine est enregistrée pour survivre à la fermeture
+ * de l'application ; sans effet sur une chronique en dates.
+ */
+async function runChronometerFrom(observationId: number, date: Date): Promise<void> {
+  const observation = await observationRepository.findById(observationId);
+  const readings = await readingRepository.findByObservationId(observationId);
+  if (!observation || !usesElapsedTime(observation, readings)) return;
+  await observationRepository.update(observationId, {
+    chronometer_origin: new Date(Date.now() - dateToElapsedMs(date)).toISOString(),
+  });
 }
 
 async function copyProtocolTree(
@@ -63,6 +115,7 @@ async function copyProtocolTree(
     throw new Error('Protocole introuvable');
   }
 
+  const newIds = new Map<string, number>();
   for (let i = 0; i < categories.length; i++) {
     const category = categories[i];
     const newCategory = await protocolRepository.addCategory(
@@ -73,11 +126,13 @@ async function copyProtocolTree(
       category.meta ?? null,
       category.color,
     );
+    newIds.set(String(category.id), newCategory.id);
 
-    if (category.display_mode || category.background_pattern) {
+    if (category.display_mode || category.background_pattern || category.description) {
       await protocolRepository.updateItem(newCategory.id, {
         display_mode: category.display_mode,
         background_pattern: category.background_pattern,
+        description: category.description ?? undefined,
       });
     }
 
@@ -92,14 +147,25 @@ async function copyProtocolTree(
         observable.action,
       );
 
-      if (observable.display_mode || observable.background_pattern || observable.meta) {
+      if (observable.display_mode || observable.background_pattern || observable.meta || observable.description) {
         await protocolRepository.updateItem(newObservable.id, {
           display_mode: observable.display_mode,
           background_pattern: observable.background_pattern,
           meta: observable.meta ?? undefined,
+          description: observable.description ?? undefined,
         });
       }
     }
+  }
+
+  // Un arrière-plan vise une catégorie par son identifiant : viser celle de la copie.
+  for (const { id, meta } of categories) {
+    const newId = newIds.get(String(id));
+    const support = newIds.get(String(meta?.[MOBILE_GRAPH_SUPPORT_CATEGORY_ID_META_KEY]));
+    if (newId === undefined || support === undefined) continue;
+    await protocolRepository.updateItem(newId, {
+      meta: { ...meta, [MOBILE_GRAPH_SUPPORT_CATEGORY_ID_META_KEY]: String(support) },
+    });
   }
 }
 
@@ -228,7 +294,8 @@ class ObservationService {
 
   /**
    * Duplicate an observation with its protocol but without readings.
-   * The source chronicle is left untouched.
+   * The source chronicle is left untouched. The copy always records live,
+   * even from a chronicle the phone can only display (see `buildLiveCopy`).
    */
   async duplicateWithoutReadings(sourceId: number): Promise<IObservationEntity> {
     const source = await this.getById(sourceId);
@@ -242,20 +309,16 @@ class ObservationService {
       allObservations.map((obs) => obs.name)
     );
 
-    // Ce qui tient aux relevés ne suit pas une copie qui n'en a pas : annotations,
-    // accord d'ajustement et relevés d'origine de la séance précédente.
-    const meta: Record<string, unknown> = { ...source.observation.meta, timeZone: getLocalTimeZone() };
-    for (const key of [ANNOTATIONS_META_KEY, READINGS_ADJUSTMENT_META_KEY, ORIGINAL_READINGS_META_KEY]) {
-      delete meta[key];
-    }
+    const { mode, meta } = buildLiveCopy(source.observation);
+    const sourceProtocol = await protocolRepository.findByObservationId(sourceId);
 
     const newObservation = await observationRepository.createWithProtocol({
       name: newName,
       description: source.observation.description,
       type: source.observation.type,
-      mode: source.observation.mode,
-      meta,
-    });
+      mode: mode ?? 'Calendar',
+      meta: { ...meta, timeZone: getLocalTimeZone() },
+    }, { name: sourceProtocol?.name, description: sourceProtocol?.description });
 
     try {
       await copyProtocolTree(source.protocol, newObservation.id);
@@ -304,6 +367,7 @@ class ObservationService {
     if (new Set(names).size !== names.length) throw new Error('Des observables ont le même nom. Renommez-les avant de démarrer.');
     if (names.length === 0) throw new Error('Ajoutez au moins un observable avant de démarrer.');
     const startDate = await nextLiveDate(observationId);
+    await runChronometerFrom(observationId, startDate);
     await readingRepository.addBatch(observationId, [
       { type: 'START', date: startDate },
       ...initialContinuousObservableNames.filter((name) => name.trim()).map((name) => ({
@@ -332,7 +396,24 @@ class ObservationService {
   }
 
   async resumeRecording(observationId: number): Promise<IReadingEntity> {
-    return readingRepository.addPauseEnd(observationId, await nextLiveDate(observationId));
+    const date = await nextLiveDate(observationId);
+    await runChronometerFrom(observationId, date);
+    return readingRepository.addPauseEnd(observationId, date);
+  }
+
+  /**
+   * Instant réel (ISO) du zéro du chronomètre pendant un enregistrement en
+   * durées, `null` sinon. Une séance au chronomètre commencée sur un autre
+   * appareil n'a pas d'origine ici : elle reprend au dernier relevé.
+   */
+  async getChronometerOrigin(observationId: number): Promise<string | null> {
+    const observation = await observationRepository.findById(observationId);
+    if (!observation || !canRecordChronicle(observation)) return null;
+    const readings = await readingRepository.findByObservationId(observationId);
+    if (!usesElapsedTime(observation, readings) || !isClockRunning(readings)) return null;
+    if (observation.chronometer_origin) return observation.chronometer_origin;
+    await runChronometerFrom(observationId, elapsedToDate(lastElapsedMs(readings)));
+    return (await observationRepository.findById(observationId))?.chronometer_origin ?? null;
   }
 
   /**
@@ -415,8 +496,12 @@ class ObservationService {
   /**
    * Check if observation is currently recording.
    * Looks at the most recent START/STOP reading to handle multiple sessions.
+   * A chronicle the phone can only display is never recording: a manual entry
+   * without its End is unfinished, not live.
    */
   async isRecording(observationId: number): Promise<boolean> {
+    const observation = await observationRepository.findById(observationId);
+    if (!observation || !canRecordChronicle(observation)) return false;
     const last = await readingRepository.getLastStartOrStop(observationId);
     return last?.type === 'START';
   }
