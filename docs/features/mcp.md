@@ -31,7 +31,7 @@ La fonction est **éteinte par défaut pour chaque utilisateur** et n'apparaît 
 L'IA n'est pas interrompue à chaque action. Trois actions demandent l'accord de l'utilisateur :
 
 1. supprimer une ou plusieurs chroniques ;
-2. vider une chronique : il resterait moins de la moitié de ses relevés tels qu'ils étaient, moins de la moitié des observables utilisés, ou aucune catégorie, en un appel ou en plusieurs sur 30 minutes. Un relevé changé en commentaire ou donné à un autre observable compte comme retiré ;
+2. vider une chronique : il resterait moins de la moitié de ses relevés tels qu'ils étaient, moins de la moitié des observables utilisés, ou aucune catégorie, en un appel ou en plusieurs sur 30 minutes. Un relevé changé en commentaire ou donné à un autre observable compte comme retiré. La règle vaut aussi pour une annulation qui remonte loin : défaire, le lendemain, l'ajout qui a rempli la chronique demande l'accord ; reprendre ce que l'IA vient d'ajouter dans les 30 dernières minutes n'en demande pas ;
 3. annuler par-dessus un travail fait à la main, ou annuler une création qui a reçu du travail depuis.
 
 Quand l'application d'IA sait afficher une carte de confirmation (élicitation MCP, révision 2026-07-28), l'utilisateur répond dans la carte. Sinon l'outil répond `confirmation_required` avec un ticket à usage unique, valable 10 minutes, et le texte à dire à l'utilisateur ; l'IA rappelle l'outil avec le ticket après le « oui » écrit. **Limite assumée** : dans ce second cas, c'est l'IA qui rapporte l'accord.
@@ -77,7 +77,7 @@ Règles communes : tout est contrôlé avant d'écrire, et toutes les erreurs d'
 - **Isolation entre comptes** : l'utilisateur vient du seul justificatif (clé ou accord), jamais d'un argument. Toute chronique passe par un chargeur unique dont le filtre propriétaire est écrit en SQL. Une suite de tests appelle chaque outil avec les identifiants d'un autre compte.
 - **Annulation** : les 30 derniers changements de chaque chronique et toute grosse suppression, pendant 30 jours, 50 Mo par compte. Une écriture qui ferait perdre une photographie protégée est refusée. Une chronique supprimée par l'IA est effacée définitivement après 30 jours.
 - **Plafonds** : 5 000 relevés par appel, 100 000 par chronique (20 000 sur le web), 300 écritures par heure, 100 créations par jour, 50 chroniques par suppression.
-- **Charge** : le rendu du graphe et les gros calculs tournent dans des fils à part, avec plafonds de temps et de mémoire.
+- **Charge** : le rendu du graphe et les gros calculs de lecture tournent dans des fils à part, avec plafonds de temps et de mémoire. Les écritures, elles, tournent dans l'API : sur une très grosse chronique (95 000 relevés), décaler tous les relevés ou annuler occupe l'application du bureau 4 à 5 secondes.
 - **Contenu des chroniques** : noms et commentaires sont rendus à l'IA comme du texte saisi par des personnes, jamais comme des consignes.
 
 ## Le code

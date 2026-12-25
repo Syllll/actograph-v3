@@ -14,7 +14,8 @@ import type { McpCallContext } from '../../contracts/tool';
 import { McpDb } from '../../db/mcp-db';
 import { OwnedChronicles } from '../owned-chronicles';
 import { assertQuota } from './chronicle-writer';
-import { Confirmations, quoteName } from './confirmations';
+import { Confirmations, describeSurvival, quoteName } from './confirmations';
+import type { Survival } from './emptying';
 import { Actor, InterventionRow, Interventions } from './interventions';
 import { writeLimit } from './limits';
 import { assertNotRecording } from './recording';
@@ -73,6 +74,8 @@ type Confirm = (
   manager: EntityManager,
   plan: UndoPlan<InterventionRow>,
   chronicle: { id: number; name: string; contentHash: string | null },
+  /** Ce qui resterait, quand revenir en arrière vide la chronique. */
+  emptied?: Survival,
 ) => Promise<void>;
 
 /** Annule des interventions de l'IA, la dernière d'abord (voir `undo-plan.ts`). */
@@ -114,7 +117,7 @@ export class Undoer {
         await this.interventions.assertWithinLimits(manager, ctx.userId, {
           writes: 1,
         });
-        const confirm: Confirm = (tx, plan, chronicle) =>
+        const confirm: Confirm = (tx, plan, chronicle, emptied) =>
           this.confirmations.require(tx, ctx, {
             tool,
             targets: [{ chronicleId, contentHash: chronicle.contentHash }],
@@ -123,7 +126,7 @@ export class Undoer {
               later: plan.later.map(({ id }) => id),
             },
             ticket: request.confirmationTicket,
-            sayToUser: question(plan, chronicle.name),
+            sayToUser: question(plan, chronicle.name, emptied),
           });
         const { interventionId, evicted, ...done } = await this.run(
           manager,
@@ -253,19 +256,28 @@ export class Undoer {
         'This chronicle is already in the trash. Nothing was changed.',
       );
     }
-    if (plan.needsConfirmation) {
-      await confirm?.(manager, plan, {
-        id: chronicleId,
-        name: current.name,
-        contentHash: hash,
-      });
-    }
-    if (current.deletedAt) await assertQuota(manager, userId);
-
     const { target, later } = plan;
     const snapshot = plan.toTrash
       ? null
       : await this.interventions.snapshot(manager, userId, target.id);
+    // Revenir en arrière peut vider une chronique autant qu'une suppression :
+    // défaire, bien après, les ajouts qui l'ont remplie. Même règle, même
+    // accord. Une annulation faite par l'utilisateur dans ActoGraph n'en
+    // demande pas.
+    const emptied =
+      confirm && snapshot && !current.deletedAt
+        ? await this.confirmations.emptied(manager, userId, current, snapshot)
+        : undefined;
+    if (plan.needsConfirmation || emptied) {
+      await confirm?.(
+        manager,
+        plan,
+        { id: chronicleId, name: current.name, contentHash: hash },
+        emptied?.survival,
+      );
+    }
+    if (current.deletedAt) await assertQuota(manager, userId);
+
     // Rien de ce qui est défait n'avait touché à l'affichage : celui que
     // l'utilisateur a réglé depuis n'a pas à disparaître avec.
     const keptDisplay =
@@ -292,7 +304,7 @@ export class Undoer {
       input: request.input,
       keptDisplay,
       // Seul chemin de retour vers ce que l'utilisateur avait fait ensuite.
-      pinned: plan.overwritesManualWork || plan.toTrash,
+      pinned: plan.overwritesManualWork || plan.toTrash || !!emptied,
     });
     if (snapshot) {
       await this.restorer.restore(
@@ -365,7 +377,11 @@ const unknownIntervention = () =>
     'No intervention with this id on this chronicle. Call history to get the current ids.',
   );
 
-function question(plan: UndoPlan<InterventionRow>, name: string): string {
+function question(
+  plan: UndoPlan<InterventionRow>,
+  name: string,
+  emptied?: Survival,
+): string {
   const days = writeLimit('retentionDays');
   const what = plan.toTrash
     ? `Move ${quoteName(name)} to the trash?`
@@ -377,5 +393,11 @@ function question(plan: UndoPlan<InterventionRow>, name: string): string {
   const loss = plan.overwritesManualWork
     ? ' It was changed by hand since: those changes would be undone too.'
     : '';
-  return `${what}${loss} You can ask to go back for ${days} days.`;
+  const removal = emptied
+    ? ` This removes most of its content. ${describeSurvival(
+        emptied,
+        'It had',
+      )}`
+    : '';
+  return `${what}${loss}${removal} You can ask to go back for ${days} days.`;
 }

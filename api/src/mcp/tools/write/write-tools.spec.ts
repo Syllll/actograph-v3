@@ -291,10 +291,21 @@ describe('MCP write pipeline', () => {
       expect(undo.isError).toBeFalsy();
       expect(await state(id)).toEqual(before);
 
-      // L'annulation s'annule elle-même, et rien n'est perdu au passage.
-      const redo = await call('undo', {
+      // L'annulation s'annule elle-même, et rien n'est perdu au passage. Ce
+      // qui est refait ici vide le protocole : comme une écriture, cela se
+      // confirme.
+      const again = {
         chronicleId: `desk-${id}`,
         toInterventionId: undo.structuredContent.interventionId,
+      };
+      const asked = await call('undo', again);
+      expect(asked.structuredContent).toMatchObject({
+        status: 'confirmation_required',
+      });
+      expect(await state(id)).toEqual(before);
+      const redo = await call('undo', {
+        ...again,
+        confirmationTicket: asked.structuredContent.confirmationTicket,
       });
       expect(redo.isError).toBeFalsy();
       expect(await state(id)).toEqual(after);

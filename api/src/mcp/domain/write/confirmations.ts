@@ -27,7 +27,7 @@
 import { Injectable } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { EntityManager } from 'typeorm';
-import { toUserId } from '../../contracts/context';
+import { toUserId, UserId } from '../../contracts/context';
 import { McpToolError } from '../../contracts/errors';
 import type { SnapshotLike } from '../../contracts/snapshot';
 import { ConfirmationRequired, McpCallContext } from '../../contracts/tool';
@@ -128,7 +128,12 @@ export class Confirmations {
     },
   ): Promise<void> {
     const { tool, before, operation, ticket } = request;
-    const emptied = await this.emptied(manager, ctx, before, request.after);
+    const emptied = await this.emptied(
+      manager,
+      ctx.userId,
+      before,
+      request.after,
+    );
     if (!emptied) return;
     await this.require(manager, ctx, {
       tool,
@@ -158,12 +163,17 @@ export class Confirmations {
     before: LoadedChronicle,
     after: AfterState,
   ): Promise<boolean> {
-    return !!(await this.emptied(manager, ctx, before, after));
+    return !!(await this.emptied(manager, ctx.userId, before, after));
   }
 
-  private async emptied(
+  /**
+   * Ce qui resterait de la chronique si elle passait de `before` à `target`,
+   * quand ce passage la vide ; rien sinon. Sert aussi à l'annulation, qui
+   * retire des relevés sans passer par les outils d'écriture.
+   */
+  async emptied(
     manager: EntityManager,
-    ctx: McpCallContext,
+    userId: UserId,
     before: LoadedChronicle,
     target: AfterState,
   ): Promise<{ survival: Survival; interventionId?: number } | undefined> {
@@ -171,7 +181,7 @@ export class Confirmations {
     const after = contentOf(target);
     const baselines = await this.interventions.emptyingBaselines(
       manager,
-      ctx.userId,
+      userId,
       before,
     );
     for (const { content, interventionId } of baselines) {
@@ -258,7 +268,10 @@ export function quoteName(name: string): string {
   }"`;
 }
 
-function describeSurvival(survival: Survival): string {
+export function describeSurvival(
+  survival: Survival,
+  lead = 'Before the recent AI changes, it had',
+): string {
   const { readings, categories, observables } = survival;
   const list = (key: 'before' | 'kept') =>
     [
@@ -268,9 +281,9 @@ function describeSurvival(survival: Survival): string {
         : []),
       count(categories[key], 'category', 'categories'),
     ].join(', ');
-  return `Before the recent AI changes, it had ${list(
-    'before',
-  )}. Of these, would remain unchanged: ${list('kept')}.`;
+  return `${lead} ${list('before')}. Of these, would remain unchanged: ${list(
+    'kept',
+  )}.`;
 }
 
 export function count(

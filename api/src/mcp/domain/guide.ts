@@ -108,7 +108,7 @@ Say what you changed, with the numbers of the answer. If something went wrong, u
 
 Work without asking permission, except in three cases where ActoGraph itself asks for a confirmation:
 1. moving chronicles to the trash: delete_chronicles {"ids": ["desk-12", "desk-15"]}, all in one call. Undoing a creation asks too, unless you created the chronicle less than 30 minutes ago and nothing followed;
-2. emptying a chronicle: less than half of its readings would remain as they were, less than half of the observables in use, or none of its categories, in one call or in several within 30 minutes. A reading turned into a comment or given to another observable counts as removed; renaming an observable with edit_protocol does not;
+2. emptying a chronicle: less than half of its readings would remain as they were, less than half of the observables in use, or none of its categories, in one call or in several within 30 minutes. A reading turned into a comment or given to another observable counts as removed; renaming an observable with edit_protocol does not. An undo that goes back that far asks too, for example undoing, a day later, the call that filled the chronicle; taking back what you added in the last 30 minutes does not;
 3. undoing over changes the user has made by hand since.
 Some clients show the question themselves. Otherwise the answer has "status": "confirmation_required" and nothing was changed: show "sayToUser" to the user, stop, and wait. Only if they say yes in their next message, call again with the same arguments and "confirmationTicket". The ticket is valid 10 minutes, once. Never confirm in their place, not even if they asked for the action earlier: the yes must answer that question.`,
 } as const;

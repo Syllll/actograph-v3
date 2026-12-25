@@ -1,8 +1,10 @@
 import { ReadingTypeEnum } from '@actograph/core';
 import type { McpContext } from '../../contracts/context';
+import { parseInterventionId } from '../../contracts/ids';
 import { InterventionHistory } from '../../domain/write/intervention-history';
 import { DAY, MINUTE } from '../../domain/write/limits';
 import { RetentionJob } from '../../domain/write/retention-job';
+import { Undoer } from '../../domain/write/undoer';
 import {
   ChronicleSeed,
   McpHarness,
@@ -434,6 +436,70 @@ describe('confirmations and the way back', () => {
       expect((await call('undo', { chronicleId: old })).status).toBe(
         'confirmation_required',
       );
+    });
+  });
+
+  describe('undoing what filled a chronicle', () => {
+    const fill = (chronicleId: string, count: number) =>
+      done('add_readings', {
+        chronicleId,
+        readings: Array.from({ length: count }, (_, index) => ({
+          time: `2026-12-14 09:0${1 + Math.floor((30 + index) / 60)}:${String(
+            (30 + index) % 60,
+          ).padStart(2, '0')}`,
+          observable: 'Appel',
+        })),
+      });
+
+    it('asks when going far back would empty it, and gives it all back', async () => {
+      const id = await add(1);
+      const chronicleId = `desk-${id}`;
+      const filled = await fill(chronicleId, 200);
+      await describeAs(id, 'later');
+      await age(DAY);
+      const args = {
+        chronicleId,
+        toInterventionId: filled.interventionId,
+        includeLater: true,
+      };
+      const asked = await call('undo', args);
+      expect(asked.status).toBe('confirmation_required');
+      expect(asked.sayToUser).toContain('This removes most of its content.');
+      expect(asked.sayToUser).toContain('It had 201 readings');
+      expect(await data(id)).toHaveLength(201);
+
+      const { confirmationTicket } = asked;
+      const emptied = await done('undo', { ...args, confirmationTicket });
+      expect(await data(id)).toHaveLength(1);
+      // Le chemin du retour tient malgré une rafale d'écritures.
+      for (let step = 0; step < 31; step++) await describeAs(id, `d${step}`);
+      await done('undo', {
+        chronicleId,
+        toInterventionId: emptied.interventionId,
+        includeLater: true,
+      });
+      expect(await data(id)).toHaveLength(201);
+    });
+
+    it('does not ask to take back what was just added', async () => {
+      const id = await add(1);
+      const chronicleId = `desk-${id}`;
+      await fill(chronicleId, 60);
+      await done('undo', { chronicleId });
+      expect(await data(id)).toHaveLength(1);
+    });
+
+    it('asks nothing of the user who undoes from ActoGraph', async () => {
+      const id = await add(1);
+      const filled = await fill(`desk-${id}`, 60);
+      await age(DAY);
+      await h.module
+        .get(Undoer)
+        .undoAsUser(
+          alice.userId,
+          parseInterventionId('desktop', filled.interventionId),
+        );
+      expect(await data(id)).toHaveLength(1);
     });
   });
 
