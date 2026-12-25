@@ -2,8 +2,8 @@
 
 exports[`graphe : montage et restauration des réglages rendu inchangé (barre, bandeaux, canevas, réglette) 1`] = `
 "
-<div class="fit column graph-shell">
-  <div class="graph-header row items-center no-wrap">
+<div class="fit column no-wrap graph-shell">
+  <div class="graph-header graph-bar row items-center no-wrap">
     <div class="stub-GraphToolsBar" density="large"></div>
     <div class="q-space"></div>
     <div class="row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--rectangle q-btn--actionable q-focusable q-hoverable q-btn--dense graph-bar-btn" tabindex="0" type="button" aria-label="graphUi.tooltipZoomOut"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-minus" aria-hidden="true" role="img"> </i></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--rectangle q-btn--actionable q-focusable q-hoverable q-btn--dense graph-bar-btn" tabindex="0" type="button" aria-label="graphUi.tooltipZoomIn"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-plus" aria-hidden="true" role="img"> </i></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--rectangle q-btn--actionable q-focusable q-hoverable q-btn--dense graph-bar-btn" tabindex="0" type="button" aria-label="graphUi.tooltipResetView"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-fit-to-screen-outline" aria-hidden="true" role="img"> </i></span></button>

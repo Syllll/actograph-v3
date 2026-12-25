@@ -3,7 +3,7 @@
     Conteneur principal du graphique d'activité.
     Utilise la classe "fit" pour occuper tout l'espace disponible.
   -->
-  <div class="fit column graph-shell">
+  <div class="fit column no-wrap graph-shell">
     <graph-toolbar :settings="settings" />
     <graph-tool-strip />
     <graph-core :settings="settings" />

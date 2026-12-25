@@ -1,7 +1,7 @@
 /**
  * Relevés d'origine de la chronique ouverte : la copie prise avant le premier
  * ajustement (`meta.originalReadings`), ce qui a changé depuis, le tracé
- * « Avant ajustement » et le rétablissement.
+ * superposé au graphe et le rétablissement.
  */
 import { computed, effectScope, ref, toRaw, watch } from 'vue';
 import {
@@ -22,7 +22,7 @@ import { useReadingsBatch } from './use-readings-batch';
 
 const EMPTY_DIFF: OriginalDiff = { kept: 0, missing: [], extra: [], reordered: false };
 
-/** Interrupteur « Avant ajustement ». */
+/** Interrupteur « Superposer au graphe ». */
 const showGhost = ref(false);
 
 let watching = false;

@@ -1,5 +1,5 @@
 <template>
-  <div class="graph-segmented row no-wrap" :class="{ 'graph-segmented--small': small }" role="group">
+  <div class="graph-segmented row no-wrap" :class="{ 'graph-segmented--small': small, 'graph-segmented--icons': density === 'small' }" role="group">
     <span v-for="option in options" :key="option.id" class="graph-segmented__choice">
       <q-btn
         flat
@@ -91,6 +91,17 @@ export default defineComponent({
 
 .graph-segmented--small .graph-segmented__choice :deep(.q-icon) {
   font-size: 17px;
+}
+
+/* Icônes seules : la place va aux autres boutons de la barre. */
+.graph-segmented--icons .graph-segmented__choice :deep(.q-btn) {
+  padding: 0 8px;
+}
+
+@media (pointer: coarse) {
+  .graph-segmented .graph-segmented__choice :deep(.q-btn) {
+    min-height: 40px;
+  }
 }
 
 .graph-segmented__btn--active {

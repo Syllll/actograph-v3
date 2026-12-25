@@ -1,0 +1,80 @@
+// Barre du graphe (page Graphe et Atelier) et bandeau de l'outil : une seule
+// taille de bouton, un seul dessin.
+
+// La barre prend la largeur qu'on lui laisse, sans jamais élargir l'écran :
+// `useBarDensity` la mesure pour choisir entre libellés et icônes.
+.graph-bar,
+.graph-tool-strip {
+  position: relative;
+  flex-shrink: 0;
+  contain: inline-size;
+  border-bottom: 1px solid var(--line);
+}
+
+.graph-bar {
+  min-height: 52px;
+  padding: 6px 12px;
+  background: var(--surface);
+
+  @media (max-width: 399px) {
+    padding-inline: 6px;
+  }
+}
+
+.q-btn.graph-bar-btn {
+  flex-shrink: 0;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-weight: 500;
+  color: var(--text-strong);
+
+  .q-icon {
+    font-size: 20px;
+  }
+
+  .on-left {
+    margin-right: 6px;
+  }
+
+  .on-right {
+    margin-left: 2px;
+  }
+
+  @media (max-width: 399px) {
+    min-width: 32px;
+    padding: 0 4px;
+
+    .on-left {
+      margin-right: 2px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    min-height: 40px;
+  }
+
+  @media (pointer: coarse) and (min-width: 400px) {
+    min-width: 40px;
+  }
+}
+
+.graph-tool-strip .q-btn.graph-bar-btn {
+  font-size: 13px;
+
+  @media (pointer: fine) {
+    min-height: 32px;
+  }
+}
+
+.q-separator--vertical.graph-bar-separator {
+  align-self: center;
+  height: 22px;
+  margin: 0 8px;
+  background: var(--line);
+
+  @media (max-width: 399px) {
+    margin: 0 4px;
+  }
+}

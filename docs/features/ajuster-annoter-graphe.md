@@ -47,7 +47,7 @@ Les constantes sont dans `packages/graph/src/interaction/constants.ts`.
 La même sur la page Graphe (`GraphToolbar.vue`) et dans l'Atelier (`AtelierDisplayBar.vue`), sur une seule rangée, dans cet ordre :
 
 1. **Ce que je fais** (`GraphToolsBar.vue`) : Consulter, Ajuster, Annoter, puis annuler, rétablir et la liste des actions (`HistoryMenu.vue`).
-2. **Ce que je vois** : zoom (page Graphe) ou couleurs (Atelier), puis « Affichage » (`GraphDisplayMenu.vue`) : annotations, relevés d'origine, et les réglages propres à l'écran (temps, axes et frises ; ou hauteur, étiquettes et « Tous les réglages »).
+2. **Ce que je vois** : zoom (page Graphe) ou couleurs (Atelier), puis « Affichage » (`GraphDisplayMenu.vue`) : annotations, réglages propres à l'écran (temps, axes et frises ; ou hauteur, étiquettes et « Tous les réglages »), relevés d'origine s'il y en a une copie.
 3. **Ce que je sors** : exporter.
 
 Ce qui ne sert qu'à un outil va dans le bandeau de l'outil, ce qui change l'aspect du graphe sans toucher aux relevés va dans « Affichage ». La barre ne passe jamais à la ligne : `useBarDensity` mesure sa largeur (pas celle de la fenêtre, que le menu et le panneau de droite réduisent aussi) et rend `large` (icônes et libellés), `medium` (outils sans icône) ou `small` (icônes seules ; le zoom, ou les couleurs de l'Atelier, passent dans « Affichage »).

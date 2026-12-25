@@ -206,8 +206,11 @@ describe('GraphToolStrip', () => {
 describe('GraphDisplayMenu', () => {
   it('annotations affichées ou masquées ; relevés d’origine seulement avec une copie, quel que soit l’outil', async () => {
     mountIt(GraphDisplayMenu);
+    expect(isEditorOpen()).toBe(false);
     find('graph-display-menu')?.click();
     await flushPromises();
+    // Menu ouvert : Ctrl+Z n'agit pas derrière lui.
+    expect(isEditorOpen()).toBe(true);
     find('graph-annotations-toggle')?.click();
     expect(mockSetVisible).toHaveBeenCalledWith(false);
     expect(find('graph-ghost-toggle')).toBeNull();

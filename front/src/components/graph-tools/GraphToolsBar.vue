@@ -9,7 +9,7 @@
       :model-value="tool"
       :options="toolOptions"
       :density="density"
-      :aria-label="t('graphTools.toolbar')"
+      :aria-label="t('graphTools.tool')"
       @update:model-value="(id) => selectTool(id as GraphToolId)"
     />
     <q-separator vertical class="graph-bar-separator" />

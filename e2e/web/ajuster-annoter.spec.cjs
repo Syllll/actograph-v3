@@ -299,6 +299,40 @@ test('Annoter : une bulle est retrouvée après rechargement, et l’interrupteu
   expect(unexpected).toEqual([]);
 });
 
+/** La barre tient sur une rangée dans la largeur de l'écran, export compris, et rien ne défile de côté. */
+async function expectBarFits(page, exportButton) {
+  const overflow = () => page.evaluate(selector => {
+    const bar = document.querySelector('.graph-bar').getBoundingClientRect();
+    const last = document.querySelector(selector).getBoundingClientRect();
+    const canvas = document.querySelector('.canvas-container').getBoundingClientRect();
+    const host = document.querySelector('.canvas-container').closest('.q-splitter__before, .q-page').getBoundingClientRect();
+    return {
+      export: Math.max(0, Math.round(last.right - bar.right)),
+      canvas: Math.max(0, Math.round(canvas.right - host.right)),
+      page: document.documentElement.scrollWidth - window.innerWidth,
+      rows: Math.round(bar.height / 60),
+    };
+  }, exportButton);
+  await expect.poll(overflow).toEqual({ export: 0, canvas: 0, page: 0, rows: 1 });
+}
+
+test('Barre du graphe : tout tient sur une rangée quand la fenêtre se rétrécit', async ({ page }) => {
+  await openChronicle(page, 747);
+  await chooseAdjust(page);
+  for (const width of [1440, 1200, 1100, 1024, 700]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectBarFits(page, '[data-testid=graph-export-menu]');
+  }
+});
+
+test('Barre de l’Atelier : tout tient sur une rangée quand la fenêtre se rétrécit', async ({ page }) => {
+  await openChronicle(page, 748, PARCOURS);
+  for (const width of [1440, 1100, 1024, 744, 640]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectBarFits(page, '[data-test=atelier-export]');
+  }
+});
+
 test('Export puis réimport : les annotations sont conservées', async ({ page }, testInfo) => {
   const { name, unexpected } = await openChronicle(page, 744);
   await writeNote(page, name, 'À revoir ensemble');

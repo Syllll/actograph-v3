@@ -1,6 +1,7 @@
 /** Outils du graphe : Consulter, Ajuster, historique, relevés d'origine (clé `graphTools`). */
 export default {
   toolbar: 'Graph tools',
+  tool: 'Tool',
   view: 'View',
   adjust: 'Adjust',
   annotate: 'Annotate',
@@ -23,7 +24,7 @@ export default {
     zoom: 'Zoom',
     time: 'Time',
     axes: 'Axes',
-    friezes: 'Bands',
+    friezes: 'Friezes',
   },
   blocked: {
     none: 'This chronicle has no reading to adjust.',
@@ -104,7 +105,7 @@ export default {
   },
   hint: {
     mouseLine: 'Drag to move, click to edit, or click an empty row to add.',
-    touchLine: 'Hold for one second then drag to move, tap to edit.',
+    touchLine: 'Hold for one second then drag to move, tap to edit or add.',
     note: 'Choose where the bubble goes.',
     zoneMouse: 'Drag to outline the zone.',
     zoneTouch: 'Hold for one second, then drag.',

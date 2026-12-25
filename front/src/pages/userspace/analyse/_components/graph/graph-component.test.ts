@@ -209,6 +209,17 @@ describe('graphe : montage et restauration des réglages', () => {
 });
 
 describe('graphe : réglages pilotés par la barre', () => {
+  it('place réduite : le zoom passe dans « Affichage », sans disparaître', async () => {
+    await mountGraph();
+    const zoomIn = '[aria-label="graphUi.tooltipZoomIn"]';
+    expect(wrapper?.find(`.stub-GraphDisplayMenu ${zoomIn}`).exists()).toBe(false);
+    wrapper?.findComponent({ name: 'GraphToolbar' }).findComponent({ name: 'QResizeObserver' }).vm.$emit('resize', { width: 400 });
+    await flushPromises();
+    expect(wrapper?.findAll(zoomIn)).toHaveLength(1);
+    await wrapper?.find(`.stub-GraphDisplayMenu ${zoomIn}`).trigger('click');
+    expect(mockGraph.sharedState.pixiApp!.zoomIn).toHaveBeenCalled();
+  });
+
   it('hauteur et étiquettes des frises : appliquées puis enregistrées dans le meta', async () => {
     await mountGraph();
     mockGraph.setGraphOptions.mockClear();

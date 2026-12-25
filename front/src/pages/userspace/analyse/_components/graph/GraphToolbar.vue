@@ -1,6 +1,6 @@
 <template>
   <!-- Outils et historique à gauche, vue et sortie à droite : une seule rangée. -->
-  <div class="graph-header row items-center no-wrap">
+  <div class="graph-header graph-bar row items-center no-wrap">
     <q-resize-observer @resize="onResize" />
     <graph-tools-bar :density="density" />
     <q-space />
@@ -36,7 +36,9 @@
               :aria-label="action.label"
               :disable="action.disabled"
               @click="action.run"
-            />
+            >
+              <q-tooltip>{{ action.label }}</q-tooltip>
+            </q-btn>
           </div>
         </template>
         <h3>{{ $t('graphTools.display.time') }}</h3>
@@ -177,6 +179,7 @@
       :aria-label="$t('graphUi.exportMenuLabel')"
       data-testid="graph-export-menu"
     >
+      <q-tooltip v-if="density === 'small'">{{ $t('graphUi.exportMenuLabel') }}</q-tooltip>
       <q-menu anchor="bottom right" self="top right" :offset="[0, 8]">
         <div class="q-pa-md" style="min-width: 280px">
           <div class="text-weight-medium q-mb-sm">{{ $t('graphUi.exportSectionContent') }}</div>
@@ -260,8 +263,8 @@ import { useBarDensity } from 'src/composables/graph-tools/use-bar-density';
 import type { GraphSettings } from './use-graph-settings';
 
 /** Largeurs de la barre, en px : icônes et libellés, puis libellés seuls. */
-const LARGE_FROM = 880;
-const MEDIUM_FROM = 720;
+const LARGE_FROM = 920;
+const MEDIUM_FROM = 765;
 
 /**
  * Barre du graphe d'analyse, sur une rangée : outils et historique
@@ -304,14 +307,3 @@ export default defineComponent({
   },
 });
 </script>
-
-<style scoped lang="scss">
-.graph-header {
-  position: relative;
-  flex-shrink: 0;
-  min-height: 52px;
-  padding: 6px 12px;
-  background-color: var(--surface);
-  border-bottom: 1px solid var(--line);
-}
-</style>

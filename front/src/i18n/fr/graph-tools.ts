@@ -1,6 +1,7 @@
 /** Outils du graphe : Consulter, Ajuster, historique, relevés d'origine (clé `graphTools`). */
 export default {
   toolbar: 'Outils du graphe',
+  tool: 'Outil',
   view: 'Consulter',
   adjust: 'Ajuster',
   annotate: 'Annoter',
@@ -104,7 +105,7 @@ export default {
   },
   hint: {
     mouseLine: 'Faites glisser pour déplacer, cliquez pour modifier, ou sur une ligne vide pour ajouter.',
-    touchLine: 'Maintenez une seconde puis faites glisser pour déplacer, touchez pour modifier.',
+    touchLine: 'Maintenez une seconde puis faites glisser pour déplacer, touchez pour modifier ou ajouter.',
     note: 'Choisissez l’endroit de la bulle.',
     zoneMouse: 'Faites glisser pour tracer la zone.',
     zoneTouch: 'Maintenez une seconde, puis faites glisser.',

@@ -236,6 +236,19 @@ describe('AtelierDisplayBar', () => {
     expect(wrapper.findComponent({ name: 'FullInterfaceButton' }).props('target')).toBe('user_analyse');
   });
 
+  it('place réduite : icônes seules, les couleurs passent dans « Affichage »', async () => {
+    const wrapper = mountWith(AtelierDisplayBar, { settings: settings() });
+    expect(wrapper.find('.stub-GraphDisplayMenu [data-test=atelier-palette]').exists()).toBe(false);
+    wrapper.findComponent({ name: 'QResizeObserver' }).vm.$emit('resize', { width: 400 });
+    await wrapper.vm.$nextTick();
+    expect(wrapper.findAll('[data-test=atelier-palette]')).toHaveLength(1);
+    mockPalette.openPaletteDialog.mockClear();
+    await wrapper.find('.stub-GraphDisplayMenu [data-test=atelier-palette]').trigger('click');
+    expect(mockPalette.openPaletteDialog).toHaveBeenCalled();
+    expect(wrapper.find('[data-test=atelier-export]').text()).toBe('');
+    expect(wrapper.find('[data-test=atelier-export]').attributes('aria-label')).toBe('atelierUi.exportImage');
+  });
+
   it('lecture seule : réglages inactifs, export possible', () => {
     const wrapper = mountWith(AtelierDisplayBar, { settings: settings(), readOnly: true });
     expect(wrapper.find('[data-test=atelier-palette]').attributes('disabled')).toBeDefined();

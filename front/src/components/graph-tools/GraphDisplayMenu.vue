@@ -48,6 +48,7 @@ import { useI18n } from 'vue-i18n';
 import type { GraphBarDensity } from 'src/composables/graph-tools/use-bar-density';
 import { useGraphAnnotations } from 'src/composables/graph-tools/use-graph-annotations';
 import { useOriginalReadings } from 'src/composables/graph-tools/use-original-readings';
+import { trackOpenEditor } from 'src/utils/open-editors';
 import OriginalReadingsItems from './OriginalReadingsItems.vue';
 
 /**
@@ -67,6 +68,7 @@ export default defineComponent({
     const annotations = useGraphAnnotations();
     const original = useOriginalReadings();
     const state = reactive({ open: false });
+    trackOpenEditor(() => state.open);
     return {
       t,
       state,
@@ -135,50 +137,5 @@ export default defineComponent({
   & + .q-slider {
     margin-bottom: 6px;
   }
-}
-
-/* Boutons de la barre du graphe : une seule taille, un seul dessin. */
-.q-btn.graph-bar-btn {
-  flex-shrink: 0;
-  min-width: 36px;
-  min-height: 36px;
-  padding: 0 8px;
-  border-radius: 8px;
-  font-weight: 500;
-  color: var(--text-strong);
-
-  .q-icon {
-    font-size: 20px;
-  }
-
-  .on-left {
-    margin-right: 6px;
-  }
-
-  .on-right {
-    margin-left: 2px;
-  }
-
-  @media (max-width: 359px) {
-    padding: 0 4px;
-    min-width: 32px;
-  }
-
-  @media (pointer: coarse) and (min-width: 360px) {
-    min-width: 40px;
-    min-height: 40px;
-  }
-}
-
-.graph-tool-strip .q-btn.graph-bar-btn {
-  min-height: 32px;
-  font-size: 13px;
-}
-
-.q-separator--vertical.graph-bar-separator {
-  align-self: center;
-  height: 22px;
-  margin: 0 8px;
-  background: var(--line);
 }
 </style>

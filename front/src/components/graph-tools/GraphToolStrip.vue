@@ -126,14 +126,16 @@ export default defineComponent({
 
 <style scoped lang="scss">
 .graph-tool-strip {
-  flex-shrink: 0;
   height: 40px;
   gap: 12px;
   padding: 0 12px;
   font-size: 13px;
   color: var(--text-muted);
   background: var(--tint);
-  border-bottom: 1px solid var(--line);
+
+  @media (pointer: coarse) {
+    height: 52px;
+  }
 }
 
 .graph-tool-strip__hint {

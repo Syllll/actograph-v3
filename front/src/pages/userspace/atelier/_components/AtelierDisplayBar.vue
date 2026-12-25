@@ -1,5 +1,5 @@
 <template>
-  <div class="atelier-display row items-center no-wrap" data-test="atelier-display">
+  <div class="atelier-display graph-bar row items-center no-wrap" data-test="atelier-display">
     <q-resize-observer @resize="onResize" />
     <graph-tools-bar :density="density" />
     <q-space />
@@ -31,13 +31,15 @@
                 unelevated
                 toggle-color="accent"
                 class="atelier-display__height"
+                role="group"
+                :aria-label="t('atelierUi.height')"
                 :disable="disabled"
                 data-test="atelier-height"
                 @update:model-value="(value: number) => settings.methods.setFriezeHeight(value)"
               />
             </q-item-section>
           </q-item>
-          <q-item tag="label" clickable>
+          <q-item tag="label" clickable :disable="disabled">
             <q-item-section>{{ t('atelierUi.labels') }}</q-item-section>
             <q-item-section side>
               <q-toggle
@@ -51,7 +53,14 @@
               />
             </q-item-section>
           </q-item>
-          <q-item v-if="density === 'small'" v-close-popup clickable :disable="disabled" @click="palette.openPaletteDialog()">
+          <q-item
+            v-if="density === 'small'"
+            v-close-popup
+            clickable
+            :disable="disabled"
+            data-test="atelier-palette"
+            @click="palette.openPaletteDialog()"
+          >
             <q-item-section>{{ t('atelierUi.palette') }}</q-item-section>
             <q-item-section side><q-icon name="mdi-palette-outline" size="20px" /></q-item-section>
           </q-item>
@@ -81,7 +90,9 @@
       :disable="settings.graphControlsDisabled.value"
       data-test="atelier-export"
       @click="exportImage"
-    />
+    >
+      <q-tooltip v-if="density === 'small'">{{ t('atelierUi.exportImage') }}</q-tooltip>
+    </q-btn>
   </div>
 </template>
 
@@ -100,8 +111,9 @@ const FRIEZE_HEIGHTS = [18, 26, 40] as const;
 
 /**
  * Même barre que la page Graphe : outils et historique, puis couleurs,
- * « Affichage » (hauteur, étiquettes, tous les réglages) et export de l'image. Chaque action appelle les réglages
- * du graphe (`useGraphSettings`) ou les couleurs (`useGraphPalette`).
+ * « Affichage » (hauteur, étiquettes, tous les réglages) et export de l'image.
+ * Chaque action appelle les réglages du graphe (`useGraphSettings`) ou les
+ * couleurs (`useGraphPalette`).
  */
 export default defineComponent({
   name: 'AtelierDisplayBar',
@@ -125,7 +137,7 @@ export default defineComponent({
       void props.settings.methods.runExport();
     };
 
-    return { t, ...useBarDensity(900, 620), palette, heightOptions, disabled, exportImage };
+    return { t, ...useBarDensity(940, 820), palette, heightOptions, disabled, exportImage };
   },
 });
 </script>
@@ -141,13 +153,5 @@ export default defineComponent({
     padding: 0 8px;
     border-radius: 6px;
   }
-}
-
-.atelier-display {
-  position: relative;
-  flex-shrink: 0;
-  min-height: 52px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--line);
 }
 </style>

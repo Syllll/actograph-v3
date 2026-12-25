@@ -11,6 +11,7 @@
 @use './colors';
 @use './dialogs';
 @use './compact-workspace';
+@use './graph-bar';
 
 // Observation page toolbar track: Rec, Terminer, chips and the readings
 // search share one height and one vertical axis. Fill vs ghost is a modifier,
