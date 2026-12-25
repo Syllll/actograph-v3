@@ -1303,7 +1303,7 @@ export default defineComponent({
   box-sizing: border-box;
 }
 
-/* Vertical icon rail, same surface as graph `.zoom-controls`. */
+/* Vertical icon rail. */
 .board-layout-group {
   position: absolute;
   top: 8px;

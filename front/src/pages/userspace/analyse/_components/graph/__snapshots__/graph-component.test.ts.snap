@@ -2,15 +2,17 @@
 
 exports[`graphe : montage et restauration des réglages rendu inchangé (barre, bandeaux, canevas, réglette) 1`] = `
 "
-<div class="fit column graph-shell">
-  <div class="graph-header row items-center justify-end q-pa-sm">
-    <div class="stub-GraphToolsBar graph-header__tools"></div>
-    <div class="zoom-controls row items-center q-gutter-sm"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-grey-8 q-btn--actionable q-focusable q-hoverable q-btn--dense" tabindex="0" type="button"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">add</i></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-grey-8 q-btn--actionable q-focusable q-hoverable q-btn--dense" tabindex="0" type="button"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">remove</i></span></button>
-      <hr class="q-separator q-separator--vertical" aria-orientation="vertical"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-grey-8 q-btn--actionable q-focusable q-hoverable q-btn--dense" tabindex="0" type="button"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon notranslate material-icons" aria-hidden="true" role="img">restart_alt</i></span></button>
-      <hr class="q-separator q-separator--vertical" aria-orientation="vertical"><label class="q-field row no-wrap items-start q-field--outlined q-select q-field--auto-height q-select--without-input q-select--without-chips q-select--single q-field--float q-field--labeled q-field--dense" style="min-width: 190px;" for="f_ID">
+<div class="fit column no-wrap graph-shell">
+  <div class="graph-header graph-bar row items-center no-wrap">
+    <div class="stub-GraphToolsBar" density="large"></div>
+    <div class="q-space"></div>
+    <div class="row items-center no-wrap"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--rectangle q-btn--actionable q-focusable q-hoverable q-btn--dense graph-bar-btn" tabindex="0" type="button" aria-label="graphUi.tooltipZoomOut"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-minus" aria-hidden="true" role="img"> </i></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--rectangle q-btn--actionable q-focusable q-hoverable q-btn--dense graph-bar-btn" tabindex="0" type="button" aria-label="graphUi.tooltipZoomIn"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-plus" aria-hidden="true" role="img"> </i></span></button><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--rectangle q-btn--actionable q-focusable q-hoverable q-btn--dense graph-bar-btn" tabindex="0" type="button" aria-label="graphUi.tooltipResetView"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-fit-to-screen-outline" aria-hidden="true" role="img"> </i></span></button>
+      <hr class="q-separator q-separator--vertical graph-bar-separator" aria-orientation="vertical">
+    </div>
+    <div class="stub-GraphDisplayMenu">
+      <h3>graphTools.display.time</h3><label class="q-field row no-wrap items-start q-field--outlined q-select q-field--auto-height q-select--without-input q-select--without-chips q-select--single q-field--float q-field--labeled q-field--dense" for="f_ID">
         <div class="q-field__inner relative-position col self-stretch">
           <div class="q-field__control relative-position row no-wrap" tabindex="-1">
-            <div class="q-field__prepend q-field__marginal row no-wrap items-center"><i class="q-icon mdi mdi-clock-outline" style="font-size: 18px;" aria-hidden="true" role="presentation"> </i></div>
             <div class="q-field__control-container col relative-position row no-wrap q-anchor--skip">
               <div class="q-field__native row items-center"><span>graphUi.timeFormatDateOnly</span><input class="q-select__focus-target" readonly="" tabindex="0" role="combobox" aria-label="graphUi.timeFormatLabel" aria-readonly="false" aria-autocomplete="none" aria-expanded="false" aria-controls="f_ID_lb" id="f_ID"></div>
               <div class="q-field__label no-pointer-events absolute ellipsis">graphUi.timeFormatLabel</div>
@@ -18,7 +20,7 @@ exports[`graphe : montage et restauration des réglages rendu inchangé (barre, 
             <div class="q-field__append q-field__marginal row no-wrap items-center q-anchor--skip"><i class="q-icon notranslate material-icons q-select__dropdown-icon" aria-hidden="true" role="presentation">arrow_drop_down</i></div>
           </div>
         </div>
-      </label><label class="q-field row no-wrap items-start q-field--outlined q-select q-field--auto-height q-select--without-input q-select--without-chips q-select--single q-field--float q-field--labeled q-field--dense" style="min-width: 140px;" for="f_ID">
+      </label><label class="q-field row no-wrap items-start q-field--outlined q-select q-field--auto-height q-select--without-input q-select--without-chips q-select--single q-field--float q-field--labeled q-field--dense" for="f_ID">
         <div class="q-field__inner relative-position col self-stretch">
           <div class="q-field__control relative-position row no-wrap" tabindex="-1">
             <div class="q-field__control-container col relative-position row no-wrap q-anchor--skip">
@@ -29,13 +31,121 @@ exports[`graphe : montage et restauration des réglages rendu inchangé (barre, 
           </div>
         </div>
       </label>
-      <hr class="q-separator q-separator--vertical" aria-orientation="vertical"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--round text-grey-8 q-btn--actionable q-focusable q-hoverable q-btn--dense" tabindex="0" type="button" aria-label="graphUi.axesTitle"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon mdi mdi-tune" aria-hidden="true" role="img"> </i></span></button>
-      <hr class="q-separator q-separator--vertical" aria-orientation="vertical"><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--rectangle text-grey-8 q-btn--actionable q-focusable q-hoverable q-btn--no-uppercase q-btn--dense" tabindex="0" type="button"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><i class="q-icon on-left mdi mdi-download" aria-hidden="true" role="img"> </i><span class="block">graphUi.exportMenuLabel</span>
-        </span>
-      </button>
-    </div>
+      <div class="text-caption q-mt-sm">graphUi.axisOriginLabel</div>
+      <div class="row items-center no-wrap q-gutter-x-sm q-mb-md"><label class="q-field row no-wrap items-start q-field--outlined q-input q-field--float q-field--dense q-field--with-bottom col" for="f_ID">
+          <div class="q-field__inner relative-position col self-stretch">
+            <div class="q-field__control relative-position row no-wrap" tabindex="-1">
+              <div class="q-field__prepend q-field__marginal row no-wrap items-center"><i class="q-icon notranslate material-icons cursor-pointer" aria-hidden="true" role="presentation">event
+                </i></div>
+              <div class="q-field__control-container col relative-position row no-wrap q-anchor--skip"><input class="q-field__native q-placeholder" tabindex="0" aria-label="graphUi.axisOriginLabel" data-test="graph-axis-origin" placeholder="graphUi.timeRange.placeholder.date" type="text" id="f_ID">
+              </div>
+            </div>
+            <div class="q-field__bottom row items-start q-field__bottom--animated">
+              <transition-stub name="q-transition--field-message" appear="false" persisted="false" css="true">
+                <div class="q-field__messages col">
+                  <div>graphUi.axisOriginAutoHint</div>
+                </div>
+              </transition-stub>
+            </div>
+          </div>
+        </label><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--rectangle text-primary disabled q-btn--no-uppercase q-btn--dense" tabindex="-1" type="button" disabled="" aria-disabled="true"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><span class="block">graphUi.axisOriginAuto</span></span></button></div>
+      <h3>graphTools.display.axes</h3>
+      <div class="graph-display-menu__value"><span>graphUi.axisScaleXLabel</span><span>2 ×</span></div>
+      <div class="q-slider q-slider--h q-slider--inactive inline no-wrap column q-slider--enabled q-slider--editable q-slider--dense q-slider--dense--h" role="slider" aria-valuemin="0.5" aria-valuemax="3" aria-orientation="horizontal" data-step="0.25" aria-valuenow="2" aria-label="graphUi.axisScaleXLabel">
+        <div class="q-slider__track-container q-slider__track-container--h" tabindex="0">
+          <div class="q-slider__track relative-position no-outline" style="height: 4px;">
+            <div class="q-slider__inner absolute" style="left: 0%; width: 100%;"></div>
+            <div class="q-slider__selection absolute text-primary" style="left: 0%; width: 60%;"></div>
+            <div class="q-slider__thumb q-slider__thumb--h q-slider__thumb--h-ltr absolute non-selectable text-primary" style="width: 20px; height: 20px; left: 60%;"><svg class="q-slider__thumb-shape absolute-full" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M 4, 10 a 6,6 0 1,0 12,0 a 6,6 0 1,0 -12,0"></path>
+              </svg>
+              <div class="q-slider__focus-ring fit"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="graph-display-menu__value"><span>graphUi.axisScaleYLabel</span><span>0.5 ×</span></div>
+      <div class="q-slider q-slider--h q-slider--inactive inline no-wrap column q-slider--enabled q-slider--editable q-slider--dense q-slider--dense--h" role="slider" aria-valuemin="0.4" aria-valuemax="1" aria-orientation="horizontal" data-step="0.1" aria-valuenow="0.5" aria-label="graphUi.axisScaleYLabel">
+        <div class="q-slider__track-container q-slider__track-container--h" tabindex="0">
+          <div class="q-slider__track relative-position no-outline" style="height: 4px;">
+            <div class="q-slider__inner absolute" style="left: 0%; width: 100%;"></div>
+            <div class="q-slider__selection absolute text-primary" style="left: 0%; width: 16.666666666666664%;"></div>
+            <div class="q-slider__thumb q-slider__thumb--h q-slider__thumb--h-ltr absolute non-selectable text-primary" style="width: 20px; height: 20px; left: 16.666666666666664%;"><svg class="q-slider__thumb-shape absolute-full" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M 4, 10 a 6,6 0 1,0 12,0 a 6,6 0 1,0 -12,0"></path>
+              </svg>
+              <div class="q-slider__focus-ring fit"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="graph-display-menu__value"><span>graphUi.xAxisFontSize</span><span>12 px</span></div>
+      <div class="q-slider q-slider--h q-slider--inactive inline no-wrap column q-slider--enabled q-slider--editable q-slider--dense q-slider--dense--h" role="slider" aria-valuemin="10" aria-valuemax="24" aria-orientation="horizontal" data-step="1" aria-valuenow="12" aria-label="graphUi.xAxisFontSize">
+        <div class="q-slider__track-container q-slider__track-container--h" tabindex="0">
+          <div class="q-slider__track relative-position no-outline" style="height: 4px;">
+            <div class="q-slider__inner absolute" style="left: 0%; width: 100%;"></div>
+            <div class="q-slider__selection absolute text-primary" style="left: 0%; width: 14.285714285714285%;"></div>
+            <div class="q-slider__thumb q-slider__thumb--h q-slider__thumb--h-ltr absolute non-selectable text-primary" style="width: 20px; height: 20px; left: 14.285714285714285%;"><svg class="q-slider__thumb-shape absolute-full" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M 4, 10 a 6,6 0 1,0 12,0 a 6,6 0 1,0 -12,0"></path>
+              </svg>
+              <div class="q-slider__focus-ring fit"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="graph-display-menu__value"><span>graphUi.yAxisFontSize</span><span>12 px</span></div>
+      <div class="q-slider q-slider--h q-slider--inactive inline no-wrap column q-slider--enabled q-slider--editable q-slider--dense q-slider--dense--h" role="slider" aria-valuemin="10" aria-valuemax="24" aria-orientation="horizontal" data-step="1" aria-valuenow="12" aria-label="graphUi.yAxisFontSize">
+        <div class="q-slider__track-container q-slider__track-container--h" tabindex="0">
+          <div class="q-slider__track relative-position no-outline" style="height: 4px;">
+            <div class="q-slider__inner absolute" style="left: 0%; width: 100%;"></div>
+            <div class="q-slider__selection absolute text-primary" style="left: 0%; width: 14.285714285714285%;"></div>
+            <div class="q-slider__thumb q-slider__thumb--h q-slider__thumb--h-ltr absolute non-selectable text-primary" style="width: 20px; height: 20px; left: 14.285714285714285%;"><svg class="q-slider__thumb-shape absolute-full" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M 4, 10 a 6,6 0 1,0 12,0 a 6,6 0 1,0 -12,0"></path>
+              </svg>
+              <div class="q-slider__focus-ring fit"></div>
+            </div>
+          </div>
+        </div>
+      </div><label class="q-field row no-wrap items-start q-field--outlined q-select q-field--auto-height q-select--without-input q-select--without-chips q-select--single q-field--float q-field--labeled q-field--dense q-mt-sm" for="f_ID">
+        <div class="q-field__inner relative-position col self-stretch">
+          <div class="q-field__control relative-position row no-wrap" tabindex="-1">
+            <div class="q-field__control-container col relative-position row no-wrap q-anchor--skip">
+              <div class="q-field__native row items-center"><span>graphUi.orientationRight</span><input class="q-select__focus-target" readonly="" tabindex="0" role="combobox" aria-label="graphUi.xAxisOrientation" aria-readonly="false" aria-autocomplete="none" aria-expanded="false" aria-controls="f_ID_lb" id="f_ID"></div>
+              <div class="q-field__label no-pointer-events absolute ellipsis">graphUi.xAxisOrientation</div>
+            </div>
+            <div class="q-field__append q-field__marginal row no-wrap items-center q-anchor--skip"><i class="q-icon notranslate material-icons q-select__dropdown-icon" aria-hidden="true" role="presentation">arrow_drop_down</i></div>
+          </div>
+        </div>
+      </label>
+      <h3>graphTools.display.friezes</h3>
+      <div class="graph-display-menu__value"><span>graphUi.friezeHeight</span><span>26 px</span></div>
+      <div class="q-slider q-slider--h q-slider--inactive inline no-wrap column q-slider--enabled q-slider--editable q-slider--dense q-slider--dense--h" role="slider" aria-valuemin="12" aria-valuemax="80" aria-orientation="horizontal" data-step="2" aria-valuenow="26" data-test="graph-frieze-height" aria-label="graphUi.friezeHeight">
+        <div class="q-slider__track-container q-slider__track-container--h" tabindex="0">
+          <div class="q-slider__track relative-position no-outline" style="height: 4px;">
+            <div class="q-slider__inner absolute" style="left: 0%; width: 100%;"></div>
+            <div class="q-slider__selection absolute text-primary" style="left: 0%; width: 20.588235294117645%;"></div>
+            <div class="q-slider__thumb q-slider__thumb--h q-slider__thumb--h-ltr absolute non-selectable text-primary" style="width: 20px; height: 20px; left: 20.588235294117645%;"><svg class="q-slider__thumb-shape absolute-full" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M 4, 10 a 6,6 0 1,0 12,0 a 6,6 0 1,0 -12,0"></path>
+              </svg>
+              <div class="q-slider__focus-ring fit"></div>
+            </div>
+          </div>
+        </div>
+      </div><label class="q-field row no-wrap items-start q-field--outlined q-select q-field--auto-height q-select--without-input q-select--without-chips q-select--single q-field--float q-field--labeled q-field--dense q-mt-sm" for="f_ID">
+        <div class="q-field__inner relative-position col self-stretch">
+          <div class="q-field__control relative-position row no-wrap" tabindex="-1">
+            <div class="q-field__control-container col relative-position row no-wrap q-anchor--skip">
+              <div class="q-field__native row items-center" data-test="graph-frieze-labels"><span>graphUi.friezeLabelsAuto</span><input class="q-select__focus-target" readonly="" tabindex="0" role="combobox" aria-label="graphUi.friezeLabels" aria-readonly="false" aria-autocomplete="none" aria-expanded="false" aria-controls="f_ID_lb" id="f_ID"></div>
+              <div class="q-field__label no-pointer-events absolute ellipsis">graphUi.friezeLabels</div>
+            </div>
+            <div class="q-field__append q-field__marginal row no-wrap items-center q-anchor--skip"><i class="q-icon notranslate material-icons q-select__dropdown-icon" aria-hidden="true" role="presentation">arrow_drop_down</i></div>
+          </div>
+        </div>
+      </label><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--rectangle text-primary q-btn--actionable q-focusable q-hoverable q-btn--no-uppercase q-btn--dense full-width q-mt-md" tabindex="0" type="button"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row"><span class="block">graphUi.axesReset</span></span></button>
+    </div><button class="q-btn q-btn-item non-selectable no-outline q-btn--flat q-btn--rectangle q-btn--actionable q-focusable q-hoverable q-btn--no-uppercase q-btn--dense graph-bar-btn" tabindex="0" type="button" aria-label="graphUi.exportMenuLabel" data-testid="graph-export-menu"><span class="q-focus-helper"></span><span class="q-btn__content text-center col items-center q-anchor--skip justify-center row no-wrap text-no-wrap"><i class="q-icon on-left mdi mdi-download" aria-hidden="true" role="img"> </i><span class="block">graphUi.exportMenuLabel</span>
+      </span>
+    </button>
   </div>
-  <div class="stub-AdjustHintBar"></div>
+  <div class="stub-GraphToolStrip"></div>
   <div class="stub-UnmatchedReadingsBanner q-mx-sm q-mb-xs"></div>
   <div class="stub-MissingEndBanner graph-scope-warning q-mx-sm q-mb-xs"></div>
   <div class="canvas-container relative-position"><canvas class="d-canvas-stub fit"></canvas>

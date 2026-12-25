@@ -849,7 +849,6 @@ export default {
     exportSectionRange: 'Période',
     exportRangeVisible: 'Plage visible',
     exportRangeFull: 'Chronique entière',
-    axesTitle: 'Axes',
     xAxisFontSize: 'Taille du texte horizontal',
     yAxisFontSize: 'Taille du texte vertical',
     xAxisOrientation: 'Orientation du texte horizontal',

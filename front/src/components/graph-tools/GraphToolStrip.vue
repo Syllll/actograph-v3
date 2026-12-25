@@ -1,0 +1,159 @@
+<template>
+  <div
+    v-if="tool !== 'view'"
+    class="graph-tool-strip row items-center no-wrap"
+    role="toolbar"
+    :aria-label="t(`graphTools.${tool}`)"
+  >
+    <graph-segmented
+      v-if="tool === 'annotate'"
+      v-model="annotationKind"
+      small
+      :options="kindOptions"
+      :aria-label="t('graphTools.annotationKind')"
+    />
+    <!-- Fenêtre étroite : une seule phrase, les points trop rapprochés d'abord. -->
+    <span
+      v-if="tool === 'annotate' || !narrow || denseCount === 0"
+      class="graph-tool-strip__hint ellipsis"
+      :data-testid="tool === 'adjust' ? 'adjust-hint' : 'annotate-hint'"
+    >
+      <q-icon
+        v-if="tool === 'adjust'"
+        :name="pointer === 'touch' ? 'mdi-gesture-tap-hold' : 'mdi-cursor-default-click-outline'"
+        size="18px"
+        class="q-mr-xs"
+      />
+      {{ hint.text }}
+      <q-tooltip v-if="hint.full" max-width="360px">{{ hint.full }}</q-tooltip>
+    </span>
+
+    <template v-if="tool === 'adjust'">
+      <span
+        v-if="denseCount > 0"
+        class="graph-tool-strip__dense ellipsis"
+        :class="{ 'graph-tool-strip__dense--alone': narrow }"
+        role="status"
+        data-testid="adjust-dense-hint"
+      >
+        <q-icon name="mdi-magnify-plus-outline" size="18px" class="q-mr-xs" />
+        {{ t('graphTools.hint.denseShort', { count: denseCount }, denseCount) }}
+        <q-tooltip>{{ t('graphTools.hint.dense', { count: denseCount }, denseCount) }}</q-tooltip>
+      </span>
+      <!-- Place réservée avant la copie : le bandeau ne bouge pas au premier ajustement. -->
+      <q-btn
+        v-if="original.hasOriginal.value || original.keepsOriginal.value"
+        class="graph-bar-btn graph-tool-strip__end"
+        :class="{ invisible: !original.hasOriginal.value }"
+        flat
+        dense
+        no-caps
+        no-wrap
+        icon="mdi-file-clock-outline"
+        :icon-right="narrow ? undefined : 'mdi-chevron-down'"
+        :label="narrow ? undefined : t('graphTools.original.menu')"
+        :aria-label="t('graphTools.original.menu')"
+        data-testid="graph-original-menu"
+      >
+        <q-menu v-model="menus.original" anchor="bottom right" self="top right" :offset="[0, 4]">
+          <q-list class="q-py-xs">
+            <original-readings-items />
+          </q-list>
+        </q-menu>
+      </q-btn>
+    </template>
+  </div>
+</template>
+
+<script lang="ts">
+import { computed, defineComponent, reactive } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useQuasar } from 'quasar';
+import { resolveGraphEditingPolicy } from '@actograph/core';
+import type { AnnotationToolKind } from '@actograph/graph';
+import { useObservation } from 'src/composables/use-observation';
+import { usePointerKind } from 'src/composables/use-pointer-kind';
+import { useGraphTools } from 'src/composables/graph-tools/use-graph-tools';
+import { useOriginalReadings } from 'src/composables/graph-tools/use-original-readings';
+import { NARROW_WINDOW_PX } from 'src/utils/anchored-position';
+import { trackOpenEditor } from 'src/utils/open-editors';
+import GraphSegmented from './GraphSegmented.vue';
+import OriginalReadingsItems from './OriginalReadingsItems.vue';
+
+const KIND_ICONS: Record<AnnotationToolKind, string> = {
+  note: 'mdi-comment-text-outline',
+  zone: 'mdi-select-drag',
+};
+
+/**
+ * Bandeau de l'outil choisi, sous la barre : ses gestes et les commandes qui
+ * n'ont de sens qu'avec lui. Rien avec Consulter : la hauteur revient au graphe.
+ */
+export default defineComponent({
+  name: 'GraphToolStrip',
+  components: { GraphSegmented, OriginalReadingsItems },
+  setup() {
+    const { t } = useI18n();
+    const $q = useQuasar();
+    const { tool, annotationKind, disabledTargetCount } = useGraphTools();
+    const original = useOriginalReadings();
+    const observation = useObservation();
+    const pointer = usePointerKind();
+    const menus = reactive({ original: false });
+    trackOpenEditor(() => menus.original);
+
+    const narrow = computed(() => $q.screen.width < NARROW_WINDOW_PX);
+    const kindOptions = computed(() => (['note', 'zone'] as const).map((id) => ({
+      id, icon: KIND_ICONS[id], label: t(`graphTools.${id}`), testid: `graph-annotation-${id}`,
+    })));
+    /** Phrase courte, et son détail au survol. */
+    const hint = computed<{ text: string; full?: string }>(() => {
+      if (tool.value === 'annotate') {
+        if (annotationKind.value === 'note') return { text: t('graphTools.hint.note') };
+        return { text: t(pointer.value === 'touch' ? 'graphTools.hint.zoneTouch' : 'graphTools.hint.zoneMouse') };
+      }
+      const { tap } = resolveGraphEditingPolicy(observation.sharedState.currentObservation);
+      return {
+        text: t(`graphTools.hint.${pointer.value}${narrow.value ? 'Short' : 'Line'}`),
+        full: t(`graphTools.hint.${pointer.value}${tap === 'editor' ? 'Editor' : 'Menu'}`),
+      };
+    });
+
+    return { t, menus, tool, annotationKind, kindOptions, pointer, narrow, hint, original, denseCount: disabledTargetCount };
+  },
+});
+</script>
+
+<style scoped lang="scss">
+.graph-tool-strip {
+  height: 40px;
+  gap: 12px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+  background: var(--tint);
+
+  @media (pointer: coarse) {
+    height: 52px;
+  }
+}
+
+.graph-tool-strip__hint {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.graph-tool-strip__dense {
+  flex: 0 0 auto;
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.graph-tool-strip__dense--alone {
+  flex: 0 1 auto;
+}
+
+.graph-tool-strip__end {
+  margin-left: auto;
+}
+</style>

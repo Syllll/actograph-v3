@@ -81,7 +81,8 @@ function mockStub(name: string) {
     setup: () => () => vue.h('div') });
 }
 jest.mock('src/components/graph-tools/GraphToolsBar.vue', () => mockStub('GraphToolsBar'));
-jest.mock('src/components/graph-tools/AdjustHintBar.vue', () => mockStub('AdjustHintBar'));
+jest.mock('src/components/graph-tools/GraphDisplayMenu.vue', () => mockStub('GraphDisplayMenu'));
+jest.mock('src/components/graph-tools/GraphToolStrip.vue', () => mockStub('GraphToolStrip'));
 jest.mock('src/components/ranges/EventPanelHost.vue', () => mockStub('EventPanelHost'));
 jest.mock('src/composables/graph-tools/use-adjust-consent', () => ({
   useAdjustConsent: () => ({ request: jest.fn(), asking: ref(false) }),

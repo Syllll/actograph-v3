@@ -1,6 +1,7 @@
 /** Outils du graphe : Consulter, Ajuster, historique, relevés d'origine (clé `graphTools`). */
 export default {
   toolbar: 'Graph tools',
+  tool: 'Tool',
   view: 'View',
   adjust: 'Adjust',
   annotate: 'Annotate',
@@ -11,13 +12,20 @@ export default {
   note: 'Bubble',
   zone: 'Zone',
   undo: 'Undo',
-  redo: 'Redo',
   undoLabel: 'Undo the last action (Ctrl+Z)',
   redoLabel: 'Redo the last undone action (Ctrl+Shift+Z)',
   annotations: 'Annotations',
-  annotationsHint: 'Show or hide annotations',
-  ghost: 'Before adjustment',
+  ghost: 'Overlay on the graph',
   ghostHint: 'Overlay the original readings as a dashed line',
+  display: {
+    button: 'Display',
+    hint: 'What the graph shows, without changing the readings',
+    onGraph: 'On the graph',
+    zoom: 'Zoom',
+    time: 'Time',
+    axes: 'Axes',
+    friezes: 'Friezes',
+  },
   blocked: {
     none: 'This chronicle has no reading to adjust.',
     locked: 'This chronicle is read-only.',
@@ -96,6 +104,11 @@ export default {
     annotationsFailed: 'The readings were changed, but the annotations could not follow them.',
   },
   hint: {
+    mouseLine: 'Drag to move, click to edit, or click an empty row to add.',
+    touchLine: 'Hold for one second then drag to move, tap to edit or add.',
+    note: 'Choose where the bubble goes.',
+    zoneMouse: 'Drag to outline the zone.',
+    zoneTouch: 'Hold for one second, then drag.',
     mouseMenu: 'Mouse: drag a handle, a line or a point to move it. Click it to open the menu, or click an empty row to add.',
     mouseEditor: 'Mouse: drag a handle, a line or a point to move it. Click it to edit it, or click an empty row to add.',
     mouseShort: 'Drag to move, click to edit.',
