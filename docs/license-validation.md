@@ -35,7 +35,7 @@ Voir le [contrôleur](../api/src/core/security/controllers/security.controller.t
 
 ## Dates, refus et fonctionnement hors ligne
 
-Pour une licence limitée, le [contrôle de date](../api/src/core/security/entities/license.entity.ts) demande que le début soit atteint et que la fin soit strictement postérieure à l’instant du contrôle. Le mode `Duration` ajoute une durée en jours à la date de départ. Le mode `Date` utilise l’échéance fournie. Si `hasTimeLimit` est faux, ce contrôle accepte la licence sans examiner ses dates. Il ne consulte pas le contrat de maintenance.
+Pour une licence limitée, le [contrôle de date](../api/src/core/security/entities/license.entity.ts) demande que le début soit atteint et que la fin soit strictement postérieure à l’instant du contrôle. Le mode `Duration` ajoute une durée en jours à la date de départ. Le mode `Date` utilise l’échéance fournie. Hors ligne, les dates sont relues de la base du poste, au jour près : le jour de fin compte en entier. Si `hasTimeLimit` est faux, ce contrôle accepte la licence sans examiner ses dates. Il ne consulte pas le contrat de maintenance.
 
 Au démarrage, pour un accès professionnel déjà enregistré, le bureau teste l’hôte pendant cinq secondes au maximum. Toute réponse HTTP à cette première requête suffit à lancer la vérification distante. Le tableau décrit le [traitement des erreurs](../api/src/core/security/services/license-server-error.ts) de cette vérification.
 

@@ -1,4 +1,4 @@
-import { DateModeEnum, License } from '@core/security/entities/license.entity';
+import { License } from '@core/security/entities/license.entity';
 import { readAccessFile } from '@core/security/services/access-file';
 import { Injectable } from '@nestjs/common';
 import { isDesktopTest } from 'config/desktop-test';
@@ -100,22 +100,11 @@ async function hasDesktopLicense(
   return !!license && isValid(license);
 }
 
-/**
- * Une colonne `date` relue de SQLite est un texte « AAAA-MM-JJ », que
- * `License.isValid` compare à une date : toujours faux, donc « expirée ». On
- * lui rend de vraies dates ; le jour de fin compte en entier.
- */
+/** Une licence incohérente compte comme refusée, comme dans l'application. */
 function isValid(license: License): boolean {
-  const day = (value: unknown, time: string) =>
-    new Date(typeof value === 'string' ? `${value}T${time}` : (value as Date));
-  license.startDate = day(license.startDate, '00:00:00');
-  if (license.dateMode === DateModeEnum.Date && license.endDate) {
-    license.endDate = day(license.endDate, '23:59:59.999');
-  }
   try {
     return license.isValid().valid;
   } catch {
-    // Licence incohérente : l'application la refuse aussi.
     return false;
   }
 }

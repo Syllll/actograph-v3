@@ -98,8 +98,9 @@ export class License extends BaseEntity {
   } {
     if (this.hasTimeLimit) {
       const now = new Date();
+      const startDate = toDay(this.startDate, '00:00:00');
 
-      if (this.startDate > now) {
+      if (startDate > now) {
         return { valid: false, message: 'The license has not started yet' };
       }
 
@@ -108,7 +109,7 @@ export class License extends BaseEntity {
           throw new InternalServerErrorException('The license has no duration');
         }
 
-        const endDate = new Date(this.startDate);
+        const endDate = new Date(startDate);
         endDate.setDate(endDate.getDate() + this.duration);
         const valid = endDate > now;
         return {
@@ -120,13 +121,14 @@ export class License extends BaseEntity {
           throw new InternalServerErrorException('The license has no end date');
         }
 
-        if (this.startDate > this.endDate) {
+        const endDate = toDay(this.endDate, '23:59:59.999');
+        if (startDate > endDate) {
           throw new InternalServerErrorException(
             'The start date is after the end date',
           );
         }
 
-        const valid = this.endDate > now;
+        const valid = endDate > now;
         return {
           valid,
           message: valid ? undefined : 'The license has expired',
@@ -136,4 +138,17 @@ export class License extends BaseEntity {
       return { valid: true };
     }
   }
+}
+
+/**
+ * Une colonne `date` relue de SQLite est un texte « AAAA-MM-JJ », malgré son
+ * type déclaré. Comparé à une date, ce texte donne toujours faux : une licence
+ * à date de fin paraissait expirée dès que le site n'était pas joignable. On
+ * en fait une vraie date locale ; le jour de fin compte en entier.
+ */
+function toDay(value: Date | string, time: string): Date {
+  if (typeof value !== 'string') return value;
+  return new Date(
+    /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T${time}` : value,
+  );
 }
