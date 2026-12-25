@@ -103,7 +103,7 @@ export default {
     cutFailed: 'L’accès n’a pas pu être coupé. Réessayez.',
   },
   desktop: {
-    listening: 'Prêt. ActoGraph doit rester ouvert pour que votre IA travaille.',
+    listening: 'Prêt. Ouvrez ActoGraph avant votre assistant IA, et laissez-le ouvert.',
     stopped: 'L’accès est activé, mais ActoGraph n’écoute pas encore. Actualisez dans un instant.',
     errors: {
       'listen-failed':

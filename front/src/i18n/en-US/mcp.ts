@@ -101,7 +101,7 @@ export default {
     cutFailed: 'The access could not be cut. Try again.',
   },
   desktop: {
-    listening: 'Ready. ActoGraph must stay open for your AI to work.',
+    listening: 'Ready. Open ActoGraph before your AI assistant, and keep it open.',
     stopped: 'Access is on, but ActoGraph is not listening yet. Refresh in a moment.',
     errors: {
       'listen-failed':

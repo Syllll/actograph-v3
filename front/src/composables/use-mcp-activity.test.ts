@@ -112,6 +112,39 @@ describe('polling', () => {
     expect(mockApi.activity).toHaveBeenLastCalledWith(undefined);
   });
 
+  it('follows what the user turns on and off in another tab', async () => {
+    const otherTab = async (enabled: boolean) => {
+      mockApi.settings.mockResolvedValue({ enabled });
+      window.dispatchEvent(new StorageEvent('storage', { key: 'actograph_mcp_changed_at' }));
+      await tick(0);
+    };
+    mockApi.settings.mockResolvedValue({ enabled: false });
+    await activity.start();
+    await otherTab(true);
+    answer(entry(7, 11));
+    await tick();
+    expect(activity.state.notice?.observationId).toBe(7);
+
+    await otherTab(false);
+    mockApi.activity.mockClear();
+    await tick(60_000);
+    expect(mockApi.activity).not.toHaveBeenCalled();
+
+    activity.stop();
+    mockApi.settings.mockClear();
+    await otherTab(true);
+    expect(mockApi.settings).not.toHaveBeenCalled();
+  });
+
+  it('tells the other tabs only about a choice of the user', async () => {
+    localStorage.clear();
+    await startEnabled();
+    activity.stop();
+    expect(localStorage.length).toBe(0);
+    activity.setEnabled(false);
+    expect(localStorage.getItem('actograph_mcp_changed_at')).not.toBeNull();
+  });
+
   it('survives a failed request', async () => {
     await startEnabled();
     mockApi.activity.mockRejectedValueOnce(new Error('offline'));

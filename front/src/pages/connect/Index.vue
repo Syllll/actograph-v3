@@ -1,6 +1,6 @@
 <template>
   <DPage>
-    <main class="connect column items-center q-pa-md">
+    <div class="connect column items-center q-pa-md">
       <DCard class="connect__card" card-class="bg-secondary">
         <div class="column connect__content" aria-live="polite">
           <div class="text-weight-bold">ActoGraph</div>
@@ -152,7 +152,7 @@
           />
         </div>
       </DCard>
-    </main>
+    </div>
   </DPage>
 </template>
 

@@ -7,6 +7,7 @@ import { defineComponent, h, ref } from 'vue';
 import fr from 'src/i18n/fr/mcp';
 import en from 'src/i18n/en-US/mcp';
 import { rememberMcpPreferences } from 'src/platform/mcp-preferences-return';
+import { externalChangeRevision } from 'src/utils/observation-mutation-guard';
 import McpPreferencesSection from 'src/pages/userspace/_components/mcp/McpPreferencesSection.vue';
 
 const mockApi = {
@@ -308,6 +309,31 @@ describe('connected applications (web)', () => {
     await flushPromises();
     expect(mockApi.disconnect).toHaveBeenCalledWith(4);
     expect(wrapper.findAll('[data-testid="mcp-connection"]')).toHaveLength(left);
+  });
+
+  it.each([
+    ['coming back from the consent tab', () => { document.dispatchEvent(new Event('visibilitychange')); }],
+    ['the assistant has worked', () => { externalChangeRevision.value += 1; }],
+  ])('shows a new connection when %s', async (_, happen) => {
+    await openWeb();
+    mockApi.connections.mockResolvedValue([connection(4)]);
+    happen();
+    await flushPromises();
+    expect(wrapper.findAll('[data-testid="mcp-connection"]')).toHaveLength(1);
+  });
+
+  it('never shows a cut access again from a list asked for before the cut', async () => {
+    mockApi.connections.mockResolvedValue([connection(4)]);
+    await openWeb();
+    let answer: (items: object[]) => void = () => undefined;
+    mockApi.connections.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await find('mcp-cut').trigger('click');
+    accept();
+    await flushPromises();
+    answer([connection(4)]);
+    await flushPromises();
+    expect(find('mcp-no-connection').exists()).toBe(true);
   });
 
   it('can be read again after a failure', async () => {

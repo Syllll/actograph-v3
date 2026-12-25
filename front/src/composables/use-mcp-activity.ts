@@ -23,6 +23,8 @@ import { usePopout } from './use-popout';
 import { useWindowSync } from './use-window-sync';
 
 export const MCP_POLL_INTERVAL_MS = 5000;
+/** Écrit à chaque activation ou coupure : prévient les autres onglets ouverts. */
+const CHANGED_KEY = 'actograph_mcp_changed_at';
 
 export interface McpChangeNotice {
   observationId: number;
@@ -188,8 +190,7 @@ export const useMcpActivity = () => {
     }, delay);
   };
 
-  /** À appeler quand l'utilisateur active ou coupe la fonction. */
-  const setEnabled = (enabled: boolean) => {
+  const apply = (enabled: boolean) => {
     if (state.enabled === enabled) return;
     state.enabled = enabled;
     run += 1;
@@ -197,7 +198,36 @@ export const useMcpActivity = () => {
     schedule(0);
   };
 
+  /** À appeler quand l'utilisateur active ou coupe la fonction. */
+  const setEnabled = (enabled: boolean) => {
+    apply(enabled);
+    try {
+      localStorage.setItem(CHANGED_KEY, String(Date.now()));
+    } catch {
+      // Sans stockage, un autre onglet ne l'apprendra qu'à son rechargement.
+    }
+  };
+
   const onVisibility = () => schedule(0);
+
+  /** Toute erreur vaut « rien à changer ». */
+  const readSettings = async () => {
+    const current = run;
+    try {
+      const { enabled } = await mcpService.settings();
+      if (!started || current !== run) return;
+      apply(enabled);
+      // Web : prolonge le droit d'accès. Bureau : remet le pont à jour.
+      if (enabled) await (isWeb ? mcpService.visit() : mcpService.launch());
+    } catch {
+      // Fonction absente de ce serveur, ou non autorisée : rien à surveiller.
+    }
+  };
+
+  /** Activée ou coupée dans un autre onglet, où l'écran d'accord s'ouvre toujours. */
+  const onStorage = ({ key }: StorageEvent) => {
+    if (key === CHANGED_KEY) void readSettings();
+  };
 
   const setupWindowSync = () => {
     if (hasSetupWindowSync) return;
@@ -231,23 +261,16 @@ export const useMcpActivity = () => {
     if (windowSync.isPopupWindow) return;
     started = true;
     document.addEventListener('visibilitychange', onVisibility);
-    const current = run;
-    try {
-      const { enabled } = await mcpService.settings();
-      if (!started || current !== run || !enabled) return;
-      setEnabled(true);
-      // Web : prolonge le droit d'accès. Bureau : remet le pont à jour.
-      await (isWeb ? mcpService.visit() : mcpService.launch());
-    } catch {
-      // Fonction absente de ce serveur, ou non autorisée : rien à surveiller.
-    }
+    window.addEventListener('storage', onStorage);
+    await readSettings();
   };
 
   const stop = () => {
     document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('storage', onStorage);
     if (windowSync.isPopupWindow) return;
     started = false;
-    setEnabled(false);
+    apply(false);
     clear();
   };
 

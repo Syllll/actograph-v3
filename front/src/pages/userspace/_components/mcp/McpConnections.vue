@@ -75,10 +75,11 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, onMounted, reactive } from 'vue';
+import { defineComponent, onBeforeUnmount, onMounted, reactive, watch } from 'vue';
 import { copyToClipboard, useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { mcpService, type McpWebConnection } from '@services/mcp/index.service';
+import { externalChangeRevision } from 'src/utils/observation-mutation-guard';
 
 /** Web : applications qui ont reçu un accès, et l'adresse à donner aux autres. */
 export default defineComponent({
@@ -99,6 +100,7 @@ export default defineComponent({
     const where = ({ application }: McpWebConnection) =>
       application.local ? t('mcp.connections.local') : application.redirectHost;
 
+    let generation = 0;
     const cut = async (id: number) => {
       state.cutting = id;
       try {
@@ -112,6 +114,8 @@ export default defineComponent({
       } finally {
         state.cutting = null;
       }
+      // Une liste demandée avant la coupure la montrerait encore.
+      generation += 1;
       // Sans relire la liste, qui perdrait les marques « Nouvelle connexion ».
       state.items = state.items.filter((item) => item.id !== id);
       $q.notify({ type: 'positive', message: t('mcp.connections.cutDone') });
@@ -119,12 +123,15 @@ export default defineComponent({
 
     const methods = {
       async load() {
+        const current = ++generation;
         try {
-          state.items = await mcpService.connections();
+          const items = await mcpService.connections();
+          if (current !== generation) return;
+          state.items = items;
           state.loaded = true;
           state.failed = false;
         } catch {
-          state.failed = true;
+          if (current === generation) state.failed = true;
         }
       },
       ask(item: McpWebConnection) {
@@ -150,7 +157,14 @@ export default defineComponent({
       timeStyle: 'short',
     });
 
-    onMounted(methods.load);
+    // L'accord se donne dans un autre onglet : la liste a pu changer au retour ici.
+    const onVisibility = () => { if (!document.hidden) void methods.load(); };
+    watch(externalChangeRevision, () => { void methods.load(); });
+    onMounted(() => {
+      document.addEventListener('visibilitychange', onVisibility);
+      return methods.load();
+    });
+    onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisibility));
 
     return { state, address, where, methods, formatDate };
   },
