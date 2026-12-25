@@ -20,6 +20,10 @@ export interface ChronicleTypePresentation {
   /** Clé i18n du nom long (menu de création). */
   readonly longLabelKey: string;
   readonly descriptionKey: string;
+  /** Clé i18n du type avec son article : « Votre chronique est … ». */
+  readonly currentPhraseKey: string;
+  /** Clé i18n du type visé : « Vous allez la passer en … ». */
+  readonly targetPhraseKey: string;
   /** Champs demandés à la création, dans l'ordre d'affichage. */
   readonly creationFields: readonly ChronicleCreationField[];
 }
@@ -28,6 +32,8 @@ const textKeys = (id: ChronicleTypeId) => ({
   labelKey: `chronicleTypes.${id}.label`,
   longLabelKey: `chronicleTypes.${id}.longLabel`,
   descriptionKey: `chronicleTypes.${id}.description`,
+  currentPhraseKey: `chronicleTypes.${id}.currentPhrase`,
+  targetPhraseKey: `chronicleTypes.${id}.targetPhrase`,
 });
 
 export const CHRONICLE_TYPE_PRESENTATION: Readonly<Record<ChronicleTypeId, ChronicleTypePresentation>> = {

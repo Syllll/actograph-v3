@@ -49,7 +49,7 @@ export const editChronicleTool: McpToolDefinition<EditChronicleInput> = {
           type: 'string',
           enum: [...CREATABLE_TYPES],
           description:
-            'Type of the chronicle, as in create_chronicle. Refused when its content does not allow it, for example between dates and elapsed times once it has readings. Only the user can make a video chronicle.',
+            'Type of the chronicle, as in create_chronicle. Refused when its content does not allow it, for example between dates and elapsed times once it has readings, or from readings typed by hand to live recording. Only the user can make a video chronicle.',
         },
       }),
       annotations: {

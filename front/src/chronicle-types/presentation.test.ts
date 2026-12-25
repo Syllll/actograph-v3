@@ -13,9 +13,13 @@ describe('présentation des types de chronique', () => {
   });
 
   it.each(CHRONICLE_TYPE_IDS)('%s : textes en français et en anglais', (id) => {
-    const { labelKey, longLabelKey, descriptionKey } = CHRONICLE_TYPE_PRESENTATION[id];
+    const {
+      labelKey, longLabelKey, descriptionKey, currentPhraseKey, targetPhraseKey,
+    } = CHRONICLE_TYPE_PRESENTATION[id];
     for (const messages of [fr, enUS]) {
-      for (const key of [labelKey, longLabelKey, descriptionKey]) expect(text(messages, key)).toEqual(expect.any(String));
+      for (const key of [labelKey, longLabelKey, descriptionKey, currentPhraseKey, targetPhraseKey]) {
+        expect([key, text(messages, key)]).toEqual([key, expect.any(String)]);
+      }
     }
   });
 

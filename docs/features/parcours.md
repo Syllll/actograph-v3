@@ -19,7 +19,7 @@ Parcours est l'un des cinq [types de chronique](types-de-chronique.md). Il racon
 
 `interface` n'est pas écrite : la chronique s'ouvre dans l'Atelier tant qu'aucun autre choix n'est enregistré. Toutes les options générales restent modifiables. L'unité de l'axe n'est pas imposée : l'axe automatique s'adapte à la durée visible.
 
-Convertir une chronique existante en Parcours ne pose que `newCategoryDefaults`, et `endRequired` si la saisie devient manuelle, chacune seulement si elle est absente. Les autres réglages (dates sans heures, frises, vue Plages) ne sont pas modifiés ; ils se règlent un à un. À l'inverse, convertir un Parcours vers un type en saisie directe retire `newCategoryDefaults` ; les réglages d'affichage restent.
+Convertir une chronique existante en Parcours ne pose que `newCategoryDefaults`, et `endRequired` si la saisie devient manuelle, chacune seulement si elle est absente. Les autres réglages (dates sans heures, frises, vue Plages) ne sont pas modifiés ; ils se règlent un à un. À l'inverse, convertir un Parcours vers un type en saisie directe, possible seulement sans relevé, retire `newCategoryDefaults` ; les réglages d'affichage restent.
 
 Le reste est commun à toutes les chroniques : le START fixe le début du graphe et des statistiques (voir [Relevés](../reading.md#parcours-de-saisie-manuelle)), et une nouvelle catégorie ou un nouvel observable reçoit une couleur encore libre (voir [Protocoles](../protocol.md)).
 

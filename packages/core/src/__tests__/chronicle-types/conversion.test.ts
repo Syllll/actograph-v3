@@ -43,6 +43,7 @@ const FILE = 'fichier';
 const SAME = 'sameType';
 const TIME = 'timeBasisHasReadings';
 const TIME_VIDEO = 'timeBasisHasVideo';
+const LIVE = 'entryToLiveHasReadings';
 const ENTRY = 'entryWhileRecording';
 const V_START = 'videoRecordingStarted';
 const V_OUT = 'videoCannotBeRemoved';
@@ -62,8 +63,8 @@ const READINGS_TABLE: Table = {
   direct: [SAME, TIME, TIME, OK, OK],
   chronometer: [TIME, SAME, FILE, OK, TIME],
   video: [`${TIME} ${TIME_VIDEO} ${V_OUT}`, V_OUT, SAME, OK, `${TIME} ${TIME_VIDEO} ${V_OUT}`],
-  manual: [OK, TIME, TIME, SAME, OK],
-  parcours: [OK, TIME, TIME, OK, SAME],
+  manual: [LIVE, `${TIME} ${LIVE}`, `${TIME} ${LIVE}`, SAME, OK],
+  parcours: [LIVE, `${TIME} ${LIVE}`, `${TIME} ${LIVE}`, OK, SAME],
 };
 
 // Une saisie manuelle ne s'enregistre pas en direct ; les deux dernières
@@ -72,8 +73,8 @@ const RECORDING_TABLE: Table = {
   direct: [SAME, TIME, `${TIME} ${V_START}`, ENTRY, ENTRY],
   chronometer: [TIME, SAME, V_START, ENTRY, `${TIME} ${ENTRY}`],
   video: [`${TIME} ${TIME_VIDEO} ${V_OUT}`, V_OUT, SAME, ENTRY, `${TIME} ${TIME_VIDEO} ${ENTRY} ${V_OUT}`],
-  manual: [ENTRY, `${TIME} ${ENTRY}`, `${TIME} ${ENTRY} ${V_START}`, SAME, OK],
-  parcours: [ENTRY, `${TIME} ${ENTRY}`, `${TIME} ${ENTRY} ${V_START}`, OK, SAME],
+  manual: [`${LIVE} ${ENTRY}`, `${TIME} ${LIVE} ${ENTRY}`, `${TIME} ${LIVE} ${ENTRY} ${V_START}`, SAME, OK],
+  parcours: [`${LIVE} ${ENTRY}`, `${TIME} ${LIVE} ${ENTRY}`, `${TIME} ${LIVE} ${ENTRY} ${V_START}`, OK, SAME],
 };
 
 const STARTED_TABLE: Table = {
@@ -139,9 +140,10 @@ describe('résultat d’une conversion', () => {
           if (!there.patch) continue;
           const converted = apply(observation, there.patch);
           const back = planChronicleConversion(converted, from, { ...base, timeBasis: facts.timeBasis });
-          // Seule une vidéo jointe empêche de revenir à l'identique.
+          // Une vidéo jointe, ou des relevés passés en saisie manuelle, empêchent de revenir à l'identique.
           if (!there.reversible) {
-            if (back.patch) expect(readChronicleFacts(apply(converted, back.patch)).video).toBe(true);
+            if (there.noReturnReason === 'readingsStayManual') expect(back.blockers).toContain(LIVE);
+            else if (back.patch) expect(readChronicleFacts(apply(converted, back.patch)).video).toBe(true);
             continue;
           }
           expect(back.patch).not.toBeNull();
@@ -211,7 +213,8 @@ describe('fichier vidéo resté sur une chronique en dates', () => {
   it('se convertit comme une observation en direct, sans toucher au fichier', () => {
     for (const to of ['manual', 'parcours'] as const) {
       const plan = planChronicleConversion(orphan, to, WITH_READINGS);
-      expect(plan).toMatchObject({ from: 'direct', allowed: true, reversible: true });
+      // Le fichier sans effet ne compte pas : seuls les relevés empêchent le retour.
+      expect(plan).toMatchObject({ from: 'direct', allowed: true, noReturnReason: 'readingsStayManual' });
       expect(plan.patch).not.toHaveProperty('videoPath');
       expect(plan.effects).not.toContain('videoHidden');
     }
@@ -241,12 +244,12 @@ describe('PATCH et effets', () => {
     const inFull = { ...sample('parcours'), meta: { ...sample('parcours').meta, interface: 'full' } };
     expect(effects(sample('parcours'), 'manual')).toEqual(['interfaceToFull']);
     expect(effects(inFull, 'manual')).toEqual([]);
-    expect(effects(sample('manual'), 'parcours')).toEqual(['interfaceToAtelier']);
+    expect(effects(sample('manual'), 'parcours')).toEqual(['interfaceToAtelier', 'categoryDefaultsSet']);
   });
 
   it('newCategoryDefaults : retiré quand la saisie devient directe, gardé sinon', () => {
     const parcours = sample('parcours');
-    const toDirect = planChronicleConversion(parcours, 'direct', WITH_READINGS).patch as ChronicleConversionPatch;
+    const toDirect = planChronicleConversion(parcours, 'direct', EMPTY).patch as ChronicleConversionPatch;
     expect(toDirect.meta).toEqual({
       chronicleType: 'direct', interface: null, entryMode: null, newCategoryDefaults: null,
     });
@@ -264,7 +267,9 @@ describe('PATCH et effets', () => {
   it('direct → manual', () => {
     const plan = planChronicleConversion({ mode: 'calendar', meta: null }, 'manual', WITH_READINGS);
     expect(plan.effects).toEqual(['entryToManual']);
-    expect(plan.reversible).toBe(true);
+    expect(plan).toMatchObject({ reversible: false, noReturnReason: 'readingsStayManual' });
+    expect(planChronicleConversion({ mode: 'calendar', meta: null }, 'manual', EMPTY))
+      .toMatchObject({ reversible: true, noReturnReason: null });
     expect(plan.patch).toEqual({
       meta: { chronicleType: 'manual', interface: null, entryMode: 'manual', endRequired: true },
     });
@@ -272,7 +277,7 @@ describe('PATCH et effets', () => {
 
   it('direct → parcours pose les réglages des nouvelles lignes', () => {
     const plan = planChronicleConversion({ mode: null }, 'parcours', WITH_READINGS);
-    expect(plan.effects).toEqual(['interfaceToAtelier', 'entryToManual']);
+    expect(plan.effects).toEqual(['interfaceToAtelier', 'entryToManual', 'categoryDefaultsSet']);
     expect(plan.patch).toEqual({
       meta: {
         chronicleType: 'parcours',
@@ -286,7 +291,9 @@ describe('PATCH et effets', () => {
 
   it('parcours → chronometer change la base de temps et la saisie', () => {
     const plan = planChronicleConversion(sample('parcours'), 'chronometer', EMPTY);
-    expect(plan.effects).toEqual(['interfaceToFull', 'timeBasisToChronometer', 'entryToLive']);
+    expect(plan.effects).toEqual([
+      'interfaceToFull', 'timeBasisToChronometer', 'entryToLive', 'durationsShownInDays', 'categoryDefaultsRemoved',
+    ]);
     expect(plan.patch).toEqual({
       mode: 'chronometer',
       meta: { chronicleType: 'chronometer', interface: null, entryMode: null, newCategoryDefaults: null },
@@ -336,16 +343,18 @@ describe('PATCH et effets', () => {
       videoPath: VIDEO,
       meta: { chronicleType: 'video', interface: null, entryMode: null },
     });
-    expect(planChronicleConversion(sample('manual', 'chronometer'), 'video', context).allowed).toBe(true);
+    expect(planChronicleConversion(sample('manual', 'chronometer'), 'video', context).blockers).toEqual([LIVE]);
     expect(planChronicleConversion(sample('direct'), 'video', context).blockers).toEqual(['timeBasisHasReadings']);
   });
 
   it('une vidéo déjà jointe suit la chronique, même avec des relevés', () => {
     const toManual = planChronicleConversion(sample('video'), 'manual', { ...WITH_READINGS, videoPath: '/autre.mp4' });
     expect(toManual.patch).not.toHaveProperty('videoPath');
-    expect(toManual.reversible).toBe(true);
+    expect(toManual).toMatchObject({ reversible: false, noReturnReason: 'readingsStayManual' });
     const manual = apply(sample('video'), toManual.patch as ChronicleConversionPatch);
-    expect(planChronicleConversion(manual, 'video', WITH_READINGS)).toMatchObject({
+    expect(planChronicleConversion(manual, 'video', WITH_READINGS).blockers).toEqual([LIVE]);
+    // Vide, elle revient au type Vidéo avec son fichier.
+    expect(planChronicleConversion(manual, 'video', EMPTY)).toMatchObject({
       allowed: true, needsVideoFile: false, effects: ['entryToLive'],
     });
   });
@@ -378,5 +387,79 @@ describe('PATCH et effets', () => {
         chronicleType: 'manual', interface: null, entryMode: 'manual', endRequired: true,
       });
     }
+  });
+});
+
+describe('conséquences annoncées', () => {
+  const effects = (from: Sample, to: ChronicleTypeId, context: ChronicleConversionContext) =>
+    planChronicleConversion(from, to, context).effects;
+  const AUTOMATIC: ChronicleConversionContext = { ...EMPTY, hasAutomaticStart: true, missingEnd: true };
+  const UNFINISHED: ChronicleConversionContext = { ...WITH_READINGS, missingEnd: true };
+  const inDurations = sample('manual', 'chronometer');
+
+  it.each<[string, Sample, ChronicleTypeId, string[]]>([
+    ['parcours → direct', sample('parcours'), 'direct', [LIVE]],
+    ['manual → direct', sample('manual'), 'direct', [LIVE]],
+    ['manual en durées → chronometer', inDurations, 'chronometer', [LIVE]],
+    ['manual en durées → video', inDurations, 'video', [LIVE]],
+  ])('saisie à la main → en direct, %s : seulement sur une chronique vide', (_label, from, to, blockers) => {
+    const context = { ...UNFINISHED, videoPath: VIDEO };
+    expect(planChronicleConversion(from, to, context))
+      .toMatchObject({ allowed: false, blockers, patch: null, needsVideoFile: false });
+    // Vide, avec ou sans Début automatique.
+    for (const empty of [EMPTY, AUTOMATIC]) {
+      expect(planChronicleConversion(from, to, { ...empty, videoPath: VIDEO }))
+        .toMatchObject({ allowed: true, blockers: [] });
+    }
+  });
+
+  it('en direct ou Parcours ↔ saisie manuelle : permis avec des relevés', () => {
+    for (const [from, to] of [['direct', 'manual'], ['direct', 'parcours'], ['chronometer', 'manual'],
+      ['video', 'manual'], ['parcours', 'manual'], ['manual', 'parcours']] as const) {
+      expect(planChronicleConversion(sample(from), to, WITH_READINGS).allowed).toBe(true);
+    }
+  });
+
+  it('vers une saisie manuelle : la Fin manquante bloque les statistiques, si elle est exigée', () => {
+    expect(effects(sample('direct'), 'manual', UNFINISHED)).toEqual(['entryToManual', 'endReadingRequired']);
+    expect(effects(sample('direct'), 'manual', WITH_READINGS)).toEqual(['entryToManual']);
+    expect(effects({ mode: 'calendar', meta: { endRequired: false } }, 'manual', UNFINISHED)).toEqual(['entryToManual']);
+    // Elle manquait déjà : rien ne change entre deux saisies manuelles.
+    expect(effects(sample('parcours'), 'manual', UNFINISHED)).toEqual(['interfaceToFull']);
+  });
+
+  it('dates seules : heures masquées en direct, jours seulement en durées', () => {
+    expect(effects(sample('parcours'), 'direct', EMPTY)).toContain('hoursStayHidden');
+    expect(effects(sample('parcours'), 'manual', EMPTY)).not.toContain('hoursStayHidden');
+    const toChronometer = effects(sample('parcours'), 'chronometer', EMPTY);
+    expect(toChronometer).toContain('durationsShownInDays');
+    expect(toChronometer).not.toContain('hoursStayHidden');
+  });
+
+  it('newCategoryDefaults : annoncé seulement s’il est posé ou retiré', () => {
+    expect(effects(sample('parcours'), 'direct', EMPTY)).toContain('categoryDefaultsRemoved');
+    expect(effects(sample('manual'), 'parcours', EMPTY)).toContain('categoryDefaultsSet');
+    const kept = { ...sample('manual'), meta: { ...sample('parcours').meta, chronicleType: 'manual' } };
+    expect(effects(kept, 'parcours', EMPTY)).not.toContain('categoryDefaultsSet');
+  });
+
+  it.each<[string, Sample, ChronicleTypeId, ChronicleConversionContext, string | null]>([
+    ['manual → direct', sample('manual'), 'direct', AUTOMATIC, 'automaticStartRemoved'],
+    ['parcours → video', sample('parcours'), 'video', AUTOMATIC, 'automaticStartRemoved'],
+    ['manual en durées → parcours', inDurations, 'parcours', AUTOMATIC, 'automaticStartReplaced'],
+    ['manual → parcours', sample('manual'), 'parcours', AUTOMATIC, null],
+    ['chronometer → parcours', sample('chronometer'), 'parcours', EMPTY, 'automaticStartAdded'],
+    ['direct → manual, avec relevés', sample('direct'), 'manual', WITH_READINGS, null],
+  ])('Début automatique, %s : %#', (_label, from, to, context, expected) => {
+    expect(effects(from, to, context).filter((effect) => effect.startsWith('automaticStart')))
+      .toEqual(expected ? [expected] : []);
+  });
+
+  it('annotations : déplacées seulement si la base de temps change', () => {
+    const annotations = { v: 1, visible: true, items: [{ id: 'a', kind: 'note', at: 1000, text: 'Note' }] };
+    const noted = { ...sample('chronometer'), meta: { ...sample('chronometer').meta, annotations } };
+    expect(effects(noted, 'direct', EMPTY)).toContain('annotationsMoved');
+    expect(effects(noted, 'manual', EMPTY)).not.toContain('annotationsMoved');
+    expect(effects(sample('chronometer'), 'direct', EMPTY)).not.toContain('annotationsMoved');
   });
 });
