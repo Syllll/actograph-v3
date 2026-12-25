@@ -43,7 +43,7 @@
 <script lang="ts">
 /** Logo de l'application, habillé d'un petit détail à certaines périodes de l'année. */
 import { defineComponent } from 'vue';
-import { seasonalDecoration } from 'src/utils/seasonal-decoration';
+import { seasonalDecoration } from '@actograph/core';
 
 export default defineComponent({
   name: 'AppLogo',

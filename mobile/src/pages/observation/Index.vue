@@ -6,7 +6,7 @@
         <!-- Left: Edit or Cancel -->
         <q-btn
           v-if="editMode.sharedState.isEditing"
-          flat round icon="mdi-close" color="negative" size="md"
+          flat round icon="mdi-close" color="red-3" size="md"
           aria-label="Annuler l'édition"
           :disable="editMode.sharedState.isSaving"
           @click="methods.cancelEditMode"
@@ -139,7 +139,7 @@
     <q-page-sticky v-if="!editMode.sharedState.isEditing" position="bottom-left" :offset="[18, 18]">
       <q-btn
         round
-        color="info"
+        color="info-strong"
         icon="mdi-comment-plus"
         size="lg"
         aria-label="Ajouter un commentaire"
@@ -150,7 +150,7 @@
     <!-- Dialog ajout commentaire -->
     <q-dialog v-model="state.showAddCommentDialog">
       <q-card style="min-width: 320px">
-        <q-card-section class="bg-info text-white">
+        <q-card-section class="bg-info-strong text-white">
           <div class="text-h6">Nouveau commentaire</div>
         </q-card-section>
 
@@ -177,7 +177,7 @@
         <q-card-actions align="right" class="q-px-md q-pb-md">
           <q-btn flat label="Annuler" v-close-popup />
           <q-btn
-            color="info"
+            color="info-strong"
             label="Ajouter"
             @click="methods.addComment"
             :loading="state.savingComment"
@@ -379,7 +379,7 @@
                       round
                       dense
                       icon="mdi-plus"
-                      color="positive"
+                      color="control"
                       aria-label="Ajouter observable"
                       @click="methods.openAddObservableForCategory(category)"
                     />
@@ -388,7 +388,7 @@
                       round
                       dense
                       icon="mdi-pencil"
-                      color="info"
+                      color="notice"
                       aria-label="Renommer"
                       @click="methods.openRenameCategory(category)"
                     />
@@ -397,7 +397,7 @@
                       round
                       dense
                       icon="mdi-delete"
-                      color="negative"
+                      color="danger"
                       aria-label="Supprimer catégorie"
                       @click="methods.deleteCategory(category)"
                     />
@@ -424,7 +424,7 @@
                       round
                       dense
                       icon="mdi-pencil"
-                      color="info"
+                      color="notice"
                       aria-label="Renommer"
                       @click="methods.openRenameObservable(category, observable)"
                     />
@@ -433,7 +433,7 @@
                       round
                       dense
                       icon="mdi-delete"
-                      color="negative"
+                      color="danger"
                       aria-label="Supprimer"
                       @click="methods.deleteObservable(category, observable)"
                     />
@@ -508,7 +508,7 @@ import { DPage, DraggableCategory } from '@components';
 import type { IProtocolItemWithChildren } from '@database/repositories/protocol.repository';
 import { useProtocolDraft } from '@composables/use-protocol-draft';
 import { protocolRepository } from '@database/repositories/protocol.repository';
-import { isRecordingActiveFromReadings, convertMobileReadings } from '@actograph/core';
+import { isRecordingActiveFromReadings, isStateEndObservable, convertMobileReadings } from '@actograph/core';
 
 export default defineComponent({
   name: 'ObservationPage',
@@ -623,7 +623,8 @@ export default defineComponent({
 
     const methods = {
       getDefaultContinuousObservableName: (category: IProtocolItemWithChildren): string | null => {
-        const observables = category.children ?? [];
+        // L'observable réservé de fin n'est jamais l'état par défaut.
+        const observables = (category.children ?? []).filter((observable) => !isStateEndObservable(observable));
         if (category.action !== 'continuous' || observables.length === 0) {
           return null;
         }

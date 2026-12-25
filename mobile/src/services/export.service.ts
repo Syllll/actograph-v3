@@ -1,7 +1,12 @@
 import { observationRepository } from '@database/repositories/observation.repository';
 import { protocolRepository, type IProtocolItemWithChildren } from '@database/repositories/protocol.repository';
 import { readingRepository, type ReadingType } from '@database/repositories/reading.repository';
-import { ObservationModeEnum, ReadingTypeEnum, type IGraphPreferences } from '@actograph/core';
+import {
+  inferObservationModeFromMobileReadings,
+  ObservationModeEnum,
+  ReadingTypeEnum,
+  type IGraphPreferences,
+} from '@actograph/core';
 import {
   buildGraphPreferencesForMobileExport,
   sanitizeMetaForExport,
@@ -18,6 +23,7 @@ export interface IJchronicExport {
   observation: {
     name: string;
     description?: string;
+    videoPath?: string;
     mode?: ObservationModeEnum;
     meta?: Record<string, unknown>;
     createdAt: string;
@@ -33,6 +39,7 @@ export interface IJchronicExport {
 
 export interface IJchronicProtocolItem {
   name: string;
+  description?: string;
   type: 'category' | 'observable';
   action?: string;
   order?: number;
@@ -75,10 +82,21 @@ class ExportService {
     return mapping[type];
   }
 
-  private mapObservationMode(mode?: string): ObservationModeEnum {
-    return mode?.toLowerCase() === ObservationModeEnum.Chronometer
+  /**
+   * D'anciennes versions du mobile écrivaient des dates réelles dans des
+   * chroniques au chronomètre : si aucun relevé n'est une durée, elles partent
+   * en dates. Un mélange garde le mode de la chronique d'origine.
+   */
+  private resolveExportedMode(
+    mode: string | undefined,
+    readings: readonly { date: string }[],
+  ): ObservationModeEnum {
+    const hasDuration = readings.some(
+      (reading) => inferObservationModeFromMobileReadings(mode, [reading]) === ObservationModeEnum.Chronometer,
+    );
+    return hasDuration
       ? ObservationModeEnum.Chronometer
-      : ObservationModeEnum.Calendar;
+      : inferObservationModeFromMobileReadings(mode, readings) ?? ObservationModeEnum.Calendar;
   }
 
   /**
@@ -112,15 +130,16 @@ class ExportService {
         observation: {
           name: observation.name,
           description: observation.description,
-          mode: this.mapObservationMode(observation.mode),
+          videoPath: observation.video_path || undefined,
+          mode: this.resolveExportedMode(observation.mode, readings),
           // meta n'est inclus que si présent (compat ascendante).
           meta: observation.meta ?? undefined,
           createdAt: observation.created_at || new Date().toISOString(),
           updatedAt: observation.updated_at || new Date().toISOString(),
         },
         protocol: {
-          name: observation.name,
-          description: observation.description,
+          name: protocol?.name || observation.name,
+          description: (protocol?.name ? protocol.description : observation.description) ?? undefined,
           items: this.convertProtocolItems(protocolItems),
         },
         readings: readings.map((r) => ({
@@ -179,6 +198,7 @@ class ExportService {
         name: item.name,
         type: item.type,
       };
+      if (item.description) exportItem.description = item.description;
 
       const graphPreferences = buildGraphPreferencesForMobileExport(item, categoryIdToName);
       if (graphPreferences) {

@@ -1,4 +1,4 @@
-import { easterSundayUtc, seasonalDecoration } from './seasonal-decoration';
+import { easterSundayUtc, seasonalDecoration } from '../../utils/seasonal-decoration';
 
 const on = (year: number, month: number, day: number) =>
   seasonalDecoration(new Date(year, month - 1, day, 12));

@@ -206,7 +206,7 @@ Détails : [historique des versions](features/historique-des-versions.md).
 | Application | Pour qui, pour quoi | État au 24 décembre 2026 |
 |---|---|---|
 | **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.1.3** |
-| **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe | Code en version 1.3.6. [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
+| **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. 🧪 Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.7. [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
 | **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | En ligne sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
 
@@ -252,4 +252,4 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 - **Les nouveautés d'une mise à jour** 🧪 demandent un accès à Internet. Sans lui, la fenêtre indique que le détail n'est pas disponible et l'installation reste proposée.
 - **Les assistants IA** 🧪 n'ont pas été essayés sur Windows ni macOS, ni avec les applications d'IA hébergées. L'IA ne peut ni enregistrer en direct, ni toucher aux vidéos, ni fusionner des chroniques.
 - **Le cloud** transporte des chroniques sur demande. Il ne synchronise pas les postes en continu.
-- **Le mobile** ne connaît pas les types de chronique et n'affiche pas les traits verticaux ; il conserve ces réglages. 🧪 Il affiche les annotations, sans pouvoir les modifier.
+- **Le mobile** n'affiche pas le type d'une chronique, ne montre aucune statistique et ne modifie pas le graphe. 🧪 Il dessine le graphe avec les réglages et les annotations du bureau, et rend la chronique au bureau sans perte. La plage de temps choisie sur le bureau n'y est pas appliquée : le graphe entier est affiché.

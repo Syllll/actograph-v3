@@ -57,7 +57,7 @@
       </q-card-section>
 
       <q-card-actions align="right" class="q-px-md q-pb-md">
-        <q-btn flat label="Annuler" color="grey-7" @click="onCancelClick" :disable="state.isLoading" />
+        <q-btn flat label="Annuler" color="muted" @click="onCancelClick" :disable="state.isLoading" />
         <q-btn
           color="primary"
           label="Se connecter"

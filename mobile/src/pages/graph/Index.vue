@@ -3,13 +3,13 @@
     <!-- Conteneur principal avec positionnement absolu -->
     <div class="graph-page">
       <div class="graph-header row items-center q-px-sm q-py-xs">
-        <div v-if="hasReadingsAfterLastStop" class="text-warning text-caption row items-center col">
+        <div v-if="hasReadingsAfterLastStop" class="text-control text-caption row items-center col">
           <q-icon name="warning" size="xs" class="q-mr-xs" />
           <span>{{ $t('graphUi.readingsAfterLastStopWarning') }}</span>
         </div>
         <div
           v-else-if="graph.hasCategoryDrawErrors.value"
-          class="text-warning text-caption row items-center col"
+          class="text-control text-caption row items-center col"
         >
           <q-icon name="warning" size="xs" class="q-mr-xs" />
           <span class="col">{{ $t('graphUi.categoryDrawErrorsWarning') }}</span>
@@ -17,15 +17,15 @@
             flat
             dense
             no-caps
-            color="warning"
+            color="control"
             :label="$t('graphUi.categoryDrawErrorsRetry')"
             @click="graph.methods.retryDraw"
           />
         </div>
-        <div v-else-if="graph.sharedState.error" class="text-negative text-caption row items-center">
+        <div v-else-if="graph.sharedState.error" class="text-danger text-caption row items-center">
           <q-icon name="warning" size="xs" class="q-mr-xs" />
           <span class="col">{{ graph.sharedState.error }}</span>
-          <q-btn flat dense no-caps color="negative" label="Réessayer" @click="graph.methods.initGraph" />
+          <q-btn flat dense no-caps color="danger" label="Réessayer" @click="graph.methods.initGraph" />
         </div>
         <div v-else class="text-caption text-muted col">
           {{ graph.sharedState.ready ? 'Graphique prêt' : 'En attente...' }}
@@ -53,7 +53,7 @@
         
         <!-- Loading overlay - SUPERPOSÉ au canvas, ne le détruit pas -->
         <div v-if="graph.sharedState.loading" class="loading-overlay column items-center justify-center">
-          <q-spinner-dots color="primary" size="50px" />
+          <q-spinner-dots color="control" size="50px" />
           <div class="text-body2 text-muted q-mt-md">Chargement du graphique...</div>
         </div>
         

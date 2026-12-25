@@ -1,4 +1,4 @@
-import { ObservationModeEnum, ReadingTypeEnum } from '../../enums';
+import { DisplayModeEnum, ObservationModeEnum, ReadingTypeEnum } from '../../enums';
 import { convertMobileObservation, convertMobileProtocolItems, mapDisplayMode } from '../../utils/mobile-compat';
 
 const protocolItems = [
@@ -18,11 +18,31 @@ const protocolItems = [
 ];
 
 describe('mobile-compat', () => {
-  it('ne reconnaît pas le trait vertical, que le mobile ne dessine pas (repli Normal)', () => {
-    expect(mapDisplayMode('verticalLine')).toBeUndefined();
-    expect(mapDisplayMode('frieze')).toBe('frieze');
+  it('reconnaît tous les modes de tracé, trait vertical compris', () => {
+    for (const mode of Object.values(DisplayModeEnum)) {
+      expect(mapDisplayMode(mode)).toBe(mode);
+    }
+    expect(mapDisplayMode('inconnu')).toBeUndefined();
   });
 
+  it('rend au graphe la visibilité, les étiquettes, le groupe ciblé et les descriptions', () => {
+    const [category] = convertMobileProtocolItems([
+      {
+        id: 1,
+        name: 'Contexte',
+        description: 'Où et avec qui',
+        type: 'category',
+        meta: { graphExtras: { visible: false, supportGroupName: 'Travail', showLabel: 'oui' } },
+        children: [
+          { id: 2, name: 'Seul', type: 'observable', meta: { graphExtras: { showLabel: false } } },
+        ],
+      },
+    ]);
+    expect(category.description).toBe('Où et avec qui');
+    // Une valeur invalide est ignorée.
+    expect(category.graphPreferences).toEqual({ visible: false, supportGroupName: 'Travail' });
+    expect(category.children?.[0].graphPreferences).toEqual({ showLabel: false });
+  });
 
   it('treats mobile absolute readings as calendar even when legacy rows say chronometer', () => {
     const observation = convertMobileObservation(

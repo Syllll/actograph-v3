@@ -12,6 +12,10 @@ export interface IObservationEntity extends IBaseEntity {
    * Null pour les chroniques créées avant la migration 003 (compat ascendante).
    */
   meta?: Record<string, unknown> | null;
+  /** Vidéo jointe sur le bureau : illisible ici, gardée pour l'export. */
+  video_path?: string | null;
+  /** Instant réel (ISO) du zéro du chronomètre pendant un enregistrement ; jamais exporté. */
+  chronometer_origin?: string | null;
   deleted_at?: string;
 }
 
@@ -191,14 +195,15 @@ export class ObservationRepository extends SoftDeleteRepository<IObservationEnti
    * Create observation with protocol
    */
   async createWithProtocol(
-    observation: Omit<IObservationEntity, 'id' | 'created_at' | 'updated_at'>
+    observation: Omit<IObservationEntity, 'id' | 'created_at' | 'updated_at'>,
+    protocol: { name?: string | null; description?: string | null } = {}
   ): Promise<IObservationEntity> {
     // Create observation
     const created = await this.create(observation);
 
     // Create empty protocol
-    const protocolSql = 'INSERT INTO protocols (observation_id) VALUES (?)';
-    await sqliteService.run(protocolSql, [created.id]);
+    const protocolSql = 'INSERT INTO protocols (observation_id, name, description) VALUES (?, ?, ?)';
+    await sqliteService.run(protocolSql, [created.id, protocol.name ?? null, protocol.description ?? null]);
 
     return created;
   }

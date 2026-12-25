@@ -12,10 +12,17 @@ export function useObservationLaunch() {
   const chronicle = useChronicle();
   let isDuplicating = false;
 
-  const launchObservation = (options?: {
+  interface LaunchOptions {
     onChronicleListChanged?: () => void | Promise<void>;
-  }) => {
+  }
+
+  const launchObservation = (options?: LaunchOptions) => {
     if (!chronicle.sharedState.currentChronicle) {
+      return;
+    }
+
+    if (!chronicle.canRecord.value) {
+      startNewObservation(options);
       return;
     }
 
@@ -49,55 +56,58 @@ export function useObservationLaunch() {
         return;
       }
 
-      if (choice !== 'new') {
-        return;
+      if (choice === 'new') {
+        startNewObservation(options);
       }
-
-      const current = chronicle.sharedState.currentChronicle;
-      if (!current) return;
-
-      const sourceId = current.id;
-
-      $q.dialog({
-        title: 'Nouvelle observation',
-        message:
-          'Une nouvelle chronique sera créée avec le même protocole mais sans relevés. Les relevés actuels resteront dans la chronique d\'origine.',
-        cancel: true,
-        persistent: true,
-        ok: {
-          label: 'Repartir à zéro',
-          color: 'negative',
-        },
-      }).onOk(async () => {
-        if (isDuplicating) return;
-
-        isDuplicating = true;
-        $q.loading.show({ message: 'Création de la nouvelle chronique...' });
-        try {
-          const created = await chronicle.methods.duplicateForNewSession(sourceId);
-          await options?.onChronicleListChanged?.();
-          $q.notify({
-            type: 'positive',
-            message: 'Nouvelle chronique créée',
-            caption: created.name,
-            position: 'top',
-          });
-          router.push({ name: 'observation' });
-        } catch (error) {
-          console.error('Failed to start new observation session:', error);
-          $q.notify({
-            type: 'negative',
-            message: 'Erreur lors de la création de la nouvelle chronique',
-            caption: error instanceof Error ? error.message : 'Erreur inconnue',
-            position: 'top',
-          });
-        } finally {
-          isDuplicating = false;
-          $q.loading.hide();
-        }
-      });
     });
   };
 
-  return { launchObservation };
+  /** Propose une nouvelle chronique vide avec le protocole de celle qui est ouverte. */
+  const startNewObservation = (options?: LaunchOptions) => {
+    const current = chronicle.sharedState.currentChronicle;
+    if (!current) return;
+
+    const sourceId = current.id;
+
+    $q.dialog({
+      title: 'Nouvelle observation',
+      message:
+        'Une nouvelle chronique sera créée avec le même protocole mais sans relevés. La chronique actuelle ne change pas.',
+      cancel: true,
+      persistent: true,
+      ok: {
+        label: 'Créer',
+        color: 'accent-strong',
+      },
+    }).onOk(async () => {
+      if (isDuplicating) return;
+
+      isDuplicating = true;
+      $q.loading.show({ message: 'Création de la nouvelle chronique...' });
+      try {
+        const created = await chronicle.methods.duplicateForNewSession(sourceId);
+        await options?.onChronicleListChanged?.();
+        $q.notify({
+          type: 'positive',
+          message: 'Nouvelle chronique créée',
+          caption: created.name,
+          position: 'top',
+        });
+        router.push({ name: 'observation' });
+      } catch (error) {
+        console.error('Failed to start new observation session:', error);
+        $q.notify({
+          type: 'negative',
+          message: 'Erreur lors de la création de la nouvelle chronique',
+          caption: error instanceof Error ? error.message : 'Erreur inconnue',
+          position: 'top',
+        });
+      } finally {
+        isDuplicating = false;
+        $q.loading.hide();
+      }
+    });
+  };
+
+  return { launchObservation, startNewObservation };
 }

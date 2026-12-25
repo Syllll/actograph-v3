@@ -19,3 +19,4 @@ export * from './observation-graph-meta';
 export * from './state-ranges';
 export * from './chronicle-templates';
 export * from './graph-palettes';
+export * from './seasonal-decoration';

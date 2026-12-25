@@ -20,7 +20,9 @@ import type { IObservation, IProtocol, IProtocolItem, IReading, IGraphPreference
 import {
   MOBILE_GRAPH_STROKE_WIDTH_META_KEY,
   MOBILE_GRAPH_SUPPORT_CATEGORY_ID_META_KEY,
+  readMobileGraphExtras,
 } from './graph-preferences';
+import { EXCHANGE_CHRONOMETER_ZERO_MS } from '../exchange/documents';
 
 /**
  * Maps a mobile reading type string to the core enum.
@@ -96,6 +98,8 @@ export function mapDisplayMode(mode: string | null | undefined): DisplayModeEnum
       return DisplayModeEnum.Background;
     case 'frieze':
       return DisplayModeEnum.Frieze;
+    case 'verticalline':
+      return DisplayModeEnum.VerticalLine;
     default:
       return undefined;
   }
@@ -145,12 +149,16 @@ export function mapObservationMode(mode: string | null | undefined): Observation
   }
 }
 
-const CHRONOMETER_T0_TIME = new Date('1989-02-09T00:00:00.000Z').getTime();
 const CHRONOMETER_MODE_WINDOW_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 
-function inferObservationModeFromMobileReadings(
+/**
+ * Mode réel d'une chronique mobile. D'anciennes versions du mobile écrivaient
+ * des dates réelles dans des chroniques au chronomètre : elles se lisent en
+ * dates. Sans relevé, le mode enregistré fait foi.
+ */
+export function inferObservationModeFromMobileReadings(
   mode: string | null | undefined,
-  readings: IMobileReading[]
+  readings: ReadonlyArray<Pick<IMobileReading, 'date'>>
 ): ObservationModeEnum | undefined {
   const mappedMode = mapObservationMode(mode);
 
@@ -167,7 +175,7 @@ function inferObservationModeFromMobileReadings(
   }
 
   const looksLikeChronometerTime = readingTimes.every(
-    (time) => Math.abs(time - CHRONOMETER_T0_TIME) <= CHRONOMETER_MODE_WINDOW_MS
+    (time) => Math.abs(time - EXCHANGE_CHRONOMETER_ZERO_MS) <= CHRONOMETER_MODE_WINDOW_MS
   );
 
   return looksLikeChronometerTime
@@ -199,6 +207,7 @@ export interface IMobileProtocolItem {
   protocol_id?: number;
   parent_id?: number | null;
   name: string;
+  description?: string | null;
   type: string; // 'category' | 'observable'
   color?: string | null;
   action?: string | null;
@@ -218,6 +227,7 @@ export interface IMobileObservation {
   description?: string | null;
   type?: string;
   mode?: string; // 'Calendar' | 'Chronometer'
+  video_path?: string | null;
   meta?: Record<string, unknown> | null;
   createdAt?: string;
   updatedAt?: string;
@@ -258,20 +268,29 @@ export function convertMobileProtocolItems(items: IMobileProtocolItem[]): IProto
           ? String(rawSupportCategoryId)
           : undefined;
 
+    const extras = readMobileGraphExtras(meta);
+
     const graphPreferences: IGraphPreferences | undefined =
-      item.display_mode || item.background_pattern || item.color || strokeWidth !== undefined || supportCategoryId
+      item.display_mode ||
+      item.background_pattern ||
+      item.color ||
+      strokeWidth !== undefined ||
+      supportCategoryId ||
+      Object.keys(extras).length > 0
         ? {
             displayMode: mapDisplayMode(item.display_mode),
             backgroundPattern: mapBackgroundPattern(item.background_pattern),
             color: item.color || undefined,
             strokeWidth,
             supportCategoryId,
+            ...extras,
           }
         : undefined;
 
     const converted: IProtocolItem = {
       id: String(item.id),
       name: item.name,
+      ...(item.description ? { description: item.description } : {}),
       type: mapProtocolItemType(item.type),
       action: mapProtocolItemAction(item.action),
       graphPreferences,
@@ -321,6 +340,7 @@ export function convertMobileObservation(
     description: observation.description || undefined,
     type: ObservationType.Normal,
     mode: inferObservationModeFromMobileReadings(observation.mode, readings),
+    ...(observation.video_path ? { videoPath: observation.video_path } : {}),
     meta: observation.meta ?? undefined,
     protocol,
     readings: convertMobileReadings(readings),
