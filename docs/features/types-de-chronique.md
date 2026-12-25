@@ -16,7 +16,7 @@ Ces trois colonnes de faits sont ce dont le moteur, les statistiques et la saisi
 
 ## Où le type est enregistré
 
-Dans `observation.meta.chronicleType`, écrit à la création (`buildChronicleCreation`) et à chaque conversion. L'interface choisie est dans `meta.interface` (`atelier` ou `full`), écrite seulement quand on change d'interface.
+Dans `observation.meta.chronicleType`, écrit à la création (`buildChronicleCreation`) et à chaque conversion. L'interface n'est pas enregistrée.
 
 Ni `mode` ni une nouvelle colonne : la version de production 3.1.3 efface à l'import un `mode` qu'elle ne connaît pas, et perdrait une colonne à l'export. Elle conserve en revanche les clés de `meta` qu'elle ne connaît pas. Aucune migration de base ni changement de format `.jchronic` n'est donc nécessaire.
 
@@ -29,11 +29,11 @@ Les faits restent la vérité ; le type déclaré n'est retenu que s'il est comp
 
 `parcours` a les faits d'une saisie manuelle : il n'est jamais déduit (`mustBeDeclared`). Les chroniques existantes ont ainsi un type sans migration, et une ancienne version qui change un fait (joindre une vidéo, par exemple) ne rend pas le type faux. **Une vidéo ne compte qu'en durées**, comme à l'écran : sur une chronique en dates, un `videoPath` resté là (import, ancienne bascule de mode) est sans effet, et la chronique est une observation en direct, une saisie manuelle ou un Parcours. Un `mode` nul ou absent vaut dates ; un `meta` invalide est lu comme vide.
 
-L'interface suit le même principe (`resolveChronicleInterface`) : la préférence si le type la propose, sinon l'interface par défaut du type. L'ancienne valeur `parcours` se lit `atelier`.
+L'interface se déduit du type (`resolveChronicleInterface`) : c'est la première de ses `interfaces`.
 
-## Interface : un réglage séparé du type
+## Interface : déduite du type
 
-Basculer entre Atelier et interface complète n'écrit que `meta.interface` (`chronicleInterfaceMetaPatch`) : le type, les relevés et le protocole ne changent pas. Seule exception, un Parcours 3.1.12 ou 3.1.13 : son type est écrit en même temps, sinon remplacer la clé le ferait perdre. Voir [Atelier](atelier.md#type-interface-et-navigation).
+Passer d'une interface à l'autre est un détour : rien n'est écrit, le type, les relevés et le protocole ne changent pas. Jusqu'à la 3.3.0, le choix était enregistré dans `meta.interface` ; un `full` resté là est ignoré, et un Parcours s'ouvre dans l'Atelier. Voir [Atelier](atelier.md#type-interface-et-navigation).
 
 ## Conversions
 
@@ -57,7 +57,7 @@ Deux conversions sont sans retour (`noReturnReason`) : joindre une vidéo (`vide
 
 Le PATCH écrit `meta.chronicleType`, ajuste `meta.entryMode` et retire `meta.interface` : la chronique prend l'interface par défaut de son nouveau type. Il écrit `mode` ou `videoPath` seulement s'ils changent. Il pose `endRequired` quand la saisie devient manuelle, et les réglages de `conversionMeta` du type visé (pour Parcours, `newCategoryDefaults`), seulement s'ils sont absents. Quand la saisie devient directe, il retire `newCategoryDefaults` (valeur `null`) : sans cela, les nouvelles catégories d'une observation en direct resteraient des frises à fin explicite. C'est le seul réglage retiré ; les réglages d'affichage (`timeDisplayFormat`, frises, vue Plages) ne changent jamais. Aucun relevé saisi et aucun élément du protocole n'est modifié.
 
-Les effets annoncés comparent l'interface réellement ouverte avant et après : un Parcours déjà en interface complète, converti en Saisie manuelle, n'annonce pas de changement d'écran. De Vidéo à Saisie manuelle, `videoHidden` prévient que le lecteur disparaît alors que le fichier reste joint.
+Les effets annoncés comparent l'interface d'ouverture du type avant et après : un Parcours converti en Saisie manuelle annonce l'interface complète. De Vidéo à Saisie manuelle, `videoHidden` prévient que le lecteur disparaît alors que le fichier reste joint.
 
 **Message de confirmation.** Le dialogue dit d'abord ce qu'est la chronique et ce qu'elle va devenir (formes avec article dans `presentation.ts`), puis ce que deviennent les données, puis ce qui change (`conversionMessage`). « Vos données ne changent pas » n'est affiché que si aucun effet ne touche au Début automatique ni aux annotations. Les conséquences indirectes (Fin manquante, heures masquées, réglage des nouvelles catégories) sont aussi des effets du plan (`consequenceEffects`), jamais des conditions dans le composant.
 
@@ -113,4 +113,4 @@ Ces versions n'enregistraient pas de type : `meta.interface = 'parcours'` disait
 - une chronique d'un autre type (en direct, chronomètre, vidéo, saisie manuelle en durées) sur laquelle l'Atelier avait été activé s'ouvre désormais dans l'interface complète ;
 - un Parcours repassé en interface complète n'a plus la clé : il est lu comme Saisie manuelle, et se reconvertit en Parcours par le dialogue « Changer de type ».
 
-L'ancienne clé est remplacée à la première bascule d'interface (le type est alors écrit) ou retirée par une conversion.
+L'ancienne clé reste en place, comme déclaration du type, jusqu'à une conversion qui la retire.

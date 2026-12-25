@@ -244,11 +244,15 @@ describe('VerticalLineLayer', () => {
     const addLine = jest.spyOn(safeGraphicsUtils.SafeStrokeBatch.prototype, 'addLine');
     const layer = new VerticalLineLayer({} as Application, patternStore);
     layer.prepare(context([poste, lieu, sante, jalon({ supportGroupName: 'Emploi' })]));
-    expect(addLine.mock.calls.map((call) => call.slice(0, 4))).toEqual([
+    const lines = [
       [50, 60, 50, 200 + HALF_ROW],
       [200, 60, 200, 200 + HALF_ROW],
       [300, 60, 300, 200 + HALF_ROW],
-    ]);
+    ];
+    // D'abord un pixel d'écran, visible sur un graphe très réduit, puis l'épaisseur choisie.
+    expect(addLine.mock.calls.map((call) => call.slice(0, 4))).toEqual([...lines, ...lines]);
+    expect(addLine.mock.calls.map(([, , , , style]) => !!style.pixelLine))
+      .toEqual([true, true, true, false, false, false]);
   });
 
   it('ne crée aucun graphique sans catégorie en trait vertical (rendu historique)', () => {
@@ -263,7 +267,7 @@ describe('VerticalLineLayer', () => {
 });
 
 describe('GraphEngine : ordre des couches', () => {
-  it('place les traits au-dessus des arrière-plans et sous les frises et les séries', () => {
+  it('place les traits au-dessus des arrière-plans et des frises, sous les séries', () => {
     const dataArea = {
       getObservation: () => null,
       getProtocol: () => null,
@@ -288,8 +292,8 @@ describe('GraphEngine : ordre des couches', () => {
     const indexOf = (key: string) => order.indexOf(internals[key]!.container);
     expect(indexOf('sessionGapLayer')).toBe(0);
     expect(indexOf('backgroundLayer')).toBe(1);
-    expect(indexOf('verticalLineLayer')).toBe(2);
-    expect(indexOf('friezeLayer')).toBe(3);
+    expect(indexOf('verticalLineLayer')).toBe(3);
+    expect(indexOf('friezeLayer')).toBe(2);
     expect(indexOf('seriesLayer')).toBe(4);
     expect(indexOf('pauseLayer')).toBe(5);
   });

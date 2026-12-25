@@ -60,8 +60,25 @@ const date = new Date('2015-06-01T10:00:00.000Z');
 describe('useEventEditing', () => {
   it('lignes d’événements : catégories ponctuelles en trait vertical seulement', () => {
     expect(useEventEditing().eventLines.value).toEqual([
-      { categoryId: 'evt', categoryName: 'Événements', observableNames: ['Naissance'] },
+      { categoryId: 'evt', categoryName: 'Événements', observableNames: ['Naissance'], acrossGraph: true },
     ]);
+  });
+
+  it('acrossGraph : un trait vertical sans cible seulement', () => {
+    const vertical = { type: 'category', action: 'discrete', children: [] };
+    const added = [
+      { ...vertical, id: 'sur-ligne', name: 'Sur une ligne',
+        graphPreferences: { displayMode: 'verticalLine', supportCategoryId: 'poste' } },
+      { ...vertical, id: 'sur-groupe', name: 'Sur un groupe',
+        graphPreferences: { displayMode: 'verticalLine', supportGroupName: 'Emploi' } },
+    ];
+    mockProtocol._items.push(...(added as never[]));
+    try {
+      expect(useEventEditing().discreteLines.value.map((line) => [line.categoryId, line.acrossGraph]))
+        .toEqual([['evt', true], ['disc', false], ['sur-ligne', false], ['sur-groupe', false]]);
+    } finally {
+      mockProtocol._items.splice(-added.length);
+    }
   });
 
   it('catégorie ponctuelle sans trait vertical : pas une ligne d’événements, mais ses événements s’éditent', async () => {

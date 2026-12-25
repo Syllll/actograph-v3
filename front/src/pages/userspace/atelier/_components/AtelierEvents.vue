@@ -5,22 +5,26 @@
       flat
       dense
       no-caps
-      no-wrap
       align="left"
-      class="atelier-events__add-line"
-      icon="mdi-format-vertical-align-center"
-      :label="t('atelierUi.addEventLine')"
-      :disable="addingLine"
-      data-test="atelier-add-event-line"
-      @click="addLine"
-    />
+      class="atelier-events__first"
+      data-test="atelier-add-first-event"
+      @click="openFirst"
+    >
+      <q-icon :name="EVENT_LINE_ICON" class="atelier-events__first-icon" />
+      <span class="column items-start">
+        <span>{{ t('atelierUi.addEvent') }}</span>
+        <span class="atelier-events__caption">{{ t('atelierUi.eventCaption') }}</span>
+      </span>
+    </q-btn>
     <div
       v-for="line in events.eventLines.value"
       :key="line.categoryId"
       class="atelier-events__line row items-center no-wrap"
       :data-test="`atelier-event-line-${line.categoryId}`"
     >
-      <q-icon name="mdi-format-vertical-align-center" class="atelier-events__icon" />
+      <q-icon :name="EVENT_LINE_ICON" class="atelier-events__icon">
+        <q-tooltip>{{ t('atelierUi.eventCaption') }}</q-tooltip>
+      </q-icon>
       <q-input
         :model-value="drafts[line.categoryId] ?? line.categoryName"
         class="col atelier-events__name"
@@ -39,14 +43,15 @@
         v-if="editable"
         flat
         dense
-        round
-        size="sm"
+        no-caps
         icon="mdi-plus"
+        :label="t('atelierUi.add')"
+        class="atelier-events__add"
         :aria-label="t('atelierUi.addEvent')"
         :data-test="`atelier-add-event-${line.categoryId}`"
         @click="open(line, $event)"
       >
-        <q-tooltip>{{ t('atelierUi.addEvent') }}</q-tooltip>
+        <q-tooltip>{{ t('atelierUi.addEventHint') }}</q-tooltip>
       </q-btn>
       <q-btn
         v-if="!readOnly"
@@ -84,7 +89,7 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, reactive, ref } from 'vue';
+import { computed, defineComponent, reactive } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ProtocolItem } from '@services/observations/protocol.service';
 import { useEventEditing, type EventLine } from 'src/composables/use-event-editing';
@@ -93,12 +98,15 @@ import { useProtocolEditing } from 'src/composables/use-protocol-editing';
 import { nextAvailableName } from 'src/utils/protocol-groups';
 import { useObservation } from 'src/composables/use-observation';
 import EventPanelHost from 'src/components/ranges/EventPanelHost.vue';
+import { EVENT_LINE_ICON } from 'src/components/ranges/event-line-icon';
 import RemoveCategoryModal from 'src/pages/userspace/protocol/_components/RemoveCategoryModal.vue';
 
 /**
- * Lignes d'événements dans la colonne, comme les autres lignes : nom
- * modifiable, « + » pour poser un événement, menu pour supprimer la ligne
- * (confirmation seulement si elle porte des événements). Un événement posé se
+ * Événements : des traits verticaux sur tout le graphe, ce que l'icône et les
+ * textes disent avant le premier ajout. Sans événement, un seul bouton ouvre
+ * le panneau ; la ligne qui les porte est créée à la validation. Ensuite : nom
+ * modifiable, « Ajouter », menu pour supprimer la ligne (confirmation
+ * seulement si elle porte des événements). Un événement posé se
  * corrige depuis le graphe (`useGraphAdjusting`), dans le même petit panneau
  * (`useEventPanel`). Écriture par `useEventEditing` et `useProtocolEditing`.
  */
@@ -121,21 +129,16 @@ export default defineComponent({
 
     const protocolItems = () => (observation.protocol.sharedState.currentProtocol?._items ?? []) as ProtocolItem[];
 
-    const addingLine = ref(false);
-    const addLine = async () => {
-      if (addingLine.value) return;
-      addingLine.value = true;
-      try {
-        await events.addEventLine(nextAvailableName(t('atelierUi.eventLineName'), protocolItems().map((item) => item.name)));
-      } finally {
-        addingLine.value = false;
-      }
-    };
-
-    const open = (line: EventLine, event: MouseEvent) => {
-      if (!editable.value) return;
+    const anchorOf = (event: MouseEvent) => {
       const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect();
-      panel.create(line.categoryId, props.suggestedDate, rect ? { clientX: rect.left, clientY: rect.bottom } : null);
+      return rect ? { clientX: rect.left, clientY: rect.bottom } : null;
+    };
+    const openFirst = (event: MouseEvent) => {
+      const names = protocolItems().map((item) => item.name);
+      if (editable.value) panel.createFirst(nextAvailableName(t('atelierUi.eventLineName'), names), anchorOf(event));
+    };
+    const open = (line: EventLine, event: MouseEvent) => {
+      if (editable.value) panel.create(line.categoryId, props.suggestedDate, anchorOf(event));
     };
 
     const drafts = reactive<Record<string, string>>({});
@@ -174,8 +177,8 @@ export default defineComponent({
       events,
       editable,
       panel,
-      addingLine,
-      addLine,
+      EVENT_LINE_ICON,
+      openFirst,
       open,
       drafts,
       cancelDraft,
@@ -202,7 +205,8 @@ export default defineComponent({
 }
 
 .atelier-events__icon {
-  color: var(--text-muted);
+  margin-right: 4px;
+  color: var(--text-strong);
   font-size: 18px;
 }
 
@@ -219,7 +223,25 @@ export default defineComponent({
   }
 }
 
-.atelier-events__add-line {
-  font-size: 0.9rem;
+.atelier-events__first-icon {
+  margin-right: 8px;
+  font-size: 1.715em;
+}
+
+.atelier-events__caption {
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--text-muted);
+}
+
+.atelier-events__first,
+.atelier-events__add {
+  line-height: 1.3;
+}
+
+.atelier-events__add :deep(.q-icon.on-left) {
+  margin-right: 2px;
+  font-size: 18px;
 }
 </style>

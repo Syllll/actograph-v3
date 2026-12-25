@@ -271,7 +271,7 @@ function conversionMetaPatch(
       Object.entries(defaults).filter(([key]) => current[key] === undefined || current[key] === null),
     ),
     [CHRONICLE_TYPE_META_KEY]: target.id,
-    // La chronique prend l'interface par défaut de son nouveau type.
+    // L'ancienne valeur `'parcours'` déclarerait encore l'ancien type.
     [CHRONICLE_INTERFACE_META_KEY]: null,
     entryMode: target.entry === 'manual' ? 'manual' : null,
   };
@@ -351,7 +351,6 @@ export function planChronicleConversion(
   ];
 
   const blockers = changes.flatMap((change) => change.blockers);
-  // Le PATCH retire la préférence : la cible s'ouvre dans son interface par défaut.
   const nextInterface = target.interfaces[0];
   const interfaceChanges = resolveChronicleInterface(observation) !== nextInterface;
   const metaPatch = conversionMetaPatch(observation, before, target);

@@ -7,7 +7,6 @@ import {
   ATELIER_ROUTE_NAME,
   interfaceOfRoute,
   resolveHomeRouteName,
-  resolveOpeningRouteName,
   useChronicleInterface,
 } from 'src/composables/use-chronicle-interface';
 
@@ -36,10 +35,9 @@ export interface ChronicleNavStep {
  * « Statistiques », précédées d'une entrée vers l'Atelier si le type le
  * propose et qu'il n'est pas l'interface courante.
  *
- * Arriver sur une page vaut choix de l'interface (bouton Précédent du
+ * L'interface courante est celle de la page affichée (bouton Précédent du
  * navigateur, adresse tapée) si le type la propose ; sinon la chronique
- * revient à sa page habituelle et rien n'est écrit. Menu et page concordent
- * ainsi toujours.
+ * revient à sa page habituelle. Menu et page concordent ainsi toujours.
  */
 export const useChronicleNavigation = () => {
   const router = useRouter();
@@ -53,16 +51,6 @@ export const useChronicleNavigation = () => {
 
   const hasReadings = computed(
     () => observation.readings.sharedState.currentReadings.length > 0,
-  );
-
-  watch(
-    () => router.currentRoute.value?.name,
-    (name) => {
-      if (observation.sharedState.loading || !observation.sharedState.currentObservation) return;
-      const pageInterface = interfaceOfRoute(name);
-      // Sans effet si c'est l'interface courante ou si le type ne la propose pas.
-      if (pageInterface) chronicleInterface.writeChronicleInterface(pageInterface);
-    },
   );
 
   // Page d'une interface que le type ne propose pas : adresse tapée, bouton
@@ -165,23 +153,11 @@ export const useChronicleNavigation = () => {
     router.push(step.route);
   };
 
-  /**
-   * Après l'ouverture d'une chronique depuis une liste : la page d'arrivée de
-   * son interface si elle en a une (l'Atelier) ; sinon rien ne change (la page
-   * en cours reste affichée).
-   */
-  const openPreferredScreen = async (): Promise<void> => {
-    const current = observation.sharedState.currentObservation;
-    const name = current && resolveOpeningRouteName(current);
-    if (!name || router.currentRoute.value?.name === name) return;
-    await router.push({ name });
-  };
-
   return {
     steps,
     hasObservation,
     hasReadings,
     navigateTo,
-    openPreferredScreen,
+    openPreferredScreen: chronicleInterface.openPreferredScreen,
   };
 };

@@ -17,7 +17,7 @@ const mockObservation = {
   readings: { methods: { settleReadings: () => mockSettle() } },
 };
 jest.mock('quasar', () => ({ useQuasar: () => ({ notify: mockNotify }) }));
-jest.mock('vue-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('vue-router', () => ({ useRouter: () => ({  push: jest.fn() , currentRoute: { value: { name: 'user_home' } } }) }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('src/composables/use-leave-recording', () => ({

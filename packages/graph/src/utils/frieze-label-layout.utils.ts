@@ -43,8 +43,8 @@ export const FRIEZE_LABEL_OUTSIDE_COLOR = '#333333';
 /** Nature d'une étiquette : état de frise (défaut) ou trait vertical. */
 export type FriezeLabelKind = 'state' | 'verticalLine';
 
-/** Écart horizontal entre un trait vertical et son étiquette (px écran). */
-export const VERTICAL_LINE_LABEL_OFFSET = 3;
+/** Écart horizontal entre un trait vertical et son étiquette (px écran) : la poignée d'Ajuster tient dedans. */
+export const VERTICAL_LINE_LABEL_OFFSET = 8;
 /** Nombre de rangées essayées sous le haut d'un trait avant d'omettre l'étiquette. */
 export const VERTICAL_LINE_LABEL_ROWS = 4;
 

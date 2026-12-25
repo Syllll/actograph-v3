@@ -79,6 +79,7 @@ import { useObservation } from 'src/composables/use-observation';
 import { hasReadingsAfterLastStop as detectReadingsAfterLastStop } from '@actograph/core';
 import StudentWatermark from '@components/student-watermark/Index.vue';
 import TimeRangeSlider from './TimeRangeSlider.vue';
+import { eventPreview } from 'src/composables/use-event-panel';
 import EventPanelHost from 'src/components/ranges/EventPanelHost.vue';
 import UnmatchedReadingsBanner from 'src/pages/userspace/_components/UnmatchedReadingsBanner.vue';
 import MissingEndBanner from 'src/pages/userspace/_components/MissingEndBanner.vue';
@@ -182,6 +183,11 @@ export default defineComponent({
         data: () => graph.sharedState.dataTimeBounds,
         set: (range) => props.settings.methods.setTimeRange(range),
       },
+    });
+
+    // Événement en cours de saisie : son trait paraît déjà sur le graphe.
+    watch([eventPreview, () => graph.sharedState.ready && pixiApp.value] as const, ([date, app]) => {
+      if (app) app.setSelectedReadingTime?.(date ? date.getTime() : null);
     });
 
     const observation = useObservation();

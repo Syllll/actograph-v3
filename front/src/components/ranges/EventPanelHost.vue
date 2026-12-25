@@ -13,6 +13,7 @@
       :time-kind="controller.time.value.timeKind"
       :time-zone="controller.time.value.timeZone"
       :duration-origin="controller.time.value.durationOrigin"
+      @date-change="controller.setPreview"
       @submit="controller.submit"
       @delete="controller.remove"
       @cancel="controller.close"

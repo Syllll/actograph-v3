@@ -14,7 +14,7 @@ import {
 
 /**
  * Traits verticaux des catégories ponctuelles en mode « Trait vertical ».
- * Placée au-dessus des arrière-plans et sous les frises et les séries.
+ * Placée au-dessus des arrière-plans et des frises, sous les séries.
  * Sans catégorie dans ce mode, la couche reste vide.
  */
 export class VerticalLineLayer extends BaseLayer {
@@ -84,13 +84,19 @@ export class VerticalLineLayer extends BaseLayer {
   private drawCategoryLines(categoryEntry: CategoryReadingsEntry, ctx: GraphContext): void {
     const graphic = this.graphicsStore.getOrCreateGraphic(categoryEntry.category);
     graphic.clear();
-    const strokeBatch = new SafeStrokeBatch(graphic);
-    for (const line of collectCategoryVerticalLines(ctx, categoryEntry.category, categoryEntry.readings)) {
-      strokeBatch.addLine(line.x, line.top, line.x, line.bottom, {
-        color: line.color,
-        width: line.width,
-      });
+    const lines = collectCategoryVerticalLines(ctx, categoryEntry.category, categoryEntry.readings);
+    // Un pixel d'écran au moins : sur un graphe très réduit (beaucoup de
+    // lignes), l'épaisseur du trait passe sous le pixel et il disparaîtrait.
+    for (const minimal of [true, false]) {
+      const strokeBatch = new SafeStrokeBatch(graphic);
+      for (const line of lines) {
+        strokeBatch.addLine(line.x, line.top, line.x, line.bottom, {
+          color: line.color,
+          width: line.width,
+          ...(minimal ? { pixelLine: true } : {}),
+        });
+      }
+      strokeBatch.flush();
     }
-    strokeBatch.flush();
   }
 }

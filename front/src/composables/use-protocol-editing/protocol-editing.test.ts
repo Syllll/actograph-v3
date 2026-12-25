@@ -141,3 +141,51 @@ describe('updateCategory', () => {
     expect(mockObservation.readings.methods.applyServerReadingsRename).toHaveBeenCalledWith('Fin · a', 'Fin · Emploi');
   });
 });
+
+describe('placeCategory', () => {
+  const edit = () => mockObservation.protocol.methods.editProtocolItem;
+  beforeEach(() => {
+    mockObservation.protocol.sharedState.currentProtocol!._items = [
+      cat('a', [], { group: 'G' }), cat('b', [], { group: 'G' }),
+      cat('c', [], { group: 'H', explicitEnd: true }), cat('d', []),
+    ];
+  });
+
+  it('même groupe : le rang seul, compté sans la ligne déplacée', async () => {
+    const onChanged = jest.fn();
+    await expect(useProtocolEditing({ onChanged }).placeCategory('a', 'b', 'after')).resolves.toBe(true);
+    expect(edit()).toHaveBeenCalledWith({ id: 'a', protocolId: 9, type: 'category', order: 1 });
+    expect(onChanged).toHaveBeenCalledWith({ categoryId: 'a' });
+  });
+
+  it('autre groupe : rang et groupe en une écriture, le reste du meta gardé', async () => {
+    await useProtocolEditing().placeCategory('c', 'a', 'before');
+    expect(edit()).toHaveBeenCalledTimes(1);
+    expect(edit()).toHaveBeenCalledWith({
+      id: 'c', protocolId: 9, type: 'category', order: 0, meta: { group: 'G', explicitEnd: true },
+    });
+  });
+
+  it('vers une ligne sans grande catégorie : sans groupe', async () => {
+    await useProtocolEditing().placeCategory('a', 'd', 'after');
+    expect(edit()).toHaveBeenCalledWith(expect.objectContaining({ id: 'a', order: 3, meta: { group: null } }));
+  });
+
+  it('aucun changement : aucune écriture', async () => {
+    const editing = useProtocolEditing();
+    await expect(editing.placeCategory('a', 'b', 'before')).resolves.toBe(false);
+    await expect(editing.placeCategory('b', 'a', 'after')).resolves.toBe(false);
+    await expect(editing.placeCategory('a', 'a', 'after')).resolves.toBe(false);
+    await expect(editing.placeCategory('a', 'zz', 'after')).resolves.toBe(false);
+    expect(edit()).not.toHaveBeenCalled();
+  });
+
+  it('écriture refusée : notifiée, et un nouvel essai reste possible', async () => {
+    jest.spyOn(console, 'error').mockImplementationOnce(() => undefined);
+    edit().mockRejectedValueOnce(new Error('refus'));
+    const editing = useProtocolEditing();
+    await expect(editing.placeCategory('a', 'd', 'after')).resolves.toBe(false);
+    expect(mockNotify).toHaveBeenCalledWith({ type: 'negative', message: 'protocolUi.moveCategoryFailed' });
+    expect(editing.busy.movingCategory).toBe(false);
+  });
+});

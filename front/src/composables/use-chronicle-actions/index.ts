@@ -24,6 +24,7 @@ import { usePopout } from 'src/composables/use-popout';
 import { useMiniGraph } from 'src/composables/use-mini-graph';
 import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
 import { observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
+import { useChronicleInterface } from 'src/composables/use-chronicle-interface';
 import { resolveCreationRouteName, resolveHomeRouteName } from 'src/composables/use-chronicle-interface/routes';
 import {
   deletingObservationIds,
@@ -49,6 +50,7 @@ export const useChronicleActions = () => {
   const { t } = useI18n();
   const observation = useObservation();
   const { isRecording, leaveRecording } = useLeaveRecording();
+  const { openPreferredScreen } = useChronicleInterface();
   const cloud = cloudEnabled ? useCloud() : null;
 
   const deleteObservation = async (target: Pick<IObservation, 'id' | 'name'>): Promise<boolean> => {
@@ -227,6 +229,7 @@ export const useChronicleActions = () => {
         message: t('chronicleActions.importSuccess'),
         caption: newObservation.name,
       });
+      if (observation.sharedState.currentObservation?.id === newObservation.id) await openPreferredScreen();
     } catch (error: any) {
       if (isQuotaError(error)) return;
       console.error('importObservation failed:', error);
@@ -462,6 +465,8 @@ export const useChronicleActions = () => {
     }).onOk((result: { action: string; observationId?: number }) => {
       if (result.action === 'logout') {
         openCloud();
+      } else if (result.observationId && result.observationId === observation.sharedState.currentObservation?.id) {
+        void openPreferredScreen();
       }
     });
   };
@@ -476,6 +481,7 @@ export const useChronicleActions = () => {
       // Sur téléphone, le bas de l'écran est la barre de navigation.
       position: compactWorkspace.value ? 'top' : 'bottom',
     });
+    await openPreferredScreen();
   };
 
   const loadExample = async () => {

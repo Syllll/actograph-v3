@@ -2,13 +2,17 @@
   <div class="atelier-rows" data-test="atelier-rows" @wheel="onWheel">
     <div
       class="atelier-rows__frame"
-      :style="{ top: `${frame.top}px`, height: `${frame.height}px` }"
+      :style="{ top: `${frame.top}px`, height: `${frame.height}px`, '--atelier-line-height': `${lineHeight}px` }"
       data-test="atelier-rows-frame"
+      @dragover="onDragOver"
+      @dragleave="onDragLeave"
+      @drop="onDrop"
     >
       <template v-for="section in placed" :key="section.key">
         <div
           v-if="section.title"
           class="atelier-rows__group row items-center no-wrap"
+          :class="{ 'atelier-rows__group--drop': dropMark === `title:${section.rows[0]?.category.id}` }"
           :style="section.title.style"
           :data-test="`atelier-group-${section.name}`"
         >
@@ -18,6 +22,7 @@
             dense
             borderless
             :readonly="readOnly"
+            :title="section.name"
             :aria-label="t('atelierUi.groupName')"
             data-test="atelier-group-name"
             @update:model-value="(value: string | number | null) => { drafts[`g:${section.name}`] = String(value ?? '') }"
@@ -70,12 +75,13 @@
           v-for="row in section.rows"
           :key="row.category.id"
           class="atelier-rows__row row items-center no-wrap"
-          :class="{ 'atelier-rows__row--drop': dragState.overId === row.category.id }"
+          :class="{
+            'atelier-rows__row--dragged': dragState.draggedId === row.category.id,
+            'atelier-rows__row--drop-before': dropMark === `before:${row.category.id}`,
+            'atelier-rows__row--drop-after': dropMark === `after:${row.category.id}`,
+          }"
           :style="row.style"
           :data-test="`atelier-row-${row.category.id}`"
-          @dragover="onDragOver($event, row.category)"
-          @dragleave="dragState.overId = null"
-          @drop="onDrop($event, row.category)"
         >
           <q-icon
             v-if="!readOnly"
@@ -85,7 +91,7 @@
             :aria-label="t('atelierUi.reorder')"
             data-test="atelier-row-handle"
             @dragstart="onDragStart($event, row.category)"
-            @dragend="dragState.draggedId = null; dragState.overId = null"
+            @dragend="endDrag"
           />
           <q-input
             :model-value="drafts[`c:${row.category.id}`] ?? row.category.name"
@@ -93,6 +99,7 @@
             dense
             borderless
             :readonly="readOnly"
+            :title="row.category.name"
             :aria-label="t('atelierUi.rowName')"
             data-test="atelier-row-name"
             @update:model-value="(value: string | number | null) => { drafts[`c:${row.category.id}`] = String(value ?? '') }"
@@ -151,20 +158,6 @@
             </q-menu>
           </q-btn>
         </div>
-
-        <q-btn
-          v-if="!readOnly && section.addStyle && !section.title"
-          flat
-          dense
-          no-caps
-          size="sm"
-          icon="mdi-plus"
-          class="atelier-rows__add"
-          :style="section.addStyle"
-          :label="t('atelierUi.addRow')"
-          :data-test="`atelier-add-row-${section.name ?? 'none'}`"
-          @click="addRow(section.name)"
-        />
       </template>
     </div>
 
@@ -175,6 +168,17 @@
       <div class="atelier-rows__footer-content column">
         <!-- L'écran réserve cette hauteur sous le graphe : rien n'est coupé en bas. -->
         <q-resize-observer @resize="onFooterResize" />
+        <q-btn
+          v-if="!readOnly && hasUngroupedRows"
+          flat
+          dense
+          no-caps
+          align="left"
+          icon="mdi-plus"
+          :label="t('atelierUi.addRow')"
+          data-test="atelier-add-row-none"
+          @click="addRow(null)"
+        />
         <q-btn
           v-if="!readOnly"
           flat
@@ -241,15 +245,15 @@ import { useProtocolEditing } from 'src/composables/use-protocol-editing';
 import { useRangeEditing } from 'src/composables/use-range-editing';
 import { useEventEditing } from 'src/composables/use-event-editing';
 import { drawerCategorySections, nextAvailableName } from 'src/utils/protocol-groups';
+import { findDropPlace, placeLines, type DropLine, type DropPlace } from './place-lines';
 import RemoveCategoryModal from 'src/pages/userspace/protocol/_components/RemoveCategoryModal.vue';
 
-/** Hauteur d'une ligne de la colonne (px) : centrée sur son bandeau. */
-const LINE_HEIGHT = 28;
-const TITLE_HEIGHT = 26;
-const ADD_HEIGHT = 22;
-
 type Style = Record<string, string>;
-const at = (top: number, height: number): Style => ({ top: `${Math.round(top)}px`, height: `${height}px` });
+/** Type propre au glisser : lâché dans un champ de texte, il n'y écrit rien. */
+const DRAG_TYPE = 'application/x-actograph-category';
+/** Ligne de cette hauteur, centrée sur `center`. */
+const at = (center: number, height: number): Style =>
+  ({ top: `${Math.round(center - height / 2)}px`, height: `${height}px` });
 
 /**
  * Colonne des lignes du graphe : un titre éditable par groupe, une ligne par
@@ -293,46 +297,45 @@ export default defineComponent({
 
     const rowOf = (categoryId: string) =>
       props.layout?.rows.find((row) => row.kind === 'category' && row.categoryId === categoryId) ?? null;
-    const titleOf = (name: string) =>
-      props.layout?.rows.find((row) => row.kind === 'group-title' && row.groupName === name) ?? null;
 
-    /** Sections posées sur les bandeaux ; les catégories sans ligne n'y sont pas. */
+    /** Sections et leurs catégories posées sur un bandeau du graphe ; les autres sont dans `unplaced`. */
+    const sectionRows = computed(() => sections.value.map((section) => ({
+      section,
+      rows: section.categories.flatMap((category) => {
+        const extent = rowOf(category.id);
+        return extent ? [{ category, center: extent.top + extent.height / 2 }] : [];
+      }),
+    })));
+    const lines = computed(() => placeLines(sectionRows.value.map(({ section, rows }) =>
+      ({ rowCenters: rows.map((row) => row.center), hasTitle: !!section.group }))));
+    const lineHeight = computed(() => lines.value.rowHeight);
+
     const placed = computed(() => {
+      const { titleCenters, rowHeight, titleHeight } = lines.value;
       const groupSections = sections.value.filter((section) => section.group);
-      return sections.value.map((section, sectionIndex) => {
-        const name = section.group?.name ?? null;
-        const extents = section.categories
-          .map((category) => ({ category, extent: rowOf(category.id) }))
-          .filter((entry) => entry.extent !== null);
-        const rows = extents.map(({ category, extent }) => ({
-          category,
-          group: getCategoryGroup(category),
-          style: at(extent!.top + extent!.height / 2 - LINE_HEIGHT / 2, LINE_HEIGHT),
-        }));
-        const firstTop = extents[0]?.extent?.top ?? null;
-        const last = extents[extents.length - 1]?.extent ?? null;
-        const titleRow = name ? titleOf(name) : null;
-        let title: { style: Style } | null = null;
-        if (name && titleRow) {
-          title = { style: at(titleRow.top + titleRow.height / 2 - TITLE_HEIGHT / 2, TITLE_HEIGHT) };
-        } else if (name && firstTop !== null) {
-          title = { style: at(firstTop - TITLE_HEIGHT - 2, TITLE_HEIGHT) };
-        }
+      return sectionRows.value.map(({ section, rows }, sectionIndex) => {
+        const titleCenter = titleCenters[sectionIndex];
         const groupIndex = groupSections.indexOf(section);
         return {
           // Clé indépendante du nom : renommer la grande catégorie ne doit pas
           // recréer la section, sinon un champ en cours de saisie dans une de
           // ses lignes perd son focus et sa frappe.
           key: section.categories[0]?.id ?? `section-${sectionIndex}`,
-          name,
-          title,
+          name: section.group?.name ?? null,
+          title: titleCenter === null ? null : { style: at(titleCenter, titleHeight) },
           first: groupIndex === 0,
           last: groupIndex === groupSections.length - 1,
-          rows,
-          addStyle: last ? at(last.top + last.height + 2, ADD_HEIGHT) : null,
+          rows: rows.map(({ category, center }) => ({
+            category,
+            group: getCategoryGroup(category),
+            style: at(center, rowHeight),
+          })),
         };
       });
     });
+    /** Lignes sans grande catégorie : leur bouton d'ajout est au pied, faute de titre où le mettre. */
+    const hasUngroupedRows = computed(() =>
+      sectionRows.value.some(({ section, rows }) => !section.group && rows.length > 0));
 
     // Les lignes d'événements (trait vertical) ont leurs propres boutons.
     const eventLineIds = computed(() => new Set(events.eventLines.value.map((line) => line.categoryId)));
@@ -473,23 +476,56 @@ export default defineComponent({
       void editing.syncCategoryGroupsWithProtocol();
     };
 
-    const dragState = reactive({ draggedId: null as string | null, overId: null as string | null });
+    const dragState = reactive({ draggedId: null as string | null, place: null as DropPlace | null });
+    const dropLines = computed<DropLine[]>(() => sectionRows.value.flatMap(({ rows }, index) => {
+      const { titleCenters, rowHeight, titleHeight } = lines.value;
+      const titleCenter = titleCenters[index];
+      return [
+        ...(titleCenter === null || !rows.length ? [] : [
+          { kind: 'title' as const, categoryId: rows[0].category.id, center: titleCenter, height: titleHeight }]),
+        ...rows.map(({ category, center }) => ({
+          kind: 'row' as const, categoryId: category.id, center, height: rowHeight })),
+      ];
+    }));
+    /** Repère affiché pendant le glisser : là où la ligne tombera. */
+    const dropMark = computed(() => {
+      const place = dragState.place;
+      if (!place || place.line.categoryId === dragState.draggedId) return null;
+      return `${place.line.kind === 'title' ? 'title' : place.side}:${place.line.categoryId}`;
+    });
+    const placeAt = (event: DragEvent) => {
+      const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      return findDropPlace(dropLines.value, event.clientY - box.top);
+    };
+    const endDrag = () => {
+      dragState.draggedId = null;
+      dragState.place = null;
+    };
     const onDragStart = (event: DragEvent, category: ProtocolItem) => {
       dragState.draggedId = category.id;
-      event.dataTransfer?.setData('text/plain', category.id);
-      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+      const transfer = event.dataTransfer;
+      if (!transfer) return;
+      transfer.setData(DRAG_TYPE, category.id);
+      transfer.effectAllowed = 'move';
+      // Toute la ligne suit le pointeur, pas seulement sa poignée.
+      const row = (event.target as HTMLElement | null)?.closest?.('.atelier-rows__row');
+      if (row) transfer.setDragImage?.(row, 12, row.clientHeight / 2);
     };
-    const onDragOver = (event: DragEvent, target: ProtocolItem) => {
-      if (!dragState.draggedId || !editing.isCategoryDropAllowed(dragState.draggedId, target)) return;
+    const onDragOver = (event: DragEvent) => {
+      if (!dragState.draggedId) return;
       event.preventDefault();
-      dragState.overId = target.id;
+      dragState.place = placeAt(event);
     };
-    const onDrop = (event: DragEvent, target: ProtocolItem) => {
+    const onDragLeave = (event: DragEvent) => {
+      if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) dragState.place = null;
+    };
+    const onDrop = (event: DragEvent) => {
+      const { draggedId } = dragState;
+      if (!draggedId) return;
       event.preventDefault();
-      const draggedId = dragState.draggedId ?? event.dataTransfer?.getData('text/plain') ?? null;
-      dragState.draggedId = null;
-      dragState.overId = null;
-      if (draggedId) void editing.reorderCategory(draggedId, target);
+      const place = placeAt(event);
+      endDrag();
+      if (place) void editing.placeCategory(draggedId, place.line.categoryId, place.side);
     };
 
     /** La molette sur la colonne fait défiler et zoomer le graphe comme sur le canevas. */
@@ -513,7 +549,9 @@ export default defineComponent({
       addRange,
       drafts,
       cancelDraft,
+      lineHeight,
       placed,
+      hasUngroupedRows,
       unplaced,
       groupNames,
       renameCategory,
@@ -531,8 +569,11 @@ export default defineComponent({
       askRemove,
       onRemoved,
       dragState,
+      dropMark,
+      endDrag,
       onDragStart,
       onDragOver,
+      onDragLeave,
       onDrop,
       onWheel,
       onFooterResize,
@@ -558,11 +599,18 @@ export default defineComponent({
 }
 
 .atelier-rows__group,
-.atelier-rows__row,
-.atelier-rows__add {
+.atelier-rows__row {
   position: absolute;
   left: 8px;
   right: 4px;
+
+  /* Lignes serrées : les boutons ne dépassent pas de leur ligne. */
+  :deep(.q-btn) {
+    min-height: 0;
+    max-height: 100%;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
 }
 
 .atelier-rows__group-name :deep(input) {
@@ -579,21 +627,44 @@ export default defineComponent({
   }
 }
 
-.atelier-rows__row--drop {
-  outline: 2px dashed var(--accent);
+.atelier-rows__row--dragged {
+  opacity: 0.45;
 }
 
-.atelier-rows__name :deep(input) {
-  font-size: 0.9rem;
+/* Trait d'insertion : la ligne tombera avant ou après celle-ci. */
+.atelier-rows__row--drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+
+.atelier-rows__row--drop-after {
+  box-shadow: 0 2px 0 var(--accent);
+}
+
+/* Lâchée sur un titre : première ligne de cette grande catégorie. */
+.atelier-rows__group--drop {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px;
 }
 
 .atelier-rows__name,
 .atelier-rows__group-name {
+  height: 100%;
+
+  :deep(.q-field__inner),
   :deep(.q-field__control),
+  :deep(.q-field__control-container),
   :deep(.q-field__native) {
     min-height: 0;
-    height: 26px;
+    height: 100%;
     padding: 0;
+  }
+
+  :deep(input) {
+    /* Graphe serré : le texte rétrécit avec sa ligne. */
+    font-size: clamp(9px, calc(var(--atelier-line-height) * 0.65), 0.9rem);
+    line-height: 1.2;
+    text-overflow: ellipsis;
   }
 }
 
@@ -601,13 +672,6 @@ export default defineComponent({
   cursor: grab;
   color: var(--text-muted);
   font-size: 18px;
-}
-
-.atelier-rows__add {
-  right: auto;
-  min-height: 0;
-  padding: 0 6px;
-  color: var(--text-muted);
 }
 
 .atelier-rows__footer {

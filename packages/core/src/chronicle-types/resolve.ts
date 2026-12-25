@@ -10,7 +10,6 @@
  */
 import { ObservationModeEnum, ReadingTypeEnum } from '../enums';
 import {
-  CHRONICLE_INTERFACE_IDS,
   CHRONICLE_INTERFACE_META_KEY,
   CHRONICLE_TYPES,
   CHRONICLE_TYPE_META_KEY,
@@ -106,7 +105,7 @@ function deduceChronicleType(facts: ChronicleFacts): ChronicleTypeId {
 
 /**
  * Les versions 3.1.12 et 3.1.13 n'écrivaient que `meta.interface === 'parcours'` :
- * cette valeur déclare le type Parcours et préfère l'Atelier.
+ * cette valeur déclare le type Parcours.
  */
 function hasLegacyParcoursInterface(meta: Readonly<Record<string, unknown>>): boolean {
   return meta[CHRONICLE_INTERFACE_META_KEY] === 'parcours';
@@ -146,45 +145,19 @@ export function chronicleOffersInterface(
   return chronicleInterfaces(observation, registry).includes(interfaceId);
 }
 
-/** Interface préférée ; l'ancienne valeur `'parcours'` se lit `'atelier'`. */
-function readPreferredInterface(
-  meta: Readonly<Record<string, unknown>>,
-): ChronicleInterfaceId | undefined {
-  if (hasLegacyParcoursInterface(meta)) return 'atelier';
-  return CHRONICLE_INTERFACE_IDS.find((id) => id === meta[CHRONICLE_INTERFACE_META_KEY]);
-}
-
-/** La préférence si le type la propose, sinon l'interface par défaut du type. */
+/**
+ * Interface dans laquelle la chronique s'ouvre : celle par défaut de son type.
+ *
+ * `meta.interface` n'est pas une préférence : jusqu'à la 3.3.0, passer par une
+ * page de l'interface complète y laissait `full`, et un Parcours ne retrouvait
+ * plus son menu. Ces chroniques s'ouvrent maintenant comme les autres. Seule
+ * l'ancienne valeur `'parcours'` est encore lue, comme déclaration du type.
+ */
 export function resolveChronicleInterface(
   observation: ChronicleObservationLike | null | undefined,
   registry: ChronicleTypeRegistry = CHRONICLE_TYPES,
 ): ChronicleInterfaceId {
-  const interfaces = chronicleInterfaces(observation, registry);
-  const preferred = readPreferredInterface(readChronicleMeta(observation));
-  return preferred && interfaces.includes(preferred) ? preferred : interfaces[0];
-}
-
-/**
- * Morceau de `meta` à écrire pour choisir une interface, ou `null` si le type
- * ne la propose pas ou si elle est déjà choisie. Quand le type n'est déclaré
- * que par l'ancienne clé `interface`, il est écrit en même temps : remplacer
- * cette clé seule ferait perdre le type.
- */
-export function chronicleInterfaceMetaPatch(
-  observation: ChronicleObservationLike | null | undefined,
-  interfaceId: ChronicleInterfaceId,
-  registry: ChronicleTypeRegistry = CHRONICLE_TYPES,
-): Record<string, unknown> | null {
-  if (!chronicleOffersInterface(observation, interfaceId, registry)) return null;
-  if (resolveChronicleInterface(observation, registry) === interfaceId) return null;
-  const type = resolveChronicleType(observation, registry);
-  const declarationMissing =
-    getChronicleTypeDefinition(type, registry).mustBeDeclared &&
-    readChronicleMeta(observation)[CHRONICLE_TYPE_META_KEY] !== type;
-  return {
-    [CHRONICLE_INTERFACE_META_KEY]: interfaceId,
-    ...(declarationMissing ? { [CHRONICLE_TYPE_META_KEY]: type } : {}),
-  };
+  return chronicleInterfaces(observation, registry)[0];
 }
 
 /** Règles d'ajustement des relevés sur le graphe. */

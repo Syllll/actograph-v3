@@ -2,7 +2,6 @@ import {
   CHRONICLE_TYPES,
   CHRONICLE_TYPE_IDS,
   buildChronicleCreation,
-  chronicleInterfaceMetaPatch,
   chronicleInterfaces,
   chronicleOffersInterface,
   hasOnlyAutomaticStart,
@@ -111,7 +110,6 @@ describe('resolveChronicleType', () => {
     for (const meta of INVALID_METAS) {
       expect(resolveChronicleType({ mode: 'chronometer', meta })).toBe('chronometer');
       expect(resolveChronicleInterface({ mode: 'chronometer', meta })).toBe('full');
-      expect(chronicleInterfaceMetaPatch({ meta }, 'atelier')).toBeNull();
     }
     expect(resolveChronicleType(null)).toBe('direct');
   });
@@ -148,13 +146,10 @@ describe('chroniques des versions 3.1.12 et 3.1.13', () => {
     expect(resolveChronicleInterface(observation)).toBe('full');
   });
 
-  it('passer à l’interface complète ne fait pas perdre le type', () => {
-    const observation = { mode: 'calendar', meta: legacy };
-    const patch = chronicleInterfaceMetaPatch(observation, 'full');
-    expect(patch).toEqual({ interface: 'full', chronicleType: 'parcours' });
-    const switched = { ...observation, meta: { ...legacy, ...patch } };
-    expect(resolveChronicleType(switched)).toBe('parcours');
-    expect(resolveChronicleInterface(switched)).toBe('full');
+  it('un Parcours enregistré avec interface full par la 3.3.0 s’ouvre dans l’Atelier', () => {
+    const observation = { mode: 'calendar', meta: { entryMode: 'manual', chronicleType: 'parcours', interface: 'full' } };
+    expect(resolveChronicleType(observation)).toBe('parcours');
+    expect(resolveChronicleInterface(observation)).toBe('atelier');
   });
 });
 
@@ -164,16 +159,11 @@ describe('interfaces', () => {
     return { mode, meta: { ...meta, ...extra } };
   };
 
-  it('sans préférence valable, l’interface par défaut du type', () => {
-    for (const extra of [{}, { interface: null }, { interface: 'autre' }, { interface: 1 }]) {
+  it('l’interface par défaut du type, quoi que porte meta.interface', () => {
+    for (const extra of [{}, { interface: null }, { interface: 'autre' }, { interface: 1 }, { interface: 'full' }]) {
       expect(resolveChronicleInterface(parcours(extra))).toBe('atelier');
     }
     expect(resolveChronicleInterface({ mode: 'calendar' })).toBe('full');
-  });
-
-  it('la préférence n’est suivie que si le type la propose', () => {
-    expect(resolveChronicleInterface(parcours({ interface: 'full' }))).toBe('full');
-    expect(resolveChronicleInterface(parcours({ interface: 'atelier' }))).toBe('atelier');
     expect(resolveChronicleInterface({ mode: 'calendar', meta: { interface: 'atelier' } })).toBe('full');
   });
 
@@ -182,15 +172,6 @@ describe('interfaces', () => {
     expect(chronicleOffersInterface(parcours(), 'atelier')).toBe(true);
     expect(chronicleOffersInterface({ mode: 'calendar' }, 'atelier')).toBe(false);
     expect(chronicleOffersInterface({ mode: 'calendar' }, 'full')).toBe(true);
-  });
-
-  it('bascule : la clé seule, dans les deux sens, et rien si rien ne change', () => {
-    expect(chronicleInterfaceMetaPatch(parcours(), 'full')).toEqual({ interface: 'full' });
-    expect(chronicleInterfaceMetaPatch(parcours({ interface: 'full' }), 'atelier')).toEqual({ interface: 'atelier' });
-    expect(chronicleInterfaceMetaPatch(parcours(), 'atelier')).toBeNull();
-    expect(chronicleInterfaceMetaPatch(parcours({ interface: 'full' }), 'full')).toBeNull();
-    expect(chronicleInterfaceMetaPatch({ mode: 'calendar' }, 'atelier')).toBeNull();
-    expect(chronicleInterfaceMetaPatch({ mode: 'calendar', meta: { interface: 'parcours' } }, 'full')).toBeNull();
   });
 
   it('ouvrir l’Atelier à un autre type : une ligne du registre suffit', () => {
@@ -202,12 +183,6 @@ describe('interfaces', () => {
     expect(chronicleInterfaces(direct, registry)).toEqual(['full', 'atelier']);
     expect(chronicleOffersInterface(direct, 'atelier', registry)).toBe(true);
     expect(resolveChronicleInterface(direct, registry)).toBe('full');
-    const patch = chronicleInterfaceMetaPatch(direct, 'atelier', registry);
-    expect(patch).toEqual({ interface: 'atelier' });
-    const switched = { ...direct, meta: { ...patch } };
-    expect(resolveChronicleInterface(switched, registry)).toBe('atelier');
-    expect(resolveChronicleType(switched, registry)).toBe('direct');
-    expect(chronicleInterfaceMetaPatch(switched, 'full', registry)).toEqual({ interface: 'full' });
   });
 
   it('retirer l’Atelier à Parcours : aucune fonction ne s’appuie sur son identifiant', () => {
@@ -215,9 +190,8 @@ describe('interfaces', () => {
       ...CHRONICLE_TYPES,
       parcours: { ...CHRONICLE_TYPES.parcours, interfaces: ['full'] },
     };
-    expect(resolveChronicleInterface(parcours({ interface: 'atelier' }), registry)).toBe('full');
+    expect(resolveChronicleInterface(parcours(), registry)).toBe('full');
     expect(chronicleOffersInterface(parcours(), 'atelier', registry)).toBe(false);
-    expect(chronicleInterfaceMetaPatch(parcours(), 'atelier', registry)).toBeNull();
   });
 });
 

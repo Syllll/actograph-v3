@@ -33,6 +33,8 @@ const SHARED = [
   /^src\/pages\/userspace\/protocol\/_components\/RemoveCategoryModal\.vue$/,
   // Sous-composants de l'Atelier.
   /^\.\/_components\/[\w-]+\.vue$/,
+  // Placement des lignes de la colonne (positions à l'écran seulement).
+  /^\.\/place-lines$/,
   /^\.\/[\w-]+\.vue$/,
 ];
 
