@@ -495,11 +495,11 @@
             clickable
             v-ripple
             class="user-bar-item"
-            :aria-label="
-              computedState.isMiniRail.value
-                ? computedState.accountLabel.value
-                : undefined
-            "
+            role="button"
+            aria-haspopup="dialog"
+            :aria-label="`${computedState.accountLabel.value}, ${$t('drawer.preferences')}`"
+            data-testid="open-preferences"
+            @click="methods.openPreferencesDialog"
           >
             <q-item-section avatar>
               <q-avatar
@@ -508,13 +508,6 @@
                 text-color="white"
                 icon="person"
               >
-                <q-tooltip
-                  v-if="!computedState.isMiniRail.value"
-                  anchor="top middle"
-                  self="bottom middle"
-                >
-                  {{ $t('drawer.accountMenuTooltip') }}
-                </q-tooltip>
               </q-avatar>
             </q-item-section>
             <q-item-section>
@@ -546,7 +539,11 @@
                     {{ computedState.cloudIndicatorLabel.value }}
                   </q-tooltip>
                 </q-icon>
-                <q-icon name="mdi-chevron-up" size="18px" />
+                <q-icon name="settings" size="18px">
+                  <q-tooltip anchor="top middle" self="bottom middle">
+                    {{ $t('drawer.preferences') }}
+                  </q-tooltip>
+                </q-icon>
               </div>
             </q-item-section>
             <q-tooltip
@@ -555,63 +552,8 @@
               self="center left"
               :offset="[8, 0]"
             >
-              {{ computedState.accountLabel.value }}
+              {{ computedState.accountLabel.value }}, {{ $t('drawer.preferences') }}
             </q-tooltip>
-
-            <q-menu
-              :anchor="computedState.isMiniRail.value ? 'center right' : 'top left'"
-              :self="computedState.isMiniRail.value ? 'center left' : 'bottom left'"
-              :offset="computedState.isMiniRail.value ? [8, 0] : [0, 8]"
-            >
-              <q-list dense style="min-width: 200px">
-                <q-item
-                  clickable
-                  v-close-popup
-                  v-ripple
-                  @click="methods.openPreferencesDialog"
-                >
-                  <q-item-section avatar>
-                    <q-icon name="settings" />
-                  </q-item-section>
-                  <q-item-section>{{ $t('drawer.preferences') }}</q-item-section>
-                </q-item>
-
-                <q-item
-                  v-if="isWeb" clickable v-close-popup v-ripple
-                  :to="{ name: 'web_privacy' }" target="_blank" rel="noopener"
-                >
-                  <q-item-section avatar><q-icon name="privacy_tip" /></q-item-section>
-                  <q-item-section>{{ $t('web.privacy') }}</q-item-section>
-                </q-item>
-                <q-item
-                  v-if="computedState.isElectron.value && !isDesktopTest"
-                  clickable
-                  v-close-popup
-                  v-ripple
-                  @click="methods.changeLicense"
-                >
-                  <q-item-section avatar>
-                    <q-icon name="mdi-card-account-details-outline" />
-                  </q-item-section>
-                  <q-item-section>{{ $t('drawer.changeLicense') }}</q-item-section>
-                </q-item>
-
-                <q-separator v-if="computedState.showElectronDevLogout.value" />
-
-                <q-item
-                  v-if="computedState.showElectronDevLogout.value"
-                  clickable
-                  v-close-popup
-                  v-ripple
-                  @click="methods.logout"
-                >
-                  <q-item-section avatar>
-                    <q-icon name="logout" />
-                  </q-item-section>
-                  <q-item-section>{{ $t('layout.closeDevSession') }}</q-item-section>
-                </q-item>
-              </q-list>
-            </q-menu>
           </q-item>
         </q-list>
       </div>
@@ -646,6 +588,7 @@ import Logo from '@lib-improba/components/layouts/Logo.vue';
 import LicenseBadge from '@lib-improba/components/layouts/standard/toolbar/license/Index.vue';
 import HelpDialog from '@pages/userspace/_components/HelpDialog.vue';
 import PreferencesDialog from '@pages/userspace/_components/PreferencesDialog.vue';
+import type { PreferencesNext } from '@pages/userspace/_components/preferences-next';
 import ChangeLicenseDialog from '@pages/userspace/_components/ChangeLicenseDialog.vue';
 import CloudDisconnectDialog from '@pages/userspace/home/_components/cloud/CloudDisconnectDialog.vue';
 import CloseChronicleDialog from './CloseChronicleDialog.vue';
@@ -718,11 +661,6 @@ export default defineComponent({
       }),
       hasAutosaveRestore: computed(
         () => process.env.MODE === 'electron' && Boolean(autosaveRestore),
-      ),
-      isElectron: computed(() => process.env.MODE === 'electron'),
-      // JWT logout is for local Electron dev (auth flows); end users auto-login at startup.
-      showElectronDevLogout: computed(
-        () => process.env.MODE === 'electron' && process.env.DEV,
       ),
       cloudIndicatorIcon: computed(() =>
         cloud?.sharedState.isAuthenticated
@@ -825,12 +763,15 @@ export default defineComponent({
       },
 
       openPreferencesDialog: () => methods.showPreferences(false),
-      showPreferences: (mcpOpen: boolean) => {
-        createDialog({
+      /** Ce qui quitte cette page attend que les préférences soient fermées. */
+      showPreferences: async (mcpOpen: boolean) => {
+        const next: PreferencesNext | false = await createDialog({
           component: PreferencesDialog,
           componentProps: { mcpOpen },
           persistent: true,
         });
+        if (next === 'change-license') methods.changeLicense();
+        if (next === 'logout') await methods.logout();
       },
 
       restoreAutosave: async () => {

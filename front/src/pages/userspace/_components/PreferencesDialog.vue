@@ -49,10 +49,30 @@
           <q-separator />
           <div class="column q-gutter-sm">
             <div class="text-subtitle2">{{ $t('web.privacy') }}</div>
-            <p class="text-body2">{{ $t('web.export') }}</p>
+            <p class="text-body2 q-mb-none">{{ $t('web.export') }}</p>
+            <router-link
+              :to="{ name: 'web_privacy' }" target="_blank" rel="noopener"
+              class="self-start q-mt-sm text-text-link" data-testid="preferences-privacy"
+            >{{ $t('preferences.privacyPage') }}</router-link>
             <q-btn
               outline no-caps color="negative" icon="delete_forever" :loading="state.deleting"
               :label="$t('web.delete')" @click="methods.confirmDelete"
+            />
+          </div>
+        </template>
+        <template v-if="showLicense || showDevLogout">
+          <q-separator />
+          <div class="column q-gutter-sm">
+            <div class="text-subtitle2 text-weight-medium">{{ $t('preferences.license') }}</div>
+            <q-btn
+              v-if="showLicense" outline no-caps class="self-start"
+              icon="mdi-card-account-details-outline" :label="$t('drawer.changeLicense')"
+              data-testid="preferences-license" @click="methods.leaveFor('change-license')"
+            />
+            <q-btn
+              v-if="showDevLogout" outline no-caps class="self-start"
+              icon="logout" :label="$t('layout.closeDevSession')"
+              @click="methods.leaveFor('logout')"
             />
           </div>
         </template>
@@ -68,10 +88,11 @@ import { useDialogPluginComponent, useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { useAuth } from '@lib-improba/composables/use-auth';
 import { UserService } from '@services/users/user.service';
-import { isWeb } from 'src/platform/runtime';
+import { isDesktop, isDesktopTest, isWeb } from 'src/platform/runtime';
 import { useI18n } from 'vue-i18n';
 import { DDialogCard } from '@lib-improba/components';
 import McpPreferencesSection from './mcp/McpPreferencesSection.vue';
+import type { PreferencesNext } from './preferences-next';
 import {
   loadPreferences,
   savePreferences,
@@ -86,7 +107,7 @@ export default defineComponent({
   },
   emits: [...useDialogPluginComponent.emits],
   setup() {
-    const { dialogRef, onDialogHide, onDialogCancel } = useDialogPluginComponent();
+    const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();
     const i18n = useI18n();
     const $q = useQuasar();
     const auth = useAuth(useRouter());
@@ -115,6 +136,9 @@ export default defineComponent({
     });
 
     const methods = {
+      leaveFor(next: PreferencesNext) {
+        onDialogOK(next);
+      },
       savePanelTarget() {
         savePreferences({ ...loadPreferences(), panelTarget: state.panelTarget });
       },
@@ -165,6 +189,9 @@ export default defineComponent({
     return {
       dialogRef,
       isWeb,
+      showLicense: isDesktop && !isDesktopTest,
+      // Les utilisateurs du bureau sont reconnectés d'office au démarrage.
+      showDevLogout: isDesktop && process.env.DEV,
       onDialogHide,
       onCancelClick: onDialogCancel,
       state,

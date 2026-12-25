@@ -192,8 +192,10 @@ describe('student access', () => {
   });
 
   it.each([
-    ['student', student, true],
-    ['professional', {}, false],
+    ['student', { ...student, enabled: true }, true],
+    // Éteint : l'avertissement le dira au moment d'activer.
+    ['student, turned off', { ...student, enabled: false }, false],
+    ['professional', { enabled: true }, false],
     ['not entitled', { entitled: false, access: null, entitlementReason: 'not-professional' }, false],
   ])('says what the assistant produces is marked: %s', async (_, values, shown) => {
     await open(settings(values));
@@ -216,7 +218,9 @@ describe('student access', () => {
     wrapper.unmount();
     wrapper = warning({});
     expect(find('mcp-warning-student').exists()).toBe(false);
-    expect(wrapper.text()).toContain('mcp.warning.off');
+    for (const line of ['access', 'sharing', 'confirmations', 'undo', 'off']) {
+      expect(wrapper.text()).toContain(`mcp.warning.${line}`);
+    }
   });
 });
 
@@ -273,6 +277,16 @@ describe('what the AI did', () => {
   const item = (id: number, values = {}) => ({
     id, observationId: 7, observationName: 'Marche', door: 'web', clientName: 'Claude', tool: 't',
     kind: 'modify', summary: `Change ${id}`, status: 'done', createdAt: 1, undoneAt: null, canUndo: false, ...values,
+  });
+
+  it('shows no history as long as there is none', async () => {
+    await open(settings());
+    expect(mockApi.interventions).toHaveBeenCalled();
+    expect(find('mcp-history').exists()).toBe(false);
+    mockApi.interventions.mockResolvedValue([item(1)]);
+    externalChangeRevision.value += 1;
+    await flushPromises();
+    expect(find('mcp-history').exists()).toBe(true);
   });
 
   it('lists changes on the web, and offers undo only where possible', async () => {

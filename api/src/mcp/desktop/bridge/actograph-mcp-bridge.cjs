@@ -58,7 +58,7 @@ const CAPABILITIES = { tools: { listChanged: true } };
 const COMES_BACK =
   'The ActoGraph tools then appear here by themselves: no need to restart this assistant.';
 const SECTION =
-  'the section "Assistants IA (MCP)" of the ActoGraph preferences ("Préférences")';
+  'the section "Assistants IA" of the ActoGraph preferences ("Préférences")';
 const NOT_RUNNING = `ActoGraph is not open on this computer, or does not answer yet. Ask the user to open ActoGraph. ${COMES_BACK}`;
 const NO_ENDPOINT = `ActoGraph is not open on this computer, or its AI access is switched off. Ask the user to open ActoGraph and to check that access is switched on in ${SECTION}. ${COMES_BACK}`;
 const BAD_KEY = `The key of this assistant is no longer valid: another key was created since, AI access was switched off, or the configuration is incomplete. Ask the user to open ${SECTION}, create a new key ("Nouvelle clé"), paste the new configuration into this assistant, then restart it.`;

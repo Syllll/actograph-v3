@@ -78,7 +78,6 @@ export default {
     changeLicenseError:
       'Impossible de réinitialiser l\'accès licence. Réessayez ou redémarrez l\'application.',
     localAccount: 'Mon profil',
-    accountMenuTooltip: 'Compte, licence et options',
     cloudConnected: 'Connecté au cloud',
     cloudDisconnected: 'Non connecté au cloud',
     collapseMenu: 'Replier le menu',
@@ -302,7 +301,7 @@ export default {
     pausedOverlayTitle: 'En pause',
     pausedOverlaySubtitle: 'Relevés verrouillés jusqu\'à la reprise',
     startBeforeRecording:
-      'Pour enregistrer un relevé, appuyez d\'abord sur Rec.',
+      'Pour enregistrer un relevé, appuyez d\'abord sur « Démarrer ».',
     noProtocolLoadedTitle: 'Aucun protocole chargé',
     noProtocolLoadedHint:
       'Ajoutez au moins une catégorie, puis un ou plusieurs observables.',
@@ -1040,6 +1039,8 @@ export default {
     language: 'Langue',
     theme: 'Thème',
     darkMode: 'Mode sombre',
+    license: 'Licence',
+    privacyPage: 'Lire la page « Données et confidentialité »',
     close: 'Fermer',
     saveFailed: 'Impossible de sauvegarder les préférences',
   },

@@ -165,13 +165,13 @@ Détails : [statistiques](statistics.md).
 
 ### Préférences
 
-Français ou anglais, thème clair ou sombre. Le bureau vérifie les mises à jour et propose de les installer.
+Français ou anglais, thème clair ou sombre. Un clic sur le profil, en bas à gauche, les ouvre directement 🧪 ; on y trouve aussi le changement de licence sur le bureau, et la page de confidentialité sur le web. Le bureau vérifie les mises à jour et propose de les installer.
 
 🧪 Le thème sombre couvre toutes les pages et les fenêtres détachées. Le graphe et les diagrammes y restent sur fond blanc, identiques à l'image exportée. Le logo affiché dans l'application porte un petit détail à Noël, au Nouvel An, à Pâques et à Halloween.
 
 ### Assistants IA (MCP) 🧪
 
-Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est ouverte aussi en accès étudiant et se règle dans Préférences, section repliée « Assistants IA (MCP) ». Elle est éteinte par défaut sur le bureau. Sur le web, elle est allumée par défaut, mais aucune application n'a d'accès sans l'accord de l'utilisateur.
+Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est ouverte aussi en accès étudiant et se règle dans Préférences, section repliée « Assistants IA ». Elle est éteinte par défaut sur le bureau. Sur le web, elle est allumée par défaut, mais aucune application n'a d'accès sans l'accord de l'utilisateur.
 
 - Éteindre l'accès à tout moment : la coupure est immédiate. L'allumer demande de lire un avertissement, repris sur le web dans l'écran d'accord.
 - Sur le bureau : créer une clé et coller un bloc de configuration dans l'application d'IA. ActoGraph doit rester ouvert.

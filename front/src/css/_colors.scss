@@ -74,6 +74,7 @@ $modernDarkGrey: #1f2937;
   --notice-bg: #fff3e7;
   --notice-text: #752c0b;
   --notice-line: #f4cfb3;
+  --toast-bg: #{$modernDarkGrey};
 }
 
 :root body.body--dark {
@@ -90,6 +91,7 @@ $modernDarkGrey: #1f2937;
   --notice-bg: #33251d;
   --notice-text: #fed7aa;
   --notice-line: #5b3a25;
+  --toast-bg: #374151;
   --q-primary: #ea580c;
 }
 
@@ -119,6 +121,31 @@ body.body--dark {
   .bg-negative {
     background-color: #c62828 !important;
   }
+
+  // Bandeaux d'avertissement : texte foncé sur fond pâle, ou l'inverse en sombre.
+  .bg-warning,
+  .bg-orange-1 {
+    background-color: var(--notice-bg) !important;
+    color: var(--notice-text) !important;
+  }
+
+  // Messages de passage : blanc sur ardoise, l'orange réservé au repère. Du noir
+  // sur de l'orange vif se lisait mal pendant les quelques secondes d'affichage.
+  .q-notification.bg-warning {
+    border: 1px solid var(--line);
+    border-left: 6px solid #fb923c;
+    background-color: var(--toast-bg) !important;
+    color: #{$white} !important;
+    font-weight: 500;
+
+    .q-notification__icon {
+      color: #fb923c;
+    }
+  }
+
+  .text-warning {
+    color: var(--accent-text) !important;
+  }
 }
 
 // Gris Quasar pensés pour un fond blanc.
@@ -144,11 +171,5 @@ body.body--dark {
   .q-btn.bg-primary,
   .q-item.bg-primary {
     background-color: var(--accent-strong) !important;
-  }
-
-  // Bandeau d'avertissement.
-  .bg-orange-1 {
-    background-color: var(--notice-bg) !important;
-    color: var(--notice-text) !important;
   }
 }
