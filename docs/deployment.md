@@ -255,6 +255,8 @@ Avant la soumission à l'App Review, la fiche App Store doit avoir des captures 
 
 Pour reprendre une version déjà téléversée après correction de la fiche, lancer le workflow manuel `ios-submit.yml` avec son numéro de version, par exemple `gh workflow run ios-submit.yml -f version=1.3.4`. Il recherche le build Apple correspondant, réutilise le brouillon de revue existant et soumet la version avec publication automatique après approbation. Ne pas créer un nouveau tag pour cette reprise : Apple refuse un second téléversement avec le même numéro de build.
 
+La déclaration de chiffrement est dans `Info.plist` : `ITSAppUsesNonExemptEncryption` vaut `false`, selon la réponse donnée à Apple pour la 1.3.7 (aucun algorithme de chiffrement à déclarer). La revoir si l'application se met à chiffrer des données, par exemple en activant le chiffrement de la base SQLite.
+
 Avant le premier tag iOS de production, installer la version App Store `1.3.1` sur un appareil avec des données réelles, puis installer le nouveau build via TestFlight et vérifier que ces données restent accessibles. Le Bundle ID identique conserve le conteneur de l'app, mais ne valide pas à lui seul la migration de la base SQLite ou des préférences de l'ancienne version.
 
 Retrouver l'App ID explicite existant `com.symalgo-tech.actograph` dans Apple Developer, puis vérifier qu'un certificat **Apple Distribution** avec sa clé privée et un profil **App Store** valide sont disponibles pour cet App ID. Ajouter les secrets suivants dans les environnements GitHub `deploy` et `preprod` (les mêmes valeurs peuvent servir aux deux) :
