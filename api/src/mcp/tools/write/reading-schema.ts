@@ -46,6 +46,12 @@ export const KIND = {
     '"state" ("continue"): exactly one observable at a time, each lasting until the next one (posture, place, task). "event" ("ponctuelle"): points in time without duration (call, alarm).',
 };
 
+export const GROUP = {
+  type: 'string',
+  description:
+    'Optional group of categories ("groupe", or "grande catégorie") that holds this category; created if it does not exist, after the other groups. Exact name. Only groups the user agreed to.',
+};
+
 export const REQUEST_ID = {
   type: 'string',
   description:

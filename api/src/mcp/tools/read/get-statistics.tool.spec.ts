@@ -263,6 +263,33 @@ describe('get_statistics', () => {
     },
   );
 
+  it('measures a group created through edit_protocol', async () => {
+    const number = await add(TYPICAL);
+    const alice = h.context('alice', { epoch: await h.enable('alice') });
+    const { structuredContent } = await h.callTool(alice, 'edit_protocol', {
+      chronicleId: `desk-${number}`,
+      operations: [
+        { op: 'setGroup', category: 'Posture', group: 'Corps' },
+        { op: 'setGroup', category: 'Événements', group: 'Milieu' },
+      ],
+    });
+    expect(structuredContent.status).toBe('done');
+    const general = await get({ ids: [`desk-${number}`], kind: 'general' });
+    const posture = table(general).find(
+      ({ category }) => category === 'Posture',
+    );
+    const { groups } = general.chronicles[0];
+    expect(groups).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          group: 'Corps',
+          durationMs: posture?.durationMs,
+        }),
+        expect.objectContaining({ group: 'Milieu', durationMs: 0, count: 2 }),
+      ]),
+    );
+  });
+
   it('counts nine real hours in the night of the clock change', async () => {
     const result = await get({
       ids: [`desk-${await add(CLOCK_CHANGE)}`],

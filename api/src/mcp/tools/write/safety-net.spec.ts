@@ -567,6 +567,81 @@ describe('confirmations and the way back', () => {
       );
     });
 
+    it('no longer targets a group that the undo takes away', async () => {
+      const id = await add(10);
+      const chronicleId = `desk-${id}`;
+      await done('add_readings', {
+        chronicleId,
+        onUnknownObservable: 'add',
+        newCategories: [{ category: 'Lieu', kind: 'state', group: 'Milieu' }],
+        protocolBasis: GIVEN,
+        readings: [
+          { time: '2026-12-14 09:03', observable: 'Magasin', category: 'Lieu' },
+        ],
+      });
+      // L'utilisateur dessine ensuite les postures derrière ce groupe.
+      const { items } = await tools().stored(id);
+      items[0].graphPreferences = {
+        displayMode: 'background',
+        supportGroupName: 'Milieu',
+      };
+      items[1].graphPreferences = { color: '#123456' };
+      await h.db.query(
+        `UPDATE protocols SET items = '${JSON.stringify(
+          items,
+        )}' WHERE "observationId" = ${id}`,
+      );
+      await done('undo', { chronicleId });
+      const after = await tools().stored(id);
+      expect(after.items).toHaveLength(2);
+      expect(JSON.stringify(after)).not.toContain('Milieu');
+      expect(after.items[1].graphPreferences).toEqual({ color: '#123456' });
+    });
+
+    it('brings back groups, their order, titles and targets, then redoes', async () => {
+      const base = seed(10);
+      const items = (base.items as any[]).map((item, index) => ({
+        ...item,
+        meta: { group: `G${index}` },
+      }));
+      items[1].graphPreferences = {
+        displayMode: 'verticalLine',
+        supportGroupName: 'G0',
+      };
+      const id = await h.addChronicle('alice', {
+        ...base,
+        meta: {
+          ...base.meta,
+          categoryGroups: [
+            { name: 'G1', showTitle: false },
+            { name: 'G0', showTitle: true },
+          ],
+        },
+        items,
+      });
+      const chronicleId = `desk-${id}`;
+      const states = [await tools().stored(id)];
+      for (const operation of [
+        { op: 'editGroup', group: 'G0', to: 'Corps', position: 0 },
+        { op: 'editGroup', group: 'G1', showTitle: true },
+        { op: 'removeGroup', group: 'Corps' },
+      ]) {
+        await done('edit_protocol', { chronicleId, operations: [operation] });
+        states.push(await tools().stored(id));
+      }
+      for (const state of states.slice(0, -1).reverse()) {
+        await done('undo', { chronicleId });
+        expect(await tools().stored(id)).toEqual(state);
+      }
+      // Annuler la dernière annulation refait le premier changement.
+      const { interventions } = await call('history', { chronicleId });
+      await done('undo', {
+        chronicleId,
+        toInterventionId: interventions[0].id,
+      });
+      expect(await tools().stored(id)).toEqual(states[1]);
+    });
+
     it('goes back with a protocol change, which is said, and comes back', async () => {
       const id = await add(10);
       const chronicleId = `desk-${id}`;

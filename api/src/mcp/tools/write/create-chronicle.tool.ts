@@ -6,6 +6,7 @@ import {
 } from '../../domain/write/create-chronicle';
 import {
   DRY_RUN,
+  GROUP,
   KIND,
   protocolBasis,
   READING_ROWS,
@@ -55,6 +56,7 @@ export const createChronicleTool: McpToolDefinition<CreateChronicleInput> = {
             category: { type: 'string', description: 'Name of the category.' },
             kind: KIND,
             description: { type: 'string' },
+            group: GROUP,
             observables: {
               type: 'array',
               minItems: 1,
@@ -85,7 +87,7 @@ export const createChronicleTool: McpToolDefinition<CreateChronicleInput> = {
         type: 'string',
         maxLength: 40,
         description:
-          'Instead of "protocol": id of a chronicle whose protocol is copied, with its colours and without its readings.',
+          'Instead of "protocol": id of a chronicle whose protocol is copied, with its colours and groups and without its readings.',
       },
       session: {
         type: 'object',

@@ -1,17 +1,23 @@
 /** Ajout d'un lot de relevés à une chronique, vérifié contre son protocole. */
-import { hasOnlyAutomaticStart, ReadingTypeEnum } from '@actograph/core';
+import {
+  getCategoryGroup,
+  hasOnlyAutomaticStart,
+  ReadingTypeEnum,
+} from '@actograph/core';
 import { Observation } from '@core/observations/entities/observation.entity';
 import { Protocol } from '@core/observations/entities/protocol.entity';
 import { EntityManager, IsNull } from 'typeorm';
 import { McpToolError } from '../../contracts/errors';
 import { parseChronicleId } from '../../contracts/ids';
 import type { McpCallContext, McpToolDeps } from '../../contracts/tool';
+import { describeGroups, GROUPS_KEY } from '../category-groups';
 import { assertProtocolReadable, toView } from '../read/chronicle-view';
 import { quote } from '../read/names';
 import { describeClock, formatTime } from '../read/times';
 import { clockFor } from './chronicle-clock';
 import { assertReadingsPerCall } from './chronicle-writer';
 import { count } from './confirmations';
+import { groupsChange } from './groups-draft';
 import { instantReader } from './instants';
 import { missingOriginals } from './originals';
 import { listRows, Problems } from './problems';
@@ -57,6 +63,7 @@ export async function addReadings(
     !!input.newCategories?.length,
     input.protocolBasis,
   );
+  let grouped = '';
   const outcome = await deps.write.writer.modify(
     ctx,
     {
@@ -65,11 +72,13 @@ export async function addReadings(
       requestId: input.requestId,
       input,
       dryRun: input.dryRun,
-      summary: `Added ${count(input.readings.length, 'reading')}`,
+      summary: () =>
+        `Added ${count(input.readings.length, 'reading')}${grouped}`,
       protocolBasis: declared.basis,
     },
     async (manager, before) => {
       const plan = planAdditionTo(ctx, before, input, declared);
+      grouped = plan.grouped;
       await save(manager, before, plan);
       return plan.report;
     },
@@ -89,13 +98,11 @@ function planAdditionTo(
   const warnings: string[] = [];
   const adds = input.onUnknownObservable === 'add';
 
-  const { clock, stored, sentOnly } = clockFor(
-    ctx,
-    view,
-    input.timeZone,
-    problems,
-    warnings,
-  );
+  const {
+    clock,
+    stored: storedZone,
+    sentOnly,
+  } = clockFor(ctx, view, input.timeZone, problems, warnings);
   const draft = new ProtocolDraft(view.items, before.meta);
   if (input.newCategories?.length) {
     if (adds) {
@@ -137,6 +144,15 @@ function planAdditionTo(
       )} was not created: no new observable uses it.`,
     );
   }
+
+  // Un groupe nouveau se place après les autres.
+  const stored = before.meta?.[GROUPS_KEY];
+  const placed = draft.items
+    .slice(view.items.length)
+    .filter((category) => getCategoryGroup(category));
+  const groups = placed.length
+    ? groupsChange(stored, stored, view.items, draft.items)
+    : {};
 
   const extend = input.outOfBounds !== 'error';
   const session = planAddition(before, planned.readings, extend);
@@ -226,13 +242,22 @@ function planAdditionTo(
     ...(planned.addedObservables.length && {
       addedObservables: planned.addedObservables,
     }),
+    ...(placed.length && { groups: describeGroups(stored, draft.items) }),
     excludedFromAnalysis: describeExcluded(session.excluded),
     warnings,
   };
   return {
     session,
     items: planned.addedObservables.length ? draft.items : null,
-    meta: metaAfter(before, stored),
+    meta: metaAfter(before, storedZone, groups),
+    grouped: placed
+      .map(
+        (category) =>
+          `; put the new category ${quote(category.name)} in the group ${quote(
+            getCategoryGroup(category) ?? '',
+          )}`,
+      )
+      .join(''),
     report,
   };
 }
@@ -241,10 +266,16 @@ function planAdditionTo(
 function metaAfter(
   before: LoadedChronicle,
   timeZone: string | undefined,
+  groups: Record<string, unknown>,
 ): Record<string, unknown> | null {
   const originals = missingOriginals(before);
-  if (!originals && !timeZone) return null;
-  return { ...before.meta, ...(timeZone && { timeZone }), ...originals };
+  if (!originals && !timeZone && !Object.keys(groups).length) return null;
+  return {
+    ...before.meta,
+    ...groups,
+    ...(timeZone && { timeZone }),
+    ...originals,
+  };
 }
 
 async function save(

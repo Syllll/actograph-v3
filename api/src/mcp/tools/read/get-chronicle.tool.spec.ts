@@ -90,6 +90,47 @@ describe('get_chronicle', () => {
     expect(structuredContent.readings).not.toHaveProperty('unknownObservables');
   });
 
+  it('lists the groups of categories in the order of the graph', async () => {
+    const none = await get({ id: await add(TYPICAL) });
+    expect(none.protocol).not.toHaveProperty('groups');
+    const grouped = (name: string, group?: string) =>
+      category(name, 'continuous', [`${name} 1`], {
+        ...(group && { meta: { group } }),
+      });
+    const { protocol } = await get({
+      id: await add({
+        ...TYPICAL,
+        readings: [],
+        meta: {
+          categoryGroups: [
+            { name: 'Vide', showTitle: true },
+            { name: 'B', showTitle: false },
+            { name: 'A' },
+          ],
+        },
+        items: [
+          grouped('Un', 'A'),
+          grouped('Deux', 'B'),
+          grouped('Trois'),
+          grouped('Quatre', 'A'),
+          grouped('Cinq', 'C'),
+        ],
+      }),
+    });
+    expect(protocol.groups).toEqual([
+      { name: 'B', showTitle: false, categories: ['Deux'] },
+      { name: 'A', showTitle: true, categories: ['Un', 'Quatre'] },
+      { name: 'C', showTitle: true, categories: ['Cinq'] },
+    ]);
+    expect(protocol.categories.map(({ group }: any) => group)).toEqual([
+      'A',
+      'B',
+      undefined,
+      'A',
+      'C',
+    ]);
+  });
+
   it('says where an unstored time zone comes from', async () => {
     const number = await h.addChronicle('alice', { name: 'Sans fuseau' });
     expect(await get({ id: `desk-${number}` })).toMatchObject({

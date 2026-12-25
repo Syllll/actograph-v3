@@ -2,6 +2,7 @@ import type { McpToolDefinition } from '../../contracts/tool';
 import { addReadings, AddReadingsInput } from '../../domain/write/add-readings';
 import {
   DRY_RUN,
+  GROUP,
   KIND,
   protocolBasis,
   READING_ROWS,
@@ -44,6 +45,7 @@ export const addReadingsTool: McpToolDefinition<AddReadingsInput> = {
             category: { type: 'string', description: 'Name of the category.' },
             kind: KIND,
             description: { type: 'string' },
+            group: GROUP,
           },
           required: ['category', 'kind'],
           additionalProperties: false,

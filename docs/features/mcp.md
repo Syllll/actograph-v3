@@ -91,6 +91,22 @@ Elle est exigée par `create_chronicle` avec `protocol`, `add_readings` avec `ne
 
 **Ce que cela ne garantit pas.** Le serveur ne voit pas la discussion : une application d'IA peut ignorer les consignes et déclarer ce qu'elle veut. L'exigence l'oblige à passer par la question au bon moment, et la trace permet à l'utilisateur de voir ce qui a été déclaré en son nom.
 
+## Groupes de catégories
+
+L'assistant peut ranger les catégories dans des groupes (« groupe » sur la page Protocole, « grande catégorie » dans l'Atelier d'un Parcours). **Il propose, l'utilisateur décide** : d'après le guide, il peut suggérer des groupes (beaucoup de catégories, thèmes naturels), qui figurent dans le tableau du protocole que l'utilisateur accepte avant toute création ; il ne regroupe jamais en silence.
+
+- **Lire** : `get_chronicle` donne le `group` de chaque catégorie et, s'il existe au moins un groupe, la liste `groups: [{ name, showTitle, categories: [...] }]`, dans l'ordre du graphe.
+- **Créer une catégorie dans un groupe** : `group`, facultatif, sur une nouvelle catégorie de `create_chronicle` (`protocol[]`), `add_readings` (`newCategories[]`) et `edit_protocol` (`addCategory`). Un groupe inconnu est créé, placé après les groupes existants, avec son titre affiché.
+- **Gérer les groupes** : trois opérations d'`edit_protocol`, appliquées dans l'ordre avec les autres, toutes ou aucune, et annulées ensemble par `undo`.
+
+| Opération | Effet |
+|---|---|
+| `setGroup` `{ category, group }` | Met la catégorie dans le groupe, créé s'il est nouveau ; `group: null` l'en sort |
+| `editGroup` `{ group, to?, position?, showTitle? }` | Renomme le groupe, le déplace parmi les groupes, affiche ou masque son titre sur le graphe. Le renommage suit aussi les catégories dessinées en arrière-plan ou en trait vertical sur ce groupe |
+| `removeGroup` `{ group }` | Dissout le groupe ; ses catégories, observables et relevés sont gardés |
+
+Un groupe qui n'a plus aucune catégorie disparaît, comme dans l'application. `position` compte à partir de 0, dans l'ordre de `groups`. Renommer un groupe vers le nom d'un autre fusionne les deux, comme dans l'application (`merged: true` et un avertissement). Un nom de groupe fait 200 caractères au plus. Quand un groupe disparaît, une catégorie dessinée en arrière-plan ou en trait vertical sur ce groupe est dessinée sur tout le graphe et l'assistant en est averti (l'application, elle, garde la cible disparue, avec le même dessin). Un changement qui déplace des catégories sur le graphe (sans groupe d'abord, puis chaque groupe) est signalé dans `warnings`. Ces opérations ne créent aucune catégorie : elles ne demandent pas `protocolBasis`. Elles ne suppriment rien : aucune confirmation n'est demandée. `dryRun` les essaie comme les autres opérations.
+
 ## Les deux portes
 
 | | Bureau | Web |
@@ -121,7 +137,7 @@ Variables d'hébergement : [déploiement](../deployment.md).
 | `export_chronicle` | `.jchronic` et tableaux |
 | `create_chronicle` | Une chronique complète en un appel : protocole [décidé avec l'utilisateur](#le-protocole-se-construit-avec-lutilisateur) et jusqu'à 5 000 relevés |
 | `add_readings` | Ajouter des relevés en lot |
-| `edit_readings`, `edit_protocol`, `edit_chronicle` | Corriger en masse, plusieurs opérations par appel |
+| `edit_readings`, `edit_protocol`, `edit_chronicle` | Corriger en masse, plusieurs opérations par appel ; `edit_protocol` gère aussi les [groupes de catégories](#groupes-de-catégories) |
 | `delete_chronicles` | Mettre à la corbeille (confirmation) |
 | `history`, `undo` | Voir et annuler les interventions de l'IA |
 
@@ -156,7 +172,7 @@ L'API a besoin de `packages/graph` construit en CommonJS (`yarn build:cjs`) pour
 ## Limites à connaître
 
 - Jamais essayé sur Windows ni macOS, ni avec les applications hébergées réelles (Claude, ChatGPT, Mistral) : elles demandent une adresse publique. Essayé pour de vrai sous Linux : application empaquetée avec Claude Code, et web dans un navigateur avec le client MCP officiel.
-- L'IA ne peut pas : enregistrer en direct, toucher aux vidéos, déplacer le début ou la fin d'une séance vers l'intérieur, modifier les pauses ou les groupes de catégories, fusionner des chroniques.
+- L'IA ne peut pas : enregistrer en direct, toucher aux vidéos, déplacer le début ou la fin d'une séance vers l'intérieur, modifier les pauses, fusionner des chroniques.
 - Sur macOS, déplacer l'application change le chemin écrit dans les blocs de configuration : il faut les recopier.
 - Sous Linux, l'AppImage demande FUSE pour que l'assistant puisse lancer le programme de liaison.
 - Web : toute personne qui a le lien d'un fichier peut le télécharger pendant une heure, sauf si l'accès est coupé avant. Le lien reste dans la discussion avec l'assistant, donc chez le fournisseur de l'application d'IA, et dans l'historique du navigateur.

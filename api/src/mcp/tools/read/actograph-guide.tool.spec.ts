@@ -60,6 +60,15 @@ describe('actograph_guide', () => {
     expect(SERVER_INSTRUCTIONS).toContain('Never invent a protocol');
   });
 
+  it('says that groups of categories are possible, and decided by the user', async () => {
+    const guide = caller(h, 'actograph_guide');
+    const { guide: protocol } = await guide({ topic: 'protocol' });
+    expect(protocol).toContain('grandes catégories');
+    expect(protocol).toContain('never group silently');
+    const { guide: limits } = await guide({ topic: 'limits' });
+    expect(limits).not.toContain('groups of categories');
+  });
+
   it('teaches how to build a protocol with the user', async () => {
     const { guide } = await caller(h, 'actograph_guide')({ topic: 'protocol' });
     for (const words of [
