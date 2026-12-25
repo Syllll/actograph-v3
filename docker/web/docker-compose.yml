@@ -78,6 +78,7 @@ services:
         WEB_PRIVACY_NOTICE_FR: ${WEB_PRIVACY_NOTICE_FR:-}
         WEB_PRIVACY_NOTICE_EN: ${WEB_PRIVACY_NOTICE_EN:-}
         WEB_PRIVACY_CONTACT: ${WEB_PRIVACY_CONTACT:-}
+        AMCHART5_LICENCE_KEY: ${AMCHART5_LICENCE_KEY:-}
     mem_limit: 128m
     cpus: 0.5
     restart: unless-stopped

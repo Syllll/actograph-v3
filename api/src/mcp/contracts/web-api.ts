@@ -10,6 +10,8 @@
  * n'est écrit en base avant l'accord.
  */
 
+import type { McpAccessLevel } from './context';
+
 /** Comment l'application d'IA s'est fait connaître. */
 export type McpWebClientOrigin =
   /** Inscrite dans le code d'ActoGraph : nom et adresses sûrs. */
@@ -60,6 +62,8 @@ export interface McpWebRequestView {
   application: McpWebApplicationView;
   /** Compte qui donnerait l'accès. */
   account: { username: string };
+  /** Niveau que recevrait l'application ; null sans droit. */
+  access: McpAccessLevel | null;
   expiresAt: number;
   /** Null : l'accord peut être donné. */
   blocker: McpWebRequestBlocker | null;

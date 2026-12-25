@@ -8,6 +8,7 @@ import type {
   McpWebConnectionView,
 } from '../contracts/web-api';
 import { McpFile } from '../db/entities/mcp-file.entity';
+import { activationOf } from '../db/activation';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import { OAuthGrant } from '../db/entities/oauth-grant.entity';
 import { OAuthToken } from '../db/entities/oauth-token.entity';
@@ -370,12 +371,14 @@ export class WebGrants {
   ): Promise<McpWebConnectionView[]> {
     const now = Date.now();
     const grants = await this.db.read(async (manager) => {
-      const settings = await manager.findOneBy(McpSettings, { userId });
-      if (!settings?.enabled) return [];
+      const { enabled, epoch } = activationOf(
+        await manager.findOneBy(McpSettings, { userId }),
+      );
+      if (!enabled) return [];
       return manager
         .createQueryBuilder(OAuthGrant, 'g')
         .where('g.userId = :userId', { userId })
-        .andWhere('g.epoch = :epoch', { epoch: settings.epoch })
+        .andWhere('g.epoch = :epoch', { epoch })
         .andWhere('g.revokedAt IS NULL')
         .andWhere('g.codeUsedAt IS NOT NULL')
         .andWhere('g.expiresAt > :now', { now })

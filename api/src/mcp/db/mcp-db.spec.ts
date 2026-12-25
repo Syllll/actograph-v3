@@ -108,8 +108,17 @@ describe('McpDb', () => {
     };
     const refused = { code: 'MCP_DISABLED' };
 
+    it('is on before any choice on the web, off on the desktop', async () => {
+      await check(0);
+      process.env.DEV_ELECTRON = 'true';
+      try {
+        await expect(check(0)).rejects.toMatchObject(refused);
+      } finally {
+        delete process.env.DEV_ELECTRON;
+      }
+    });
+
     it('requires the switch to be on, with the epoch of the credential', async () => {
-      await expect(check(0)).rejects.toMatchObject(refused);
       const epoch = await h.enable('alice');
       await check(epoch);
       await expect(check(epoch, 'bob')).rejects.toMatchObject(refused);

@@ -2,7 +2,7 @@
 
 Référence du serveur MCP d'ActoGraph : ce que voit l'utilisateur, les deux portes (bureau et web), les outils offerts à l'IA, les garde-fous et le code. MCP (Model Context Protocol) est le protocole par lequel une application d'IA (Claude, ChatGPT, Cursor, VS Code ou toute autre application compatible) utilise des outils fournis par un logiciel.
 
-La fonction est **éteinte par défaut pour chaque utilisateur** et n'apparaît nulle part dans l'interface principale. Elle est ouverte à tous, en accès étudiant comme avec une licence professionnelle. Le mobile n'est pas concerné.
+Sur le bureau, la fonction est **éteinte par défaut**. Sur le web, elle est **allumée par défaut pour chaque compte** : allumée ne veut pas dire ouverte, car chaque application d'IA doit encore passer par la connexion au site et l'écran d'accord. Elle n'apparaît nulle part dans l'interface principale. Elle est ouverte à tous, en accès étudiant comme avec une licence professionnelle. Le mobile n'est pas concerné.
 
 ## Qui peut s'en servir
 
@@ -25,6 +25,7 @@ Le niveau est relu à chaque appel : une licence qui expire sur le bureau, ou un
 
 - en accès étudiant, une ligne qui annonce les mentions sur les graphes et les statistiques ; elle est reprise dans l'avertissement ci-dessous ;
 - un interrupteur « Autoriser mon assistant IA ». L'allumer ouvre **un seul avertissement** : l'assistant pourra lire, créer, modifier et supprimer les chroniques sans demander à chaque fois ; il a pour consigne de demander l'accord avant trois actions (voir plus bas) ; les 30 derniers changements de chaque chronique et toutes les grosses suppressions s'annulent pendant 30 jours ; l'accès se coupe à tout moment ;
+- sur le web, l'interrupteur est déjà allumé : c'est l'écran d'accord de chaque application qui porte cet avertissement, avec le rappel que ce qu'elle lit part chez son fournisseur ;
 - l'éteindre coupe l'accès tout de suite, y compris pour un appel en cours à sa prochaine écriture. Le rallumer ne ranime ni l'ancienne clé ni les anciennes connexions ;
 - « Ce que l'IA a fait » : la liste des interventions, avec « Annuler » et, pour une chronique supprimée par l'IA, « Restaurer la chronique ».
 
@@ -72,7 +73,9 @@ Les deux portes peuvent être connectées en même temps. Les identifiants porte
 
 **Porte web, identification des applications** : une liste d'applications connues inscrite dans le code (aucune lecture d'adresse) ; sinon le document d'identité du client, lu de façon durcie (HTTPS, port 443, adresse résolue une fois, aucune adresse privée, aucune redirection, 5 Ko, 3 s) ; sinon l'inscription dynamique, sans rien stocker. L'adresse de retour doit correspondre exactement. Une application dont l'adresse de retour est sur l'ordinateur n'est jamais montrée comme « reconnue ». `MCP_WEB_CLIENTS=known` restreint aux applications connues.
 
-**À chaque appel web**, sans cache : jeton, accord non révoqué, compte actif, fonction allumée, droit d'accès, connexion au site de moins de `MCP_WEB_MAX_IDLE_DAYS` jours (7 par défaut). Un seul appel à la fois par compte. Donner un accord ou allumer la fonction exige une connexion au site de moins de 15 minutes.
+**À chaque appel web**, sans cache : jeton, accord non révoqué, compte actif, fonction allumée, droit d'accès, connexion au site de moins de `MCP_WEB_MAX_IDLE_DAYS` jours (7 par défaut). Un seul appel à la fois par compte. Donner un accord ou rallumer la fonction exige une connexion au site de moins de 15 minutes.
+
+**Activation** : `mcp_settings.epoch` compte les choix de l'utilisateur. À 0, avec ou sans ligne en base, il n'a jamais choisi : la fonction vaut alors allumée sur le web, éteinte sur le bureau (`api/src/mcp/db/activation.ts`). Un refus reste enregistré et n'est jamais oublié à la connexion suivante.
 
 Variables d'hébergement : [déploiement](../deployment.md).
 

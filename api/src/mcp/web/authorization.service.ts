@@ -9,6 +9,7 @@ import type {
   McpWebRequestView,
 } from '../contracts/web-api';
 import type { McpWebClientOrigin } from '../contracts/web-api';
+import { activationOf, McpActivation } from '../db/activation';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import { OAuthUsedRequest } from '../db/entities/oauth-used-request.entity';
 import { McpDb } from '../db/mcp-db';
@@ -142,16 +143,20 @@ export class WebAuthorization {
     const request = open(sealed);
     return this.db.write([], async (manager) => {
       await lockObservationOwner(manager, userId);
-      const settings = await enabledSettings(manager, userId, session);
+      const { enabled } = await seenActivation(manager, userId, session);
       // Fonction éteinte : rien n'est écrit, la demande n'est à personne.
-      if (settings) await this.claim(manager, userId, sealed, request);
+      if (enabled) await this.claim(manager, userId, sealed, request);
       const user = await manager.findOneByOrFail(User, { id: userId });
-      const { entitled } = await this.entitlement.check(manager, userId);
+      const { entitled, access } = await this.entitlement.check(
+        manager,
+        userId,
+      );
       return {
         application: describeApplication(request),
         account: { username: user.fullname },
+        access,
         expiresAt: request.exp,
-        blocker: !settings
+        blocker: !enabled
           ? 'disabled'
           : !entitled
           ? 'not-entitled'
@@ -172,8 +177,8 @@ export class WebAuthorization {
       // Une désactivation simultanée passe avant, et bloque ; ou après, et
       // révoque l'autorisation créée ici.
       await lockObservationOwner(manager, userId);
-      const settings = await enabledSettings(manager, userId, session);
-      if (!settings) throw refused('MCP_DISABLED', 'AI access is turned off');
+      const { enabled, epoch } = await seenActivation(manager, userId, session);
+      if (!enabled) throw refused('MCP_DISABLED', 'AI access is turned off');
       const { entitled } = await this.entitlement.check(manager, userId);
       if (!entitled) {
         throw refused(
@@ -186,7 +191,7 @@ export class WebAuthorization {
       const { clientId, clientOrigin, clientName, redirectUri } = request;
       return this.grants.create(manager, {
         userId,
-        epoch: settings.epoch,
+        epoch,
         clientId,
         clientOrigin,
         clientName,
@@ -203,7 +208,7 @@ export class WebAuthorization {
       await lockObservationOwner(manager, userId);
       // Fonction éteinte : la demande ne peut de toute façon pas aboutir.
       const settings = await manager.findOneBy(McpSettings, { userId });
-      if (settings?.enabled) {
+      if (activationOf(settings).enabled) {
         await this.claim(manager, userId, sealed, request, true);
       }
     });
@@ -252,16 +257,17 @@ function config() {
   return found;
 }
 
-/** Réglages si la fonction est activée, avec le statut vu à la connexion. */
-async function enabledSettings(
+/** Activation du compte. Allumée, note aussi le statut vu à la connexion. */
+async function seenActivation(
   manager: EntityManager,
   userId: UserId,
   session: WebVisit,
-): Promise<McpSettings | null> {
-  const settings = await manager.findOneBy(McpSettings, { userId });
-  if (!settings?.enabled) return null;
-  await recordWebStatus(manager, userId, session);
-  return settings;
+): Promise<McpActivation> {
+  const activation = activationOf(
+    await manager.findOneBy(McpSettings, { userId }),
+  );
+  if (activation.enabled) await recordWebStatus(manager, userId, session);
+  return activation;
 }
 
 function open(sealed: string): SealedRequest {

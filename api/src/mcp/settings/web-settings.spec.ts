@@ -71,24 +71,41 @@ describe('MCP settings (web)', () => {
     const view = await controller.visit(session(Date.now() + DAY));
     expect(view).toMatchObject({
       door: 'web',
-      enabled: false,
+      enabled: true,
       entitled: true,
       entitlementReason: 'professional',
     });
     expect(view).not.toHaveProperty('desktop');
-    expect(await controller.enable(session(), accept)).toMatchObject({
-      enabled: true,
-      entitled: true,
-    });
 
     await controller.visit(session(undefined));
     expect(await reason()).toBe('professional');
     await controller.visit(session(null));
     expect(await reason()).toBe('student');
     // Le constat ne touche pas à l'activation.
-    expect(await row()).toMatchObject({ enabled: true, epoch: 1 });
+    expect(view.enabled).toBe(true);
+    expect((await row())?.epoch).toBe(0);
     await controller.visit(session(Date.now() - 1));
     expect(await reason()).toBe('student');
+  });
+
+  it('is on until the user turns it off, and then stays off', async () => {
+    const on = async () => (await settings.view(h.users.alice)).enabled;
+    expect(await row()).toBeNull();
+    expect(await on()).toBe(true);
+    // Déjà allumée : rien à écrire.
+    await controller.enable(session(), accept);
+    expect(await row()).toBeNull();
+
+    await controller.disable(session());
+    expect(await row()).toMatchObject({ enabled: false, epoch: 1 });
+    await controller.disable(session());
+    await controller.visit(session(Date.now() + DAY));
+    expect(await on()).toBe(false);
+    expect(await row()).toMatchObject({ enabled: false, epoch: 1 });
+
+    await controller.enable(session(), accept);
+    expect(await on()).toBe(true);
+    expect(await row()).toMatchObject({ enabled: true, epoch: 2 });
   });
 
   it('dates the status from the sign-in, however often the page is opened', async () => {
@@ -106,7 +123,7 @@ describe('MCP settings (web)', () => {
 
   it('is turned on only just after signing in to the site', async () => {
     const until = Date.now() + DAY;
-    await controller.visit(session(until));
+    await controller.disable(session(until));
     for (const user of [
       session(until, 15 * 60_000).user,
       { ...session(until).user, signedInAt: undefined },
@@ -150,7 +167,8 @@ describe('MCP settings (web)', () => {
   it('revokes connected applications, after any write in progress', async () => {
     const { alice } = h.users;
     await controller.visit(session(Date.now() + DAY));
-    await controller.enable(session(), accept);
+    // Comme après une première coupure : la coupure suivante passe à 2.
+    await h.enable('alice');
     const now = Date.now();
     await h.db.manager.insert(OAuthGrant, {
       id: 1,

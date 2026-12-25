@@ -1,0 +1,58 @@
+# Vhost Apache d'ActoGraph web en production (https://v3.actograph.io).
+#
+# À copier sur le serveur dans /etc/apache2/sites-available/v3.actograph.io.conf,
+# puis : a2enmod proxy proxy_http headers setenvif ssl
+#        apache2ctl configtest && systemctl reload apache2
+# Le certificat doit exister avant d'activer le bloc 443 (certbot certonly).
+# Les ports sont WEB_PORT (18481) et WEB_API_PORT (13236) de server.env.
+# Procédure et vérifications : docs/deployment.md, « Version web ».
+
+<VirtualHost *:80>
+    ServerName v3.actograph.io
+    # Laisser passer le renouvellement du certificat, rediriger tout le reste.
+    DocumentRoot /var/www/html
+    RedirectMatch permanent "^/(?!\.well-known/acme-challenge/)(.*)$" "https://v3.actograph.io/$1"
+    # Un lien de fichier ouvert par erreur en http ne doit pas être gardé.
+    SetEnvIfNoCase Request_URI "mcp-files" sans_journal
+    ErrorLog ${APACHE_LOG_DIR}/v3-error.log
+    CustomLog ${APACHE_LOG_DIR}/v3-access.log combined env=!sans_journal
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName v3.actograph.io
+
+    SSLEngine on
+    SSLCertificateFile /etc/letsencrypt/live/v3.actograph.io/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/v3.actograph.io/privkey.pem
+
+    ProxyRequests Off
+    ProxyPreserveHost On
+    # L'API fait confiance à un seul mandataire : seul Apache dit d'où vient la
+    # demande, jamais le navigateur.
+    RequestHeader unset X-Forwarded-For
+    RequestHeader set X-Forwarded-Proto "https"
+
+    # Au moins 26 Mio ici ; le plafond métier (25 Mio) est tenu par l'API.
+    LimitRequestBody 27262976
+    # Même délai que le nginx du conteneur frontal, pour les gros exports.
+    ProxyTimeout 180
+
+    # Découverte du serveur MCP, à la racine, relayée sans réécriture. Sans
+    # MCP_PUBLIC_URL dans server.env, ces adresses répondent 404.
+    ProxyPass        /.well-known/oauth-protected-resource http://127.0.0.1:13236/.well-known/oauth-protected-resource
+    ProxyPass        /.well-known/oauth-authorization-server http://127.0.0.1:13236/.well-known/oauth-authorization-server
+    # Garder /api/ avant /.
+    ProxyPass        /api/ http://127.0.0.1:13236/
+    ProxyPassReverse /api/ http://127.0.0.1:13236/
+    ProxyPass        / http://127.0.0.1:18481/
+    ProxyPassReverse / http://127.0.0.1:18481/
+
+    # Les adresses /api/mcp-files/ contiennent un secret : elles ne vont ni dans
+    # le journal des accès, ni dans celui des erreurs.
+    SetEnvIfNoCase Request_URI "mcp-files" sans_journal
+    <LocationMatch "(?i)^/api/mcp-files/">
+        LogLevel emerg
+    </LocationMatch>
+    ErrorLog ${APACHE_LOG_DIR}/v3-error.log
+    CustomLog ${APACHE_LOG_DIR}/v3-access.log combined env=!sans_journal
+</VirtualHost>

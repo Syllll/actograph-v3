@@ -11,6 +11,7 @@ import type {
   McpUndoRequest,
   McpUndoResponse,
 } from '../contracts/settings-api';
+import { activationOf } from '../db/activation';
 import { McpConfirmation } from '../db/entities/mcp-confirmation.entity';
 import { McpIntervention } from '../db/entities/mcp-intervention.entity';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
@@ -33,7 +34,8 @@ export class McpActivityService {
     const userId = toUserId(id);
     return this.db.read(async (manager) => {
       const settings = await manager.findOneBy(McpSettings, { userId });
-      if (!settings?.enabled) return { items: [], lastId: since ?? 0 };
+      if (!activationOf(settings).enabled)
+        return { items: [], lastId: since ?? 0 };
       if (since === undefined) {
         const last = await manager
           .createQueryBuilder(McpIntervention, 'i')
