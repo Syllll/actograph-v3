@@ -21,6 +21,8 @@ import { BackendSupervisor } from './backend-supervisor';
 import { TestDesktopUpdates, testTarget } from './test-desktop-updates';
 import { launchWindowsInstaller, prepareMacInstaller, verifyWindowsInstaller } from './test-native-install';
 import { UpdateController } from './update-controller';
+import { RecordingCloseGuard } from './recording-close-guard';
+import type { RecordingCloseReply } from './recording-close-guard';
 import { fetchChangelogFeed } from './changelog-feed';
 import { ExportDirectoryPreferences } from './export-directory-preferences';
 import type { ExportContext } from './export-directory-preferences';
@@ -104,6 +106,17 @@ const publicFolder = path.resolve(
   __dirname,
   <string>process.env.QUASAR_PUBLIC_FOLDER
 );
+
+const recordingClose = new RecordingCloseGuard({
+  ask: () => {
+    if (mainWindow?.isMinimized()) mainWindow.restore();
+    mainWindow?.show();
+    mainWindow?.focus();
+    mainWindow?.webContents.send('confirm-recording-close');
+  },
+  closeWindow: () => mainWindow?.close(),
+  quit: () => app.quit(),
+});
 
 let testUpdates: TestDesktopUpdates | undefined;
 let windowsInstaller: string | undefined;
@@ -317,7 +330,10 @@ async function createWindow() {
   });
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     log.error('Renderer process exited', details);
+    recordingClose.reset();
   });
+  // Un rechargement perd la séance : la nouvelle page redit son état.
+  mainWindow.webContents.on('did-navigate', () => recordingClose.reset());
 
   // Load the URL with query parameters
   const appUrl = new URL(<string>process.env.APP_URL);
@@ -339,7 +355,15 @@ async function createWindow() {
     //mainWindow.webContents.openDevTools();
   }
 
+  mainWindow.on('close', (event) => {
+    // Mise à jour ou sortie déjà acceptée : la fenêtre se ferme sans question.
+    if (!isAppQuitting && !quitAllowed && recordingClose.hold('close')) event.preventDefault();
+  });
+  // Windows : arrêt, redémarrage ou fermeture de session.
+  mainWindow.on('query-session-end', () => recordingClose.forceClose());
+  mainWindow.on('session-end', () => recordingClose.forceClose());
   mainWindow.on('closed', () => {
+    recordingClose.reset();
     mainWindow = undefined;
   });
 
@@ -497,6 +521,18 @@ function setupPowerMonitor() {
   });
 }
 
+/** Mac et Linux : l'arrêt de l'ordinateur ferme l'application sans question. */
+function watchSystemShutdown() {
+  if (platform === 'win32') return;
+  powerMonitor.on('shutdown', () => recordingClose.forceClose());
+  for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) {
+    process.on(signal, () => {
+      recordingClose.forceClose();
+      app.quit();
+    });
+  }
+}
+
 function ensureActographFolder() {
   try {
     const documentsPath = app.getPath('documents');
@@ -551,6 +587,7 @@ if (!hasInstanceLock) {
           notifyBackendStatus('error', 'Impossible de démarrer le serveur local.');
         }
       }
+      watchSystemShutdown();
       await createWindow();
       if (process.env.PROD) {
         await ensureBackendRunning();
@@ -615,6 +652,10 @@ async function stopBackend(): Promise<void> {
 }
 
 app.on('before-quit', (event) => {
+  if (!isAppQuitting && !quitAllowed && recordingClose.hold('quit')) {
+    event.preventDefault();
+    return;
+  }
   isAppQuitting = true;
   if (quitAllowed || !backend) return;
   event.preventDefault();
@@ -637,6 +678,7 @@ app.on('will-quit', () => {
 process.on('exit', () => backend?.killImmediately());
 process.on('uncaughtException', (error) => {
   log.error('Uncaught Exception:', error);
+  recordingClose.forceClose();
   app.quit();
 });
 
@@ -751,6 +793,14 @@ handleIpc('get-server-status', async () => {
 
 handleIpc('exit', (event, arg) => {
   app.quit();
+});
+
+handleIpc('recording-state', (event, recording: unknown) => {
+  if (event.sender === mainWindow?.webContents) recordingClose.setRecording(recording === true);
+});
+
+handleIpc('recording-close-reply', (event, reply: RecordingCloseReply) => {
+  if (event.sender === mainWindow?.webContents) recordingClose.reply(reply);
 });
 
 handleIpc('maximize', (event, arg) => {

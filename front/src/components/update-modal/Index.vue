@@ -92,6 +92,7 @@ import systemService from '@services/system/index.service';
 import { DDialog, DSubmitBtn, DCancelBtn, DProgressBar } from '@lib-improba/components';
 import UpdateNotes from '@components/changelog/UpdateNotes.vue';
 import { isDesktopTest } from 'src/platform/runtime';
+import { useLeaveRecording } from 'src/composables/use-leave-recording';
 import type { DesktopUpdatePhase, DesktopUpdateState } from 'src/utils/desktop-update-state';
 
 export default defineComponent({
@@ -110,6 +111,7 @@ export default defineComponent({
   emits: ['update:triggerOpen'],
   setup(props, { emit }) {
     const { t } = useI18n();
+    const { leaveRecording } = useLeaveRecording();
     const state = reactive({
       progress: 0.0,
       progressPercentage: '0.00%',
@@ -196,6 +198,10 @@ export default defineComponent({
       },
       submit: async () => {
         if (state.phase !== 'ready') {
+          return;
+        }
+        // L'installation redémarre l'application : même question que pour quitter.
+        if (!await leaveRecording() || state.phase !== 'ready') {
           return;
         }
         stateRevision++;

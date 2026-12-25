@@ -271,6 +271,19 @@ it('starts saving local clicks without waiting for a timer and holds the lock th
   expect(heldLocks.size).toBe(0);
 });
 
+it('warns before leaving the page only while a session is open, paused or not', async () => {
+  const { observation } = createTab();
+  await observation.methods.loadObservation(1);
+  const leaves = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  expect(leaves()).toBe(true);
+  Object.assign(observation.sharedState, { isPlaying: true, startTime: 1 });
+  expect(leaves()).toBe(false);
+  observation.sharedState.isPlaying = false;
+  expect(leaves()).toBe(false);
+  observation.sharedState.startTime = null;
+  expect(leaves()).toBe(true);
+});
+
 it('warns and preserves the model and lock when saving fails during a switch', async () => {
   const { observation, sync } = createTab();
   await observation.methods.loadObservation(1);

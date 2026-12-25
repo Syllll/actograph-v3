@@ -42,7 +42,7 @@ Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le cod
 - Créer une chronique, avec un protocole vide ou copié d'une autre chronique.
 - Retrouver, ouvrir, copier, supprimer ses chroniques.
 - **Faire une copie** d'une chronique pour la modifier sans toucher à l'original : bouton sur la chronique active, menu de gauche, et menu « ⋮ » de chaque chronique de la liste, même fermée 🧪. La copie s'ouvre aussitôt.
-- 🧪 Quitter une chronique pendant un enregistrement (en ouvrir, créer, importer ou copier une, fermer, se déconnecter) : ActoGraph demande s'il peut terminer la séance, puis pose le relevé de fin.
+- 🧪 Quitter une chronique pendant un enregistrement (en ouvrir, créer, importer ou copier une, fermer, se déconnecter) : ActoGraph demande s'il peut terminer la séance, puis pose le relevé de fin. Même question en fermant l'application de bureau ou en installant une mise à jour ; sur le web, c'est l'avertissement du navigateur, sans relevé de fin.
 - Découvrir le logiciel avec un exemple intégré : « Faire le café », et « Parcours » 🧪. Un exemple s'ouvre toujours dans une nouvelle copie, modifiable : l'exemple d'origine ne change jamais.
 - Importer un fichier `.jchronic`, ou `.chronic` d'ActoGraph V1.
 - Fusionner deux chroniques en une troisième, sans toucher aux originales. 🧪 Chaque séance garde son début et sa fin, et deux chronomètres sont mis bout à bout.

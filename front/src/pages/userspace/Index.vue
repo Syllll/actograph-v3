@@ -37,6 +37,7 @@ import { useObservationSession } from 'src/platform/observation-session';
 import { useChronicleTypeChangeDialog } from 'src/chronicle-types/use-type-change-dialog';
 import { useObservation } from 'src/composables/use-observation';
 import { isWeb } from 'src/platform/runtime';
+import { useRecordingClose } from 'src/platform/recording-close';
 import ReadOnlyObservation from './observation/ReadOnlyObservation.vue';
 import MiniGraphHost from 'src/components/mini-graph/MiniGraphHost.vue';
 import StandardLayout from '@lib-improba/components/layouts/standard/Index.vue';
@@ -51,7 +52,10 @@ export default defineComponent({
     // la session, sur toutes les pages et dans les deux versions. Les fenêtres
     // détachées (`/popup/…`) ne la montent pas : la puce n'y est pas cliquable.
     useChronicleTypeChangeDialog();
-    if (!isWeb) return { route, isWeb, resume: null };
+    if (!isWeb) {
+      useRecordingClose();
+      return { route, isWeb, resume: null };
+    }
 
     const router = useRouter();
     const observation = useObservation();

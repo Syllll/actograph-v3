@@ -543,7 +543,10 @@ export const useObservation = (options?: { init?: boolean }) => {
       window.addEventListener('actograph:logout', clearObservation);
       if (!windowSync.isPopupWindow) {
         window.addEventListener('beforeunload', (event) => {
-          if (!windowSync.isOwner || !hasPendingReadingWrites()) return;
+          // Le navigateur n'accepte que sa propre question, et rien d'asynchrone :
+          // il avertit que la séance va être coupée, sans pouvoir poser la Fin.
+          const recording = sharedState.isPlaying || sharedState.startTime != null;
+          if (!windowSync.isOwner || (!recording && !hasPendingReadingWrites())) return;
           event.preventDefault();
           event.returnValue = '';
         });

@@ -71,7 +71,13 @@ const filePath = await exportService.exportObservation(currentObservation);
 
 L'observation doit avoir un ID persisté. Une annulation du dialogue ne constitue pas une erreur d'export.
 
-**Quitter pendant un enregistrement.** Toute action qui ouvre ou ferme une chronique (ouvrir, créer, importer, copier, fusionner, télécharger du cloud, restaurer une sauvegarde, fermer, se déconnecter) appelle d'abord `leaveRecording()` de `use-leave-recording` : une question, puis la même fin de séance que **Terminer**, relevés enregistrés. Annuler laisse la séance continuer. Fermer la fenêtre de l'application ou recharger la page n'y passe pas.
+**Quitter pendant un enregistrement.** Toute action qui ouvre ou ferme une chronique (ouvrir, créer, importer, copier, fusionner, télécharger du cloud, restaurer une sauvegarde, fermer, se déconnecter) appelle d'abord `leaveRecording()` de `use-leave-recording` : une question, puis la même fin de séance que **Terminer**, relevés enregistrés. Annuler laisse la séance continuer.
+
+**Fermer l'application pendant un enregistrement.**
+
+- Bureau : fermer la fenêtre, quitter ou installer une mise à jour pose la même question. Le processus principal retient la fermeture (`recording-close-guard.ts`) seulement si la fenêtre a annoncé une séance (`recording-close.ts`), et n'attend que 3 secondes une fenêtre qui ne répond plus. L'arrêt de l'ordinateur, la fermeture de session et le plantage de la fenêtre ferment sans question, donc sans relevé de fin. Une mise à jour déjà lancée n'est jamais retenue.
+- Web : fermer l'onglet ou recharger la page affiche l'avertissement du navigateur, sans texte propre à ActoGraph et sans relevé de fin. Certains navigateurs, surtout sur téléphone, ne l'affichent pas.
+- Non couvert : recharger la fenêtre de bureau au clavier.
 
 **Faire une copie** (`saveAsObservation` de `use-chronicle-actions`) enregistre d'abord les saisies en attente de la chronique ouverte, puis utilise `exportService.saveAsObservation(observation, newName)` pour la copier dans Mes chroniques et ouvrir la copie. Pour obtenir un fichier sur le disque, utiliser **Exporter**. Pour une chronique vidéo, l'application tente de copier la vidéo à côté du fichier source et met à jour le chemin de la copie si l'opération aboutit.
 

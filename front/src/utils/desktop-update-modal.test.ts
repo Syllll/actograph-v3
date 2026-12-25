@@ -35,6 +35,7 @@ function setup(snapshot: Promise<DesktopUpdateState> = Promise.resolve({ phase: 
     quitAndInstallUpdate: jest.fn(async () => undefined),
     openLogs: jest.fn(),
   };
+  const leaveRecording = jest.fn(async () => true);
   const container = vue.defineComponent({
     setup(_props, { slots }) {
       return () => vue.h('section', [...(slots.default?.() || []), ...(slots.actions?.() || [])]);
@@ -63,6 +64,7 @@ function setup(snapshot: Promise<DesktopUpdateState> = Promise.resolve({ phase: 
       if (name === '@lib-improba/components') return { DDialog: container, DSubmitBtn: button, DCancelBtn: button, DProgressBar: container };
       if (name === 'src/platform/runtime') return { isDesktopTest: false };
       if (name === '@components/changelog/UpdateNotes.vue') return { default: updateNotes };
+      if (name === 'src/composables/use-leave-recording') return { useLeaveRecording: () => ({ leaveRecording }) };
       throw new Error(`Unexpected import: ${name}`);
     },
   };
@@ -84,7 +86,7 @@ function setup(snapshot: Promise<DesktopUpdateState> = Promise.resolve({ phase: 
     for (const name of ['q-icon', 'q-spinner']) app.component(name, container);
     return renderToString(app);
   };
-  return { view, service, emit, unsubscribes, render, update: (state: DesktopUpdateState) => onUpdate(state), unmount: () => onUnmount() };
+  return { view, service, leaveRecording, emit, unsubscribes, render, update: (state: DesktopUpdateState) => onUpdate(state), unmount: () => onUnmount() };
 }
 
 describe('desktop update modal', () => {
@@ -141,6 +143,18 @@ describe('desktop update modal', () => {
     rejectInstall(new Error('Installer unavailable'));
     await first;
     expect(await modal.render()).toContain('Installer unavailable');
+  });
+
+  it('keeps the update ready when the user stays in the recording', async () => {
+    const modal = setup();
+    await modal.view.methods.init();
+    modal.update({ phase: 'ready' });
+    modal.leaveRecording.mockResolvedValueOnce(false);
+    await modal.view.methods.submit();
+    expect(modal.service.quitAndInstallUpdate).not.toHaveBeenCalled();
+    expect(await modal.render()).toContain('updateModal.restartInstall');
+    await modal.view.methods.submit();
+    expect(modal.service.quitAndInstallUpdate).toHaveBeenCalledTimes(1);
   });
 
   it('restores readiness on reopen without overwriting newer pushed errors', async () => {

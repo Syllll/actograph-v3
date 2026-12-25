@@ -35,6 +35,9 @@ const validChannels = [
   'cloud-request',
   'open-logs',
   'log-renderer-error',
+  'recording-state', // Une séance est ouverte ou non
+  'confirm-recording-close',
+  'recording-close-reply',
 ];
 
 // Expose protected methods that allow the renderer process to use
