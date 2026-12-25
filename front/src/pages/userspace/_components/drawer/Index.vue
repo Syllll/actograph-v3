@@ -311,6 +311,33 @@
                   <q-item
                     clickable
                     v-ripple
+                    :aria-label="
+                      computedState.isMiniRail.value ? $t('chronicle.saveAs') : undefined
+                    "
+                    @click="chronicleActions.saveAsObservation()"
+                  >
+                    <q-item-section avatar>
+                      <q-icon name="mdi-content-duplicate" size="sm" />
+                    </q-item-section>
+                    <q-item-section>
+                      {{ $t('chronicle.saveAs') }}
+                      <q-tooltip v-if="!computedState.isMiniRail.value">
+                        {{ $t('chronicle.saveAsTooltip') }}
+                      </q-tooltip>
+                    </q-item-section>
+                    <q-tooltip
+                      v-if="computedState.isMiniRail.value"
+                      anchor="center right"
+                      self="center left"
+                      :offset="[8, 0]"
+                    >
+                      {{ $t('chronicle.saveAs') }}
+                    </q-tooltip>
+                  </q-item>
+
+                  <q-item
+                    clickable
+                    v-ripple
                     data-testid="change-type"
                     :aria-label="
                       computedState.isMiniRail.value ? $t('chronicleTypes.change') : undefined
@@ -375,33 +402,6 @@
                       :offset="[8, 0]"
                     >
                       {{ $t('cloud.uploadSection') }}
-                    </q-tooltip>
-                  </q-item>
-
-                  <q-item
-                    clickable
-                    v-ripple
-                    :aria-label="
-                      computedState.isMiniRail.value ? $t('chronicle.saveAs') : undefined
-                    "
-                    @click="chronicleActions.saveAsObservation"
-                  >
-                    <q-item-section avatar>
-                      <q-icon name="mdi-content-duplicate" size="sm" />
-                    </q-item-section>
-                    <q-item-section>
-                      {{ $t('chronicle.saveAs') }}
-                      <q-tooltip v-if="!computedState.isMiniRail.value">
-                        {{ $t('chronicle.saveAsTooltip') }}
-                      </q-tooltip>
-                    </q-item-section>
-                    <q-tooltip
-                      v-if="computedState.isMiniRail.value"
-                      anchor="center right"
-                      self="center left"
-                      :offset="[8, 0]"
-                    >
-                      {{ $t('chronicle.saveAs') }}
                     </q-tooltip>
                   </q-item>
 

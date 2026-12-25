@@ -7,6 +7,7 @@ import { cloudEnabled, isWeb } from 'src/platform/runtime';
 import { requestObservationLock } from 'src/composables/use-observation/owner-lock';
 import { useObservation } from 'src/composables/use-observation';
 import { useCloud } from 'src/composables/use-cloud';
+import { compactWorkspace } from 'src/composables/use-drawer';
 import { createDialog } from '@lib-improba/utils/dialog.utils';
 import { exportService } from '@services/observations/export.service';
 import { importService } from '@services/observations/import.service';
@@ -273,38 +274,50 @@ export const useChronicleActions = () => {
     }
   };
 
-  const saveAsObservation = async () => {
-    const currentObservation = observation.sharedState.currentObservation;
-
-    if (!currentObservation) {
+  /**
+   * Fait une copie d'une chronique (celle ouverte par défaut) et l'ouvre.
+   * Vrai si la copie est ouverte.
+   */
+  const saveAsObservation = async (
+    target: Pick<IObservation, 'id' | 'name' | 'videoPath'> | null = observation.sharedState.currentObservation,
+  ): Promise<boolean> => {
+    if (!target) {
       $q.notify({
         type: 'warning',
         message: t('chronicleActions.saveAsNoChronicle'),
       });
-      return;
+      return false;
     }
+    // Ouvrir la copie fermerait la chronique en cours d'enregistrement.
+    const recording = () => {
+      const { isPlaying, startTime } = observation.sharedState;
+      if (!isPlaying && startTime == null) return false;
+      $q.notify({ type: 'warning', message: t('chronicleActions.saveAsRecording') });
+      return true;
+    };
+    if (recording()) return false;
 
     const newName = await createDialog({
       component: SaveAsDialog,
-      componentProps: { currentName: currentObservation.name },
+      componentProps: { currentName: target.name },
       persistent: true,
     });
 
-    if (!newName || typeof newName !== 'string') {
-      return;
+    if (!newName || typeof newName !== 'string' || recording()) {
+      return false;
     }
 
+    let copy: IObservation;
     try {
-      const newObservation = await exportService.saveAsObservation(currentObservation, newName);
-      await observation.methods.loadObservation(newObservation.id);
-
-      $q.notify({
-        type: 'positive',
-        message: t('chronicleActions.saveAsSuccess'),
-        caption: newObservation.name,
-      });
+      // La copie est faite par l'API : elle doit avoir les dernières saisies.
+      if (observation.sharedState.currentObservation?.id === target.id) {
+        await observation.readings.methods.settleReadings();
+        await observationGraphMetaPersistQueue.whenIdle(target.id);
+        await waitForObservationTasks(target.id);
+      }
+      copy = await exportService.saveAsObservation(target, newName);
     } catch (error) {
-      if (isQuotaError(error)) return;
+      if (isQuotaError(error)) return false;
       console.error('saveAsObservation failed:', error);
       $q.notify({
         type: 'negative',
@@ -312,7 +325,24 @@ export const useChronicleActions = () => {
         caption:
           error instanceof Error ? error.message : t('common.unknownError'),
       });
+      return false;
     }
+
+    try {
+      await observation.methods.loadObservation(copy.id);
+    } catch (error) {
+      console.error('Failed to open the copy:', error);
+    }
+    if (observation.sharedState.currentObservation?.id !== copy.id) {
+      $q.notify({ type: 'warning', message: t('chronicleActions.saveAsNotOpened', { name: copy.name }) });
+      return false;
+    }
+    $q.notify({
+      type: 'positive',
+      message: t('chronicleActions.saveAsSuccess'),
+      caption: copy.name,
+    });
+    return true;
   };
 
   const mergeObservations = async () => {
@@ -426,10 +456,22 @@ export const useChronicleActions = () => {
     });
   };
 
+  /** Un exemple s'ouvre toujours dans une nouvelle copie : le dire évite de chercher comment en faire une. */
+  const openExampleCopy = async (id: number) => {
+    await observation.methods.loadObservation(id);
+    if (observation.sharedState.currentObservation?.id !== id) return;
+    $q.notify({
+      type: 'positive',
+      message: t('chronicleActions.exampleOpened'),
+      // Sur téléphone, le bas de l'écran est la barre de navigation.
+      position: compactWorkspace.value ? 'top' : 'bottom',
+    });
+  };
+
   const loadExample = async () => {
     try {
       const exampleObservation = await observation.methods.cloneExampleObservation();
-      await observation.methods.loadObservation(exampleObservation.id);
+      await openExampleCopy(exampleObservation.id);
     } catch (error) {
       if (isQuotaError(error)) return;
       console.error('loadExample failed:', error);
@@ -446,7 +488,7 @@ export const useChronicleActions = () => {
     try {
       const exampleObservation =
         await observation.methods.cloneExampleObservationByKey(exampleKey);
-      await observation.methods.loadObservation(exampleObservation.id);
+      await openExampleCopy(exampleObservation.id);
     } catch (error) {
       if (isQuotaError(error)) return;
       console.error('loadNamedExample failed:', error);

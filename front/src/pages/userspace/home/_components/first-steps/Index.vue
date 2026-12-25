@@ -4,8 +4,11 @@
       <div class="column">
         <!-- Section : Exemples intégrés -->
         <div class="help-section q-pa-md q-mb-md">
-          <div class="text-subtitle2 text-weight-bold text-primary q-mb-md">
+          <div class="text-subtitle2 text-weight-bold text-primary">
             {{ $t('helpLinks.examplesSection') }}
+          </div>
+          <div class="text-caption text-neutral-high q-mb-md">
+            {{ $t('helpLinks.examplesHint') }}
           </div>
           <div class="column q-gutter-sm">
             <q-item

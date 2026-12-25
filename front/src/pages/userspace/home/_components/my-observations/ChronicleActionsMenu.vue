@@ -10,6 +10,10 @@
   >
     <q-menu @click.stop>
       <q-list dense>
+        <q-item clickable v-close-popup data-testid="copy-chronicle" @click.stop="copy">
+          <q-item-section avatar><q-icon name="mdi-content-duplicate" /></q-item-section>
+          <q-item-section>{{ $t('chronicleActions.copyMenu') }}</q-item-section>
+        </q-item>
         <q-item v-if="isOpenChronicle" clickable v-close-popup data-testid="change-type" @click.stop="requestChronicleTypeChange">
           <q-item-section avatar><q-icon name="mdi-swap-horizontal" /></q-item-section>
           <q-item-section>{{ $t('chronicleTypes.change') }}</q-item-section>
@@ -33,13 +37,18 @@ import { useChronicleActions } from 'src/composables/use-chronicle-actions';
 export default defineComponent({
   name: 'ChronicleActionsMenu',
   props: {
-    observation: { type: Object as PropType<Pick<IObservation, 'id' | 'name'>>, required: true },
+    observation: { type: Object as PropType<Pick<IObservation, 'id' | 'name' | 'videoPath'>>, required: true },
   },
-  setup(props) {
+  emits: ['copied'],
+  setup(props, { emit }) {
     const { sharedState } = useObservation();
     // La conversion porte sur la chronique ouverte, dont l'état est chargé.
     const isOpenChronicle = computed(() => sharedState.currentObservation?.id === props.observation.id);
-    return { actions: useChronicleActions(), isOpenChronicle, requestChronicleTypeChange };
+    const actions = useChronicleActions();
+    const copy = async () => {
+      if (await actions.saveAsObservation(props.observation)) emit('copied');
+    };
+    return { actions, copy, isOpenChronicle, requestChronicleTypeChange };
   },
 });
 </script>

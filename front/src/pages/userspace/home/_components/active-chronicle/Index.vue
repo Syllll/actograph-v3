@@ -6,6 +6,19 @@
           <div class="text-h5 text-weight-bold text-primary col">
             {{ observation.sharedState.currentObservation.name }}
           </div>
+          <q-btn
+            flat
+            dense
+            no-caps
+            color="accent"
+            icon="mdi-content-duplicate"
+            :label="$t('chronicle.saveAs')"
+            class="col-auto q-ml-sm q-px-sm"
+            data-testid="copy-active-chronicle"
+            @click="chronicleActions.saveAsObservation()"
+          >
+            <q-tooltip>{{ $t('chronicle.saveAsTooltip') }}</q-tooltip>
+          </q-btn>
         </div>
         <div v-if="observation.sharedState.currentObservation.description" class="text-body2 text-grey-8 q-mb-sm">
           {{ observation.sharedState.currentObservation.description }}
@@ -75,6 +88,7 @@ import { defineComponent, computed } from 'vue';
 import { compactWorkspace } from 'src/composables/use-drawer';
 import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
+import { useChronicleActions } from 'src/composables/use-chronicle-actions';
 import { useChronicleNavigation } from 'src/composables/use-chronicle-navigation';
 import { ProtocolItemTypeEnum } from '@services/observations/interface';
 import { relativeDay } from '@lib-improba/utils/date-format.utils';
@@ -86,6 +100,7 @@ export default defineComponent({
   setup() {
     const observation = useObservation();
     const chronicleNav = useChronicleNavigation();
+    const chronicleActions = useChronicleActions();
     const { t, locale } = useI18n();
 
     const readingsCount = computed(() => {
@@ -141,6 +156,7 @@ export default defineComponent({
     return {
       observation,
       chronicleNav,
+      chronicleActions,
       readingsCount,
       categoriesCount,
       observablesCount,

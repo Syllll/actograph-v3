@@ -71,7 +71,7 @@ const filePath = await exportService.exportObservation(currentObservation);
 
 L'observation doit avoir un ID persisté. Une annulation du dialogue ne constitue pas une erreur d'export.
 
-**Enregistrer sous** utilise `exportService.saveAsObservation(observation, newName)` pour dupliquer la chronique dans Mes chroniques et ouvrir la copie. Pour obtenir un fichier sur le disque, utiliser **Exporter**. Pour une chronique vidéo, l'application tente de copier la vidéo à côté du fichier source et met à jour le chemin de la copie si l'opération aboutit.
+**Faire une copie** (`saveAsObservation` de `use-chronicle-actions`) enregistre d'abord les saisies en attente de la chronique ouverte, puis utilise `exportService.saveAsObservation(observation, newName)` pour la copier dans Mes chroniques et ouvrir la copie. Pour obtenir un fichier sur le disque, utiliser **Exporter**. Pour une chronique vidéo, l'application tente de copier la vidéo à côté du fichier source et met à jour le chemin de la copie si l'opération aboutit.
 
 ## Import
 

@@ -108,7 +108,7 @@
 
           <template v-slot:body-cell-actions="cellProps">
             <q-td :props="cellProps" @click.stop>
-              <ChronicleActionsMenu :observation="cellProps.row" />
+              <ChronicleActionsMenu :observation="cellProps.row" @copied="methods.handleHide" />
             </q-td>
           </template>
         </q-table>

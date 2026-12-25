@@ -118,9 +118,9 @@ export default defineComponent({
       return step.label;
     };
     const fileItems = computed(() => [
+      { label: t('chronicle.saveAs'), icon: 'mdi-content-duplicate', run: () => actions.saveAsObservation() },
       { label: t('chronicleTypes.change'), icon: 'mdi-swap-horizontal', run: requestChronicleTypeChange },
       { label: t('chronicle.export'), icon: 'mdi-download', run: actions.exportObservation },
-      { label: t('chronicle.saveAs'), icon: 'mdi-content-duplicate', run: actions.saveAsObservation },
       { label: t('chronicle.merge'), icon: 'merge_type', run: actions.mergeObservations },
       { label: t('chronicle.closeActiveTooltip'), icon: 'mdi-book-remove-outline', run: () => emit('close-chronicle') },
       { label: t('chronicle.newChronicle'), icon: 'mdi-plus-circle-outline', run: actions.createObservation },

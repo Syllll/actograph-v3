@@ -132,7 +132,7 @@ export const exportService = {
    * @returns La nouvelle observation créée
    */
   async saveAsObservation(
-    observation: IObservation,
+    observation: Pick<IObservation, 'id' | 'name' | 'videoPath'>,
     newName: string
   ): Promise<IObservation> {
     if (!observation.id) {

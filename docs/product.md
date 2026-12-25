@@ -40,8 +40,9 @@ Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le cod
 ### Mes chroniques
 
 - Créer une chronique, avec un protocole vide ou copié d'une autre chronique.
-- Retrouver, ouvrir, dupliquer, supprimer ses chroniques.
-- Découvrir le logiciel avec un exemple intégré : « Faire le café », et « Parcours » 🧪.
+- Retrouver, ouvrir, copier, supprimer ses chroniques.
+- **Faire une copie** d'une chronique pour la modifier sans toucher à l'original : bouton sur la chronique active, menu de gauche, et menu « ⋮ » de chaque chronique de la liste, même fermée 🧪. La copie s'ouvre aussitôt. Indisponible pendant un enregistrement.
+- Découvrir le logiciel avec un exemple intégré : « Faire le café », et « Parcours » 🧪. Un exemple s'ouvre toujours dans une nouvelle copie, modifiable : l'exemple d'origine ne change jamais.
 - Importer un fichier `.jchronic`, ou `.chronic` d'ActoGraph V1.
 - Fusionner deux chroniques en une troisième, sans toucher aux originales. 🧪 Chaque séance garde son début et sa fin, et deux chronomètres sont mis bout à bout.
 - Récupérer une sauvegarde automatique.
