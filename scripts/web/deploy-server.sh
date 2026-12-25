@@ -32,7 +32,8 @@ check_postgres_secrets
 : "${WEB_PRIVACY_NOTICE_FR:?}" "${WEB_PRIVACY_NOTICE_EN:?}" "${WEB_PRIVACY_CONTACT:?}"
 : "${WEB_INACTIVE_ACCOUNT_RETENTION_DAYS:?}" "${JWT_SECRET:?}"
 [[ "${WEB_CHANNEL:?}" = "$channel" && ${#JWT_SECRET} -ge 32 ]]
-[[ "$WEB_INACTIVE_ACCOUNT_RETENTION_DAYS" =~ ^[1-9][0-9]*$ ]]
+# 0 : aucun compte supprimé automatiquement. Le choix doit être écrit.
+[[ "$WEB_INACTIVE_ACCOUNT_RETENTION_DAYS" =~ ^(0|[1-9][0-9]*)$ ]]
 [[ -f "$WEB_BACKUP_DEST/.actograph-backups" ]]
 [[ "$WEB_ORIGIN" =~ ^https://[a-z0-9.-]+$ && "$SITE_API_URL" == https://* && "$SITE_URL" == https://* ]]
 [[ "${ACTOGRAPH_SITE_API_URL:?}" == https://* ]]

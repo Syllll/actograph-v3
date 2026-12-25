@@ -68,9 +68,20 @@ it('shows where the access goes first, then who asks and for which account', asy
   expect(wrapper.text()).toContain('mcp.connect.onlyIf');
   const text = wrapper.text();
   expect(text.indexOf('claude.ai')).toBeLessThan(text.indexOf('mcp.connect.recognized'));
+  // Tout l'avertissement est là : la fonction est allumée d'avance sur le web.
+  for (const line of ['access', 'sharing', 'confirmations', 'undo', 'cut']) {
+    expect(text).toContain(`mcp.connect.meaning.${line}`);
+  }
+  expect(find('student').exists()).toBe(false);
   // Rien n'est approuvé ni sélectionné d'avance.
   expect(mockApi.decideRequest).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(document.body);
+});
+
+it('tells a student what the application will not lift', async () => {
+  mockApi.describeRequest.mockResolvedValue(describe_({}, { access: 'student' }));
+  await open();
+  expect(find('student').text()).toBe('mcp.studentNotice');
 });
 
 it.each(['metadata-document', 'dynamic-registration', 'something-new'])(

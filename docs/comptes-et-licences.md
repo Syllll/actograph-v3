@@ -71,7 +71,7 @@ Choisir « Se déconnecter » avant de quitter le poste. Les onglets de la même
 2. Dans les [préférences](../front/src/pages/userspace/_components/PreferencesDialog.vue), choisir « Supprimer mes données ». Saisir `SUPPRIMER` dans l’interface française puis confirmer.
 3. Après confirmation du serveur, l’application efface ses préférences dans le navigateur et ferme la session. Le serveur a supprimé le profil web et ses données, y compris les chroniques déjà supprimées dans l’interface, leurs protocoles, relevés et graphes.
 
-Le compte actograph.io, ses licences, les fichiers cloud et les chroniques du bureau restent intacts. Une prochaine connexion crée un profil web vierge. La purge automatique des comptes inactifs reste désactivée sans durée de conservation configurée.
+Le compte actograph.io, ses licences, les fichiers cloud et les chroniques du bureau restent intacts. Une prochaine connexion crée un profil web vierge. Aucun compte n’est supprimé automatiquement sur v3.actograph.io : la purge des comptes inactifs n’existe que si l’hébergeur règle une durée positive.
 
 ## Comment le compte du site est-il créé ?
 

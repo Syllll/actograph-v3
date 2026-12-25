@@ -14,6 +14,7 @@ import type {
   McpEnableRequest,
   McpSettingsView,
 } from '../contracts/settings-api';
+import { activationOf } from '../db/activation';
 import { McpConfirmation } from '../db/entities/mcp-confirmation.entity';
 import { McpDesktopKey } from '../db/entities/mcp-desktop-key.entity';
 import { McpFile } from '../db/entities/mcp-file.entity';
@@ -91,7 +92,7 @@ export class McpSettingsService {
       }),
     );
     return {
-      enabled: settings?.enabled === true,
+      enabled: activationOf(settings).enabled,
       entitled: entitlement.entitled,
       entitlementReason: entitlement.reason,
       access: entitlement.access,
@@ -120,13 +121,15 @@ export class McpSettingsService {
     }
     await this.write(userId, async (manager) => {
       await this.assertEntitled(manager, userId);
-      const settings = await manager.findOneBy(McpSettings, { userId });
-      if (settings?.enabled) return;
+      const { enabled, epoch } = activationOf(
+        await manager.findOneBy(McpSettings, { userId }),
+      );
+      if (enabled) return;
       const now = Date.now();
       await manager.save(McpSettings, {
         userId,
         enabled: true,
-        epoch: (settings?.epoch ?? 0) + 1,
+        epoch: epoch + 1,
         enabledAt: now,
         warningAcceptedAt: now,
       });
@@ -141,13 +144,16 @@ export class McpSettingsService {
   async disable(id: UserId): Promise<void> {
     const userId = toUserId(id);
     await this.write(userId, async (manager) => {
-      const settings = await manager.findOneBy(McpSettings, { userId });
-      if (settings?.enabled) {
-        await manager.update(
-          McpSettings,
-          { userId },
-          { enabled: false, epoch: settings.epoch + 1 },
-        );
+      const { enabled, epoch } = activationOf(
+        await manager.findOneBy(McpSettings, { userId }),
+      );
+      // Crée la ligne si elle manque : sur le web, elle garde le refus.
+      if (enabled) {
+        await manager.save(McpSettings, {
+          userId,
+          enabled: false,
+          epoch: epoch + 1,
+        });
       }
       await manager.delete(McpDesktopKey, { userId });
       await manager.delete(McpConfirmation, { userId });
@@ -194,8 +200,8 @@ export class McpSettingsService {
    * Daté de la connexion, pas de la visite : revenir dans une session ouverte
    * ne prouve rien de plus sur le compte et ne repousse aucune échéance.
    *
-   * Crée la ligne si elle manque, car le droit d'activer en dépend : l'interface
-   * n'appelle donc ceci que pour qui ouvre la section ou a activé la fonction.
+   * Crée la ligne si elle manque, sans rien changer à l'activation : l'interface
+   * n'appelle ceci que pour qui ouvre la section.
    */
   async recordWebVisit(id: UserId, session: WebVisit): Promise<void> {
     const userId = toUserId(id);

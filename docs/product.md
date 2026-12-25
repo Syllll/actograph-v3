@@ -171,9 +171,9 @@ Français ou anglais, thème clair ou sombre. Le bureau vérifie les mises à jo
 
 ### Assistants IA (MCP) 🧪
 
-Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est éteinte par défaut, ouverte aussi en accès étudiant, et ne se trouve que dans Préférences, section repliée « Assistants IA (MCP) ».
+Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est ouverte aussi en accès étudiant et se règle dans Préférences, section repliée « Assistants IA (MCP) ». Elle est éteinte par défaut sur le bureau. Sur le web, elle est allumée par défaut, mais aucune application n'a d'accès sans l'accord de l'utilisateur.
 
-- Allumer l'accès après un avertissement unique, l'éteindre à tout moment : la coupure est immédiate.
+- Éteindre l'accès à tout moment : la coupure est immédiate. L'allumer demande de lire un avertissement, repris sur le web dans l'écran d'accord.
 - Sur le bureau : créer une clé et coller un bloc de configuration dans l'application d'IA. ActoGraph doit rester ouvert.
 - Sur le web : l'application d'IA demande l'accès, et un écran d'accord montre où l'accès repart et si l'application est reconnue. Les applications connectées se coupent une à une.
 - L'IA peut lire les chroniques, calculer les statistiques, exporter, dessiner le graphe, créer une chronique complète avec des dizaines de relevés d'un coup, et corriger en masse.
@@ -234,7 +234,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 | Graphe | Zoom, lignes, frises, arrière-plans, motifs, mini-graphe, PNG, JPEG, SVG | Réglette de période, axe adaptatif, graduations calendaires, traits verticaux, étiquettes de frise, palettes, Ajuster, Annoter, relevés d'origine, Atelier |
 | Statistiques | Globales, par catégorie, mode avancé, exports ; pauses toujours exclues des durées | Pauses et temps entre les séances au choix (comptés par défaut), statistiques par groupe |
 | Mises à jour et aide | Proposition d'installation par une question, sans le contenu de la version | Nouveautés avant téléchargement, historique des versions, rappel, version à l'accueil |
-| Assistants IA | Aucun | Accès MCP sur le bureau et le web, éteint par défaut |
+| Assistants IA | Aucun | Accès MCP, éteint par défaut sur le bureau, allumé par défaut sur le web |
 
 À la publication d'une version officielle, retirer ici les marques 🧪 devenues inutiles et mettre à jour les numéros de version.
 

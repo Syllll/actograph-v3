@@ -80,6 +80,8 @@ export type McpWebRequestBlocker = 'disabled' | 'not-entitled' | 'login-too-old'
 export interface McpWebRequest {
   application: McpWebApplication;
   account: { username: string };
+  /** Niveau que recevrait l'application ; null sans droit. */
+  access: 'student' | 'professional' | null;
   expiresAt: number;
   blocker: McpWebRequestBlocker | null;
 }

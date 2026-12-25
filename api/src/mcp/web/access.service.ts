@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { UserRoleEnum } from '@users/utils/user-role.enum';
 import { EntityManager } from 'typeorm';
 import { McpAccessLevel, toUserId, UserId } from '../contracts/context';
+import { activationOf } from '../db/activation';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import type { OAuthGrant } from '../db/entities/oauth-grant.entity';
 import { maxIdleMs, McpEntitlement } from '../settings/entitlement';
@@ -49,8 +50,10 @@ export class WebAccess {
     const userId = toUserId(grant.userId);
     const lastLoginAt = await lastLoginOfActiveUser(manager, userId);
     if (lastLoginAt === null) return refused('account-inactive');
-    const settings = await manager.findOneBy(McpSettings, { userId });
-    if (settings?.enabled !== true || settings.epoch !== grant.epoch) {
+    const { enabled, epoch } = activationOf(
+      await manager.findOneBy(McpSettings, { userId }),
+    );
+    if (!enabled || epoch !== grant.epoch) {
       return refused('revoked');
     }
     if (onlyRecognizedClients() && grant.clientOrigin !== 'recognized') {

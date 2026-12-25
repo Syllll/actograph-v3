@@ -59,10 +59,13 @@ export default {
     switchAccount: 'Ce n’est pas vous ? Changer de compte',
     meaning: {
       title: 'Si vous autorisez',
-      access: 'L’application pourra lire, créer, modifier et supprimer vos chroniques.',
+      access:
+        'L’application pourra lire, créer, modifier et supprimer vos chroniques sans vous demander à chaque fois.',
+      sharing: 'Ce qu’elle lit dans vos chroniques est transmis à son fournisseur.',
       confirmations:
         'Elle a pour consigne de demander votre accord avant de supprimer une chronique, de la vider ou de revenir sur vos propres changements : dans une fenêtre de confirmation, ou dans la conversation.',
-      cut: 'Vous pourrez couper l’accès à tout moment dans Préférences › Assistants IA (MCP).',
+      undo: 'Pendant 30 jours, vous pourrez annuler les 30 derniers changements de chaque chronique et toutes les grosses suppressions, dans Préférences › Assistants IA (MCP).',
+      cut: 'Vous pourrez couper l’accès à tout moment au même endroit.',
     },
     onlyIf:
       'N’acceptez que si vous avez lancé vous-même cette connexion, à l’instant, depuis votre application d’IA.',

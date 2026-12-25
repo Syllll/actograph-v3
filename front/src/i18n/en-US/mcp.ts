@@ -57,10 +57,13 @@ export default {
     switchAccount: 'Not you? Change account',
     meaning: {
       title: 'If you allow it',
-      access: 'The application will be able to read, create, modify and delete your chronicles.',
+      access:
+        'The application will be able to read, create, modify and delete your chronicles without asking you each time.',
+      sharing: 'What it reads in your chronicles is sent to its provider.',
       confirmations:
         'It is instructed to ask for your agreement before deleting a chronicle, emptying it, or going back over your own changes: in a confirmation window, or in the conversation.',
-      cut: 'You can cut the access at any time in Preferences › AI assistants (MCP).',
+      undo: 'For 30 days, you will be able to undo the last 30 changes of each chronicle and every large removal, in Preferences › AI assistants (MCP).',
+      cut: 'You will be able to cut the access at any time in the same place.',
     },
     onlyIf:
       'Accept only if you started this connection yourself, a moment ago, from your AI application.',
