@@ -2,7 +2,7 @@
 
 ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
 
-Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le code de `main`. **Celles marquées 🧪 sont en test** : elles ne sont pas encore dans la version officielle, la 3.3.0 au 25 décembre 2026, que l'on télécharge sur [actograph.io](https://actograph.io/fr/download).
+Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le code de `main`. **Celles marquées 🧪 sont en test** : elles ne sont pas encore dans la version officielle, la 3.3.1 au 25 décembre 2026, que l'on télécharge sur [actograph.io](https://actograph.io/fr/download).
 
 - [Les mots du produit](#les-mots-du-produit)
 - [Les types de chronique](#les-types-de-chronique)
@@ -185,7 +185,7 @@ Le thème sombre couvre toutes les pages et les fenêtres détachées. Le graphe
 - Sur le bureau : créer une clé et coller un bloc de configuration dans l'application d'IA. ActoGraph doit rester ouvert.
 - Sur le web : l'application d'IA demande l'accès, et un écran d'accord montre où l'accès repart et si l'application est reconnue. Les applications connectées se coupent une à une.
 - L'IA peut lire les chroniques, calculer les statistiques, exporter, dessiner le graphe, créer une chronique complète avec des dizaines de relevés d'un coup, et corriger en masse.
-- 🧪 Votre assistant peut ranger les catégories dans des groupes (les grandes catégories dans l'Atelier d'un Parcours) : créer un groupe, y placer une catégorie ou l'en sortir, le renommer, le réordonner, le dissoudre. Il propose, vous décidez, et tout s'annule.
+- Votre assistant peut ranger les catégories dans des groupes (les grandes catégories dans l'Atelier d'un Parcours) : créer un groupe, y placer une catégorie ou l'en sortir, le renommer, le réordonner, le dissoudre. Il propose, vous décidez, et tout s'annule.
 - Un fichier trop gros pour la discussion est enregistré dans `Documents/Actograph/IA` sur le bureau. Sur le web, l'IA donne un lien de téléchargement direct, sans connexion, valable une heure pour toute personne qui l'a.
 - Trois actions demandent l'accord de l'utilisateur : supprimer des chroniques, vider une chronique, annuler par-dessus un travail fait à la main.
 - Dans les préférences, « Derniers changements de votre assistant » liste ses interventions, avec « Annuler » et « Restaurer la chronique ».
@@ -210,7 +210,7 @@ Détails : [historique des versions](features/historique-des-versions.md).
 
 | Application | Pour qui, pour quoi | État au 25 décembre 2026 |
 |---|---|---|
-| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.3.0** |
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.3.1** |
 | **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
 | **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | En ligne sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
@@ -235,7 +235,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 
 ## Ce qui est disponible, ce qui est en test
 
-Au 25 décembre 2026, tout ce que décrit cette page pour le bureau et le web est dans la version officielle **3.3.0**, sauf ce qui est marqué 🧪. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
+Au 25 décembre 2026, tout ce que décrit cette page pour le bureau et le web est dans la version officielle **3.3.1**, sauf ce qui est marqué 🧪. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
 Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 

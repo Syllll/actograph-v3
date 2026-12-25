@@ -1,0 +1,61 @@
+{
+  "version": "3.3.1",
+  "date": "2026-12-25",
+  "targets": [
+    "desktop",
+    "desktop-test",
+    "web"
+  ],
+  "fr": {
+    "title": "Parcours : un menu juste et un Atelier plus clair",
+    "summary": [
+      "Une chronique transformée en Parcours s’ouvre avec le bon menu : Atelier et Statistiques.",
+      "Dans l’Atelier, les titres des grandes catégories et les lignes ne se superposent plus.",
+      "Faites glisser une ligne d’une grande catégorie à une autre.",
+      "Ajouter un événement est plus clair : c’est un trait vertical sur tout le graphe, et vous le voyez dès que vous tapez sa date."
+    ],
+    "details": {
+      "added": [
+        "Dans l’Atelier, une ligne se dépose dans une autre grande catégorie, entre deux lignes ou sur un titre. Un trait de couleur montre où elle va se placer."
+      ],
+      "improved": [
+        "« Ajouter une ligne d’événements » devient « Ajouter un événement » : un seul clic ouvre la saisie, avec l’indication « Trait vertical sur tout le graphe ».",
+        "Le trait d’un événement passe devant les bandes du graphe, à l’écran comme dans l’image exportée. Il était caché derrière elles. L’aspect de vos graphes qui ont des traits verticaux change donc un peu.",
+        "Le trait d’un événement reste visible quand le graphe compte beaucoup de lignes.",
+        "Dans l’Atelier, quand la place manque, les noms des lignes rétrécissent ensemble. Le nom entier s’affiche au passage de la souris.",
+        "Le MCP ActoGraph, à disposition dans Préférences › Assistants IA, permet maintenant de ranger les catégories dans des groupes."
+      ],
+      "fixed": [
+        "Après un passage par l’interface complète, un Parcours se rouvrait avec le menu Protocole, Observation et Graphe. Il retrouve maintenant Atelier et Statistiques, y compris pour les chroniques déjà enregistrées.",
+        "Un Parcours ouvert depuis un fichier ou depuis le cloud s’affiche directement dans l’Atelier.",
+        "Dans l’Atelier, le bouton « Ajouter une ligne » recouvrait le titre de la grande catégorie suivante. Il est maintenant en bas de la colonne."
+      ]
+    }
+  },
+  "en": {
+    "title": "Pathway: the right menu and a clearer Workshop",
+    "summary": [
+      "A chronicle turned into a Pathway opens with the right menu: Workshop and Statistics.",
+      "In the Workshop, main category titles and rows no longer overlap.",
+      "Drag a row from one main category to another.",
+      "Adding an event is clearer: it is a vertical line across the whole graph, and you see it as soon as you type its date."
+    ],
+    "details": {
+      "added": [
+        "In the Workshop, a row can be dropped into another main category, between two rows or on a title. A coloured line shows where it will go."
+      ],
+      "improved": [
+        "“Add an events row” becomes “Add an event”: a single click opens the entry panel, with the note “Vertical line across the whole graph”.",
+        "The line of an event is drawn in front of the bands of the graph, on screen and in the exported image. It used to be hidden behind them. Your graphs with vertical lines will therefore look slightly different.",
+        "The line of an event stays visible when the graph has many rows.",
+        "In the Workshop, when space is short, row names shrink together. The full name appears when you hover over it.",
+        "The ActoGraph MCP, available in Preferences › AI assistants, can now put categories into groups."
+      ],
+      "fixed": [
+        "After a visit to the full interface, a Pathway reopened with the Protocol, Observation and Graph menu. It now returns to Workshop and Statistics, including for chronicles already saved.",
+        "A Pathway opened from a file or from the cloud now shows the Workshop straight away.",
+        "In the Workshop, the “Add a row” button covered the title of the next main category. It is now at the bottom of the column."
+      ]
+    }
+  }
+}
