@@ -29,7 +29,7 @@ bash e2e/web/postgres.sh
 bash e2e/web/backup.sh
 ```
 
-Le [contrôle de schéma](../api/test/web/postgres.cjs) compare les entités communes à PostgreSQL sans exécuter le SQL proposé. Il attend précisément quatre index de propriété ou de chronologie et six contraintes `CHECK` propres à PostgreSQL que TypeORM proposerait de retirer. Examiner tout nouvel écart. Vérifier séparément les tables web écrites en SQL, les séquences et les index qui ne sont pas décrits par les entités. La [CI](../.github/workflows/web-ci.yml) vérifie aussi l’ouverture des exports du navigateur par l’API SQLite du bureau.
+Le [contrôle de schéma](../api/test/web/postgres.cjs) compare les entités communes à PostgreSQL sans exécuter le SQL proposé. Il attend précisément quatre index de propriété ou de chronologie et six contraintes `CHECK` propres à PostgreSQL que TypeORM proposerait de retirer. Examiner tout nouvel écart. Vérifier séparément les tables web écrites en SQL, les séquences et les index qui ne sont pas décrits par les entités. La [CI](../.github/workflows/web-ci.yml) vérifie aussi, à la demande, l’ouverture des exports du navigateur par l’API SQLite du bureau.
 
 ## Contrat des requêtes
 

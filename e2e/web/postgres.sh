@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # PostgreSQL is private to this process. Never connect to a configured service.
+# Arguments go to Jest, such as --shard=1/2.
 set -euo pipefail
 cd "$(dirname "$0")/../../api"
 unset DEV_ELECTRON DB_SSL DB_SSLCERT PGOPTIONS PGSSLMODE PGSERVICE
@@ -35,4 +36,4 @@ ALTER DATABASE actograph_ci RENAME TO actograph_imported;
 CREATE DATABASE actograph_ci OWNER actograph_ci;
 SQL
 ./node_modules/.bin/jest --runInBand web-observations.spec.ts web-session.spec.ts \
-  src/mcp/db src/mcp/domain src/mcp/test src/mcp/tools/read src/mcp/tools/write src/mcp/tools/render src/mcp/tools/list-chronicles src/mcp/files src/mcp/web web-settings.spec.ts
+  src/mcp/db src/mcp/domain src/mcp/test src/mcp/tools/read src/mcp/tools/write src/mcp/tools/render src/mcp/tools/list-chronicles src/mcp/files src/mcp/web web-settings.spec.ts "$@"

@@ -40,6 +40,8 @@ jobs:
   check:
     needs: target
     uses: ./.github/workflows/web-ci.yml
+    with:
+      release: true
 
   deploy:
     needs: [target, check]
