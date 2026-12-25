@@ -378,6 +378,27 @@ describe('labels of what the AI did', () => {
     expect(line.find('details [lang="en"]').text()).toBe('Added 3 readings');
   });
 
+  it.each([
+    [{ source: 'given_by_user' }, []],
+    [
+      { source: 'built_with_user', goal: 'Voir les <b>ports</b>', hypotheses: ['Trop bas', 'Trop lourd'] },
+      ['Trop bas', 'Trop lourd'],
+    ],
+  ])('show under the detail where a protocol comes from: %j', async (protocolBasis: { source: string; goal?: string }, hypotheses) => {
+    mockApi.interventions.mockResolvedValue([{ ...item('create_chronicle', 'create'), protocolBasis }]);
+    await open(settings());
+    const basis = find('mcp-intervention').find('details [data-testid="mcp-protocol-basis"]');
+    expect(basis.text()).toContain(`mcp.history.protocol.${protocolBasis.source}`);
+    if (protocolBasis.goal) expect(basis.text()).toContain(protocolBasis.goal);
+    expect(basis.findAll('li').map((line) => line.text())).toEqual(hypotheses);
+  });
+
+  it('say nothing of a protocol the AI did not create', async () => {
+    mockApi.interventions.mockResolvedValue([item('add_readings', 'modify')]);
+    await open(settings());
+    expect(find('mcp-protocol-basis').exists()).toBe(false);
+  });
+
   it('exist for the 15 tools, in both languages', () => {
     const tools = [
       'actograph_guide', 'list_chronicles', 'get_chronicle', 'get_readings', 'get_statistics',

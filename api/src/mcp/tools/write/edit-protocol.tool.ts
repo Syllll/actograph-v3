@@ -4,6 +4,7 @@ import {
   DISPLAY_MODES,
 } from '../../domain/write/display-settings';
 import {
+  declaredBasis,
   editProtocol,
   EditProtocolInput,
 } from '../../domain/write/edit-protocol';
@@ -15,6 +16,7 @@ import {
   KIND,
   operation,
   operationList,
+  protocolBasis,
   REQUEST_ID,
 } from './reading-schema';
 
@@ -144,7 +146,7 @@ export const editProtocolTool: McpToolDefinition<EditProtocolInput> = {
   name: 'edit_protocol',
   title: 'Edit the protocol',
   description:
-    'Changes the protocol ("protocole") of a chronicle: its categories ("catégories"), its observables ("observables") and how the graph draws them. Send all the changes of one request as "operations" of one call: they are applied in order, all or none, and undone together with undo. Renaming an observable also renames its readings, so nothing is lost. Removing one that has readings is refused unless you say what to do with them: ask the user. If the call is refused, nothing changed and "details.problems" lists every error. Read "warnings" afterwards. If the answer has status "confirmation_required", most of the chronicle would be removed: show "sayToUser" to the user and wait for an explicit yes.',
+    'Changes the protocol ("protocole") of a chronicle: its categories ("catégories"), its observables ("observables") and how the graph draws them. Send all the changes of one request as "operations" of one call: they are applied in order, all or none, and undone together with undo. A new category is decided with the user: "addCategory" is refused without "protocolBasis". Renaming an observable also renames its readings, so nothing is lost. Removing one that has readings is refused unless you say what to do with them: ask the user. If the call is refused, nothing changed and "details.problems" lists every error. Read "warnings" afterwards. If the answer has status "confirmation_required", most of the chronicle would be removed: show "sayToUser" to the user and wait for an explicit yes.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -154,6 +156,7 @@ export const editProtocolTool: McpToolDefinition<EditProtocolInput> = {
         description: 'Chronicle id, as returned by list_chronicles.',
       },
       operations: operationList(OPERATIONS),
+      protocolBasis: protocolBasis('with "addCategory"'),
       requestId: REQUEST_ID,
       dryRun: DRY_RUN,
       confirmationTicket: CONFIRMATION_TICKET,
@@ -169,7 +172,11 @@ export const editProtocolTool: McpToolDefinition<EditProtocolInput> = {
   },
   kind: 'write',
   async handler(ctx, input, deps) {
-    checkOperations(input.operations, OPERATIONS);
+    checkOperations(
+      input.operations,
+      OPERATIONS,
+      declaredBasis(input).problems,
+    );
     return { structured: await editProtocol(ctx, input, deps) };
   },
 };

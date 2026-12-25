@@ -18,6 +18,8 @@ export const EVENTS = {
   observables: ['Appel', 'Alarme'],
 };
 export const PROTOCOL = [POSTURE, PLACE, EVENTS];
+/** Déclaration la plus courte : le protocole de ces suites est donné. */
+export const GIVEN = { source: 'given_by_user' };
 const NAMES = ['Debout', 'Poste 3', 'Appel', 'Marche', 'Magasin', 'Assis'];
 
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -46,6 +48,7 @@ export const creation = (extra: Record<string, unknown> = {}) => ({
   mode: 'calendar',
   timeZone: 'Europe/Paris',
   protocol: PROTOCOL,
+  protocolBasis: GIVEN,
   readings: notes(60),
   ...extra,
 });

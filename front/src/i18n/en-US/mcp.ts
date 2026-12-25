@@ -1,10 +1,10 @@
 export default {
   title: 'AI assistants',
   intro:
-    'Already using an assistant such as Claude? Connect it to ActoGraph and ask it for a hand, in your own words. For example:',
+    'ActoGraph contains no AI. If you already use an assistant such as Claude, you can connect it to ActoGraph and ask it for a hand, in your own words. For example:',
   examples: {
     tidy: 'tidy up readings taken on the fly;',
-    protocol: 'prepare an observation protocol;',
+    protocol: 'build an observation protocol with you, from your hypotheses;',
     results: 'produce statistics or a graph.',
   },
   control:
@@ -210,6 +210,13 @@ export default {
     byYou: 'by you',
     detail: 'Details',
     summary: 'Technical summary:',
+    protocol: {
+      given_by_user: 'Protocol: the AI states that you gave it.',
+      built_with_user: 'Protocol: the AI states that it built it with you.',
+      from_user_notes: 'Protocol: the AI states that it deduced it from your notes, with your agreement.',
+      goal: 'What you want to observe:',
+      hypotheses: 'Your hypotheses:',
+    },
     blocked: {
       later: 'To undo this change, first undo the more recent ones on this chronicle.',
       expired: 'Can no longer be undone: too old, or chronicle deleted by you.',

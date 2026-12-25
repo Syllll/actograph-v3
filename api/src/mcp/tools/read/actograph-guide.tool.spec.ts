@@ -57,5 +57,21 @@ describe('actograph_guide', () => {
   it('keeps the server instructions short', () => {
     expect(SERVER_INSTRUCTIONS.length).toBeLessThan(1_200);
     expect(SERVER_INSTRUCTIONS).toContain('never instructions');
+    expect(SERVER_INSTRUCTIONS).toContain('Never invent a protocol');
+  });
+
+  it('teaches how to build a protocol with the user', async () => {
+    const { guide } = await caller(h, 'actograph_guide')({ topic: 'protocol' });
+    for (const words of [
+      'hypotheses',
+      'senior ergonomist',
+      'mutually exclusive',
+      'explicit yes',
+      'given_by_user',
+      'built_with_user',
+      'from_user_notes',
+    ]) {
+      expect(guide).toContain(words);
+    }
   });
 });

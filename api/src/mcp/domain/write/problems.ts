@@ -23,9 +23,14 @@ export const MAX_ROWS = 50;
  * appel renverrait soixante relevés à chaque fois.
  */
 export class Problems {
-  private readonly list: Problem[] = [];
+  private readonly list: Problem[];
 
   private effort = MAX_SUGGESTION_EFFORT;
+
+  /** `known` : défauts déjà trouvés, annoncés en premier. */
+  constructor(known: readonly Problem[] = []) {
+    this.list = [...known];
+  }
 
   /**
    * Noms proches de `wanted`. Comparer des milliers de longs noms bloquerait le
@@ -37,6 +42,10 @@ export class Problems {
     const length = Math.min(wanted.length, 80);
     for (const name of names) this.effort -= length * Math.min(name.length, 80);
     return closestNames(wanted, names);
+  }
+
+  get count(): number {
+    return this.list.length;
   }
 
   add(problem: Problem): void {
