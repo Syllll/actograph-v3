@@ -1165,6 +1165,8 @@ export default {
     unknownError: 'Unknown error',
     ok: 'OK',
     close: 'Close',
+    today: 'today',
+    yesterday: 'yesterday',
   },
   startup: {
     noEnabledLicenseTitle: 'No active license',

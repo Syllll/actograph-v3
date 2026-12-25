@@ -45,7 +45,17 @@ test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et
   await start.click();
   await start.press('Control+a');
   await start.press('Backspace');
-  // Une année seule vaut le 1er janvier pour un début.
+  // Une année seule s'affiche comme une année, se corrige à la fin, et vaut le 1er janvier pour un début.
+  await start.pressSequentially('2013');
+  await expect(start).toHaveValue('2013');
+  await start.press('Backspace');
+  await start.press('4');
+  await expect(start).toHaveValue('2014');
+  await start.press('Tab');
+  await expect(start).toHaveValue('01/01/2014');
+  await start.click();
+  await start.press('Control+a');
+  await start.press('Backspace');
   await start.pressSequentially('2012');
   const saved = page.waitForResponse(r => r.url().endsWith('/observations/readings/batch') && r.request().method() === 'POST');
   await page.keyboard.press('Enter');
@@ -97,8 +107,12 @@ test('Changer de type : une saisie manuelle devient un Parcours par la puce, pui
   const name = 'Notes à convertir ' + Date.now();
   await login(page, 732);
 
+  // Sur un petit écran, les boutons restent visibles sans défiler.
+  await page.setViewportSize({ width: 1280, height: 720 });
   await drawer.getByText('Nouvelle chronique', { exact: true }).click();
   await chooseChronicleType(page, 'Saisie manuelle');
+  await expect(dialog.getByRole('button', { name: 'Créer', exact: true })).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   // Le premier champ de texte modifiable : les menus déroulants n'en sont pas.
   await dialog.locator('input[type=text]:not([readonly])').first().fill(name);
   await dialog.getByRole('button', { name: 'Créer', exact: true }).click();

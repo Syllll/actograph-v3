@@ -99,6 +99,8 @@ export default defineComponent({
     border-radius: 12px;
     box-shadow: 0 16px 36px var(--neutral-high-20);
     overflow: hidden;
+    // `clip` arrondit aussi les coins, sans empêcher le pied de coller en bas.
+    overflow: clip;
   }
 
   &__body,
@@ -106,8 +108,31 @@ export default defineComponent({
     flex: 0 0 auto;
   }
 
+  // Contenu plus haut que la fenêtre : le dialogue défile au lieu de couper la
+  // carte, et les boutons restent visibles.
+  scroll-padding-bottom: 72px;
+
+  .q-dialog__inner > & {
+    border-radius: 12px;
+  }
+
+  > .q-card.col-shrink {
+    flex-shrink: 0;
+  }
+
   &__footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
     padding-top: 16px;
+    // Le contenu s'efface sous le pied au lieu d'être coupé net.
+    background: linear-gradient(to bottom, transparent, var(--surface) 12px);
+  }
+
+  // La marge intérieure de la carte passe dans le pied, pour qu'il la garde une fois collé.
+  .q-pa-md > .d-dialog-card__footer {
+    margin-bottom: -16px;
+    padding-bottom: 16px;
   }
 
   // Le min-width est un plancher fixe : si la fenetre de l'appli est plus

@@ -4,6 +4,7 @@
  */
 import { mount } from '@vue/test-utils';
 import { nextTick, reactive, ref } from 'vue';
+import { showAdjustFeedback } from 'src/composables/graph-tools/use-adjust-feedback';
 import GraphToolStrip from './GraphToolStrip.vue';
 
 const mockTool = ref('adjust');
@@ -11,7 +12,11 @@ const mockDisabled = ref(0);
 const mockQuasar = reactive({ platform: { is: { mobile: false } }, screen: { width: 1440 } });
 const mockObservation = { sharedState: { currentObservation: {} as Record<string, unknown> } };
 
-jest.mock('quasar', () => ({ useQuasar: () => mockQuasar }));
+const mockNotify = jest.fn((_options: unknown) => () => undefined);
+jest.mock('quasar', () => ({
+  useQuasar: () => mockQuasar,
+  Notify: { create: (options: unknown) => mockNotify(options) },
+}));
 jest.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string, params?: { count: number }) => (params ? `${key}:${params.count}` : key) }),
 }));
@@ -77,6 +82,38 @@ it('fenêtre étroite : une seule phrase courte à la fois', async () => {
   await nextTick();
   expect(wrapper.text()).toContain('graphTools.hint.denseShort:3');
   expect(wrapper.find('[data-testid=adjust-hint]').exists()).toBe(false);
+});
+
+it('montre le message d’un ajustement à la place des conseils, puis les rend', async () => {
+  jest.useFakeTimers();
+  const wrapper = show();
+  const action = jest.fn();
+  const feedback = { message: '« Cuisine » déplacé', actionLabel: 'Annuler', action };
+  const message = () => wrapper.find('[data-testid=graph-adjust-feedback]');
+  showAdjustFeedback(feedback);
+  await nextTick();
+  expect(mockNotify).not.toHaveBeenCalled();
+  expect(message().text()).toContain('« Cuisine » déplacé');
+  expect(wrapper.find('[data-testid=adjust-hint]').exists()).toBe(false);
+  jest.advanceTimersByTime(6000);
+  await nextTick();
+  expect(message().exists()).toBe(false);
+  expect(wrapper.find('[data-testid=adjust-hint]').exists()).toBe(true);
+
+  // Fermé avant l'heure ; un message plus récent n'est pas fermé par l'ancien.
+  const dismiss = showAdjustFeedback(feedback);
+  showAdjustFeedback({ ...feedback, message: 'Suivant' });
+  dismiss();
+  await nextTick();
+  expect(message().text()).toContain('Suivant');
+
+  // Sans bandeau Ajuster à l'écran : une notification.
+  mockTool.value = 'view';
+  await nextTick();
+  showAdjustFeedback(feedback);
+  expect(mockNotify).toHaveBeenCalledTimes(1);
+  wrapper.unmount();
+  jest.useRealTimers();
 });
 
 // En dernier : le dernier pointeur vaut pour toute la page, donc pour la suite du fichier.

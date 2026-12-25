@@ -171,13 +171,9 @@
   overflow-wrap: anywhere;
 
   .board-layout-group {
-    position: static;
-    flex-direction: row;
     grid-column: 1 / -1;
     justify-self: end;
-    padding: 0;
     .q-btn { width: 42px; min-height: 40px; font-size: 14px !important; }
-    .q-separator { display: none; }
   }
 
   .category-container {

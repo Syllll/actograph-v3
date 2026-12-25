@@ -80,7 +80,7 @@ import { observationService } from '@services/observations/index.service';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
 import { useChronicleNavigation } from 'src/composables/use-chronicle-navigation';
-import { relativeDay } from '@lib-improba/utils/date-format.utils';
+import { useRelativeDay } from 'src/composables/use-relative-day';
 import AllChroniclesDialog from './AllChroniclesDialog.vue';
 import ChronicleListStatus from './ChronicleListStatus.vue';
 import ChronicleActionsMenu from './ChronicleActionsMenu.vue';
@@ -101,6 +101,7 @@ export default defineComponent({
     const observation = useObservation();
     const chronicleNav = useChronicleNavigation();
     const { t, locale } = useI18n();
+    const relativeDay = useRelativeDay();
 
     const state = reactive({
       recentObservations: [] as IObservation[],
@@ -169,7 +170,6 @@ export default defineComponent({
       },
 
       formatDate(val: Date | string | undefined): string {
-        if (!val) return '';
         return relativeDay(val);
       },
     };

@@ -14,7 +14,7 @@
     />
     <!-- Fenêtre étroite : une seule phrase, les points trop rapprochés d'abord. -->
     <span
-      v-if="tool === 'annotate' || !narrow || denseCount === 0"
+      v-if="!feedback && (tool === 'annotate' || !narrow || denseCount === 0)"
       class="graph-tool-strip__hint ellipsis"
       :data-testid="tool === 'adjust' ? 'adjust-hint' : 'annotate-hint'"
     >
@@ -29,8 +29,23 @@
     </span>
 
     <template v-if="tool === 'adjust'">
+      <!-- À la place des conseils, le temps de lire : rien n'est couvert, rien ne bouge. -->
+      <div v-if="feedback" class="graph-tool-strip__feedback" role="alert" data-testid="graph-adjust-feedback">
+        <q-icon name="mdi-check" size="18px" />
+        <span class="graph-tool-strip__message">{{ feedback.message }}</span>
+        <q-btn
+          class="graph-bar-btn graph-tool-strip__undo"
+          flat
+          dense
+          no-caps
+          no-wrap
+          :label="feedback.actionLabel"
+          data-testid="graph-adjust-feedback-undo"
+          @click="feedback.action()"
+        />
+      </div>
       <span
-        v-if="denseCount > 0"
+        v-if="!feedback && denseCount > 0"
         class="graph-tool-strip__dense ellipsis"
         :class="{ 'graph-tool-strip__dense--alone': narrow }"
         role="status"
@@ -73,6 +88,7 @@ import { resolveGraphEditingPolicy } from '@actograph/core';
 import type { AnnotationToolKind } from '@actograph/graph';
 import { useObservation } from 'src/composables/use-observation';
 import { usePointerKind } from 'src/composables/use-pointer-kind';
+import { useAdjustFeedbackHost } from 'src/composables/graph-tools/use-adjust-feedback';
 import { useGraphTools } from 'src/composables/graph-tools/use-graph-tools';
 import { useOriginalReadings } from 'src/composables/graph-tools/use-original-readings';
 import { NARROW_WINDOW_PX } from 'src/utils/anchored-position';
@@ -99,6 +115,7 @@ export default defineComponent({
     const original = useOriginalReadings();
     const observation = useObservation();
     const pointer = usePointerKind();
+    const feedback = useAdjustFeedbackHost(computed(() => tool.value === 'adjust'));
     const menus = reactive({ original: false });
     trackOpenEditor(() => menus.original);
 
@@ -119,7 +136,7 @@ export default defineComponent({
       };
     });
 
-    return { t, menus, tool, annotationKind, kindOptions, pointer, narrow, hint, original, denseCount: disabledTargetCount };
+    return { t, menus, tool, annotationKind, kindOptions, pointer, narrow, hint, original, feedback, denseCount: disabledTargetCount };
   },
 });
 </script>
@@ -151,6 +168,28 @@ export default defineComponent({
 
 .graph-tool-strip__dense--alone {
   flex: 0 1 auto;
+}
+
+.graph-tool-strip__feedback {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-strong);
+}
+
+// Deux lignes au plus, dans la hauteur du bandeau (téléphone).
+.graph-tool-strip__message {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.graph-tool-strip .q-btn.graph-tool-strip__undo {
+  color: var(--accent-text);
 }
 
 .graph-tool-strip__end {

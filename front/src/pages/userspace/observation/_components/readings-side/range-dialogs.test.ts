@@ -93,11 +93,11 @@ describe('RangeEditDialog', () => {
   it('refuse une fin avant le début et propose la suppression en modification', async () => {
     const initial = { rangeId: 'id:1', categoryId: 'lieu', observableName: 'Ville', start: at('2020-01-01T11:00:00.000Z'), end: null };
     const wrapper = mountWith(RangeEditDialog, { categories, timeKind: 'date', timeZone: zone, initial });
-    const vm = wrapper.vm as unknown as { state: Record<string, unknown>; isValid: boolean; endBeforeStart: boolean };
+    const vm = wrapper.vm as unknown as { state: Record<string, unknown>; isValid: boolean; orderError: boolean };
     expect(vm.state.startText).toBe('01/01/2020');
     vm.state.endText = '01/01/2019';
     await wrapper.vm.$nextTick();
-    expect(vm.endBeforeStart).toBe(true);
+    expect(vm.orderError).toBe(true);
     expect(vm.isValid).toBe(false);
     await wrapper.get('[data-test="range-delete"]').trigger('click');
     expect(mockOK).toHaveBeenCalledWith({ action: 'delete', rangeId: 'id:1' });

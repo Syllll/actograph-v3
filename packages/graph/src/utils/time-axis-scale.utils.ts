@@ -734,7 +734,8 @@ function startTick(input: TimeAxisPlanInput): RawTick {
 /**
  * Graduations et libellés de `[startMs, endMs]`. Sans mémoire : mêmes entrées,
  * même plan. Une plage de durée nulle (chronique tout juste démarrée) reçoit
- * une seule graduation, à la seconde. `null` pour une plage ou un axe invalides.
+ * une seule graduation, à la seconde, ou au jour quand le format ne descend pas
+ * sous le jour. `null` pour une plage ou un axe invalides.
  */
 export function planTimeAxis(rawInput: TimeAxisPlanInput): TimeAxisPlan | null {
   const input = withIntegerBounds(rawInput);
@@ -744,7 +745,7 @@ export function planTimeAxis(rawInput: TimeAxisPlanInput): TimeAxisPlan | null {
   let raw: RawTick[];
   let heldOutsideTarget = false;
   if (input.endMs === input.startMs) {
-    step = makeStep('second', 1);
+    step = makeStep((input.minStepMs ?? 0) >= DAY_MS ? 'day' : 'second', 1);
     raw = [startTick(input)];
   } else {
     const ladder = timeAxisLadder(input.mode, input.endMs - input.startMs);

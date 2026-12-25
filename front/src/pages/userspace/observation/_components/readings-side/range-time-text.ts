@@ -26,6 +26,35 @@ export const RANGE_TIME_MASKS: Record<RangeTimeKind, string> = {
   duration: '#####j ##:##:##',
 };
 
+/** Chiffres d'une saisie complète, par champ. */
+const RANGE_TIME_DIGITS: Record<RangeTimeKind, number> = { calendar: 14, date: 8, duration: 11 };
+
+/** Saisie commencée, pas encore complète. */
+export const isPartialRangeTimeText = (text: string | null, kind: RangeTimeKind): boolean =>
+  digitsOf(text).length < RANGE_TIME_DIGITS[kind];
+
+const digitsOf = (text: string | null): string => (text ?? '').replace(/\D/g, '');
+
+/** Masque d'une année ou d'un mois seuls ; il laisse place à une date entière, sans l'heure. */
+export const SHORT_TIME_MASKS = { year: '########', month: '##/######' } as const;
+export type ShortTimeForm = keyof typeof SHORT_TIME_MASKS;
+
+/**
+ * Quatre chiffres qui ne peuvent pas commencer une date sont une année
+ * (`20/13/____` : 2013) ou le début d'un mois (`03/20/____` : 03/20…). Rend
+ * `null` tant qu'une date reste possible, ou si les chiffres ne viennent pas
+ * d'être ajoutés à la fin de la saisie (jour effacé pour être retapé).
+ */
+export function shortTimeFormTyped(text: string | null, previous: string | null, kind: RangeTimeKind): ShortTimeForm | null {
+  const digits = digitsOf(text);
+  const before = digitsOf(previous);
+  if (kind === 'duration' || digits.length !== 4 || before.length >= 4 || !digits.startsWith(before)) return null;
+  const inRange = (value: number, max: number) => value >= 1 && value <= max;
+  const first = Number(digits.slice(0, 2));
+  if (inRange(first, 31) && inRange(Number(digits.slice(2)), 12)) return null;
+  return inRange(first, 12) ? 'month' : 'year';
+}
+
 const pad = (value: number, width = 2) => String(value).padStart(width, '0');
 
 export function formatRangeTime(date: Date | null | undefined, options: RangeTimeOptions): string {
@@ -81,7 +110,7 @@ const lastDayOfMonth = (month: number, year: number): number => {
  */
 export function expandRangeTimeText(text: string, edge: 'start' | 'end', kind: RangeTimeKind): string {
   if (kind === 'duration') return text;
-  const digits = (text ?? '').replace(/\D/g, '');
+  const digits = digitsOf(text);
   let date: string | null = null;
   if (digits.length === 4) {
     date = edge === 'start' ? `01/01/${digits}` : `31/12/${digits}`;
@@ -90,7 +119,7 @@ export function expandRangeTimeText(text: string, edge: 'start' | 'end', kind: R
     const year = Number(digits.slice(2));
     if (month < 1 || month > 12) return text;
     date = `${edge === 'start' ? '01' : pad(lastDayOfMonth(month, year))}/${digits.slice(0, 2)}/${digits.slice(2)}`;
-  } else if (digits.length === 8 && kind === 'calendar') {
+  } else if (digits.length === 8) {
     date = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
   }
   if (!date) return text;

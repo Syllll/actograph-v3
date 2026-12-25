@@ -80,7 +80,7 @@ Ce qui ne sert qu'à un outil va dans le bandeau de l'outil, ce qui change l'asp
 
 **Refus.** Un geste refusé n'écrit rien : l'aperçu est effacé et un message court en donne la raison (`graphTools.refused.*`, une par motif de `planAdjust`).
 
-Après chaque action, un message en haut de l'écran (la réglette de temps est en bas) dit ce qui a été écrit, avec « Annuler ». Une heure ou une durée s'y dit « de 04:28 à 05:10 », une date « du 24/12/2026 au 25/12/2026 » : `use-adjust-summary-text` choisit la variante `-date` du texte. Une annotation posée exactement sur le changement ou l'événement déplacé le suit dans la même action ; une annotation d'un segment qui change d'observable change de ligne.
+Après chaque action, un message dit pendant six secondes ce qui a été écrit, avec « Annuler ». Il prend la place des conseils dans le bandeau de l'outil, pour ne couvrir ni la barre du graphe ni la réglette de temps ; sans ce bandeau à l'écran (éditeurs hors du graphe), c'est une notification (`use-adjust-feedback.ts`). Une heure ou une durée s'y dit « de 04:28 à 05:10 », une date « du 24/12/2026 au 25/12/2026 » : `use-adjust-summary-text` choisit la variante `-date` du texte. Une annotation posée exactement sur le changement ou l'événement déplacé le suit dans la même action ; une annotation d'un segment qui change d'observable change de ligne.
 
 ## Annoter
 
