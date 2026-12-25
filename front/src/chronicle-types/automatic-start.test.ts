@@ -110,7 +110,8 @@ it('garde le Début si ni la base ni la saisie ne changent, et tout relevé sais
   expect(readings()).toMatchObject([{ id: 1, dateTime: saved.dateTime }]);
 
   await open('parcours', [saved, { id: 2, name: 'Poste', type: ReadingTypeEnum.DATA, dateTime: new Date('2013-01-01') }]);
-  expect((await convertTo('direct')).status).toBe('done');
+  expect(await convertTo('direct')).toMatchObject({ status: 'refused', plan: { blockers: ['entryToLiveHasReadings'] } });
+  expect((await convertTo('manual')).status).toBe('done');
   expect(readings().map((reading) => reading.id)).toEqual([1, 2]);
   expect(api.applyBatch).not.toHaveBeenCalled();
 });
@@ -150,7 +151,7 @@ it('un relevé arrivé pendant la suppression : la conversion est refusée, rien
     return { created: [], updated: [], deletedIds: payload.delete };
   });
   expect(await convertTo('chronometer')).toMatchObject({
-    status: 'refused', plan: { blockers: ['timeBasisHasReadings'] },
+    status: 'refused', plan: { blockers: ['timeBasisHasReadings', 'entryToLiveHasReadings'] },
   });
   expect(observationService.update).not.toHaveBeenCalled();
   expect(types()).toEqual([ReadingTypeEnum.START, ReadingTypeEnum.DATA]);

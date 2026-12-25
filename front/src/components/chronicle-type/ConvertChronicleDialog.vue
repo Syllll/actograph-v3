@@ -106,29 +106,26 @@
           </div>
         </template>
 
-        <!-- Toujours présent : une zone créée avec son contenu ne serait pas annoncée. -->
-        <div class="convert-dialog__live" aria-live="polite" data-testid="convert-type-live">
-          <div v-if="selectedPlan?.allowed" class="convert-dialog__plan">
-            <div class="row q-col-gutter-md">
-              <div class="col-12 col-sm-6" data-testid="convert-type-kept">
-                <div class="text-weight-medium q-mb-xs">
-                  <q-icon name="mdi-check-circle-outline" color="positive" />
-                  {{ $t('chronicleTypes.convert.keptTitle') }}
-                </div>
-                <div v-for="key in keptTextKeys" :key="key" class="text-body2">{{ $t(key) }}</div>
+        <!-- Toujours présent : une zone créée avec son contenu ne serait pas annoncée.
+             Lue en entier : une phrase dont seul un mot change n'aurait pas de sens. -->
+        <div class="convert-dialog__live" aria-live="polite" aria-atomic="true" data-testid="convert-type-live">
+          <div v-if="message" class="convert-dialog__plan">
+            <div data-testid="convert-type-message">
+              <div class="text-body1 text-weight-medium">
+                {{ $t(message.introKey, { from: $t(message.fromKey), to: $t(message.toKey) }) }}
               </div>
-              <div class="col-12 col-sm-6" data-testid="convert-type-effects">
-                <div class="text-weight-medium q-mb-xs">
-                  <q-icon name="mdi-swap-horizontal" color="primary" />
-                  {{ $t('chronicleTypes.convert.changesTitle') }}
-                </div>
-                <div v-for="key in effectTextKeys" :key="key" class="text-body2">{{ $t(key) }}</div>
+              <div class="text-body2 q-mt-xs" data-testid="convert-type-data">
+                {{ message.dataKeys.map((key) => $t(key)).join(' ') }}
               </div>
             </div>
+            <div class="q-mt-sm" data-testid="convert-type-effects">
+              <div class="text-body2 text-weight-medium">{{ $t('chronicleTypes.convert.changesTitle') }}</div>
+              <ul class="convert-dialog__effects text-body2">
+                <li v-for="key in message.effectKeys" :key="key">{{ $t(key) }}</li>
+              </ul>
+            </div>
             <div class="text-caption text-neutral-high q-mt-sm" data-testid="convert-type-reversible">
-              {{ $t(selectedPlan.reversible
-                ? 'chronicleTypes.convert.reversible'
-                : 'chronicleTypes.convert.irreversible') }}
+              {{ $t(message.reversibleKey) }}
             </div>
           </div>
         </div>
@@ -175,9 +172,8 @@ import {
   type ChronicleTypeId,
 } from '@actograph/core';
 import {
-  CONVERSION_EFFECT_TEXT_KEYS,
   CONVERSION_LOCKED_TEXT_KEY,
-  CONVERSION_NO_EFFECT_TEXT_KEY,
+  conversionMessage,
   conversionRefusalTextKey,
 } from 'src/chronicle-types/conversion-texts';
 import { CHRONICLE_TYPE_ORDER, CHRONICLE_TYPE_PRESENTATION } from 'src/chronicle-types/presentation';
@@ -186,13 +182,6 @@ import { useChronicleNavigation } from 'src/composables/use-chronicle-navigation
 import { useObservation } from 'src/composables/use-observation';
 import { discardVideoFile, useVideoFilePicker, videoFileName } from 'src/composables/use-video-file-picker';
 import ChronicleTypeChip from './ChronicleTypeChip.vue';
-
-/** Aucune conversion n'y touche (voir `planChronicleConversion`). */
-const KEPT_TEXT_KEYS = [
-  'chronicleTypes.convert.kept.protocol',
-  'chronicleTypes.convert.kept.readings',
-  'chronicleTypes.convert.kept.graph',
-];
 
 const TIME_BASIS_LABEL_KEYS: Readonly<Record<ChronicleTimeBasis, string>> = {
   calendar: 'dialogs.createObservation.manualCalendar',
@@ -264,10 +253,8 @@ export default defineComponent({
     const asksVideo = computed(() => !!state.target
       && !!planConversion(state.target, { timeBasis: state.timeBasis })?.needsVideoFile);
 
-    const effectTextKeys = computed(() =>
-      selectedPlan.value?.effects.length
-        ? selectedPlan.value.effects.map((effect) => CONVERSION_EFFECT_TEXT_KEYS[effect])
-        : [CONVERSION_NO_EFFECT_TEXT_KEY]);
+    const message = computed(() =>
+      selectedPlan.value?.allowed ? conversionMessage(selectedPlan.value) : null);
     const canSubmit = computed(() => !!selectedPlan.value?.patch && !state.converting);
 
     const setVideo = (path: string | null) => {
@@ -359,7 +346,6 @@ export default defineComponent({
       state,
       canConvert,
       lockedTextKey: CONVERSION_LOCKED_TEXT_KEY,
-      keptTextKeys: KEPT_TEXT_KEYS,
       rows,
       tabbableId,
       selectedPlan,
@@ -367,7 +353,7 @@ export default defineComponent({
       timeBasisOptions,
       asksVideo,
       videoName: computed(() => videoFileName(state.videoPath)),
-      effectTextKeys,
+      message,
       canSubmit,
       select,
       moveSelection,
@@ -403,6 +389,11 @@ export default defineComponent({
   padding: 12px 16px;
   border-radius: 8px;
   background: var(--neutral-low, rgba(0, 0, 0, 0.04));
+}
+
+.convert-dialog__effects {
+  margin: 4px 0 0;
+  padding-left: 20px;
 }
 
 .convert-dialog__message {

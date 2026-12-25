@@ -33,7 +33,7 @@ Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le cod
 | **Saisie manuelle** | Reporter des notes prises sur papier, sans enregistrement | Dates ou durées, au choix |
 | **Parcours** 🧪 | Raconter plusieurs années (emplois, formations, lieux de vie) en frises datées | Dates, sans heures |
 
-🧪 Le type s'affiche partout par une puce de couleur, et une chronique peut en changer : l'application annonce ce qui va changer et refuse ce qui ferait perdre des données. Règles : [types de chronique](features/types-de-chronique.md).
+🧪 Le type s'affiche partout par une puce de couleur, et une chronique peut en changer : l'application annonce ce qui va changer et refuse ce qui ferait perdre des données. Une chronique saisie à la main (Saisie manuelle, Parcours) qui a des relevés ne passe pas à l'enregistrement en direct : ce changement reste possible sur une chronique vide. Règles : [types de chronique](features/types-de-chronique.md).
 
 ## Les fonctionnalités, écran par écran
 
