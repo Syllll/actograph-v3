@@ -1,7 +1,7 @@
 import { normalizeGraphAxisOrigin } from '@actograph/core';
 
 /**
- * Champ « Origine de l'axe » du menu Axes : saisie masquée JJ/MM/AAAA, comme
+ * Champ « Origine de l'axe » du menu « Affichage » : saisie masquée JJ/MM/AAAA, comme
  * les autres dates de l'application, stockée en `YYYY-MM-DD`
  * (`observation.meta.graphAxisOrigin`). Logique pure.
  */

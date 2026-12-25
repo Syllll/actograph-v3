@@ -118,10 +118,7 @@
 
   .observation-panel-title-row.dashboard-header { display: none; }
   .observation-session-bar .observation-toolbar-row { --observation-toolbar-h: 40px; }
-  .graph-shell {
-    flex-wrap: nowrap;
-    .canvas-container { min-height: 320px; }
-  }
+  .graph-shell .canvas-container { min-height: 320px; }
 
   // Very short screens can scroll inside the panel, above the bottom bar.
   .workspace-split .buttons-side-container { min-height: 320px; }
@@ -130,20 +127,6 @@
   @media (min-width: 640px) and (orientation: landscape) {
     .video-workspace { min-height: 330px; }
   }
-  .graph-header {
-    justify-content: center;
-    .zoom-controls {
-      max-width: 100%;
-      justify-content: center;
-      box-shadow: none;
-      padding: 0;
-      margin: 0;
-      gap: 4px;
-      > * { margin: 0; }
-      > .q-separator { display: none; }
-    }
-  }
-
   .statistics-workspace {
     .statistics-toolbar {
       min-width: 0;

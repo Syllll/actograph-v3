@@ -1,6 +1,7 @@
 /** Outils du graphe : Consulter, Ajuster, historique, relevés d'origine (clé `graphTools`). */
 export default {
   toolbar: 'Outils du graphe',
+  tool: 'Outil',
   view: 'Consulter',
   adjust: 'Ajuster',
   annotate: 'Annoter',
@@ -11,13 +12,20 @@ export default {
   note: 'Bulle',
   zone: 'Zone',
   undo: 'Annuler',
-  redo: 'Rétablir',
   undoLabel: 'Annuler la dernière action (Ctrl+Z)',
   redoLabel: 'Rétablir la dernière action annulée (Ctrl+Maj+Z)',
   annotations: 'Annotations',
-  annotationsHint: 'Afficher ou masquer les annotations',
-  ghost: 'Avant ajustement',
+  ghost: 'Superposer au graphe',
   ghostHint: 'Superposer le tracé des relevés d’origine, en pointillé',
+  display: {
+    button: 'Affichage',
+    hint: 'Ce que montre le graphe, sans toucher aux relevés',
+    onGraph: 'Sur le graphe',
+    zoom: 'Zoom',
+    time: 'Temps',
+    axes: 'Axes',
+    friezes: 'Frises',
+  },
   blocked: {
     none: 'Aucun relevé à ajuster dans cette chronique.',
     locked: 'Cette chronique est en lecture seule.',
@@ -96,6 +104,11 @@ export default {
     annotationsFailed: 'Les relevés sont modifiés, mais les annotations n’ont pas pu les suivre.',
   },
   hint: {
+    mouseLine: 'Faites glisser pour déplacer, cliquez pour modifier, ou sur une ligne vide pour ajouter.',
+    touchLine: 'Maintenez une seconde puis faites glisser pour déplacer, touchez pour modifier ou ajouter.',
+    note: 'Choisissez l’endroit de la bulle.',
+    zoneMouse: 'Faites glisser pour tracer la zone.',
+    zoneTouch: 'Maintenez une seconde, puis faites glisser.',
     mouseMenu: 'Souris : faites glisser une poignée, un trait ou un point pour le déplacer. Cliquez dessus pour ouvrir le menu, ou sur une ligne vide pour ajouter.',
     mouseEditor: 'Souris : faites glisser une poignée, un trait ou un point pour le déplacer. Cliquez dessus pour le modifier, ou sur une ligne vide pour ajouter.',
     mouseShort: 'Faites glisser pour déplacer, cliquez pour modifier.',

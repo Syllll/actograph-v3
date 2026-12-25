@@ -1,66 +1,98 @@
 <template>
-  <div class="atelier-display row items-center q-px-md q-py-xs" data-test="atelier-display">
-    <graph-tools-bar />
-
-    <div class="row items-center no-wrap q-gutter-x-xs">
-      <span class="text-caption text-grey-7">{{ t('atelierUi.height') }}</span>
-      <q-btn-toggle
-        :model-value="settings.axisOptions.graphFriezeHeight"
-        :options="heightOptions"
-        dense
-        no-caps
-        unelevated
-        toggle-color="accent"
-        class="atelier-display__height"
-        :disable="disabled"
-        data-test="atelier-height"
-        @update:model-value="(value: number) => settings.methods.setFriezeHeight(value)"
-      />
-    </div>
-
-    <q-toggle
-      :model-value="settings.axisOptions.graphFriezeLabels !== 'off'"
-      dense
-      color="accent"
-      :label="t('atelierUi.labels')"
-      :disable="disabled"
-      data-test="atelier-labels"
-      @update:model-value="(on: boolean) => settings.methods.setFriezeLabels(on ? 'auto' : 'off')"
-    />
-
+  <div class="atelier-display graph-bar row items-center no-wrap" data-test="atelier-display">
+    <q-resize-observer @resize="onResize" />
+    <graph-tools-bar :density="density" />
+    <q-space />
     <q-btn
+      v-if="density !== 'small'"
       flat
       dense
       no-caps
       no-wrap
+      class="graph-bar-btn"
       icon="mdi-palette-outline"
       :label="t('atelierUi.palette')"
       :disable="disabled"
       data-test="atelier-palette"
       @click="palette.openPaletteDialog()"
     />
-
+    <graph-display-menu :density="density">
+      <template #start>
+        <h3>{{ t('graphTools.display.friezes') }}</h3>
+        <q-list class="graph-display-menu__list">
+          <q-item>
+            <q-item-section>{{ t('atelierUi.height') }}</q-item-section>
+            <q-item-section side>
+              <q-btn-toggle
+                :model-value="settings.axisOptions.graphFriezeHeight"
+                :options="heightOptions"
+                dense
+                no-caps
+                unelevated
+                toggle-color="accent"
+                class="atelier-display__height"
+                role="group"
+                :aria-label="t('atelierUi.height')"
+                :disable="disabled"
+                data-test="atelier-height"
+                @update:model-value="(value: number) => settings.methods.setFriezeHeight(value)"
+              />
+            </q-item-section>
+          </q-item>
+          <q-item tag="label" clickable :disable="disabled">
+            <q-item-section>{{ t('atelierUi.labels') }}</q-item-section>
+            <q-item-section side>
+              <q-toggle
+                :model-value="settings.axisOptions.graphFriezeLabels !== 'off'"
+                dense
+                color="accent"
+                :aria-label="t('atelierUi.labels')"
+                :disable="disabled"
+                data-test="atelier-labels"
+                @update:model-value="(on: boolean) => settings.methods.setFriezeLabels(on ? 'auto' : 'off')"
+              />
+            </q-item-section>
+          </q-item>
+          <q-item
+            v-if="density === 'small'"
+            v-close-popup
+            clickable
+            :disable="disabled"
+            data-test="atelier-palette"
+            @click="palette.openPaletteDialog()"
+          >
+            <q-item-section>{{ t('atelierUi.palette') }}</q-item-section>
+            <q-item-section side><q-icon name="mdi-palette-outline" size="20px" /></q-item-section>
+          </q-item>
+        </q-list>
+        <q-separator class="q-my-sm" />
+        <full-interface-button
+          no-wrap
+          target="user_analyse"
+          :label="t('atelierUi.allSettings')"
+          icon="mdi-tune-variant"
+          no-tooltip
+          dense
+          class="full-width"
+          data-test="atelier-all-settings"
+        />
+      </template>
+    </graph-display-menu>
     <q-btn
       flat
       dense
       no-caps
       no-wrap
-      icon="mdi-image-outline"
-      :label="t('atelierUi.exportImage')"
+      class="graph-bar-btn"
+      icon="mdi-download"
+      :label="density === 'small' ? undefined : t('atelierUi.exportImage')"
+      :aria-label="t('atelierUi.exportImage')"
       :disable="settings.graphControlsDisabled.value"
       data-test="atelier-export"
       @click="exportImage"
-    />
-
-    <q-space />
-    <full-interface-button
-      no-wrap
-      target="user_analyse"
-      :label="t('atelierUi.allSettings')"
-      icon="mdi-tune-variant"
-      no-tooltip
-      data-test="atelier-all-settings"
-    />
+    >
+      <q-tooltip v-if="density === 'small'">{{ t('atelierUi.exportImage') }}</q-tooltip>
+    </q-btn>
   </div>
 </template>
 
@@ -69,6 +101,8 @@ import { computed, defineComponent, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { GraphSettings } from 'src/pages/userspace/analyse/_components/graph/use-graph-settings';
 import { useGraphPalette } from 'src/composables/use-graph-palette';
+import { useBarDensity } from 'src/composables/graph-tools/use-bar-density';
+import GraphDisplayMenu from 'src/components/graph-tools/GraphDisplayMenu.vue';
 import GraphToolsBar from 'src/components/graph-tools/GraphToolsBar.vue';
 import FullInterfaceButton from 'src/components/chronicle-interface/FullInterfaceButton.vue';
 
@@ -76,13 +110,14 @@ import FullInterfaceButton from 'src/components/chronicle-interface/FullInterfac
 const FRIEZE_HEIGHTS = [18, 26, 40] as const;
 
 /**
- * Outils du graphe (`GraphToolsBar`), puis affichage : hauteur des bandeaux, étiquettes, palette, export de
- * l'image et accès à tous les réglages. Chaque action appelle les réglages
- * du graphe (`useGraphSettings`) ou les couleurs (`useGraphPalette`).
+ * Même barre que la page Graphe : outils et historique, puis couleurs,
+ * « Affichage » (hauteur, étiquettes, tous les réglages) et export de l'image.
+ * Chaque action appelle les réglages du graphe (`useGraphSettings`) ou les
+ * couleurs (`useGraphPalette`).
  */
 export default defineComponent({
   name: 'AtelierDisplayBar',
-  components: { FullInterfaceButton, GraphToolsBar },
+  components: { FullInterfaceButton, GraphDisplayMenu, GraphToolsBar },
   props: {
     settings: { type: Object as PropType<GraphSettings>, required: true },
     readOnly: { type: Boolean, default: false },
@@ -102,19 +137,21 @@ export default defineComponent({
       void props.settings.methods.runExport();
     };
 
-    return { t, palette, heightOptions, disabled, exportImage };
+    return { t, ...useBarDensity(940, 820), palette, heightOptions, disabled, exportImage };
   },
 });
 </script>
 
 <style scoped lang="scss">
-.atelier-display__height :deep(.q-btn) {
-  padding: 0 8px;
-}
+.atelier-display__height {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--tint);
 
-.atelier-display {
-  border-bottom: 1px solid var(--line);
-  min-height: 40px;
-  gap: 4px 16px;
+  :deep(.q-btn) {
+    padding: 0 8px;
+    border-radius: 6px;
+  }
 }
 </style>

@@ -75,7 +75,7 @@ Le menu d'export propose **Fond transparent** pour le PNG seulement. Le choix, d
 
 ## Réglages des axes
 
-Le menu **Axes** conserve les commandes d'étirement et ajoute des tailles de texte indépendantes pour X et Y, de 10 à 24 px. L'orientation des libellés X peut être **Auto**, **0°**, **+45°** ou **-45°**. Auto choisit l'horizontale quand les libellés tiennent sans collision, sinon +45°. Le placement, l'espacement et les marges prennent en compte la taille et les deux sens d'inclinaison.
+Le menu **Affichage** conserve les commandes d'étirement et ajoute des tailles de texte indépendantes pour X et Y, de 10 à 24 px. L'orientation des libellés X peut être **Auto**, **0°**, **+45°** ou **-45°**. Auto choisit l'horizontale quand les libellés tiennent sans collision, sinon +45°. Le placement, l'espacement et les marges prennent en compte la taille et les deux sens d'inclinaison.
 
 Ces réglages sont conservés dans les métadonnées de la chronique, partagés avec le mini-graphe et appliqués aux exports. Les chroniques sans ces valeurs gardent les réglages historiques, 12 px et +45°. La normalisation est commune au moteur et à l'interface ; les écritures des métadonnées restent fusionnées et ordonnées par chronique.
 
@@ -110,11 +110,11 @@ La plage est enregistrée dans la `meta` de la chronique, après 500 ms sans nou
 
 En mode calendrier, `graphAxisUnit` (`auto` par défaut, `year`, `month`, `isoWeek`, `day`) remplace l'échelle adaptative par les graduations d'une unité choisie, calculées dans le fuseau de la chronique par `utils/calendar-ticks.utils.ts` : 1er janvier, 1er du mois, lundi des semaines ISO 8601 ou minuit. Les libellés sont `2014`, `01/2014`, `S12 2014` ou `03/01/2014`. L'unité choisie est gardée tant que ses traits restent à 14 px au moins les uns des autres (et jusqu'à dix traits sur un axe très court) : « Jour » sur un mois trace un trait par jour, « Année » sur soixante ans un trait par an, et l'anti-collision n'écrit qu'un libellé sur deux ou trois. Au-delà, l'axe monte à l'unité supérieure alignée (jour, semaine, mois, année) plutôt qu'à un multiple arbitraire de jours ou de semaines : « Jour » sur quinze ans donne des graduations au 1er janvier. Seuls les mois (tous les 2, 3 ou 6 mois, alignés sur janvier) et les années (tous les 2, 5 ou 10 ans) prennent un pas multiple. Sur une plage plus courte, choisie avec la réglette, l'unité choisie redevient effective. Avec moins de trois graduations de l'unité dans la plage (« Année » sur un mois), l'échelle adaptative reprend. Le réglage est dans le menu « Format d'affichage du temps ».
 
-`graphAxisOrigin` (date `YYYY-MM-DD`, minuit dans le fuseau, ou instant ISO) place l'origine de l'axe X avant le premier relevé. Absente, l'origine reste la borne de début historique. Le menu « Axes » la propose dans le champ de date masqué `JJ/MM/AAAA` de l'application, avec un calendrier et un bouton « Automatique ».
+`graphAxisOrigin` (date `YYYY-MM-DD`, minuit dans le fuseau, ou instant ISO) place l'origine de l'axe X avant le premier relevé. Absente, l'origine reste la borne de début historique. Le menu « Affichage » la propose dans le champ de date masqué `JJ/MM/AAAA` de l'application, avec un calendrier et un bouton « Automatique ».
 
 ### Hauteur et étiquettes des frises
 
-`graphFriezeHeight` règle la hauteur en pixels de toutes les frises, de 12 à 80 (40 par défaut, la hauteur historique) ; il est dans le menu « Axes ». Les étiquettes des frises (`graphFriezeLabels`) sont décrites plus haut, dans le contrat de rendu. En mode `auto`, l'axe Y réserve au-dessus et au-dessous de chaque frise un écart d'une ligne d'étiquette (hauteur de police fois 1,2, plus 4 px de chaque côté, constant à l'écran sous étirement) : une étiquette déportée se loge dans cet intervalle sans toucher le bandeau voisin. Les étiquettes déportées et celles des traits verticaux ont un fond blanc semi-opaque, pour qu'un trait ne les barre pas. En mode `off`, les positions sont strictement celles d'avant.
+`graphFriezeHeight` règle la hauteur en pixels de toutes les frises, de 12 à 80 (40 par défaut, la hauteur historique) ; il est dans le menu « Affichage ». Les étiquettes des frises (`graphFriezeLabels`) sont décrites plus haut, dans le contrat de rendu. En mode `auto`, l'axe Y réserve au-dessus et au-dessous de chaque frise un écart d'une ligne d'étiquette (hauteur de police fois 1,2, plus 4 px de chaque côté, constant à l'écran sous étirement) : une étiquette déportée se loge dans cet intervalle sans toucher le bandeau voisin. Les étiquettes déportées et celles des traits verticaux ont un fond blanc semi-opaque, pour qu'un trait ne les barre pas. En mode `off`, les positions sont strictement celles d'avant.
 
 ### Groupes de catégories
 
@@ -163,8 +163,8 @@ L'application PixiJS est configurée avec :
 En chronomètre, l'axe X et le survol affichent des durées calculées à
 partir du zéro du chronomètre. En calendrier, ils affichent des dates et des
 heures dans le fuseau de la chronique, ou dans celui de la machine en
-l'absence de fuseau enregistré. Le menu **Format d'affichage du temps**
-propose le format automatique ou des formats fixes. En automatique, les
+l'absence de fuseau enregistré. Le réglage **Format d'affichage du temps**
+(bouton « Affichage ») propose le format automatique ou des formats fixes. En automatique, les
 libellés de l'axe suivent la durée visible (voir
 [Calcul des graduations adaptatives](#calcul-des-graduations-adaptatives)) et
 le survol suit l'échelle de l'axe : le jour sur des mois ou des années, la
@@ -775,7 +775,7 @@ export default defineComponent({
 Le composant de la page Graphe (`analyse/_components/graph/Index.vue`) assemble deux composants qui partagent les mêmes réglages :
 - `use-graph-settings.ts` (`useGraphSettings`) : réglages du graphe (format du temps, étirement et libellés des axes, unité et origine, hauteur et étiquettes des frises, plage visible, zoom, erreurs de dessin, export), leur restauration depuis `observation.meta` et leur persistance par la file partagée du meta ; la plage visible est enregistrée après une pause de 500 ms et au démontage. Une instance par graphe monté, créée par l'écran.
 - `GraphCore.vue` (prop `settings`) : `d-canvas` et moteur (`useGraph({ init: { canvasRef } })`), réglette de temps, outils du graphe (`use-graph-tools-attachment.ts`), bandeaux d'avertissement et d'erreur de dessin. Rendu en fragment, sans conteneur propre : l'écran fournit la colonne.
-- `GraphToolbar.vue` (prop `settings`) : zoom, format du temps, unité, menu Axes, export.
+- `GraphToolbar.vue` (prop `settings`) : [barre du graphe](features/ajuster-annoter-graphe.md#la-barre-du-graphe), sur une rangée : outils et historique, zoom, « Affichage » (temps, axes, frises, annotations), export.
 
 Un autre écran peut monter `GraphCore` seul avec `useGraphSettings()` et piloter quelques réglages par `settings.methods` (`setFriezeHeight`, `setFriezeLabels`, `runExport` avec `settings.exportSelection`…). Le moteur reste partagé au niveau du module `use-graph` : un seul graphe d'analyse monté à la fois (`graph-core-lifecycle.test.ts`).
 

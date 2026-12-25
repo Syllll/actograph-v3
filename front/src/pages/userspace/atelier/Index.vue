@@ -42,7 +42,7 @@
         <atelier-empty-state v-if="!hasCategories" class="col" :read-only="readOnly" @added="focusGroup = $event" />
 
         <template v-else>
-          <adjust-hint-bar />
+          <graph-tool-strip />
           <div class="atelier-body col row no-wrap" data-test="atelier-body">
             <div ref="columnRef" class="atelier-column">
               <atelier-rows-column
@@ -91,7 +91,7 @@ import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-ava
 import GraphCore from 'src/pages/userspace/analyse/_components/graph/GraphCore.vue';
 import FullInterfaceButton from 'src/components/chronicle-interface/FullInterfaceButton.vue';
 import OpenChronicleChip from 'src/components/chronicle-identity/OpenChronicleChip.vue';
-import AdjustHintBar from 'src/components/graph-tools/AdjustHintBar.vue';
+import GraphToolStrip from 'src/components/graph-tools/GraphToolStrip.vue';
 import RangeEditPanel from 'src/components/ranges/RangeEditPanel.vue';
 import { useRangeEditPanel } from 'src/components/ranges/use-range-edit-panel';
 import AtelierRowsColumn from './_components/AtelierRowsColumn.vue';
@@ -111,7 +111,7 @@ import AtelierRowGuides from './_components/AtelierRowGuides.vue';
 export default defineComponent({
   name: 'AtelierPage',
   components: {
-    AdjustHintBar,
+    GraphToolStrip,
     GraphCore,
     FullInterfaceButton,
     OpenChronicleChip,

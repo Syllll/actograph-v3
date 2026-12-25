@@ -4,13 +4,13 @@
     dense
     no-caps
     no-wrap
-    icon="mdi-format-list-bulleted"
-    :label="compact ? undefined : t('graphTools.history.button', { count: cursor }, cursor)"
+    class="graph-bar-btn"
+    icon="mdi-history"
+    :label="label"
     :aria-label="t('graphTools.history.hint')"
     data-testid="graph-history"
   >
-    <!-- Avec libellé, l'infobulle ne ferait que couvrir le menu ouvert. -->
-    <q-tooltip v-if="compact">{{ t('graphTools.history.hint') }}</q-tooltip>
+    <q-tooltip v-if="!state.open">{{ t('graphTools.history.hint') }}</q-tooltip>
     <q-menu v-model="state.open" anchor="bottom left" self="top left" :offset="[0, 4]" max-width="min(380px, 94vw)">
       <div class="history-menu q-py-sm" data-testid="graph-history-menu">
         <div class="q-px-md text-weight-medium">{{ t('graphTools.history.title') }}</div>
@@ -56,12 +56,13 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, reactive } from 'vue';
+import { computed, defineComponent, reactive, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useGraphHistory } from 'src/composables/graph-tools/use-graph-history';
 import { useAdjustSummaryText } from 'src/composables/graph-tools/use-adjust-summary-text';
 import ReadingsConfirmDialog from 'src/pages/userspace/observation/_components/readings-side/ReadingsConfirmDialog.vue';
 import { confirmDialog } from 'src/utils/dialog-promise';
+import type { GraphBarDensity } from 'src/composables/graph-tools/use-bar-density';
 import { trackOpenEditor } from 'src/utils/open-editors';
 
 interface HistoryRow {
@@ -81,10 +82,9 @@ interface HistoryRow {
 export default defineComponent({
   name: 'HistoryMenu',
   props: {
-    /** Bouton sans libellé (fenêtre étroite). */
-    compact: { type: Boolean, default: false },
+    density: { type: String as PropType<GraphBarDensity>, default: 'large' },
   },
-  setup() {
+  setup(props) {
     const { t, locale } = useI18n();
     const { entries, cursor, canUndo, undoTo, undoAll } = useGraphHistory();
     const { summaryText } = useAdjustSummaryText();
@@ -98,6 +98,12 @@ export default defineComponent({
       time: new Date(entry.at).toLocaleTimeString(locale.value),
       done: index < cursor.value,
     })).reverse());
+
+    /** Rien à dire sans action ; le nombre seul quand la place manque. */
+    const label = computed(() => {
+      if (cursor.value === 0) return undefined;
+      return props.density === 'large' ? t('graphTools.history.button', { count: cursor.value }, cursor.value) : String(cursor.value);
+    });
 
     const undoFrom = (row: HistoryRow) => {
       if (row.done) void undoTo(row.number - 1);
@@ -118,7 +124,7 @@ export default defineComponent({
       if (confirmed) await undoAll();
     };
 
-    return { t, state, entries, cursor, canUndo, rows, undoFrom, confirmUndoAll };
+    return { t, label, state, entries, cursor, canUndo, rows, undoFrom, confirmUndoAll };
   },
 });
 </script>

@@ -56,6 +56,13 @@ jest.mock('src/composables/use-event-editing', () => ({
 jest.mock('src/composables/use-graph-palette', () => ({ useGraphPalette: () => mockPalette }));
 jest.mock('src/pages/userspace/protocol/_components/RemoveCategoryModal.vue', () => ({ name: 'RemoveCategoryModal', render: () => null }));
 jest.mock('src/components/graph-tools/GraphToolsBar.vue', () => ({ name: 'GraphToolsBar', render: () => null }));
+// Le contenu du menu « Affichage » est rendu à plat : les réglages restent vérifiables sans l'ouvrir.
+jest.mock('src/components/graph-tools/GraphDisplayMenu.vue', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const vue = require('vue');
+  return vue.defineComponent({ name: 'GraphDisplayMenu', props: ['density', 'wide'],
+    setup: (_: unknown, { slots }: Item) => () => vue.h('div', { class: 'stub-GraphDisplayMenu' }, [slots.start?.(), slots.end?.()]) });
+});
 jest.mock('src/components/chronicle-interface/FullInterfaceButton.vue', () => ({
   name: 'FullInterfaceButton', props: ['target', 'label', 'icon'], render: () => null,
 }));
@@ -227,6 +234,19 @@ describe('AtelierDisplayBar', () => {
     expect(s.exportSelection).toEqual({ content: 'graph', format: 'png', timeRange: 'visible' });
     expect(s.methods.runExport).toHaveBeenCalled();
     expect(wrapper.findComponent({ name: 'FullInterfaceButton' }).props('target')).toBe('user_analyse');
+  });
+
+  it('place réduite : icônes seules, les couleurs passent dans « Affichage »', async () => {
+    const wrapper = mountWith(AtelierDisplayBar, { settings: settings() });
+    expect(wrapper.find('.stub-GraphDisplayMenu [data-test=atelier-palette]').exists()).toBe(false);
+    wrapper.findComponent({ name: 'QResizeObserver' }).vm.$emit('resize', { width: 400 });
+    await wrapper.vm.$nextTick();
+    expect(wrapper.findAll('[data-test=atelier-palette]')).toHaveLength(1);
+    mockPalette.openPaletteDialog.mockClear();
+    await wrapper.find('.stub-GraphDisplayMenu [data-test=atelier-palette]').trigger('click');
+    expect(mockPalette.openPaletteDialog).toHaveBeenCalled();
+    expect(wrapper.find('[data-test=atelier-export]').text()).toBe('');
+    expect(wrapper.find('[data-test=atelier-export]').attributes('aria-label')).toBe('atelierUi.exportImage');
   });
 
   it('lecture seule : réglages inactifs, export possible', () => {

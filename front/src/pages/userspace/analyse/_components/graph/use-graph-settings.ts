@@ -783,12 +783,6 @@ export const useGraphSettings = () => {
     () => !graph.sharedState.ready || graph.sharedState.loading,
   );
 
-  // Computed property pour déterminer si le séparateur avant le reset est nécessaire
-  const showSeparatorBeforeReset = computed(() => {
-    // Le séparateur est nécessaire seulement s'il y a des boutons de zoom avant le reset
-    return true; // Toujours vrai car il y a toujours les boutons zoom in/out avant
-  });
-
   const hasCategoryDrawErrors = computed(() => state.categoryDrawErrors.length > 0);
 
   const isTimeRangeActive = computed(() => graph.sharedState.effectiveTimeRange !== null);
@@ -820,7 +814,6 @@ export const useGraphSettings = () => {
     isCalendarMode,
     methods,
     graphControlsDisabled,
-    showSeparatorBeforeReset,
     hasCategoryDrawErrors,
     isTimeRangeActive,
     timeRangeFieldMode,
