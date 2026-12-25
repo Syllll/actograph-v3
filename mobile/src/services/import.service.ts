@@ -99,6 +99,9 @@ async function persistCategoryFromImport(
   if (meta) {
     preferenceUpdates.meta = meta;
   }
+  if (category.description) {
+    preferenceUpdates.description = category.description;
+  }
 
   if (Object.keys(preferenceUpdates).length > 0) {
     await protocolRepository.updateItem(categoryItem.id, preferenceUpdates);
@@ -135,6 +138,9 @@ async function persistObservableFromImport(
   );
   if (observableMeta) {
     preferenceUpdates.meta = observableMeta;
+  }
+  if (observable.description) {
+    preferenceUpdates.description = observable.description;
   }
 
   if (Object.keys(preferenceUpdates).length > 0) {
@@ -201,7 +207,8 @@ class ImportService {
         type: 'Normal',
         mode: mapObservationMode(data.observation?.mode),
         meta: data.observation?.meta ?? null,
-      });
+        video_path: data.observation?.videoPath ?? null,
+      }, { name: data.protocol?.name, description: data.protocol?.description });
 
       try {
         const protocol = await protocolRepository.findByObservationId(observation.id);

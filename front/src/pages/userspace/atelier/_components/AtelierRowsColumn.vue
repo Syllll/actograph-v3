@@ -168,45 +168,52 @@
       </template>
     </div>
 
-    <div class="atelier-rows__footer column" :style="{ top: `${frame.top + frame.height}px` }">
-      <q-btn
-        v-if="!readOnly"
-        flat
-        dense
-        no-caps
-        align="left"
-        icon="mdi-plus-box-outline"
-        :label="t('atelierUi.addGroup')"
-        data-test="atelier-add-group"
-        @click="addGroup"
-      />
-      <slot name="footer" />
-      <q-btn-dropdown
-        v-if="unplaced.length > 0"
-        flat
-        dense
-        no-caps
-        align="left"
-        icon="mdi-eye-off-outline"
-        :label="t('atelierUi.withoutRow', { count: unplaced.length })"
-        data-test="atelier-without-row"
-      >
-        <q-list dense style="min-width: 220px">
-          <q-item
-            v-for="category in unplaced"
-            :key="category.id"
-            :clickable="canAddRange(category)"
-            v-close-popup
-            :data-test="`atelier-unplaced-${category.id}`"
-            @click="(event: MouseEvent) => addRange(category, event)"
-          >
-            <q-item-section>{{ category.name }}</q-item-section>
-            <q-item-section v-if="canAddRange(category)" side>
-              <q-icon name="mdi-plus" size="xs" />
-            </q-item-section>
-          </q-item>
-        </q-list>
-      </q-btn-dropdown>
+    <div
+      class="atelier-rows__footer"
+      :style="{ top: `${frame.top + frame.height}px`, maxHeight: `calc(100% - ${frame.top + frame.height}px)` }"
+    >
+      <div class="atelier-rows__footer-content column">
+        <!-- L'écran réserve cette hauteur sous le graphe : rien n'est coupé en bas. -->
+        <q-resize-observer @resize="onFooterResize" />
+        <q-btn
+          v-if="!readOnly"
+          flat
+          dense
+          no-caps
+          align="left"
+          icon="mdi-plus-box-outline"
+          :label="t('atelierUi.addGroup')"
+          data-test="atelier-add-group"
+          @click="addGroup"
+        />
+        <slot name="footer" />
+        <q-btn-dropdown
+          v-if="unplaced.length > 0"
+          flat
+          dense
+          no-caps
+          align="left"
+          icon="mdi-eye-off-outline"
+          :label="t('atelierUi.withoutRow', { count: unplaced.length })"
+          data-test="atelier-without-row"
+        >
+          <q-list dense style="min-width: 220px">
+            <q-item
+              v-for="category in unplaced"
+              :key="category.id"
+              :clickable="canAddRange(category)"
+              v-close-popup
+              :data-test="`atelier-unplaced-${category.id}`"
+              @click="(event: MouseEvent) => addRange(category, event)"
+            >
+              <q-item-section>{{ category.name }}</q-item-section>
+              <q-item-section v-if="canAddRange(category)" side>
+                <q-icon name="mdi-plus" size="xs" />
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </q-btn-dropdown>
+      </div>
     </div>
 
     <RemoveCategoryModal
@@ -263,7 +270,11 @@ export default defineComponent({
     /** Groupe créé avant le montage de la colonne : son titre est mis en saisie. */
     focusGroup: { type: String as PropType<string | null>, default: null },
   },
-  setup(props) {
+  emits: {
+    /** Hauteur (px) dont le pied a besoin pour tout montrer. */
+    'footer-height': (height: number) => height >= 0,
+  },
+  setup(props, { emit }) {
     const { t } = useI18n();
     const $q = useQuasar();
     const observation = useObservation();
@@ -483,9 +494,14 @@ export default defineComponent({
     /** La molette sur la colonne fait défiler et zoomer le graphe comme sur le canevas. */
     const onWheel = (event: WheelEvent) => {
       if (!props.canvas) return;
+      // Pied trop long pour sa place : la molette le fait défiler.
+      const footer = (event.target as HTMLElement | null)?.closest?.('.atelier-rows__footer');
+      if (footer && footer.scrollHeight > footer.clientHeight) return;
       event.preventDefault();
       props.canvas.dispatchEvent(new WheelEvent('wheel', event));
     };
+
+    const onFooterResize = (size: { height: number }) => emit('footer-height', Math.ceil(size.height));
 
     const blurTarget = (event: KeyboardEvent) => (event.target as HTMLElement | null)?.blur();
     const selectAll = (event: FocusEvent) => (event.target as HTMLInputElement | null)?.select?.();
@@ -518,6 +534,7 @@ export default defineComponent({
       onDragOver,
       onDrop,
       onWheel,
+      onFooterResize,
       blurTarget,
     };
   },
@@ -594,9 +611,14 @@ export default defineComponent({
 
 .atelier-rows__footer {
   position: absolute;
-  left: 4px;
-  right: 4px;
-  padding-top: 6px;
+  left: 0;
+  right: 0;
+  overflow: hidden auto;
+}
+
+.atelier-rows__footer-content {
+  position: relative;
+  padding: 6px 4px 4px;
   gap: 2px;
   align-items: flex-start;
 

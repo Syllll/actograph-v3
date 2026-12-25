@@ -87,7 +87,7 @@ L'IA vérifie aussi avec l'utilisateur les règles d'un protocole solide : une s
 
 Elle est exigée par `create_chronicle` avec `protocol`, `add_readings` avec `newCategories` et `edit_protocol` avec `addCategory`. Elle ne l'est pas pour copier le protocole d'une autre chronique, ajouter un observable à une catégorie existante ou écrire des relevés. Sans elle, ou incomplète, l'appel est refusé avec `PROTOCOL_BASIS_REQUIRED` dans `details.problems`, à côté des autres erreurs, et rien n'est écrit. Le message du refus rappelle à l'IA quoi demander à l'utilisateur.
 
-**La trace.** La déclaration est gardée avec l'intervention, nettoyée des caractères invisibles. L'utilisateur la lit dans « Ce que l'IA a fait », sous « Détail » : d'où vient le protocole, ce qu'il veut observer, ses hypothèses. L'outil `history` la rend aussi. En base, elle suit le résumé dans la colonne `summary`, sur une seconde ligne en JSON (`interventions.ts`).
+**La trace.** La déclaration est gardée avec l'intervention, nettoyée des caractères invisibles. L'utilisateur la lit dans les préférences, sous « Derniers changements de votre assistant », puis « Détail » : d'où vient le protocole, ce qu'il veut observer, ses hypothèses. L'outil `history` la rend aussi. En base, elle suit le résumé dans la colonne `summary`, sur une seconde ligne en JSON (`interventions.ts`).
 
 **Ce que cela ne garantit pas.** Le serveur ne voit pas la discussion : une application d'IA peut ignorer les consignes et déclarer ce qu'elle veut. L'exigence l'oblige à passer par la question au bon moment, et la trace permet à l'utilisateur de voir ce qui a été déclaré en son nom.
 

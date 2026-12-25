@@ -163,7 +163,7 @@ How the graph draws a category is a separate choice, made afterwards with "setDi
 2. Wait for an explicit yes. Apply the corrections.
 3. Create it. Write the goal and the hypotheses in "description" of the chronicle, in the user's language, and declare them, in the user's words:
    "protocolBasis": {"source": "built_with_user", "goal": "Comprendre pourquoi les préparateurs ont mal au dos en fin de poste", "hypotheses": ["Ils se penchent surtout pour les produits du bas", "Le rythme augmente après 11 h"]}
-"protocolBasis" is required by every call that creates categories: "protocol" in create_chronicle, "newCategories" in add_readings, "addCategory" in edit_protocol. "source" is "given_by_user", "from_user_notes" or "built_with_user", as in the three situations above. Declare what really happened: the user sees it in ActoGraph, in "Ce que l'IA a fait".`;
+"protocolBasis" is required by every call that creates categories: "protocol" in create_chronicle, "newCategories" in add_readings, "addCategory" in edit_protocol. "source" is "given_by_user", "from_user_notes" or "built_with_user", as in the three situations above. Declare what really happened: the user sees it in ActoGraph, in Preferences, under "Latest changes by your assistant".`;
 
 const TOPICS: Record<Exclude<GuideTopic, 'overview'>, string> = {
   vocabulary: `# Vocabulary

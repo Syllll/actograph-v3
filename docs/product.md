@@ -176,14 +176,14 @@ Français ou anglais, thème clair ou sombre. Un clic sur le profil, en bas à g
 **ActoGraph ne contient pas d'IA.** L'assistant est un outil extérieur, celui de l'utilisateur (Claude, ChatGPT, Cursor, VS Code ou toute application compatible MCP) : il se connecte à ActoGraph et travaille sur ses chroniques, avec son accord. La fonction est ouverte aussi en accès étudiant et se règle dans Préférences, section repliée « Assistants IA ». Elle est éteinte par défaut sur le bureau. Sur le web, elle est allumée par défaut, mais aucune application n'a d'accès sans l'accord de l'utilisateur.
 
 - **Le protocole se construit avec l'utilisateur, pas à sa place.** L'IA lui demande ce qu'il veut observer, pourquoi, et quelles sont ses hypothèses de départ. S'il ne sait pas, elle suggère des pistes comme le ferait un ergonome senior, et c'est lui qui choisit. Un protocole déjà prêt est créé tel quel ; à partir de notes, l'IA propose un classement et attend l'accord.
-- **La démarche laisse une trace.** ActoGraph refuse une nouvelle catégorie si l'IA ne déclare pas comment elle a été décidée. « Ce que l'IA a fait » montre cette déclaration : d'où vient le protocole, ce que l'utilisateur veut observer, ses hypothèses.
+- **La démarche laisse une trace.** ActoGraph refuse une nouvelle catégorie si l'IA ne déclare pas comment elle a été décidée. Dans les préférences, « Derniers changements de votre assistant » montre cette déclaration : d'où vient le protocole, ce que l'utilisateur veut observer, ses hypothèses.
 - Éteindre l'accès à tout moment : la coupure est immédiate. L'allumer demande de lire un avertissement, repris sur le web dans l'écran d'accord.
 - Sur le bureau : créer une clé et coller un bloc de configuration dans l'application d'IA. ActoGraph doit rester ouvert.
 - Sur le web : l'application d'IA demande l'accès, et un écran d'accord montre où l'accès repart et si l'application est reconnue. Les applications connectées se coupent une à une.
 - L'IA peut lire les chroniques, calculer les statistiques, exporter, dessiner le graphe, créer une chronique complète avec des dizaines de relevés d'un coup, et corriger en masse.
 - Un fichier trop gros pour la discussion est enregistré dans `Documents/Actograph/IA` sur le bureau. Sur le web, l'IA donne un lien de téléchargement direct, sans connexion, valable une heure pour toute personne qui l'a.
 - Trois actions demandent l'accord de l'utilisateur : supprimer des chroniques, vider une chronique, annuler par-dessus un travail fait à la main.
-- « Ce que l'IA a fait » liste ses interventions, avec « Annuler » et « Restaurer la chronique ».
+- Dans les préférences, « Derniers changements de votre assistant » liste ses interventions, avec « Annuler » et « Restaurer la chronique ».
 - Quand l'IA modifie la chronique ouverte, un avis demande de la recharger.
 - En accès étudiant, l'IA dispose de tous les outils. Ses graphes portent la mention « Accès étudiant » et les statistiques qu'elle reçoit le signalent. Une licence professionnelle supprime ces mentions.
 
@@ -206,7 +206,7 @@ Détails : [historique des versions](features/historique-des-versions.md).
 | Application | Pour qui, pour quoi | État au 24 décembre 2026 |
 |---|---|---|
 | **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.1.3** |
-| **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe | Code en version 1.3.6. [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
+| **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. 🧪 Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.7. [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
 | **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | En ligne sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
 
@@ -252,4 +252,4 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 - **Les nouveautés d'une mise à jour** 🧪 demandent un accès à Internet. Sans lui, la fenêtre indique que le détail n'est pas disponible et l'installation reste proposée.
 - **Les assistants IA** 🧪 n'ont pas été essayés sur Windows ni macOS, ni avec les applications d'IA hébergées. L'IA ne peut ni enregistrer en direct, ni toucher aux vidéos, ni fusionner des chroniques.
 - **Le cloud** transporte des chroniques sur demande. Il ne synchronise pas les postes en continu.
-- **Le mobile** ne connaît pas les types de chronique et n'affiche pas les traits verticaux ; il conserve ces réglages. 🧪 Il affiche les annotations, sans pouvoir les modifier.
+- **Le mobile** n'affiche pas le type d'une chronique, ne montre aucune statistique et ne modifie pas le graphe. 🧪 Il dessine le graphe avec les réglages et les annotations du bureau, et rend la chronique au bureau sans perte. La plage de temps choisie sur le bureau n'y est pas appliquée : le graphe entier est affiché.

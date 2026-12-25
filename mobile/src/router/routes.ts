@@ -13,7 +13,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'observation',
         name: 'observation',
-        component: () => import('@pages/observation/Index.vue'),
+        component: () => import('@pages/observation/ObservationTab.vue'),
       },
       {
         path: 'readings',

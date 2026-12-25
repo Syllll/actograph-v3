@@ -39,6 +39,10 @@ $modernDarkGrey: #1f2937;
   --text: #{$black};
   // Secondary text: readable on white (slate-600, ~7:1 contrast, passes WCAG AA).
   --control-color: #c2410c;
+  // Texte et icônes de suppression ou d'erreur, puis d'information : les
+  // couleurs de marque (`negative`, `info`) sont trop pâles sur certains fonds.
+  --danger-text: #b91c1c;
+  --info-text: #1d4ed8;
   --text-secondary: #475569;
   // Disabled/placeholder text: intentionally muted, reserved for non-essential text.
   --text-disabled: #94a3b8;
@@ -70,6 +74,8 @@ body.body--dark {
   --text: #{$white};
   // Secondary/disabled text tuned for dark background (slate-300 / slate-500).
   --control-color: #fb923c;
+  --danger-text: #fca5a5;
+  --info-text: #93c5fd;
   --text-secondary: #cbd5e1;
   --text-disabled: #64748b;
   --text-invert: #{$black};
@@ -151,6 +157,14 @@ body {
   color: var(--text-secondary) !important;
 }
 
+.text-danger {
+  color: var(--danger-text) !important;
+}
+
+.text-notice {
+  color: var(--info-text) !important;
+}
+
 // Reserved for genuinely non-essential text (placeholders, "empty" markers).
 .text-faint {
   color: var(--text-disabled) !important;
@@ -220,6 +234,12 @@ body {
 // Use accent color for focus border instead of primary (which is near-black)
 .q-field--outlined.q-field--highlighted .q-field__control:after {
   border-color: $orange !important;
+}
+
+// Le libellé d'un champ actif prend la couleur primaire de Quasar, presque noire
+// en thème sombre.
+.q-field--focused:not(.q-field--error) .q-field__label {
+  color: var(--control-color);
 }
 
 // Touch target sizing for common interactive elements
@@ -338,5 +358,12 @@ body {
 .text-positive-strong { color: #047857 !important; }
 .bg-negative-strong { background-color: #b91c1c !important; }
 .text-negative-strong { color: #b91c1c !important; }
+.bg-info-strong { background-color: #1d4ed8 !important; }
+.text-info-strong { color: #1d4ed8 !important; }
+
+// Notifications : même fonds soutenus sous le texte blanc.
+.q-notification.bg-positive { background-color: #047857 !important; }
+.q-notification.bg-negative { background-color: #b91c1c !important; }
+.q-notification.bg-info { background-color: #1d4ed8 !important; }
 .q-btn--round { border-radius: 50%; padding: 0; min-width: 48px; }
 .q-btn--round.q-btn--dense { min-width: 44px; }

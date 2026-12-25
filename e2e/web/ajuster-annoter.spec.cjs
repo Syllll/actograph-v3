@@ -333,6 +333,16 @@ test('Barre de l’Atelier : tout tient sur une rangée quand la fenêtre se ré
   }
 });
 
+test('Pied de la colonne de l’Atelier : tout reste entier à l’écran', async ({ page }) => {
+  await openChronicle(page, 749, PARCOURS);
+  // Écran large : la réglette tient sur une ligne, moins haute que le pied. Marge d'arrondi : une fraction de pixel.
+  for (const [width, height] of [[1720, 900], [1366, 768], [1024, 700]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('[data-test=atelier-add-event-line]')).toBeInViewport({ ratio: 0.95 });
+    await expect(page.locator('[data-test=atelier-add-group]')).toBeInViewport({ ratio: 0.95 });
+  }
+});
+
 test('Export puis réimport : les annotations sont conservées', async ({ page }, testInfo) => {
   const { name, unexpected } = await openChronicle(page, 744);
   await writeNote(page, name, 'À revoir ensemble');

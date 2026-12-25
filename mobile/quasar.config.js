@@ -123,6 +123,8 @@ module.exports = configure(function (ctx) {
 
     // https://v2.quasar.dev/quasar-cli-vite/quasar-config-js#framework
     framework: {
+      // Textes des composants Quasar (« Annuler » des boîtes de dialogue).
+      lang: 'fr',
       config: {
         // Dark mode configuration
         dark: 'auto',

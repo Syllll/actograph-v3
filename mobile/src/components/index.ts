@@ -1,4 +1,5 @@
 // Components
+export { default as AppLogo } from './AppLogo.vue';
 export { default as ActivityGraphViewer } from './ActivityGraphViewer.vue';
 export { default as DraggableCategory } from './DraggableCategory.vue';
 export { default as CloudLoginDialog } from './CloudLoginDialog.vue';

@@ -1,19 +1,23 @@
 import {
   type IGraphPreferences,
+  MOBILE_GRAPH_EXTRAS_META_KEY,
   MOBILE_GRAPH_STROKE_WIDTH_META_KEY,
   MOBILE_GRAPH_SUPPORT_CATEGORY_ID_META_KEY,
   normalizeProtocolItemAction,
+  pickMobileGraphExtras,
+  readMobileGraphExtras,
   resolvePortableGraphPreferencesOnImport,
 } from '@actograph/core';
 import type { IProtocolItemEntity } from '@database/repositories/protocol.repository';
 
 type ProtocolItemUpdate = Partial<
-  Pick<IProtocolItemEntity, 'color' | 'display_mode' | 'background_pattern' | 'action' | 'meta'>
+  Pick<IProtocolItemEntity, 'description' | 'color' | 'display_mode' | 'background_pattern' | 'action' | 'meta'>
 >;
 
 const EXPORT_META_STRIP_KEYS = [
   MOBILE_GRAPH_STROKE_WIDTH_META_KEY,
   MOBILE_GRAPH_SUPPORT_CATEGORY_ID_META_KEY,
+  MOBILE_GRAPH_EXTRAS_META_KEY,
 ] as const;
 
 export function buildProtocolItemMetaWithGraphExtras(
@@ -28,6 +32,11 @@ export function buildProtocolItemMetaWithGraphExtras(
 
   if (graphPreferences?.supportCategoryId) {
     meta[MOBILE_GRAPH_SUPPORT_CATEGORY_ID_META_KEY] = graphPreferences.supportCategoryId;
+  }
+
+  const extras = pickMobileGraphExtras(graphPreferences);
+  if (Object.keys(extras).length > 0) {
+    meta[MOBILE_GRAPH_EXTRAS_META_KEY] = extras;
   }
 
   return Object.keys(meta).length > 0 ? meta : existingMeta ?? null;
@@ -74,7 +83,7 @@ export function buildGraphPreferencesForMobileExport(
   item: Pick<IProtocolItemEntity, 'color' | 'display_mode' | 'background_pattern' | 'meta'>,
   categoryIdToName: ReadonlyMap<string, string>,
 ): IGraphPreferences | undefined {
-  const prefs: IGraphPreferences = {};
+  const prefs: IGraphPreferences = readMobileGraphExtras(item.meta);
 
   if (item.color) {
     prefs.color = item.color;

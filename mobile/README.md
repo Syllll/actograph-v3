@@ -37,10 +37,11 @@ L'application propose 4 onglets principaux :
 | Fonctionnement hors ligne | ✅ | ✅ |
 | Échange de chroniques par le cloud | ✅ | ✅ |
 | Statistiques | ❌ | ✅ |
-| Mise en forme du graphe | ❌ | ✅ |
+| Mise en forme du graphe | Réglages du bureau appliqués, sans modification | ✅ |
 | Annotations du graphe | Affichage seulement | ✅ |
+| Parcours, saisie manuelle | Consultation seulement | ✅ |
 | Ajuster les relevés sur le graphe | ❌ | ✅ |
-| Mode vidéo | ❌ | ✅ |
+| Mode vidéo | Consultation des relevés, sans la vidéo | ✅ |
 
 Les offres et leurs services sont décrits dans [comptes et licences](../docs/comptes-et-licences.md).
 

@@ -26,7 +26,7 @@
           <q-btn
             flat
             dense
-            color="primary"
+            color="control"
             icon="mdi-refresh"
             label="Actualiser"
             @click="methods.refresh"
@@ -35,7 +35,7 @@
           <q-btn
             flat
             dense
-            color="grey-7"
+            color="muted"
             icon="mdi-account-switch"
             label="Changer de compte"
             @click="methods.changeAccount"
@@ -68,7 +68,7 @@
 
           <!-- Loading -->
           <div v-if="cloud.sharedState.isLoading && cloud.sharedState.remoteChronicles.length === 0" class="text-center q-pa-xl">
-            <q-spinner-dots size="40px" color="primary" />
+            <q-spinner-dots size="40px" color="control" />
             <div class="q-mt-md text-muted">Chargement...</div>
           </div>
 
@@ -104,7 +104,7 @@
                   {{ formatDate(chronicle.updatedAt) }}
                 </span>
               </q-item-label>
-              <q-item-label v-if="!chronicle.isJchronic" caption class="text-info q-mt-xs">
+              <q-item-label v-if="!chronicle.isJchronic" caption class="text-notice q-mt-xs">
                 <q-icon name="mdi-information" size="14px" class="q-mr-xs" />
                 Format ancien .chronic — converti à la volée à l'import
               </q-item-label>
@@ -115,7 +115,7 @@
                 <q-btn
                   round
                   flat
-                  color="info"
+                  color="notice"
                   icon="mdi-download"
                   aria-label="Télécharger"
                   @click="methods.downloadChronicle(chronicle)"
@@ -124,7 +124,7 @@
                 <q-btn
                   round
                   flat
-                  color="secondary"
+                  color="muted"
                   icon="mdi-share-variant"
                   aria-label="Partager"
                   @click="methods.shareChronicle(chronicle)"
@@ -133,7 +133,7 @@
                 <q-btn
                   round
                   flat
-                  color="negative"
+                  color="danger"
                   icon="mdi-delete"
                   aria-label="Supprimer"
                   @click="methods.confirmDelete(chronicle)"

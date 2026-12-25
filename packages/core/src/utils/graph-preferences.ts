@@ -1,6 +1,7 @@
 import type { IGraphPreferences } from '../types/protocol.types';
 import { ProtocolItemActionEnum } from '../enums';
 import { normalizeGraphColor } from './graph-color';
+import { isRecord } from './is-record';
 
 /**
  * Couleur par défaut lorsque le protocole ne définit aucune couleur.
@@ -11,6 +12,31 @@ export const DEFAULT_GRAPH_COLOR = '#10b981';
 /** Clés meta SQLite mobile pour champs graphiques sans colonne dédiée. */
 export const MOBILE_GRAPH_STROKE_WIDTH_META_KEY = 'graphStrokeWidth';
 export const MOBILE_GRAPH_SUPPORT_CATEGORY_ID_META_KEY = 'graphSupportCategoryId';
+export const MOBILE_GRAPH_EXTRAS_META_KEY = 'graphExtras';
+
+/** Préférences sans colonne dédiée sur mobile, rangées sous `MOBILE_GRAPH_EXTRAS_META_KEY`. */
+export type MobileGraphExtras = Pick<
+  IGraphPreferences,
+  'visible' | 'showLabel' | 'supportGroupName'
+>;
+
+/** Garde les seules préférences de `MobileGraphExtras` présentes et valides. */
+export function pickMobileGraphExtras(source: unknown): MobileGraphExtras {
+  if (!isRecord(source)) return {};
+  const { visible, showLabel, supportGroupName } = source;
+  return {
+    ...(typeof visible === 'boolean' ? { visible } : {}),
+    ...(typeof showLabel === 'boolean' ? { showLabel } : {}),
+    ...(typeof supportGroupName === 'string' && supportGroupName !== '' ? { supportGroupName } : {}),
+  };
+}
+
+/** Préférences rangées dans le `meta` d'un élément de protocole mobile. */
+export function readMobileGraphExtras(
+  meta: Record<string, unknown> | null | undefined,
+): MobileGraphExtras {
+  return pickMobileGraphExtras(meta?.[MOBILE_GRAPH_EXTRAS_META_KEY]);
+}
 
 /**
  * Normalise une action de protocole vers continuous/discrete.

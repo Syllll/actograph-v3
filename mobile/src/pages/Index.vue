@@ -36,10 +36,15 @@
         </q-card-section>
 
         <q-card-actions vertical class="q-pa-md">
+          <div v-if="!chronicle.canRecord.value" class="text-body2 text-muted text-center q-mb-md">
+            Cette chronique se consulte seulement sur le téléphone.
+            Une nouvelle observation reprendra son protocole.
+          </div>
+
           <!-- Primary CTA -->
           <q-btn
             color="accent-strong"
-            label="Faire une observation"
+            :label="chronicle.canRecord.value ? 'Faire une observation' : 'Nouvelle observation'"
             icon="mdi-binoculars"
             @click="methods.startObservation"
             class="home-primary-btn full-width q-mb-md"
@@ -71,9 +76,7 @@
     <!-- Si pas de chronique -->
     <template v-else>
       <div class="empty-state q-pa-lg text-center">
-        <div class="logo-container q-mb-lg">
-          <q-avatar size="80px" color="accent-strong" text-color="white" icon="mdi-clipboard-pulse-outline" />
-        </div>
+        <AppLogo :width="190" class="q-mb-md" />
         <div class="text-h5 q-mt-md text-weight-medium">Bienvenue sur ActoGraph</div>
         <div class="text-body1 text-muted q-mb-lg">
           Créez ou chargez une chronique pour commencer
@@ -91,7 +94,7 @@
 
       <!-- Chargement -->
       <div v-if="state.loading" class="text-center q-pa-lg">
-        <q-spinner-dots size="40px" color="primary" />
+        <q-spinner-dots size="40px" color="control" />
       </div>
 
       <!-- Liste des chroniques existantes -->
@@ -123,12 +126,12 @@
                   round
                   dense
                   icon="mdi-delete-outline"
-                  color="negative"
+                  color="danger"
                   :aria-label="`Supprimer ${chr.name}`"
                   :loading="state.deletingId === chr.id"
                   @click.stop="methods.confirmDeleteChronicle(chr)"
                 />
-                <q-icon name="mdi-chevron-right" color="grey-5" class="cursor-pointer" @click="methods.loadChronicle(chr.id)" />
+                <q-icon name="mdi-chevron-right" color="muted" class="cursor-pointer" @click="methods.loadChronicle(chr.id)" />
               </div>
             </q-item-section>
           </q-item>
@@ -162,7 +165,7 @@
         <div class="row items-center justify-between">
           <div class="row items-center">
             <q-avatar 
-              :color="cloud.sharedState.isAuthenticated ? 'primary' : 'grey-5'" 
+              :color="cloud.sharedState.isAuthenticated ? 'primary' : 'blue-grey-7'" 
               text-color="white" 
               icon="mdi-cloud" 
               size="40px" 
@@ -181,7 +184,7 @@
           <q-chip 
             v-if="cloud.sharedState.isAuthenticated" 
             :color="cloud.isCloudFull.value ? 'warning' : 'primary'" 
-            text-color="white" 
+            :text-color="cloud.isCloudFull.value ? 'primary' : 'white'" 
             dense
             class="q-ml-sm"
           >
@@ -254,7 +257,7 @@
         </q-card-section>
 
         <q-card-actions align="right" class="q-px-md q-pb-md">
-          <q-btn flat label="Annuler" color="grey-7" v-close-popup />
+          <q-btn flat label="Annuler" color="muted" v-close-popup />
           <q-btn
             color="accent-strong"
             label="Créer"
@@ -276,7 +279,7 @@ import { useChronicle, useObservationLaunch, useCloud } from '@composables';
 import { observationService } from '@services/observation.service';
 import { importService } from '@services/import.service';
 import { shareService } from '@services/share.service';
-import { DPage } from '@components';
+import { AppLogo, DPage } from '@components';
 import CloudLoginDialog from '@components/CloudLoginDialog.vue';
 import CloudSyncDialog from '@components/CloudSyncDialog.vue';
 import type { IObservationWithCounts } from '@database/repositories/observation.repository';
@@ -284,6 +287,7 @@ import type { IObservationWithCounts } from '@database/repositories/observation.
 export default defineComponent({
   name: 'HomePage',
   components: {
+    AppLogo,
     DPage,
   },
   setup() {
@@ -558,21 +562,6 @@ export default defineComponent({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-}
-
-.logo-container {
-  animation: pulse 2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.05);
-    opacity: 0.9;
-  }
 }
 
 .chronicle-card {
