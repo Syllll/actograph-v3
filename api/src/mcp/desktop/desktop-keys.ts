@@ -31,26 +31,36 @@ export async function replaceDesktopKey(
   return key;
 }
 
-export async function findDesktopKey(
-  manager: EntityManager,
+/** Sans base de données : un programme sans la clé n'y prend jamais un tour. */
+export function carriesKey(
   authorization: string | undefined,
-): Promise<McpDesktopKey | null> {
+  keyHash: string,
+): boolean {
   const key = BEARER.exec(authorization ?? '')?.[1];
-  if (!key) return null;
-  const hash = hashKey(key);
-  const found = await manager
-    .createQueryBuilder(McpDesktopKey, 'key')
-    .where('key.hash = :hash', { hash })
-    .getOne();
-  return found && timingSafeEqual(Buffer.from(found.hash), Buffer.from(hash))
-    ? found
-    : null;
+  return (
+    !!key && timingSafeEqual(Buffer.from(hashKey(key)), Buffer.from(keyHash))
+  );
 }
 
 /**
  * Preuve que ce serveur connaît la clé, sans la montrer. Le port y figure pour
  * qu'un programme installé sur un autre port ne puisse pas faire passer pour
  * sienne une preuve obtenue du vrai serveur. Même calcul dans le pont.
+ *
+ * L'empreinte seule ne suffit pas : `secret` est tiré à chaque ouverture et ne
+ * vit que dans le fichier d'accès (0600). Une copie de la base, une sauvegarde
+ * par exemple, ne permet donc pas de se faire passer pour ActoGraph.
  */
-export const proofOf = (keyHash: string, nonce: string, port: number) =>
-  createHmac('sha256', keyHash).update(`${nonce}:${port}`).digest('hex');
+export function proofOf(
+  keyHash: string,
+  secret: string,
+  nonce: string,
+  port: number,
+): string {
+  const proofKey = createHmac('sha256', secret)
+    .update(`actograph-mcp-proof:${keyHash}`)
+    .digest();
+  return createHmac('sha256', proofKey)
+    .update(`${nonce}:${port}`)
+    .digest('hex');
+}

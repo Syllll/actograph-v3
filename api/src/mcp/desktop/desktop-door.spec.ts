@@ -22,6 +22,7 @@ import * as http from 'node:http';
 import { connect } from 'node:net';
 import { McpDesktopKey } from '../db/entities/mcp-desktop-key.entity';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
+import { McpDb } from '../db/mcp-db';
 import { McpServerFactory } from '../server/mcp-server';
 import { ERAS } from '../test/mcp-harness';
 
@@ -155,6 +156,7 @@ describe('MCP desktop door', () => {
     it('describes itself in a private file', async () => {
       expect(JSON.parse(readFileSync(endpointFile, 'utf8'))).toEqual({
         port: port(),
+        secret: expect.stringMatching(/^[0-9a-f]{64}$/),
         pid: process.pid,
         startedAt: expect.any(Number),
       });
@@ -333,16 +335,74 @@ describe('MCP desktop door', () => {
       const nonce = 'n'.repeat(32);
       const { status, body } = await prove(nonce);
       expect(status).toBe(200);
-      expect(JSON.parse(body)).toEqual({
-        proof: createHmac('sha256', sha256(key))
-          .update(`${nonce}:${port()}`)
-          .digest('hex'),
-      });
+      const { secret } = JSON.parse(readFileSync(endpointFile, 'utf8'));
+      const proofKey = createHmac('sha256', secret)
+        .update(`actograph-mcp-proof:${sha256(key)}`)
+        .digest();
+      const proof = createHmac('sha256', proofKey)
+        .update(`${nonce}:${port()}`)
+        .digest('hex');
+      expect(JSON.parse(body)).toEqual({ proof });
       for (const bad of [undefined, 1, 'n'.repeat(15), 'n'.repeat(129)]) {
         expect((await prove(bad)).status).toBe(400);
       }
-      await h.db.manager.delete(McpDesktopKey, { userId: h.users.alice });
-      expect((await prove(nonce)).status).toBe(404);
+    });
+
+    it('draws a new secret each time it opens, never stored in the base', async () => {
+      const secret = () =>
+        JSON.parse(readFileSync(endpointFile, 'utf8')).secret as string;
+      const first = secret();
+      await h.door.stop();
+      await h.door.sync();
+      expect(secret()).not.toBe(first);
+      const rows = [
+        await h.db.manager.find(McpDesktopKey),
+        await h.db.manager.find(McpSettings),
+      ];
+      expect(JSON.stringify(rows)).not.toContain(secret());
+    });
+
+    it('answers a challenge alike with and without a key', async () => {
+      const prove = () =>
+        raw(
+          port(),
+          { path: '/proof' },
+          JSON.stringify({ nonce: 'n'.repeat(32) }),
+        );
+      const shape = { proof: expect.stringMatching(/^[0-9a-f]{64}$/) };
+      const known = await prove();
+      await h.settings.disable(h.users.alice);
+      await h.settings.enable(h.users.alice, accept);
+      const unknown = await prove();
+      for (const { status, body } of [known, unknown]) {
+        expect(status).toBe(200);
+        expect(JSON.parse(body)).toEqual(shape);
+      }
+      expect((await callDoor(port(), key)).status).toBe(401);
+    });
+
+    it('never reads the base for a program without the key', async () => {
+      const db = h.module.get(McpDb);
+      const spies = [jest.spyOn(db, 'read'), jest.spyOn(db, 'write')];
+      try {
+        const nonce = JSON.stringify({ nonce: 'n'.repeat(32) });
+        const wrong = `Bearer agk_${'A'.repeat(43)}`;
+        await Promise.all(
+          Array.from({ length: 50 }, (_, i) =>
+            i % 2
+              ? raw(port(), { path: '/proof' }, nonce)
+              : raw(port(), {
+                  path: '/mcp',
+                  headers: { authorization: wrong },
+                }),
+          ),
+        );
+        for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+        await callDoor(port(), key);
+        expect(spies[0]).toHaveBeenCalled();
+      } finally {
+        for (const spy of spies) spy.mockRestore();
+      }
     });
 
     it('replaces the key: the previous one stops working', async () => {

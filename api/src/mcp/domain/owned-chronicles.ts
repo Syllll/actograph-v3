@@ -1,8 +1,7 @@
 import {
-  compareReadingsByTime,
+  ReadingTypeEnum,
   resolveChronicleType,
   type ChronicleTypeId,
-  type IReading,
 } from '@actograph/core';
 import { ActivityGraph } from '@core/observations/entities/activity-graph.entity';
 import { Observation } from '@core/observations/entities/observation.entity';
@@ -18,6 +17,12 @@ import type {
   SnapshotReading,
 } from '../contracts/snapshot';
 import { foldName } from './read/names';
+import {
+  countRows,
+  rawDate,
+  readingChunks,
+  RowCount,
+} from './read/readings-store';
 
 /** Chronique dont l'appartenance a été vérifiée. Données simples, sans entité. */
 export interface OwnedChronicle {
@@ -79,7 +84,10 @@ export interface ChronicleSummary {
   chronicleType: ChronicleTypeId;
   mode: 'calendar' | 'chronometer';
   meta: Record<string, unknown> | null;
-  readingCount: number;
+  /** Relevés de type `data`, commentaires compris : ce que l'utilisateur a noté. */
+  dataReadings: number;
+  /** Débuts, Fins et pauses. */
+  markers: number;
   firstReadingAt: Date | null;
   lastReadingAt: Date | null;
   updatedAt: Date;
@@ -155,8 +163,19 @@ export class OwnedChronicles {
         name: activityGraph.name ?? null,
         description: activityGraph.description ?? null,
       },
-      ...(options.readings && { readings: await this.readings(manager, id) }),
+      ...(options.readings && {
+        readings: await this.readings(manager, observation),
+      }),
     };
+  }
+
+  /** Nombre de relevés, pour refuser une chronique avant de la lire. */
+  async count(
+    manager: EntityManager,
+    userId: UserId,
+    id: number,
+  ): Promise<RowCount> {
+    return countRows(manager, await this.load(manager, userId, id));
   }
 
   async list(
@@ -209,7 +228,11 @@ export class OwnedChronicles {
         'reading."observationId" = observation.id AND reading."deletedAt" IS NULL',
       )
       .select('observation.id', 'id')
-      .addSelect('COUNT(reading.id)', 'readingCount')
+      .addSelect('COUNT(reading.id)', 'rows')
+      .addSelect(
+        `COUNT(CASE WHEN reading.type = '${ReadingTypeEnum.DATA}' THEN 1 END)`,
+        'data',
+      )
       .addSelect('MIN(reading."dateTime")', 'first')
       .addSelect('MAX(reading."dateTime")', 'last')
       .where('observation."userId" = :userId', { userId: owner })
@@ -228,7 +251,8 @@ export class OwnedChronicles {
 
     const rows = await query.getRawMany<{
       id: number;
-      readingCount: number | string;
+      rows: number | string;
+      data: number | string;
       first: Date | string | null;
       last: Date | string | null;
     }>();
@@ -252,9 +276,10 @@ export class OwnedChronicles {
           name: observation.name,
           ...facts(observation),
           meta: observation.meta ?? null,
-          readingCount: Number(row.readingCount),
-          firstReadingAt: rawDate(row.first),
-          lastReadingAt: rawDate(row.last),
+          dataReadings: Number(row.data),
+          markers: Number(row.rows) - Number(row.data),
+          firstReadingAt: row.first ? rawDate(row.first) : null,
+          lastReadingAt: row.last ? rawDate(row.last) : null,
           updatedAt: observation.updatedAt,
         },
       ];
@@ -293,23 +318,13 @@ export class OwnedChronicles {
 
   private async readings(
     manager: EntityManager,
-    observationId: number,
+    observation: { id: number },
   ): Promise<SnapshotReading[]> {
-    const rows = await manager
-      .createQueryBuilder(Reading, 'reading')
-      .where('reading."observationId" = :observationId', { observationId })
-      .getMany();
-    return rows
-      .sort((a, b) => compareReadingsByTime(a as IReading, b as IReading))
-      .map((row) => ({
-        id: row.id,
-        type: row.type,
-        name: row.name ?? null,
-        description: row.description ?? null,
-        dateTime: row.dateTime.toISOString(),
-        sortOrder: row.sortOrder ?? null,
-        tempId: row.tempId ?? null,
-      }));
+    const readings: SnapshotReading[] = [];
+    for await (const chunk of readingChunks(manager, observation)) {
+      readings.push(...chunk);
+    }
+    return readings;
   }
 }
 
@@ -324,10 +339,4 @@ function facts(observation: Observation) {
   const mode: OwnedChronicle['mode'] =
     observation.mode === 'chronometer' ? 'chronometer' : 'calendar';
   return { mode, chronicleType: resolveChronicleType(observation) };
-}
-
-/** MIN et MAX échappent à TypeORM : SQLite rend du texte UTC sans fuseau. */
-function rawDate(value: Date | string | null): Date | null {
-  if (value === null || value instanceof Date) return value;
-  return new Date(value.replace(' ', 'T') + 'Z');
 }

@@ -12,3 +12,39 @@ declare module 'opentype.js' {
     };
   };
 }
+
+/**
+ * `packages/graph/src/headless`, vu d'ici. Décrit à la main : ses vrais types
+ * n'existent qu'une fois le paquet construit, et l'API doit se compiler sans.
+ * `scripts/build-render.js` donne le fichier à ce nom.
+ */
+declare module '@actograph/graph-headless' {
+  import type { parse } from 'opentype.js';
+
+  type Font = ReturnType<typeof parse>;
+
+  export function configureHeadlessGraph(config: {
+    fonts: { regular: Font; bold: Font; italic: Font };
+  }): void;
+
+  export function renderChronicleToSvg(
+    source: {
+      mode?: string | null;
+      meta?: Record<string, unknown> | null;
+      protocol: { items: string };
+      readings: object[];
+    },
+    options: {
+      width?: number;
+      height?: number;
+      content?: 'graph' | 'legend' | 'combined';
+      timeRange?: { start: Date; end: Date };
+      legendWidth?: 'application' | 'text';
+    },
+  ): Promise<{
+    svg: string;
+    width: number;
+    height: number;
+    period: { startMs: number; endMs: number } | null;
+  }>;
+}

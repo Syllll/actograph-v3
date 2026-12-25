@@ -56,7 +56,7 @@ export const listChroniclesTool: McpToolDefinition<Input> = {
   name: 'list_chronicles',
   title: 'List chronicles',
   description:
-    'Lists the chronicles ("chroniques", i.e. recorded observations) of the user, most recently created first, with their type, number of readings ("relevés") and observed period. Start here to get the chronicle ids that the other tools need. "observed" gives local times in the time zone of each chronicle, or elapsed times in "chronometer" mode. "now" is the current time, to work out words such as "yesterday"; "defaultTimeZone" is the time zone of the computer (null on the website).',
+    'Lists the chronicles ("chroniques", i.e. recorded observations) of the user, most recently created first, with their type, number of readings ("relevés") and observed period. "dataReadings" is what the user noted, comments included; "markers" counts the start, stop and pause rows apart. Start here to get the chronicle ids that the other tools need. "observed" gives local times in the time zone of each chronicle, or elapsed times in "chronometer" mode. "now" is the current time, to work out words such as "yesterday"; "defaultTimeZone" is the time zone of the computer (null on the website).',
   inputSchema: {
     type: 'object',
     properties: {
@@ -145,7 +145,8 @@ export const listChroniclesTool: McpToolDefinition<Input> = {
               timeZone: clock.timeZone,
               timeZoneSource: clock.timeZoneSource,
             }),
-            readingCount: chronicle.readingCount,
+            dataReadings: chronicle.dataReadings,
+            markers: chronicle.markers,
             observed: firstReadingAt &&
               lastReadingAt && {
                 first: timeFields(firstReadingAt.getTime(), clock),

@@ -43,8 +43,8 @@ describe('get_readings', () => {
         { era },
       );
       expect(structuredContent).toMatchObject({
-        total: 13,
-        returned: 13,
+        matching: { rows: 13, dataReadings: 9, markers: 4 },
+        returnedRows: 13,
         nextCursor: null,
         timeZone: 'Europe/Paris',
       });
@@ -81,11 +81,11 @@ describe('get_readings', () => {
       ),
     ).toEqual(['Assis', 'Alarme active']);
     expect(
-      (await get({ id, from: '2026-12-14', to: '2026-12-14' })).total,
+      (await get({ id, from: '2026-12-14', to: '2026-12-14' })).matching.rows,
     ).toBe(13);
-    expect((await get({ id, from: '2026-12-15' })).total).toBe(0);
+    expect((await get({ id, from: '2026-12-15' })).matching.rows).toBe(0);
     // Un nom hors protocole reste trouvable.
-    expect((await get({ id, observable: '#a revoir' })).total).toBe(1);
+    expect((await get({ id, observable: '#a revoir' })).matching.rows).toBe(1);
   });
 
   it('suggests close names and refuses unknown ones', async () => {
@@ -133,9 +133,11 @@ describe('get_readings', () => {
       },
     });
     const [first, second] = ambiguous.error.details.suggestions;
-    expect((await get({ id: night, from: first })).total).toBe(3);
-    expect((await get({ id: night, from: second })).total).toBe(2);
-    expect((await get({ id: night, from: '2026-10-25' })).total).toBe(3);
+    expect((await get({ id: night, from: first })).matching.rows).toBe(3);
+    expect((await get({ id: night, from: second })).matching.rows).toBe(2);
+    expect((await get({ id: night, from: '2026-10-25' })).matching.rows).toBe(
+      3,
+    );
     expect(
       (await get({ id: night, from: '2026-03-29 02:30' })).error.code,
     ).toBe('NONEXISTENT_TIME');
@@ -152,7 +154,7 @@ describe('get_readings', () => {
           format,
           ...(cursor && { cursor }),
         });
-        expect(page.total).toBe(LARGE_COUNT);
+        expect(page.matching.rows).toBe(LARGE_COUNT);
         const ids =
           format === 'csv'
             ? page.csv
@@ -160,7 +162,7 @@ describe('get_readings', () => {
                 .slice(1)
                 .map((line: string) => line.split(',')[0])
             : page.readings.map(({ id }: any) => String(id));
-        expect(ids).toHaveLength(page.returned);
+        expect(ids).toHaveLength(page.returnedRows);
         if (page.nextCursor) expect(ids.length).toBeGreaterThan(200);
         seen.push(...ids);
         cursor = page.nextCursor;
@@ -168,7 +170,7 @@ describe('get_readings', () => {
       expect(new Set(seen).size).toBe(LARGE_COUNT);
       expect(seen).toHaveLength(LARGE_COUNT);
     }
-    expect((await get({ id: large })).returned).toBe(200);
+    expect((await get({ id: large })).returnedRows).toBe(200);
   });
 
   it('refuses a cursor from another chronicle', async () => {
@@ -207,7 +209,7 @@ describe('get_readings', () => {
       ],
     })}`;
     const first = await get({ id });
-    expect(first).toMatchObject({ returned: 1, total: 2 });
+    expect(first).toMatchObject({ returnedRows: 1, matching: { rows: 2 } });
     const second = await get({ id, cursor: first.nextCursor });
     expect(second.readings[0].description).toHaveLength(2_000);
     expect(second.truncatedReadings).toEqual([second.readings[0].id]);
@@ -217,7 +219,7 @@ describe('get_readings', () => {
   it('handles an empty chronicle, the other door and a deleted one', async () => {
     const id = await h.addChronicle('alice', { name: 'Vide' });
     expect(await get({ id: `desk-${id}` })).toMatchObject({
-      total: 0,
+      matching: { rows: 0, dataReadings: 0, markers: 0 },
       readings: [],
       nextCursor: null,
     });

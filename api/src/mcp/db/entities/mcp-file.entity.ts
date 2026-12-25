@@ -34,6 +34,10 @@ export class McpFile {
   @Column({ type: 'text' })
   bytes!: string;
 
+  /** Taille du contenu décodé, pour les plafonds : `bytes` n'est pas relu. */
+  @Column({ type: 'integer', default: 0 })
+  size!: number;
+
   @Column(epochMs())
   @Index('IDX_mcp_files_expiry')
   expiresAt!: number;

@@ -2,6 +2,7 @@ import {
   ConditionOperatorEnum,
   isStateEndObservable,
   ObservableStateEnum,
+  ReadingTypeEnum,
 } from '@actograph/core';
 import { Observation } from '../../../core/observations/entities/observation.entity';
 import { StatisticsService } from '../../../core/observations/services/statistics.service';
@@ -120,7 +121,6 @@ describe('get_statistics', () => {
       const general = await get({ ids, kind: 'general' });
       expect(general.chronicles[0]).toMatchObject({
         observationDurationMs: expected.observationDuration,
-        readings: expected.totalReadings,
         pauseCount: expected.pauseCount,
         pauseDurationMs: expected.pauseDuration,
       });
@@ -498,5 +498,69 @@ describe('get_statistics', () => {
       expect(result.error.code).toBe(code);
       expect(JSON.stringify(result)).not.toContain('SECRET');
     }
+  });
+
+  it('leaves a reading at the very end of the period to the next one, and says so', async () => {
+    const ids = [`desk-${await add(TYPICAL)}`];
+    const categories = ['Événements'];
+    // Appels à 9 h 10 et 10 h 40, séance de 9 h à 11 h.
+    const count = async (args: object) => {
+      const result = await get({ ids, kind: 'category', categories, ...args });
+      return {
+        calls: table(result)[0].count,
+        atEnd: result.chronicles[0].readingsExactlyAtEnd,
+        warned: result.warnings.join().includes('exactly at the end'),
+      };
+    };
+    const day = '2026-12-14';
+    expect(await count({ to: `${day} 10:40` })).toEqual({
+      calls: 1,
+      atEnd: 1,
+      warned: true,
+    });
+    expect(await count({ to: `${day} 10:41` })).toEqual({
+      calls: 2,
+      atEnd: undefined,
+      warned: false,
+    });
+    // Deux périodes qui se suivent ne le comptent qu'une fois.
+    expect((await count({ from: `${day} 10:40` })).calls).toBe(1);
+
+    const conditional = await get({
+      ids,
+      kind: 'conditional',
+      target: 'Appel',
+      conditions: [{ observable: 'Penché' }],
+      to: `${day} 10:40`,
+    });
+    expect(conditional.chronicles[0].readingsExactlyAtEnd).toBe(1);
+  });
+
+  it('counts an event noted at the very end of the session', async () => {
+    const id = `desk-${await add({
+      ...TYPICAL,
+      readings: [
+        ...(TYPICAL.readings ?? []).slice(0, 11),
+        { name: 'Appel', dateTime: '2026-12-14T10:00:00Z' },
+        { type: ReadingTypeEnum.STOP, dateTime: '2026-12-14T10:00:00Z' },
+      ],
+    })}`;
+    for (const from of [undefined, '2026-12-14 10:00']) {
+      const result = await get({
+        ids: [id],
+        kind: 'category',
+        categories: ['Événements'],
+        ...(from && { from }),
+      });
+      expect(table(result)[0].count).toBe(from ? 2 : 3);
+      expect(result.chronicles[0]).not.toHaveProperty('readingsExactlyAtEnd');
+    }
+  });
+
+  it('counts what the user noted apart from the session markers', async () => {
+    const ids = [`desk-${await add(TYPICAL)}`];
+    const { chronicles } = await get({ ids, kind: 'general' });
+    // Le relevé placé après la fin n'est pas dans la séance.
+    expect(chronicles[0]).toMatchObject({ dataReadings: 8, markers: 4 });
   });
 });

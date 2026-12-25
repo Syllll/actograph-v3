@@ -55,7 +55,8 @@ describe('get_chronicle', () => {
         duration: '02:00:00',
       },
       readings: {
-        count: 13,
+        dataReadings: 9,
+        markers: 4,
         comments: 1,
         last: { local: '2026-12-14 11:30:00' },
         excludedFromAnalysis: { count: 1, reasons: { after_end: 1 } },
@@ -96,7 +97,12 @@ describe('get_chronicle', () => {
       timeZoneNote: expect.any(String),
       session: null,
       recording: { state: 'not_started' },
-      readings: { count: 0, first: null, excludedFromAnalysis: { count: 0 } },
+      readings: {
+        dataReadings: 0,
+        markers: 0,
+        first: null,
+        excludedFromAnalysis: { count: 0 },
+      },
       annotations: { total: 0, items: [] },
     });
     expect(await get({ id: `web-${number}` }, 'web')).toMatchObject({
@@ -162,9 +168,10 @@ describe('get_chronicle', () => {
   });
 
   it('stays under the size limit', async () => {
-    expect((await get({ id: await add(LARGE) })).readings.count).toBe(
-      LARGE_COUNT,
-    );
+    expect((await get({ id: await add(LARGE) })).readings).toMatchObject({
+      dataReadings: LARGE_COUNT - 2,
+      markers: 2,
+    });
     const items = Array.from({ length: 400 }, (_, index) => ({
       id: `a_${index}`,
       kind: 'note',
@@ -207,7 +214,7 @@ describe('get_chronicle', () => {
     );
     expect(await get({ id: `desk-${id}` })).toMatchObject({
       protocol: { unreadable: true },
-      readings: { count: 13 },
+      readings: { dataReadings: 9, markers: 4 },
     });
   });
 

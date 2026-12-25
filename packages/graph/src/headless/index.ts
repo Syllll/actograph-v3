@@ -15,11 +15,12 @@ import {
 } from '@actograph/core';
 import { feedGraph } from '../export/feed';
 import { buildLegendRows, buildLegendSvg } from '../export/legend';
+import { buildFittedLegendSvg } from './fitted-legend';
 import { graphRenderOptionsFromMeta } from '../export/render-meta';
 import { PixiApp } from '../pixi-app';
 import { hydrateProtocolItemsFromStringIfNeeded, parseProtocolItems } from '../utils/protocol.utils';
 import { combineSvgDocuments, type SvgDocument } from '../utils/svg-document';
-import { createFontMeasurer, type HeadlessFonts } from './font-measurer';
+import { createFontMeasurer, type FontMeasurer, type HeadlessFonts } from './font-measurer';
 import { installHeadlessAdapter } from './install-adapter';
 
 restoreNavigator();
@@ -40,6 +41,11 @@ export interface HeadlessRenderOptions {
   timeRange?: { start: Date; end: Date };
   /** Absent : le réglage enregistré dans la chronique. */
   annotations?: boolean;
+  /**
+   * `application` (défaut) : la légende de l'export de l'interface, large de
+   * 900 px. `text` : un cadre ajusté aux noms.
+   */
+  legendWidth?: 'application' | 'text';
 }
 
 export interface HeadlessGraph {
@@ -50,26 +56,30 @@ export interface HeadlessGraph {
   period: { startMs: number; endMs: number } | null;
 }
 
-let configured = false;
+let measurer: FontMeasurer | undefined;
 
 /** À appeler une fois avant le premier rendu. */
 export function configureHeadlessGraph({ fonts }: HeadlessGraphConfig): void {
-  installHeadlessAdapter(createFontMeasurer(fonts));
-  configured = true;
+  measurer = createFontMeasurer(fonts);
+  installHeadlessAdapter(measurer);
 }
 
 export async function renderChronicleToSvg(
   source: IObservation,
   options: HeadlessRenderOptions = {},
 ): Promise<HeadlessGraph> {
-  if (!configured) throw new Error('Headless graph: call configureHeadlessGraph first');
+  const fonts = measurer;
+  if (!fonts) throw new Error('Headless graph: call configureHeadlessGraph first');
   const { width = 1200, height = 700, content = 'graph' } = options;
   if (!source.protocol) throw new Error('Headless graph: chronicle without protocol');
   // Copie : la lecture du protocole y ajoute `_items`.
   const observation = { ...source, protocol: { ...source.protocol } };
   hydrateProtocolItemsFromStringIfNeeded(observation.protocol);
   const legendRows = content === 'graph' ? [] : buildLegendRows(observation.protocol);
-  if (content === 'legend') return toResult(buildLegendSvg(legendRows), null);
+  const drawLegend = () => options.legendWidth === 'text'
+    ? buildFittedLegendSvg(legendRows, fonts)
+    : buildLegendSvg(legendRows);
+  if (content === 'legend') return toResult(drawLegend(), null);
 
   const meta = (observation as { meta?: Record<string, unknown> | null }).meta;
   const canvas = createCanvas(width, height);
@@ -107,7 +117,7 @@ export async function renderChronicleToSvg(
     if (!graph) throw new Error('Headless graph: nothing exported');
     const shown = engine.getTimeRange() ?? engine.getDataTimeBounds();
     return toResult(
-      legendRows.length ? combineSvgDocuments(graph, buildLegendSvg(legendRows)) : graph,
+      legendRows.length ? combineSvgDocuments(graph, drawLegend()) : graph,
       shown && { startMs: shown.start.getTime(), endMs: shown.end.getTime() },
     );
   } finally {

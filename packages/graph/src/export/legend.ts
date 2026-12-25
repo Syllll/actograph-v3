@@ -59,8 +59,12 @@ export function buildLegendRows(protocol: IProtocol | null | undefined): GraphLe
   return rows;
 }
 
-export function buildLegendSvg(rows: readonly GraphLegendRow[]): SvgDocument {
-  const { rowHeight, padding, swatch, width } = LEGEND_LAYOUT;
+/** `width` : seul le rendu sans navigateur en donne une autre que celle de l'interface. */
+export function buildLegendSvg(
+  rows: readonly GraphLegendRow[],
+  width: number = LEGEND_LAYOUT.width,
+): SvgDocument {
+  const { rowHeight, padding, swatch } = LEGEND_LAYOUT;
   const height = padding * 2 + rows.length * rowHeight;
   const body = rows.map((row, i) => {
     const y = padding + i * rowHeight;

@@ -87,7 +87,7 @@ Must be created from `.env.example` before first run. For local SQLite dev:
 ## Building shared packages
 
 - **For frontend/mobile development**: NOT required. Vite aliases in `front/quasar.config.js` point directly to `packages/*/src/`.
-- **For the API**: `@actograph/core` must be built (`cd packages/core && yarn build`) because the API's `tsconfig.json` path mapping references `../packages/core/dist`.
+- **For the API**: `@actograph/core` must be built (`cd packages/core && yarn build`) because the API's `tsconfig.json` path mapping references `../packages/core/dist`. `@actograph/graph` must also be built (`cd packages/graph && yarn build:cjs`, after core) before the API's `yarn build` / `yarn build:render`, and to draw graphs or run the MCP render tests (skipped with a message when it is missing, unless `ACTOGRAPH_REQUIRE_GRAPH=1`). Type-checking, starting the API in development and the other tests do not need it.
 - Vite aliases remain active during builds. The desktop build script builds core then graph before the API/Electron build; run `yarn build:packages` from root for manual builds.
 
 ## Lint and tests

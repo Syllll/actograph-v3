@@ -35,6 +35,7 @@ const rows = (userId: number, tag: string): Record<string, object> => ({
     name: 'a.csv',
     mime: 'text/csv',
     bytes: '',
+    size: 0,
     expiresAt: 1,
   },
   oauth_grants: {
@@ -142,7 +143,7 @@ describe('MCP schema', () => {
     if (db.options.type === 'postgres') return;
     const { AllMigrations } = await import('../../database/all-migrations');
     const previous = AllMigrations.filter(({ name }) => !/^AddMcp/.test(name));
-    expect(previous).toHaveLength(AllMigrations.length - 2);
+    expect(previous).toHaveLength(AllMigrations.length - 3);
     const dir = mkdtempSync(join(tmpdir(), 'actograph-mcp-'));
     try {
       const database = join(dir, 'newer.db');

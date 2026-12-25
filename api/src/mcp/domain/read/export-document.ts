@@ -36,22 +36,31 @@ const ADVICE: Record<ExportFormat, string> = {
     'Use get_statistics with "categories" to get the categories one by one.',
 };
 
+export interface ExportedChronicle extends ProducedDocument {
+  hasVideo: boolean;
+}
+
 /** Le document que produirait l'application pour cette chronique. */
 export function exportDocument(
   view: ChronicleView,
   format: ExportFormat,
   delimiter: string,
   now: Date,
-): ProducedDocument {
-  const base = fileBase(view.chronicle.name, now);
+): ExportedChronicle {
+  const { hasVideo } = view.chronicle;
+  const title = view.chronicle.name;
   const advice = ADVICE[format];
   if (format === 'jchronic') {
     return {
-      name: `${base}.jchronic`,
+      title,
+      suffix: '',
+      extension: 'jchronic',
+      now,
       mime: 'application/json',
       // Même mise en forme que le fichier écrit par l'application.
-      text: JSON.stringify(jchronicOf(view), null, 2),
+      content: JSON.stringify(jchronicOf(view), null, 2),
       advice,
+      hasVideo,
     };
   }
   const table =
@@ -60,20 +69,15 @@ export function exportDocument(
       : exchangeTable(view, format);
   const tab = delimiter === '\t';
   return {
-    name: `${base}_${format.replace('_table', '')}.${tab ? 'tsv' : 'csv'}`,
+    title,
+    suffix: format.replace('_table', ''),
+    extension: tab ? 'tsv' : 'csv',
+    now,
     mime: tab ? 'text/tab-separated-values' : 'text/csv',
-    text: serializeDelimitedText(table, delimiter),
+    content: serializeDelimitedText(table, delimiter),
     advice,
+    hasVideo,
   };
-}
-
-/** Règle de nom des fichiers `.jchronic` de l'application. */
-function fileBase(name: string, now: Date): string {
-  const safe = name
-    .replace(/[^a-z0-9]/gi, '_')
-    .toLowerCase()
-    .substring(0, 50);
-  return `${safe}_${now.toISOString().slice(0, 10)}`;
 }
 
 /**

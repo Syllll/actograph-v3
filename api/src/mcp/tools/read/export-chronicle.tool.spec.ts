@@ -86,7 +86,7 @@ describe('export_chronicle', () => {
       mimeType: 'application/json',
       bytes: Buffer.byteLength(result.content),
     });
-    expect(result.fileName).toMatch(/^[a-z0-9_]+_\d{4}-\d\d-\d\d\.jchronic$/);
+    expect(result.fileName).toMatch(/_\d{4}-\d\d-\d\d\.jchronic$/);
   });
 
   it('leaves the path of the video out, and says so', async () => {

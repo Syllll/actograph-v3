@@ -105,6 +105,12 @@ export interface McpUndoResponse {
   reverted: { id: number; summary: string; createdAt: number }[];
   /** Un travail fait à la main depuis a été défait aussi. */
   overwroteManualWork: boolean;
+  /**
+   * Couleurs et réglages d'affichage changés depuis sont revenus eux aussi
+   * (annulation d'un changement de protocole, de type ou d'affichage). Annuler
+   * cette annulation les rend.
+   */
+  displayChangesReverted: boolean;
 }
 
 /** Refus de `undo`. `LATER_INTERVENTIONS` : redemander avec `includeLater`. */

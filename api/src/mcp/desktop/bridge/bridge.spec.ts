@@ -9,15 +9,52 @@ import {
 } from '../desktop-harness';
 import { ChildProcess, spawn } from 'node:child_process';
 import { createHash, createHmac } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { McpServerFactory } from '../../server/mcp-server';
 import { Era, ERAS } from '../../test/mcp-harness';
 
 const accept = { acceptedWarning: true } as const;
 const sha256 = (text: string) =>
   createHash('sha256').update(text).digest('hex');
+
+/** Secret du fichier d'accès des faux serveurs. */
+const SECRET = 'f'.repeat(64);
+const writeEndpoint = (port: number) =>
+  writeFileSync(endpointFile, JSON.stringify({ port, secret: SECRET }));
+/** Preuve du vrai serveur, recalculée ici sans son code. */
+const proofFor = (key: string, body: string, port: number, secret = SECRET) =>
+  createHmac(
+    'sha256',
+    createHmac('sha256', secret)
+      .update(`actograph-mcp-proof:${sha256(key)}`)
+      .digest(),
+  )
+    .update(`${JSON.parse(body).nonce}:${port}`)
+    .digest('hex');
+
+const NOT_OPEN = 'ActoGraph is not open on this computer';
+const CHANGED = 'notifications/tools/list_changed';
+/** Ouvre la conversation comme un client de cette version du protocole. */
+const HELLO = {
+  '2025-11-25': {
+    method: 'initialize',
+    params: {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      clientInfo: { name: 'test', version: '1' },
+    },
+  },
+  '2026-07-28': { method: 'server/discover', params: {} },
+};
+const names = ({ result }: any) => result.tools.map(({ name }: any) => name);
+/** Texte de l'erreur d'outil que lit l'IA. */
+const failure = ({ result }: any): string => {
+  expect(result.isError).toBe(true);
+  return result.content[0].text;
+};
 
 /** Le pont, lancé et interrogé comme par un client d'IA. */
 class Bridge {
@@ -75,6 +112,21 @@ class Bridge {
     });
   }
 
+  hello(era: Era) {
+    return this.ask(HELLO[era].method, HELLO[era].params, era);
+  }
+
+  /** Attend que le pont annonce une nouvelle liste d'outils pour la n-ième fois. */
+  async changed(count: number) {
+    const deadline = Date.now() + 8000;
+    const all = () => this.replies().filter(({ method }) => method === CHANGED);
+    while (all().length < count && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(all()).toHaveLength(count);
+    return all();
+  }
+
   list(search?: string, era?: Era) {
     const args = search === undefined ? {} : { search };
     return this.ask(
@@ -111,7 +163,7 @@ async function fakeServer(
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
-  writeFileSync(endpointFile, JSON.stringify({ port }));
+  writeEndpoint(port);
   return {
     port,
     received: () => received,
@@ -145,29 +197,24 @@ describe('MCP desktop bridge', () => {
     ({ key } = await h.settings.createDesktopKey(h.users.alice));
     keys.push(key);
   });
-  afterAll(async () => {
+  // Un pont resté ouvert solliciterait de lui-même le serveur de l'essai suivant.
+  afterEach(() => {
     for (const { child } of bridges) child.kill();
+  });
+  afterAll(async () => {
     await stopDesktopHarness(h);
   });
 
   it.each(ERAS)('relays a whole conversation (%s)', async (era) => {
     const bridge = open();
     if (era === '2025-11-25') {
-      const { result } = await bridge.ask(
-        'initialize',
-        {
-          protocolVersion: era,
-          capabilities: {},
-          clientInfo: { name: 'test', version: '1' },
-        },
-        era,
-      );
+      const { result } = await bridge.hello(era);
       expect(result.protocolVersion).toBe(era);
       bridge.write(
         '{"jsonrpc":"2.0","method":"notifications/initialized"}\r\n',
       );
     } else {
-      const { result } = await bridge.ask('server/discover', {}, era);
+      const { result } = await bridge.hello(era);
       expect(JSON.stringify(result)).toContain(era);
     }
     const { result } = await bridge.ask('tools/list', {}, era);
@@ -213,18 +260,16 @@ describe('MCP desktop bridge', () => {
     const before = h.door.state.port as number;
     await h.door.stop();
     const missing = await bridge.list();
-    expect(missing.error).toEqual({
-      code: -32000,
-      message: expect.stringContaining('ActoGraph is not running'),
-    });
+    expect(failure(missing)).toContain('or its AI access is switched off');
     // Arrêt brutal : le fichier reste et désigne un port fermé.
-    writeFileSync(endpointFile, JSON.stringify({ port: before }));
-    expect((await bridge.list()).error.message).toBe(
-      'ActoGraph is not running on this computer. Ask the user to open ActoGraph, then try again.',
+    writeFileSync(
+      endpointFile,
+      JSON.stringify({ port: before, secret: SECRET }),
     );
-    for (const text of ['', '{', '{"port":"80"}', '{"port":0}', 'null']) {
+    expect(failure(await bridge.list())).toContain('or does not answer yet');
+    for (const text of ['', '{', '{"port":"80"}', '{"port":80}', 'null']) {
       writeFileSync(endpointFile, text);
-      expect((await bridge.list()).error.message).toContain('not running');
+      expect(failure(await bridge.list())).toContain(NOT_OPEN);
     }
     rmSync(endpointFile);
 
@@ -238,7 +283,7 @@ describe('MCP desktop bridge', () => {
     const none = open('');
     await h.settings.createDesktopKey(h.users.alice);
     for (const reply of [await bridge.list(), await none.list()]) {
-      expect(reply.error.message).toContain('the key is no longer valid');
+      expect(failure(reply)).toContain('The key of this assistant');
     }
     // Clé encore connue, mais refusée par la porte.
     await h.settings.createDesktopKey(h.users.alice).then((next) => {
@@ -247,9 +292,10 @@ describe('MCP desktop bridge', () => {
     });
     try {
       await chooseAccess('student');
-      expect((await open().list()).error.message).toContain(
-        'the key is no longer valid',
-      );
+      const bridge = open();
+      expect(failure(await bridge.list())).toContain('refuses AI access');
+      const { result } = await bridge.ask('tools/list', {});
+      expect(result.tools[0].description).toContain('licence');
     } finally {
       await chooseAccess('license');
     }
@@ -270,9 +316,26 @@ describe('MCP desktop bridge', () => {
     ])('never sends the key after %s', async (_, answer) => {
       const fake = await fakeServer(answer);
       try {
-        const { error } = await open().list('contenu privé');
-        expect(error.message).toContain('refused this connection');
-        expect(fake.received()).toContain('/proof');
+        // Toutes les façons de solliciter ActoGraph, minuterie comprise.
+        const legacy = open();
+        const modern = open();
+        await legacy.hello('2025-11-25');
+        await modern.hello('2026-07-28');
+        for (const [bridge, era] of [
+          [legacy, '2025-11-25'],
+          [modern, '2026-07-28'],
+        ] as const) {
+          const reply = await bridge.list('contenu privé', era);
+          expect(failure(reply)).toContain('The key of this assistant');
+          await bridge.ask('ping', {}, era);
+          expect(names(await bridge.ask('tools/list', {}, era))).toEqual([
+            'actograph_status',
+          ]);
+          await bridge.ask('tools/call', { name: 'actograph_status' }, era);
+          await bridge.ask('prompts/list', {}, era);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3300));
+        expect(fake.received().split('/proof').length - 1).toBeGreaterThan(8);
         expect(fake.received()).not.toMatch(/agk_|authorization|\/mcp|privé/i);
         expect(fake.received()).not.toContain(sha256(key));
       } finally {
@@ -282,6 +345,7 @@ describe('MCP desktop bridge', () => {
 
     it('never sends the key to a relay of the real server', async () => {
       const genuine = real();
+      const { secret } = JSON.parse(readFileSync(endpointFile, 'utf8'));
       let relayed = '';
       const server = http.createServer((req, res) => {
         let body = '';
@@ -297,16 +361,31 @@ describe('MCP desktop bridge', () => {
         server.listen(0, '127.0.0.1', resolve),
       );
       const { port } = server.address() as AddressInfo;
-      writeFileSync(endpointFile, JSON.stringify({ port }));
+      writeFileSync(endpointFile, JSON.stringify({ port, secret }));
       try {
-        const { error } = await open().list();
-        expect(error.message).toContain('refused this connection');
+        const reply = await open().list();
+        expect(failure(reply)).toContain('The key of this assistant');
         // Une vraie preuve a bien été obtenue, mais pour l'autre port.
         expect(relayed).toMatch(/"proof":"[0-9a-f]{64}"/);
         expect(relayed).not.toMatch(/agk_|authorization|\/mcp/i);
       } finally {
         server.closeAllConnections();
         await new Promise((resolve) => server.close(resolve));
+      }
+    });
+
+    it('refuses a proof made from a copy of the database alone', async () => {
+      // Tout ce que la base contient, sans le secret du fichier d'accès.
+      const guess = 'e'.repeat(64);
+      const fake = await fakeServer((_, body) => ({
+        body: JSON.stringify({ proof: proofFor(key, body, fake.port, guess) }),
+      }));
+      try {
+        const reply = await open().list();
+        expect(failure(reply)).toContain('The key of this assistant');
+        expect(fake.received()).not.toMatch(/agk_|authorization/i);
+      } finally {
+        await fake.stop();
       }
     });
 
@@ -319,11 +398,8 @@ describe('MCP desktop bridge', () => {
         let body = '';
         req.on('data', (chunk) => (body += chunk));
         req.on('end', () => {
-          const { nonce } = JSON.parse(body);
           const { port } = server.address() as AddressInfo;
-          const proof = createHmac('sha256', sha256(key))
-            .update(`${nonce}:${port}`)
-            .digest('hex');
+          const proof = proofFor(key, body, port);
           res.writeHead(200, { connection: 'close' });
           res.end(JSON.stringify({ proof }));
         });
@@ -333,10 +409,9 @@ describe('MCP desktop bridge', () => {
         server.listen(0, '127.0.0.1', resolve),
       );
       const { port } = server.address() as AddressInfo;
-      writeFileSync(endpointFile, JSON.stringify({ port }));
+      writeEndpoint(port);
       try {
-        const { error } = await open().list();
-        expect(error.message).toContain('ActoGraph is not running');
+        expect(failure(await open().list())).toContain(NOT_OPEN);
         expect(connections).toBe(1);
         expect(received).toHaveLength(1);
         expect(received[0]).not.toMatch(/agk_|authorization/i);
@@ -349,17 +424,148 @@ describe('MCP desktop bridge', () => {
   it('says that the outcome is unknown when ActoGraph stops midway', async () => {
     const fake = await fakeServer((path, body) =>
       path === '/proof'
-        ? {
-            body: JSON.stringify({
-              proof: createHmac('sha256', sha256(key))
-                .update(`${JSON.parse(body).nonce}:${fake.port}`)
-                .digest('hex'),
-            }),
-          }
+        ? { body: JSON.stringify({ proof: proofFor(key, body, fake.port) }) }
         : (void fake.stop(), { body: '' }),
     );
-    const { error } = await open().list();
-    expect(error.message).toContain('may or may not have been done');
+    const bridge = open();
+    expect(failure(await bridge.list())).toContain(
+      'may or may not have been done',
+    );
+    const { result } = await bridge.ask('tools/list', {});
+    expect(result.tools[0].description).toContain(NOT_OPEN);
+  });
+
+  it.each(ERAS)(
+    'answers a call that ActoGraph cuts by closing (%s)',
+    async (era) => {
+      const factory = h.module.get(McpServerFactory);
+      const spy = jest
+        .spyOn(factory, 'handle')
+        .mockImplementation(() => new Promise(() => undefined));
+      try {
+        const bridge = open();
+        const stuck = [bridge.list('a', era), bridge.list('b', era)];
+        while (spy.mock.calls.length < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        await h.door.stop();
+        for (const reply of await Promise.all(stuck)) {
+          expect(failure(reply)).toContain('may or may not have been done');
+        }
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
+  describe.each(ERAS)('started before ActoGraph (%s)', (era) => {
+    const listen = (bridge: Bridge) =>
+      bridge.write(
+        JSON.stringify(
+          message(
+            'subscriptions/listen',
+            { notifications: { toolsListChanged: true } },
+            era,
+          ),
+        ) + '\n',
+      );
+
+    it('answers as the real server would', async () => {
+      const shape = async (bridge: Bridge) => {
+        const { result } = await bridge.hello(era);
+        const { instructions, ...rest } = result;
+        expect(instructions).toContain('ActoGraph');
+        const listing = await bridge.ask('tools/list', {}, era);
+        const list = { ...listing.result, tools: undefined };
+        const { error } = await bridge.ask('prompts/list', {}, era);
+        return { rest, list, error };
+      };
+      const online = await shape(open());
+      await h.door.stop();
+      expect(await shape(open())).toEqual(online);
+    });
+
+    it('offers one tool that says what to do, then follows ActoGraph', async () => {
+      await h.door.stop();
+      const bridge = open();
+      await bridge.hello(era);
+      if (era === '2026-07-28') listen(bridge);
+      const closed = await bridge.ask('tools/list', {}, era);
+      expect(names(closed)).toEqual(['actograph_status']);
+      const [tool] = closed.result.tools;
+      expect(tool.description).toContain(NOT_OPEN);
+      expect(tool.annotations.readOnlyHint).toBe(true);
+      const status = () =>
+        bridge.ask(
+          'tools/call',
+          { name: 'actograph_status', arguments: {} },
+          era,
+        );
+      const told = await status();
+      expect(told.result.isError).toBeUndefined();
+      expect(told.result.content[0].text).toContain(NOT_OPEN);
+      expect(failure(await bridge.list('x', era))).toContain(NOT_OPEN);
+
+      // Rien n'est demandé au pont : il voit seul ActoGraph s'ouvrir.
+      await h.door.sync();
+      const [opened] = await bridge.changed(1);
+      if (era === '2026-07-28') {
+        const ack = bridge
+          .replies()
+          .find(({ method }) => /acknowledged$/.test(method));
+        expect(opened.params._meta).toEqual(ack.params._meta);
+      } else {
+        expect(opened).toEqual({ jsonrpc: '2.0', method: CHANGED });
+      }
+      expect(names(await bridge.ask('tools/list', {}, era))).toContain(
+        'list_chronicles',
+      );
+      expect((await bridge.list('marche', era)).result.isError).not.toBe(true);
+      expect((await status()).result.content[0].text).toContain('connected');
+
+      // Et se fermer.
+      await h.door.stop();
+      await bridge.changed(2);
+      expect(names(await bridge.ask('tools/list', {}, era))).toEqual([
+        'actograph_status',
+      ]);
+      expect(await bridge.stop()).toBe(0);
+      // Une ligne par changement, pas une par vérification.
+      expect(bridge.stderr.trim().split('\n')).toHaveLength(3);
+    });
+  });
+
+  it('negotiates the old protocol versions like the real server', async () => {
+    const versions = ['2024-11-05', '2025-06-18', '2026-07-28', '2099-01-01'];
+    const negotiate = async () => {
+      const results: string[] = [];
+      for (const protocolVersion of versions) {
+        const params = { ...HELLO['2025-11-25'].params, protocolVersion };
+        const reply = await open().ask('initialize', params, '2025-11-25');
+        results.push(reply.result.protocolVersion);
+      }
+      return results;
+    };
+    const online = await negotiate();
+    await h.door.stop();
+    expect(await negotiate()).toEqual(online);
+  });
+
+  it('answers a client that asks for an unknown modern version', async () => {
+    const unknown = async () => {
+      const bridge = open();
+      const request = message('server/discover', {}, '2026-07-28') as any;
+      request.params._meta['io.modelcontextprotocol/protocolVersion'] =
+        '2031-01-01';
+      bridge.write(JSON.stringify(request) + '\n');
+      while (!bridge.replies().length) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      return bridge.replies()[0].error;
+    };
+    const online = await unknown();
+    await h.door.stop();
+    expect(await unknown()).toEqual(online);
   });
 
   // Doit rester le dernier essai : il relit tout ce que les ponts ont écrit.

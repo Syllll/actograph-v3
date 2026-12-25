@@ -1,56 +1,37 @@
-import type { McpContext } from '../../contracts/context';
 import { McpToolError } from '../../contracts/errors';
-import { parseChronicleId } from '../../contracts/ids';
-import { ChronicleDeps, loadView } from './chronicle-view';
-import { assertFits } from './limits';
+import { assertFits, isCalculationError } from './limits';
 import { quote, quoteList } from './names';
 import {
   ChronicleStatistics,
-  computeStatistics,
   StatisticsRequest,
   totalStatistics,
 } from './statistics';
 import { formatDuration } from './times';
 
-/** Le calcul occupe le processus : au-delà, plusieurs appels. */
-const MAX_READINGS = 200_000;
+/** Calcule une chronique, sur place ou dans un fil. */
+export type Compute = (id: string) => Promise<ChronicleStatistics>;
 
 /** Réponse de `get_statistics`. */
 export async function statisticsReport(
-  ctx: McpContext,
-  deps: ChronicleDeps,
-  ids: string[],
+  ids: readonly string[],
   request: StatisticsRequest,
+  compute: Compute,
 ): Promise<Record<string, unknown>> {
-  assertRequest(request);
-  const unique = [...new Set(ids)];
-  // Un identifiant invalide est refusé avant de lire quoi que ce soit.
-  unique.forEach((id) => parseChronicleId(ctx.door, id));
-
   const results: ChronicleStatistics[] = [];
   const skipped: Array<{ id: string; code: string; message: string }> = [];
   let firstError: McpToolError | undefined;
-  let readings = 0;
-  for (const id of unique) {
-    // Une lecture par chronique : le calcul se fait hors de la file d'écriture
-    // de la base, que l'application attend.
-    const view = await loadView(ctx, deps, id);
-    readings += view.readings.length;
-    if (readings > MAX_READINGS && unique.length > 1) {
-      throw new McpToolError(
-        'TOO_LARGE',
-        `These chronicles hold more than ${MAX_READINGS} readings in total. Send fewer ids per call.`,
-        { field: 'ids' },
-      );
-    }
+  for (const id of ids) {
     try {
-      results.push(computeStatistics(view, request));
+      results.push(await compute(id));
     } catch (error) {
-      if (!(error instanceof McpToolError)) throw error;
+      // Une chronique qui ne se calcule pas n'empêche pas les autres ; un fil
+      // arrêté, si : aucune ne se calculerait plus.
+      if (!(error instanceof McpToolError) || isCalculationError(error)) {
+        throw error;
+      }
       firstError ??= error;
       skipped.push({ id, code: error.code, message: error.message });
     }
-    await new Promise((resolve) => setImmediate(resolve));
   }
   if (firstError && !results.length) {
     throw skipped.length === 1
@@ -77,9 +58,9 @@ export async function statisticsReport(
         'count',
         ...(general ? ['observablesUsed'] : []),
       ],
-      rows: results.flatMap(({ view, rows }) =>
+      rows: results.flatMap(({ id, rows }) =>
         rows.map((row) => [
-          view.id,
+          id,
           row.category,
           ...(general ? [] : [row.observable]),
           row.kind,
@@ -116,7 +97,7 @@ export async function statisticsReport(
 }
 
 /** Demandes auxquelles le calcul répondrait par un chiffre trompeur. */
-function assertRequest(request: StatisticsRequest): void {
+export function assertRequest(request: StatisticsRequest): void {
   const { kind, target, conditions, categories, operator, from, to } = request;
   if (kind !== 'conditional') {
     const field =
@@ -176,14 +157,12 @@ function assertCategoriesExist(
       ...new Set(entries.flatMap((entry) => entry?.suggestions ?? [])),
     ].slice(0, 5);
     const names = [
-      ...new Set(
-        results.flatMap(({ view }) => view.categories.map(({ name }) => name)),
-      ),
+      ...new Set(results.flatMap(({ categoryNames }) => categoryNames)),
     ];
     throw new McpToolError(
       'UNKNOWN_NAME',
       `No category named ${quote(category)} in ${
-        results.length === 1 ? results[0].view.id : 'any of these chronicles'
+        results.length === 1 ? results[0].id : 'any of these chronicles'
       }. ${
         suggestions.length
           ? `Did you mean ${quoteList(suggestions)}?`
@@ -197,8 +176,8 @@ function assertCategoriesExist(
 }
 
 function missingCategories(results: ChronicleStatistics[]) {
-  const missingCategoriesList = results.flatMap(({ view, missing }) =>
-    missing.map((entry) => ({ id: view.id, ...entry })),
+  const missingCategoriesList = results.flatMap(({ id, missing }) =>
+    missing.map((entry) => ({ id, ...entry })),
   );
   return missingCategoriesList.length
     ? { missingCategories: missingCategoriesList }
@@ -210,19 +189,19 @@ function warningsOf(results: ChronicleStatistics[]): string[] {
   const ids = (test: (result: ChronicleStatistics) => unknown) =>
     results
       .filter(test)
-      .map(({ view }) => view.id)
+      .map(({ id }) => id)
       .join(', ');
-  const empty = ids(({ view }) => !view.readings.length);
+  const empty = ids(({ empty }) => empty);
   if (empty) warnings.push(`No readings, so nothing to compute: ${empty}.`);
   const provisional = ids(
-    ({ view, summary }) => view.readings.length && summary.provisional,
+    ({ empty, summary }) => !empty && summary.provisional,
   );
   if (provisional) {
     warnings.push(
       `Provisional: no end reading in ${provisional}, so the last state stops at the last reading. The application may show no statistics until the end is set.`,
     );
   }
-  const outside = ids(({ view }) => view.outside.size);
+  const outside = ids(({ summary }) => summary.excludedOutsideSession);
   if (outside) {
     warnings.push(
       `Some readings are outside the session and are not counted: ${outside}. See excludedOutsideSession.`,
@@ -237,6 +216,12 @@ function warningsOf(results: ChronicleStatistics[]): string[] {
   if (new Set(results.map(({ summary }) => summary.pauses)).size > 1) {
     warnings.push(
       'Pauses are counted in some chronicles and excluded in others, so percentages are not on the same basis. Send "pauses" to use one rule for all.',
+    );
+  }
+  const atEnd = ids(({ summary }) => summary.readingsExactlyAtEnd);
+  if (atEnd) {
+    warnings.push(
+      `Some readings are exactly at the end of the period: ${atEnd}. They belong to the next period and are not counted here (see readingsExactlyAtEnd). To count them, send a "to" one second later.`,
     );
   }
   const never = ids(({ summary }) => summary.matchingDurationMs === 0);

@@ -8,6 +8,7 @@ import type { ChronicleView } from '../read/chronicle-view';
 import { isComment } from '../read/chronicle-view';
 import { describeClock, formatTime, parsePeriodBound } from '../read/times';
 import { DEFAULT_HEIGHT, DEFAULT_WIDTH, RenderLimits } from './limits';
+import type { RowCount } from '../read/readings-store';
 import type { RenderResult } from './worker/protocol';
 
 export interface GraphRequest {
@@ -17,13 +18,27 @@ export interface GraphRequest {
   height?: number;
   legend?: boolean;
   format?: 'png' | 'svg' | 'both';
+  deliver?: 'inline' | 'file';
+}
+
+/** À partir d'un compte, avant de lire la chronique. */
+export function assertDrawable(
+  id: string,
+  { rows }: RowCount,
+  { maxReadings }: Pick<RenderLimits, 'maxReadings'>,
+): void {
+  if (rows <= maxReadings) return;
+  throw new McpToolError(
+    'LIMIT_REACHED',
+    `${id} has ${rows} rows (readings and session markers); graphs are drawn here for at most ${maxReadings}, whatever the period. Use get_statistics, or tell the user to export the graph from ActoGraph itself.`,
+  );
 }
 
 /** Vérifie la demande contre la chronique et les plafonds de la porte. */
 export function readGraphRequest(
   view: ChronicleView,
   request: GraphRequest,
-  { maxSide, maxReadings }: RenderLimits,
+  { maxSide }: Pick<RenderLimits, 'maxSide'>,
 ) {
   const {
     width = DEFAULT_WIDTH,
@@ -35,13 +50,6 @@ export function readGraphRequest(
       'LIMIT_REACHED',
       `"width" and "height" are limited to ${maxSide} pixels on this connection.`,
       { field: width > maxSide ? 'width' : 'height' },
-    );
-  }
-  const count = view.readings.length;
-  if (count > maxReadings) {
-    throw new McpToolError(
-      'LIMIT_REACHED',
-      `${view.id} has ${count} readings; graphs are drawn here for at most ${maxReadings}, whatever the period. Use get_statistics, or tell the user to export the graph from ActoGraph itself.`,
     );
   }
   if (!view.bounds || view.bounds.endMs <= view.bounds.startMs) {

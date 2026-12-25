@@ -8,6 +8,7 @@ import {
   diagnoseProtocolCorrespondence,
   hasMissingStopReading,
   ObservableStateEnum,
+  ReadingTypeEnum,
   type ICategoryStatistics,
 } from '@actograph/core';
 import { McpToolError } from '../../contracts/errors';
@@ -15,6 +16,7 @@ import {
   assertProtocolReadable,
   CategoryView,
   ChronicleView,
+  isComment,
 } from './chronicle-view';
 import { foldName, matchName, quote, resolveName } from './names';
 import { formatDuration, formatTime, parsePeriodBound } from './times';
@@ -51,8 +53,12 @@ export interface StatisticsRow {
   observablesUsed?: number;
 }
 
+/** Données simples : elles traversent la frontière du fil de calcul. */
 export interface ChronicleStatistics {
-  view: ChronicleView;
+  id: string;
+  categoryNames: string[];
+  /** Aucun relevé du tout. */
+  empty: boolean;
   rows: StatisticsRow[];
   /** Durée sur laquelle portent les pourcentages. */
   basisMs: number;
@@ -78,7 +84,12 @@ export function computeStatistics(
   const period = readPeriod(view, request);
   const selection = selectCategories(view, request.categories);
 
-  const base = { view, missing: selection.missing };
+  const base = {
+    id: view.id,
+    categoryNames: view.categories.map(({ name }) => name),
+    empty: !view.readings.length,
+    missing: selection.missing,
+  };
   const summary = summarize(view, general, includePauses);
   if (request.kind === 'conditional') {
     const result = conditional(view, request, period, includePauses);
@@ -86,7 +97,7 @@ export function computeStatistics(
       ...base,
       rows: result.rows,
       basisMs: result.basisMs,
-      summary: { ...summary, ...result.summary },
+      summary: { ...summary, ...result.summary, ...atPeriodEnd(view, period) },
     };
   }
   if (!view.bounds) return { ...base, rows: [], basisMs: 0, summary };
@@ -98,14 +109,23 @@ export function computeStatistics(
     selection.categories.map((category) => [
       category,
       window
-        ? calculateCategoryStatisticsForPeriods(
-            // La catégorie seule : le calcul la cherche par son identifiant.
-            [category.item],
-            category.item.id,
-            view.scoped,
-            [{ start: new Date(window.startMs), end: new Date(window.endMs) }],
-            includePauses,
-            new Date(period?.observationEndMs ?? window.endMs),
+        ? withSessionEnd(
+            view,
+            window,
+            calculateCategoryStatisticsForPeriods(
+              // La catégorie seule : le calcul la cherche par son identifiant.
+              [category.item],
+              category.item.id,
+              view.scoped,
+              [
+                {
+                  start: new Date(window.startMs),
+                  end: new Date(window.endMs),
+                },
+              ],
+              includePauses,
+              new Date(period?.observationEndMs ?? window.endMs),
+            ),
           )
         : calculateCategoryStatistics(
             category.item,
@@ -138,6 +158,9 @@ export function computeStatistics(
         period: describePeriod(view, period),
         periodDurationMs: basisMs,
         periodDuration: formatDuration(basisMs),
+        // À la fin de la séance, rien ne suit : ces relevés sont comptés.
+        ...(period.endMs < period.observationEndMs &&
+          atPeriodEnd(view, period)),
       }),
       ...(request.kind === 'general' &&
         !request.categories &&
@@ -164,12 +187,16 @@ function summarize(
     view.scoped,
     view.items,
   );
+  const dataReadings = view.scoped.filter(
+    ({ type }) => type === ReadingTypeEnum.DATA,
+  ).length;
   return {
     id: view.id,
     name: view.chronicle.name,
     observationDurationMs: general.observationDuration,
     observationDuration: formatDuration(general.observationDuration),
-    readings: general.totalReadings,
+    dataReadings,
+    markers: general.totalReadings - dataReadings,
     pauseCount: general.pauseCount,
     pauseDurationMs: general.pauseDuration,
     pauses: includePauses ? 'counted' : 'excluded',
@@ -286,6 +313,48 @@ function readPeriod(
     endMs,
     whole: startMs === bounds.startMs && endMs === bounds.endMs,
     observationEndMs: bounds.endMs,
+  };
+}
+
+/**
+ * Core compte un relevé quand il commence dans [début, fin[, comme le mode
+ * conditionnel de l'application : sans cela, deux périodes qui se suivent le
+ * compteraient deux fois. Un relevé placé juste à la fin est donc signalé.
+ */
+function atPeriodEnd(view: ChronicleView, period: Period | null) {
+  if (!period || period.whole) return {};
+  const count = namesAt(view, period.endMs).length;
+  return count ? { readingsExactlyAtEnd: count } : {};
+}
+
+/** Observables notés à cet instant même. */
+const namesAt = (view: ChronicleView, ms: number): string[] =>
+  view.scoped
+    .filter(
+      (reading) =>
+        reading.type === ReadingTypeEnum.DATA &&
+        !isComment(reading) &&
+        reading.dateTime.getTime() === ms,
+    )
+    .map(({ name }) => name ?? '');
+
+/** Une période qui va jusqu'à la fin de la séance compte aussi son dernier instant. */
+function withSessionEnd(
+  view: ChronicleView,
+  { endMs, observationEndMs }: Period,
+  result: ICategoryStatistics,
+): ICategoryStatistics {
+  if (endMs < observationEndMs) return result;
+  const names = namesAt(view, endMs);
+  if (!names.length) return result;
+  return {
+    ...result,
+    observables: result.observables.map((observable) => ({
+      ...observable,
+      onCount:
+        observable.onCount +
+        names.filter((name) => name === observable.observableName).length,
+    })),
   };
 }
 

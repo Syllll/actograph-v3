@@ -3,6 +3,7 @@ import {
   OnApplicationBootstrap,
   OnModuleDestroy,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import {
   createServer,
   IncomingMessage,
@@ -17,7 +18,7 @@ import { McpDesktopKey } from '../db/entities/mcp-desktop-key.entity';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import { McpServerFactory } from '../server/mcp-server';
 import { McpEntitlement } from '../settings/entitlement';
-import { findDesktopKey, proofOf } from './desktop-keys';
+import { carriesKey, hashKey, proofOf } from './desktop-keys';
 import { removeEndpointFile, writeEndpointFile } from './endpoint-file';
 import { findLocalUserId } from './local-user';
 
@@ -39,8 +40,12 @@ export interface DesktopDoorState {
 interface Listener {
   http: Server;
   port: number;
+  /** Partagé avec le pont par le fichier d'accès, jamais par la base. */
+  secret: string;
   calls: Set<Promise<void>>;
 }
+
+const randomHex = () => randomBytes(32).toString('hex');
 
 class Refusal extends Error {
   constructor(
@@ -64,6 +69,13 @@ export class DesktopDoor implements OnApplicationBootstrap, OnModuleDestroy {
   private queue: Promise<void> = Promise.resolve();
   private timer?: NodeJS.Timeout;
   private closed = false;
+  /**
+   * Empreinte de la clé en cours, tenue en mémoire par `reconcile` (chaque
+   * changement de clé passe par `sync`) : écarter un inconnu ne coûte rien à la
+   * base, dont l'unique file sert aussi l'application. Sans clé, une valeur au
+   * hasard : `/proof` répond pareil, et rien ne peut y correspondre.
+   */
+  private keyHash = hashKey(randomHex());
 
   constructor(
     private readonly db: McpDb,
@@ -141,12 +153,16 @@ export class DesktopDoor implements OnApplicationBootstrap, OnModuleDestroy {
 
   private async reconcile(): Promise<void> {
     if (this.closed) return;
-    const enabled = await this.db.read(async (manager) => {
+    const { enabled, key } = await this.db.read(async (manager) => {
       const userId = await findLocalUserId(manager);
-      if (!userId) return false;
+      if (!userId) return { enabled: false, key: null };
       const settings = await manager.findOneBy(McpSettings, { userId });
-      return settings?.enabled === true;
+      return {
+        enabled: settings?.enabled === true,
+        key: await manager.findOneBy(McpDesktopKey, { userId }),
+      };
     });
+    this.keyHash = key?.hash ?? hashKey(randomHex());
     if (!enabled) await this.stop();
     else await this.start();
   }
@@ -167,9 +183,9 @@ export class DesktopDoor implements OnApplicationBootstrap, OnModuleDestroy {
         return;
       }
     }
-    const { port } = this.listener;
+    const { port, secret } = this.listener;
     try {
-      await writeEndpointFile(port);
+      await writeEndpointFile(port, secret);
       if (this.closed) removeEndpointFile();
       else this.current = { listening: true, port };
     } catch (error) {
@@ -181,13 +197,12 @@ export class DesktopDoor implements OnApplicationBootstrap, OnModuleDestroy {
   private async listen(): Promise<Listener> {
     const calls = new Set<Promise<void>>();
     const http = createServer((req, res) => {
-      const { port } = listener;
-      const call = this.serve(req, res, port)
+      const call = this.serve(req, res, listener)
         .catch((error) => this.fail(res, error))
         .finally(() => calls.delete(call));
       calls.add(call);
     });
-    const listener: Listener = { http, port: 0, calls };
+    const listener: Listener = { http, port: 0, secret: randomHex(), calls };
     await new Promise<void>((resolve, reject) => {
       http.once('error', reject);
       http.listen(0, '127.0.0.1', () => {
@@ -204,7 +219,7 @@ export class DesktopDoor implements OnApplicationBootstrap, OnModuleDestroy {
   private async serve(
     req: IncomingMessage,
     res: ServerResponse,
-    port: number,
+    { port, secret }: Listener,
   ): Promise<void> {
     if (!isLocalHost(req.headers.host, port)) throw new Refusal(403);
     if (!isLocalOrigin(req.headers.origin)) throw new Refusal(403);
@@ -213,9 +228,17 @@ export class DesktopDoor implements OnApplicationBootstrap, OnModuleDestroy {
     if (Number(req.headers['content-length']) > MAX_BODY) throw tooLarge();
 
     if (req.url === '/proof') {
-      const body = await readJson(req, MAX_PROOF_BODY);
-      const proof = await this.prove(body, port);
-      send(res, 200, { proof });
+      const { nonce } = (await readJson(req, MAX_PROOF_BODY)) as {
+        nonce?: unknown;
+      };
+      if (
+        typeof nonce !== 'string' ||
+        nonce.length < 16 ||
+        nonce.length > 128
+      ) {
+        throw new Refusal(400);
+      }
+      send(res, 200, { proof: proofOf(this.keyHash, secret, nonce, port) });
       return;
     }
 
@@ -230,25 +253,17 @@ export class DesktopDoor implements OnApplicationBootstrap, OnModuleDestroy {
     await this.server.handle(req, res, ctx, await readJson(req, MAX_BODY));
   }
 
-  private async prove(body: object, port: number): Promise<string> {
-    const { nonce } = body as { nonce?: unknown };
-    if (typeof nonce !== 'string' || nonce.length < 16 || nonce.length > 128) {
-      throw new Refusal(400);
-    }
-    const key = await this.db.read(async (manager) => {
-      const userId = await findLocalUserId(manager);
-      return userId && manager.findOneBy(McpDesktopKey, { userId });
-    });
-    if (!key) throw new Refusal(404);
-    return proofOf(key.hash, nonce, port);
-  }
-
-  /** Tout est relu à chaque demande : une coupure vaut dès l'appel suivant. */
+  /**
+   * La clé d'abord, en mémoire. Pour qui la présente, tout est ensuite relu en
+   * base à chaque demande : une coupure vaut dès l'appel suivant.
+   */
   private async authenticate(
     authorization: string | undefined,
   ): Promise<McpContext | null> {
+    const hash = this.keyHash;
+    if (!carriesKey(authorization, hash)) return null;
     const found = await this.db.read(async (manager) => {
-      const key = await findDesktopKey(manager, authorization);
+      const key = await manager.findOneBy(McpDesktopKey, { hash });
       if (!key) return null;
       const userId = await findLocalUserId(manager);
       if (!userId || key.userId !== userId) return null;

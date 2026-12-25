@@ -12,6 +12,7 @@ import { formatChronicleId, parseChronicleId } from '../../contracts/ids';
 import { contentHash } from '../../contracts/snapshot';
 import type { McpToolDeps } from '../../contracts/tool';
 import type { OwnedChronicle } from '../owned-chronicles';
+import type { RowCount } from './readings-store';
 import { Clock, clockOf } from './times';
 
 /** Pourquoi un relevé est ignoré par le graphe et les statistiques. */
@@ -62,6 +63,23 @@ export async function loadView(
     chronicles.load(manager, ctx.userId, id, { readings: true }),
   );
   return toView(ctx, chronicle);
+}
+
+/** Taille de chaque chronique, sans la lire. Mêmes refus que `loadView`. */
+export async function countRowsOf(
+  ctx: McpContext,
+  { db, chronicles }: ChronicleDeps,
+  publicIds: readonly string[],
+): Promise<RowCount[]> {
+  // Un identifiant invalide est refusé avant de lire quoi que ce soit.
+  const ids = publicIds.map((id) => parseChronicleId(ctx.door, id));
+  return db.read(async (manager) => {
+    const counts: RowCount[] = [];
+    for (const id of ids) {
+      counts.push(await chronicles.count(manager, ctx.userId, id));
+    }
+    return counts;
+  });
 }
 
 export function toView(

@@ -1,12 +1,26 @@
 import { Injectable } from '@nestjs/common';
 import type { McpContext } from '../../contracts/context';
-import { ChronicleView, assertProtocolReadable } from '../read/chronicle-view';
-import { describeGraph, GraphRequest, readGraphRequest } from './graph-request';
-import { MAX_PNG_BYTES, RENDER_LIMITS } from './limits';
-import { RenderQueue } from './render-queue';
+import { McpToolError } from '../../contracts/errors';
+import { McpDb } from '../../db/mcp-db';
+import { OwnedChronicles } from '../owned-chronicles';
+import {
+  assertProtocolReadable,
+  countRowsOf,
+  loadView,
+} from '../read/chronicle-view';
+import {
+  assertDrawable,
+  describeGraph,
+  GraphRequest,
+  readGraphRequest,
+} from './graph-request';
+import { HeavyQueue } from './heavy-queue';
+import { MAX_PNG_BYTES, MAX_WAITING, RENDER_LIMITS } from './limits';
 import { RenderWorkerHost } from './worker-host';
 
 export interface RenderedGraph {
+  /** Nom de la chronique, pour un fichier. */
+  name: string;
   description: Record<string, unknown>;
   svg: string;
   png?: Uint8Array;
@@ -18,17 +32,24 @@ export interface RenderedGraph {
  */
 @Injectable()
 export class RenderServices {
-  private readonly queue = new RenderQueue();
-
-  constructor(private readonly host: RenderWorkerHost) {}
+  constructor(
+    private readonly db: McpDb,
+    private readonly chronicles: OwnedChronicles,
+    private readonly host: RenderWorkerHost,
+    private readonly queue: HeavyQueue,
+  ) {}
 
   /** L'image que produirait l'export de l'application. */
   async render(
     ctx: McpContext,
-    view: ChronicleView,
+    id: string,
     request: GraphRequest,
   ): Promise<RenderedGraph> {
     const limits = RENDER_LIMITS[ctx.door];
+    const deps = { db: this.db, chronicles: this.chronicles };
+    const [rows] = await countRowsOf(ctx, deps, [id]);
+    assertDrawable(id, rows, limits);
+    const view = await loadView(ctx, deps, id);
     assertProtocolReadable(view);
     const { period, width, height, legend } = readGraphRequest(
       view,
@@ -36,8 +57,14 @@ export class RenderServices {
       limits,
     );
     const { chronicle, clock } = view;
-    const result = await this.queue.run(
-      ctx.userId,
+    const result = await this.queue.runRender(
+      {
+        kind: 'render',
+        userId: ctx.userId,
+        perAccount: limits.perAccount,
+        maxWaiting: MAX_WAITING,
+        busy,
+      },
       limits.rendersPerMinute,
       () =>
         this.host.render(
@@ -71,9 +98,16 @@ export class RenderServices {
         ),
     );
     return {
+      name: chronicle.name,
       description: describeGraph(view, result, { legend, asked: !!period }),
       svg: result.svg,
       png: result.png?.data,
     };
   }
 }
+
+const busy = () =>
+  new McpToolError(
+    'RENDER_BUSY',
+    'ActoGraph is already drawing other graphs. Nothing is wrong with your arguments: wait for the graphs you asked for, then retry in about 15 seconds. Draw graphs one at a time.',
+  );

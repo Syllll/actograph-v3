@@ -1,7 +1,6 @@
 import type { McpToolDefinition } from '../../contracts/tool';
 import type { StatisticsRequest } from '../../domain/read/statistics';
-import { statisticsReport } from '../../domain/read/statistics-report';
-import { CHRONICLE_ID, FROM, NAME, READ_ONLY, TO } from './shared';
+import { CHRONICLE_ID, FROM, NAME, READ_ONLY, TO_EXCLUDED } from './shared';
 
 export const getStatisticsTool: McpToolDefinition<
   StatisticsRequest & { ids: string[] }
@@ -66,7 +65,7 @@ export const getStatisticsTool: McpToolDefinition<
           'Kind "conditional" only: whether all conditions ("and", default) or at least one ("or") must hold.',
       },
       from: FROM,
-      to: TO,
+      to: TO_EXCLUDED,
       pauses: {
         type: 'string',
         enum: ['counted', 'excluded'],
@@ -79,7 +78,7 @@ export const getStatisticsTool: McpToolDefinition<
   },
   annotations: READ_ONLY,
   kind: 'read',
-  async handler(ctx, { ids, ...request }, deps) {
-    return { structured: await statisticsReport(ctx, deps, ids, request) };
-  },
+  handler: async (ctx, { ids, ...request }, { read }) => ({
+    structured: await read.statistics(ctx, ids, request),
+  }),
 };

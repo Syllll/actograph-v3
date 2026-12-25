@@ -218,8 +218,11 @@ function describeReadings(view: ChronicleView) {
   );
   const time = (index: number) =>
     timeFields(readings[index].dateTime.getTime(), clock);
+  const dataReadings = byType[ReadingTypeEnum.DATA] ?? 0;
   return {
-    count: readings.length,
+    // Ce que l'utilisateur a noté, commentaires compris ; les marqueurs à part.
+    dataReadings,
+    markers: readings.length - dataReadings,
     byType,
     comments: readings.filter(isComment).length,
     first: readings.length ? time(0) : null,

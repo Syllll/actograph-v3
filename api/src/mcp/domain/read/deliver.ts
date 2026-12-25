@@ -1,41 +1,71 @@
 import type { McpContext } from '../../contracts/context';
+import type { McpDeliveredFile } from '../../contracts/files-api';
+import {
+  fileNameOf,
+  FileToDeliver,
+  McpFiles,
+} from '../../files/mcp-files.service';
 import { ENVELOPE_BYTES, jsonSize, MAX_RESULT_BYTES, tooLarge } from './limits';
 
-/** Document produit par un outil : fichier de chronique, tableau. */
-export interface ProducedDocument {
-  /** Nom de fichier proposé, sans dossier. */
-  name: string;
-  mime: string;
-  text: string;
-  /** Ce que l'IA peut faire à la place si le document est trop gros. */
+/** Document produit par un outil : fichier de chronique, tableau, image. */
+export interface ProducedDocument extends FileToDeliver {
+  content: string | Uint8Array;
+  /** Ce que l'IA peut faire à la place si le document ne peut pas être remis. */
   advice: string;
 }
 
-export interface DeliveredDocument {
-  delivery: 'inline';
-  fileName: string;
-  mimeType: string;
-  bytes: number;
-  content: string;
+export interface DeliverOptions {
+  /** Remet un fichier même si le document tiendrait dans la réponse. */
+  asFile?: boolean;
 }
 
+export type DeliveredDocument =
+  | {
+      delivery: 'inline';
+      fileName: string;
+      mimeType: string;
+      bytes: number;
+      content: string;
+    }
+  | (McpDeliveredFile & { instruction: string });
+
+const INSTRUCTIONS = {
+  file: 'The file is saved on the computer of the user. Give them "path" in full. You cannot read the file through ActoGraph.',
+  link: 'Give "url" to the user exactly as it is: it opens ActoGraph, which downloads the file after they sign in. Only this user can open it, for one hour. You cannot open it yourself.',
+};
+
 /**
- * Seule sortie des documents. Aujourd'hui, le texte dans la réponse, ou un
- * refus : jamais un document coupé, que l'IA donnerait pour complet. L'envoi
- * d'un fichier (dossier d'export du bureau, lien du web) se branchera ici.
+ * Seule sortie des documents : le texte dans la réponse s'il y tient, sinon un
+ * fichier remis à l'utilisateur, sinon un refus. Jamais un document coupé, que
+ * l'IA donnerait pour complet.
  */
 export async function deliver(
-  _ctx: McpContext,
-  { name, mime, text, advice }: ProducedDocument,
+  files: McpFiles,
+  ctx: McpContext,
+  document: ProducedDocument,
+  { asFile = false }: DeliverOptions = {},
 ): Promise<DeliveredDocument> {
-  if (jsonSize(text) > MAX_RESULT_BYTES - ENVELOPE_BYTES) {
-    throw tooLarge(advice);
+  const { content, mime, advice } = document;
+  const max = MAX_RESULT_BYTES - ENVELOPE_BYTES;
+  const bytes = Buffer.byteLength(content);
+  if (!asFile && bytes <= max) {
+    const text =
+      typeof content === 'string' ? content : Buffer.from(content).toString();
+    if (jsonSize(text) <= max) {
+      return {
+        delivery: 'inline',
+        fileName: fileNameOf(document),
+        mimeType: mime,
+        bytes,
+        content: text,
+      };
+    }
   }
-  return {
-    delivery: 'inline',
-    fileName: name,
-    mimeType: mime,
-    bytes: Buffer.byteLength(text),
-    content: text,
-  };
+  const delivered = await files.deliver(
+    ctx,
+    document,
+    typeof content === 'string' ? Buffer.from(content) : content,
+  );
+  if (!delivered) throw tooLarge(advice);
+  return { ...delivered, instruction: INSTRUCTIONS[delivered.delivery] };
 }

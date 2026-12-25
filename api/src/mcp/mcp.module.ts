@@ -8,6 +8,7 @@ import { RENDER_PROVIDERS } from './domain/render/providers';
 import { RenderServices } from './domain/render/render-services';
 import { WRITE_PROVIDERS } from './domain/write/providers';
 import { WriteServices } from './domain/write/write-services';
+import { FILE_CONTROLLERS, FILE_PROVIDERS } from './files/providers';
 import { McpServerFactory } from './server/mcp-server';
 import { SETTINGS_CONTROLLERS, SETTINGS_PROVIDERS } from './settings/providers';
 import { WEB_CONTROLLERS, WEB_PROVIDERS } from './web/providers';
@@ -17,7 +18,11 @@ import { WEB_CONTROLLERS, WEB_PROVIDERS } from './web/providers';
  * et n'ouvre aucune écoute tant qu'un utilisateur n'a pas activé la fonction.
  */
 @Module({
-  controllers: [...SETTINGS_CONTROLLERS, ...WEB_CONTROLLERS],
+  controllers: [
+    ...SETTINGS_CONTROLLERS,
+    ...WEB_CONTROLLERS,
+    ...FILE_CONTROLLERS,
+  ],
   providers: [
     McpDb,
     OwnedChronicles,
@@ -25,6 +30,7 @@ import { WEB_CONTROLLERS, WEB_PROVIDERS } from './web/providers';
     RenderServices,
     WriteServices,
     McpServerFactory,
+    ...FILE_PROVIDERS,
     ...READ_PROVIDERS,
     ...RENDER_PROVIDERS,
     ...WRITE_PROVIDERS,

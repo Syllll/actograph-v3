@@ -72,7 +72,10 @@ export class McpIntervention {
   @Column({ type: 'text', default: 'done' })
   status!: McpInterventionStatus;
 
-  /** Première photographie du jour : la purge ne la retire pas. */
+  /**
+   * La purge ne la retire pas avant 30 jours : première photographie du jour,
+   * suppression, grosse suppression de relevés, action confirmée.
+   */
   @Column({ type: 'boolean', default: false })
   pinned!: boolean;
 

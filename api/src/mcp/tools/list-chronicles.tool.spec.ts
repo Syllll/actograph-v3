@@ -1,5 +1,6 @@
 import { getLocalTimeZone, ObservationModeEnum } from '@actograph/core';
 import { ERAS, McpHarness, startMcpHarness } from '../test/mcp-harness';
+import { TYPICAL } from './read/fixtures';
 
 describe('list_chronicles', () => {
   let h: McpHarness;
@@ -50,7 +51,8 @@ describe('list_chronicles', () => {
       chronicles: [
         expect.objectContaining({
           id: `desk-${second}`,
-          readingCount: 0,
+          dataReadings: 0,
+          markers: 0,
           observed: null,
           timeZoneSource: 'computer',
         }),
@@ -61,7 +63,8 @@ describe('list_chronicles', () => {
           mode: 'calendar',
           timeZone: 'Europe/Paris',
           timeZoneSource: 'stored',
-          readingCount: 2,
+          dataReadings: 2,
+          markers: 0,
           observed: {
             first: {
               local: '2026-12-01 11:00:00',
@@ -161,5 +164,21 @@ describe('list_chronicles', () => {
       observed: { first: { elapsed: '00:01:30', elapsedMs: 90_000 } },
     });
     expect(chronicles[0]).not.toHaveProperty('timeZone');
+  });
+
+  it('counts readings as every other tool does, markers apart', async () => {
+    const id = `desk-${await h.addChronicle('alice', {
+      ...TYPICAL,
+      name: 'Vocabulaire',
+    })}`;
+    const counts = { dataReadings: 9, markers: 4 };
+    const call = async (tool: string, args: Record<string, unknown>) =>
+      (await h.callTool(h.context('alice'), tool, args)).structuredContent;
+    const list = await call('list_chronicles', { search: 'Vocabulaire' });
+    expect(list.chronicles).toMatchObject([counts]);
+    const { readings } = await call('get_chronicle', { id });
+    expect(readings).toMatchObject(counts);
+    const page = await call('get_readings', { id, limit: 1 });
+    expect(page.matching).toEqual({ rows: 13, ...counts });
   });
 });

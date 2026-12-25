@@ -1,8 +1,6 @@
 import type { McpToolDefinition } from '../../contracts/tool';
-import { loadView } from '../../domain/read/chronicle-view';
 import {
   EXPORT_FORMATS,
-  exportDocument,
   ExportFormat,
 } from '../../domain/read/export-document';
 import { CHRONICLE_ID, READ_ONLY } from './shared';
@@ -17,7 +15,7 @@ export const exportChronicleTool: McpToolDefinition<Input> = {
   name: 'export_chronicle',
   title: 'Export a chronicle',
   description:
-    'Produces a file from one chronicle, returned as text in "content" with a file name and a MIME type. "jchronic": the complete chronicle, as the application exports it, to be imported on another computer. "readings_table" and "protocol_table": delimited tables that ActoGraph can import again. "statistics_table": durations, percentages and counts for a spreadsheet. If you save it for the user, write "content" exactly as it is: never retype, reorder or shorten it. A chronicle too long to fit is refused, never cut. To read or analyse data yourself, use get_readings and get_statistics instead.',
+    'Produces a file from one chronicle. "jchronic": the complete chronicle, as the application exports it, to be imported on another computer. "readings_table" and "protocol_table": delimited tables that ActoGraph can import again. "statistics_table": durations, percentages and counts for a spreadsheet. A small document is returned as text in "content" ("delivery": "inline"): if you save it for the user, write "content" exactly as it is, never retype, reorder or shorten it. A larger one (from a few hundred readings) is never cut: on the desktop it is saved in the "Actograph/IA" folder of the documents of the user ("delivery": "file") and you must give them its full "path"; on the website you must give them the "url" as it is ("delivery": "link", valid one hour, for this user only). To read or analyse data yourself, use get_readings and get_statistics instead.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -36,16 +34,20 @@ export const exportChronicleTool: McpToolDefinition<Input> = {
   },
   annotations: READ_ONLY,
   kind: 'read',
-  async handler(ctx, { id, format, delimiter = ';' }, deps) {
-    const view = await loadView(ctx, deps, id);
-    const document = exportDocument(view, format, delimiter, new Date());
+  async handler(ctx, { id, format, delimiter = ';' }, { read }) {
+    const { hasVideo, ...document } = await read.export(
+      ctx,
+      id,
+      format,
+      delimiter,
+    );
     return {
       structured: {
-        id: view.id,
+        id,
         format,
-        ...(await deps.read.deliver(ctx, document)),
+        ...(await read.deliver(ctx, document)),
         ...(format === 'jchronic' &&
-          view.chronicle.hasVideo && {
+          hasVideo && {
             note: 'The location of the video file on the computer is not included. After import, the user must attach the video again; an export made in ActoGraph itself keeps the location.',
           }),
       },

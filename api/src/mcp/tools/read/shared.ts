@@ -26,4 +26,9 @@ export const TO = {
   maxLength: 40,
   description: `End of the period, included. ${TIME_FORMATS}`,
 };
+/** Deux périodes qui se suivent ne doivent pas compter deux fois un relevé. */
+export const TO_EXCLUDED = {
+  ...TO,
+  description: `End of the period. Durations stop there; a reading noted exactly at this time belongs to the next period and is not counted, as in ActoGraph, except at the very end of the session. A date alone covers that whole day. ${TIME_FORMATS}`,
+};
 export const NAME = { type: 'string', minLength: 1, maxLength: 1000 };

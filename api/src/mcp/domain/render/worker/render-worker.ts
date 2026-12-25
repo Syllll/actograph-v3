@@ -8,11 +8,11 @@ import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
-import * as opentype from 'opentype.js';
 import {
   configureHeadlessGraph,
   renderChronicleToSvg,
-} from '../../../../../../packages/graph/dist-cjs/headless';
+} from '@actograph/graph-headless';
+import * as opentype from 'opentype.js';
 import { RENDER_FILES, RenderJob, RenderReply, RenderResult } from './protocol';
 
 // Le moteur écrit sur la console, partagée avec l'API. Ses messages peuvent
@@ -73,8 +73,14 @@ async function render(
   const { chronicle, width, height, legend, timeRange } = job;
   const { protocolItems, ...observation } = chronicle;
   const drawn = await renderChronicleToSvg(
-    { ...observation, protocol: { items: protocolItems } } as never,
-    { width, height, timeRange, content: legend ? 'combined' : 'graph' },
+    { ...observation, protocol: { items: protocolItems } },
+    {
+      width,
+      height,
+      timeRange,
+      content: legend ? 'combined' : 'graph',
+      legendWidth: 'text',
+    },
   );
   return {
     ...drawn,

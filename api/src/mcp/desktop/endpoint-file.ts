@@ -16,14 +16,25 @@ export function endpointFilePath(): string {
   return path.join(folder, 'mcp-endpoint.json');
 }
 
-/** Écriture atomique : le pont ne lit jamais un fichier à moitié écrit. */
-export async function writeEndpointFile(port: number): Promise<void> {
+/**
+ * Écriture atomique : le pont ne lit jamais un fichier à moitié écrit.
+ * `secret` entre dans la preuve (`proofOf`) : le fichier reste privé.
+ */
+export async function writeEndpointFile(
+  port: number,
+  secret: string,
+): Promise<void> {
   const file = endpointFilePath();
   const temporary = `${file}.${randomUUID()}.tmp`;
   try {
     await fs.writeFile(
       temporary,
-      JSON.stringify({ port, pid: process.pid, startedAt: Date.now() }),
+      JSON.stringify({
+        port,
+        secret,
+        pid: process.pid,
+        startedAt: Date.now(),
+      }),
       { flag: 'wx', mode: 0o600 },
     );
     await fs.rename(temporary, file);
