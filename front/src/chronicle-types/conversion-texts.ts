@@ -5,6 +5,7 @@
 import type {
   ChronicleConversionBlocker,
   ChronicleConversionEffect,
+  ChronicleConversionNoReturn,
   ChronicleConversionPlan,
 } from '@actograph/core';
 import { CHRONICLE_TYPE_PRESENTATION } from './presentation';
@@ -12,6 +13,7 @@ import { CHRONICLE_TYPE_PRESENTATION } from './presentation';
 export const CONVERSION_BLOCKER_TEXT_KEYS: Readonly<Record<ChronicleConversionBlocker, string>> = {
   sameType: 'chronicleTypes.convert.blockers.sameType',
   timeBasisHasReadings: 'chronicleTypes.convert.blockers.timeBasisHasReadings',
+  entryToLiveHasReadings: 'chronicleTypes.convert.blockers.entryToLiveHasReadings',
   timeBasisHasVideo: 'chronicleTypes.convert.blockers.timeBasisHasVideo',
   entryWhileRecording: 'chronicleTypes.convert.blockers.entryWhileRecording',
   videoRecordingStarted: 'chronicleTypes.convert.blockers.videoRecordingStarted',
@@ -27,9 +29,6 @@ export const CONVERSION_EFFECT_TEXT_KEYS: Readonly<Record<ChronicleConversionEff
   timeBasisToCalendar: 'chronicleTypes.convert.effects.timeBasisToCalendar',
   videoAttached: 'chronicleTypes.convert.effects.videoAttached',
   videoHidden: 'chronicleTypes.convert.effects.videoHidden',
-  recordingAtPresentDate: 'chronicleTypes.convert.effects.recordingAtPresentDate',
-  recordingFromZero: 'chronicleTypes.convert.effects.recordingFromZero',
-  openStateUntilRecording: 'chronicleTypes.convert.effects.openStateUntilRecording',
   endReadingRequired: 'chronicleTypes.convert.effects.endReadingRequired',
   hoursStayHidden: 'chronicleTypes.convert.effects.hoursStayHidden',
   durationsShownInDays: 'chronicleTypes.convert.effects.durationsShownInDays',
@@ -39,6 +38,11 @@ export const CONVERSION_EFFECT_TEXT_KEYS: Readonly<Record<ChronicleConversionEff
   automaticStartReplaced: 'chronicleTypes.convert.effects.automaticStartReplaced',
   automaticStartAdded: 'chronicleTypes.convert.effects.automaticStartAdded',
   annotationsMoved: 'chronicleTypes.convert.effects.annotationsMoved',
+};
+
+export const CONVERSION_NO_RETURN_TEXT_KEYS: Readonly<Record<ChronicleConversionNoReturn, string>> = {
+  videoAttached: 'chronicleTypes.convert.irreversible',
+  readingsStayManual: 'chronicleTypes.convert.irreversibleReadings',
 };
 
 /** Aucun effet : seul le type change (Parcours déjà en interface complète → Saisie manuelle). */
@@ -78,9 +82,9 @@ export function conversionMessage(plan: ChronicleConversionPlan): ConversionMess
       ? ['chronicleTypes.convert.dataKept', ...dataKeys]
       : ['chronicleTypes.convert.dataUnchanged'],
     effectKeys: effectKeys.length ? effectKeys : [CONVERSION_NO_EFFECT_TEXT_KEY],
-    reversibleKey: plan.reversible
-      ? 'chronicleTypes.convert.reversible'
-      : 'chronicleTypes.convert.irreversible',
+    reversibleKey: plan.noReturnReason
+      ? CONVERSION_NO_RETURN_TEXT_KEYS[plan.noReturnReason]
+      : 'chronicleTypes.convert.reversible',
   };
 }
 

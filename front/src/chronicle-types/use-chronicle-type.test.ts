@@ -85,7 +85,8 @@ describe('planConversion', () => {
     const { planConversion } = useChronicleType();
     expect(planConversion('chronometer')?.allowed).toBe(true);
     mockState.readings.sharedState.currentReadings = [{ type: 'start' }, { type: 'data' }];
-    expect(planConversion('chronometer')?.blockers).toEqual(['timeBasisHasReadings']);
+    expect(planConversion('chronometer')?.blockers).toEqual(['timeBasisHasReadings', 'entryToLiveHasReadings']);
+    expect(planConversion('direct')?.blockers).toEqual(['entryToLiveHasReadings']);
     // En direct, un Début a bien été enregistré.
     mockState.sharedState.currentObservation = direct();
     mockState.readings.sharedState.currentReadings = [{ type: 'start' }];
@@ -100,10 +101,12 @@ describe('planConversion', () => {
     expect(planConversion('direct')?.effects).toEqual(['entryToLive', 'automaticStartRemoved']);
     const data = { type: 'data', dateTime: new Date('2026-01-02T10:00:00Z') };
     mockState.readings.sharedState.currentReadings = [{ type: 'start', dateTime }, data];
-    expect(planConversion('direct')?.effects).toContain('openStateUntilRecording');
+    expect(planConversion('direct')?.blockers).toEqual(['entryToLiveHasReadings']);
+    mockState.sharedState.currentObservation = direct();
+    expect(planConversion('manual')?.effects).toContain('endReadingRequired');
     const stop = { type: 'stop', dateTime: new Date('2026-01-03T10:00:00Z') };
     mockState.readings.sharedState.currentReadings = [{ type: 'start', dateTime }, data, stop];
-    expect(planConversion('direct')?.effects).toEqual(['entryToLive', 'recordingAtPresentDate']);
+    expect(planConversion('manual')?.effects).toEqual(['entryToManual']);
   });
 
   it('sans chronique : aucun plan', () => {

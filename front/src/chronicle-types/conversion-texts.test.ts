@@ -6,7 +6,7 @@ import {
 } from '@actograph/core';
 import fr from 'src/i18n/fr';
 import enUS from 'src/i18n/en-US';
-import { conversionMessage } from './conversion-texts';
+import { conversionMessage, conversionRefusalTextKey } from './conversion-texts';
 
 const EMPTY: ChronicleConversionContext = { hasReadings: false, recording: false, recordingStarted: false };
 /** Une saisie manuelle vide a toujours son Début automatique. */
@@ -51,12 +51,14 @@ describe('message de confirmation', () => {
     expect(back).toMatch(/^Réversible/);
   });
 
-  it('Parcours avec relevés → en direct : rien ne change, et ce que fera « Démarrer »', () => {
-    const { data, changes } = message('parcours', 'direct', FINISHED);
-    expect(data).toBe(UNCHANGED);
-    expect(changes.join(' ')).toContain('« Démarrer » enregistrera à la date et à l\'heure du moment');
-    expect(changes.join(' ')).not.toContain('Le relevé Fin manque');
-    expect(message('parcours', 'direct', UNFINISHED).changes.join(' ')).toContain('Le relevé Fin manque');
+  it('Parcours avec relevés → en direct : refusé, avec la raison dans les deux langues', () => {
+    const plan = planChronicleConversion(
+      { ...buildChronicleCreation('parcours'), videoPath: null }, 'direct', FINISHED);
+    expect(plan.allowed).toBe(false);
+    expect(text(fr, conversionRefusalTextKey(plan))).toBe(
+      'Impossible : la chronique a des relevés saisis à la main. On ne passe à l\'enregistrement en direct que sur une chronique vide.');
+    expect(text(enUS, conversionRefusalTextKey(plan))).toBe(
+      'Not possible: the chronicle has readings entered by hand. Only an empty chronicle can switch to live recording.');
   });
 
   it('saisie manuelle ↔ Parcours : seul l’écran et les nouvelles catégories', () => {
@@ -72,11 +74,12 @@ describe('message de confirmation', () => {
     }
   });
 
-  it('en direct → saisie manuelle : la Fin manquante est annoncée', () => {
+  it('en direct → saisie manuelle : la Fin manquante est annoncée, et le non-retour', () => {
     expect(message('direct', 'manual', FINISHED)).toMatchObject({
       intro: 'Votre chronique est une observation en direct. Vous allez la passer en saisie manuelle.',
       data: UNCHANGED,
       changes: ['L\'enregistrement en direct n\'est plus proposé : les relevés se saisissent et se corrigent à la main.'],
+      back: 'Sans retour : la chronique a des relevés, et une chronique saisie à la main qui en a ne repasse pas en enregistrement en direct.',
     });
     expect(message('direct', 'manual', UNFINISHED).changes[1])
       .toBe('Le relevé Fin manque : il faudra l\'ajouter pour voir les statistiques.');
@@ -88,6 +91,10 @@ describe('message de confirmation', () => {
     expect(data).toBe(`${KEPT} Un relevé Début est ajouté : vous pourrez le modifier.`);
   });
 
+  it('en direct vide → saisie manuelle : réversible', () => {
+    expect(message('direct', 'manual', EMPTY).back).toMatch(/^Réversible/);
+  });
+
   it('vers Vidéo : données inchangées, mais sans retour', () => {
     const { intro, data, back } = message('chronometer', 'video', FINISHED);
     expect(intro).toBe('Votre chronique est une observation au chronomètre. Vous allez la passer en observation sur une vidéo.');
@@ -96,9 +103,10 @@ describe('message de confirmation', () => {
   });
 
   it('en anglais', () => {
-    expect(message('parcours', 'direct', FINISHED, enUS)).toMatchObject({
-      intro: 'Your chronicle is a Pathway. You are about to turn it into a live observation.',
+    expect(message('direct', 'parcours', FINISHED, enUS)).toMatchObject({
+      intro: 'Your chronicle is a live observation. You are about to turn it into a Pathway.',
       data: 'Your data does not change: the protocol, readings and graph settings are kept.',
+      back: 'No way back: the chronicle has readings, and a hand-entered chronicle with readings cannot return to live recording.',
     });
   });
 });

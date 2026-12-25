@@ -42,11 +42,14 @@ Basculer entre Atelier et interface complète n'écrit que `meta.interface` (`ch
 | Axe qui change | Refusé si | Code |
 |---|---|---|
 | Dates ↔ durées | la chronique a des relevés (hors Début automatique), ou une vidéo | `timeBasisHasReadings`, `timeBasisHasVideo` |
+| Saisie manuelle → en direct | la chronique a des relevés (hors Début automatique) | `entryToLiveHasReadings` |
 | Saisie en direct ↔ manuelle | un enregistrement est en cours (pause comprise) | `entryWhileRecording` |
 | Ajout d'une vidéo | la session a déjà démarré | `videoRecordingStarted` |
 | Vidéo jointe, vers un type sans vidéo | toujours | `videoCannotBeRemoved` |
 
-Des relevés n'empêchent ni de changer de saisie, ni de joindre une vidéo si la base de temps ne change pas. Joindre une vidéo est la seule conversion sans retour.
+Une saisie à la main (Saisie manuelle, Parcours) ne passe à un type enregistré en direct (En direct, Chronomètre, Vidéo) que sur une chronique vide : cela permet de corriger un mauvais choix à la création, pas de prolonger en direct des relevés saisis. Le sens inverse et Parcours ↔ Saisie manuelle restent permis avec des relevés. Des relevés n'empêchent pas de joindre une vidéo si ni la base de temps ni la saisie ne changent (un Chronomètre vers Vidéo).
+
+Deux conversions sont sans retour (`noReturnReason`) : joindre une vidéo (`videoAttached`), et passer en saisie manuelle une chronique en direct qui a des relevés (`readingsStayManual`).
 
 **Début automatique.** Une saisie manuelle ou un Parcours sans relevé reçoit un Début à l'ouverture (`ensureManualStart`). Tant qu'il est le seul relevé (`hasOnlyAutomaticStart`), il ne compte pas comme un relevé, même si sa date a été modifiée : la base de temps peut encore changer. Si elle change, ou si la saisie devient directe (`plan.dropsAutomaticStart`), `convertTo` le supprime avant d'envoyer le PATCH, par `applyRangeOperations`, comme les autres suppressions en lot : les autres fenêtres la reçoivent. Si la suppression échoue, rien n'est converti ; si c'est le PATCH, le Début est remis à sa date. Une cible manuelle reçoit ensuite un nouveau Début dans sa base de temps ; en direct, « Démarrer » pose le sien.
 
@@ -56,7 +59,7 @@ Le PATCH écrit `meta.chronicleType`, ajuste `meta.entryMode` et retire `meta.in
 
 Les effets annoncés comparent l'interface réellement ouverte avant et après : un Parcours déjà en interface complète, converti en Saisie manuelle, n'annonce pas de changement d'écran. De Vidéo à Saisie manuelle, `videoHidden` prévient que le lecteur disparaît alors que le fichier reste joint.
 
-**Message de confirmation.** Le dialogue dit d'abord ce qu'est la chronique et ce qu'elle va devenir (formes avec article dans `presentation.ts`), puis ce que deviennent les données, puis ce qui change (`conversionMessage`). « Vos données ne changent pas » n'est affiché que si aucun effet ne touche au Début automatique ni aux annotations. Les conséquences indirectes (« Démarrer » sur une chronique qui a déjà des relevés, Fin manquante, heures masquées, réglage des nouvelles catégories) sont aussi des effets du plan (`consequenceEffects`), jamais des conditions dans le composant.
+**Message de confirmation.** Le dialogue dit d'abord ce qu'est la chronique et ce qu'elle va devenir (formes avec article dans `presentation.ts`), puis ce que deviennent les données, puis ce qui change (`conversionMessage`). « Vos données ne changent pas » n'est affiché que si aucun effet ne touche au Début automatique ni aux annotations. Les conséquences indirectes (Fin manquante, heures masquées, réglage des nouvelles catégories) sont aussi des effets du plan (`consequenceEffects`), jamais des conditions dans le composant.
 
 Côté front, `useChronicleType().convertTo` envoie ce PATCH en une seule requête, seule dans la file d'écriture de `meta`, après avoir refait le plan. La puce de type de la chronique ouverte, et les entrées « Changer de type » des menus, ouvrent `ConvertChronicleDialog` par `requestChronicleTypeChange()` ; « Attacher une vidéo » passe par la même conversion (`useAttachVideo`). Les textes des refus et des effets sont dans `front/src/chronicle-types/conversion-texts.ts`. L'API ne valide pas les conversions : les règles sont dans le paquet partagé, elle pourra les appeler.
 

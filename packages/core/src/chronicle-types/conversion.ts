@@ -5,6 +5,9 @@
  * paire de types : la conversion est possible si chaque axe qui change
  * l'autorise. Un nouveau type n'ajoute donc aucune règle ici.
  *
+ * La saisie ne passe de manuelle à directe que sur une chronique sans relevé :
+ * on ne prolonge pas en direct des relevés saisis à la main.
+ *
  * `blockers` et `effects` sont des codes que l'interface traduit.
  */
 import { TimeDisplayFormatEnum, type ObservationModeEnum } from '../enums';
@@ -35,6 +38,8 @@ export const CHRONICLE_CONVERSION_BLOCKERS = [
   'sameType',
   /** Dates ↔ durées : la chronique a des relevés. */
   'timeBasisHasReadings',
+  /** Manuelle → en direct : la chronique a des relevés. */
+  'entryToLiveHasReadings',
   /** Dates ↔ durées : une vidéo est jointe. */
   'timeBasisHasVideo',
   /** En direct ↔ manuelle : un enregistrement est en cours. */
@@ -56,12 +61,6 @@ export const CHRONICLE_CONVERSION_EFFECTS = [
   'videoAttached',
   /** Saisie manuelle : le lecteur n'est plus affiché, le fichier reste joint. */
   'videoHidden',
-  /** Vers une saisie en direct, relevés en dates : « Démarrer » enregistre à l'instant présent. */
-  'recordingAtPresentDate',
-  /** Vers une saisie en direct, relevés en durées : « Démarrer » repart de zéro, parmi les relevés. */
-  'recordingFromZero',
-  /** De plus, sans relevé Fin, un état ouvert durerait jusqu'au nouvel enregistrement. */
-  'openStateUntilRecording',
   /** Vers une saisie manuelle : pas de statistiques tant que la Fin manque. */
   'endReadingRequired',
   /** Le réglage d'affichage « dates seules » reste : heures masquées sur un enregistrement. */
@@ -82,6 +81,13 @@ export const CHRONICLE_CONVERSION_EFFECTS = [
   'annotationsMoved',
 ] as const;
 export type ChronicleConversionEffect = (typeof CHRONICLE_CONVERSION_EFFECTS)[number];
+
+/** Pourquoi on ne pourra pas revenir au type de départ. */
+export type ChronicleConversionNoReturn =
+  /** Une vidéo jointe ne se retire pas. */
+  | 'videoAttached'
+  /** Des relevés passent en saisie manuelle : ils interdisent de revenir en direct. */
+  | 'readingsStayManual';
 
 export interface ChronicleConversionContext {
   /** La chronique a au moins un relevé, sans compter un Début automatique (`hasOnlyAutomaticStart`). */
@@ -120,8 +126,13 @@ export interface ChronicleConversionPlan {
    * L'appelant le supprime avant d'écrire le PATCH.
    */
   dropsAutomaticStart: boolean;
-  /** Faux dès que la conversion joint une vidéo, ou remet en service un fichier déjà là. */
+  /** Faux s'il y a une raison de non-retour (`noReturnReason`). */
   reversible: boolean;
+  /**
+   * `videoAttached` : la conversion joint une vidéo, ou remet en service un
+   * fichier déjà là. `readingsStayManual` : saisie directe → manuelle avec des relevés.
+   */
+  noReturnReason: ChronicleConversionNoReturn | null;
   /** Vrai si la conversion est possible mais attend `context.videoPath`. */
   needsVideoFile: boolean;
   /** `null` si la conversion est bloquée ou attend un fichier vidéo. */
@@ -200,7 +211,11 @@ function entryChange(
 ): AxisChange {
   if (before.entry === after.entry) return UNCHANGED;
   return {
-    blockers: activeBlockers([['entryWhileRecording', context.recording]]),
+    blockers: activeBlockers([
+      // Définitif d'abord : un enregistrement en cours, lui, peut être terminé.
+      ['entryToLiveHasReadings', after.entry === 'live' && context.hasReadings],
+      ['entryWhileRecording', context.recording],
+    ]),
     effects: [ENTRY_EFFECTS[after.entry]],
   };
 }
@@ -280,18 +295,12 @@ function consequenceEffects(
   const timeBasisChanges = before.timeBasis !== after.timeBasis;
   const becomesLive = before.entry === 'manual' && after.entry === 'live';
   const becomesManual = before.entry === 'live' && after.entry === 'manual';
-  // Avec une vidéo, l'enregistrement suit la lecture : il ne repart pas de lui-même.
-  const recordsAgain = becomesLive && hasReadings && !after.video;
   const dateOnly = meta.timeDisplayFormat === TimeDisplayFormatEnum.DateOnly;
   const categoryDefaults = metaPatch[OBSERVATION_META_KEYS.newCategoryDefaults];
   const dropsStart = hasAutomaticStart && (timeBasisChanges || becomesLive);
   const annotations = readAnnotations(meta);
 
   const conditions: ReadonlyArray<readonly [ChronicleConversionEffect, boolean]> = [
-    ['recordingAtPresentDate', recordsAgain && inDates],
-    ['recordingFromZero', recordsAgain && !inDates],
-    // En durées, l'enregistrement repart de zéro : il ne prolonge pas le dernier état.
-    ['openStateUntilRecording', recordsAgain && inDates && missingEnd],
     ['endReadingRequired',
       becomesManual && hasReadings && missingEnd && isEndRequired({ ...meta, ...metaPatch })],
     ['hoursStayHidden', dateOnly && becomesLive && inDates],
@@ -325,6 +334,7 @@ export function planChronicleConversion(
       effects: [],
       dropsAutomaticStart: false,
       reversible: true,
+      noReturnReason: null,
       needsVideoFile: false,
       patch: null,
     };
@@ -356,6 +366,12 @@ export function planChronicleConversion(
   const videoPath = attachesVideo && isVideoFilePath(context.videoPath) ? context.videoPath : null;
   const needsVideoFile = allowed && attachesVideo && videoPath === null && !hasVideoFile;
 
+  const readingsStayManual =
+    before.entry === 'live' && after.entry === 'manual' && context.hasReadings;
+  const noReturnReason: ChronicleConversionNoReturn | null = attachesVideo
+    ? 'videoAttached'
+    : readingsStayManual ? 'readingsStayManual' : null;
+
   return {
     from,
     to: targetTypeId,
@@ -364,7 +380,8 @@ export function planChronicleConversion(
     effects,
     dropsAutomaticStart:
       before.timeBasis !== after.timeBasis || (before.entry === 'manual' && after.entry === 'live'),
-    reversible: !attachesVideo,
+    reversible: noReturnReason === null,
+    noReturnReason,
     needsVideoFile,
     patch:
       allowed && !needsVideoFile
