@@ -82,7 +82,11 @@ bash e2e/web/backup.sh
 (cd e2e/web && npm run load)
 ```
 
-La [CI web](../.github/workflows/web-ci.yml) vérifie les suites du code partagé, l’API, les [migrations, la reprise et la concurrence sur PostgreSQL](../e2e/web/postgres.sh), le frontend, les tags, les trois moteurs de navigateur, la réouverture des téléchargements par le bureau et la restauration chiffrée. L’essai de charge est séparé. Il vérifie 50 sessions sur la même adresse IP, une écriture toutes les cinq secondes par session et un 95e centile sous 300 ms. Il ne mesure ni le site réel ni les postes de cours. Compléter par les [essais du bureau](plans/20261217-recette-bureau.md) et la recette manuelle de la [revue](plans/20261217-version-web-etudiante-revue.md).
+La [CI web](../.github/workflows/web-ci.yml) d’une pull request se limite à l’essentiel, en tâches parallèles d’environ cinq minutes : code partagé, API, [migrations, reprise et concurrence sur PostgreSQL](../e2e/web/postgres.sh), frontend, tags, parcours dans Chromium et restauration chiffrée. Un tag web ne relance que les règles de publication et trois parcours dans Chromium (accès, session, parcours principal), sur les images construites comme en production.
+
+Les essais longs se lancent en local avec les commandes ci-dessus, avant de publier un changement qui touche la vidéo, les fichiers ou la compatibilité entre navigateurs : Firefox, WebKit, vidéo de 1,1 Go et réouverture des téléchargements par le bureau. GitHub peut aussi les lancer à la demande (onglet Actions, « Web CI », « Run workflow »), jamais automatiquement.
+
+L’essai de charge est séparé. Il vérifie 50 sessions sur la même adresse IP, une écriture toutes les cinq secondes par session et un 95e centile sous 300 ms. Il ne mesure ni le site réel ni les postes de cours. Compléter par les [essais du bureau](plans/20261217-recette-bureau.md) et la recette manuelle de la [revue](plans/20261217-version-web-etudiante-revue.md).
 
 Pour rejouer la comparaison depuis la racine après la compilation du [bundle de l’API](../api/README.md#compiler-et-bundler), utiliser uniquement des exports synthétiques. Le [test du bureau](../api/test/desktop/lifecycle.cjs) crée une base temporaire pour chaque fichier, importe le téléchargement, réexporte et compare nom, mode, protocole, types, dates et relevés.
 
@@ -95,8 +99,8 @@ unset ACTOGRAPH_WEB_TEST_EXPORT
 ```
 
 
-### Vidéo locale dans la CI
+### Vidéo locale
 
-Chaque navigateur doit décoder le MP4 synthétique dont les images commencent au-delà de 1 Gio et vérifier les déplacements à 1 et 9 secondes. Un second scénario contrôle le détachement, le retour dans la fenêtre principale et la resélection après rechargement. Les deux contrôlent l’absence d’envoi de la vidéo.
+Ces essais ne tournent pas à chaque pull request. Chaque navigateur doit décoder le MP4 synthétique dont les images commencent au-delà de 1 Gio et vérifier les déplacements à 1 et 9 secondes. Un second scénario contrôle le détachement, le retour dans la fenêtre principale et la resélection après rechargement. Les deux contrôlent l’absence d’envoi de la vidéo.
 
-Sur les machines Linux hébergées de GitHub, WebKit peut signaler `MediaError 4` après plusieurs ouvertures du fichier synthétique de 1,1 Go. Pour le second scénario uniquement, la CI utilise le MP4 original sans remplissage dans WebKit. Chromium et Firefox conservent les 1,1 Go pour les deux scénarios. En local, le scénario complet sur le grand fichier reste celui par défaut pour les trois moteurs. Pour le rejouer, lancer `npm test -- --grep @large-video` depuis `e2e/web` avec la pile locale active.
+Sur les machines Linux hébergées de GitHub, WebKit peut signaler `MediaError 4` après plusieurs ouvertures du fichier synthétique de 1,1 Go. Pour le second scénario uniquement, la CI à la demande utilise le MP4 original sans remplissage dans WebKit. Chromium et Firefox conservent les 1,1 Go pour les deux scénarios. En local, le scénario complet sur le grand fichier reste celui par défaut pour les trois moteurs. Pour le rejouer, lancer `npm test -- --grep @large-video` depuis `e2e/web` avec la pile locale active.
