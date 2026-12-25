@@ -1,5 +1,5 @@
 <template>
-  <h2 class="text-h5 q-mb-md text-weight-medium text-center">
+  <h2 class="text-h5 q-mb-md text-weight-medium">
     {{ $props.title }}
   </h2>
 </template>

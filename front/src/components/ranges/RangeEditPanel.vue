@@ -224,10 +224,10 @@ export default defineComponent({
 .range-edit-panel {
   position: fixed;
   z-index: 3000;
-  background: #fff;
+  background: var(--surface);
   border-radius: 8px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--line);
 }
 
 .range-edit-panel__sentences {

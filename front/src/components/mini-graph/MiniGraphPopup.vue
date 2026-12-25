@@ -111,10 +111,10 @@ export default defineComponent({
 </script>
 
 <style scoped>
-.mini-graph-popup { width: 100vw; height: 100vh; overflow: hidden; display: flex; flex-direction: column; background: white; color: #243447; }
-.popup-header { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid #e2e8ee; background: #f5f8fa; }
-.popup-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; color: #697888; }
+.mini-graph-popup { width: 100vw; height: 100vh; overflow: hidden; display: flex; flex-direction: column; background: var(--surface); color: var(--text-strong); }
+.popup-header { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface-raised); }
+.popup-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; color: var(--text-muted); }
 .popup-content { flex: 1; min-height: 0; }
 .popup-status { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
-footer { padding: 5px 12px; font-size: 11px; color: #697888; border-top: 1px solid #edf0f4; }
+footer { padding: 5px 12px; font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--line); }
 </style>

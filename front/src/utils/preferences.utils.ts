@@ -1,6 +1,6 @@
 import { isWeb } from 'src/platform/runtime';
 
-const PREFERENCES_STORAGE_KEY = 'actograph_preferences';
+export const PREFERENCES_STORAGE_KEY = 'actograph_preferences';
 
 export interface IActographPreferences {
   locale: string;

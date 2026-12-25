@@ -41,9 +41,9 @@ export default defineComponent({
 
 <style lang="scss" scoped>
 .q-chip {
-  color: var(--primary);
+  color: var(--text-strong);
   font-weight: 600;
-  background-color: #fff;
+  background: transparent;
   border: 1px solid var(--accent);
   padding-top: 0;
   padding-bottom: 0;

@@ -258,7 +258,7 @@ export default defineComponent({
   position: absolute;
   inset: 0;
   z-index: 1000;
-  background: rgba(252, 252, 252, 0.85);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
   backdrop-filter: blur(1px);
   pointer-events: all;
 }

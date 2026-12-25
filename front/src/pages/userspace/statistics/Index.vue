@@ -23,7 +23,7 @@
         <q-tabs
           v-model="state.activeTab"
           dense
-          class="text-grey-7"
+          class="text-grey-8"
           active-color="primary"
           indicator-color="primary"
           align="left"
@@ -293,14 +293,14 @@ export default defineComponent({
 }
 
 .statistics-export-btn {
-  background-color: rgba(255, 255, 255, 0.9);
+  background-color: var(--surface);
   border-radius: 4px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .student-stats-notice {
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  background: rgba(0, 0, 0, 0.02);
+  border: 1px solid var(--line);
+  background: var(--tint);
   font-size: 0.85rem;
 }
 </style>

@@ -250,7 +250,7 @@ export default defineComponent({
 
 .graph-tools-bar__choices {
   overflow: hidden;
-  border: 1px solid rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--line);
   border-radius: 8px;
 }
 
@@ -258,7 +258,7 @@ export default defineComponent({
   display: inline-flex;
 
   & + & {
-    border-left: 1px solid rgba(0, 0, 0, 0.24);
+    border-left: 1px solid var(--line);
   }
 
   :deep(.q-btn) {

@@ -222,16 +222,16 @@ export default defineComponent({
 </script>
 
 <style scoped>
-.mini-graph-panel { position: fixed; z-index: 2500; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #cbd5df; border-radius: 10px; background: white; box-shadow: 0 12px 40px #23304730, 0 2px 8px #23304718; color: #243447; }
-.mini-graph-header { display: flex; align-items: center; gap: 3px; padding: 5px 8px 5px 4px; background: #f5f8fa; border-bottom: 1px solid #e2e8ee; flex: 0 0 40px; }
+.mini-graph-panel { position: fixed; z-index: 2500; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 12px 40px #23304730, 0 2px 8px #23304718; color: var(--text-strong); }
+.mini-graph-header { display: flex; align-items: center; gap: 3px; padding: 5px 8px 5px 4px; background: var(--surface-raised); border-bottom: 1px solid var(--line); flex: 0 0 40px; }
 .mini-graph-drag { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; align-self: stretch; cursor: move; touch-action: none; user-select: none; }
 .mini-graph-heading { font-size: 13px; font-weight: 600; white-space: nowrap; }
-.mini-graph-name { margin-left: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #697888; }
+.mini-graph-name { margin-left: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-muted); }
 .mini-graph-content { flex: 1; min-height: 0; }
-.mini-graph-footer { display: flex; align-items: center; gap: 16px; flex: 0 0 27px; padding: 0 26px 0 12px; border-top: 1px solid #edf0f4; color: #697888; font-size: 11px; }
+.mini-graph-footer { display: flex; align-items: center; gap: 16px; flex: 0 0 27px; padding: 0 26px 0 12px; border-top: 1px solid var(--line); color: var(--text-muted); font-size: 11px; }
 .mini-graph-selection { display: flex; align-items: center; gap: 5px; }
 .mini-graph-selection i { display: inline-block; height: 12px; border-left: 2px solid #d33b68; }
-.mini-graph-resize { position: absolute; bottom: 0; right: 0; display: grid; place-items: center; width: 25px; height: 25px; color: #8190a0; cursor: nwse-resize; touch-action: none; }
+.mini-graph-resize { position: absolute; bottom: 0; right: 0; display: grid; place-items: center; width: 25px; height: 25px; color: var(--text-muted); cursor: nwse-resize; touch-action: none; }
 .mini-graph-drag:focus-visible, .mini-graph-resize:focus-visible { outline: 2px solid var(--q-primary); outline-offset: -2px; }
 @media (max-width: 600px) { .mini-graph-name { display: none; } }
 </style>

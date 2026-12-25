@@ -181,7 +181,7 @@ export default defineComponent({
 
   &__item {
     padding: 12px;
-    border: 1px solid var(--button-rest-bg);
+    border: 1px solid var(--line);
     border-radius: 8px;
 
     &--new {

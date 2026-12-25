@@ -31,7 +31,7 @@
               round
               dense
               size="xs"
-              color="dark"
+              color="primary"
               icon="delete"
               :disable="!canClearAll"
               :aria-label="t('readingsUi.clearAllReadings')"
@@ -222,7 +222,7 @@
             round
             dense
             size="xs"
-            color="dark"
+            color="primary"
             icon="delete"
             :aria-label="t('readingsUi.deleteReadingOk')"
             @click.stop="emitRemoveReading(props.row)"
@@ -932,7 +932,7 @@ export default defineComponent({
 }
 
 .comment-reading {
-  color: #3b82f6;
+  color: var(--text-link);
   font-weight: 500;
 }
 
@@ -987,13 +987,13 @@ export default defineComponent({
 
 <style scoped>
 .readings-label-header { display: inline-flex; align-items: center; gap: 4px; }
-.readings-header-add { min-width: 24px; min-height: 24px; color: var(--accent-strong); }
+.readings-header-add { min-width: 24px; min-height: 24px; color: var(--accent-text); }
 .readings-label-cell { display: inline-flex; align-items: center; gap: 5px; }
 .readings-category-dot { display: inline-block; flex: 0 0 7px; height: 7px; border-radius: 50%; }
 .readings-row-add {
   min-width: 24px;
   min-height: 24px;
-  color: var(--accent-strong);
+  color: var(--accent-text);
 }
 .readings-row-add:focus-visible { outline: 2px solid var(--accent); }
 .readings-workspace-spacer { pointer-events: none; }

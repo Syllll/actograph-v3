@@ -4,7 +4,7 @@
       <DCard class="full-width" style="max-width: 28rem" card-class="bg-secondary">
         <div class="q-pa-sm">
           <div class="row items-center justify-between q-mb-lg">
-            <img src="actograph_logo_med.jpeg" alt="ActoGraph" width="104" />
+            <AppLogo :width="104" />
             <q-btn-toggle
               v-model="locale" :options="languages" :aria-label="$t('preferences.language')"
               flat dense toggle-color="accent-strong" @update:model-value="changeLocale"
@@ -86,6 +86,7 @@
 import { computed, defineComponent, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import AppLogo from 'src/components/app-logo/AppLogo.vue';
 import { useAuth } from '@lib-improba/composables/use-auth';
 import { webDestination } from 'src/platform/web-session';
 import { CONNECT_PATH } from 'src/platform/web-connect';
@@ -93,6 +94,7 @@ import { siteUrl } from 'src/platform/site';
 import { loadPreferences, savePreferences } from 'src/utils/preferences.utils';
 
 export default defineComponent({
+  components: { AppLogo },
   name: 'WebLogin',
   setup() {
     const { locale } = useI18n();
@@ -156,7 +158,7 @@ export default defineComponent({
   min-height: 100%;
   background: linear-gradient(160deg, var(--secondary), var(--primary-lowest));
 }
-.web-warning { background: #fff3e7; color: #752c0b; }
+.web-warning { background: var(--notice-bg); color: var(--notice-text); }
 .demo {
   border-inline-start: 4px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--secondary));

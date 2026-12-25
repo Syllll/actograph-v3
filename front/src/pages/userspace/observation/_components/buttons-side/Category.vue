@@ -465,7 +465,7 @@ export default defineComponent({
 
 <style scoped>
 .category-group {
-  color: var(--q-grey-7, #616161);
+  color: var(--text-muted);
   font-style: italic;
   line-height: 1.1;
 }
@@ -474,14 +474,8 @@ export default defineComponent({
   border-radius: 8px;
   transition: box-shadow 0.3s ease, transform 0.2s ease;
   position: relative;
-  background-color: #f9f9f9;
+  background-color: var(--surface-raised);
   margin-bottom: 16px;
-}
-
-/* Thème sombre : carte plus claire que le fond du panneau (var(--secondary-high)),
-   pour un effet de relief, au lieu du gris clair fixe qui restait blanc quel que soit le thème */
-.body--dark .category-container {
-  background-color: var(--secondary-high);
 }
 
 .category-container:hover {
@@ -514,7 +508,7 @@ export default defineComponent({
   align-items: flex-end;
   justify-content: flex-end;
   cursor: nwse-resize;
-  color: var(--grey-7, #616161);
+  color: var(--text-muted);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease, color 0.2s ease;
@@ -549,18 +543,10 @@ export default defineComponent({
   font-size: calc(18px * var(--ui-scale, 1));
 }
 
-.body--dark .resize-handle {
-  color: rgba(255, 255, 255, 0.55);
-}
-
 .category-header {
   padding: calc(16px * var(--ui-scale, 1));
   padding-bottom: calc(8px * var(--ui-scale, 1));
-  border-bottom: 1px solid #eaeaea;
-}
-
-.body--dark .category-header {
-  border-bottom-color: rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid var(--line);
 }
 
 .category-title {
@@ -576,14 +562,8 @@ export default defineComponent({
 }
 
 .category-description {
-  color: #666;
+  color: var(--text-muted);
   font-size: calc(12px * var(--ui-scale, 1));
-}
-
-.body--dark .category-description {
-  /* 0.75 et non 0.6 : sur le fond de carte var(--secondary-high) (#445a78),
-     0.6 ne donne qu'un contraste ~3.7:1 (sous le seuil de lisibilité 4.5:1) */
-  color: rgba(255, 255, 255, 0.75);
 }
 
 .category-content {

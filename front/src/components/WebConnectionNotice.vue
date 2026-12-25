@@ -106,8 +106,8 @@ export default defineComponent({
 
 <style scoped>
 .web-connection-notice, .web-warning {
-  background: #fff3e7;
-  color: #752c0b;
+  background: var(--notice-bg);
+  color: var(--notice-text);
 }
 .web-connection-notice {
   display: flex;
@@ -117,7 +117,7 @@ export default defineComponent({
   padding: calc(3px + env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 3px max(8px, env(safe-area-inset-left));
   font-size: 13px;
   line-height: 1.3;
-  border-bottom: 1px solid #f4cfb3;
+  border-bottom: 1px solid var(--notice-line);
 }
 .web-mode {
   display: inline-flex;
@@ -147,7 +147,8 @@ export default defineComponent({
 @media (max-width: 700px) {
   .web-connection-notice { gap: 6px; font-size: 12px; }
   .web-mode { padding-inline: 5px; }
-  .web-summary { flex-direction: column; }
+  /* Une seule ligne : le stockage reste expliqué derrière le bouton d'information. */
+  .web-summary span { display: none; }
 }
 @media (max-width: 380px) {
   .web-mode { flex-direction: column; gap: 1px; font-size: 11px; }

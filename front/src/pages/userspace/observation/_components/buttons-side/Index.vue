@@ -1255,7 +1255,7 @@ export default defineComponent({
 
 .paused-overlay-subtitle {
   font-size: 13px;
-  color: var(--text-secondary, #666);
+  color: var(--text-muted);
 }
 
 .body--dark .paused-overlay-subtitle {
@@ -1295,10 +1295,10 @@ export default defineComponent({
   position: relative;
   flex: 1 1 auto;
   width: 100%;
-  border: 1px dashed #ddd;
+  border: 1px dashed var(--line);
   border-radius: 8px;
   padding: 16px;
-  background-color: #fcfcfc;
+  background-color: var(--surface);
   min-height: 100%;
   box-sizing: border-box;
 }
@@ -1336,7 +1336,7 @@ export default defineComponent({
 }
 
 .no-data {
-  color: #777;
+  color: var(--text-muted);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1355,7 +1355,7 @@ export default defineComponent({
 }
 
 .no-protocol-link {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: underline;
   font-weight: 500;
 }

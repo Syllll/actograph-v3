@@ -248,7 +248,7 @@ export default defineComponent({
 
 <style lang="scss" scoped>
 .atelier-header {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid var(--line);
 }
 
 .atelier-header__name :deep(input) {
@@ -258,8 +258,8 @@ export default defineComponent({
 
 .atelier-hint {
   min-height: 32px;
-  background: #f5f7fa;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  background: var(--tint);
+  border-bottom: 1px solid var(--line);
 }
 
 .atelier-body {

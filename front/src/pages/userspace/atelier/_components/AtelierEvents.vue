@@ -195,12 +195,12 @@ export default defineComponent({
   border-radius: 4px;
 
   &:hover {
-    background: rgba(0, 0, 0, 0.03);
+    background: var(--tint);
   }
 }
 
 .atelier-events__icon {
-  color: rgba(0, 0, 0, 0.45);
+  color: var(--text-muted);
   font-size: 18px;
 }
 

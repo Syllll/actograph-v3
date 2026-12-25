@@ -28,7 +28,7 @@
             />
           </q-item-section>
           <q-item-section>
-            <q-item-label :class="{ 'text-weight-bold': methods.isActive(obs.id) }">
+            <q-item-label class="text-weight-medium" :class="{ 'text-weight-bold': methods.isActive(obs.id) }">
               {{ obs.name }}
             </q-item-label>
           </q-item-section>
@@ -217,7 +217,7 @@ export default defineComponent({
   .observation-item {
     overflow-wrap: anywhere;
     border-radius: 0.25rem;
-    color: var(--primary);
+    color: var(--text-strong);
     transition: background 0.15s ease;
     min-height: 40px;
     padding-top: 4px;
@@ -230,13 +230,13 @@ export default defineComponent({
 
   /* Quasar $primary is unset → Material blue on .q-item--active. Match drawer .active. */
   .observation-item.active-item {
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--button-rest-bg);
     box-shadow: inset 3px 0 0 var(--accent);
   }
 
   .observation-item :deep(.q-item__label--caption) {
-    color: var(--neutral);
+    color: var(--text-muted);
   }
 }
 </style>

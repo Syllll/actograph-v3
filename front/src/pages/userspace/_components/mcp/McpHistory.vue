@@ -199,8 +199,8 @@ export default defineComponent({
   margin: 8px 0;
   padding: 10px;
   border-radius: 8px;
-  background: #fff3e7;
-  color: #752c0b;
+  background: var(--notice-bg);
+  color: var(--notice-text);
 
   .q-icon {
     flex: none;

@@ -71,25 +71,21 @@
 }
 
 .observation-toolbar-control.q-btn.observation-toolbar-btn--filled {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: #fff;
-  border-color: var(--accent);
+  border-color: var(--accent-strong);
 }
 
 .observation-toolbar-control.q-btn.observation-toolbar-btn--ghost {
-  background: #fff;
-  color: var(--primary);
-  border-color: var(--primary);
-}
-
-.body--dark .observation-toolbar-control.q-btn.observation-toolbar-btn--ghost {
-  background: transparent;
+  background: var(--surface);
+  color: var(--text-strong);
+  border-color: var(--text-strong);
 }
 
 .observation-toolbar-chip {
   border-radius: 16px;
   background: rgba(31, 41, 55, 0.08);
-  color: var(--primary);
+  color: var(--text-strong);
 }
 
 .body--dark .observation-toolbar-chip {
@@ -98,7 +94,7 @@
 }
 
 .observation-toolbar-chip--timer {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: #fff;
-  border-color: var(--accent);
+  border-color: var(--accent-strong);
 }

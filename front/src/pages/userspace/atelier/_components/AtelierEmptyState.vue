@@ -76,9 +76,9 @@ export default defineComponent({
 <style scoped lang="scss">
 .atelier-empty__card {
   max-width: 520px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
 }
 
 .atelier-empty__steps {

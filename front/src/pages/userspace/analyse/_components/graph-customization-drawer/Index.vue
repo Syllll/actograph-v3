@@ -81,19 +81,6 @@
                 ]"
               />
 
-              <!-- Mode d'affichage (ponctuelle : Normal ou Trait vertical) -->
-              <div class="cell-select">
-                <DisplayModeSelect
-                  :discrete="methods.isDiscreteCategory(category)"
-                  :display-mode="methods.getCategoryDisplayMode(category)"
-                  :support-category-id="methods.getCategorySupportCategoryId(category)"
-                  :support-options="methods.getSupportOptions(category.id)"
-                  :support-group-name="methods.getCategorySupportGroupName(category)"
-                  :group-options="groupOptions"
-                  @change="methods.onCategoryDisplayChoice(category.id, $event)"
-                />
-              </div>
-
               <!-- Couleur -->
               <div class="cell-color">
                 <div
@@ -110,6 +97,19 @@
                 >
                   <q-tooltip>{{ $t('graphUi.chooseColorTitle') }}</q-tooltip>
                 </div>
+              </div>
+
+              <!-- Mode d'affichage (ponctuelle : Normal ou Trait vertical) -->
+              <div class="cell-select">
+                <DisplayModeSelect
+                  :discrete="methods.isDiscreteCategory(category)"
+                  :display-mode="methods.getCategoryDisplayMode(category)"
+                  :support-category-id="methods.getCategorySupportCategoryId(category)"
+                  :support-options="methods.getSupportOptions(category.id)"
+                  :support-group-name="methods.getCategorySupportGroupName(category)"
+                  :group-options="groupOptions"
+                  @change="methods.onCategoryDisplayChoice(category.id, $event)"
+                />
               </div>
 
               <!-- Épaisseur -->
@@ -160,6 +160,24 @@
                   class="observable-label-cell"
                 />
 
+                <!-- Couleur -->
+                <div class="cell-color">
+                  <div
+                    class="color-preview-compact"
+                    :style="{
+                      backgroundColor: methods.getObservableColor(observable.id, category.id) || DEFAULT_GRAPH_COLOR,
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '4px',
+                      border: '1px solid rgba(0,0,0,0.2)',
+                      cursor: 'pointer',
+                    }"
+                    @click="methods.openColorPicker('observable', observable.id, methods.getObservableColor(observable.id, category.id))"
+                  >
+                    <q-tooltip>{{ $t('graphUi.chooseColorTitle') }}</q-tooltip>
+                  </div>
+                </div>
+
                 <!-- Étiquette dans la frise ou en haut des traits (colonne du mode d'affichage) -->
                 <div
                   v-if="methods.showsFriezeLabelColumn(category)"
@@ -182,24 +200,6 @@
                   </q-checkbox>
                 </div>
                 <div v-else class="cell-select" aria-hidden="true" />
-
-                <!-- Couleur -->
-                <div class="cell-color">
-                  <div
-                    class="color-preview-compact"
-                    :style="{
-                      backgroundColor: methods.getObservableColor(observable.id, category.id) || DEFAULT_GRAPH_COLOR,
-                      width: '28px',
-                      height: '28px',
-                      borderRadius: '4px',
-                      border: '1px solid rgba(0,0,0,0.2)',
-                      cursor: 'pointer',
-                    }"
-                    @click="methods.openColorPicker('observable', observable.id, methods.getObservableColor(observable.id, category.id))"
-                  >
-                    <q-tooltip>{{ $t('graphUi.chooseColorTitle') }}</q-tooltip>
-                  </div>
-                </div>
 
                 <!-- Épaisseur -->
                 <div class="cell-stroke">
@@ -951,7 +951,7 @@ export default defineComponent({
 
 .drawer-header {
   flex-shrink: 0;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+  border-bottom: 1px solid var(--line);
 }
 
 .drawer-content {
@@ -969,8 +969,18 @@ export default defineComponent({
   // (voir node_modules/quasar/src/components/scroll-area/QScrollArea.sass) : sans !important ici,
   // la barre horizontale reste invisible et non cliquable au repos.
   :deep(.q-scrollarea__thumb) {
-    opacity: 1 !important;
+    opacity: 0.55 !important;
     pointer-events: auto !important;
+    border-radius: 4px;
+    background: var(--control);
+  }
+
+  :deep(.q-scrollarea__thumb--v) {
+    width: 6px;
+  }
+
+  :deep(.q-scrollarea__thumb--h) {
+    height: 6px;
   }
 }
 
@@ -991,8 +1001,8 @@ export default defineComponent({
   grid-template-columns:
     var(--gc-col-visible)
     var(--gc-col-name)
-    var(--gc-col-display)
     var(--gc-col-color)
+    var(--gc-col-display)
     var(--gc-col-stroke)
     var(--gc-col-pattern);
   column-gap: 8px;
@@ -1087,8 +1097,8 @@ export default defineComponent({
 .drawer-group-title {
   padding: 4px 0 6px;
   margin-bottom: 8px;
-  border-bottom: 2px solid rgba(0, 0, 0, 0.12);
-  color: #4b5563;
+  border-bottom: 2px solid var(--line);
+  color: var(--text-muted);
 }
 
 .category-container {
@@ -1101,7 +1111,7 @@ export default defineComponent({
 
 .category-row {
   position: relative;
-  background-color: color-mix(in srgb, var(--q-primary) 5%, transparent);
+  background-color: var(--tint);
   border-radius: 4px 4px 0 0;
   transition: background-color 0.2s ease;
 
@@ -1113,11 +1123,11 @@ export default defineComponent({
     bottom: 0;
     width: 3px;
     border-radius: 4px 0 0 0;
-    background-color: var(--q-primary);
+    background-color: var(--control);
   }
 
   &:hover {
-    background-color: color-mix(in srgb, var(--q-primary) 8%, transparent);
+    background-color: color-mix(in srgb, var(--control) 16%, transparent);
   }
 }
 
@@ -1126,7 +1136,7 @@ export default defineComponent({
   border-radius: 0 0 4px 4px;
   padding-top: 4px;
   padding-bottom: 4px;
-  background-color: rgba(0, 0, 0, 0.01);
+  background-color: transparent;
 
   &::before {
     content: '';
@@ -1136,7 +1146,7 @@ export default defineComponent({
     bottom: 0;
     width: 3px;
     border-radius: 0 0 0 2px;
-    background-color: rgba(0, 0, 0, 0.1);
+    background-color: var(--line);
   }
 }
 
@@ -1146,7 +1156,7 @@ export default defineComponent({
   margin-left: 0;
   
   &:hover {
-    background-color: rgba(0, 0, 0, 0.03);
+    background-color: var(--tint);
   }
   
   &:not(:last-child) {

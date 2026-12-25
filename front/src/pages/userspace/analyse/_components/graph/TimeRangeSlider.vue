@@ -428,8 +428,8 @@ export default defineComponent({
   align-items: center;
   gap: 2px 8px;
   flex-shrink: 0;
-  border-top: 1px solid rgba(0, 0, 0, 0.1);
-  background-color: rgba(255, 255, 255, 0.95);
+  border-top: 1px solid var(--line);
+  background-color: var(--surface);
 }
 
 .time-range-field-wrapper {
@@ -502,7 +502,7 @@ export default defineComponent({
   bottom: 0;
   height: 5px;
   border-radius: 3px;
-  background-color: rgba(0, 0, 0, 0.12);
+  background-color: var(--line);
   pointer-events: none;
 }
 
@@ -511,7 +511,7 @@ export default defineComponent({
   height: 100%;
   min-width: 6px;
   border-radius: 3px;
-  background-color: var(--q-primary);
+  background-color: var(--control);
   transition: left 0.2s ease, width 0.2s ease;
 }
 </style>

@@ -384,7 +384,7 @@ export default defineComponent({
   right: 0;
   height: 4px;
   border-radius: 2px;
-  background-color: rgba(0, 0, 0, 0.16);
+  background-color: var(--line);
 }
 
 .time-range-track__window {
@@ -392,7 +392,7 @@ export default defineComponent({
   top: 12px;
   height: 8px;
   border-radius: 4px;
-  background-color: var(--q-primary);
+  background-color: var(--control);
   cursor: grab;
   outline: none;
 
@@ -407,9 +407,9 @@ export default defineComponent({
   width: 20px;
   height: 20px;
   margin-left: -10px;
-  border: 2px solid white;
+  border: 2px solid var(--surface);
   border-radius: 50%;
-  background-color: var(--q-primary);
+  background-color: var(--control);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   cursor: ew-resize;
   outline: none;
@@ -442,8 +442,8 @@ export default defineComponent({
   bottom: 100%;
   padding: 2px 8px;
   border-radius: 4px;
-  background-color: var(--q-primary);
-  color: white;
+  background-color: var(--control);
+  color: var(--surface);
   font-size: 12px;
   white-space: nowrap;
   pointer-events: none;

@@ -1,5 +1,5 @@
 import { boot } from 'quasar/wrappers';
-import { loadPreferences } from '@utils/preferences.utils';
+import { loadPreferences, PREFERENCES_STORAGE_KEY } from '@utils/preferences.utils';
 
 export default boot(({ app }) => {
   const prefs = loadPreferences();
@@ -18,5 +18,9 @@ export default boot(({ app }) => {
     | undefined;
   if ($q?.dark) {
     $q.dark.set(prefs.darkMode);
+    // Fenêtres et onglets détachés : le thème choisi ailleurs s'applique aussitôt.
+    window.addEventListener('storage', (event) => {
+      if (event.key === PREFERENCES_STORAGE_KEY) $q.dark.set(loadPreferences().darkMode);
+    });
   }
 });

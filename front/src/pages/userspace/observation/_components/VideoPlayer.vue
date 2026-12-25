@@ -1139,8 +1139,8 @@ export default defineComponent({
 
 <style scoped>
 .video-player-container {
-  background-color: var(--background);
-  border-bottom: 1px solid var(--separator);
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--line);
   height: 100%;
   overflow: hidden;
   display: flex;
@@ -1231,7 +1231,7 @@ export default defineComponent({
   top: 0;
   left: 0;
   height: 100%;
-  background-color: var(--primary);
+  background-color: var(--accent);
   border-radius: 2px;
   transition: width 0.1s linear;
 }
@@ -1268,8 +1268,8 @@ export default defineComponent({
 }
 
 .video-controls {
-  background-color: rgba(255, 255, 255, 0.95);
-  border-top: 1px solid var(--separator);
+  background-color: var(--surface);
+  border-top: 1px solid var(--line);
   flex: 0 0 auto;
 }
 
@@ -1281,8 +1281,8 @@ export default defineComponent({
 }
 
 .no-video-message {
-  background-color: var(--background);
-  border-bottom: 1px solid var(--separator);
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--line);
   overflow: hidden;
   flex: 1;
   min-height: 200px;

@@ -132,7 +132,7 @@ export default defineComponent({
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(255, 255, 255, 0.75);
+  background: color-mix(in srgb, var(--page) 75%, transparent);
   z-index: 100;
   pointer-events: none;
 }
@@ -140,6 +140,7 @@ export default defineComponent({
 .box {
   padding: 1rem;
   border-radius: 0.5rem;
-  border: 1px solid $grey-5;
+  border: 1px solid var(--line);
+  background: var(--surface);
 }
 </style>

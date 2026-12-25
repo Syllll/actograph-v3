@@ -211,7 +211,8 @@ export default defineComponent({
 <style scoped lang="scss">
 .graph-scope-warning {
   flex-shrink: 0;
-  background-color: #fff8e1;
+  background-color: var(--notice-bg);
+  color: var(--notice-text);
 }
 
 .canvas-container {

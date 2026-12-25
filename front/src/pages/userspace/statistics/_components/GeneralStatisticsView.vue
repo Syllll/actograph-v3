@@ -214,6 +214,6 @@ export default defineComponent({
 }
 
 .statistics-group-detail-row td {
-  color: var(--q-grey-8, #616161);
+  color: var(--text-muted);
 }
 </style>

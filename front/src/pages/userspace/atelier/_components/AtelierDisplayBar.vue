@@ -113,7 +113,7 @@ export default defineComponent({
 }
 
 .atelier-display {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid var(--line);
   min-height: 40px;
   gap: 4px 16px;
 }

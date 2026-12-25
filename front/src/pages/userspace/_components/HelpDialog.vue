@@ -31,7 +31,6 @@
                 size="28px"
                 color="primary"
                 text-color="white"
-                class="col-auto"
               >
                 {{ i + 1 }}
               </q-avatar>

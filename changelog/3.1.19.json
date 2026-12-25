@@ -1,0 +1,57 @@
+{
+  "version": "3.1.19",
+  "date": "2026-12-25",
+  "targets": [
+    "desktop-test"
+  ],
+  "fr": {
+    "title": "Un vrai mode sombre et un affichage plus lisible",
+    "summary": [
+      "Le mode sombre est refait : toutes les pages, les fenêtres détachées et les menus sont maintenant lisibles. Il s’active dans Préférences › Thème.",
+      "En mode clair, les textes et les boutons orange sont plus contrastés, et les informations secondaires plus discrètes.",
+      "Le logo s’habille d’un petit détail à Noël, au Nouvel An, à Pâques et à Halloween."
+    ],
+    "details": {
+      "added": [
+        "Pendant ces quelques jours de l’année, un petit dessin se pose sur le logo, dans l’application seulement. Vos graphes et vos exports ne changent pas."
+      ],
+      "improved": [
+        "En mode sombre, le graphe et les diagrammes restent sur fond blanc, comme dans l’image exportée : les couleurs que vous avez choisies gardent leur aspect.",
+        "Changer de thème s’applique aussitôt aux fenêtres détachées déjà ouvertes.",
+        "Pendant l’observation, le bouton de l’état en cours est légèrement coloré, en plus de son contour orange.",
+        "Dans le protocole, les catégories ressortent mieux et les boutons d’action sont plus discrets.",
+        "Dans les réglages du graphe, la couleur se trouve juste après le nom et n’est plus coupée sur un petit écran.",
+        "Les chroniques de l’accueil sont plus faciles à parcourir."
+      ],
+      "fixed": [
+        "En mode sombre, plusieurs textes et icônes étaient presque invisibles, notamment dans les barres du graphe et le tableau des relevés.",
+        "Dans l’aide, les numéros des étapes étaient écrasés."
+      ]
+    }
+  },
+  "en": {
+    "title": "A real dark mode and a more readable display",
+    "summary": [
+      "Dark mode has been redone: every page, detached window and menu is now readable. Turn it on in Preferences › Theme.",
+      "In light mode, orange texts and buttons have more contrast, and secondary information is quieter.",
+      "The logo gets a small seasonal detail at Christmas, New Year, Easter and Halloween."
+    ],
+    "details": {
+      "added": [
+        "During these few days of the year, a small drawing sits on the logo, in the application only. Your graphs and exports do not change."
+      ],
+      "improved": [
+        "In dark mode, the graph and the charts stay on a white background, as in the exported image: the colours you chose keep their look.",
+        "Changing the theme applies at once to detached windows that are already open.",
+        "During an observation, the button of the current state is lightly coloured, in addition to its orange outline.",
+        "In the protocol, categories stand out more and action buttons are quieter.",
+        "In the graph settings, the colour comes right after the name and is no longer cut off on a small screen.",
+        "The chronicles on the home page are easier to browse."
+      ],
+      "fixed": [
+        "In dark mode, several texts and icons were almost invisible, especially in the graph toolbars and the readings table.",
+        "In the help window, the step numbers were squashed."
+      ]
+    }
+  }
+}

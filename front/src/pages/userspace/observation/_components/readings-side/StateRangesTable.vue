@@ -149,6 +149,6 @@ export default defineComponent({
   margin-right: 6px;
   vertical-align: middle;
   background: transparent;
-  border: 1px solid rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--line);
 }
 </style>
