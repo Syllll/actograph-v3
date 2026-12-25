@@ -33,7 +33,7 @@ Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le cod
 | **Saisie manuelle** | Reporter des notes prises sur papier, sans enregistrement | Dates ou durées, au choix |
 | **Parcours** 🧪 | Raconter plusieurs années (emplois, formations, lieux de vie) en frises datées | Dates, sans heures |
 
-🧪 Le type s'affiche partout par une puce de couleur, et une chronique peut en changer : l'application annonce ce qui va changer et refuse ce qui ferait perdre des données. Règles : [types de chronique](features/types-de-chronique.md).
+🧪 Le type s'affiche partout par une puce de couleur, et une chronique peut en changer : l'application annonce ce qui va changer et refuse ce qui ferait perdre des données. Une chronique saisie à la main (Saisie manuelle, Parcours) qui a des relevés ne passe pas à l'enregistrement en direct : ce changement reste possible sur une chronique vide. Règles : [types de chronique](features/types-de-chronique.md).
 
 ## Les fonctionnalités, écran par écran
 
@@ -166,13 +166,13 @@ Détails : [statistiques](statistics.md).
 
 ### Préférences
 
-Français ou anglais, thème clair ou sombre. Le bureau vérifie les mises à jour et propose de les installer.
+Français ou anglais, thème clair ou sombre. Un clic sur le profil, en bas à gauche, les ouvre directement 🧪 ; on y trouve aussi le changement de licence sur le bureau, et la page de confidentialité sur le web. Le bureau vérifie les mises à jour et propose de les installer.
 
 🧪 Le thème sombre couvre toutes les pages et les fenêtres détachées. Le graphe et les diagrammes y restent sur fond blanc, identiques à l'image exportée. Le logo affiché dans l'application porte un petit détail à Noël, au Nouvel An, à Pâques et à Halloween.
 
 ### Assistants IA (MCP) 🧪
 
-Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est ouverte aussi en accès étudiant et se règle dans Préférences, section repliée « Assistants IA (MCP) ». Elle est éteinte par défaut sur le bureau. Sur le web, elle est allumée par défaut, mais aucune application n'a d'accès sans l'accord de l'utilisateur.
+Faire travailler son assistant IA (Claude, Cursor, VS Code ou toute application compatible MCP) sur ses chroniques. La fonction est ouverte aussi en accès étudiant et se règle dans Préférences, section repliée « Assistants IA ». Elle est éteinte par défaut sur le bureau. Sur le web, elle est allumée par défaut, mais aucune application n'a d'accès sans l'accord de l'utilisateur.
 
 - **Le protocole se construit avec l'utilisateur, pas à sa place.** L'IA lui demande ce qu'il veut observer, pourquoi, et quelles sont ses hypothèses de départ. S'il ne sait pas, elle suggère des pistes comme le ferait un ergonome senior, et c'est lui qui choisit. Un protocole déjà prêt est créé tel quel ; à partir de notes, l'IA propose un classement et attend l'accord.
 - **La démarche laisse une trace.** ActoGraph refuse une nouvelle catégorie si l'IA ne déclare pas comment elle a été décidée. « Ce que l'IA a fait » montre cette déclaration : d'où vient le protocole, ce que l'utilisateur veut observer, ses hypothèses.

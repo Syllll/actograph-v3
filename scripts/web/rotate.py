@@ -1,11 +1,16 @@
-"""Keep each snapshot for 24 hours, then 14 daily and 8 weekly restore points."""
+"""Keep each snapshot for 24 hours, then one a day for 14 days and 8 weekly points.
+
+The privacy notice announces about two months, whatever the backup schedule.
+"""
 import datetime
 import pathlib
 import sys
 
 
 def obsolete(directory, now=None, suffix='.db.gz.gpg'):
-    cutoff = (now or datetime.datetime.now(datetime.timezone.utc)) - datetime.timedelta(days=1)
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    cutoff = now - datetime.timedelta(days=1)
+    first_day = now.date() - datetime.timedelta(days=13)
     days, weeks = set(), set()
     for path in sorted(directory.glob(f'????????T??????Z{suffix}'), reverse=True):
         if not path.is_file() or path.is_symlink():
@@ -16,7 +21,7 @@ def obsolete(directory, now=None, suffix='.db.gz.gpg'):
         except ValueError:
             continue
         week = date.isocalendar()[:2]
-        daily = len(days) < 14 and date not in days
+        daily = date >= first_day and date not in days
         weekly = len(weeks) < 8 and week not in weeks
         if timestamp < cutoff and not daily and not weekly:
             yield path

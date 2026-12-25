@@ -21,13 +21,14 @@ Le niveau est relu à chaque appel : une licence qui expire sur le bureau, ou un
 
 ## Ce que voit l'utilisateur
 
-**Préférences › Assistants IA (MCP)**, section repliée en bas de la fenêtre :
+**Préférences › Assistants IA**, section repliée en bas de la fenêtre (un clic sur le profil, en bas à gauche, ouvre les préférences) :
 
-- en accès étudiant, une ligne qui annonce les mentions sur les graphes et les statistiques ; elle est reprise dans l'avertissement ci-dessous ;
-- un interrupteur « Autoriser mon assistant IA ». L'allumer ouvre **un seul avertissement** : l'assistant pourra lire, créer, modifier et supprimer les chroniques sans demander à chaque fois ; il a pour consigne de demander l'accord avant trois actions (voir plus bas) ; les 30 derniers changements de chaque chronique et toutes les grosses suppressions s'annulent pendant 30 jours ; l'accès se coupe à tout moment ;
+- à quoi sert la fonction, avec trois exemples, et ce qui protège l'utilisateur ;
+- un interrupteur « Autoriser mon assistant IA ». L'allumer ouvre **un seul avertissement** : l'assistant pourra lire, créer, modifier et supprimer les chroniques sans demander à chaque fois ; il a pour consigne de demander l'accord avant trois actions (voir plus bas) ; ce qu'il lit part chez son fournisseur ; les 30 derniers changements de chaque chronique et toutes les grosses suppressions s'annulent pendant 30 jours ; l'accès se coupe à tout moment ;
 - sur le web, l'interrupteur est déjà allumé : c'est l'écran d'accord de chaque application qui porte cet avertissement, avec le rappel que ce qu'elle lit part chez son fournisseur ;
+- une fois l'interrupteur allumé, en accès étudiant, une ligne qui annonce les mentions sur les graphes et les statistiques ; elle est aussi dans l'avertissement ;
 - l'éteindre coupe l'accès tout de suite, y compris pour un appel en cours à sa prochaine écriture. Le rallumer ne ranime ni l'ancienne clé ni les anciennes connexions ;
-- « Ce que l'IA a fait » : la liste des interventions, avec « Annuler » et, pour une chronique supprimée par l'IA, « Restaurer la chronique ».
+- « Derniers changements de votre assistant », absent tant que l'IA n'a rien changé : la liste des interventions, avec « Annuler » et, pour une chronique supprimée par l'IA, « Restaurer la chronique ».
 
 **Sur le bureau**, la section donne en plus :
 

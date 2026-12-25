@@ -1,7 +1,7 @@
 <template>
   <!-- :disable="props.disable" -->
   <q-btn
-    class="text-text"
+    :class="{ 'text-text': !props.textColor }"
     unelevated
     no-caps
     rounded

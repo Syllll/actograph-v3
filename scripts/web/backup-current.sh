@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Entry point for the service account's daily timer. Only use the active revision.
+# Entry point for the service account's weekly timer. Only use the active revision.
 set -euo pipefail
 case "${1:-}" in
   test|prod) channel=$1 ;;

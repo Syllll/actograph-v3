@@ -32,13 +32,13 @@
           </template>
           <template v-else>
             <p class="q-mb-none">{{ $t('mcp.intro') }}</p>
-            <p
-              v-if="state.settings.access === 'student'"
-              class="q-mb-none text-caption"
-              data-testid="mcp-student"
-            >
-              {{ $t('mcp.studentNotice') }}
-            </p>
+            <ul class="mcp-section__examples">
+              <li v-for="(icon, example) in examples" :key="example">
+                <q-icon :name="icon" size="20px" aria-hidden="true" />
+                <span>{{ $t(`mcp.examples.${example}`) }}</span>
+              </li>
+            </ul>
+            <p class="q-mb-none">{{ $t('mcp.control') }}</p>
             <q-toggle
               :model-value="state.settings.enabled"
               :label="$t('mcp.enable')"
@@ -48,6 +48,13 @@
               data-testid="mcp-switch"
               @update:model-value="methods.onSwitch"
             />
+            <p
+              v-if="state.settings.enabled && state.settings.access === 'student'"
+              class="q-mb-none text-caption"
+              data-testid="mcp-student"
+            >
+              {{ $t('mcp.studentNotice') }}
+            </p>
             <McpDesktopAccess
               v-if="state.settings.enabled && state.settings.desktop"
               :access="state.settings.desktop"
@@ -80,6 +87,13 @@ import McpConnections from './McpConnections.vue';
 import McpDesktopAccess from './McpDesktopAccess.vue';
 import McpHistory from './McpHistory.vue';
 import McpWarningDialog from './McpWarningDialog.vue';
+
+/** Ce que l'on peut demander, avec son icône. */
+const examples = {
+  tidy: 'mdi-auto-fix',
+  protocol: 'mdi-flask-outline',
+  results: 'mdi-chart-timeline-variant',
+};
 
 /** Null si ce serveur n'offre pas la fonction. */
 const present = (settings: McpSettings | null) =>
@@ -187,7 +201,7 @@ export default defineComponent({
       root.value?.scrollIntoView?.({ block: 'start' });
     });
 
-    return { root, state, methods };
+    return { root, state, examples, methods };
   },
 });
 </script>
@@ -196,5 +210,24 @@ export default defineComponent({
 .mcp-section {
   gap: 16px;
   overflow-wrap: anywhere;
+
+  &__examples {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .q-icon {
+      flex: none;
+      color: var(--accent-text);
+    }
+  }
 }
 </style>

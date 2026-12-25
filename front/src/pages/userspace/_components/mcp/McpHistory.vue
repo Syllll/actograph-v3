@@ -1,5 +1,6 @@
 <template>
-  <section>
+  <!-- Rien à annuler, rien à montrer. -->
+  <section v-if="state.failed || state.lost || state.items.length" data-testid="mcp-history">
     <div class="row items-center justify-between">
       <div class="text-weight-medium">{{ $t('mcp.history.title') }}</div>
       <q-btn
@@ -12,15 +13,14 @@
         @click="methods.load"
       />
     </div>
-    <p class="q-mb-none text-caption" data-testid="mcp-history-keep">{{ $t('mcp.history.keep') }}</p>
+    <p v-if="state.items.length" class="q-mb-none text-caption" data-testid="mcp-history-keep">
+      {{ $t('mcp.history.keep') }}
+    </p>
     <div v-if="state.lost" role="status" class="mcp-history__lost" data-testid="mcp-undo-lost">
       <q-icon name="info" size="20px" aria-hidden="true" />
       <span>{{ $t(`mcp.history.${state.lost}`) }} {{ $t('mcp.history.undoneHere') }}</span>
     </div>
     <p v-if="state.failed" role="alert" class="q-mb-none">{{ $t('mcp.history.loadFailed') }}</p>
-    <p v-else-if="state.loaded && !state.items.length" class="q-mb-none">
-      {{ $t('mcp.history.empty') }}
-    </p>
     <q-list separator class="mcp-history">
       <q-item v-for="item in state.items" :key="item.id" class="q-px-none" data-testid="mcp-intervention">
         <q-item-section>
@@ -94,7 +94,6 @@ export default defineComponent({
     const state = reactive({
       items: [] as McpIntervention[],
       loading: false,
-      loaded: false,
       failed: false,
       undoing: null as number | null,
       /** Ce que la dernière annulation a défait en plus, à dire tant qu'on est là. */
@@ -110,7 +109,6 @@ export default defineComponent({
           const items = await mcpService.interventions();
           if (current !== generation) return;
           state.items = items;
-          state.loaded = true;
           state.failed = false;
         } catch {
           if (current === generation) state.failed = true;

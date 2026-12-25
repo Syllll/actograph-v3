@@ -1,6 +1,14 @@
 export default {
-  title: 'Assistants IA (MCP)',
-  intro: 'Laissez votre assistant IA travailler sur vos chroniques (toute application compatible MCP).',
+  title: 'Assistants IA',
+  intro:
+    'Vous utilisez déjà un assistant comme Claude ? Reliez-le à ActoGraph et demandez-lui un coup de main, avec vos mots. Par exemple :',
+  examples: {
+    tidy: 'remettre au propre des relevés saisis à la volée ;',
+    protocol: 'préparer un protocole d’observation ;',
+    results: 'sortir des statistiques ou un graphe.',
+  },
+  control:
+    'Vous gardez la main : rien ne se fait sans votre accord de départ, ses changements récents s’annulent, et vous coupez l’accès quand vous voulez.',
   enable: 'Autoriser mon assistant IA',
   undo: 'Annuler',
   retry: 'Réessayer',
@@ -21,6 +29,7 @@ export default {
       'Votre assistant IA pourra lire, créer, modifier et supprimer vos chroniques sans vous demander à chaque fois.',
     confirmations:
       'Il a pour consigne de demander votre accord avant de supprimer une chronique, de la vider ou de revenir sur vos propres changements. Vous répondez dans une fenêtre de confirmation ou, selon l’application, dans la conversation : l’assistant transmet alors votre réponse.',
+    sharing: 'Ce qu’il lit dans vos chroniques est transmis à son fournisseur.',
     undo: 'Pendant 30 jours, vous pouvez annuler depuis cet écran les 30 derniers changements de chaque chronique et toutes les grosses suppressions.',
     off: 'Vous pouvez couper cet accès à tout moment.',
     accept: 'J’ai compris, autoriser',
@@ -64,7 +73,7 @@ export default {
       sharing: 'Ce qu’elle lit dans vos chroniques est transmis à son fournisseur.',
       confirmations:
         'Elle a pour consigne de demander votre accord avant de supprimer une chronique, de la vider ou de revenir sur vos propres changements : dans une fenêtre de confirmation, ou dans la conversation.',
-      undo: 'Pendant 30 jours, vous pourrez annuler les 30 derniers changements de chaque chronique et toutes les grosses suppressions, dans Préférences › Assistants IA (MCP).',
+      undo: 'Pendant 30 jours, vous pourrez annuler les 30 derniers changements de chaque chronique et toutes les grosses suppressions, dans Préférences › Assistants IA.',
       cut: 'Vous pourrez couper l’accès à tout moment au même endroit.',
     },
     onlyIf:
@@ -80,7 +89,7 @@ export default {
     invalidTitle: 'Cette demande n’est plus valable',
     invalid: 'Recommencez la connexion depuis votre application d’IA.',
     disabled:
-      'L’accès des assistants IA est désactivé pour ce compte. Si vous avez lancé vous-même cette connexion, activez-le dans Préférences › Assistants IA (MCP), puis recommencez depuis votre application d’IA.',
+      'L’accès des assistants IA est désactivé pour ce compte. Si vous avez lancé vous-même cette connexion, activez-le dans Préférences › Assistants IA, puis recommencez depuis votre application d’IA.',
     loginTooOld:
       'Votre connexion date de plus de 15 minutes. Vous reviendrez à cette demande juste après.',
     openApp: 'Ouvrir ActoGraph',
@@ -90,7 +99,7 @@ export default {
   connections: {
     title: 'Applications connectées',
     empty:
-      'Aucune application connectée. Pour en connecter une, donnez l’adresse ci-dessous à votre application d’IA.',
+      'Aucune pour le moment. Pour relier la vôtre, copiez l’adresse ci-dessous dans ses réglages : elle vous demandera ensuite votre accord.',
     loadFailed: 'La liste n’a pas pu être lue.',
     address: 'Adresse à donner à votre application d’IA',
     new: 'Nouvelle connexion',
@@ -120,7 +129,7 @@ export default {
       internal: 'L’accès n’a pas pu démarrer. Redémarrez ActoGraph.',
     },
     refresh: 'Actualiser l’état',
-    noKey: 'Créez une clé, puis collez la configuration dans votre assistant.',
+    noKey: 'Il reste à relier votre assistant : créez une clé, puis collez dans ses réglages le texte préparé par ActoGraph.',
     keyCreated: 'Clé créée le {date}.',
     keyUsed: 'Dernière utilisation le {date}.',
     keyUnused: 'Pas encore utilisée.',
@@ -134,7 +143,7 @@ export default {
     keyOnce:
       'Vos blocs de configuration ci-dessous contiennent déjà la clé. Copiez un bloc maintenant : la clé ne sera plus affichée.',
     keyPlaceholder: 'COLLEZ_VOTRE_CLE_ICI',
-    configTitle: 'Configuration à coller',
+    configTitle: 'Texte à coller dans votre assistant',
     configWithoutKey:
       'Ce bloc est incomplet : la clé n’est plus affichée. Une nouvelle clé remplace l’ancienne : recopiez ensuite le bloc dans chaque assistant déjà configuré.',
     newKeyForConfig: 'Créer une nouvelle clé pour obtenir un bloc complet',
@@ -172,9 +181,8 @@ export default {
     merge: 'Si le fichier contient déjà d’autres serveurs, ajoutez seulement l’entrée {name}.',
   },
   history: {
-    title: 'Ce que l’IA a fait',
+    title: 'Derniers changements de votre assistant',
     refresh: 'Actualiser',
-    empty: 'Rien pour le moment.',
     loadFailed: 'La liste n’a pas pu être lue.',
     deletedChronicle: 'Chronique qui n’existe plus',
     status: { undone: 'Annulé' },
@@ -201,7 +209,7 @@ export default {
       delete_chronicles: 'Chronique mise à la corbeille',
       undo: 'Annulation',
     },
-    keep: 'Une chronique supprimée par l’IA se restaure ici, pendant 30 jours.',
+    keep: 'Un changement ne vous convient pas ? Vous pouvez l’annuler ici, pendant 30 jours.',
     by: 'par {name}',
     byYou: 'par vous',
     detail: 'Détail',
@@ -229,7 +237,7 @@ export default {
       'Changement annulé, ainsi que ce que vous aviez modifié depuis, couleurs et réglages d’affichage compris.',
     undoneHere: 'Pour les retrouver, utilisez «\u00a0Annuler\u00a0» sur la nouvelle ligne «\u00a0Annulation\u00a0».',
     undoneElsewhere:
-      'Pour les retrouver, annulez cette annulation dans Préférences › Assistants IA (MCP).',
+      'Pour les retrouver, annulez cette annulation dans Préférences › Assistants IA.',
     laterTitle: 'Annuler aussi les changements suivants ?',
     laterMessage:
       'L’IA a modifié cette chronique depuis. Revenir à cet état annule aussi ses changements plus récents.',
