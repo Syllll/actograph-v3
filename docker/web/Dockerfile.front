@@ -21,6 +21,8 @@ ARG WEB_PRIVACY_NOTICE_FR
 ARG WEB_PRIVACY_NOTICE_EN
 ARG WEB_PRIVACY_CONTACT
 ARG WEB_LOCAL_DEMO
+# Public in the browser, like any amCharts key. Empty: charts show a watermark.
+ARG AMCHART5_LICENCE_KEY
 ENV VUE_ROUTER_MODE=hash
 RUN node -e "require('fs').writeFileSync('/tmp/site-origin',new URL(process.env.SITE_API_URL).origin)" && yarn quasar build -m spa
 

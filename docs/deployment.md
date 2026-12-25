@@ -289,9 +289,9 @@ Déployer d’abord l’API du site avec `GET /licenses/web-access`. Avant ouver
 ### Préparer chaque canal
 
 1. Créer l’environnement GitHub `web-prod` pour la cible `web` et, si nécessaire, `web-test` pour l’ancien tag de test, avec approbation et règles de protection des tags. Pour chaque canal, définir les secrets `WEB_SSH_DEST` (utilisateur et hôte), `WEB_SSH_PORT`, `WEB_SSH_KEY` et `WEB_KNOWN_HOSTS` après vérification de l’empreinte du serveur. Laisser la variable `WEB_DEPLOY_ENABLED` désactivée jusqu’à validation de l’environnement. Seule la valeur `true` permet le transfert.
-2. Préparer sur l’hôte Linux un compte dédié par environnement, Compose v2, Docker BuildKit, curl, flock, Python 3, OpenSSL et GnuPG. Sous `~/actograph-web/test` ou `~/actograph-web/prod`, placer `server.env` en mode 600 dans un dossier privé. Partir de [server.env.example](../docker/web/server.env.example). Le shell charge ce fichier de confiance. Entourer les textes et secrets de guillemets adaptés. Garder les secrets en dehors du dépôt et des images.
+2. Préparer sur l’hôte Linux un compte dédié par environnement, Compose v2, Docker BuildKit, curl, flock, Python 3, OpenSSL et GnuPG. Sous `~/actograph-web/test` ou `~/actograph-web/prod`, placer `server.env` en mode 600 dans un dossier privé. Partir de [server.env.prod.example](../docker/web/server.env.prod.example) pour la production, déjà rempli hors secrets, ou de [server.env.example](../docker/web/server.env.example), qui décrit chaque variable. Le shell charge ce fichier de confiance. Entourer les textes et secrets de guillemets adaptés. Garder les secrets en dehors du dépôt et des images.
 3. Attribuer une origine HTTPS et deux ports locaux libres distincts à chaque environnement. La production exige `https://v3.actograph.io`. Le test exige une autre origine. Si les deux environnements sont déployés, préparer deux jeux de comptes, des secrets JWT indépendants générés aléatoirement (32 caractères minimum), deux bases, des destinations de sauvegarde distinctes et un hébergement adapté. Renseigner les URL du site, le quota, les durées, les deux textes d’information et le contact. Valider les mentions avec le responsable de traitement. La purge reste inactive en local et la livraison serveur exige une durée positive explicite.
-4. Le navigateur doit pouvoir joindre `SITE_API_URL` et le serveur métier doit pouvoir vérifier l’identité auprès du même service via `ACTOGRAPH_SITE_API_URL`. Faire autoriser l’origine de la SPA dans les règles CORS du site. Vérifier la connexion simultanée d’une classe derrière la même IP sur ce site. Les plafonds du site sont indépendants des [limites de l’application](../api/src/web-http.ts). Ne jamais brancher la configuration locale sur des comptes clients.
+4. Le navigateur doit pouvoir joindre `SITE_API_URL` et le serveur métier doit pouvoir vérifier l’identité auprès du même service via `ACTOGRAPH_SITE_API_URL`. Faire autoriser l’origine de la SPA dans les règles CORS du site. Vérifier la connexion simultanée d’une classe derrière la même IP sur ce site. Sans cette autorisation, le navigateur refuse toute connexion. Le site doit aussi accepter plus de 10 connexions par quart d’heure depuis une même adresse, sinon le onzième élève est refusé. Les plafonds du site sont indépendants des [limites de l’application](../api/src/web-http.ts). Ne jamais brancher la configuration locale sur des comptes clients.
 5. Monter la destination hors hôte dans `WEB_BACKUP_DEST` et y placer le témoin `.actograph-backups` uniquement sur le volume distant. Vérifier la disponibilité, les droits et la prise en charge des liens physiques. Importer la clé publique de chiffrement, renseigner son empreinte complète dans `WEB_BACKUP_RECIPIENT`. Garder la clé privée de récupération sur un autre système. Le témoin seul ne garantit pas la disponibilité d’une copie distante.
 6. Préparer les [deux secrets PostgreSQL et le volume par canal](web-postgres-ops.md). Pour une instance PostgreSQL 16, [restaurer sur un nouveau volume](web-postgres-ops.md#passer-de-postgresql-16-à-18). Pour une ancienne base web SQLite, effectuer la [reprise contrôlée](migration-donnees-web.md) avant de démarrer la nouvelle API. L’initialisation automatique des exemples remplirait la base cible.
 
@@ -299,7 +299,7 @@ Déployer d’abord l’API du site avec `GET /licenses/web-access`. Avant ouver
 
 Le [Compose serveur](../docker/web/docker-compose.yml) construit les deux images depuis la racine du dépôt. L’image PostgreSQL est construite depuis `docker/web/`. Le projet est `actograph-web-test` ou `actograph-web-prod`. Le conteneur frontal sert la SPA et sait aussi relayer `/api/` pour les tests. L’API NestJS écoute sur 3236 dans le conteneur. PostgreSQL 18 utilise le volume dédié au canal, sans port publié. La limitation de débit en mémoire et le lancement des migrations supposent une seule instance NestJS. Les deux ports publiés sont limités à `127.0.0.1`. Ne pas répliquer le service API.
 
-Exemple de vhost Apache pour le routage de production, à intégrer à la configuration TLS avec les ports retenus. Activer les modules proxy HTTP et headers. Garder `/api/` avant `/`. Retirer les en-têtes de provenance fournis par le client et laisser Apache ajouter l’adresse de son pair. NestJS fait confiance à un seul mandataire. Fixer la limite de requête à au moins 26 Mio sur le proxy et conserver le plafond métier à 25 Mio dans l’API.
+Le vhost complet de production, avec la redirection de http, les certificats et les journaux, est dans [apache-v3.conf.example](../docker/web/apache-v3.conf.example). Extrait du routage, à intégrer à la configuration TLS avec les ports retenus. Activer les modules proxy HTTP et headers. Garder `/api/` avant `/`. Retirer les en-têtes de provenance fournis par le client et laisser Apache ajouter l’adresse de son pair. NestJS fait confiance à un seul mandataire. Fixer la limite de requête à au moins 26 Mio sur le proxy et conserver le plafond métier à 25 Mio dans l’API.
 
 ```apache
 ServerName v3.actograph.io
@@ -335,7 +335,7 @@ Relayer les deux adresses `/.well-known/` comme dans l’exemple ci-dessus. Les 
 Les adresses `/api/mcp-files/…` sont des liens de téléchargement sans connexion : l’adresse contient le secret. Aucun journal ne doit la garder, ni celui des accès ni celui des erreurs. Le nginx du conteneur frontal le fait déjà, mais en production Apache relaie `/api/` directement. **Ajouter donc au vhost, avant d’ouvrir la porte** (module `setenvif`), et adapter la ligne `CustomLog` existante au lieu d’en ajouter une seconde :
 
 ```apache
-SetEnvIfNoCase Request_URI "^/api/mcp-files/" sans_journal
+SetEnvIfNoCase Request_URI "mcp-files" sans_journal
 CustomLog ${APACHE_LOG_DIR}/v3-access.log combined env=!sans_journal
 <LocationMatch "(?i)^/api/mcp-files/">
   LogLevel emerg
@@ -344,7 +344,14 @@ CustomLog ${APACHE_LOG_DIR}/v3-access.log combined env=!sans_journal
 
 Vérifier qu’aucun `CustomLog` global, ni un éventuel relais placé devant Apache, n’enregistre ces adresses : après un téléchargement, `grep -r mcp-files /var/log/apache2/` ne doit rien trouver.
 
-Après livraison, vérifier depuis l’extérieur :
+Avant puis après la livraison, contrôler le tout depuis l’extérieur avec [check-public.sh](../scripts/web/check-public.sh). Il ne se connecte à aucun compte et ne modifie rien :
+
+```bash
+bash scripts/web/check-public.sh --before   # site et certificat, avant la mise en ligne
+bash scripts/web/check-public.sh            # tout, une fois en ligne
+```
+
+Pour l’accès des applications d’IA seul :
 
 ```bash
 curl -fsS https://v3.actograph.io/.well-known/oauth-protected-resource/api/mcp
@@ -353,6 +360,8 @@ curl -si -X POST https://v3.actograph.io/api/mcp | grep -i '^HTTP\|^www-authenti
 ```
 
 Les deux premières renvoient un document JSON, la dernière un refus 401 avec l’en-tête `WWW-Authenticate`. Ajouter ensuite l’adresse `https://v3.actograph.io/api/mcp` dans une application d’IA réelle et terminer l’accord avec un compte d’essai.
+
+Les graphiques des statistiques portent un filigrane amCharts tant que `AMCHART5_LICENCE_KEY` est vide dans `server.env`. La clé est inscrite dans la page servie au navigateur, donc visible.
 
 Le numéro affiché dans l’application web est celui du tag déployé (`WEB_VERSION`, transmis au build par `ACTOGRAPH_APP_VERSION`), et l’historique embarqué est celui du dossier `changelog/` de la révision.
 
