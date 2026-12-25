@@ -298,12 +298,17 @@ describe('files of the web door', () => {
     it.each<[string, () => Promise<unknown>]>([
       [
         'switched off in the settings',
-        () =>
-          s.db.manager.update(
+        // Un choix de l'utilisateur a toujours un epoch : 0 voudrait dire
+        // « jamais choisi », donc allumé sur le web.
+        async () => {
+          const { id } = await grantOf(owner);
+          await s.db.manager.update(OAuthGrant, { id }, { epoch: 1 });
+          await s.db.manager.update(
             McpSettings,
             { userId: owner.userId },
-            { enabled: false },
-          ),
+            { enabled: false, epoch: 1 },
+          );
+        },
       ],
       [
         'of another epoch',

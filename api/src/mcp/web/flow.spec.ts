@@ -413,6 +413,7 @@ describe('MCP web door: OAuth flow', () => {
     const request = s.requestOf(await s.authorize());
     const view = await s.json(s.decide(alice, 'describe', request));
     expect(view).toEqual({
+      access: 'professional',
       application: {
         name: 'Claude',
         origin: 'recognized',
@@ -479,8 +480,38 @@ describe('MCP web door: OAuth flow', () => {
     expect(all.filter(({ status }) => status === 400)).toHaveLength(7);
   });
 
-  it('writes nothing before someone who turned the feature on approves', async () => {
+  it('is open to an account that never chose, one agreement at a time', async () => {
+    const user = await s.signIn(++siteId);
+    const view = await s.json(
+      s.decide(user, 'describe', s.requestOf(await s.authorize())),
+    );
+    expect(view).toMatchObject({ blocker: null, access: 'professional' });
+    // Voir l'écran d'accord ne donne rien.
+    expect(
+      await s.json(s.asUser(user, 'GET', '/mcp-admin/connections')),
+    ).toEqual([]);
+    const { access_token } = await s.connect(user);
+    expect((await s.mcp(access_token)).status).toBe(200);
+
+    // Éteindre coupe, et le refus survit à une nouvelle connexion au site.
+    await s.disable(user);
+    expect((await s.mcp(access_token)).status).toBe(401);
+    const back = await s.signIn(user.siteId);
+    await s.json(s.asUser(back, 'POST', '/mcp-admin/visit'));
+    const request = s.requestOf(await s.authorize());
+    const refused = await s.json(s.decide(back, 'describe', request));
+    expect(refused.blocker).toBe('disabled');
+    expect((await s.decide(back, 'approve', request)).status).toBe(403);
+  });
+
+  it('writes nothing for someone who turned the feature off', async () => {
     const stranger = await s.signIn(++siteId);
+    await s.disable(stranger);
+    const settings = () =>
+      s.db.query(
+        `SELECT * FROM mcp_settings WHERE "userId" = ${stranger.userId}`,
+      );
+    const choice = await settings();
     const before = await counts();
     for (let n = 0; n < 5; n++) {
       const request = s.requestOf(await s.authorize());
@@ -495,11 +526,7 @@ describe('MCP web door: OAuth flow', () => {
       await s.json(s.decide(stranger, 'deny', request));
     }
     expect(await counts()).toEqual(before);
-    expect(
-      await s.db.query(
-        `SELECT * FROM mcp_settings WHERE "userId" = ${stranger.userId}`,
-      ),
-    ).toEqual([]);
+    expect(await settings()).toEqual(choice);
   });
 
   it('asks to sign in again after fifteen minutes', async () => {

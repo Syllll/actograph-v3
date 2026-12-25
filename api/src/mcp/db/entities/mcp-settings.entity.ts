@@ -3,8 +3,8 @@ import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 import { epochMs } from '../columns';
 
 /**
- * Activation du serveur MCP, par utilisateur. Une ligne absente vaut
- * « désactivé » : qui n'ouvre jamais la fonction n'a rien en base.
+ * Activation du serveur MCP, par utilisateur. Ne pas lire `enabled` seul :
+ * `activationOf` (`db/activation.ts`) dit ce que vaut l'absence de choix.
  */
 @Entity('mcp_settings')
 export class McpSettings {
@@ -20,7 +20,8 @@ export class McpSettings {
   enabled!: boolean;
 
   /**
-   * Incrémenté à chaque activation et désactivation. Une preuve d'accès porte
+   * Incrémenté à chaque activation et désactivation, donc 0 tant que
+   * l'utilisateur n'a rien choisi. Une preuve d'accès porte
    * l'epoch de sa création : réactiver ne ranime donc aucune ancienne preuve.
    */
   @Column({ type: 'integer', default: 0 })

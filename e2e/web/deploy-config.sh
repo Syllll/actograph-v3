@@ -54,6 +54,12 @@ ENV
     echo "WEB_ORIGIN=$other" >> "$base/server.env"
     refuse "$tag"
     echo "WEB_ORIGIN=$origin" >> "$base/server.env"
+    # Sans suppression automatique des comptes, puis sans choix écrit.
+    echo WEB_INACTIVE_ACCOUNT_RETENTION_DAYS=0 >> "$base/server.env"
+    check "$tag"
+    echo WEB_INACTIVE_ACCOUNT_RETENTION_DAYS= >> "$base/server.env"
+    refuse "$tag"
+    echo WEB_INACTIVE_ACCOUNT_RETENTION_DAYS=90 >> "$base/server.env"
 done
 check v1.2.3_web
 check v1.2.3_mobile_desktop-test_web

@@ -8,6 +8,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { DataSource, EntityManager, IsNull } from 'typeorm';
 import { McpContext, toUserId } from '../contracts/context';
 import { McpToolError } from '../contracts/errors';
+import { activationOf } from './activation';
 import { McpSettings } from './entities/mcp-settings.entity';
 import { OAuthGrant } from './entities/oauth-grant.entity';
 
@@ -85,8 +86,9 @@ export class McpDb {
     if (locking && manager.connection.options.type === 'postgres') {
       query.setLock('pessimistic_read');
     }
-    const settings = await query.getOne();
-    if (settings?.enabled !== true || settings.epoch !== ctx.epoch) {
+    // Sans ligne à verrouiller, le verrou du compte ci-dessus suffit.
+    const { enabled, epoch } = activationOf(await query.getOne());
+    if (!enabled || epoch !== ctx.epoch) {
       throw disabled();
     }
     const { grantId } = ctx as Partial<GrantContext>;

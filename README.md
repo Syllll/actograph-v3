@@ -97,7 +97,7 @@ Les installeurs sont aussi dans les [GitHub Releases](https://github.com/Syllll/
 
 ## Développer
 
-L'application bureau réunit une interface Quasar et Vue 3, une API NestJS et une base SQLite dans Electron. Le même dépôt contient l'[application mobile](mobile/README.md) (Capacitor) et la [version web](docs/web.md), encore en développement.
+L'application bureau réunit une interface Quasar et Vue 3, une API NestJS et une base SQLite dans Electron. Le même dépôt contient l'[application mobile](mobile/README.md) (Capacitor) et la [version web](docs/web.md), en ligne sur [v3.actograph.io](https://v3.actograph.io).
 
 Avec Node.js 20 et Yarn 1.22, une fois les fichiers `.env` [préparés](docs/developpement.md#préparer-le-clone) :
 

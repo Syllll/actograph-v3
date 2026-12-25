@@ -99,11 +99,17 @@
             </section>
 
             <template v-else>
+              <!-- Seul avertissement sur le web, où la fonction est allumée d'avance. -->
               <section>
                 <div class="text-weight-medium">{{ $t('mcp.connect.meaning.title') }}</div>
                 <ul>
                   <li>{{ $t('mcp.connect.meaning.access') }}</li>
+                  <li>{{ $t('mcp.connect.meaning.sharing') }}</li>
                   <li>{{ $t('mcp.connect.meaning.confirmations') }}</li>
+                  <li>{{ $t('mcp.connect.meaning.undo') }}</li>
+                  <li v-if="state.view?.access === 'student'" data-testid="connect-student">
+                    {{ $t('mcp.studentNotice') }}
+                  </li>
                   <li>{{ $t('mcp.connect.meaning.cut') }}</li>
                 </ul>
               </section>

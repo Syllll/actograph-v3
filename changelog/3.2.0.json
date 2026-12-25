@@ -1,0 +1,65 @@
+{
+  "version": "3.2.0",
+  "date": "2026-12-25",
+  "targets": [
+    "web"
+  ],
+  "fr": {
+    "title": "ActoGraph arrive dans votre navigateur",
+    "summary": [
+      "Utilisez ActoGraph sur https://v3.actograph.io, sans rien installer, sur ordinateur, tablette ou téléphone.",
+      "Connectez-vous avec votre compte actograph.io habituel : une licence valide donne l’accès professionnel, sinon vous avez l’accès étudiant.",
+      "Préparez votre protocole, relevez en direct, au chronomètre, sur vidéo ou d’après vos notes, puis explorez le graphe et les statistiques.",
+      "Gardez une connexion Internet pendant toute l’observation : vos chroniques sont enregistrées sur le serveur ActoGraph.",
+      "Vos vidéos ne sont jamais envoyées : elles restent sur votre appareil."
+    ],
+    "details": {
+      "added": [
+        "Sans licence, vous avez l’accès étudiant, gratuit et réservé aux étudiants : le graphe et les statistiques portent alors la mention « Accès étudiant ».",
+        "Votre licence est reconnue à la connexion, sans clé à saisir. Après un changement de licence, reconnectez-vous.",
+        "Vous pouvez garder jusqu’à 50 chroniques actives, copies et imports compris.",
+        "Échangez vos chroniques avec l’application de bureau grâce aux fichiers .jchronic, dans les deux sens. Les fichiers .chronic d’ActoGraph V1 s’importent aussi.",
+        "Importez et exportez protocoles et relevés en CSV ou Excel, et enregistrez le graphe en image PNG.",
+        "Ajustez les relevés directement sur le graphe et ajoutez des annotations.",
+        "Retracez plusieurs années d’emplois, de formations ou de lieux de vie avec les chroniques Parcours, en frises datées.",
+        "Sur téléphone et tablette, la barre de navigation passe en bas de l’écran et le plateau d’observation s’adapte.",
+        "Choisissez le mode clair ou le mode sombre dans Préférences › Thème.",
+        "Après avoir rechargé la page ou changé d’appareil, sélectionnez à nouveau votre fichier vidéo.",
+        "Une seule connexion à la fois par compte : vous connecter sur un autre appareil ferme la session précédente.",
+        "Sur un poste partagé, déconnectez-vous avant de partir.",
+        "Vous pouvez relier un assistant IA compatible MCP à vos chroniques. Aucune application n’a d’accès sans votre accord, donné sur un écran qui explique ce qu’elle pourra faire. Vous coupez cet accès à tout moment dans Préférences › Assistants IA (MCP).",
+        "Ce que l’assistant lit est transmis à votre application d’IA. Ses changements récents s’annulent depuis ActoGraph pendant 30 jours.",
+        "Dans Préférences, « Supprimer mes données » efface votre profil et vos chroniques de l’application web. Votre compte actograph.io et vos licences sont conservés."
+      ]
+    }
+  },
+  "en": {
+    "title": "ActoGraph comes to your browser",
+    "summary": [
+      "Use ActoGraph at https://v3.actograph.io, with nothing to install, on a computer, tablet or phone.",
+      "Sign in with your usual actograph.io account: a valid licence gives you professional access, otherwise you have student access.",
+      "Prepare your protocol, record live, with a stopwatch, on video or from your notes, then explore the graph and the statistics.",
+      "Keep an Internet connection throughout the observation: your chronicles are saved on the ActoGraph server.",
+      "Your videos are never uploaded: they stay on your device."
+    ],
+    "details": {
+      "added": [
+        "Without a licence, you have student access, free and for students only: the graph and the statistics then show the “Student access” mention.",
+        "Your licence is recognised when you sign in, with no key to enter. After a licence change, sign in again.",
+        "You can keep up to 50 active chronicles, including copies and imports.",
+        "Exchange chronicles with the desktop application through .jchronic files, in both directions. You can also import .chronic files from ActoGraph V1.",
+        "Import and export protocols and readings as CSV or Excel, and save the graph as a PNG image.",
+        "Adjust readings directly on the graph and add annotations.",
+        "Trace several years of jobs, training or places lived with Pathway chronicles, shown as dated friezes.",
+        "On phones and tablets, the navigation bar moves to the bottom of the screen and the observation board adapts.",
+        "Choose light or dark mode in Preferences › Theme.",
+        "After reloading the page or switching devices, select your video file again.",
+        "Only one session at a time per account: signing in on another device ends the previous session.",
+        "On a shared computer, sign out before you leave.",
+        "You can connect an MCP-compatible AI assistant to your chronicles. No application has access without your agreement, given on a screen that explains what it will be able to do. You can cut this access at any time in Preferences › AI assistants (MCP).",
+        "What the assistant reads is sent to your AI application. Its recent changes can be undone from ActoGraph for 30 days.",
+        "In Preferences, “Delete my data” erases your profile and chronicles from the web application. Your actograph.io account and licences are kept."
+      ]
+    }
+  }
+}
