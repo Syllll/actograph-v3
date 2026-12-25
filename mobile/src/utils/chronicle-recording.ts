@@ -8,6 +8,7 @@ import {
   EXCHANGE_CHRONOMETER_ZERO_MS,
   getChronicleTypeDefinition,
   inferObservationModeFromMobileReadings,
+  isChronicleTypeId,
   mapObservationMode,
   OBSERVATION_META_KEYS,
   ObservationModeEnum,
@@ -35,6 +36,12 @@ function toCoreObservation(chronicle: MobileChronicleLike): ChronicleObservation
   };
 }
 
+/** Avant la base en version 4, l'import perdait le chemin de la vidéo, mais gardait le type déclaré. */
+function declaresVideo({ meta }: MobileChronicleLike): boolean {
+  const declared = meta?.[CHRONICLE_TYPE_META_KEY];
+  return isChronicleTypeId(declared) && getChronicleTypeDefinition(declared).video === 'required';
+}
+
 /**
  * Pourquoi une chronique se consulte seulement, ou `null` si elle s'enregistre
  * ici. Une saisie manuelle porte des dates écrites à la main, une vidéo son
@@ -43,7 +50,7 @@ function toCoreObservation(chronicle: MobileChronicleLike): ChronicleObservation
 export function getConsultOnlyReason(chronicle: MobileChronicleLike): 'manual' | 'video' | null {
   const { entry, video } = getChronicleTypeDefinition(resolveChronicleType(toCoreObservation(chronicle)));
   if (entry !== 'live') return 'manual';
-  return video === 'required' ? 'video' : null;
+  return video === 'required' || declaresVideo(chronicle) ? 'video' : null;
 }
 
 /** Vrai si « Démarrer » a un sens sur le téléphone. */
@@ -92,11 +99,13 @@ const MANUAL_ENTRY_META_KEYS = [
  */
 export function buildLiveCopy(
   source: MobileChronicleLike,
-): { mode: string | null | undefined; meta: Record<string, unknown> } {
+  readings: readonly DatedReading[],
+): { mode: 'Calendar' | 'Chronometer'; meta: Record<string, unknown> } {
+  const mode = usesElapsedTime(source, readings) ? 'Chronometer' : 'Calendar';
   const meta: Record<string, unknown> = { ...source.meta };
   for (const key of SOURCE_READINGS_META_KEYS) delete meta[key];
 
-  const copy = toCoreObservation({ mode: source.mode, meta });
+  const copy = toCoreObservation({ mode, meta });
   const facts = readChronicleFacts(copy);
   if (facts.entry !== 'live') {
     const plan = planChronicleConversion(copy, facts.timeBasis === 'chronometer' ? 'chronometer' : 'direct', {
@@ -113,5 +122,5 @@ export function buildLiveCopy(
     // Sans sa vidéo, la copie n'est plus du type déclaré.
     meta[CHRONICLE_TYPE_META_KEY] = resolveChronicleType(copy);
   }
-  return { mode: source.mode, meta };
+  return { mode, meta };
 }

@@ -776,7 +776,7 @@ test('a chronometer chronicle records elapsed time, frozen during pauses and bet
   const readings = await observationService.getReadings(id);
   expect(readings.map((reading) => [reading.type, seconds(reading)])).toEqual([
     ['START', 0], ['DATA', 0], ['DATA', 5], ['PAUSE_START', 10], ['PAUSE_END', 10], ['STOP', 12],
-    ['START', 12], ['DATA', 12], ['STOP', 15],
+    ['START', 12.001], ['DATA', 12.001], ['STOP', 15.001],
   ]);
   const exported = await exportedOf(id);
   expect(exported.observation.mode).toBe('chronometer');
@@ -819,6 +819,7 @@ test('real dates written by older versions in a chronometer chronicle stay dates
   expect((await observationService.getReadings(id)).map(({ date }) => date))
     .toEqual(['2026-03-02T10:00:00.000Z', '2026-03-02T10:00:05.000Z']);
   expect((await exportedOf(id)).observation.mode).toBe('calendar');
+  expect((await observationService.duplicateWithoutReadings(id)).mode).toBe('Calendar');
   // Un mélange avec des durées garde le mode d'origine.
   db.run("INSERT INTO readings (observation_id, type, date) VALUES (?, 'START', ?)", [id, '1989-02-09T00:00:01.000Z']);
   expect((await exportedOf(id)).observation.mode).toBe('chronometer');
@@ -836,6 +837,7 @@ test.each([
   ['parcours', { mode: 'calendar', meta: PARCOURS_META }, 'direct', 'Calendar'],
   ['parcours from 3.1.12', { mode: 'calendar', meta: { entryMode: 'manual', interface: 'parcours' } }, 'direct', 'Calendar'],
   ['manual entry in durations', { mode: 'chronometer', meta: { entryMode: 'manual' } }, 'chronometer', 'Chronometer'],
+  ['video imported before its path was kept', { mode: 'chronometer', meta: { chronicleType: 'video' } }, 'chronometer', 'Chronometer'],
   ['video', { mode: 'chronometer', videoPath: '/films/a.mp4', meta: { chronicleType: 'video' } }, 'chronometer', 'Chronometer'],
 ])('%s is only displayed, and starts a recordable observation', async (_name, observation, type, mode) => {
   const date = observation.mode === 'calendar' ? '1994-09-01T00:00:00.000Z' : '1989-02-09T00:00:01.000Z';
@@ -906,8 +908,13 @@ test('version 3 databases gain the new columns without losing data', async () =>
     ['protocols', 'name'], ['protocols', 'description'], ['protocol_items', 'description']]) {
     db.run(`ALTER TABLE ${table} DROP COLUMN ${column}`);
   }
+  // Anciens imports : « Chronometer » quel que soit le fichier, sans meta.
+  db.run("INSERT INTO observations (id, name, mode, meta) VALUES (90, 'vide', 'Chronometer', NULL), (91, 'durées', 'Chronometer', NULL), (92, 'récente', 'Chronometer', '{}')");
+  db.run("INSERT INTO readings (observation_id, type, date) VALUES (91, 'START', '1989-02-09T00:00:00.000Z')");
   db.run('PRAGMA user_version = 3');
   await sqliteService.runMigrations();
+  expect(db.exec('SELECT mode FROM observations WHERE id >= 90 ORDER BY id')[0].values.flat())
+    .toEqual(['Calendar', 'Chronometer', 'Chronometer']);
   await sqliteService.runMigrations();
   expect(db.exec('PRAGMA user_version')[0].values[0][0]).toBe(4);
   const { protocol } = await observationService.getById(observation.id);
@@ -930,4 +937,34 @@ test('readings show a duration, a date, a date and time, or a time', () => {
   expect(show(['2026-02-01T09:00:00.000Z', '2026-02-01T09:00:01.500Z'], { elapsed: false, timeDisplayFormat: 'auto' }))
     .toEqual(['Heure', '10:00:00.000', '10:00:01.500']);
   expect(show([], { elapsed: false })).toEqual(['Heure']);
+});
+
+test('a reading keeps the instant of the tap, however slow the database is', async () => {
+  const observation = await sample();
+  jest.useFakeTimers().setSystemTime(new Date('2026-02-01T09:00:00.000Z'));
+  await observationService.startRecording(observation.id, []);
+  jest.setSystemTime(new Date('2026-02-01T09:00:10.000Z'));
+  const query = sqliteService.db.query;
+  sqliteService.db.query = async (...args) => {
+    jest.setSystemTime(Date.now() + 80);
+    return query(...args);
+  };
+  const reading = await observationService.toggleObservable(observation.id, 'Assis');
+  expect(reading.date).toBe('2026-02-01T09:00:10.000Z');
+});
+
+test('the stopwatch never goes below its last reading when the phone clock moves back', async () => {
+  const id = await importDesktop({ observation: { mode: 'chronometer' } });
+  jest.useFakeTimers().setSystemTime(new Date('2026-09-09T10:00:00Z'));
+  global.window = { setInterval, clearInterval };
+  const chronicle = useChronicle();
+  await chronicle.methods.loadChronicle(id);
+  await chronicle.methods.startRecording(['Assis']);
+  jest.setSystemTime(new Date('2026-09-09T10:00:20Z'));
+  await chronicle.methods.toggleObservable('Debout');
+  jest.setSystemTime(new Date('2026-09-09T09:00:00Z'));
+  chronicle.methods.syncRecordingStateFromReadings();
+  expect(chronicle.formattedTime.value).toBe('00:00:20.000');
+  await chronicle.methods.stopRecording();
+  expect((await observationService.getReadings(id)).map(seconds)).toEqual([0, 0, 20, 20]);
 });

@@ -12,7 +12,7 @@ import { observationService } from '@services/observation.service';
 import type { IProtocolItemWithChildren } from '@database/repositories/protocol.repository';
 import type { IReadingEntity } from '@database/repositories/reading.repository';
 import { toAbsoluteTimeString } from '@utils/date-time';
-import { canRecordChronicle, usesElapsedTime } from '@utils/chronicle-recording';
+import { canRecordChronicle, dateToElapsedMs, usesElapsedTime } from '@utils/chronicle-recording';
 
 interface IChronicleObservation {
   id: number;
@@ -67,12 +67,17 @@ function getCoreReadings() {
 
 /**
  * Temps de la séance en cours, en secondes : au chronomètre, la durée depuis
- * son zéro, celle qu'écrira le prochain relevé.
+ * son zéro, celle qu'écrira le prochain relevé (jamais avant le dernier, même
+ * si l'horloge du téléphone recule).
  */
 function getElapsedSeconds(): number {
-  return (sharedState.chronometerOrigin
-    ? Date.now() - new Date(sharedState.chronometerOrigin).getTime()
-    : getActiveRecordingElapsedMs(getCoreReadings())) / 1000;
+  const { chronometerOrigin, currentReadings } = sharedState;
+  if (!chronometerOrigin) return getActiveRecordingElapsedMs(getCoreReadings()) / 1000;
+  const last = currentReadings[currentReadings.length - 1];
+  return Math.max(
+    Date.now() - new Date(chronometerOrigin).getTime(),
+    last ? dateToElapsedMs(last.date) : 0,
+  ) / 1000;
 }
 
 export const useChronicle = () => {
@@ -124,7 +129,7 @@ export const useChronicle = () => {
           sharedState.currentChronicle = data.observation as IChronicleObservation;
           sharedState.currentProtocol = data.protocol;
           sharedState.currentReadings = data.readings;
-          sharedState.chronometerOrigin = await observationService.getChronometerOrigin(id);
+          sharedState.chronometerOrigin = await observationService.getChronometerOrigin(id, data.readings);
           methods.syncRecordingStateFromReadings();
         } else {
           sharedState.currentChronicle = null;
@@ -215,7 +220,7 @@ export const useChronicle = () => {
       const interval = isCalendarMode.value ? 1000 : 10;
 
       timerInterval = window.setInterval(() => {
-        sharedState.elapsedTime = (Date.now() - startTime) / 1000;
+        sharedState.elapsedTime = Math.max(0, Date.now() - startTime) / 1000;
         sharedState.currentDate = new Date();
       }, interval);
     },
@@ -244,12 +249,9 @@ export const useChronicle = () => {
 
     startRecording: async (initialContinuousObservableNames: string[] = []) => {
       if (!sharedState.currentChronicle) return;
-      await observationService.startRecording(
-        sharedState.currentChronicle.id,
-        initialContinuousObservableNames
-      );
-      await methods.refreshReadings();
-      methods.startTimer();
+      const { id } = sharedState.currentChronicle;
+      await observationService.startRecording(id, initialContinuousObservableNames);
+      await methods.syncAfterRecordingChange(id);
     },
 
     stopRecording: async () => {
@@ -269,9 +271,9 @@ export const useChronicle = () => {
 
     resumeRecording: async () => {
       if (!sharedState.currentChronicle) return;
-      await observationService.resumeRecording(sharedState.currentChronicle.id);
-      await methods.refreshReadings();
-      methods.startTimer();
+      const { id } = sharedState.currentChronicle;
+      await observationService.resumeRecording(id);
+      await methods.syncAfterRecordingChange(id);
     },
 
     toggleObservable: async (observableName: string) => {
@@ -283,11 +285,18 @@ export const useChronicle = () => {
       await methods.refreshReadings();
     },
 
+    /** Relit les relevés puis relance le chronomètre, sauf si une autre chronique a été ouverte entre-temps. */
+    syncAfterRecordingChange: async (id: number) => {
+      if (sharedState.currentChronicle?.id !== id) return;
+      await methods.refreshReadings();
+      if (sharedState.currentChronicle?.id === id) methods.syncRecordingStateFromReadings();
+    },
+
     refreshReadings: async () => {
       if (!sharedState.currentChronicle) return;
       const { id } = sharedState.currentChronicle;
       const readings = await observationService.getReadings(id);
-      const origin = await observationService.getChronometerOrigin(id);
+      const origin = await observationService.getChronometerOrigin(id, readings);
       if (sharedState.currentChronicle?.id !== id) return;
       sharedState.currentReadings = readings;
       sharedState.chronometerOrigin = origin;

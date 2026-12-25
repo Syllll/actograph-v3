@@ -508,7 +508,7 @@ import { DPage, DraggableCategory } from '@components';
 import type { IProtocolItemWithChildren } from '@database/repositories/protocol.repository';
 import { useProtocolDraft } from '@composables/use-protocol-draft';
 import { protocolRepository } from '@database/repositories/protocol.repository';
-import { isRecordingActiveFromReadings, convertMobileReadings } from '@actograph/core';
+import { isRecordingActiveFromReadings, isStateEndObservable, convertMobileReadings } from '@actograph/core';
 
 export default defineComponent({
   name: 'ObservationPage',
@@ -623,7 +623,8 @@ export default defineComponent({
 
     const methods = {
       getDefaultContinuousObservableName: (category: IProtocolItemWithChildren): string | null => {
-        const observables = category.children ?? [];
+        // L'observable réservé de fin n'est jamais l'état par défaut.
+        const observables = (category.children ?? []).filter((observable) => !isStateEndObservable(observable));
         if (category.action !== 'continuous' || observables.length === 0) {
           return null;
         }

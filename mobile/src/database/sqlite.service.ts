@@ -263,6 +263,10 @@ class SQLiteService {
    *   les rend au bureau tels quels.
    * - `observations.chronometer_origin` : instant réel (ISO) du zéro du
    *   chronomètre pendant un enregistrement. Propre à l'appareil, jamais exporté.
+   *
+   * Jusqu'en mai 2026, l'import écrivait « Chronometer » quel que soit le
+   * fichier, sans `meta`. Une telle chronique encore vide redevient en dates,
+   * ce que le téléphone y aurait enregistré jusqu'ici.
    */
   private async migration_004_add_desktop_round_trip_columns(): Promise<void> {
     if (!this.db) return;
@@ -281,6 +285,11 @@ class SQLiteService {
           await this.db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
         }
       }
+      await this.db.execute(`
+        UPDATE observations SET mode = 'Calendar'
+        WHERE mode = 'Chronometer' AND meta IS NULL
+          AND NOT EXISTS (SELECT 1 FROM readings WHERE readings.observation_id = observations.id)
+      `);
       console.log('Migration 004: Added desktop round-trip columns');
     } catch (error) {
       console.error('Migration 004 failed:', error);

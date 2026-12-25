@@ -69,9 +69,16 @@ function lastElapsedMs(readings: IReadingEntity[]): number {
  * corrections or a chronicle containing a future reading.
  *
  * Au chronomètre : le zéro du chronomètre plus la durée écoulée, comme sur le
- * bureau. Le temps n'avance ni en pause, ni entre deux séances.
+ * bureau. Le temps n'avance ni en pause, ni entre deux séances. `start` et
+ * `resume` le font repartir : son origine réelle est enregistrée avant le
+ * relevé, pour survivre à la fermeture de l'application.
  */
-async function nextLiveDate(observationId: number): Promise<Date> {
+async function nextLiveDate(
+  observationId: number,
+  clock: 'continue' | 'start' | 'resume' = 'continue',
+): Promise<Date> {
+  // Avant toute lecture en base : l'instant noté est celui du geste.
+  const nowMs = Date.now();
   const observation = await observationRepository.findById(observationId);
   if (!observation) throw new Error('Chronique introuvable');
   if (!canRecordChronicle(observation)) {
@@ -79,31 +86,29 @@ async function nextLiveDate(observationId: number): Promise<Date> {
   }
   const readings = await readingRepository.findByObservationId(observationId);
 
-  if (usesElapsedTime(observation, readings)) {
-    const frozenMs = lastElapsedMs(readings);
-    if (!observation.chronometer_origin || !isClockRunning(readings)) return elapsedToDate(frozenMs);
-    const runningMs = Date.now() - new Date(observation.chronometer_origin).getTime();
-    return elapsedToDate(Math.max(runningMs, frozenMs));
+  if (!usesElapsedTime(observation, readings)) {
+    const last = readings[readings.length - 1];
+    const lastMs = last ? new Date(last.date).getTime() : NaN;
+    return new Date(nowMs < lastMs ? lastMs + 1 : nowMs);
   }
 
-  const now = new Date();
-  const last = readings[readings.length - 1];
-  if (!last || now.getTime() >= new Date(last.date).getTime()) return now;
-  return new Date(new Date(last.date).getTime() + 1);
+  const frozenMs = lastElapsedMs(readings);
+  if (clock === 'continue') {
+    if (!observation.chronometer_origin || !isClockRunning(readings)) return elapsedToDate(frozenMs);
+    return elapsedToDate(Math.max(nowMs - new Date(observation.chronometer_origin).getTime(), frozenMs));
+  }
+
+  // Un nouveau Début suit strictement la Fin précédente, comme sur le bureau.
+  const followsStop = clock === 'start' && readings.some((reading) => reading.type === 'STOP');
+  const elapsedMs = followsStop ? frozenMs + 1 : frozenMs;
+  await saveChronometerOrigin(observationId, nowMs - elapsedMs);
+  return elapsedToDate(elapsedMs);
 }
 
-/**
- * Relance le chronomètre à partir de `date`, juste avant d'écrire le relevé
- * qui le fait repartir. L'origine est enregistrée pour survivre à la fermeture
- * de l'application ; sans effet sur une chronique en dates.
- */
-async function runChronometerFrom(observationId: number, date: Date): Promise<void> {
-  const observation = await observationRepository.findById(observationId);
-  const readings = await readingRepository.findByObservationId(observationId);
-  if (!observation || !usesElapsedTime(observation, readings)) return;
-  await observationRepository.update(observationId, {
-    chronometer_origin: new Date(Date.now() - dateToElapsedMs(date)).toISOString(),
-  });
+async function saveChronometerOrigin(observationId: number, originMs: number): Promise<string> {
+  const origin = new Date(originMs).toISOString();
+  await observationRepository.update(observationId, { chronometer_origin: origin });
+  return origin;
 }
 
 async function copyProtocolTree(
@@ -309,14 +314,14 @@ class ObservationService {
       allObservations.map((obs) => obs.name)
     );
 
-    const { mode, meta } = buildLiveCopy(source.observation);
+    const { mode, meta } = buildLiveCopy(source.observation, source.readings);
     const sourceProtocol = await protocolRepository.findByObservationId(sourceId);
 
     const newObservation = await observationRepository.createWithProtocol({
       name: newName,
       description: source.observation.description,
       type: source.observation.type,
-      mode: mode ?? 'Calendar',
+      mode,
       meta: { ...meta, timeZone: getLocalTimeZone() },
     }, { name: sourceProtocol?.name, description: sourceProtocol?.description });
 
@@ -366,8 +371,7 @@ class ObservationService {
     const names = items.flatMap((category) => category.children ?? []).map((item) => item.name.trim().toLowerCase());
     if (new Set(names).size !== names.length) throw new Error('Des observables ont le même nom. Renommez-les avant de démarrer.');
     if (names.length === 0) throw new Error('Ajoutez au moins un observable avant de démarrer.');
-    const startDate = await nextLiveDate(observationId);
-    await runChronometerFrom(observationId, startDate);
+    const startDate = await nextLiveDate(observationId, 'start');
     await readingRepository.addBatch(observationId, [
       { type: 'START', date: startDate },
       ...initialContinuousObservableNames.filter((name) => name.trim()).map((name) => ({
@@ -396,9 +400,7 @@ class ObservationService {
   }
 
   async resumeRecording(observationId: number): Promise<IReadingEntity> {
-    const date = await nextLiveDate(observationId);
-    await runChronometerFrom(observationId, date);
-    return readingRepository.addPauseEnd(observationId, date);
+    return readingRepository.addPauseEnd(observationId, await nextLiveDate(observationId, 'resume'));
   }
 
   /**
@@ -406,14 +408,15 @@ class ObservationService {
    * durées, `null` sinon. Une séance au chronomètre commencée sur un autre
    * appareil n'a pas d'origine ici : elle reprend au dernier relevé.
    */
-  async getChronometerOrigin(observationId: number): Promise<string | null> {
+  async getChronometerOrigin(
+    observationId: number,
+    readings: IReadingEntity[],
+  ): Promise<string | null> {
     const observation = await observationRepository.findById(observationId);
     if (!observation || !canRecordChronicle(observation)) return null;
-    const readings = await readingRepository.findByObservationId(observationId);
     if (!usesElapsedTime(observation, readings) || !isClockRunning(readings)) return null;
     if (observation.chronometer_origin) return observation.chronometer_origin;
-    await runChronometerFrom(observationId, elapsedToDate(lastElapsedMs(readings)));
-    return (await observationRepository.findById(observationId))?.chronometer_origin ?? null;
+    return saveChronometerOrigin(observationId, Date.now() - lastElapsedMs(readings));
   }
 
   /**

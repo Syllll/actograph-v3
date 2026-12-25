@@ -94,9 +94,9 @@ La même garde interdit de nommer `entryMode` dans `front/src` hors tests : le f
 
 **Mobile** : il n'affiche pas le nom du type, mais interroge le registre (`mobile/src/utils/chronicle-recording.ts`) :
 
-- une saisie manuelle (dont Parcours) ou une vidéo se **consulte seulement** : relevés et graphe, sans bouton d'enregistrement. « Nouvelle observation » crée une chronique en direct, en dates ou au chronomètre, avec le même protocole ; la vidéo et les réglages propres à la saisie manuelle ne suivent pas ;
+- une saisie manuelle (dont Parcours) ou une vidéo se **consulte seulement** : relevés et graphe, sans bouton d'enregistrement ; un commentaire peut être ajouté à un relevé existant. « Nouvelle observation » crée une chronique en direct, en dates ou au chronomètre, avec le même protocole ; la vidéo et les réglages propres à la saisie manuelle ne suivent pas ;
 - une chronique au chronomètre s'enregistre en durées depuis le zéro du chronomètre, comme sur le bureau. Le temps s'arrête en pause et entre deux séances. L'origine réelle est gardée dans la base du téléphone (`observations.chronometer_origin`), pour survivre à la fermeture de l'application, et n'est jamais exportée ;
-- d'anciennes versions du mobile écrivaient des dates réelles dans ces chroniques : elles se lisent, se poursuivent et s'exportent en dates.
+- d'anciennes versions du mobile écrivaient des dates réelles dans ces chroniques : elles se lisent, se poursuivent, se recopient et s'exportent en dates. Une chronique vide importée par ces versions (toujours marquée au chronomètre, sans `meta`) repasse en dates à la mise à jour de la base.
 
 `meta`, `videoPath`, les descriptions et toutes les préférences graphiques du protocole reviennent au bureau tels quels.
 
