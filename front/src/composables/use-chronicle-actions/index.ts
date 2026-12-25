@@ -22,7 +22,7 @@ import { usePopout } from 'src/composables/use-popout';
 import { useMiniGraph } from 'src/composables/use-mini-graph';
 import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
 import { observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
-import { resolveCreationRouteName } from 'src/composables/use-chronicle-interface/routes';
+import { resolveCreationRouteName, resolveHomeRouteName } from 'src/composables/use-chronicle-interface/routes';
 import {
   deletingObservationIds,
   observationDeletionRevision,
@@ -136,6 +136,15 @@ export const useChronicleActions = () => {
       createOptions.videoPath = diagRes.videoPath;
     }
 
+    // Dès que la chronique est chargée, ses boutons sont utilisables : une page
+    // ouverte entre-temps ne doit pas être remplacée par la page d'arrivée. Aller
+    // à la page habituelle ne compte pas : la navigation y mène aussi d'elle-même
+    // quand le type créé ne propose pas la page en cours.
+    let leftMeanwhile = false;
+    const stopWatching = router.beforeEach((to) => {
+      leftMeanwhile = to.name !== resolveHomeRouteName(observation.sharedState.currentObservation);
+    });
+
     try {
       await observation.methods.createObservation(createOptions);
 
@@ -151,6 +160,7 @@ export const useChronicleActions = () => {
 
       await nextTick();
       await new Promise(resolve => setTimeout(resolve, 100));
+      if (leftMeanwhile) return;
       // La chronique s'ouvre dans l'interface de son type si celle-ci a sa
       // propre page d'arrivée ; sinon la page habituelle.
       await router.push({
@@ -170,6 +180,8 @@ export const useChronicleActions = () => {
         caption:
           error instanceof Error ? error.message : t('common.unknownError'),
       });
+    } finally {
+      stopWatching();
     }
   };
 

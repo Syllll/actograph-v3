@@ -16,6 +16,8 @@ test('construit un protocole, enregistre au chronomètre, affiche et exporte les
   await drawer.getByText('Nouvelle chronique', { exact: true }).click();
   await dialog.locator('input[type=text]').fill(name);
   await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
+  // La page Observation s'ouvre d'elle-même juste après la création.
+  await expect(page).toHaveURL(/#\/userspace\/observation/);
   await text('Constituer mon protocole').click();
 
   await page.getByRole('textbox', { name: 'Nom de la catégorie', exact: true }).fill('Activité');

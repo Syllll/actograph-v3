@@ -92,6 +92,8 @@ test('saisie tactile au chronomètre et export par le menu', async ({ page }) =>
   await button(nav, 'Nouvelle chronique').tap();
   await dialog.locator('input[type=text]').fill(title);
   await button(dialog, 'Créer').tap();
+  // La page Observation s'ouvre d'elle-même juste après la création.
+  await expect(page).toHaveURL(/#\/userspace\/observation/);
   await page.getByText('Constituer mon protocole', { exact: true }).tap();
   await page.getByRole('textbox', { name: 'Nom de la catégorie', exact: true }).fill('Activité');
   await page.getByText('ponctuelle', { exact: true }).first().tap();
