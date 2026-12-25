@@ -1,0 +1,132 @@
+# Assistants IA (serveur MCP) 🧪
+
+Référence du serveur MCP d'ActoGraph : ce que voit l'utilisateur, les deux portes (bureau et web), les outils offerts à l'IA, les garde-fous et le code. MCP (Model Context Protocol) est le protocole par lequel une application d'IA (Claude, ChatGPT, Cursor, VS Code ou toute autre application compatible) utilise des outils fournis par un logiciel.
+
+La fonction est **éteinte par défaut pour chaque utilisateur** et n'apparaît nulle part dans l'interface principale. Elle est ouverte à tous, en accès étudiant comme avec une licence professionnelle. Le mobile n'est pas concerné.
+
+## Qui peut s'en servir
+
+| | Accès étudiant | Licence professionnelle |
+|---|---|---|
+| Outils offerts à l'IA | Tous | Tous |
+| Graphes produits par l'assistant | Portent la mention « Accès étudiant » | Sans mention |
+| Statistiques données à l'assistant | Accompagnées de l'avis d'accès étudiant | Sans avis |
+
+C'est la règle de l'application elle-même : en accès étudiant, tous les écrans et tous les exports sont là, et seules ces mentions changent. Sur le web, le quota de 50 chroniques vaut pour tout le monde.
+
+- **Bureau** : tout le monde y a droit. L'accès est étudiant tant qu'aucune licence professionnelle valide n'est activée. L'application de bureau ne lit aucune variable d'environnement pour ce réglage. ActoGraph Test, qui n'accepte pas les licences professionnelles, est donc en accès étudiant.
+- **Web** : tous les comptes y ont droit par défaut. L'hébergeur peut réserver la fonction aux professionnels avec `MCP_ENTITLEMENT=professional` : les autres comptes voient alors que la fonction ne leur est pas ouverte. La licence est celle constatée à la dernière connexion au site ; jamais vue, ou vue il y a plus de `MCP_WEB_MAX_IDLE_DAYS` jours, l'accès est étudiant, ou refusé avec ce réglage.
+
+Le niveau est relu à chaque appel : une licence qui expire sur le bureau, ou un retour à l'accès étudiant, vaut dès l'appel suivant. La mention est dessinée en travers du tracé, dans l'image même, PNG ou SVG. Comme dans l'application, c'est un signalement et non une protection : un SVG reste un texte modifiable.
+
+## Ce que voit l'utilisateur
+
+**Préférences › Assistants IA (MCP)**, section repliée en bas de la fenêtre :
+
+- en accès étudiant, une ligne qui annonce les mentions sur les graphes et les statistiques ; elle est reprise dans l'avertissement ci-dessous ;
+- un interrupteur « Autoriser mon assistant IA ». L'allumer ouvre **un seul avertissement** : l'assistant pourra lire, créer, modifier et supprimer les chroniques sans demander à chaque fois ; il a pour consigne de demander l'accord avant trois actions (voir plus bas) ; les 30 derniers changements de chaque chronique et toutes les grosses suppressions s'annulent pendant 30 jours ; l'accès se coupe à tout moment ;
+- l'éteindre coupe l'accès tout de suite, y compris pour un appel en cours à sa prochaine écriture. Le rallumer ne ranime ni l'ancienne clé ni les anciennes connexions ;
+- « Ce que l'IA a fait » : la liste des interventions, avec « Annuler » et, pour une chronique supprimée par l'IA, « Restaurer la chronique ».
+
+**Sur le bureau**, la section donne en plus :
+
+- l'état de l'écoute locale ;
+- « Créer la clé » puis « Nouvelle clé ». La clé n'est affichée qu'une fois, dans les blocs de configuration prêts à coller pour Claude Desktop, Claude Code, Cursor, VS Code et « Autre application ». Une nouvelle clé remplace l'ancienne ;
+- ActoGraph doit être ouvert pendant le travail de l'IA. L'assistant peut être lancé avant ActoGraph : il voit un seul outil, `actograph_status`, qui dit quoi faire, puis les vrais outils dès qu'ActoGraph est ouvert.
+
+**Sur le web**, la section liste les « Applications connectées » (où part l'accès, nom déclaré, dates, « Couper l'accès ») et donne l'adresse du serveur MCP à indiquer à l'application d'IA.
+
+**L'écran d'accord** (`/#/connect`, web seulement) s'ouvre quand une application d'IA demande l'accès. Il montre, par ordre d'importance : l'adresse où l'accès repart, avec le domaine principal en gras ; le nom que l'application se donne, présenté comme une déclaration ; la mention « reconnue par ActoGraph » ou l'avertissement « Application non reconnue » ; le compte qui donnerait l'accès ; la durée de validité de la demande (5 minutes). « Refuser » est aussi visible qu'« Autoriser ». Rien n'est jamais accepté d'avance.
+
+**Quand l'IA modifie la chronique ouverte**, un avis bloquant « Votre IA a modifié cette chronique » propose « Recharger ». La saisie est suspendue tant que la chronique n'est pas rechargée. Pour une autre chronique, un message discret suffit.
+
+**Un fichier trop gros pour une réponse** (export d'une longue chronique, SVG) est enregistré dans `Documents/Actograph/IA` sur le bureau ; sur le web, l'IA donne un lien qui télécharge le fichier directement, sans se connecter ni passer par ActoGraph. Ce lien :
+
+- marche pendant une heure, autant de fois qu'il le faut ;
+- ouvre ce seul fichier, et rien d'autre du compte ;
+- cesse de marcher dès que l'utilisateur éteint la fonction ou coupe la connexion de l'application qui l'a produit ;
+- **peut être utilisé par toute personne qui l'a** : ne pas le publier ni le transférer.
+
+## Les trois actions à confirmer
+
+L'IA n'est pas interrompue à chaque action. Trois actions demandent l'accord de l'utilisateur :
+
+1. supprimer une ou plusieurs chroniques ;
+2. vider une chronique : il resterait moins de la moitié de ses relevés tels qu'ils étaient, moins de la moitié des observables utilisés, ou aucune catégorie, en un appel ou en plusieurs sur 30 minutes. Un relevé changé en commentaire ou donné à un autre observable compte comme retiré. La règle vaut aussi pour une annulation qui remonte loin : défaire, le lendemain, l'ajout qui a rempli la chronique demande l'accord ; reprendre ce que l'IA vient d'ajouter dans les 30 dernières minutes n'en demande pas ;
+3. annuler par-dessus un travail fait à la main, ou annuler une création qui a reçu du travail depuis.
+
+Quand l'application d'IA sait afficher une carte de confirmation (élicitation MCP, révision 2026-07-28), l'utilisateur répond dans la carte. Sinon l'outil répond `confirmation_required` avec un ticket à usage unique, valable 10 minutes, et le texte à dire à l'utilisateur ; l'IA rappelle l'outil avec le ticket après le « oui » écrit. **Limite assumée** : dans ce second cas, c'est l'IA qui rapporte l'accord.
+
+Jamais par MCP : vider la corbeille, supprimer le compte, activer ou désactiver cet accès.
+
+## Les deux portes
+
+| | Bureau | Web |
+|---|---|---|
+| Qui se connecte | Toute application MCP installée sur l'ordinateur et capable de lancer une commande | Toute application MCP conforme |
+| Preuve d'identité | Clé `agk_…` créée par ActoGraph, dont seule l'empreinte est gardée | Connexion au site, puis accord sur l'écran d'accord (OAuth 2.1, PKCE obligatoire) |
+| Chemin | Petit programme de liaison lancé par l'application d'IA, qui lit un fichier d'accès (port tiré au hasard) et exige une preuve du serveur avant d'envoyer la clé | `<MCP_PUBLIC_URL>/mcp`, jeton opaque d'une heure, renouvelé |
+| Existe si | La fonction est allumée | `MCP_PUBLIC_URL` est défini sur le serveur |
+
+Les deux portes peuvent être connectées en même temps. Les identifiants portent leur porte (`desk-12`, `web-12`).
+
+**Porte web, identification des applications** : une liste d'applications connues inscrite dans le code (aucune lecture d'adresse) ; sinon le document d'identité du client, lu de façon durcie (HTTPS, port 443, adresse résolue une fois, aucune adresse privée, aucune redirection, 5 Ko, 3 s) ; sinon l'inscription dynamique, sans rien stocker. L'adresse de retour doit correspondre exactement. Une application dont l'adresse de retour est sur l'ordinateur n'est jamais montrée comme « reconnue ». `MCP_WEB_CLIENTS=known` restreint aux applications connues.
+
+**À chaque appel web**, sans cache : jeton, accord non révoqué, compte actif, fonction allumée, droit d'accès, connexion au site de moins de `MCP_WEB_MAX_IDLE_DAYS` jours (7 par défaut). Un seul appel à la fois par compte. Donner un accord ou allumer la fonction exige une connexion au site de moins de 15 minutes.
+
+Variables d'hébergement : [déploiement](../deployment.md).
+
+## Les outils
+
+| Outil | Rôle |
+|---|---|
+| `actograph_guide` | Mode d'emploi pour l'IA : vocabulaire, heures, recettes |
+| `list_chronicles`, `get_chronicle`, `get_readings` | Lire les chroniques, le protocole et les relevés (par pages) |
+| `get_statistics` | Durées, pourcentages, nombres, comparaisons, par le moteur de l'application |
+| `render_graph` | Le graphe d'activité en PNG ou SVG, avec les réglages d'affichage enregistrés |
+| `export_chronicle` | `.jchronic` et tableaux |
+| `create_chronicle` | Une chronique complète en un appel : protocole et jusqu'à 5 000 relevés |
+| `add_readings` | Ajouter des relevés en lot |
+| `edit_readings`, `edit_protocol`, `edit_chronicle` | Corriger en masse, plusieurs opérations par appel |
+| `delete_chronicles` | Mettre à la corbeille (confirmation) |
+| `history`, `undo` | Voir et annuler les interventions de l'IA |
+
+Règles communes : tout est contrôlé avant d'écrire, et toutes les erreurs d'un appel sont rendues d'un coup avec leur position dans les données envoyées ; une écriture est une seule transaction, précédée d'une photographie ; `dryRun` essaie sans écrire ; `requestId` rend un renvoi sans effet. Les heures locales sont lues dans le fuseau de la chronique. Les bornes de séance sont tenues par le serveur.
+
+## Garde-fous
+
+- **Isolation entre comptes** : l'utilisateur vient du seul justificatif (clé ou accord), jamais d'un argument. Toute chronique passe par un chargeur unique dont le filtre propriétaire est écrit en SQL. Une suite de tests appelle chaque outil avec les identifiants d'un autre compte.
+- **Liens de téléchargement (web)** : `<MCP_PUBLIC_URL>/mcp-files/<secret>/<nom>`. Le secret, 32 octets tirés au hasard, est la seule preuve demandée : aucune session ni aucun cookie n'est lu. La base n'en garde que l'empreinte SHA-256, et ni l'API ni le nginx du projet ne l'écrivent dans un journal. À chaque téléchargement, l'accès de l'application qui a produit le fichier est contrôlé comme pour un appel d'outil. Un lien faux, expiré, effacé ou coupé reçoit la même réponse 404. Le fichier est toujours remis en pièce jointe, jamais affiché. Plafonds : 120 téléchargements par minute et par adresse, 3 à la fois par lien, 20 fichiers et 50 Mo en attente par compte.
+- **Annulation** : les 30 derniers changements de chaque chronique et toute grosse suppression, pendant 30 jours, 50 Mo par compte. Une écriture qui ferait perdre une photographie protégée est refusée. Une chronique supprimée par l'IA est effacée définitivement après 30 jours.
+- **Plafonds** : 5 000 relevés par appel, 100 000 par chronique (20 000 sur le web), 300 écritures par heure, 100 créations par jour, 50 chroniques par suppression.
+- **Charge** : le rendu du graphe et les gros calculs de lecture tournent dans des fils à part, avec plafonds de temps et de mémoire. Les écritures, elles, tournent dans l'API : sur une très grosse chronique (95 000 relevés), décaler tous les relevés ou annuler occupe l'application du bureau 4 à 5 secondes.
+- **Contenu des chroniques** : noms et commentaires sont rendus à l'IA comme du texte saisi par des personnes, jamais comme des consignes.
+
+## Le code
+
+| Dossier | Contenu |
+|---|---|
+| `api/src/mcp/contracts/` | Types partagés : contexte, outil, erreurs, routes lues par l'interface |
+| `api/src/mcp/server/` | Branchement du SDK officiel (seul endroit qui l'importe, chargé au premier appel) |
+| `api/src/mcp/desktop/` | Écoute locale, clé, fichier d'accès, programme de liaison `bridge/actograph-mcp-bridge.cjs` |
+| `api/src/mcp/web/` | Serveur d'autorisation, identification des applications, garde de `/mcp` |
+| `api/src/mcp/settings/` | Activation, droit d'accès, routes `mcp-admin/*` |
+| `api/src/mcp/domain/` | Chargeur des chroniques, lecture, écriture et annulation, rendu, guide |
+| `api/src/mcp/tools/` | Un fichier par outil |
+| `api/src/mcp/files/` | Fichiers remis à l'utilisateur : dossier du bureau, liens de téléchargement du web |
+| `packages/graph/src/headless/` | Moteur du graphe sous Node, sans navigateur |
+| `front/src/pages/userspace/_components/mcp/`, `front/src/pages/connect/` | Section des préférences, écran d'accord |
+
+L'API a besoin de `packages/graph` construit en CommonJS (`yarn build:cjs`) pour fabriquer le dossier de rendu `dist/mcp-render`.
+
+## Limites à connaître
+
+- Jamais essayé sur Windows ni macOS, ni avec les applications hébergées réelles (Claude, ChatGPT, Mistral) : elles demandent une adresse publique. Essayé pour de vrai sous Linux : application empaquetée avec Claude Code, et web dans un navigateur avec le client MCP officiel.
+- L'IA ne peut pas : enregistrer en direct, toucher aux vidéos, déplacer le début ou la fin d'une séance vers l'intérieur, modifier les pauses ou les groupes de catégories, fusionner des chroniques.
+- Sur macOS, déplacer l'application change le chemin écrit dans les blocs de configuration : il faut les recopier.
+- Sous Linux, l'AppImage demande FUSE pour que l'assistant puisse lancer le programme de liaison.
+- Web : toute personne qui a le lien d'un fichier peut le télécharger pendant une heure, sauf si l'accès est coupé avant. Le lien reste dans la discussion avec l'assistant, donc chez le fournisseur de l'application d'IA, et dans l'historique du navigateur.
+- Les limites de débit sont en mémoire : une seule instance de l'API web.
+- Les résumés des interventions sont rédigés en anglais (ils sont écrits pour l'IA) ; l'interface affiche un libellé traduit et replie le résumé sous « Détail ».
+
+Plan d'origine et relectures : [plan du 24/12/2026](../plans/20261224-serveur-mcp.md).

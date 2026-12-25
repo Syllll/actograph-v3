@@ -15,7 +15,12 @@ import { useDuration } from '../use-duration';
 import { CHRONOMETER_T0 } from '@utils/chronometer.constants';
 import { exampleCopyMeta } from '@utils/example-copy-meta';
 import { useWindowSync } from '../use-window-sync';
-import { isObservationMutationBlocked, trackObservationTask } from '@utils/observation-mutation-guard';
+import {
+  isObservationMutationBlocked,
+  staleObservationIds,
+  trackObservationTask,
+  waitForObservationTasks,
+} from '@utils/observation-mutation-guard';
 
 const sharedState = reactive({
   loading: false,
@@ -319,7 +324,7 @@ export const useObservation = (options?: { init?: boolean }) => {
       return cloned;
     },
 
-    loadObservation: async (id: number) => {
+    loadObservation: async (id: number, options: { awaitLock?: boolean } = {}) => {
       if (isObservationMutationBlocked(id)) return;
       const mainTab = isWeb && !windowSync.isPopupWindow;
       const retrying = sharedState.readOnlyObservation?.id === id;
@@ -335,7 +340,7 @@ export const useObservation = (options?: { init?: boolean }) => {
       try {
         await trackObservationTask(id, async () => {
           if (mainTab) {
-            const lock = await requestObservationLock(id, retrying);
+            const lock = await requestObservationLock(id, retrying || options.awaitLock);
             if (revision !== observationLoadRevision || isObservationMutationBlocked(id)) {
               lock?.release();
               return;
@@ -361,6 +366,27 @@ export const useObservation = (options?: { init?: boolean }) => {
           && !isObservationMutationBlocked(sharedState.currentObservation?.id)) {
           sharedState.loading = false;
         }
+      }
+    },
+
+    /**
+     * Remplace une chronique périmée (`staleObservationIds`) par l'état du
+     * serveur. Les changements locaux pas encore envoyés sont abandonnés : les
+     * envoyer écraserait ce que l'IA vient d'écrire.
+     */
+    reloadStaleObservation: async (id: number) => {
+      // Une requête déjà partie finit d'abord, sinon elle passerait après la lecture.
+      await waitForObservationTasks(id);
+      await waitForPendingReadingSynchronization().catch(() => undefined);
+      // Encore périmée ici : la fermeture n'envoie rien.
+      if (isWeb) clearObservation();
+      staleObservationIds.delete(id);
+      try {
+        // Le navigateur rend le verrou avec un léger retard.
+        await methods.loadObservation(id, { awaitLock: true });
+      } catch (error) {
+        staleObservationIds.add(id);
+        throw error;
       }
     },
 
@@ -390,7 +416,7 @@ export const useObservation = (options?: { init?: boolean }) => {
       meta?: Record<string, unknown>;
     }) => {
       const revision = observationLoadRevision;
-      if (isWeb && !windowSync.canEdit(id)) throw new Error('Read-only observation');
+      if (staleObservationIds.has(id) || (isWeb && !windowSync.canEdit(id))) throw new Error('Read-only observation');
       const response = await observationService.update(id, updateData);
 
       if (isObservationMutationBlocked(id) || revision !== observationLoadRevision) return response;

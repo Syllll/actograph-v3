@@ -5,21 +5,13 @@ import { DEFAULT_GRAPH_RENDER_OPTIONS, TimeDisplayFormatEnum } from '@actograph/
 import { useObservation } from 'src/composables/use-observation';
 import { useAppResume } from 'src/composables/use-app-resume';
 import { isElementVisible } from 'src/utils/dom.utils';
+import { feedGraph } from '@actograph/graph/export/feed';
 import { graphRenderOptionsFromMeta } from 'src/utils/graph-render-meta';
 import { getObservationTimeZone } from '@actograph/core';
 import { shouldCommitGraphInit } from 'src/utils/graph-init-ownership';
 import type { TimeBoundsMs } from 'src/utils/graph-time-range';
-import { IObservation, IReading } from '@services/observations/interface';
+import { IObservation } from '@services/observations/interface';
 import type { IObservation as ICoreObservation, IReading as ICoreReading } from '@actograph/core';
-
-/** API may deserialize dateTime as string; normalize before graph helpers. */
-function normalizeReadingsForGraph(readings: IReading[]): ICoreReading[] {
-  return readings.map((reading) => ({
-    ...reading,
-    dateTime:
-      reading.dateTime instanceof Date ? reading.dateTime : new Date(reading.dateTime),
-  }));
-}
 
 /**
  * État partagé du graphique.
@@ -158,33 +150,24 @@ export const useGraph = (options?: {
       await pixiApp.waitForIdle();
       if (generation !== redrawGeneration || sharedState.pixiApp !== pixiApp) return;
 
-      const normalizedReadings = normalizeReadingsForGraph(readings as IReading[]);
-      pixiApp.setGraphRenderOptions({
-        ...sharedState.graphRenderOptions,
-        ...graphRenderOptionsFromMeta(obs.meta),
-        timeZone: getObservationTimeZone(obs.meta),
-      }, { redraw: false });
-      if (generation !== redrawGeneration || sharedState.pixiApp !== pixiApp) return;
-
-      // Plage visible appliquée avant setData : le moteur la borne aux données.
-      void pixiApp.setTimeRange(toRangeInput(sharedState.timeRange), { redraw: false });
-
-      beforeRedraw.forEach((prepare) => prepare());
-      pixiApp.setData({
-        ...(obs as ICoreObservation),
-        readings: normalizedReadings,
-        protocol: protocol as unknown as ICoreObservation['protocol'],
+      await feedGraph(pixiApp, {
+        observation: {
+          ...(obs as ICoreObservation),
+          readings: readings as ICoreReading[],
+          protocol: protocol as unknown as ICoreObservation['protocol'],
+        },
+        renderOptions: {
+          ...sharedState.graphRenderOptions,
+          ...graphRenderOptionsFromMeta(obs.meta),
+          timeZone: getObservationTimeZone(obs.meta),
+        },
+        timeRange: toRangeInput(sharedState.timeRange),
+        axisStretch: sharedState.axisStretch,
+      }, {
+        isCurrent: () => generation === redrawGeneration && sharedState.pixiApp === pixiApp,
+        beforeData: () => beforeRedraw.forEach((prepare) => prepare()),
+        afterData: () => syncTimeRangeState(pixiApp),
       });
-      if (generation !== redrawGeneration || sharedState.pixiApp !== pixiApp) return;
-      syncTimeRangeState(pixiApp);
-
-      // Réapplique l'étirement persisté sans draw : redrawFromObservation
-      // appelle toujours draw() après setData.
-      await pixiApp.setAxisStretch(sharedState.axisStretch, { redraw: false });
-      if (generation !== redrawGeneration || sharedState.pixiApp !== pixiApp) return;
-
-      await pixiApp.draw();
-      if (generation !== redrawGeneration || sharedState.pixiApp !== pixiApp) return;
     } catch (error) {
       // Guard rail: don't break the page on transient/partial data while editing.
       console.warn('Graph redraw skipped due to inconsistent data:', error);

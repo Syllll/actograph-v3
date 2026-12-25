@@ -1,0 +1,20 @@
+import type { McpToolDefinition } from '../../contracts/tool';
+import { CHRONICLE_ID, READ_ONLY } from './shared';
+
+export const getChronicleTool: McpToolDefinition<{ id: string }> = {
+  name: 'get_chronicle',
+  title: 'Get a chronicle',
+  description:
+    'Describes one chronicle ("chronique"): type, time zone, session start and end, recording state, protocol ("protocole": categories and observables with their ids, kind "state" or "event", order and colours, number of readings of each), annotations, and a summary of the readings ("relevés"): "dataReadings" is what the user noted, comments included; "comments" says how many of these are comments; "markers" counts the start, stop and pause rows apart. It also says how many rows are ignored by the analysis because they are outside the session. Call it before adding readings, to know the exact names. It does not return the readings themselves: use get_readings. "contentHash" changes when the content changes, not when the display does.',
+  inputSchema: {
+    type: 'object',
+    properties: { id: CHRONICLE_ID },
+    required: ['id'],
+    additionalProperties: false,
+  },
+  annotations: READ_ONLY,
+  kind: 'read',
+  handler: async (ctx, { id }, { read }) => ({
+    structured: await read.describe(ctx, id),
+  }),
+};

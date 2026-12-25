@@ -65,6 +65,19 @@ describe('PixiApp : export avec les outils', () => {
     expect(visibility()).toEqual(shown);
   });
 
+  it('SVG : situe le tracé dans le document', async () => {
+    const { engine } = await setup();
+    const svg = await settle(engine.exportAsSvg(), frames);
+    const { x, y, width, height } = svg!.plot!;
+    // Les libellés des lignes sont à gauche, ceux du temps en dessous.
+    expect(x).toBeGreaterThan(0);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(width).toBeGreaterThan(svg!.width / 2);
+    expect(x + width).toBeLessThanOrEqual(svg!.width + 1);
+    expect(height).toBeGreaterThan(0);
+    expect(y + height).toBeLessThan(svg!.height);
+  });
+
   it('SVG : annotations: false, ou annotations masquées à l’écran, les laisse de côté', async () => {
     const { engine, visibility } = await setup();
     const without = await settle(engine.exportAsSvg({ annotations: false }), frames);

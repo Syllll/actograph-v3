@@ -1,4 +1,4 @@
-import { Application, Container, EventEmitter, Graphics } from 'pixi.js';
+import { Application, Container, EventEmitter, Graphics, type Texture } from 'pixi.js';
 import { xAxis } from './axis/x-axis';
 import { YAxis } from './axis/y-axis';
 import { DataArea } from './data-area';
@@ -31,7 +31,7 @@ import {
 import type { GraphTimeRangeInput } from '../utils/time-range.utils';
 import type { GraphRowLayout } from '../types/row-layout';
 import { exportSvgScene } from '../engine/svg-scene-exporter';
-import type { SvgDocument } from '../utils/svg-document';
+import type { GraphSvgDocument } from '../utils/svg-document';
 import { HoverLayer } from '../layers/HoverLayer';
 import { AxisLabelOverlay } from '../layers/AxisLabelOverlay';
 import { FriezeLabelOverlay } from '../layers/FriezeLabelOverlay';
@@ -84,6 +84,13 @@ import type {
   AnnotationToolKind,
   GraphToolId,
 } from '../interaction/types';
+
+export interface PixiAppOptions {
+  /** Remplace l'`Application` Pixi (rendu sans navigateur). */
+  application?: Application;
+  /** Remplace la création des textures de motifs (rendu sans navigateur). */
+  createPatternTexture?: (canvas: HTMLCanvasElement) => Texture;
+}
 
 interface IPixiAppInitOptions {
   view: HTMLCanvasElement;
@@ -162,7 +169,7 @@ export class PixiApp {
   private graphRenderOptions: IGraphRenderOptions = { ...DEFAULT_GRAPH_RENDER_OPTIONS };
   private exportInProgress = false;
   private exportQueue: Promise<unknown> = Promise.resolve();
-  private patternStore = new PatternTextureStore();
+  private readonly patternStore: PatternTextureStore;
   private renderScheduler = new RenderScheduler();
   private drawFrameScheduled = false;
   private drawResolvers: Array<{
@@ -293,8 +300,9 @@ export class PixiApp {
     maxStretch: 4,
   };
 
-  constructor() {
-    this.app = new Application();
+  constructor(options: PixiAppOptions = {}) {
+    this.app = options.application ?? new Application();
+    this.patternStore = new PatternTextureStore({ textureFactory: options.createPatternTexture });
     this.registerDirtyLayers();
   }
 
@@ -552,6 +560,7 @@ export class PixiApp {
     ) {
       return;
     }
+    if (typeof requestAnimationFrame !== 'function') return;
     this.drawFailureAutoRetryArmed = true;
     this.cancelDrawFailureAutoRetryRaf();
     this.drawFailureAutoRetryRafId = requestAnimationFrame(() => {
@@ -1461,6 +1470,7 @@ export class PixiApp {
     if (this.viewportPaintRafId !== null) {
       return;
     }
+    if (typeof requestAnimationFrame !== 'function') return;
     this.viewportPaintRafId = requestAnimationFrame(() => {
       this.viewportPaintRafId = null;
       if (this.pendingViewportLabelRefresh) {
@@ -2579,17 +2589,24 @@ export class PixiApp {
     ));
   }
 
-  public async exportAsSvg(options: GraphSvgExportOptions = {}): Promise<SvgDocument | null> {
+  public async exportAsSvg(options: GraphSvgExportOptions = {}): Promise<GraphSvgDocument | null> {
     const snapshot = { ...options };
     return this.queueExport(() => this.exportPipeline.capturePreparedScene(
       (stage) => {
         // Match renderer.extract's local-bounds frame, including labels that
         // extend outside the canvas (long Y labels and rotated X labels).
         const bounds = stage.getLocalBounds();
-        return exportSvgScene(
-          stage, Math.max(1, Math.floor(bounds.width)), Math.max(1, Math.floor(bounds.height)),
-          new Set([this.hoverLayer.container]), { x: bounds.minX, y: bounds.minY },
-        );
+        const plot = this.getPlotBoundsInOverlay();
+        return {
+          ...exportSvgScene(
+            stage, Math.max(1, Math.floor(bounds.width)), Math.max(1, Math.floor(bounds.height)),
+            new Set([this.hoverLayer.container]), { x: bounds.minX, y: bounds.minY },
+          ),
+          plot: plot && {
+            x: plot.leftX - bounds.minX, y: plot.topY - bounds.minY,
+            width: plot.rightX - plot.leftX, height: plot.bottomY - plot.topY,
+          },
+        };
       },
       this.prepareExportWithTools(snapshot.timeRange, snapshot.annotations !== false),
     ));

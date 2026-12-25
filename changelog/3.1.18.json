@@ -1,0 +1,47 @@
+{
+  "version": "3.1.18",
+  "date": "2026-12-25",
+  "targets": ["desktop-test"],
+  "fr": {
+    "title": "Travailler sur vos chroniques avec un assistant IA",
+    "summary": [
+      "Vous pouvez relier votre assistant IA (Claude Desktop, Claude Code, Cursor, VS Code…) à ActoGraph, grâce au protocole MCP.",
+      "L’assistant lit vos chroniques, crée des dizaines de relevés d’un coup à partir de vos notes, calcule les statistiques et produit le graphe.",
+      "L’accès est éteint par défaut : vous l’activez dans Préférences › Assistants IA (MCP), et vous le coupez quand vous voulez.",
+      "Ce que l’assistant modifie s’annule depuis ActoGraph pendant 30 jours."
+    ],
+    "details": {
+      "added": [
+        "Dans Préférences, la section « Assistants IA (MCP) » crée une clé et donne la configuration à coller dans votre application d’IA.",
+        "L’assistant peut créer une chronique avec son protocole, ajouter et corriger des relevés, modifier le protocole, et exporter les relevés et les statistiques.",
+        "Il demande votre accord avant de supprimer une chronique, de la vider ou de revenir sur vos propres changements.",
+        "« Ce que l’IA a fait » liste ses interventions, avec « Annuler » et « Restaurer la chronique ».",
+        "Quand l’assistant modifie la chronique ouverte, ActoGraph vous prévient et propose de la recharger.",
+        "Les gros fichiers produits par l’assistant sont enregistrés dans Documents/Actograph/IA.",
+        "En accès étudiant, les graphes produits par l’assistant portent la mention « Accès étudiant » et les statistiques le signalent.",
+        "ActoGraph doit être ouvert pour que l’assistant y accède. Ce que l’assistant lit est transmis à votre application d’IA."
+      ]
+    }
+  },
+  "en": {
+    "title": "Work on your chronicles with an AI assistant",
+    "summary": [
+      "You can connect your AI assistant (Claude Desktop, Claude Code, Cursor, VS Code…) to ActoGraph, through the MCP protocol.",
+      "The assistant reads your chronicles, creates dozens of readings at once from your notes, computes the statistics and draws the graph.",
+      "Access is off by default: you turn it on in Preferences › AI assistants (MCP), and you can turn it off whenever you want.",
+      "What the assistant changes can be undone from ActoGraph for 30 days."
+    ],
+    "details": {
+      "added": [
+        "In Preferences, the “AI assistants (MCP)” section creates a key and gives the configuration to paste into your AI application.",
+        "The assistant can create a chronicle with its protocol, add and correct readings, change the protocol, and export the readings and the statistics.",
+        "It asks for your agreement before deleting a chronicle, emptying it or going back over your own changes.",
+        "“What the AI did” lists its interventions, with “Undo” and “Restore the chronicle”.",
+        "When the assistant changes the open chronicle, ActoGraph warns you and offers to reload it.",
+        "Large files produced by the assistant are saved in Documents/Actograph/IA.",
+        "With student access, graphs produced by the assistant carry the “Student access” mention and statistics point it out.",
+        "ActoGraph must be open for the assistant to reach it. What the assistant reads is sent to your AI application."
+      ]
+    }
+  }
+}

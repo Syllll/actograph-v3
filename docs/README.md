@@ -18,6 +18,7 @@
 | [Statistiques](statistics.md) | Vues, règles de calcul et exports |
 | [Parcours](features/parcours.md) et [Atelier](features/atelier.md) | Raconter plusieurs années en frises, sur un seul écran |
 | [Historique des versions](features/historique-des-versions.md) | Nouveautés par version, fenêtre de mise à jour et flux public |
+| [Assistants IA (MCP)](features/mcp.md) | Accès d'une application d'IA aux chroniques : portes bureau et web, outils, confirmations, annulation |
 
 ## Comptes, licences et site
 

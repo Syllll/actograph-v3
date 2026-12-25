@@ -7,10 +7,12 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "build": "tsc --project tsconfig.build.json",
+    "build": "tsc --project tsconfig.build.json && yarn build:cjs",
+    "build:cjs": "tsc --project tsconfig.cjs.json",
     "dev": "tsc --watch --project tsconfig.build.json",
     "lint": "eslint \"src/**/*.ts\" --fix",
-    "test": "jest"
+    "test": "jest",
+    "smoke:headless": "node scripts/smoke-headless.cjs"
   },
   "dependencies": {
     "pixi.js": "8.18.1"

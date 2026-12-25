@@ -27,6 +27,8 @@ export interface WebClaims extends WebSessionIdentity {
 
 export interface WebUser extends WebSessionIdentity {
   roles: UserRoleEnum[];
+  /** Connexion au site qui a ouvert la session ; un renouvellement ne la change pas. */
+  signedInAt: number;
 }
 
 interface SiteUserResponse {
@@ -191,7 +193,7 @@ export class WebSessionService {
   }
 
   async authenticate(claims: WebClaims, revoking = false): Promise<WebUser> {
-    await this.activeSession(claims);
+    const expiresAt = await this.activeSession(claims);
     const { id, sid } = claims;
     // La déconnexion reste possible à quota épuisé, sous la limite IP globale.
     if (!revoking) this.requests.check(id);
@@ -199,6 +201,7 @@ export class WebSessionService {
       id,
       sid,
       professionalUntil: claims.professionalUntil,
+      signedInAt: expiresAt - SESSION_LIFETIME,
       roles: [UserRoleEnum.User],
     };
   }

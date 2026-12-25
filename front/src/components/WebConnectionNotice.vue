@@ -61,7 +61,7 @@ import { computed, defineComponent, onMounted, onUnmounted, ref, watch } from 'v
 import { useI18n } from 'vue-i18n';
 import { useLicense } from 'src/composables/use-license';
 import { siteUrl } from 'src/platform/site';
-import { getWebSessionId, WEB_NOTICE_KEY } from 'src/platform/web-session';
+import { getWebSessionId, webNoticeOpen, WEB_NOTICE_KEY } from 'src/platform/web-session';
 
 export default defineComponent({
   name: 'WebConnectionNotice',
@@ -78,6 +78,7 @@ export default defineComponent({
       firstVisit.value = !!session && localStorage.getItem(WEB_NOTICE_KEY) !== session;
       open.value = firstVisit.value;
     }, { immediate: true });
+    watch(open, (value) => { webNoticeOpen.value = value; }, { immediate: true, flush: 'sync' });
 
     function close() {
       const session = getWebSessionId();
@@ -94,6 +95,7 @@ export default defineComponent({
       update();
     });
     onUnmounted(() => {
+      webNoticeOpen.value = false;
       window.removeEventListener('offline', update);
       window.removeEventListener('online', update);
     });

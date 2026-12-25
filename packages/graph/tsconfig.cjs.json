@@ -1,0 +1,14 @@
+{
+  /**
+   * CommonJS build for Node (`dist-cjs/`, ignored by git): the API bundles it
+   * into its render worker. `dist/` stays the ES module build.
+   */
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "outDir": "dist-cjs",
+    "declarationMap": false,
+    "sourceMap": false
+  }
+}

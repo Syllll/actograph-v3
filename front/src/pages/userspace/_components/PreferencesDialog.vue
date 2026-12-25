@@ -56,6 +56,7 @@
             />
           </div>
         </template>
+        <McpPreferencesSection :initially-open="mcpOpen" />
       </div>
     </DDialogCard>
   </q-dialog>
@@ -70,6 +71,7 @@ import { UserService } from '@services/users/user.service';
 import { isWeb } from 'src/platform/runtime';
 import { useI18n } from 'vue-i18n';
 import { DDialogCard } from '@lib-improba/components';
+import McpPreferencesSection from './mcp/McpPreferencesSection.vue';
 import {
   loadPreferences,
   savePreferences,
@@ -77,7 +79,11 @@ import {
 
 export default defineComponent({
   name: 'PreferencesDialog',
-  components: { DDialogCard },
+  components: { DDialogCard, McpPreferencesSection },
+  props: {
+    /** Ouvre la section des assistants IA, au retour d'une reconnexion. */
+    mcpOpen: { type: Boolean, default: false },
+  },
   emits: [...useDialogPluginComponent.emits],
   setup() {
     const { dialogRef, onDialogHide, onDialogCancel } = useDialogPluginComponent();

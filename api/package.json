@@ -8,7 +8,8 @@
   "scripts": {
     "generator": "ts-node -T --project ./tsconfig.json generator/run.ts",
     "prebuild": "rimraf dist",
-    "build": "nest build && tsc-alias -p tsconfig.build.json",
+    "build": "nest build && tsc-alias -p tsconfig.build.json && yarn build:render",
+    "build:render": "node scripts/build-render.js",
     "generate:indexes": "node scripts/generate-indexes.js",
     "build:bundle": "node scripts/generate-indexes.js && node esbuild.config.js",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
@@ -36,6 +37,8 @@
   },
   "dependencies": {
     "@actograph/core": "file:../packages/core",
+    "@modelcontextprotocol/node": "2.1.3",
+    "@modelcontextprotocol/server": "2.6.0",
     "@nestjs/common": "^11.2.14",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.2.14",
@@ -46,6 +49,7 @@
     "@nestjs/schedule": "^6.1.3",
     "@nestjs/swagger": "^11.4.8",
     "@nestjs/typeorm": "^11.0.3",
+    "@resvg/resvg-wasm": "2.6.2",
     "@sendgrid/mail": "^8.1.6",
     "@types/multer": "^2.0.0",
     "axios": "^1.22.0",
@@ -54,12 +58,16 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "dotenv": "^16.6.1",
+    "opentype.js": "2.0.2",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.4.0",
     "typeorm": "^0.3.31"
+  },
+  "resolutions": {
+    "@hono/node-server": "2.1.13"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.24",
@@ -83,12 +91,12 @@
     "prettier": "^2.5.1",
     "rimraf": "^3.0.2",
     "supertest": "^4.0.2",
-    "ts-jest": "29.0.1",
+    "ts-jest": "29.1.5",
     "ts-node": "10.8.0",
     "ts-node-dev": "^2.0.0",
     "tsc-alias": "^1.8.10",
     "tsconfig-paths": "^3.9.0",
-    "typescript": "^4.7.4"
+    "typescript": "5.0.4"
   },
   "jest": {
     "moduleFileExtensions": [
@@ -102,6 +110,7 @@
       "<rootDir>/.."
     ],
     "testRegex": ".spec.ts$",
+    "testTimeout": 30000,
     "transform": {
       "^.+\\.ts$": "ts-jest"
     },

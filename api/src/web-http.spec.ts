@@ -1,4 +1,4 @@
-import { Controller, Get, Logger, Post, Query } from '@nestjs/common';
+import { All, Controller, Get, Logger, Post, Query } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request = require('supertest');
@@ -58,6 +58,41 @@ describe('Web HTTP configuration', () => {
     ).toThrow('ACTOGRAPH_SITE_API_URL');
   });
 
+  it('refuses to start with MCP settings that would open something else', () => {
+    const check = (env: object) => () =>
+      validateWebConfig({ ...valid, ...env });
+    for (const env of [
+      { MCP_PUBLIC_URL: '' },
+      {
+        MCP_PUBLIC_URL: 'https://app.example.org/api',
+        MCP_WEB_CLIENTS: 'known',
+        MCP_ENTITLEMENT: 'all',
+        MCP_WEB_MAX_IDLE_DAYS: '30',
+      },
+    ]) {
+      expect(check(env)).not.toThrow();
+    }
+    for (const MCP_PUBLIC_URL of [
+      'nonsense',
+      'http://app.example.org/api',
+      'https://other.example.org/api',
+      'https://app.example.org/api/',
+      'https://app.example.org/api?a=1',
+      'https://user@app.example.org/api',
+      'https://app.example.org/mcp',
+    ]) {
+      expect(check({ MCP_PUBLIC_URL })).toThrow('Invalid MCP_PUBLIC_URL');
+    }
+    for (const [key, value] of [
+      ['MCP_WEB_CLIENTS', 'Known'],
+      ['MCP_ENTITLEMENT', 'everyone'],
+      ['MCP_WEB_MAX_IDLE_DAYS', '0'],
+      ['MCP_WEB_MAX_IDLE_DAYS', '31'],
+    ]) {
+      expect(check({ [key]: value })).toThrow('Invalid ' + key);
+    }
+  });
+
   it('filters browser requests before parsing and redacts SQL errors', async () => {
     @Controller()
     class TestController {
@@ -114,6 +149,70 @@ describe('Web HTTP configuration', () => {
     } finally {
       log.mockRestore();
       await app.close();
+    }
+  });
+
+  it('leaves only the exact download address out of the common rules', async () => {
+    @Controller()
+    class EchoController {
+      @All('*path')
+      echo() {
+        return 'reached';
+      }
+    }
+    const originalEnv = process.env;
+    const counted = jest.spyOn(MinuteLimit.prototype, 'check');
+    /** Adresses comptées par la limite commune, avec et sans porte MCP. */
+    const commonFor = async (mcp: object, paths: string[]) => {
+      process.env = {
+        ...originalEnv,
+        FRONTEND_URL: valid.FRONTEND_URL,
+        ...mcp,
+      };
+      delete process.env.DEV_ELECTRON;
+      const module = await Test.createTestingModule({
+        controllers: [EchoController],
+      }).compile();
+      const app = module.createNestApplication<NestExpressApplication>({
+        bodyParser: false,
+      });
+      configureWebHttp(app, valid.FRONTEND_URL);
+      await app.init();
+      try {
+        const common = [];
+        for (const path of paths) {
+          counted.mockClear();
+          await request(app.getHttpServer()).get(path).expect(200, 'reached');
+          if (counted.mock.calls.length) common.push(path);
+          // Une autre page n'y accède pas plus qu'ailleurs.
+          await request(app.getHttpServer())
+            .get(path)
+            .set('Origin', 'https://other.example')
+            .expect(403);
+        }
+        return common;
+      } finally {
+        await app.close();
+      }
+    };
+    const exact = ['/mcp-files/abc/a.csv', '/MCP-Files/abc/a.csv/'];
+    const neighbours = [
+      '/mcp-files',
+      '/mcp-files/abc',
+      '/mcp-files/abc/',
+      '/mcp-files/abc/a/b',
+      '/mcp-filesx/abc/a.csv',
+      '/x/mcp-files/abc/a.csv',
+      '/mcp-admin/files/abc',
+    ];
+    try {
+      const door = { MCP_PUBLIC_URL: valid.FRONTEND_URL + '/api' };
+      const all = [...exact, ...neighbours];
+      expect(await commonFor(door, all)).toEqual(neighbours);
+      expect(await commonFor({ MCP_PUBLIC_URL: '' }, all)).toEqual(all);
+    } finally {
+      counted.mockRestore();
+      process.env = originalEnv;
     }
   });
 

@@ -21,13 +21,14 @@ if [[ -n $("${compose[@]}" ps --status running -q actograph-web-api) ]]; then
 fi
 "${compose[@]}" build actograph-web-api
 # Stream the source into the disposable container so it never needs read access
-# to the operator's files. Run only the schema migrations before the import.
+# to the operator's files. Create only the first schema version before the
+# import, the one it expects: the API applies the next migrations when it starts.
 "${compose[@]}" run --rm --no-deps -T actograph-web-api sh -eu -c '
     umask 077
     snapshot=$(mktemp /tmp/actograph-import.XXXXXXXX)
     trap '\''rm -f -- "$snapshot"'\'' EXIT
     cat > "$snapshot"
-    node node_modules/typeorm/cli.js -d dist/config/migrations.config.js migration:run
+    node scripts/migrate-web-sqlite.cjs --init-target dist
     export PGHOST="$DB_HOST" PGPORT="$DB_PORT" PGUSER="$DB_USERNAME" PGPASSWORD="$DB_PASSWORD"
     node scripts/migrate-web-sqlite.cjs --source "$snapshot" --target-database "$DB_NAME" "$1"
 ' sh "$2" < "$snapshot"

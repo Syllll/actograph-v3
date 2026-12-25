@@ -17,6 +17,7 @@ export type WindowSyncMessageType =
   | 'state:observation-meta'
   | 'state:readings'
   | 'state:protocol'
+  | 'state:stale'
   | 'event:video-reading-active'
   | 'popout:video-hidden'
   | 'owner:closed'

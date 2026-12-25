@@ -5,6 +5,7 @@
     </template>
     <div class="actograph-userspace">
       <router-view />
+      <McpChangeNotice />
       <MiniGraphHost :active="route.name === 'user_observation'" />
     </div>
   </StandardLayout>
@@ -23,6 +24,7 @@
     <div class="actograph-userspace">
       <router-view />
       <ReadOnlyObservation />
+      <McpChangeNotice />
       <MiniGraphHost :active="route.name === 'user_observation'" />
     </div>
   </template>
@@ -38,10 +40,11 @@ import { isWeb } from 'src/platform/runtime';
 import ReadOnlyObservation from './observation/ReadOnlyObservation.vue';
 import MiniGraphHost from 'src/components/mini-graph/MiniGraphHost.vue';
 import StandardLayout from '@lib-improba/components/layouts/standard/Index.vue';
+import McpChangeNotice from './_components/mcp/McpChangeNotice.vue';
 import Drawer from './_components/drawer/Index.vue';
 
 export default defineComponent({
-  components: { StandardLayout, Drawer, MiniGraphHost, ReadOnlyObservation },
+  components: { StandardLayout, Drawer, McpChangeNotice, MiniGraphHost, ReadOnlyObservation },
   setup() {
     const route = useRoute();
     // Seul branchement du changement de type : cette mise en page vit autant que

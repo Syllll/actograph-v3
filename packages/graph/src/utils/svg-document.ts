@@ -4,6 +4,11 @@ export interface SvgDocument {
   height: number;
 }
 
+/** Export du graphe, avec la zone du tracé (entre les axes) en px du document. */
+export interface GraphSvgDocument extends SvgDocument {
+  plot: { x: number; y: number; width: number; height: number } | null;
+}
+
 export function escapeXml(value: string): string {
   // XML 1.0 excludes unpaired surrogates and U+FFFE/U+FFFF as well as controls.
   return value.replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '')
@@ -42,8 +47,11 @@ export function svgBody(markup: string, prefix: string): string {
   ));
 }
 
+/** Marge autour du graphe et de la légende réunis. */
+export const COMBINED_PADDING = 16;
+
 export function combineSvgDocuments(graph: SvgDocument, legend: SvgDocument): SvgDocument {
-  const padding = 16;
+  const padding = COMBINED_PADDING;
   const gap = 24;
   return createSvgDocument(
     padding * 2 + graph.width + gap + legend.width,

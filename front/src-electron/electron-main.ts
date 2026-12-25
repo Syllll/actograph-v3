@@ -32,6 +32,12 @@ import {
 import { getPort } from 'get-port-please';
 import { autoUpdater } from 'electron-updater';
 import { ensureTestDirectory } from './test-desktop-paths';
+import {
+  describeMcpCommand,
+  installMcpBridge,
+  MCP_BRIDGE,
+  refreshMcpBridge,
+} from './mcp-launch';
 
 const isDesktopTest = process.env.ACTOGRAPH_DESKTOP_CHANNEL === 'test';
 const testProductName = process.env.ACTOGRAPH_DESKTOP_PRODUCT_NAME ?? '';
@@ -341,6 +347,31 @@ async function createWindow() {
   await loadPromise;
 }
 
+/** Folder where the API saves files made for an AI assistant. It creates it itself. */
+function mcpExportEnvironment(): { ACTOGRAPH_MCP_EXPORT_DIR?: string } {
+  try {
+    return {
+      ACTOGRAPH_MCP_EXPORT_DIR: path.join(app.getPath('documents'), 'Actograph', 'IA'),
+    };
+  } catch (error) {
+    log.warn('No documents folder for AI exports', error);
+    return {};
+  }
+}
+
+function findMcpBridge(): string {
+  const candidates = process.env.PROD
+    ? [path.join(process.resourcesPath, 'src-electron/extra-resources/api', MCP_BRIDGE)]
+    : [process.cwd(), app.getAppPath(), path.resolve(app.getAppPath(), '../..')].map(
+        (folder) => path.resolve(folder, '../api/src/mcp/desktop/bridge', MCP_BRIDGE)
+      );
+  const source = candidates.find((file) => fs.existsSync(file));
+  if (!source) throw new Error('MCP bridge not found in the application');
+  return source;
+}
+
+const mcpBridgeFolder = () => path.join(app.getPath('userData'), 'mcp');
+
 function createBackend(port: number): BackendSupervisor {
   return new BackendSupervisor({
     port,
@@ -363,6 +394,7 @@ function createBackend(port: number): BackendSupervisor {
             PROD: 'true',
             ELECTRON_RUN_AS_NODE: '1',
             ACTOGRAPH_DESKTOP_TOKEN: backendToken,
+            ...mcpExportEnvironment(),
           },
         }
       );
@@ -504,6 +536,10 @@ if (!hasInstanceLock) {
       testUpdates?.cleanPreviousDownloads();
       ensureActographFolder();
       log.info('Application log:', log.transports.file.getFile().path);
+      // Never awaited: AI access must not delay or fail the start-up.
+      refreshMcpBridge(findMcpBridge, mcpBridgeFolder()).catch((error) =>
+        log.warn('Could not refresh the MCP bridge', error)
+      );
       if (process.env.PROD) {
         try {
           serverPort = await getPort({ host: '127.0.0.1' });
@@ -689,6 +725,20 @@ handleIpc(
 handleIpc('get-backend-connection', () => {
   if (isDesktopTest && !backend) throw new Error('Local backend is unavailable');
   return { port: serverPort, token: backendToken };
+});
+
+handleIpc('get-mcp-launch', async () => {
+  try {
+    return {
+      success: true,
+      ...describeMcpCommand(process.execPath, process.env.APPIMAGE),
+      bridgePath: await installMcpBridge(findMcpBridge(), mcpBridgeFolder()),
+      platform,
+    };
+  } catch (error) {
+    log.error('Could not prepare the MCP bridge', error);
+    return { success: false };
+  }
 });
 
 handleIpc('open-logs', () =>

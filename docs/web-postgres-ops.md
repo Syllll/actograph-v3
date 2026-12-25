@@ -67,7 +67,7 @@ bash scripts/web/local.sh import-sqlite "$snapshot" --apply
 bash scripts/web/local.sh up
 ```
 
-`db` démarre uniquement PostgreSQL. L'import initialise le schéma par les migrations TypeORM, puis contrôle et transfère les données. Le test à blanc annule les écritures de données et conserve le schéma initialisé. Utiliser une nouvelle base cible pour recommencer après un transfert réussi. Les sessions SQLite ne sont pas reprises. Après vérification des comptes et des chroniques, retirer le fichier de travail privé. Pour conserver le dernier état de l'ancienne version web, suspendre les écritures avant de prendre le point de reprise final.
+`db` démarre uniquement PostgreSQL. L'import crée la première version du schéma, la seule qu'il sache remplir, puis contrôle et transfère les données. L'API applique les migrations suivantes à son premier démarrage. Ne pas lancer `migration:run` sur la cible avant le transfert : il serait refusé. Le test à blanc annule les écritures de données et conserve le schéma initialisé. Utiliser une nouvelle base cible pour recommencer après un transfert réussi. Les sessions SQLite ne sont pas reprises. Après vérification des comptes et des chroniques, retirer le fichier de travail privé. Pour conserver le dernier état de l'ancienne version web, suspendre les écritures avant de prendre le point de reprise final.
 
 ## Basculer un canal SQLite existant
 
@@ -86,7 +86,7 @@ bash scripts/web/deploy-server.sh "$tag" import-sqlite "$snapshot" --apply
 
 ## Sauvegarder et restaurer PostgreSQL
 
-`deploy-server.sh TAG backup` et `backup-current.sh CANAL` vérifient la base active et créent un `pg_dump` au format personnalisé. GnuPG chiffre le flux avant son écriture dans `WEB_BACKUP_DEST`. Les données de `web_sessions` sont exclues de la sauvegarde et le script de restauration efface aussi les sessions éventuellement présentes dans une ancienne archive. La rotation des `.pg.dump.gpg` conserve les copies des dernières 24 heures puis les points quotidiens et hebdomadaires habituels. Les copies SQLite historiques `.db.gz.gpg` conservent leur procédure existante.
+`deploy-server.sh TAG backup` et `backup-current.sh CANAL` vérifient la base active et créent un `pg_dump` au format personnalisé. GnuPG chiffre le flux avant son écriture dans `WEB_BACKUP_DEST`. Les données de `web_sessions` sont exclues de la sauvegarde et le script de restauration efface aussi les sessions éventuellement présentes dans une ancienne archive. Les accès des applications d’IA (`oauth_*`), leurs tickets de confirmation et leurs fichiers temporaires (`mcp_confirmations`, `mcp_files`) suivent la même règle. La restauration désactive en plus la fonction sur tous les comptes, car une désactivation postérieure à la copie n’y figure pas : chaque utilisateur doit la réactiver et reconnecter ses applications. La rotation des `.pg.dump.gpg` conserve les copies des dernières 24 heures puis les points quotidiens et hebdomadaires habituels. Les copies SQLite historiques `.db.gz.gpg` conservent leur procédure existante.
 
 Suspendre les écritures et le timer, puis conserver le volume à remplacer. Identifier la dernière sauvegarde saine et sa révision. Sur une machine de récupération de confiance, fournir la clé privée GnuPG et les deux secrets PostgreSQL du canal qui utilisera la restauration.
 

@@ -1,3 +1,4 @@
+import { DOMAdapter } from 'pixi.js';
 import { BackgroundPatternEnum } from '@actograph/core';
 
 export const PATTERN_SIZE = 16;
@@ -69,7 +70,7 @@ export function createPatternCanvas(
   pattern: BackgroundPatternEnum,
   hexColor: string,
 ): HTMLCanvasElement | null {
-  const canvas = document.createElement('canvas');
+  const canvas = DOMAdapter.get().createCanvas() as HTMLCanvasElement;
   canvas.width = PATTERN_SIZE;
   canvas.height = PATTERN_SIZE;
 

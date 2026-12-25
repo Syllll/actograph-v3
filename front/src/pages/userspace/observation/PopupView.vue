@@ -1,5 +1,6 @@
 <template>
   <div class="popup-view-root position-relative">
+    <McpChangeNotice />
     <div v-if="state.loading || (isWeb && !state.hydrated && !state.error)" class="fit column items-center justify-center">
       <q-spinner color="primary" size="48px" />
       <div class="text-body2 q-mt-md text-grey">{{ $t('observation.popupLoading') }}</div>
@@ -39,6 +40,7 @@ import { defineComponent, computed, reactive, onMounted, onUnmounted } from 'vue
 import { isWeb } from 'src/platform/runtime';
 import { useRoute } from 'vue-router';
 import MiniGraphHost from 'src/components/mini-graph/MiniGraphHost.vue';
+import McpChangeNotice from '../_components/mcp/McpChangeNotice.vue';
 import VideoPlayer from './_components/VideoPlayer.vue';
 import ButtonsSideIndex from './_components/buttons-side/Index.vue';
 import { useObservation } from 'src/composables/use-observation';
@@ -50,6 +52,7 @@ export default defineComponent({
   name: 'PopupView',
 
   components: {
+    McpChangeNotice,
     VideoPlayer,
     ButtonsSideIndex,
     MiniGraphHost,

@@ -371,6 +371,16 @@ module.exports = configure(function (ctx) {
                 './src-electron/extra-resources/api/api.bundle.js'
               );
 
+              // Graph rendering (worker, wasm, fonts) and the MCP stdio bridge
+              await fs.copy(
+                '../api/dist/mcp-render',
+                './src-electron/extra-resources/api/mcp-render'
+              );
+              await fs.copy(
+                '../api/src/mcp/desktop/bridge/actograph-mcp-bridge.cjs',
+                './src-electron/extra-resources/api/actograph-mcp-bridge.cjs'
+              );
+
               // Copy only the native modules (better-sqlite3) with their prebuilds
               // These cannot be bundled and must be provided separately
               const nativeModules = ['better-sqlite3'];

@@ -68,7 +68,7 @@ const PG_TYPES = {
   timestamp: 'timestamp without time zone',
 };
 const USAGE =
-  'Usage : node scripts/migrate-web-sqlite.cjs --source COPIE.db --target-database NOM --dry-run|--apply';
+  'Usage : node scripts/migrate-web-sqlite.cjs --source COPIE.db --target-database NOM --dry-run|--apply\n        node scripts/migrate-web-sqlite.cjs --init-target dist';
 
 class MigrationError extends Error {}
 
@@ -520,9 +520,34 @@ async function importSnapshot(sqlite, database, apply) {
   }
 }
 
+/**
+ * Crée le schéma attendu par le transfert : la première migration, seule. L'API
+ * applique les suivantes à son démarrage, sur les données reprises. `root` :
+ * code de l'API, compilé (`dist`) ou non (`.`).
+ */
+async function initTarget(root) {
+  const load = (path) => require(join(__dirname, '..', root, path));
+  const { DataSource } = require('typeorm');
+  const { default: api } = load('config/migrations.config');
+  const { WebMigrations } = load('migrations/postgres');
+  const [first] = WebMigrations;
+  check(
+    first?.name === PG_MIGRATION && api.options.type === 'postgres',
+    'Configurer l’API pour PostgreSQL avant de préparer la cible.',
+  );
+  const target = new DataSource({ ...api.options, migrations: [first] });
+  await target.initialize();
+  try {
+    await target.runMigrations();
+  } finally {
+    await target.destroy();
+  }
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
+      'init-target': { type: 'string' },
       source: { type: 'string' },
       'target-database': { type: 'string' },
       'dry-run': { type: 'boolean' },
@@ -532,6 +557,11 @@ async function main() {
   });
   if (values.help) {
     console.log(USAGE);
+    return;
+  }
+  if (values['init-target']) {
+    await initTarget(values['init-target']);
+    console.log('Schéma initial PostgreSQL prêt pour le transfert.');
     return;
   }
   check(

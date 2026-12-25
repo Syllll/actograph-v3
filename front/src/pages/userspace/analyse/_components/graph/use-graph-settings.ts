@@ -20,11 +20,7 @@ import { useI18n } from 'vue-i18n';
 import { TimeDisplayFormatEnum, type DrawError } from '@actograph/graph';
 import {
   getObservationTimeZone,
-  isCategoryVisible,
   DEFAULT_GRAPH_FRIEZE_HEIGHT,
-  isStateEndObservable,
-  DisplayModeEnum,
-  getEffectiveDisplayMode,
   normalizeGraphAxisOrigin,
   normalizeGraphAxisUnit,
   DEFAULT_GRAPH_FRIEZE_LABELS,
@@ -35,16 +31,13 @@ import {
   readAnnotations,
   type GraphAxisUnit,
   type GraphFriezeLabelMode,
+  type IProtocol,
   serializeGraphTimeRange,
 } from '@actograph/core';
 import type { GraphExportTimeRangeMode } from '@actograph/graph';
 import type { TimeBoundsMs } from 'src/utils/graph-time-range';
-import {
-  getObservableGraphPreferences,
-  resolveGraphColor,
-} from '@services/observations/protocol-graph-preferences.utils';
 import { graphExportFile, type GraphExportFormat } from 'src/utils/graph-export-file';
-import { buildLegendSvg, type GraphLegendRow } from 'src/utils/graph-legend-export';
+import { buildLegendRows, buildLegendSvg, type GraphLegendRow } from 'src/utils/graph-legend-export';
 import { combineSvgDocuments, type SvgDocument } from '@actograph/graph';
 import { graphRenderOptionsFromMeta } from 'src/utils/graph-render-meta';
 import {
@@ -411,48 +404,10 @@ export const useGraphSettings = () => {
     },
     // Données communes aux légendes PNG, JPEG et SVG, seules ou combinées.
     buildLegendRows: (): GraphLegendRow[] | null => {
-      const protocol = observation.protocol.sharedState.currentProtocol;
-      const items = protocol?._items || [];
-      if (!protocol || !Array.isArray(items) || items.length === 0) {
-        $q.notify({
-          type: 'warning',
-          message: t('graphUi.noLegendToExport'),
-        });
-        return null;
-      }
-
-      const rows: GraphLegendRow[] = [];
-      for (const category of items) {
-        if (String(category?.type ?? '').toLowerCase() !== 'category') continue;
-        if (!isCategoryVisible(category)) continue;
-        const categoryColor = resolveGraphColor(category?.graphPreferences);
-        const swatch = getEffectiveDisplayMode(category) === DisplayModeEnum.VerticalLine
-          ? 'verticalLine' as const
-          : undefined;
-        rows.push({
-          // Le nom de la catégorie est une donnée utilisateur, pas un texte à
-          // traduire : on l'affiche directement plutôt que de passer par la clé
-          // i18n legendCategoryPrefix ('{name}'), qui ne s'interpolait jamais et
-          // affichait donc littéralement "{name}" dans la légende exportée.
-          label: category.name,
-          color: categoryColor,
-          isCategory: true,
-        });
-        for (const observable of category.children || []) {
-          if (String(observable?.type ?? '').toLowerCase() !== 'observable') continue;
-          // L'observable réservé de fin d'état n'est jamais dessiné.
-          if (isStateEndObservable(observable)) continue;
-          rows.push({
-            label: `  ${observable.name}`,
-            color: resolveGraphColor(
-              getObservableGraphPreferences(observable.id, protocol),
-              categoryColor,
-            ),
-            ...(swatch ? { swatch } : {}),
-          });
-        }
-      }
-
+      // Protocole complété par le front (`_items`), au type près.
+      const rows = buildLegendRows(
+        observation.protocol.sharedState.currentProtocol as unknown as IProtocol | null,
+      );
       if (rows.length === 0) {
         $q.notify({
           type: 'warning',

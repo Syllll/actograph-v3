@@ -14,6 +14,13 @@ const routes: RouteRecordRaw[] = [
     ...popupMeta,
     component: () => import('src/components/mini-graph/MiniGraphPopup.vue'),
   },
+  // Hors de la coquille de l'application, et sur le web seulement.
+  ...(isWeb ? [{
+    path: '/connect',
+    name: 'mcp_connect',
+    ...popupMeta,
+    component: () => import('pages/connect/Index.vue'),
+  }] : []),
   {
     path: '/',
     name: 'root',

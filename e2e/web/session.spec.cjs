@@ -10,6 +10,17 @@ const signedOut = async page => {
   await expect(profile(page)).toHaveCount(0);
 };
 
+test('le mandataire ne répète pas les en-têtes de sécurité', async ({ request }) => {
+  const names = ['cache-control', 'content-security-policy', 'x-content-type-options', 'referrer-policy'];
+  for (const [path, cache] of [['/', 'no-cache'], ['/api/security/say-hi', 'no-store']]) {
+    const headers = (await request.get(origin + path)).headersArray();
+    for (const name of names) {
+      expect([path, name, headers.filter(header => header.name.toLowerCase() === name).length]).toEqual([path, name, 1]);
+    }
+    expect(headers.find(header => header.name.toLowerCase() === 'cache-control').value).toBe(cache);
+  }
+});
+
 test('accès étudiant, données locales et déconnexion sur tous les onglets', async ({ context, page, browserName }) => {
   const id = studentId(browserName, 0);
   const disallowed = [];

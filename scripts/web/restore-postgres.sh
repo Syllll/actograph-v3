@@ -62,6 +62,23 @@ postgres_schema_check "${postgres[@]}"
 [[ $("${postgres[@]}" psql -XAtc "SELECT current_setting('server_version_num')::int / 10000") = 18 ]]
 # Invalidate sessions even for archives produced before the dump exclusion.
 "${postgres[@]}" psql --no-psqlrc --set ON_ERROR_STOP=1 -c 'DELETE FROM public.web_sessions'
+# Same for AI access. Each account has to turn it on again: its later switch-off
+# may be missing from the archive. Archives made before the feature lack the tables.
+"${postgres[@]}" psql --no-psqlrc --set ON_ERROR_STOP=1 <<'SQL'
+DO $$
+DECLARE name text;
+BEGIN
+  FOREACH name IN ARRAY ARRAY['oauth_tokens', 'oauth_grants', 'oauth_used_requests',
+                              'mcp_confirmations', 'mcp_files'] LOOP
+    IF to_regclass('public.' || name) IS NOT NULL THEN
+      EXECUTE format('DELETE FROM public.%I', name);
+    END IF;
+  END LOOP;
+  IF to_regclass('public.mcp_settings') IS NOT NULL THEN
+    UPDATE public.mcp_settings SET enabled = false, epoch = epoch + 1 WHERE enabled;
+  END IF;
+END $$;
+SQL
 docker stop "$container" >/dev/null
 verified=true
 echo "Restore verified in $volume"
