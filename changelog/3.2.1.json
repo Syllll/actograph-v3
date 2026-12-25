@@ -1,0 +1,77 @@
+{
+  "version": "3.2.1",
+  "date": "2026-12-25",
+  "targets": [
+    "web"
+  ],
+  "fr": {
+    "title": "Un protocole construit avec vous, une barre du graphe plus simple",
+    "summary": [
+      "Si vous reliez votre assistant IA à ActoGraph, il construit maintenant le protocole avec vous : il vous demande ce que vous voulez observer et vos hypothèses, et vous propose des pistes si vous hésitez.",
+      "La barre au-dessus du graphe tient sur une seule rangée, mieux rangée, et laisse plus de place au graphe.",
+      "Avant de changer le type d’une chronique, un message clair annonce ce qui est conservé et ce qui change.",
+      "Les préférences sont plus simples : un clic sur votre profil les ouvre directement, et la partie Assistants IA est réécrite avec des mots clairs.",
+      "Sur le graphe, le temps entre deux séances d’observation est grisé, comme une pause."
+    ],
+    "details": {
+      "added": [
+        "Changer le type d’une chronique affiche d’abord un message : d’où vous partez, où vous allez, ce qui est conservé (protocole, relevés, réglages du graphe) et ce qui change.",
+        "Dans Préférences › Assistants IA, « Derniers changements de votre assistant » montre d’où vient chaque protocole créé par votre assistant : ce que vous vouliez observer et vos hypothèses."
+      ],
+      "improved": [
+        "ActoGraph ne contient pas d’IA : c’est votre propre assistant, extérieur à ActoGraph, qui s’y connecte avec votre accord. Les préférences le disent maintenant clairement.",
+        "Un protocole que vous avez déjà est créé tel quel par votre assistant, sans questions.",
+        "À partir de notes déjà prises, votre assistant propose un classement en catégories et attend votre accord avant de créer la chronique.",
+        "La partie Assistants IA des préférences donne des exemples de ce que vous pouvez demander. L’historique n’apparaît que lorsque votre assistant a changé quelque chose.",
+        "L’avertissement précise que ce que l’assistant lit est transmis à son fournisseur.",
+        "La page « Données et confidentialité » s’ouvre depuis les préférences.",
+        "Au-dessus du graphe, le format du temps, les axes, les frises et les annotations se trouvent sous un seul bouton, Affichage.",
+        "Les commandes propres à Ajuster et Annoter s’affichent seulement avec l’outil choisi, dans l’Atelier aussi.",
+        "Une chronique saisie à la main (Saisie manuelle, Parcours) qui contient des relevés ne passe plus à l’enregistrement en direct, au chronomètre ou sur vidéo. Ce changement reste possible tant qu’elle est vide.",
+        "Passer en saisie manuelle une chronique enregistrée en direct qui contient des relevés est annoncé comme un changement sans retour."
+      ],
+      "fixed": [
+        "Sur le graphe, le temps entre deux séances (après Terminer puis Démarrer) restait blanc. Il est maintenant grisé, à l’écran comme dans l’image exportée.",
+        "Les messages d’avertissement, en noir sur jaune, étaient difficiles à lire.",
+        "Hors enregistrement, le message affiché quand vous touchez un observable indique le bon bouton : Démarrer.",
+        "Deux modifications rapprochées du protocole, comme renommer une grande catégorie puis une ligne dans l’Atelier, n’étaient pas toujours enregistrées toutes les deux.",
+        "Dans l’Atelier, « Ajouter une ligne d’événements » était coupé en bas de la colonne sur un écran large."
+      ]
+    }
+  },
+  "en": {
+    "title": "A protocol built with you, a simpler graph bar",
+    "summary": [
+      "If you connect your AI assistant to ActoGraph, it now builds the protocol with you: it asks what you want to observe and your hypotheses, and suggests directions if you are unsure.",
+      "The bar above the graph now fits on a single row, better organised, and leaves more room for the graph.",
+      "Before you change the type of a chronicle, a clear message says what is kept and what changes.",
+      "Preferences are simpler: one click on your profile opens them directly, and the AI assistants part is rewritten in plain words.",
+      "On the graph, the time between two observation sessions is greyed, like a pause."
+    ],
+    "details": {
+      "added": [
+        "Changing the type of a chronicle first shows a message: where you start, where you are going, what is kept (protocol, readings, graph settings) and what changes.",
+        "In Preferences › AI assistants, “Latest changes by your assistant” shows where each protocol created by your assistant comes from: what you wanted to observe and your hypotheses."
+      ],
+      "improved": [
+        "ActoGraph contains no AI: your own assistant, which is external to ActoGraph, connects to it with your agreement. Preferences now say so clearly.",
+        "A protocol you already have is created as is by your assistant, without questions.",
+        "From notes you have already taken, your assistant proposes a grouping into categories and waits for your agreement before creating the chronicle.",
+        "The AI assistants part of Preferences gives examples of what you can ask. The history only appears once your assistant has changed something.",
+        "The warning now says that what the assistant reads is sent to its provider.",
+        "The “Data and privacy” page opens from Preferences.",
+        "Above the graph, time format, axes, friezes and annotations are under one button, Display.",
+        "Commands for Adjust and Annotate only show with the chosen tool, in the Workshop too.",
+        "A chronicle entered by hand (Manual entry, Pathway) that contains readings no longer switches to live, stopwatch or video recording. This change remains possible while it is empty.",
+        "Switching a live-recorded chronicle that contains readings to manual entry is announced as a change with no way back."
+      ],
+      "fixed": [
+        "On the graph, the time between two sessions (after End then Start) stayed white. It is now greyed, on screen and in the exported image.",
+        "Warning messages, black on yellow, were hard to read.",
+        "When not recording, the message shown when you touch an observable names the right button: Start.",
+        "Two protocol changes made in quick succession, such as renaming a main category and then a row in the Workshop, were not always both saved.",
+        "In the Workshop, “Add an events row” was cut off at the bottom of the column on a wide screen."
+      ]
+    }
+  }
+}
