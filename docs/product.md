@@ -2,7 +2,7 @@
 
 ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
 
-Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le code de `main`. **Celles marquées 🧪 sont en test** : elles ne sont pas encore dans la version officielle, la 3.3.1 au 25 décembre 2026, que l'on télécharge sur [actograph.io](https://actograph.io/fr/download).
+Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le code de `main`. **Celles marquées 🧪 sont en test** : elles ne sont pas encore dans la version officielle, la 3.3.2 au 26 décembre 2026, que l'on télécharge sur [actograph.io](https://actograph.io/fr/download).
 
 - [Les mots du produit](#les-mots-du-produit)
 - [Les types de chronique](#les-types-de-chronique)
@@ -139,7 +139,7 @@ Détails : [ajuster et annoter](features/ajuster-annoter-graphe.md).
 
 ![Atelier : un parcours professionnel fictif de 2009 à 2024, en frises](images/parcours.png)
 
-L'Atelier réunit saisie et graphe sur un seul écran. C'est l'écran d'ouverture d'un Parcours ; l'interface complète reste à un clic. 🧪 Le menu d'un Parcours montre Atelier et Statistiques sur toutes ses pages ; Protocole, Observation et Graphe, ouverts depuis l'Atelier, ont en haut un retour vers lui.
+L'Atelier réunit saisie et graphe sur un seul écran. C'est l'écran d'ouverture d'un Parcours ; l'interface complète reste à un clic. Le menu d'un Parcours montre Atelier et Statistiques sur toutes ses pages ; Protocole, Observation et Graphe, ouverts depuis l'Atelier, ont en haut un retour vers lui.
 
 - Ajouter des lignes et de grandes catégories, les renommer sur place, les réordonner ; glisser une ligne d'une grande catégorie à une autre.
 - Cliquer dans une ligne pour ajouter une plage, sur une plage pour la modifier, ou faire glisser ses bords. Une année seule suffit : `2008`.
@@ -208,9 +208,9 @@ Détails : [historique des versions](features/historique-des-versions.md).
 
 ## Les applications
 
-| Application | Pour qui, pour quoi | État au 25 décembre 2026 |
+| Application | Pour qui, pour quoi | État au 26 décembre 2026 |
 |---|---|---|
-| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.3.1** |
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.3.2** |
 | **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
 | **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | En ligne sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
@@ -235,7 +235,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 
 ## Ce qui est disponible, ce qui est en test
 
-Au 25 décembre 2026, tout ce que décrit cette page pour le bureau et le web est dans la version officielle **3.3.1**, sauf ce qui est marqué 🧪. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
+Au 26 décembre 2026, tout ce que décrit cette page pour le bureau et le web est dans la version officielle **3.3.2**, sauf ce qui est marqué 🧪. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
 Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 

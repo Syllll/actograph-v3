@@ -1,0 +1,43 @@
+{
+  "version": "3.3.2",
+  "date": "2026-12-26",
+  "targets": [
+    "desktop",
+    "desktop-test",
+    "web"
+  ],
+  "fr": {
+    "title": "Parcours : le même menu sur toutes les pages",
+    "summary": [
+      "Un Parcours montre Atelier et Statistiques dans son menu, sur toutes ses pages.",
+      "Depuis les pages Protocole, Observation et Graphe d’un Parcours, un bouton en haut de page ramène à l’Atelier."
+    ],
+    "details": {
+      "improved": [
+        "Les pages Protocole, Observation et Graphe d’un Parcours restent accessibles depuis l’Atelier, par « Interface complète ». Une barre en haut de page ramène à l’Atelier et permet de passer de l’une à l’autre."
+      ],
+      "fixed": [
+        "Sur les pages Protocole, Observation et Graphe d’un Parcours, et parfois sur Statistiques, le menu habituel réapparaissait. Le menu ne change plus d’une page à l’autre.",
+        "Dans une fenêtre étroite ou sur téléphone, l’entrée Atelier ne disparaît plus de la barre du bas sur ces pages.",
+        "Un Parcours restauré depuis une sauvegarde automatique s’ouvre dans l’Atelier."
+      ]
+    }
+  },
+  "en": {
+    "title": "Pathway: the same menu on every page",
+    "summary": [
+      "A Pathway shows Workshop and Statistics in its menu, on every page.",
+      "From the Protocol, Observation and Graph pages of a Pathway, a button at the top of the page takes you back to the Workshop."
+    ],
+    "details": {
+      "improved": [
+        "The Protocol, Observation and Graph pages of a Pathway are still available from the Workshop, through “Full interface”. A bar at the top of the page takes you back to the Workshop and lets you move between them."
+      ],
+      "fixed": [
+        "On the Protocol, Observation and Graph pages of a Pathway, and sometimes on Statistics, the usual menu came back. The menu no longer changes from page to page.",
+        "In a narrow window or on a phone, the Workshop entry no longer disappears from the bottom bar on these pages.",
+        "A Pathway restored from an automatic backup opens in the Workshop."
+      ]
+    }
+  }
+}
