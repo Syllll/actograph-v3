@@ -34,7 +34,8 @@ import { calculateSessionGaps } from '../utils/reading-sessions';
 import { getGraphDisplayTimeBounds } from '../utils/reading-graph-scope';
 
 export interface IConditionalStatisticsOptions {
-  includePauses?: boolean;
+  observationStart?: Date | null;
+  observationEnd?: Date | null;
 }
 
 /**
@@ -94,31 +95,28 @@ function resolveObservationBounds(
   };
 }
 
+/**
+ * Un état en cours le reste pendant une pause, que les pauses soient comptées
+ * ou exclues : les occurrences ne dépendent pas du réglage. Seules les durées
+ * retirent le temps de pause (`calculateCategoryStatisticsForPeriods`).
+ */
 function resolveOnPeriodsForCondition(
   readings: IReading[],
   observableName: string,
   protocolItems: IProtocolItem[],
-  pausePeriods: IPeriod[],
-  includePauses: boolean,
   observationEnd: Date | null,
 ): IPeriod[] {
   const { names: categoryObservableNames, stateEndName } = resolveObservableCategory(
     protocolItems,
     observableName,
   );
-  const onPeriods = findObservablePeriods(
+  return findObservablePeriods(
     readings,
     observableName,
     categoryObservableNames,
     stateEndName,
     observationEnd,
   );
-
-  if (includePauses || pausePeriods.length === 0) {
-    return onPeriods;
-  }
-
-  return subtractPausesFromPeriods(onPeriods, pausePeriods);
 }
 
 function deriveOffPeriods(
@@ -158,10 +156,7 @@ export function applyConditions(
   conditionGroups: IConditionGroup[],
   groupOperator: ConditionOperatorEnum,
   protocolItems: IProtocolItem[],
-  options: IConditionalStatisticsOptions & {
-    observationStart?: Date | null;
-    observationEnd?: Date | null;
-  } = {},
+  options: IConditionalStatisticsOptions = {},
 ): IPeriod[] {
   const groupPeriods = conditionGroups.map((group) => {
     return applyConditionGroup(readings, group, protocolItems, options);
@@ -181,16 +176,11 @@ export function applyConditionGroup(
   readings: IReading[],
   group: IConditionGroup,
   protocolItems: IProtocolItem[],
-  options: IConditionalStatisticsOptions & {
-    observationStart?: Date | null;
-    observationEnd?: Date | null;
-  } = {},
+  options: IConditionalStatisticsOptions = {},
 ): IPeriod[] {
   const sortedReadings = [...readings].sort(
     (a, b) => a.dateTime.getTime() - b.dateTime.getTime(),
   );
-  const includePauses = options.includePauses ?? false;
-  const pausePeriods = calculatePausePeriods(sortedReadings);
   const observationBounds = resolveObservationBounds(
     sortedReadings,
     options.observationStart,
@@ -202,8 +192,6 @@ export function applyConditionGroup(
       sortedReadings,
       condition.observableName,
       protocolItems,
-      pausePeriods,
-      includePauses,
       observationBounds?.end ?? null,
     );
 
@@ -410,7 +398,9 @@ function resolveClosingReadings(
 
 /**
  * Calculate conditional statistics
- * Returns both the category statistics and the filtered periods used
+ * Returns both the category statistics and the filtered periods used. These
+ * periods run through the pauses, whatever `includePauses`: use
+ * `categoryStatistics.observationDuration` for the duration that is counted.
  */
 export function calculateConditionalStatistics(
   readings: IReading[],
@@ -438,11 +428,7 @@ export function calculateConditionalStatistics(
       request.conditionGroups,
       request.groupOperator,
       protocolItems,
-      {
-        includePauses,
-        observationStart,
-        observationEnd,
-      },
+      { observationStart, observationEnd },
     );
   }
 

@@ -160,7 +160,7 @@ describe('conditional-statistics', () => {
     expect(obsB?.onPercentage).not.toBeCloseTo(100, 5);
   });
 
-  it('scopes pauseDuration to filtered periods and excludes pauses from observationDuration', () => {
+  it('scopes pauseDuration to filtered periods and excludes pauses from observationDuration, not from the periods', () => {
     const readingsWithPause: IReading[] = [
       {
         type: ReadingTypeEnum.START,
@@ -210,19 +210,19 @@ describe('conditional-statistics', () => {
       },
     );
 
-    // Pause-aware ON for A is only 10:01-10:02 (pause excluded from condition window).
+    // A stays ON through the pause (10:01-10:03); only its duration drops the pause.
     expect(result.filteredPeriods).toEqual([
       {
         start: new Date('2024-01-01T10:01:00.000Z'),
-        end: new Date('2024-01-01T10:02:00.000Z'),
+        end: new Date('2024-01-01T10:03:00.000Z'),
       },
     ]);
     expect(result.categoryStatistics.observationDuration).toBe(1 * 60 * 1000);
-    expect(result.categoryStatistics.pauseDuration).toBe(0);
-    expect(result.categoryStatistics.windowDuration).toBe(1 * 60 * 1000);
+    expect(result.categoryStatistics.pauseDuration).toBe(1 * 60 * 1000);
+    expect(result.categoryStatistics.windowDuration).toBe(2 * 60 * 1000);
   });
 
-  it('includes pause intervals in OFF conditions when pauses make observables inactive', () => {
+  it('keeps a running state ON during a pause: the pause is not an OFF period', () => {
     const readingsWithPause: IReading[] = [
       {
         type: ReadingTypeEnum.START,
@@ -267,7 +267,7 @@ describe('conditional-statistics', () => {
         end: new Date('2024-01-01T10:01:00.000Z'),
       },
       {
-        start: new Date('2024-01-01T10:02:00.000Z'),
+        start: new Date('2024-01-01T10:03:00.000Z'),
         end: new Date('2024-01-01T10:05:00.000Z'),
       },
     ]);

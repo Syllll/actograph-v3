@@ -9,6 +9,9 @@ export interface GroupStatisticsRow {
   duration: string;
   /** Pourcentage formaté (`12.5%`) ; vide pour une ligne de détail. */
   percentage: string;
+  /** Mêmes chiffres, non formatés ; `null` quand le texte est vide. */
+  durationMs: number | null;
+  percentageValue: number | null;
   onCount: number;
 }
 
@@ -34,6 +37,8 @@ export function buildGroupStatisticsRows(
       name: group.groupName ?? options.ungroupedLabel,
       duration: options.formatDuration(group.coveredDuration),
       percentage: `${(group.coveredPercentage || 0).toFixed(1)}%`,
+      durationMs: group.coveredDuration,
+      percentageValue: group.coveredPercentage || 0,
       onCount: group.onCount,
     };
     const categoryRows = group.categories.map((category): GroupStatisticsRow => ({
@@ -42,6 +47,8 @@ export function buildGroupStatisticsRows(
       name: category.categoryName,
       duration: category.continuous ? options.formatDuration(category.coveredDuration) : '',
       percentage: '',
+      durationMs: category.continuous ? category.coveredDuration : null,
+      percentageValue: null,
       onCount: category.onCount,
     }));
     return [groupRow, ...categoryRows];

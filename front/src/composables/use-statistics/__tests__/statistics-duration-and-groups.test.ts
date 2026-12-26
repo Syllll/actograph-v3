@@ -214,6 +214,7 @@ describe('statistiques par groupe : lignes et export', () => {
     expect(byGroup?.[1]?.name).toBe('statisticsUi.exportSheetGeneralByGroup');
     expect(byGroup?.[1]?.rows[2]).toEqual({
       groupName: 'Emploi', categoryName: 'Événements', duration: '', percentage: '', onCount: 2,
+      durationSeconds: null, percentageNumber: null,
     });
     // Sans groupes, la bascule « par groupe » retombe sur la feuille historique.
     const noGroups = buildStatisticsWorksheets({
@@ -253,6 +254,7 @@ describe('vue globale : lignes sobres', () => {
     expect(counted).toHaveLength(6);
     expect(counted[1]).toEqual({
       label: 'statisticsUi.metricObservationDurationExclPauses', value: `${general.totalDuration - 10}ms`,
+      durationMs: general.totalDuration - 10,
     });
     expect(counted[5]).toEqual({ label: 'statisticsUi.metricPausesHandling', value: 'statisticsUi.pausesHandlingCounted' });
     // Pauses exclues : la durée sans pauses ne dépend pas du réglage, seule la dernière ligne change.
@@ -265,7 +267,8 @@ describe('vue globale : lignes sobres', () => {
       activeTab: 'general', generalStatistics: general, categoryStatistics: null,
       conditionalStatistics: null, t, formatDuration,
     });
-    expect(sheets?.[0].rows).toEqual(buildGeneralMetricRows(general, t, formatDuration));
+    expect(sheets?.[0].rows.map(({ label, value }) => ({ label, value })))
+      .toEqual(buildGeneralMetricRows(general, t, formatDuration).map(({ label, value }) => ({ label, value })));
   });
 
   it('une catégorie ponctuelle n\'a pas de durée : « — », une continue vide garde « 0 »', () => {

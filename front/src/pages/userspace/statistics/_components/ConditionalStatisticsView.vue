@@ -317,8 +317,12 @@ export default defineComponent({
       }
 
       // Conditions are always drawn from continuous categories, so filteredDuration
-      // reflects whether any matching time window exists.
-      return (statistics.sharedState.conditionalStatistics?.filteredDuration || 0) === 0;
+      // reflects whether any matching time window exists. Pauses exclues, une
+      // condition valide seulement pendant une pause a une durée nulle, mais ses
+      // occurrences comptent : le résultat n'est pas vide.
+      const result = statistics.sharedState.conditionalStatistics;
+      return (result?.filteredDuration || 0) === 0 &&
+        !result?.targetCategory?.observables?.some((obs) => obs.onCount > 0);
     });
 
     const methods = {

@@ -1,5 +1,6 @@
 import {
   ConditionOperatorEnum,
+  ObservableStateEnum,
   ProtocolItemActionEnum,
   ProtocolItemTypeEnum,
   ReadingTypeEnum,
@@ -92,5 +93,60 @@ describe.each([
     categoryStatistics.observables.forEach((obs, index) => {
       expect(obs.onPercentage).toBeCloseTo(reference.observables[index].onPercentage, 6);
     });
+  });
+});
+
+describe('mode avancé : les pauses se traitent comme dans les vues simples', () => {
+  const events: IProtocolItem = {
+    id: 'e',
+    name: 'Événements',
+    type: ProtocolItemTypeEnum.Category,
+    action: ProtocolItemActionEnum.Discrete,
+    children: [{ id: 'x', name: 'X', type: ProtocolItemTypeEnum.Observable }],
+  } as IProtocolItem;
+  const activity: IProtocolItem = {
+    ...category,
+    id: 'd',
+    name: 'Activité',
+    children: [{ id: 'z', name: 'Z', type: ProtocolItemTypeEnum.Observable }],
+  } as IProtocolItem;
+  const items = [category, events, activity];
+  // Z et un événement X notés pendant la pause (10:03 à 10:04), A en cours ; X revient sous B.
+  const withEvents: IReading[] = [
+    ...readings.slice(0, 3),
+    { type: ReadingTypeEnum.DATA, dateTime: at(3.25), name: 'Z' },
+    { type: ReadingTypeEnum.DATA, dateTime: at(3.5), name: 'X' },
+    ...readings.slice(3, 5),
+    { type: ReadingTypeEnum.DATA, dateTime: at(6), name: 'X' },
+    readings[5],
+  ] as IReading[];
+
+  const under = (state: ObservableStateEnum, targetCategoryId: string, includePauses: boolean) =>
+    calculateConditionalStatistics(withEvents, items, {
+      targetCategoryId,
+      groupOperator: ConditionOperatorEnum.AND,
+      conditionGroups: [{
+        operator: ConditionOperatorEnum.AND,
+        observables: [{ observableName: 'A', state }],
+      }],
+    }, includePauses).categoryStatistics;
+  const { ON, OFF } = ObservableStateEnum;
+
+  it.each([true, false])('occurrences identiques, pauses comptées ou non (%s)', (includePauses) => {
+    expect(under(ON, 'e', includePauses).observables[0].onCount).toBe(1);
+    expect(under(OFF, 'e', includePauses).observables[0].onCount).toBe(1);
+    // A est en cours pendant la pause : il n'apparaît jamais sous « A off ».
+    expect(under(ON, 'c', includePauses).observables.map((obs) => obs.onCount)).toEqual([1, 0]);
+    expect(under(OFF, 'c', includePauses).observables.map((obs) => obs.onCount)).toEqual([0, 1]);
+  });
+
+  it('pauses exclues : seul le temps de pause est retiré, sous « on » comme sous « off »', () => {
+    expect(under(ON, 'd', true)).toMatchObject({ observationDuration: 4 * MIN, pauseDuration: MIN });
+    expect(under(ON, 'd', true).observables[0].onDuration).toBe(1.75 * MIN);
+    expect(under(ON, 'd', false)).toMatchObject({ observationDuration: 3 * MIN, pauseDuration: MIN });
+    expect(under(ON, 'd', false).observables[0].onDuration).toBe(1 * MIN);
+    // « A off » ne contient aucune pause : le réglage n'y change rien.
+    expect(under(OFF, 'd', true)).toMatchObject({ observationDuration: 6 * MIN, pauseDuration: 0 });
+    expect(under(OFF, 'd', false)).toEqual(under(OFF, 'd', true));
   });
 });
