@@ -15,6 +15,8 @@ Les écrans, services métier NestJS, entités TypeORM et fichiers `.jchronic` r
 | Évolution du web | Ajouter une migration horodatée à `api/migrations/postgres/` puis sa classe dans le [registre explicite](../api/migrations/postgres/index.ts). Les changements de pilotes et les nouveaux types SQL se vérifient sur un vrai PostgreSQL. |
 | Reprise de l’ancienne version web SQLite | Utiliser le [transfert hors ligne](../api/scripts/migrate-web-sqlite.cjs) sur une copie autonome. La première version PostgreSQL est le point d’entrée pour la reprise. Appliquer les migrations suivantes ensuite. Conserver intacte la source SQLite. |
 
+La migration `WebProjects1798160000000` ajoute `projects` et `project_members` sans réécrire les tables existantes. Le propriétaire de la base crée les tables, les index et la séquence de `projects.id` avec ses droits habituels. Le retour arrière supprime les projets et leurs liens, en conservant toutes les chroniques. La suppression de compte, y compris par rétention, efface les projets avant les chroniques. Le [contrat des projets](features/projets.md) précise les verrous et les révisions. Le client et le serveur PostgreSQL fonctionnent en UTC pour préserver les deux instants d’une heure civile répétée. Le fuseau d’affichage appartient à la chronique.
+
 ## Procédure pour faire évoluer le schéma
 
 1. **Préparer.** Ne pas modifier une migration déjà livrée. Choisir un horodatage unique et croissant. Décrire les lignes existantes concernées, les contraintes, les index, le coût des verrous et le retour arrière. Conserver `synchronize: false`. Le [CLI TypeORM](../api/config/migrations.config.ts) n’applique rien à l’initialisation. Sur le web, `yarn typeorm:cli-with-configs migration:show` montre l’état de la base configurée.

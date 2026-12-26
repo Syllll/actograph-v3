@@ -143,7 +143,9 @@ describe('MCP schema', () => {
     const postgres = db.options.type === 'postgres';
     const { AllMigrations } = await import('../../database/all-migrations');
     const { WebMigrations } = await import('../../../migrations/postgres');
-    const last = (postgres ? WebMigrations : AllMigrations).at(-1);
+    const last = (postgres ? WebMigrations : AllMigrations).find(({ name }) =>
+      name.endsWith('McpFileLink1798150000000'),
+    );
     if (!last) throw new Error('No migration');
     const migration = new last();
     expect(last.name).toMatch(/McpFileLink1798150000000$/);

@@ -4,7 +4,7 @@ import { isWebMode } from 'config/mode';
 import { EntityManager, IsNull } from 'typeorm';
 import { Observation } from '../entities/observation.entity';
 
-const DEFAULT_OBSERVATION_QUOTA = 50;
+const DEFAULT_OBSERVATION_QUOTA = 300;
 
 // Account removal takes the same locks in the same order: owner before
 // observations. A concurrent quota check waits even for an empty library.
@@ -43,6 +43,7 @@ export async function lockObservationOwner(
 export async function assertObservationQuota(
   manager: EntityManager,
   userId: number,
+  places = 1,
 ): Promise<void> {
   if (!isWebMode()) return;
 
@@ -53,7 +54,7 @@ export async function assertObservationQuota(
       ? configured
       : DEFAULT_OBSERVATION_QUOTA;
   const count = await manager.countBy(Observation, { user: { id: userId } });
-  if (count >= limit) {
+  if (places > 0 && count + places > limit) {
     throw new ForbiddenException({
       statusCode: 403,
       code: 'OBSERVATION_QUOTA_EXCEEDED',

@@ -79,6 +79,20 @@ async function main() {
         GROUP BY o.name, u.firstname`),
       [{ name: "Chronique d'essai", firstname: 'Élève témoin', readings: 205 }],
     );
+    await db.undoLastMigration();
+    assert.deepEqual(
+      await db.query(
+        "SELECT to_regclass('projects') AS projects, to_regclass('project_members') AS members",
+      ),
+      [{ projects: null, members: null }],
+    );
+    assert.deepEqual(
+      await db.query(
+        'SELECT count(*)::integer AS n FROM readings WHERE "observationId"=32',
+      ),
+      [{ n: 205 }],
+    );
+    assert.equal((await db.runMigrations()).length, 1);
     const diff = await db.driver.createSchemaBuilder().log();
     assert.deepEqual(
       diff.upQueries.map(({ query }) => query).sort(),

@@ -84,7 +84,15 @@ bash scripts/web/deploy-server.sh "$tag" import-sqlite "$snapshot" --apply
 3. Inscrire le nom exact du volume vérifié sur une ligne dans `allow-postgres-cutover`, dans le dossier du canal. Exécuter `bash scripts/web/deploy-server.sh "$tag"`. Le script vérifie le volume monté, sauvegarde PostgreSQL hors hôte, puis démarre l'API et le frontal. Après les contrôles HTTP, il met à jour le pointeur de révision et retire l'autorisation ponctuelle.
 4. Vérifier les comptes et les chroniques, tester une écriture et un redémarrage, puis relancer le timer et rouvrir le trafic. Retirer la copie SQLite intermédiaire privée quand elle n'est plus nécessaire. En cas d'échec avant la reprise des écritures, l'ancienne révision et son volume SQLite restent disponibles. Après reprise, intégrer les écritures PostgreSQL à toute décision de retour arrière.
 
+## Projets et quota
+
+Le transfert historique SQLite web s’arrête au dernier schéma web SQLite, antérieur aux projets. Garder la première migration PostgreSQL seule pour ce transfert, puis laisser l’API créer les tables de projets. Une base de bureau ne suit pas ce chemin. Utiliser le [fichier de projet](features/projets.md) pour déplacer un ensemble de chroniques.
+
+La valeur par défaut de `WEB_MAX_OBSERVATIONS_PER_USER` est 300. Sur une installation existante, une valeur explicite de 50 continue à s’appliquer tant que le fichier d’environnement la fixe. La requête multipart de projet demande une limite de 101 Mio sur le mandataire pour un fichier de 100 Mio.
+
 ## Sauvegarder et restaurer PostgreSQL
+
+Les sauvegardes complètes incluent les deux tables de projets et leur séquence. Le contrôle de restauration vérifie les deux tables si le registre contient `WebProjects1798160000000`. Les sauvegardes antérieures restent acceptées.
 
 `deploy-server.sh TAG backup` et `backup-current.sh CANAL` vérifient la base active et créent un `pg_dump` au format personnalisé. GnuPG chiffre le flux avant son écriture dans `WEB_BACKUP_DEST`. Les données de `web_sessions` sont exclues de la sauvegarde et le script de restauration efface aussi les sessions éventuellement présentes dans une ancienne archive. Les accès des applications d’IA (`oauth_*`), leurs tickets de confirmation et leurs fichiers temporaires (`mcp_confirmations`, `mcp_files`) suivent la même règle. Après une restauration, plus aucune application n’a donc d’accès : chaque utilisateur doit reconnecter les siennes. La fonction est aussi éteinte pour qui l’avait rallumée lui-même, car une coupure postérieure à la copie n’y figure pas. Qui n’avait jamais choisi la retrouve allumée, sans application connectée. La rotation des `.pg.dump.gpg` conserve les copies des dernières 24 heures puis les points quotidiens et hebdomadaires habituels. Les copies SQLite historiques `.db.gz.gpg` conservent leur procédure existante.
 

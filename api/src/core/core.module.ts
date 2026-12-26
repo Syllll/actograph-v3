@@ -1,3 +1,4 @@
+import { ProjectsModule } from './projects/projects.module';
 import { Module } from '@nestjs/common';
 import { UsersModule } from './users/users.module';
 import { CronTasksModule } from './cron-tasks/cron-tasks.module';
@@ -13,6 +14,7 @@ import { McpModule } from '../mcp/mcp.module';
     SecurityModule,
     CronTasksModule,
     ObservationsModule,
+    ProjectsModule,
     McpModule,
   ],
   controllers: [],

@@ -1,3 +1,4 @@
+import { WebProjects1798160000000 } from './1798160000000-web-projects';
 import { WebPostgres1797510000000 } from './1797510000000-web-postgres';
 import { WebMcp1798120000000 } from './1798120000000-web-mcp';
 import { WebMcpOauth1798130000000 } from './1798130000000-web-mcp-oauth';
@@ -11,4 +12,5 @@ export const WebMigrations = [
   WebMcpOauth1798130000000,
   WebMcpFileSize1798140000000,
   WebMcpFileLink1798150000000,
+  WebProjects1798160000000,
 ];

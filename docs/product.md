@@ -17,6 +17,7 @@ Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le cod
 | Mot | Sens |
 |---|---|
 | **Chronique** | Une observation complète : son protocole, ses relevés et son graphe. Elle s'exporte en un seul fichier, `.jchronic`. |
+| **Projet** 🧪 | Ensemble de chroniques comparées par critère, par exemple le lieu ou le moment. Une chronique peut appartenir à plusieurs projets. Le [moteur et le format `.jproject`](features/projets.md) sont en test sur le bureau et le web. |
 | **Protocole** | La grille d'observation : des catégories (Posture, Lieu…) qui contiennent des observables (Debout, Penché…). |
 | **Catégorie continue** | Un état en cours à la fois, jusqu'au suivant : une posture, un lieu. |
 | **Catégorie ponctuelle** | Un événement sans durée : un appel, une alarme. |

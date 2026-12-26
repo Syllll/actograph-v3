@@ -179,7 +179,7 @@ function webRequestPolicy(
       Number(req.headers['content-length']) > 0;
     const upload =
       req.method === 'POST' &&
-      /^\/observations\/(import|\d+\/exchange\/legacy-protocol)\/?$/i.test(
+      /^\/(projects\/import|observations\/(import|\d+\/exchange\/legacy-protocol))\/?$/i.test(
         req.path,
       );
     const form = mcpDoor && OAUTH_FORM.test(req.path);

@@ -4,6 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../api"
 unset DEV_ELECTRON DB_SSL DB_SSLCERT PGOPTIONS PGSSLMODE PGSERVICE
+# PostgreSQL stores UTC civil timestamps. Run the client in the same zone as the API container.
+export TZ=UTC
 export ACTOGRAPH_PG_TEST=1 NODE_ENV=test DB_TYPE=postgres
 export DB_HOST=127.0.0.1 DB_NAME=actograph_ci DB_USERNAME=actograph_ci DB_POOL_SIZE=10
 DB_PASSWORD=$(openssl rand -hex 32)

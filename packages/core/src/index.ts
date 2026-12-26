@@ -42,3 +42,4 @@ export * from './original-readings/index';
 
 // Historique des versions (changelog) : format, validation, sélection.
 export * from './changelog/index';
+export * from './projects/index';

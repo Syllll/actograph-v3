@@ -15,6 +15,7 @@
 | [Pauses](pauses.md) | Calendrier, chronomètre, vidéo, graphe et statistiques |
 | [Graphiques](graph.md) | Axes, zoom, période affichée, mise en forme et export |
 | [Ajuster et annoter](features/ajuster-annoter-graphe.md) | Corriger les relevés et commenter depuis le graphe : gestes, format et limites |
+| [Projets](features/projets.md) | Comparer des chroniques, rapprochements, calculs, routes et fichier de projet |
 | [Statistiques](statistics.md) | Vues, règles de calcul et exports |
 | [Parcours](features/parcours.md) et [Atelier](features/atelier.md) | Raconter plusieurs années en frises, sur un seul écran |
 | [Historique des versions](features/historique-des-versions.md) | Nouveautés par version, fenêtre de mise à jour et flux public |

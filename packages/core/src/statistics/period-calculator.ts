@@ -244,5 +244,11 @@ export function sumPeriodDurations(periods: readonly IPeriod[]): number {
  * (pauses, temps entre les séances). Un temps exclu deux fois n'est retiré qu'une fois.
  */
 export function calculateReferenceDuration(window: IPeriod, ...excluded: IPeriod[][]): number {
-  return sumPeriodDurations(subtractPausesFromPeriods([window], unionPeriods(excluded)));
+  // A single window only needs the length of the clipped union. Repeated
+  // splitting would revisit all previous fragments for every pause.
+  let duration = Math.max(0, +window.end - +window.start);
+  for (const p of unionPeriods(excluded)) {
+    duration -= Math.max(0, Math.min(+window.end, +p.end) - Math.max(+window.start, +p.start));
+  }
+  return duration;
 }

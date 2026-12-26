@@ -1,0 +1,139 @@
+# Projets de comparaison
+
+Un projet réunit des chroniques d’un même compte pour les comparer. Il possède ses critères, rapprochements, couleurs et réglages. Il ne modifie aucune chronique. Les données restent sur le bureau ou sur le compte web où elles ont été créées. L’accès étudiant utilise les mêmes routes et le même moteur. Appliquer les mentions des graphes et exports de chronique aux mêmes endroits.
+
+## Contrat HTTP
+
+Préfixer par `/api` derrière le frontal web. Envoyer le JWT habituel et le secret de session sur le bureau. Corps et réponses JSON sauf l’envoi multipart. Les identifiants de base sont des entiers positifs. Ne jamais envoyer de propriétaire. Le [contrôleur](../../api/src/core/projects/projects.controller.ts) s’appuie sur le [service](../../api/src/core/projects/projects.service.ts).
+
+| Méthode et chemin | Corps | Succès |
+|---|---|---|
+| GET /projects | aucun | 200 `Summary[]`, plus récemment modifiés en premier |
+| GET /projects/observation/:id | aucun, id de chronique | 200 `Summary[]`, pour la confirmation de suppression |
+| POST /projects/preview | `{observationIds:number[]}` | 201 `{sources:ProjectSource[],duplicates:Duplicate[]}` |
+| POST /projects | `ProjectEdit` avec `name` | 201 `Project` |
+| GET /projects/:id | aucun | 200 `{project:Project,sources:ProjectSource[]}` |
+| PATCH /projects/:id | `{revision:string,edit:ProjectEdit}` | 200 `Project` |
+| POST /projects/:id/copy | `{revision:string,name:string}` | 201 `Project` |
+| DELETE /projects/:id | `{revision:string}` | 200 `{id:number}` |
+| GET /projects/:id/analysis | aucun | 200 `{project:Project,chronicles:ProjectChronicle[],duplicates:Duplicate[]}` |
+| GET /projects/:id/export | aucun | 200 pièce jointe JSON `ProjectFile` |
+| POST /projects/import | `multipart/form-data`, unique champ fichier `file`, suffixe `.jproject` | 201 `Project` |
+
+La liste donne déjà toutes les appartenances par `observationIds`. Pour prévisualiser un ajout, envoyer les membres actuels et les candidats ensemble. Comparer les protocoles avec `projectOverlap(candidate,others)` qui donne `{same,common:string[]}` (noms des catégories avec un observable en commun). Un tableau `common` vide laisse les graphes visibles. Signaler les paires de `duplicates` concernant un candidat. Cette détection est indicative. Elle cherche tous les relevés d’une séance dans une chronique plus longue, par noms et instants, relatifs au premier événement pour les chronomètres. Deux séances identiques peuvent coïncider et une retouche peut empêcher la reconnaissance. Ne pas bloquer l’ajout. L’analyse exclut les seconds codages de cette recherche.
+
+Utiliser `projectMessages[lang]` pour les messages en français et en anglais. `PROJECT_CRITERIA` fournit les suggestions de noms sans créer de critères. `PROJECT_DUPLICATE`, `PROJECT_SMALL_SAMPLE` et `PROJECT_OWN` fournissent les avertissements de double comptage, de petit effectif et de profil propre.
+
+### Modèle et modifications
+
+Les types publics viennent de [@actograph/core](../../packages/core/src/projects/index.ts). Les types suivants détaillent la représentation JSON. `Record` désigne un objet dont les clés sont les identifiants indiqués.
+
+```ts
+type Summary = { id:number, name:string, description:string, updatedAt:string, observationIds:number[] }
+type Duplicate = { sourceId:number, mergedId:number }
+type Label = { id:string, name:string }
+type Criterion = Label & { values:Label[] }
+type Settings = { includePauses:boolean, includeSessionGaps:boolean }
+type Display = {
+  base:'start'|'clock', height:number,
+  colors:Record<string,string>,
+  categories:Record<string,{visible:boolean,mode:'normal'|'frieze'}>
+}
+type Member = {
+  observationId:number, values:Record<string,string>, secondOf:number|null,
+  bindings:[itemId:string,key:string][]
+}
+type ProjectData = {
+  name:string, description:string, members:Member[],
+  criteria:Criterion[], groupBy:string|null, links:Record<string,string>,
+  settings:Settings, display:Display, nextKey:number
+}
+type Project = ProjectData & { id:number, revision:string, updatedAt:string }
+type ProjectEdit = {
+  name?:string, description?:string, add?:number[], remove?:number[],
+  criteria?:Criterion[], groupBy?:string|null, settings?:Settings, display?:Display,
+  assignments?:{observationId:number,values?:Record<string,string>,secondOf?:number|null}[],
+  link?:{from:string,to:string|null},
+  split?:{key:string,observationIds:number[]}
+}
+```
+
+- `updatedAt` est une date ISO UTC. `revision` est opaque et obligatoire pour modifier, supprimer ou copier. Remplacer le modèle local par la réponse. Sur 409, conserver les modifications locales, recharger et faire résoudre le conflit. Une révision change aussi après retrait en corbeille, restauration, renommage ou modification d’un protocole. Les relevés se rechargent à l’ouverture.
+- `emptyProject(name)` donne un projet vide, description vide, aucune comparaison, pauses et intervalles comptés, même départ, hauteur 28 px, aucun remplacement de couleur ou de mode. Nom et libellés de 1 à 256 caractères, description de 0 à 10 000. Hauteur entière de 12 à 60, couleurs `#RRGGBB` par clé d’observable, visibilité et mode par clé de catégorie. Tracer les ponctuels comme des points. Afficher les catégories sans préférence par défaut.
+- Un champ omis reste inchangé. Chaque tableau de critères, objet de réglages ou objet d’affichage fourni remplace le précédent. Jusqu’à 100 critères et 500 valeurs par critère. Identifiants locaux stables choisis par le client (par exemple UUID), 1 à 80 lettres ASCII, chiffres, tirets ou soulignés, hors propriétés du prototype. Noms uniques dans chaque liste selon `projectName`. Changer le nom garde l’identifiant. Retirer un critère ou une valeur retire ses affectations. Le critère supprimé cesse de grouper.
+- `assignments` ne touche que les membres cités, une entrée par membre. `values` remplace toutes ses valeurs, une clé par critère et pour contenu l’identifiant de valeur. Omettre une clé pour la retirer. `secondOf` désigne une autre chronique principale du projet, ou `null` pour redevenir principale. Plusieurs seconds codages par référence sont possibles. Ni chaîne ni cycle. Retirer la référence rend ses seconds autonomes.
+- `add` et `remove` prennent des identifiants distincts. Limites de 300 membres, 8 Mio pour une modification et pour l’état du projet. Si une restauration sur le bureau fait dépasser 300, le projet reste consultable et modifiable. Le ramener à 300 pour exporter ou ajouter des membres, ajouts compris. Les Parcours sont refusés à l’ajout. Une conversion ultérieure garde la ligne hors calcul. La copie du projet conserve les membres visibles et leurs réglages. Copier ou fusionner des chroniques n’ajoute aucun lien. Supprimer le projet conserve les chroniques.
+- Les erreurs métier utilisent `message` avec les clés de `projectMessages.fr` ou `.en` du core. 400 `PROJECT_INVALID`, `PROJECT_PARCOURS` ou `PROJECT_FILE_INVALID`, 404 `PROJECT_NOT_FOUND` (même réponse hors compte), 409 `PROJECT_CONFLICT`, 413 `PROJECT_TOO_LARGE`. Les gardes, le lecteur multipart ou le proxy peuvent refuser avant le contrôleur. Traduire aussi un 413 sans clé. Le quota renvoie 403 `{statusCode:403,code:"OBSERVATION_QUOTA_EXCEEDED",message:"Observation quota exceeded",limit:number}`.
+
+Exemple de création, avec des identifiants de chroniques déjà disponibles dans le compte.
+
+```json
+{
+  "name": "Accueil",
+  "add": [12, 21, 22],
+  "criteria": [{"id":"m","name":"Moment","values":[{"id":"a","name":"Avant"},{"id":"b","name":"Après"}]}],
+  "groupBy": "m",
+  "assignments": [
+    {"observationId":12,"values":{"m":"a"}},
+    {"observationId":21,"values":{"m":"b"}},
+    {"observationId":22,"secondOf":21}
+  ]
+}
+```
+
+### Protocole et clés
+
+`reconcileProject(project,sources)` renvoie `{data,nodes,categories,extras,pending}`. Les `chronicles` d’analyse sont aussi des `sources`. `editProject(project,sources,edit)` applique le même contrat localement sans mutation et rend un nouveau `ProjectData`. Passer les sources des membres conservés et ajoutés. Sauvegarder l’édition avec la révision du serveur. Le serveur attribue les clés, les liaisons et le compteur `nextKey`. Ne pas envoyer ces trois champs dans une édition.
+
+- Chaque nœud contient `{key,name,kind,category,sources:[{observationId,itemId,name}],link?,color?}`. Nature `continuous` ou `discrete`. `category` vaut null pour les catégories, sinon la clé de la catégorie effective. `categories` donne les catégories après rapprochement avec `ids:number[]` et `codes` (nœuds effectifs avec leurs `ids`). Les identifiants de présence excluent les seconds codages. Utiliser les couleurs de `codes`. Les préférences du projet priment, puis la première couleur disponible et enfin la palette partagée, sans répéter une couleur par défaut dans la catégorie.
+- L’association initiale suit le nom (NFC, casse ignorée, espaces resserrés, accents conservés), la nature et la catégorie. La liaison persistée est le couple de la chronique et du `IProtocolItem.id`. Les noms actuels restent accessibles après renommage. Un élément disparu quitte le calcul. Un nouvel élément est confronté aux protocoles présents.
+- `extras` inclut les observables partiels et rapprochés. `pending` liste ceux qui manquent dans une partie des chroniques ayant la catégorie et attendent une décision. Les catégories se rapprochent depuis leur menu. `link:{from,to}` prend des clés de nœud. `to:"apart"` garde à part, `null` efface la décision, une clé cible compte avec elle. Plusieurs codes peuvent viser la même cible. Les liens entrants suivent une cible déplacée. Refus des cycles, des natures différentes, des observables de catégories différentes et de deux catégories déjà présentes dans la même chronique. Si un protocole ajouté ou modifié réunit les deux catégories d’un rapprochement existant, une clé distincte préserve la seconde série de la chronique.
+- `split:{key,observationIds}` sépare un sous-ensemble strict de la même association et crée une nouvelle clé à part. Pour l’annuler, rapprocher la nouvelle clé de la précédente. Envoyer soit un rapprochement soit une séparation par édition.
+
+## Analyse locale
+
+```ts
+type ProjectSource = {id:number,name:string,parcours:boolean,items:IProtocolItem[]}
+type ProjectChronicle = ProjectSource & {
+  status:'ready'|'unfinished'|'empty'|'parcours',
+  startMs:number|null, timeZone:string|null, elapsed:number, totalReadings:number,
+  pauses:[number,number][], gaps:[number,number][],
+  itemIds:string[], periods:[index:number,start:number,end:number,session:number][]
+}
+```
+
+`items` est la projection du protocole (id, type, nom, action de catégorie, enfants avec éventuels rôle de fin et couleur). Elle ne permet pas de réenregistrer le protocole. Aucune annotation, description ou vidéo n’est envoyée par l’analyse. `prepareProjectChronicle(observation,readings)` prépare les données à partir de dates JS et du protocole dans `observation.items`. L’API le fait déjà.
+
+Temps en **millisecondes**. `startMs` est absolu, toutes les bornes et durées sont relatives au départ. `itemIds[index]` identifie le code brut de chaque période. Pour un point, début et fin coïncident. Pour limiter la mémoire, l’API compte les relevés avant de les charger par lots. La prévisualisation, l’analyse et l’export acceptent jusqu’à 100 000 relevés par chronique et 2 000 000 en tout. Les périodes suivent l’ordre des catégories, puis l’ordre chronologique dans chacune. Une Fin coupe les états, même si la séance suivante commence au même instant. Aucun état de fin explicite n’est compté. Le filtre, les bornes, les pauses, les séances et le parcours des états sont partagés avec les [statistiques individuelles](../statistics.md). Les [pauses](../pauses.md) exclues raccourcissent les états sans supprimer d’occurrences. Exclure les intervalles entre séances réduit seulement la durée de référence.
+
+`projectClock(chronicle,elapsedMs)` donne la position civile depuis minuit du premier jour dans son fuseau IANA (`""` pour le fuseau local si absent). Elle peut dépasser 86 400 000. Calculer chaque borne séparément lors d’un changement d’heure. Pour un chronomètre ou une vidéo, `timeZone` et la position valent `null`. Expliquer leur absence de la vue Heure réelle. Garder les temps écoulés pour les calculs.
+
+```ts
+const {project,chronicles} = response
+const prepared = projectRows(project, chronicles)
+const view = compareProject(prepared, project.groupBy)
+const all = compareProject(prepared, null)
+const local = editProject(project, chronicles, {link:{from,to}})
+const changed = analyzeProject(local, chronicles)
+```
+
+- `analyzeProject` compose les deux premières fonctions. Conserver les données de période hors réactivité profonde. Un changement de critère réutilise `prepared`. Une modification de protocole du projet ou des pauses reconstruit les lignes localement. `view.collapse` conseille de replier les groupes au-delà de vingt lignes. Ne dessiner que les lignes visibles. Mesure reproductible hors rendu et réseau avec `node scripts/benchmark-projects.cjs` après compilation du core.
+- `rows` contient chaque membre, sa `source`, sa durée de référence `duration`, ses `codes` effectifs indexés comme `itemIds`, ses `segments[categoryKey]` de forme `{code,start,end,session}` et ses `metrics[code]`. Les segments continus contigus de même code sont réunis. Les occurrences restent celles des relevés. `metrics` contient `onDuration,onCount,onPercentage,perHour`. Pourcentages sur 100. Le moteur individuel renvoie 0 pour les pourcentages sans durée et les ponctuels. Les comparaisons et les exports les omettent ou renvoient null.
+- Les statuts `empty` (aucun relevé de données hors commentaires), `unfinished` (dernière séance sans Fin, y compris saisie manuelle), `parcours`, `second` et `unset` sont exclus des moyennes. Afficher les membres de `unset` dans À préciser. Les `groups` sont des `{key,name,items}` de lignes `ready`. Sans critère, la clé et le nom du groupe unique valent null.
+- `lines` donne `{category,code,rates,shares,own,gap}`. Chaque ligne de taux ou de parts contient par groupe `{key,size,n,values:[{observationId,value}],mean}`. `size` compte le groupe, `n` les protocoles éligibles. Un code absent ne crée aucun point. Un code prévu jamais relevé vaut zéro. Une durée de référence nulle ne donne aucun taux. Les moyennes ignorent les valeurs nulles et donnent le même poids à chaque chronique. `gap` est l’amplitude des moyennes en points ou null faute de deux moyennes.
+- `biggest` retient les cinq plus grands écarts de parts. `overview` reprend ces écarts ou les cinq premières parts disponibles quand un seul groupe est visible. `shared` et `own` séparent les profils communs et ceux d’un seul groupe quand on en compare plusieurs. `profiles` réunit les lignes propres par groupe et catégorie (`{key,bands:[{category,parts:[{code,mean,observationIds,pending}]}]}`). La moyenne est une part pour les états et un nombre par heure pour les ponctuels. Rappeler que ce temps a pu être noté sous un autre observable. `smallSample` signale un groupe de moins de six chroniques. Pas de test statistique. `general` donne par groupe `key,count,totalDuration,meanDuration,totalReadings,readingsPerHour,eventsPerHour` (taux par catégorie ponctuelle). Si les catégories diffèrent, `uneven` vaut vrai et le taux global des relevés vaut null.
+- `projectInterruptions(view,categoryKey,cutBy,trackedKeys)` étudie le début de l’état interruptif immédiatement après un état suivi. `details` donne les interruptions, la reprise du même état dans les 300 secondes incluses, la médiane des reprises et la plus longue séquence suivie. `rate,back,longest` donnent les lignes par groupe, `lost` le nombre sans reprise. Dans chaque interruption de `cuts`, `origin` indique le dernier code ponctuel relevé dans les dix secondes avant ou après le début, dans la même séance, ou null. Aucune reprise au travers d’une Fin ou d’une lacune.
+- `projectAfter(view,categoryKey,afterCode)` renvoie par code suivant les effectifs `hits,total`, la moyenne des proportions individuelles `mean` et la proportion sur l’ensemble des transitions `pooled`, entre 0 et 1. Sans transition, la proportion vaut null.
+- `projectConditional(view,targetCategory,conditionCode)` répartit en pourcentages le temps effectivement codé dans la cible pendant l’état choisi d’une autre catégorie continue. Sans chevauchement, la chronique ne participe pas.
+- `projectAgreement(view,categoryKey,secondId,toleranceSeconds)` compare deux codages continus aux secondes entières communes. Tolérance entière de 0 à 60 secondes. Les intervalles sont traités sans allouer une case par seconde. Chaque sens cherche le même code dans la fenêtre de tolérance. Retour null si paire indisponible, sinon `{n,po,k,reference,second,diff,top}`. `n` compte les secondes comparables, `po` et `k` sont les moyennes symétriques du taux entre 0 et 1 et du kappa de Cohen. Afficher une valeur manquante pour un kappa null. Les bandes et les désaccords de référence `{a,b,start,end}` sont en secondes. `top` agrège les cinq premiers couples par durée et nombre.
+- `projectTables(view)` donne trois tableaux d’objets `shared,own,chronicles` pour Excel et CSV. Colonnes de groupe `group,category,observable,n,size,percentage,perHour,gap`. Détail `group,chronicle,category,observable,duration,onDuration,onCount,onPercentage,perHour`. Conserver les nombres, laisser les nulls vides et traduire les en-têtes. Les textes pouvant amorcer une formule sont préfixés d’une apostrophe.
+
+## Fichier et transactions
+
+`writeProjectFile(data,sources,chronicles)` prend dans l’ordre des membres les protocoles avec identifiants et les objets [`.jchronic`](../chronic.md) produits par `buildChronicExport`. Il rend du JSON UTF-8. `readProjectFile(text)` valide l’enveloppe, les champs autorisés, types, dates, références, tailles et associations avant toute insertion. `ProjectFile` vaut `{format:"actograph-project",version:1,project,chronicles:IJchronicImport[]}`. Le projet reprend `ProjectData` avec des membres `{name,values,secondOf,bindings}` dans l’ordre des chroniques. `secondOf` est un indice à partir de zéro ou null. Les liaisons `[position,name,key]` utilisent l’ordre du protocole aplati, catégorie puis enfants, à partir de zéro. Les clés locales de projet sont conservées. Aucun identifiant de base ne sert de référence.
+
+Limites de 100 Mio, 300 chroniques, 100 000 relevés et 5 000 éléments de protocole par chronique. Les noms d’observables doivent être uniques dans chaque protocole, car les relevés les désignent par nom. Retirer une chronique convertie en Parcours avant export. Les chemins vidéo suivent le format individuel, les vidéos ne sont pas incluses. L’import crée de nouvelles chroniques, suffixe les noms déjà utilisés, attribue de nouveaux identifiants, puis appelle `bindProjectFile(file,sources)`. Une erreur annule tout. La place nécessaire est réservée en une fois sous le verrou du compte web (300 chroniques actives par défaut). Une copie de projet ne consomme aucune place.
+
+Le module `ProjectsModule` exporte `ProjectsService`. Pour HTTP, `service.run(m => ...)` ouvre la transaction commune aux écritures de chroniques. Pour MCP, réutiliser directement le gestionnaire de la transaction existante et le propriétaire vérifié. Ne pas imbriquer `run`. Les signatures commencent par `(m:EntityManager,userId:number,...)` puis `list(observationId?)`, `preview(observationIds)`, `read(id)`, `analysis(id)`, `create(edit)`, `update(id,revision,edit)`, `copy(id,revision,name)`, `remove(id,revision)`, `exportFile(id)` (texte) et `importFile(content)`. Les méthodes renvoient les réponses HTTP décrites plus haut. Intercepter `ProjectError.code` et les exceptions Nest. Ne jamais inventer un identifiant de chronique pour l’historique d’un projet. Conserver l’état du projet avant modification dans la couche d’historique, avec contrôle de révision à l’annulation. Pour une simulation sans écriture utiliser les fonctions pures. Une ouverture normale mémorise les nouvelles associations automatiques.
+
+SQLite sérialise les transactions sur la connexion. PostgreSQL verrouille le propriétaire puis les chroniques par identifiant croissant. `projects` conserve le propriétaire, le nom, la description, la révision, la date et la configuration JSON. `project_members` garde la position et le JSON des valeurs, de la référence et des liaisons. Sa clé primaire est `(projectId,observationId)`. Une suppression logique masque le membre, une restauration le retrouve à sa place. Les clés étrangères en cascade effacent les liens lors d’une suppression définitive, jamais les chroniques lors de la suppression d’un projet.

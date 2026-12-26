@@ -14,7 +14,7 @@ Sur le bureau, la fonction est **éteinte par défaut**. Sur le web, elle est **
 | Graphes produits par l'assistant | Portent la mention « Accès étudiant » | Sans mention |
 | Statistiques données à l'assistant | Accompagnées de l'avis d'accès étudiant | Sans avis |
 
-C'est la règle de l'application elle-même : en accès étudiant, tous les écrans et tous les exports sont là, et seules ces mentions changent. Sur le web, le quota de 50 chroniques vaut pour tout le monde.
+C'est la règle de l'application elle-même : en accès étudiant, tous les écrans et tous les exports sont là, et seules ces mentions changent. Sur le web, le quota de 300 chroniques vaut pour tout le monde.
 
 - **Bureau** : tout le monde y a droit. L'accès est étudiant tant qu'aucune licence professionnelle valide n'est activée. L'application de bureau ne lit aucune variable d'environnement pour ce réglage. ActoGraph Test, qui n'accepte pas les licences professionnelles, est donc en accès étudiant.
 - **Web** : tous les comptes y ont droit par défaut. L'hébergeur peut réserver la fonction aux professionnels avec `MCP_ENTITLEMENT=professional` : les autres comptes voient alors que la fonction ne leur est pas ouverte. La licence est celle constatée à la dernière connexion au site ; jamais vue, ou vue il y a plus de `MCP_WEB_MAX_IDLE_DAYS` jours, l'accès est étudiant, ou refusé avec ce réglage.
