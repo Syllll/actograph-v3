@@ -7,7 +7,8 @@
  * 2. `layoutFriezeLabels` reçoit les rectangles projetés à l'écran et les
  *    largeurs de texte, et renvoie les positions : centrée dans le bandeau si
  *    le nom y tient, sinon (mode `auto`) déportée au-dessus ou au-dessous avec
- *    un trait de rappel, sans chevauchement entre étiquettes ; sinon omise.
+ *    un trait de rappel, sans chevauchement entre étiquettes ni avec les dates
+ *    de l'axe X ; sinon omise.
  *
  * Les traits verticaux (mode d'affichage « Trait vertical ») partagent ce
  * placement : leur étiquette se pose en haut du trait, à côté de lui
@@ -163,6 +164,8 @@ export interface FriezeLabelLayoutOptions {
   /** Bornes verticales de l'écran : les bandeaux hors écran sont ignorés. */
   minY?: number;
   maxY?: number;
+  /** Ligne de l'axe X : aucune étiquette ne descend dessous, sur les dates. */
+  axisY?: number;
   maxLabels?: number;
 }
 
@@ -268,6 +271,7 @@ export function layoutFriezeLabels(
   if (!(maxX > minX) || !(fontSize > 0)) return [];
   const minY = options.minY ?? -Infinity;
   const maxY = options.maxY ?? Infinity;
+  const axisY = options.axisY ?? Infinity;
   const maxLabels = options.maxLabels ?? MAX_FRIEZE_LABELS;
   const textHeight = fontSize * 1.2;
 
@@ -359,6 +363,7 @@ export function layoutFriezeLabels(
         left: x - halfWidth, right: x + halfWidth,
         top: side.y - textHeight / 2, bottom: side.y + textHeight / 2,
       };
+      if (rect.bottom > axisY) continue;
       if (index.collides(rect, FRIEZE_LABEL_GAP)) continue;
       index.add(rect);
       const labelEdge = side.placement === 'above' ? rect.bottom : rect.top;

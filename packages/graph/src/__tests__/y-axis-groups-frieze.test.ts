@@ -141,6 +141,45 @@ describe('YAxis : place des étiquettes déportées des frises', () => {
     expect(top(b) - a1).toBeGreaterThanOrEqual(needed);
     expect(c1 - bottom(d)).toBeGreaterThanOrEqual(needed);
   });
+
+  describe('frise du bas, au-dessus de l’axe X', () => {
+    const lowestFrieze = () => friezes().slice(0, 3);
+    const needed = 12 * 1.2 + 2 * 4;
+    const gap = (options: Parameters<YAxis['setLayoutOptions']>[0], prepare?: (axis: YAxis) => void) => {
+      const axis = new YAxis({ screen: { width: 800, height: 600 } } as Application);
+      axis.setLayoutOptions(options);
+      axis.setProtocol({ items: lowestFrieze() });
+      prepare?.(axis);
+      axis.beginPaint();
+      axis.draw();
+      axis.commitPaint();
+      const d = axis.getFriezeInfo('d')!;
+      return axis.getAxisStart()!.y - Math.max(d.startY, d.endY);
+    };
+
+    it('garde la place d’une étiquette, en mode auto seulement', () => {
+      expect(gap({ friezeLabels: 'auto' })).toBeCloseTo(needed);
+      expect(gap({ friezeLabels: 'inside' })).toBe(0);
+      expect(gap({ friezeLabels: 'off' })).toBe(0);
+    });
+
+    it('garde cette hauteur à l’écran quand la vue est réduite ou étirée', () => {
+      expect(gap({ friezeLabels: 'auto' }, (axis) => axis.setFitScale(0.5)) * 0.5).toBeCloseTo(needed);
+      expect(gap({ friezeLabels: 'auto' }, (axis) => {
+        axis.setAxisStretch({ x: 1, y: 0.5 });
+        axis.setFitScale(0.8);
+      }) * 0.5 * 0.8).toBeCloseTo(needed);
+    });
+
+    it('n’ajoute rien sous une ligne normale', () => {
+      const axis = new YAxis({ screen: { width: 800, height: 600 } } as Application);
+      axis.setLayoutOptions({ friezeLabels: 'auto' });
+      axis.setProtocol({ items: friezes() });
+      expect(axis.getAxisLabelGapPx()).toBe(0);
+      axis.setProtocol({ items: lowestFrieze() });
+      expect(axis.getAxisLabelGapPx()).toBeCloseTo(needed);
+    });
+  });
 });
 
 describe('YAxis : observable de fin d\'état', () => {

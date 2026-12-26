@@ -179,6 +179,8 @@ export class YAxis extends BaseGroup {
   private categoryGroups: CategoryGroupMeta[] = [];
   /** Étiquettes des frises : en `auto`, l'écart au-dessus d'une frise loge une étiquette déportée. */
   private friezeLabels: GraphFriezeLabelMode = 'off';
+  /** Échelle de la vue cadrée (`setFitScale`) : les étiquettes gardent leur taille, le monde non. */
+  private fitScale = 1;
   /**
    * Noms des catégories (frises) et titres de groupe non dessinés : l'hôte
    * les affiche. Les noms des observables restent ; la marge ne loge qu'eux.
@@ -226,8 +228,36 @@ export class YAxis extends BaseGroup {
    */
   private friezeLabelGap(): number | null {
     if (this.friezeLabels !== 'auto') return null;
-    const screenGap = this.fontSize * 1.2 + 2 * FRIEZE_LABEL_OFFSET;
-    return Math.max(TICK_CONFIG.CATEGORY_SPACING, screenGap / this.axisStretch.y);
+    return Math.max(TICK_CONFIG.CATEGORY_SPACING, this.friezeLabelScreenGap() / this.axisStretch.y);
+  }
+
+  /** Une ligne d'étiquette et ses deux marges (px écran). */
+  private friezeLabelScreenGap(): number {
+    return this.fontSize * 1.2 + 2 * FRIEZE_LABEL_OFFSET;
+  }
+
+  /**
+   * Place (px écran) entre la frise du bas et l'axe X pour ses étiquettes
+   * déportées, sinon écrites sur les dates. 0 si la ligne du bas n'est pas une
+   * frise ou hors du mode `auto`.
+   */
+  public getAxisLabelGapPx(): number {
+    if (this.friezeLabels !== 'auto') return 0;
+    const lowest = this.computeAxisLengthAndTicks().ticks[0];
+    return lowest?.isFrieze ? this.friezeLabelScreenGap() : 0;
+  }
+
+  /**
+   * Échelle à laquelle la vue sera cadrée. Quand beaucoup de lignes réduisent
+   * le graphe, la place au-dessus de l'axe X est agrandie d'autant pour garder
+   * la hauteur d'une étiquette à l'écran. Effet au prochain dessin.
+   */
+  public setFitScale(scale: number): void {
+    this.fitScale = Number.isFinite(scale) && scale > 0 ? Math.min(1, scale) : 1;
+  }
+
+  public getFitScale(): number {
+    return this.fitScale;
   }
 
   constructor(app: Application) {
@@ -783,6 +813,10 @@ export class YAxis extends BaseGroup {
       if (isFrieze && labelGap !== null && previousGap !== null && previousGap < labelGap) {
         // Sous la frise aussi, une étiquette déportée doit tenir.
         axisLength += labelGap - previousGap;
+      }
+      if (isFrieze && labelGap !== null && ticks.length === 0) {
+        // Frise du bas : ses étiquettes tiennent au-dessus de l'axe X.
+        axisLength += this.friezeLabelScreenGap() / (this.axisStretch.y * this.fitScale);
       }
 
       if (isFrieze) {

@@ -17,9 +17,10 @@ export interface FriezeLabelOverlayProjectors {
   worldToOverlay: (p: { x: number; y: number }) => { x: number; y: number };
   /**
    * Bornes utiles en px overlay : bord gauche du tracé (axe Y), fin de la
-   * plage visible ou du tracé, et hauteur de l'écran. `null` sans scène.
+   * plage visible ou du tracé, hauteur de l'écran et ligne de l'axe X.
+   * `null` sans scène.
    */
-  getBounds: () => { minX: number; maxX: number; minY: number; maxY: number } | null;
+  getBounds: () => { minX: number; maxX: number; minY: number; maxY: number; axisY?: number } | null;
 }
 
 /**

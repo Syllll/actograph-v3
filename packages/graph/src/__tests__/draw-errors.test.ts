@@ -328,6 +328,7 @@ describe('PixiApp draw error surface', () => {
         invalidateAll: jest.fn(),
       },
       hasCommittedAxisStrokes: () => true,
+      yAxis: { setFitScale: jest.fn(), getAxisLabelGapPx: () => 0 },
       graphEngine: {
         hasPatternSprites: jest.fn(() => true),
         clearPatternSprites,
@@ -377,6 +378,7 @@ describe('PixiApp draw error surface', () => {
         invalidateAll: jest.fn(),
       },
       hasCommittedAxisStrokes: () => true,
+      yAxis: { setFitScale: jest.fn(), getAxisLabelGapPx: () => 0 },
       graphEngine: {
         hasPatternSprites: jest.fn(() => false),
         clearPatternSprites,
@@ -451,6 +453,7 @@ describe('PixiApp draw error surface', () => {
         resetAllMidDraw: jest.fn(),
         invalidateAll: jest.fn(),
       },
+      yAxis: { setFitScale: jest.fn(), getAxisLabelGapPx: () => 0 },
       graphEngine: {
         prepareWorld: jest.fn(() => {
           throw new Error('prepare failed');
@@ -510,6 +513,7 @@ describe('PixiApp draw error surface', () => {
         resetAllMidDraw: jest.fn(),
         invalidateAll: jest.fn(),
       },
+      yAxis: { setFitScale: jest.fn(), getAxisLabelGapPx: () => 0 },
       graphEngine: {
         prepareWorld: jest.fn(() => {
           throw new Error('prepare failed');
@@ -564,6 +568,7 @@ describe('PixiApp draw error surface', () => {
         resetAllMidDraw: jest.fn(),
         invalidateAll: jest.fn(),
       },
+      yAxis: { setFitScale: jest.fn(), getAxisLabelGapPx: () => 0 },
       graphEngine: {
         prepareWorld: jest.fn(() => false),
         getLastDrawErrors: jest.fn(() => []),
@@ -612,6 +617,7 @@ describe('PixiApp draw error surface', () => {
         resetAllMidDraw: jest.fn(),
         invalidateAll: jest.fn(),
       },
+      yAxis: { setFitScale: jest.fn(), getAxisLabelGapPx: () => 0 },
       graphEngine: {
         prepareWorld: jest.fn(() => true),
         getLastDrawErrors: jest.fn(() => []),
@@ -665,6 +671,7 @@ describe('PixiApp draw error surface', () => {
         invalidateAll: jest.fn(),
       },
       hasCommittedAxisStrokes: () => true,
+      yAxis: { setFitScale: jest.fn(), getAxisLabelGapPx: () => 0 },
       graphEngine: {
         prepareWorld: jest.fn(() => true),
         getLastDrawErrors: jest.fn(() => []),
