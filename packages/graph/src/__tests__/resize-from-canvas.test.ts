@@ -333,6 +333,7 @@ describe('PixiApp resizeFromCanvas', () => {
         isAnyUnsafeToPaint: () => false,
       },
       hasCommittedAxisStrokes: () => true,
+      yAxis: { setFitScale: jest.fn(), getAxisLabelGapPx: () => 0 },
       graphEngine: {
         prepareWorld,
         getLastDrawErrors: jest.fn(() => []),
@@ -386,6 +387,7 @@ describe('PixiApp resizeFromCanvas', () => {
         isAnyUnsafeToPaint: () => false,
       },
       hasCommittedAxisStrokes: () => true,
+      yAxis: { setFitScale: jest.fn(), getAxisLabelGapPx: () => 0 },
       graphEngine: {
         prepareWorld,
         getLastDrawErrors: jest.fn(() => []),
@@ -451,6 +453,7 @@ describe('PixiApp resizeFromCanvas', () => {
         isAnyUnsafeToPaint: () => false,
       },
       hasCommittedAxisStrokes: () => true,
+      yAxis: { setFitScale: jest.fn(), getAxisLabelGapPx: () => 0 },
       graphEngine: {
         prepareWorld,
         getLastDrawErrors: jest.fn(() => []),

@@ -1315,6 +1315,7 @@ export class PixiApp {
       // Axis draw() clears graphics first — stay midDraw until the full scene
       // has been rendered, so hover/pan cannot paint emptied axes.
       this.dirtyRegistry.markAllMidDraw();
+      this.yAxis.setFitScale(this.predictFitScale());
       if (!this.graphEngine.prepareWorld()) {
         // Axes were painted into back buffers but not committed. Do not flush
         // or clear midDraw — keep the last coherent canvas visible.
@@ -1449,7 +1450,9 @@ export class PixiApp {
   }
 
   /** Zone utile des étiquettes de frise, en px overlay. */
-  private getFriezeLabelBounds(): { minX: number; maxX: number; minY: number; maxY: number } | null {
+  private getFriezeLabelBounds(): {
+    minX: number; maxX: number; minY: number; maxY: number; axisY: number;
+  } | null {
     const bounds = this.getPlotBoundsInOverlay();
     if (!bounds) return null;
     let right = bounds.rightX;
@@ -1462,6 +1465,7 @@ export class PixiApp {
       maxX: Math.min(this.app.screen.width, right),
       minY: 0,
       maxY: this.app.screen.height,
+      axisY: bounds.bottomY,
     };
   }
 
@@ -1545,9 +1549,41 @@ export class PixiApp {
    * `YAxis.getRequiredHeight()` selon le format de temps choisi, ex. "Full").
    */
   private getRequiredCanvasHeight(): number {
-    const axisStartY = this.yAxis.getAxisStartY();
-    const xAxisBottomMargin = this.xAxis.getRequiredBottomMargin();
-    return Math.max(this.yAxis.getRequiredHeight(), axisStartY + xAxisBottomMargin);
+    // À cette hauteur, le graphe est dessiné sans réduction.
+    return this.withFitScale(1, () => {
+      const axisStartY = this.yAxis.getAxisStartY();
+      const xAxisBottomMargin = this.xAxis.getRequiredBottomMargin();
+      return Math.max(this.yAxis.getRequiredHeight(), axisStartY + xAxisBottomMargin);
+    });
+  }
+
+  private withFitScale<T>(scale: number, read: () => T): T {
+    const previous = this.yAxis.getFitScale();
+    this.yAxis.setFitScale(scale);
+    try {
+      return read();
+    } finally {
+      this.yAxis.setFitScale(previous);
+    }
+  }
+
+  /**
+   * Échelle du prochain cadrage, avant le dessin : la place des étiquettes
+   * au-dessus de l'axe X en dépend et entre elle-même dans la hauteur à cadrer.
+   * Sans cette place : 1, valeur sans effet.
+   */
+  private predictFitScale(): number {
+    if (!this.isInteractive) return 1;
+    const gapPx = this.yAxis.getAxisLabelGapPx();
+    if (gapPx === 0) return 1;
+    // À l'échelle s, la place vaut gapPx / s dans le monde : s·H + gapPx tient dans la vue.
+    const gap = this.reserveAxisLabelSpace ? gapPx : gapPx / this.axisStretch.y;
+    const rows = this.withFitScale(1, () => this.yAxis.getRequiredHeight()) - gapPx / this.axisStretch.y;
+    const height = rows * (this.reserveAxisLabelSpace ? this.axisStretch.y : 1);
+    const below = this.usesAxisLabelBounds()
+      ? Math.max(0, this.xAxis.getStableBottomMargin() - WORLD_SPACE_BELOW_AXIS_PX) : 0;
+    const scale = (this.getCanvasSize().height - below - gap) / height;
+    return Math.min(1, Math.max(this.zoomState.minScale, scale));
   }
 
   private updateWorldBounds(): void {

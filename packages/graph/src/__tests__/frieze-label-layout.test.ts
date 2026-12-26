@@ -48,6 +48,15 @@ describe('layoutFriezeLabels', () => {
     expect(placed[1]!.y).toBeGreaterThan(126);
   });
 
+  it('never writes a label below the X axis line, over the dates', () => {
+    const narrow = [box('a', 100, 110, 'Stagiaire'), box('b', 112, 122, 'Stagiaire')];
+    const place = (axisY: number) =>
+      layoutFriezeLabels(narrow, { ...options, minX: 0, axisY }).map((p) => p.placement);
+    // Bandeau jusqu'à 126, étiquette dessous jusqu'à 144,4.
+    expect(place(145)).toEqual(['above', 'below']);
+    expect(place(144)).toEqual(['above']);
+  });
+
   it('omits labels that do not fit in inside mode', () => {
     const placed = layoutFriezeLabels([box('a', 100, 110, 'Stagiaire'), box('b', 200, 400)], { ...options, mode: 'inside' });
     expect(placed.map((p) => p.id)).toEqual(['b']);
