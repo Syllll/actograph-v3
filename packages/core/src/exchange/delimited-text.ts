@@ -73,6 +73,11 @@ export function parseDelimitedText(text: string): string[][] {
   return result;
 }
 
+/** Protect text cells without changing the types of numeric cells. */
+export function protectSpreadsheetText(value: string) {
+  return /^(?:[=+\-@'\t\r\n]|\s+[=+\-@])/.test(value) ? "'" + value : value;
+}
+
 /** Native metadata records the reversible CSV protection of text resembling formulas. */
 export function serializeDelimitedText(
   table: readonly (readonly string[])[],
@@ -88,9 +93,7 @@ export function serializeDelimitedText(
       .map((row, index) =>
         row
           .map((cell) => {
-            let value = cell;
-            if (native && index > 1 && /^(?:[=+\-@'\t\r\n]|\s+[=+\-@])/.test(value))
-              value = "'" + value;
+            const value = native && index > 1 ? protectSpreadsheetText(cell) : cell;
             return '"' + value.replace(/"/g, '""') + '"';
           })
           .join(delimiter),

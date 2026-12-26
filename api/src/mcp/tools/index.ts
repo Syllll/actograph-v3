@@ -1,3 +1,4 @@
+import { PROJECT_TOOLS } from './projects';
 import type { McpToolDefinition } from '../contracts/tool';
 import { listChroniclesTool } from './list-chronicles.tool';
 import { READ_TOOLS } from './read';
@@ -10,4 +11,5 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   ...READ_TOOLS,
   ...RENDER_TOOLS,
   ...WRITE_TOOLS,
+  ...PROJECT_TOOLS,
 ];

@@ -1,3 +1,4 @@
+import { ProjectsService } from '@core/projects/projects.service';
 /**
  * Passage obligé de toute écriture d'un outil MCP (`deps.write.writer`).
  *
@@ -91,6 +92,7 @@ export interface WriteOutcome<T> {
 }
 
 export interface DeletedChronicle {
+  projects: { id: number; name: string }[];
   chronicleId: number;
   name: string;
   readingCount: number;
@@ -111,6 +113,7 @@ export class ChronicleWriter {
     private readonly chronicles: OwnedChronicles,
     private readonly interventions: Interventions,
     private readonly confirmations: Confirmations,
+    private readonly projects: ProjectsService,
   ) {}
 
   async modify<T>(
@@ -210,10 +213,14 @@ export class ChronicleWriter {
         });
         // Une seule chronique à la fois en mémoire : cinquante grosses
         // chroniques ne doivent pas épuiser le serveur.
+        const projects = await this.projects.list(manager, ctx.userId);
         const targets = [];
         for (const id of ids) {
           const chronicle = await this.load(manager, ctx, id);
           targets.push({
+            projects: projects
+              .filter((p) => p.observationIds.includes(id))
+              .map(({ id, name }) => ({ id, name })),
             chronicleId: id,
             name: chronicle.name,
             readingCount: countData(chronicle.readings),
@@ -222,13 +229,18 @@ export class ChronicleWriter {
         }
         const list = targets
           .map(
-            ({ name, readingCount }) =>
-              `${quoteName(name)} (${count(readingCount, 'reading')})`,
+            ({ name, readingCount, projects }) =>
+              `${quoteName(name)} (${count(readingCount, 'reading')})` +
+              (projects.length
+                ? ' leaving projects ' +
+                  projects.map((p) => quoteName(p.name)).join(', ')
+                : ''),
           )
           .join(', ');
         await this.confirmations.require(manager, ctx, {
           tool,
           targets,
+          operation: targets.map((t) => t.projects),
           ticket: request.confirmationTicket,
           sayToUser: `Move ${count(
             ids.length,
@@ -239,7 +251,7 @@ export class ChronicleWriter {
         });
 
         const deleted: DeletedChronicle[] = [];
-        for (const { chronicleId, name, readingCount } of targets) {
+        for (const { chronicleId, name, readingCount, projects } of targets) {
           const before = await this.load(manager, ctx, chronicleId, false);
           const interventionId = await this.interventions.record(manager, ctx, {
             chronicleId,
@@ -251,7 +263,13 @@ export class ChronicleWriter {
           });
           await moveToTrash(manager, chronicleId);
           await this.interventions.complete(manager, interventionId, null);
-          deleted.push({ chronicleId, name, readingCount, interventionId });
+          deleted.push({
+            chronicleId,
+            name,
+            readingCount,
+            interventionId,
+            projects,
+          });
         }
         const evicted = await this.interventions.prune(manager, ctx.userId, {
           chronicleIds: ids,

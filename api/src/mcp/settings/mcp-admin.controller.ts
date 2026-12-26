@@ -22,6 +22,7 @@ import {
   Equals,
   IsBoolean,
   IsInt,
+  IsString,
   IsOptional,
   Max,
   Min,
@@ -78,6 +79,10 @@ export class McpInterventionsQuery {
 }
 
 export class UndoInterventionDto implements McpUndoRequest {
+  @IsOptional()
+  @IsString()
+  projectConfirmation?: string;
+
   @IsOptional()
   @IsBoolean()
   includeLater?: boolean;

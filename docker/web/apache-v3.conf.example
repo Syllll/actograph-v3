@@ -32,7 +32,8 @@
     RequestHeader unset X-Forwarded-For
     RequestHeader set X-Forwarded-Proto "https"
 
-    # Au moins 26 Mio ici ; le plafond métier (25 Mio) est tenu par l'API.
+    # 26 Mio : un fichier de projet est limité à 25 Mio sur le web, l'API tient
+    # ce plafond et le multipart ajoute quelques octets.
     LimitRequestBody 27262976
     # Même délai que le nginx du conteneur frontal, pour les gros exports.
     ProxyTimeout 180

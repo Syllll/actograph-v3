@@ -1,5 +1,8 @@
 /** @jest-environment jsdom */
 import { useChronicleActions } from './index';
+const mockProjects = jest.fn();
+const mockDialog = jest.fn();
+jest.mock('@services/projects/index.service', () => ({ projectService: { list: (id: number) => mockProjects(id) } }));
 import { deletingObservationIds, isObservationMutationBlocked, trackObservationTask } from 'src/utils/observation-mutation-guard';
 
 const mockDelete = jest.fn();
@@ -17,7 +20,8 @@ const mockObservation = {
 };
 jest.mock('quasar', () => ({ useQuasar: () => ({
   notify: mockNotify,
-  dialog: () => {
+  dialog: (opts: unknown) => {
+    mockDialog(opts);
     const chain = {
       onOk(callback: () => void) { if (mockConfirmed) callback(); return chain; },
       onDismiss(callback: () => void) { if (!mockConfirmed) callback(); return chain; },
@@ -26,7 +30,7 @@ jest.mock('quasar', () => ({ useQuasar: () => ({
   },
 }) }));
 jest.mock('vue-router', () => ({ useRouter: () => ({  push: mockPush , currentRoute: { value: { name: 'user_home' } } }) }));
-jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string, args?: { names?: string }) => args?.names ?? key }) }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('src/composables/use-observation/use-readings', () => ({ waitForPendingReadingSynchronization: () => mockReadingIdle() }));
 jest.mock('src/utils/observation-meta-update', () => ({ observationGraphMetaPersistQueue: { whenIdle: (id: number) => mockMetaIdle(id) } }));
@@ -54,6 +58,7 @@ const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); 
 beforeEach(() => {
   jest.clearAllMocks();
   mockConfirmed = true;
+  mockProjects.mockResolvedValue([]);
   deletingObservationIds.clear();
   mockObservation.sharedState.currentObservation = { id: ++nextId, name: 'Essai' };
   mockObservation.sharedState.loading = false;
@@ -161,4 +166,14 @@ it('does not close a newly selected chronicle after a late DELETE response', asy
   expect(await deletion).toBe(true);
   expect(mockObservation.methods.closeObservation).not.toHaveBeenCalled();
   expect(mockPush).not.toHaveBeenCalled();
+});
+
+it('names every project before removal and leaves a cancelled chronicle intact', async () => {
+  mockConfirmed = false;
+  mockProjects.mockResolvedValueOnce([{ name: 'Site A' }, { name: 'Site B' }]);
+  const target = mockObservation.sharedState.currentObservation!;
+  expect(await useChronicleActions().deleteObservation(target)).toBe(false);
+  expect(mockProjects).toHaveBeenCalledWith(target.id);
+  expect(mockDialog).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('Site A, Site B') }));
+  expect(mockDelete).not.toHaveBeenCalled();
 });

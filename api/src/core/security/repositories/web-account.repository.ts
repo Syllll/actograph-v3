@@ -187,6 +187,7 @@ export async function deleteWebAccountData(
       .setParameters(observations.getParameters())
       .execute();
   }
+  await query(manager)`DELETE FROM projects WHERE "userId" = ${userId}`;
   await query(manager)`DELETE FROM protocols WHERE "userId" = ${userId}`;
   await query(manager)`DELETE FROM observations WHERE "userId" = ${userId}`;
   await query(manager)`DELETE FROM licenses WHERE "userId" = ${userId}`;

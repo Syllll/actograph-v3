@@ -1,3 +1,4 @@
+import { seedProjects } from '../test/project-isolation';
 import { MCP_TOOLS } from '../tools';
 import { BobFixture, SECRET } from './isolation-case';
 import { ISOLATION_CASES as CASES } from './isolation-cases';
@@ -19,6 +20,7 @@ describe('account isolation', () => {
       `SELECT id FROM readings WHERE "observationId" = ${chronicleDbId}`,
     );
     bob = {
+      ...(await seedProjects(h, chronicleDbId)),
       chronicleId: `desk-${chronicleDbId}`,
       chronicleDbId,
       readingId: Number(reading.id),
@@ -29,13 +31,17 @@ describe('account isolation', () => {
   afterAll(() => h?.stop());
 
   const bobData = async () =>
-    JSON.stringify(
+    JSON.stringify([
+      await h.db.query('SELECT * FROM projects ORDER BY id'),
+      await h.db.query(
+        'SELECT * FROM project_members ORDER BY "projectId",position',
+      ),
       await Promise.all(
         ['observations', 'protocols', 'activity-graphs', 'readings'].map(
           (table) => h.db.query(`SELECT * FROM "${table}" ORDER BY id`),
         ),
       ),
-    );
+    ]);
 
   it('has a case for every tool', () => {
     expect(Object.keys(CASES).sort()).toEqual(

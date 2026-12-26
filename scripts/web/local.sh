@@ -13,7 +13,7 @@ export SITE_URL="http://127.0.0.1:$WEB_SITE_PORT" SITE_API_URL="http://127.0.0.1
 export ACTOGRAPH_SITE_API_URL=http://site:3801 WEB_VERSION=local
 export WEB_PRIVACY_NOTICE_FR="Essai local avec données fictives uniquement."
 export WEB_PRIVACY_NOTICE_EN="Local test with synthetic data only." WEB_PRIVACY_CONTACT=""
-export WEB_INACTIVE_ACCOUNT_RETENTION_DAYS="" WEB_MAX_OBSERVATIONS_PER_USER=50
+export WEB_INACTIVE_ACCOUNT_RETENTION_DAYS="" WEB_MAX_OBSERVATIONS_PER_USER=300
 # No real accounts or external authentication on this stack.
 export JWT_SECRET=isolated-local-test-only-never-use-for-real-data
 export COMPOSE_PROJECT_NAME=${WEB_LOCAL_PROJECT:-actograph-web-pg-local}

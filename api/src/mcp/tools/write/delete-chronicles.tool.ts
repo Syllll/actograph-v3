@@ -1,5 +1,6 @@
 import {
   formatChronicleId,
+  formatProjectId,
   formatInterventionId,
   parseChronicleId,
 } from '../../contracts/ids';
@@ -58,6 +59,12 @@ export const deleteChroniclesTool: McpToolDefinition<Input> = {
           id: formatChronicleId(ctx.door, chronicle.chronicleId),
           name: chronicle.name,
           readingCount: chronicle.readingCount,
+          ...(chronicle.projects.length && {
+            projects: chronicle.projects.map((p) => ({
+              projectId: formatProjectId(ctx.door, p.id),
+              name: p.name,
+            })),
+          }),
           interventionId: formatInterventionId(
             ctx.door,
             chronicle.interventionId,

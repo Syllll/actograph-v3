@@ -24,13 +24,14 @@ export function selectCategoryBoundaryReadings(
   categoryObservableNames: string[],
   stateEndName: string | null,
 ): IReading[] {
+  const names = new Set(categoryObservableNames);
   return sortCategoryReadingsByTime(
     filterOutComments(readings).filter(
       (r) =>
         r.type === ReadingTypeEnum.STOP ||
         (r.type === ReadingTypeEnum.DATA &&
           (categoryObservableNames.length === 0 ||
-            categoryObservableNames.includes(r.name || ''))),
+            names.has(r.name || ''))),
     ),
     stateEndName,
   );
@@ -70,6 +71,21 @@ function filterOutComments(readings: IReading[]): IReading[] {
   );
 }
 
+/** One visit per activation, including instantaneous ones. Shared by the
+ * individual table and the compact periods of a project. A STOP closes
+ * the state even when the next session starts at the same instant. */
+export function visitCategoryPeriods(
+  boundaries: readonly IReading[],
+  observationEnd: Date,
+  visit: (reading: IReading, end: Date, session: number) => void,
+): void {
+  let session = 0;
+  boundaries.forEach((reading, index) => {
+    if (reading.type === ReadingTypeEnum.STOP) session++;
+    else visit(reading, boundaries[index + 1]?.dateTime ?? observationEnd, session);
+  });
+}
+
 /**
  * Calculate durations when an observable was "on" for CONTINUOUS categories
  * Rule: Observable is "on" from the moment it appears until another observable
@@ -87,9 +103,6 @@ export function calculateContinuousObservableDurations(
 ): { onDuration: number; onCount: number } {
   let onDuration = 0;
   let onCount = 0;
-  let currentStart: Date | null = null;
-  let currentObservable: string | null = null;
-
   // Relevés de la catégorie (hors commentaires) et STOP : un STOP clôt l'état.
   const relevantReadings = selectCategoryBoundaryReadings(
     readings,
@@ -97,52 +110,13 @@ export function calculateContinuousObservableDurations(
     stateEndName,
   );
 
-  // Process readings chronologically
-  for (const reading of relevantReadings) {
-    const readingTime = reading.dateTime;
-    const readingName = reading.type === ReadingTypeEnum.DATA ? reading.name || '' : '';
-
-    // If we were tracking THIS observable, end its period when any new reading appears
-    if (currentStart && currentObservable === observableName) {
-      const periodDuration = readingTime.getTime() - currentStart.getTime();
-      
-      let effectiveDuration = periodDuration;
-      if (!includePauses && periodDuration > 0) {
-        const pauseOverlap = calculatePauseOverlap(
-          currentStart,
-          readingTime,
-          pausePeriods,
-        );
-        effectiveDuration = Math.max(0, periodDuration - pauseOverlap);
-      }
-      onDuration += effectiveDuration;
-      
-      currentStart = null;
-      currentObservable = null;
-    }
-
-    // If this reading is for our observable, start tracking it
-    if (readingName === observableName) {
-      currentStart = readingTime;
-      currentObservable = readingName;
-      onCount++;
-    }
-  }
-
-  // Handle case where observable is still "on" at the end
-  if (currentStart && currentObservable === observableName) {
-    const periodDuration = observationEnd.getTime() - currentStart.getTime();
-    let effectiveDuration = periodDuration;
-    if (!includePauses) {
-      const pauseOverlap = calculatePauseOverlap(
-        currentStart,
-        observationEnd,
-        pausePeriods,
-      );
-      effectiveDuration = Math.max(0, periodDuration - pauseOverlap);
-    }
-    onDuration += effectiveDuration;
-  }
+  visitCategoryPeriods(relevantReadings, observationEnd, (reading, end) => {
+    if ((reading.name || '') !== observableName) return;
+    onCount++;
+    const duration = end.getTime() - reading.dateTime.getTime();
+    const overlap = includePauses ? 0 : calculatePauseOverlap(reading.dateTime, end, pausePeriods);
+    onDuration += includePauses ? duration : Math.max(0, duration - overlap);
+  });
 
   return { onDuration, onCount };
 }

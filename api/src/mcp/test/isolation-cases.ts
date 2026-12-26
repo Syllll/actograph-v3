@@ -1,3 +1,4 @@
+import { PROJECT_CASES } from './project-isolation';
 import { READ_ISOLATION_CASES } from '../tools/read/isolation-cases';
 import { RENDER_ISOLATION_CASES } from '../tools/render/isolation-cases';
 import { WRITE_ISOLATION_CASES } from '../tools/write/isolation-cases';
@@ -30,6 +31,7 @@ export const ISOLATION_CASES: Record<string, IsolationCase> = {
       }
     },
   },
+  ...PROJECT_CASES,
   ...READ_ISOLATION_CASES,
   ...RENDER_ISOLATION_CASES,
   ...WRITE_ISOLATION_CASES,

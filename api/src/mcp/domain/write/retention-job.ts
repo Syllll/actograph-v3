@@ -25,7 +25,8 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { EntityManager, In } from 'typeorm';
+import { McpProjectIntervention } from '../../db/entities/mcp-project-intervention.entity';
+import { EntityManager, In, LessThan } from 'typeorm';
 import { McpIntervention } from '../../db/entities/mcp-intervention.entity';
 import { McpDb } from '../../db/mcp-db';
 import { DAY, MINUTE, writeLimit } from './limits';
@@ -94,6 +95,9 @@ export class RetentionJob implements OnModuleInit, OnModuleDestroy {
       }
     }
     await this.forget(expired);
+    await this.db.write([], (m) =>
+      m.delete(McpProjectIntervention, { createdAt: LessThan(expired) }),
+    );
   }
 
   private traces(): Promise<Trace[]> {

@@ -14,6 +14,7 @@ import type {
 import { activationOf } from '../db/activation';
 import { McpConfirmation } from '../db/entities/mcp-confirmation.entity';
 import { McpIntervention } from '../db/entities/mcp-intervention.entity';
+import { McpProjectIntervention } from '../db/entities/mcp-project-intervention.entity';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import { McpDb } from '../db/mcp-db';
 import { WriteServices } from '../domain/write/write-services';
@@ -35,37 +36,61 @@ export class McpActivityService {
     return this.db.read(async (manager) => {
       const settings = await manager.findOneBy(McpSettings, { userId });
       if (!activationOf(settings).enabled)
-        return { items: [], lastId: since ?? 0 };
+        return { items: [], lastId: since ?? 0, lastProjectId: 0 };
+      const lastProjectId = await this.lastProject(manager, userId);
       if (since === undefined) {
         const last = await manager
           .createQueryBuilder(McpIntervention, 'i')
           .select('MAX(i.id)', 'id')
           .where('i."userId" = :userId', { userId })
           .getRawOne<{ id: number | string | null }>();
-        return { items: [], lastId: Number(last?.id ?? 0) };
+        return { items: [], lastId: Number(last?.id ?? 0), lastProjectId };
       }
       const items = await this.write.history.activity(manager, userId, since);
       return {
         items: await this.describe(manager, userId, items),
         lastId: items[items.length - 1]?.interventionId ?? since,
+        lastProjectId,
       };
     });
   }
 
+  private async lastProject(manager: EntityManager, userId: UserId) {
+    const last = await manager
+      .createQueryBuilder(McpProjectIntervention, 'p')
+      .select('MAX(p.id)', 'id')
+      .where('p."userId" = :userId', { userId })
+      .getRawOne<{ id: number | string | null }>();
+    return Number(last?.id ?? 0);
+  }
+
   /** Aussi après une désactivation : couper l'accès n'empêche pas de défaire. */
-  interventions(
+  async interventions(
     id: UserId,
     options: { chronicleId?: number; limit?: number },
   ): Promise<McpInterventionView[]> {
-    return this.write.history.listForUser(toUserId(id), options);
+    const userId = toUserId(id);
+    const items = await this.write.history.listForUser(userId, options);
+    if (options.chronicleId !== undefined) return items;
+    const limit = options.limit ?? 100;
+    const projects = await this.write.projects.history.list(userId, limit);
+    return [...projects.map((x) => x.view), ...items]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
   }
 
   async undo(
     id: UserId,
     interventionId: number,
-    { includeLater }: McpUndoRequest,
+    { includeLater, projectConfirmation }: McpUndoRequest,
   ): Promise<McpUndoResponse> {
     try {
+      if (interventionId < 0)
+        return await this.write.projects.history.user(
+          toUserId(id),
+          -interventionId,
+          { includeLater, projectConfirmation },
+        );
       const outcome = await this.write.undoer.undoAsUser(
         toUserId(id),
         interventionId,
@@ -89,6 +114,8 @@ export class McpActivityService {
       const { code, message } = error;
       const statusCode = code === 'NOT_FOUND' ? 404 : 409;
       const body: McpUndoError = { statusCode, code, message };
+      if (typeof error.details?.projectConfirmation === 'string')
+        body.projectConfirmation = error.details.projectConfirmation;
       throw new HttpException(body, statusCode);
     }
   }

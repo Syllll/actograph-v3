@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { ProjectsController } from '../../projects/projects.controller';
+import { ProjectsService } from '../../projects/projects.service';
 import {
   ExecutionContext,
   INestApplication,
@@ -6,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
+  analyzeProject,
   ConditionOperatorEnum,
   createReadingsExchange,
   ObservationModeEnum,
@@ -124,6 +127,7 @@ describe(`web observations with two accounts (${
 
     const module = await Test.createTestingModule({
       controllers: [
+        ProjectsController,
         ExchangeController,
         ReadingController,
         ObservationController,
@@ -131,6 +135,7 @@ describe(`web observations with two accounts (${
         StatisticsController,
       ],
       providers: [
+        { provide: ProjectsService, useValue: new ProjectsService(db) },
         { provide: UserService, useValue: {} },
         { provide: ObservationService, useValue: observations },
         { provide: ProtocolService, useValue: protocols },
@@ -252,10 +257,273 @@ describe(`web observations with two accounts (${
     });
   }
 
-  it('creates exactly the 50th chronicle when two requests compete for one slot', async () => {
+  it('isolates projects, rejects stale writes and keeps links through the trash', async () => {
+    const a = await chronicle(alice),
+      b = await chronicle(alice),
+      foreign = await chronicle(bob);
+    const post = (add: number[]) =>
+      http
+        .post('/projects')
+        .set('x-test-account', 'alice')
+        .send({ name: 'Étude', add });
+    await post([a.id, foreign.id]).expect(404);
+    await post([a.id, a.id]).expect(400);
+    const { body: p } = await post([a.id, b.id]).expect(201);
+    const path = '/projects/' + p.id;
+    const get = (url: string, account = 'alice') =>
+      http.get(url).set('x-test-account', account);
+    for (const url of [
+      path,
+      path + '/analysis',
+      path + '/export',
+      '/projects/observation/' + a.id,
+    ])
+      await get(url, 'bob').expect(404);
+    await get('/projects', 'bob').expect(200, []);
+    expect(
+      (await get('/projects/observation/' + a.id)).body[0].observationIds,
+    ).toEqual([a.id, b.id]);
+    const patch = (edit: object, revision = p.revision) =>
+      http.patch(path).set('x-test-account', 'alice').send({ revision, edit });
+    await patch({ add: [foreign.id] }).expect(404);
+    await patch({
+      assignments: [
+        { observationId: b.id, secondOf: a.id },
+        { observationId: a.id, secondOf: b.id },
+      ],
+    }).expect(400);
+    await patch({ links: {} }).expect(400);
+    await patch({ criteria: [null] }).expect(400);
+    await http
+      .post('/projects/preview')
+      .set('x-test-account', 'alice')
+      .send({ observationIds: [foreign.id] })
+      .expect(404);
+    await http
+      .post('/projects/preview')
+      .set('x-test-account', 'alice')
+      .send({ observationIds: [a.id, b.id] })
+      .expect(201);
+    const edit = { assignments: [{ observationId: b.id, secondOf: a.id }] };
+    const results = await Promise.all([patch(edit), patch(edit)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    await http
+      .delete('/observations/' + a.id)
+      .set('x-test-account', 'alice')
+      .expect(200);
+    const visible = (await get(path)).body.project;
+    expect(visible.members).toMatchObject([
+      { observationId: b.id, secondOf: null },
+    ]);
+    expect((await get('/projects')).body[0].observationIds).toEqual([b.id]);
+    await patch({ name: 'Suite' }, visible.revision).expect(200);
+    await db.manager.restore(Observation, a.id);
+    await db.manager.restore(Protocol, { observation: { id: a.id } });
+    const restored = (await get(path)).body.project;
+    expect(restored.members[1].secondOf).toBe(a.id);
+    const copy = (
+      await http
+        .post(path + '/copy')
+        .set('x-test-account', 'alice')
+        .send({ name: 'Copie', revision: restored.revision })
+        .expect(201)
+    ).body;
+    expect(copy.members).toEqual(restored.members);
+    await http
+      .delete(path)
+      .set('x-test-account', 'alice')
+      .send({ revision: restored.revision })
+      .expect(200);
+    expect(await count(alice)).toBe(2);
+    expect((await get('/projects')).body).toHaveLength(1);
+  });
+
+  it('follows renamed items and new readings, but never enrolls copies or merges', async () => {
+    const session = (name: string, offset: number) =>
+      observations.create({
+        userId: alice.id,
+        name,
+        mode: ObservationModeEnum.Calendar,
+        protocol: {
+          categories: [
+            { name: 'Posture', observables: [{ name: reading.name }] },
+          ],
+        },
+        readings: [
+          ReadingTypeEnum.START,
+          ReadingTypeEnum.DATA,
+          ReadingTypeEnum.STOP,
+        ].map((type, i) => ({
+          type,
+          name: i === 1 ? reading.name : '',
+          dateTime: new Date(+reading.dateTime + offset + i * 1000),
+        })),
+      });
+    const first = await session('A', 0);
+    const second = await session('B', 10000);
+    const service = app.get(ProjectsService);
+    const p = await service.run((m) =>
+      service.create(m, alice.id, {
+        name: 'Comparaison',
+        add: [first.id, second.id],
+      }),
+    );
+    const clone = await observations.clone(first.id, alice.id);
+    const merged = await observations.merge({
+      userId: alice.id,
+      sourceObservationId1: first.id,
+      sourceObservationId2: second.id,
+      name: 'Fusion',
+    });
+    for (const id of [clone.id, merged.id])
+      expect(await service.run((m) => service.list(m, alice.id, id))).toEqual(
+        [],
+      );
+    const preview = await service.run((m) =>
+      service.preview(m, alice.id, [first.id, merged.id]),
+    );
+    expect(preview.duplicates).toEqual([
+      { sourceId: first.id, mergedId: merged.id },
+    ]);
+
+    const observation = { id: first.id };
+    const protocol = await db.manager.findOneByOrFail(Protocol, {
+      observation,
+    });
+    const items = JSON.parse(protocol.items);
+    items[0].children[0].name = 'Assis';
+    await db.manager.update(Protocol, protocol.id, {
+      items: JSON.stringify(items),
+    });
+    await db.manager.update(Observation, first.id, { name: 'Matin' });
+    await db.manager.update(
+      Reading,
+      { observation, type: ReadingTypeEnum.DATA },
+      { name: 'Assis' },
+    );
+    await db.manager.update(
+      Reading,
+      { observation, type: ReadingTypeEnum.STOP },
+      { dateTime: new Date(+reading.dateTime + 5000) },
+    );
+    const { project, chronicles } = await service.run((m) =>
+      service.analysis(m, alice.id, p.id),
+    );
+    expect(project.revision).not.toEqual(p.revision);
+    expect(project.members).toEqual(p.members);
+    const view = analyzeProject(project, chronicles);
+    expect(view.lines).toHaveLength(1);
+    expect(view.rows[0].source.name).toBe('Matin');
+    expect(view.rows[0].metrics[view.lines[0].code].onDuration).toBe(4000);
+    expect(view.lines[0].shares[0].mean).toBe(65);
+  });
+
+  it('imports all chronicles with fresh identities, exact quota and identical statistics', async () => {
+    const ids = [];
+    for (const name of ['Un', 'Deux']) {
+      const o = await observations.create({
+        userId: alice.id,
+        name,
+        protocol: {
+          categories: [
+            { name: 'Posture', observables: [{ name: reading.name }] },
+          ],
+        },
+        readings: [
+          { ...reading, type: ReadingTypeEnum.START },
+          reading,
+          {
+            ...reading,
+            type: ReadingTypeEnum.STOP,
+            dateTime: new Date(+reading.dateTime + 60000),
+          },
+        ],
+      });
+      ids.push(o.id);
+    }
+    const p = (
+      await http
+        .post('/projects')
+        .set('x-test-account', 'alice')
+        .send({
+          name: 'Comparaison',
+          add: ids,
+          criteria: [
+            {
+              id: 'm',
+              name: 'Moment',
+              values: [
+                { id: 'a', name: 'Avant' },
+                { id: 'b', name: 'Après' },
+              ],
+            },
+          ],
+          groupBy: 'm',
+          assignments: ids.map((observationId, i) => ({
+            observationId,
+            values: { m: i ? 'b' : 'a' },
+          })),
+        })
+        .expect(201)
+    ).body;
+    const analysis = async (id: number, account: string) => {
+      const { body } = await http
+        .get('/projects/' + id + '/analysis')
+        .set('x-test-account', account)
+        .expect(200);
+      return analyzeProject(body.project, body.chronicles);
+    };
+    const before = await analysis(p.id, 'alice');
+    expect(before.rows[0].duration).toBe(60000);
+    expect(before.lines[0].shares[0].mean).toBe(100);
+    const file = (
+      await http
+        .get('/projects/' + p.id + '/export')
+        .set('x-test-account', 'alice')
+        .expect(200)
+    ).body;
+    const uploadProject = (data: unknown) =>
+      http
+        .post('/projects/import')
+        .set('x-test-account', 'bob')
+        .attach('file', Buffer.from(JSON.stringify(data)), 'test.jproject');
+    process.env.WEB_MAX_OBSERVATIONS_PER_USER = '1';
+    await uploadProject(file).expect(403);
+    expect(await count(bob)).toBe(0);
+    process.env.WEB_MAX_OBSERVATIONS_PER_USER = '2';
+    await uploadProject({ ...file, version: 2 }).expect(400);
+    // A failure on the second insert must roll back even the first protocol and readings.
+    await db.query(
+      postgres
+        ? "ALTER TABLE observations ADD CONSTRAINT project_reject_second CHECK (name <> 'Deux') NOT VALID"
+        : "CREATE TRIGGER project_reject_second BEFORE INSERT ON observations WHEN NEW.name='Deux' BEGIN SELECT RAISE(ABORT,'rollback'); END",
+    );
+    await uploadProject(file).expect(500);
+    expect(await count(bob)).toBe(0);
+    expect(await db.manager.count(Protocol)).toBe(2);
+    expect(await db.manager.count(Reading)).toBe(6);
+    await db.query(
+      postgres
+        ? 'ALTER TABLE observations DROP CONSTRAINT project_reject_second'
+        : 'DROP TRIGGER project_reject_second',
+    );
+    const imported = (await uploadProject(file).expect(201)).body;
+    expect(await count(bob)).toBe(2);
+    expect(imported.members[0].observationId).not.toBe(ids[0]);
+    expect(imported.members[0].bindings[0][0]).not.toBe(
+      p.members[0].bindings[0][0],
+    );
+    const after = await analysis(imported.id, 'bob');
+    expect(after.general).toEqual(before.general);
+    expect(after.rows.map((o) => o.metrics)).toEqual(
+      before.rows.map((o) => o.metrics),
+    );
+  });
+
+  it('creates exactly the 300th chronicle when two requests compete for one slot', async () => {
     await db.manager.insert(
       Observation,
-      Array.from({ length: 49 }, (_, i) => ({
+      Array.from({ length: 299 }, (_, i) => ({
         name: `Chronique ${i}`,
         user: { id: alice.id },
       })),
@@ -267,9 +535,9 @@ describe(`web observations with two accounts (${
     expect(results.find(({ status }) => status === 403)?.body).toMatchObject({
       statusCode: 403,
       code: 'OBSERVATION_QUOTA_EXCEEDED',
-      limit: 50,
+      limit: 300,
     });
-    expect(await count(alice)).toBe(50);
+    expect(await count(alice)).toBe(300);
     expect(await db.manager.count(Protocol)).toBe(1);
     expect(await db.manager.count(ActivityGraph)).toBe(1);
 
@@ -281,7 +549,7 @@ describe(`web observations with two accounts (${
       .set('x-test-account', 'alice')
       .expect(200);
     await create('Place libérée').expect(201);
-    expect(await count(alice)).toBe(50);
+    expect(await count(alice)).toBe(300);
   });
 
   it('treats punctuation in chronicle names literally when making copies', async () => {

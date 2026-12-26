@@ -13,8 +13,13 @@ const DOOR_NAMES = {
 // Au-delà, PostgreSQL refuserait la valeur avec une erreur interne.
 const MAX_ID = 2_147_483_647;
 
-type Kind = 'chronicle' | 'intervention';
-const MARKERS: Record<Kind, string> = { chronicle: '', intervention: 'i' };
+type Kind = 'chronicle' | 'intervention' | 'project' | 'project intervention';
+const MARKERS: Record<Kind, string> = {
+  chronicle: '',
+  intervention: 'i',
+  project: 'p',
+  'project intervention': 'pi',
+};
 
 function format(kind: Kind, door: Door, id: number): string {
   if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Invalid id');
@@ -24,7 +29,7 @@ function format(kind: Kind, door: Door, id: number): string {
 function parse(kind: Kind, door: Door, text: unknown): number {
   const match =
     typeof text === 'string'
-      ? /^(desk|web)-(i?)([1-9]\d{0,9})$/.exec(text)
+      ? /^(desk|web)-(p?i?)([1-9]\d{0,9})$/.exec(text)
       : null;
   const id = Number(match?.[3]);
   if (!match || match[2] !== MARKERS[kind] || id > MAX_ID) {
@@ -52,3 +57,12 @@ export const formatInterventionId = (door: Door, id: number): string =>
   format('intervention', door, id);
 export const parseInterventionId = (door: Door, text: unknown): number =>
   parse('intervention', door, text);
+
+export const formatProjectId = (door: Door, id: number) =>
+  format('project', door, id);
+export const parseProjectId = (door: Door, text: unknown) =>
+  parse('project', door, text);
+export const formatProjectChange = (door: Door, id: number) =>
+  format('project intervention', door, id);
+export const parseProjectChange = (door: Door, text: unknown) =>
+  parse('project intervention', door, text);

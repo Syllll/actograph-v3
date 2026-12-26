@@ -50,7 +50,7 @@ function isAuxiliarySheet(sheet: ExcelJS.Worksheet): boolean {
 
 const url = (id: number) => `${httpUtils.apiUrl()}/observations/${id}/exchange`;
 const decode = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
-const encode = (value: Uint8Array) => {
+export const encode = (value: Uint8Array) => {
   let output = '';
   for (let i = 0; i < value.length; i += 32768) output += String.fromCharCode(...value.subarray(i, i + 32768));
   return btoa(output);

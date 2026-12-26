@@ -119,6 +119,7 @@
       "**/src/components/ranges/**/*.test.ts",
       "**/src/pages/userspace/atelier/**/*.test.ts",
       "**/src/pages/userspace/protocol/**/*.test.ts",
+      "**/src/pages/userspace/project/**/*.test.ts",
       "**/src/pages/userspace/analyse/_components/graph/**/*.test.ts",
       "**/src/pages/userspace/statistics/**/*.test.ts",
       "**/src/chronicle-types/**/*.test.ts",

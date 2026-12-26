@@ -5,6 +5,7 @@ import { getWebSessionId } from '../web-session';
 import { WebFileRegistry } from './file-registry';
 
 const DATA_TYPES: Record<string, string> = {
+  jproject: 'application/json',
   jchronic: 'application/json',
   csv: 'text/csv;charset=utf-8',
   txt: 'text/plain;charset=utf-8',
@@ -139,6 +140,12 @@ export function installWebBridge(): void {
       const file = registry.getDataFile(path);
       if (!file) return readError();
       try {
+        // A renamed recording must never be sent as a project. The server
+        // still checks the entire archive and decodes the original bytes.
+        if (extensionOf(file.name) === 'jproject') {
+          const content = JSON.parse(await file.text());
+          if (content?.format !== 'actograph-project') return readError();
+        }
         if (extensionOf(file.name) === 'chronic') {
           // ActoGraph 1 starts with the version as a big-endian Qt DataStream double.
           const header = await file.slice(0, 8).arrayBuffer();

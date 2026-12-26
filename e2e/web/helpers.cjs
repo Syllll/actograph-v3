@@ -50,7 +50,7 @@ async function convertChronicleType(page, typeId, {
 module.exports = { origin, site, credentials, login, chooseChronicleType, convertChronicleType };
 
 // Use only for the specs which keep the same synthetic identity until teardown.
-// Repeated runs should not consume the 50-chronicle quota of a local fixture.
+// Repeated runs should not consume the chronicle quota of a local fixture.
 module.exports.removeFixtureProfile = async ({ context }) => {
   const page = context.pages().find(candidate => candidate.url().startsWith(origin + '/'));
   if (!page) return;

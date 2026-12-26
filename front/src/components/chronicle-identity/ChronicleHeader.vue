@@ -39,6 +39,7 @@
       </q-btn>
     </div>
     <interface-detour-bar />
+    <project-return-bar />
   </header>
 </template>
 
@@ -56,12 +57,13 @@ import { Notify } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
+import ProjectReturnBar from 'src/pages/userspace/project/ProjectReturnBar.vue';
 import InterfaceDetourBar from 'src/components/chronicle-interface/InterfaceDetourBar.vue';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 
 export default defineComponent({
   name: 'ChronicleHeader',
-  components: { ChronicleTypeChip, InterfaceDetourBar },
+  components: { ChronicleTypeChip, InterfaceDetourBar, ProjectReturnBar },
   props: {
     /** Nom modifiable sur place. */
     editable: { type: Boolean, default: false },

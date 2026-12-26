@@ -452,6 +452,11 @@ describe(`Web API with site identities on ${
       ).body.id;
     const active = await clone();
     const hidden = await clone();
+    await http
+      .post('/projects')
+      .set('Authorization', auth)
+      .send({ name: 'Projet', add: [active, hidden] })
+      .expect(201);
     await db.query(
       `UPDATE observations SET "deletedAt" = CURRENT_TIMESTAMP WHERE id = ${parameter()}`,
       [hidden],
@@ -540,6 +545,8 @@ describe(`Web API with site identities on ${
       'readings',
       'protocols',
       'activity-graphs',
+      'projects',
+      'project_members',
       'licenses',
       ...MCP_TABLES,
     ];

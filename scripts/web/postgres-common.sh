@@ -25,7 +25,7 @@ check_postgres_secrets() {
 postgres_schema_check() {
     local result
     result=$("$@" psql --no-psqlrc --set ON_ERROR_STOP=1 -Atc \
-      "SELECT count(*) > 0 AND to_regclass('public.observations') IS NOT NULL AND to_regclass('public.web_identities') IS NOT NULL AND to_regclass('public.web_sessions') IS NOT NULL FROM public.migrations_typeorm") || return 1
+      "SELECT count(*) > 0 AND to_regclass('public.observations') IS NOT NULL AND to_regclass('public.web_identities') IS NOT NULL AND to_regclass('public.web_sessions') IS NOT NULL AND (NOT bool_or(name = 'WebProjects1798160000000') OR (to_regclass('public.projects') IS NOT NULL AND to_regclass('public.project_members') IS NOT NULL)) FROM public.migrations_typeorm") || return 1
     if [[ "$result" != t ]]; then
         echo 'PostgreSQL web schema verification failed' >&2
         return 1

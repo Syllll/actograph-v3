@@ -25,7 +25,12 @@ test('distingue la panne de la liste vide et permet de créer au clavier', async
   const create = welcome.getByRole('button', { name: /Nouvelle chronique/ });
   await create.focus();
   await page.keyboard.press('Tab');
+  const project = welcome.getByRole('button', { name: /Nouveau projet/ });
+  await expect(project).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(welcome.getByRole('button', { name: /Importer/ })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(project).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Créer', exact: true })).toBeVisible();

@@ -1,0 +1,48 @@
+import { ProjectChronicle } from './periods';
+import { ProjectData, required } from './model';
+
+/** Look for a whole source session inside a longer recording. Calendar
+ * timestamps survive overlapping merges. Stopwatch sessions can be shifted
+ * but keep the spacing of their events. This is a warning, not proof. */
+export function projectDuplicates(data: ProjectData, sources: ProjectChronicle[]) {
+  const active = new Set(data.members.filter((m) => !m.secondOf).map((m) => m.observationId));
+  const candidates = sources.filter((o) => active.has(o.id) && o.status === 'ready');
+  const hits = new Map<string, { sourceId: number; mergedId: number }>();
+  const entries = candidates.map((o) => {
+    const names = new Map(
+      o.items.flatMap((c) => (c.children ?? []).map((x) => [x.id, x.name] as const)),
+    );
+    const sessions = new Map<number, [number, string][]>();
+    for (const [index, start, , session] of o.periods) {
+      const events = sessions.get(session) ?? [];
+      events.push([start, required(names.get(o.itemIds[index]))]);
+      sessions.set(session, events);
+    }
+    const keys = new Set<string>();
+    const sets = [];
+    for (const events of sessions.values()) {
+      const origin =
+        o.timeZone === null
+          ? -events.reduce((a, e) => Math.min(a, e[0]), Infinity)
+          : required(o.startMs);
+      const list = events.map(([t, name]) => origin + t + '/' + name);
+      for (const token of list) keys.add(token);
+      sets.push(list);
+    }
+    return { o, keys, sets };
+  });
+  for (const a of entries)
+    for (const b of entries) {
+      if (
+        a.o.periods.length > b.o.periods.length ||
+        (a.o.periods.length === b.o.periods.length && a.o.id >= b.o.id) ||
+        (a.o.timeZone === null) !== (b.o.timeZone === null)
+      )
+        continue;
+      // A stopwatch session of one or two readings fits inside any recording.
+      const least = a.o.timeZone === null ? 3 : 1;
+      if (a.sets.some((list) => list.length >= least && list.every((k) => b.keys.has(k))))
+        hits.set(a.o.id + '/' + b.o.id, { sourceId: a.o.id, mergedId: b.o.id });
+    }
+  return [...hits.values()];
+}

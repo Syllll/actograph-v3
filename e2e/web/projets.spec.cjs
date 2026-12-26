@@ -1,0 +1,155 @@
+const { test, expect } = require('@playwright/test');
+const fs = require('node:fs/promises');
+const { login, origin, removeFixtureProfile } = require('./helpers.cjs');
+
+test.afterEach(removeFixtureProfile);
+
+async function auth(page) {
+  return { Authorization: 'Bearer ' + await page.evaluate(() => localStorage.getItem('token')) };
+}
+
+async function seed(page, name, first, change, duration) {
+  const instant = seconds => new Date(Date.UTC(2026, 0, 1, 9, 0, seconds)).toISOString();
+  const data = {
+    version: '1.0.0', exportedAt: instant(duration),
+    observation: { name, mode: 'calendar', createdAt: instant(0), updatedAt: instant(duration) },
+    protocol: { name: 'Poste', items: [{
+      type: 'category', action: 'continuous', name: 'Activité', order: 0,
+      children: [first, 'Classer'].map((name, order) => ({ type: 'observable', name, order })),
+    }] },
+    readings: [[0, 'start', ''], [0, 'data', first], [change, 'data', 'Classer'], [duration, 'stop', '']]
+      .map(([s, type, name]) => ({ dateTime: instant(s), type, name })),
+  };
+  const response = await page.request.post(origin + '/api/observations/import', {
+    headers: await auth(page),
+    multipart: { file: { name: 'poste.jchronic', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) } },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return (await response.json()).id;
+}
+
+test('projet étudiant, rapprochement, statistiques, fichiers et séparation des comptes', async ({ page, browser }, testInfo) => {
+  page.setDefaultTimeout(7500);
+  await login(page, 961);
+  const id = await seed(page, 'Matin', 'Lire', 15, 60);
+  await seed(page, 'Midi', 'Lire', 90, 120);
+  await seed(page, 'Soir', 'Déchiffrer', 12, 60);
+  const text = name => page.getByText(name, { exact: true });
+  const button = name => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  const menu = name => page.locator('.q-menu').getByText(name, { exact: true });
+  const nav = name => page.locator('.project-nav-steps').getByText(name, { exact: true });
+  const row = name => page.locator('.chronicles-table tbody tr').filter({ hasText: name });
+  const response = (method, suffix) => page.waitForResponse(r => r.request().method() === method && r.url().endsWith('/api/projects' + suffix));
+
+  await page.locator('.q-drawer').getByText('Nouveau projet', { exact: true }).click();
+  await dialog.getByLabel('Nom du projet').fill('Lecture');
+  for (const name of ['Matin', 'Midi', 'Soir']) await dialog.getByRole('checkbox', { name }).click();
+  const created = response('POST', '');
+  await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
+  const project = await (await created).json();
+  const patch = async trigger => {
+    const saved = response('PATCH', '/' + project.id);
+    await trigger.click();
+    expect((await saved).status()).toBe(200);
+  };
+  await button('Ajouter un critère').click();
+  await button('Moment').click();
+  for (const [i, name] of ['Avant', 'Après'].entries()) {
+    await dialog.getByLabel('Valeur ' + (i + 1)).fill(name);
+  }
+  await patch(button('Enregistrer'));
+  for (const name of ['Matin', 'Midi', 'Soir']) {
+    await row(name).locator('.project-value').click();
+    await patch(menu(name === 'Soir' ? 'Après' : 'Avant'));
+  }
+  // The first criterion is already the one the project compares by.
+  await expect(page.locator('.compare-by')).toContainText('Moment');
+  await nav('Protocole').click();
+  await page.locator('.protocol-ask').filter({ hasText: 'Déchiffrer' }).getByText('Oui, c’est…').click();
+  await patch(menu('Lire'));
+  await expect(page.locator('.protocol-ask')).toHaveCount(0);
+
+  const download = async (label, ext) => {
+    const pending = page.waitForEvent('download');
+    if (ext === 'jproject') await nav(label).click();
+    else {
+      await button('Exporter').click();
+      await menu(label).click();
+    }
+    const file = await pending;
+    expect(file.suggestedFilename()).toMatch(new RegExp('\\.' + ext + '$'));
+    const path = testInfo.outputPath('lecture.' + ext);
+    await file.saveAs(path);
+    return fs.readFile(path);
+  };
+  await nav('Graphe').click();
+  await expect(page.locator('.project-svg rect[role=button]')).toHaveCount(3);
+  await expect(page.locator('.student-watermark')).toBeVisible();
+  await expect(page.getByTestId('project-axis')).toBeVisible();
+  expect((await download('SVG', 'svg')).toString()).toContain('Accès étudiant');
+  expect((await download('PNG', 'png')).toString('hex', 0, 8)).toBe('89504e470d0a1a0a');
+
+  const reading = page.locator('.group-bars__row').filter({ hasText: 'Lire' });
+  async function checkStats() {
+    await nav('Statistiques').click();
+    await expect(page.locator('.student-stats-notice')).toBeVisible();
+    // (15/60 + 90/120)/2 = 50 %, pas 105/180. Après rapprochement, 12/60 = 20 %.
+    await expect(reading.locator('.group-bars__value')).toHaveText(['50,0 %', '20,0 %']);
+    await expect(reading.locator('.group-bars__dot')).toHaveCount(3);
+  }
+  await checkStats();
+  const csv = (await download('CSV', 'csv')).toString();
+  const numbers = csv.replaceAll('"', '').split(/\r?\n/).find(line => line.includes(';Matin;Activité;Lire;'))
+    .split(';').slice(4).map(Number);
+  expect(numbers).toEqual([60000, 15000, 1, 25, 60]);
+  expect((await download('Excel', 'xlsx')).toString('ascii', 0, 2)).toBe('PK');
+  await reading.getByRole('button', { name: /Matin.*25/ }).click();
+  await button('Ouvrir').click();
+  await expect(page.locator('.project-return')).toBeVisible();
+  await expect(page.getByRole('row', { name: /Activité 2 1min 0s/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'Par catégorie' }).click();
+  await expect(page.locator('.statistics-cards')).toContainText('Activité');
+  await button('Exporter').click();
+  await button('CSV').click();
+  const single = page.waitForEvent('download');
+  await page.locator('.q-menu').getByRole('button', { name: 'Exporter' }).click();
+  const individual = await fs.readFile(await (await single).path(), 'utf8');
+  const singleNumbers = individual.split(/\r?\n/).find(line => line.startsWith('Lire,')).split(',').slice(-3).map(Number);
+  expect(singleNumbers).toEqual([numbers[2], numbers[1] / 1000, numbers[3]]);
+  await button('Revenir au projet Lecture').click();
+  const buffer = await download('Exporter le projet', 'jproject');
+  expect(JSON.parse(buffer).chronicles).toHaveLength(3);
+
+  const other = await browser.newPage({ locale: 'fr-FR' });
+  try {
+    await login(other, 962);
+    const headers = await auth(other);
+    const url = origin + '/api/projects';
+    expect(await (await other.request.get(url, { headers })).json()).toEqual([]);
+    expect((await other.request.get(url + '/' + project.id + '/export', { headers })).status()).toBe(404);
+    expect((await other.request.post(url, { headers, data: { name: 'Essai', add: [id] } })).status()).toBe(404);
+  } finally {
+    await removeFixtureProfile({ context: other.context() });
+    await other.close();
+  }
+  const chooser = page.waitForEvent('filechooser');
+  await text('Importer depuis un fichier').click();
+  const imported = response('POST', '/import');
+  await (await chooser).setFiles({ name: 'lecture.jproject', mimeType: 'application/json', buffer });
+  const copy = await (await imported).json();
+  expect(copy.id).not.toBe(project.id);
+  expect(copy.members.map(m => m.observationId)).not.toContain(id);
+  await expect(row('Matin (2)')).toBeVisible();
+  await checkStats();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = page.locator('.mobile-nav');
+  await mobile.getByRole('button', { name: 'Graphe' }).click();
+  await expect(page.locator('.project-svg')).toBeInViewport();
+  await mobile.getByRole('button', { name: 'Chroniques', exact: true }).click();
+  await button('Actions de la chronique « Matin (2) »').click();
+  await menu('Supprimer la chronique…').click();
+  await expect(dialog).toContainText(copy.name);
+  await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(page.locator('.chronicles-table tbody tr')).toHaveCount(2);
+});

@@ -2,7 +2,7 @@ import type { McpToolDefinition } from '../../contracts/tool';
 import type { StatisticsRequest } from '../../domain/read/statistics';
 import { CHRONICLE_ID, FROM, NAME, READ_ONLY, TO_EXCLUDED } from './shared';
 
-const STUDENT_NOTICE = {
+export const STUDENT_NOTICE = {
   studentAccess: true,
   notice:
     'Statistics produced with student access. A professional licence removes this notice.',

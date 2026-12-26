@@ -44,6 +44,8 @@ const state = reactive({
 });
 
 let lastId: number | null = null;
+/** Own cursor for projects: a change there marks no chronicle, it only refreshes the open project. */
+let lastProjectId: number | null = null;
 let run = 0;
 /** Lecture du journal en cours : jamais deux à la fois. */
 let fetching: Promise<void> | null = null;
@@ -179,6 +181,11 @@ export const useMcpActivity = () => {
       const response = await mcpService.activity(lastId ?? undefined);
       if (current !== run) return;
       lastId = response.lastId;
+      const projectId = response.lastProjectId;
+      if (projectId !== undefined) {
+        if (lastProjectId !== null && projectId !== lastProjectId) externalChangeRevision.value += 1;
+        lastProjectId = projectId;
+      }
       handle(response.items.filter((item) => item.observationId !== except));
     } catch {
       // Serveur local qui redémarre, réseau coupé : le prochain passage dira.
@@ -208,6 +215,7 @@ export const useMcpActivity = () => {
     state.enabled = enabled;
     run += 1;
     lastId = null;
+    lastProjectId = null;
     schedule(0);
   };
 

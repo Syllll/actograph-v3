@@ -11,7 +11,7 @@ import type {
 import { category } from '../read/fixtures';
 
 /** Active une seule fois : chaque appel à `enable` change l'epoch du contexte. */
-async function enable(h: McpHarness, user: TestUser): Promise<void> {
+export async function enable(h: McpHarness, user: TestUser): Promise<void> {
   const rows = await h.db.query(
     `SELECT epoch FROM mcp_settings WHERE "userId" = ${h.users[user]}`,
   );
@@ -344,12 +344,17 @@ export const WRITE_ISOLATION_CASES: Record<string, IsolationCase> = {
   },
   history: {
     setup,
-    calls: (bob) => [{}, { limit: 100 }, { chronicleId: bob.chronicleId }],
+    calls: (bob) => [
+      {},
+      { limit: 100 },
+      { chronicleId: bob.chronicleId },
+      { projectId: bob.projectId },
+    ],
     check: (result) => {
       if (result.isError) return refused('NOT_FOUND')(result);
       expect(result.structuredContent.interventions.length).toBeGreaterThan(0);
       for (const row of result.structuredContent.interventions) {
-        expect(row.chronicleName).toBe('Alice');
+        expect(row.chronicleName ?? row.projectName).toBe('Alice');
       }
     },
   },
@@ -366,6 +371,8 @@ export const WRITE_ISOLATION_CASES: Record<string, IsolationCase> = {
     ) => [
       { chronicleId: bob.chronicleId },
       { chronicleId: bob.chronicleId, toInterventionId: bobIntervention },
+      { projectId: bob.projectId },
+      { projectId: bob.aliceProjectId, toInterventionId: bob.projectChange },
       { chronicleId: alice, toInterventionId: bobIntervention ?? 'desk-i1' },
       { chronicleId: alice, toInterventionId: otherIntervention },
       {

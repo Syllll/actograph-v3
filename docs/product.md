@@ -17,6 +17,7 @@ Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le cod
 | Mot | Sens |
 |---|---|
 | **Chronique** | Une observation complète : son protocole, ses relevés et son graphe. Elle s'exporte en un seul fichier, `.jchronic`. |
+| **Projet** 🧪 | Ensemble de chroniques comparées par critère, par exemple le lieu ou le moment. Une chronique peut appartenir à plusieurs projets. Les [projets](features/projets.md) sont en test sur le bureau et le web. |
 | **Protocole** | La grille d'observation : des catégories (Posture, Lieu…) qui contiennent des observables (Debout, Penché…). |
 | **Catégorie continue** | Un état en cours à la fois, jusqu'au suivant : une posture, un lieu. |
 | **Catégorie ponctuelle** | Un événement sans durée : un appel, une alarme. |
@@ -51,6 +52,21 @@ Le type s'affiche partout par une puce de couleur, et une chronique peut en chan
 Détails : [chroniques et fichiers](chronic.md).
 
 Le nom complet de la chronique ouverte, son type et « Faire une copie » restent affichés en haut de toutes ses pages : Protocole, Observation, Graphe, Statistiques et Atelier. Une fenêtre détachée porte ce nom dans son titre.
+
+### Projets de comparaison 🧪
+
+**Nouveau projet** réunit des chroniques du bureau ou d’un même compte web, y compris en accès étudiant. Les choix du projet ne changent ni les relevés ni les protocoles d’origine.
+
+- **Chroniques** permet d’ajouter des chroniques, de définir des critères et d’attribuer une valeur par critère. Avec **Comparer par**, on peut par exemple opposer deux lieux. Les chroniques sans lieu restent dans **À préciser**. Un second codage sert uniquement à mesurer l’accord.
+- **Protocole** réunit les catégories et observables de même nom et de même nature. On peut séparer des homonymes, rapprocher des libellés différents ou garder un observable à part.
+- **Graphe** aligne les chroniques au départ ou à l’heure réelle. Les chronomètres et les vidéos ont seulement un temps écoulé. Les couleurs choisies ici restent propres au projet. Le graphe s’exporte en SVG et PNG.
+- **Statistiques** donne le même poids à chaque chronique. Un observable prévu mais jamais relevé vaut zéro. Si le protocole ne le prévoit pas, la chronique reste hors de cette moyenne. Les profils propres à un groupe sont présentés séparément. On peut examiner les interruptions, les enchaînements, les activités simultanées et l’accord entre deux codages, puis exporter les tableaux en CSV ou Excel.
+
+Les chroniques vides ou sans fin sont signalées et écartées des moyennes. Les Parcours ne peuvent pas être ajoutés. Une chronique convertie en Parcours reste signalée dans la liste et sort des calculs.
+
+Copier le projet conserve ses liens et ses réglages. Le supprimer conserve ses chroniques. Avant de supprimer une chronique, la confirmation cite les projets concernés. Les changements apportés à la chronique sont pris en compte à la prochaine ouverture du projet.
+
+Le fichier [`.jproject`](features/projets.md#fichier-et-transactions) rassemble le projet et ses chroniques, sans les vidéos. L’import crée un nouveau projet et de nouvelles chroniques. Sur le web, il faut assez de places pour toutes, dans la limite de 300 chroniques actives par défaut 🧪. Un [assistant externe connecté par MCP](features/mcp.md#projets-de-comparaison) peut aussi lire, comparer, exporter et modifier les projets avec historique et annulation.
 
 ### Protocole
 
