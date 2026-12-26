@@ -1,8 +1,6 @@
 <template>
   <div
-    ref="rootRef"
     class="time-range-slider q-px-md q-py-xs"
-    :class="{ 'time-range-slider--narrow': narrow }"
     role="group"
     :aria-label="$t('graphUi.timeRange.groupLabel')"
   >
@@ -98,7 +96,7 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, onBeforeUnmount, onMounted, reactive, ref, watch, type PropType } from 'vue';
+import { computed, defineComponent, reactive, ref, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   TIME_RANGE_SLIDER_RESOLUTION,
@@ -125,8 +123,6 @@ type Edge = 'start' | 'end';
 /** Piste la plus courte : au-dessous, un cran vaudrait moins que la précision affichée. */
 const MIN_TRACK_MS = 20;
 const MIN_TRACK_DATE_ONLY_MS = 10 * 24 * 60 * 60 * 1000;
-/** Sous cette largeur de réglette, la piste prend une ligne entière. */
-const NARROW_SLIDER_PX = 1100;
 
 export default defineComponent({
   name: 'TimeRangeSlider',
@@ -187,9 +183,6 @@ export default defineComponent({
     const errors = reactive<Record<Edge, RangeBoundaryError | null>>({ start: null, end: null });
     // Référence posée dans une boucle : Vue la donne en tableau.
     const trackRef = ref<HTMLElement | HTMLElement[] | null>(null);
-    const rootRef = ref<HTMLElement | null>(null);
-    /** Réglette étroite : la piste passe sur sa propre ligne. */
-    const narrow = ref(false);
     const edges: readonly Edge[] = ['start', 'end'];
     /** Largeur de la piste, relue à chaque déplacement des poignées. */
     const trackWidth = ref(0);
@@ -383,20 +376,6 @@ export default defineComponent({
       },
     };
 
-    // La disposition suit la largeur de la réglette elle-même (tiroirs ouverts
-    // ou non), pas celle de l'écran.
-    let resizeObserver: ResizeObserver | null = null;
-    onMounted(() => {
-      const root = rootRef.value;
-      if (!root || typeof ResizeObserver === 'undefined') return;
-      resizeObserver = new ResizeObserver((entries) => {
-        const width = entries[0]?.contentRect.width ?? 0;
-        if (width > 0) narrow.value = width < NARROW_SLIDER_PX;
-      });
-      resizeObserver.observe(root);
-    });
-    onBeforeUnmount(() => resizeObserver?.disconnect());
-
     return {
       resolution,
       fields,
@@ -404,8 +383,6 @@ export default defineComponent({
       errorMessage,
       trackRef,
       minGap,
-      rootRef,
-      narrow,
       edges,
       mergedBubble,
       editing,
@@ -423,6 +400,7 @@ export default defineComponent({
 
 <style scoped lang="scss">
 .time-range-slider {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -475,7 +453,7 @@ export default defineComponent({
 
 // Réglette étroite : la piste prend toute la largeur sur sa propre ligne, pour
 // rester précise ; les champs et les boutons passent dessous.
-.time-range-slider--narrow {
+@container (width < 1100px) {
   .time-range-track-wrapper {
     order: -1;
     flex-basis: 100%;

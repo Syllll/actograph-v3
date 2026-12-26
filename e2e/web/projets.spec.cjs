@@ -184,6 +184,26 @@ test('changer de chronique dans un projet remplace aussi le protocole en cours d
   await expect(page).toHaveURL(/userspace\/protocol$/);
 });
 
+test('la réglette du graphe de projet suit la place disponible sans erreur de redimensionnement', async ({ page }) => {
+  const unexpected = [];
+  page.on('pageerror', error => unexpected.push(error.message));
+  await openPair(page, 968);
+  await page.locator('.project-nav-steps').getByText('Graphe', { exact: true }).click();
+  const slider = page.locator('.time-range-slider');
+  await expect(slider).toBeVisible();
+  const trackAboveFields = () => slider.evaluate(el => {
+    const track = el.querySelector('.time-range-track-wrapper').getBoundingClientRect();
+    const field = el.querySelector('.time-range-field-wrapper').getBoundingClientRect();
+    return track.bottom <= field.top;
+  });
+  await expect.poll(trackAboveFields).toBe(true);
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await expect.poll(trackAboveFields).toBe(false);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(trackAboveFields).toBe(true);
+  expect(unexpected).toEqual([]);
+});
+
 test('depuis le projet, un nouveau Parcours arrive à l’Atelier et la liste suit sa conversion', async ({ page }) => {
   const unexpected = [];
   page.on('pageerror', error => unexpected.push(error.message));
