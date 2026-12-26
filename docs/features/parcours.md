@@ -31,6 +31,6 @@ L'accueil permet aussi de copier la chronique d'exemple, un parcours fictif de 2
 
 ## Interface
 
-Dans l'Atelier, le menu présente « Atelier » et « Statistiques » ; en interface complète, les étapes habituelles précédées d'une entrée « Atelier ». Le passage en interface complète n'est pas retenu : l'accueil ou une nouvelle ouverture ramène à l'Atelier. Règles de navigation et contenu de l'écran : [Atelier](atelier.md).
+Le menu présente « Atelier » et « Statistiques » sur toutes les pages, que la chronique ait été créée en Parcours ou convertie. Protocole, Observation et Graphe s'ouvrent depuis l'Atelier (« Interface complète », « Tous les réglages ») : une barre sous le bandeau permet de passer de l'une à l'autre et de revenir à l'Atelier. Une nouvelle ouverture ramène toujours à l'Atelier. Règles de navigation et contenu de l'écran : [Atelier](atelier.md).
 
 Les Parcours créés avec les versions de test 3.1.12 et 3.1.13 n'ont que `meta.interface = 'parcours'` : voir [Compatibilité](types-de-chronique.md#compatibilité).

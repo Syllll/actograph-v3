@@ -5,7 +5,6 @@ import { useObservation } from 'src/composables/use-observation';
 import type { ChronicleInterfaceId } from '@actograph/core';
 import {
   ATELIER_ROUTE_NAME,
-  interfaceOfRoute,
   resolveHomeRouteName,
   useChronicleInterface,
 } from 'src/composables/use-chronicle-interface';
@@ -22,6 +21,14 @@ export interface ChronicleNavStep {
   secondary?: boolean;
   /** Action à la place de la simple navigation vers `route`. */
   run?: () => void | Promise<void>;
+  /** Libellé pour revenir à cette étape depuis une page hors du menu. */
+  backLabel?: string;
+}
+
+/** Page ouverte hors du menu : par où revenir, et les pages entre lesquelles passer. */
+export interface ChronicleNavDetour {
+  back: ChronicleNavStep;
+  steps: ChronicleNavStep[];
 }
 
 /**
@@ -30,14 +37,15 @@ export interface ChronicleNavStep {
  * Used by both the drawer side-menu and the ActiveChronicle card
  * so the routes, disabled states and tooltips are always consistent.
  *
- * Le menu suit les interfaces du type de la chronique
- * (`useChronicleInterface`) : les étapes de l'interface courante, puis
- * « Statistiques », précédées d'une entrée vers l'Atelier si le type le
- * propose et qu'il n'est pas l'interface courante.
+ * Le menu ne dépend que du type de la chronique (`useChronicleInterface`), jamais
+ * de la page affichée : les étapes de son interface, puis « Statistiques »,
+ * précédées d'une entrée vers l'Atelier si le type le propose sans s'y ouvrir.
  *
- * L'interface courante est celle de la page affichée (bouton Précédent du
- * navigateur, adresse tapée) si le type la propose ; sinon la chronique
- * revient à sa page habituelle. Menu et page concordent ainsi toujours.
+ * Une page d'une autre interface que le type propose reste accessible (boutons
+ * de l'Atelier, adresse, bouton Précédent). Si elle n'est pas au menu, `detour`
+ * donne le retour et les pages voisines, affichés sous le bandeau
+ * (`InterfaceDetourBar`). Si le type ne la propose pas, la chronique revient à
+ * sa page habituelle.
  */
 export const useChronicleNavigation = () => {
   const router = useRouter();
@@ -58,7 +66,7 @@ export const useChronicleNavigation = () => {
   const redirectRouteName = computed<string | null>(() => {
     const current = observation.sharedState.currentObservation;
     if (observation.sharedState.loading || !current) return null;
-    const pageInterface = interfaceOfRoute(router.currentRoute.value?.name);
+    const pageInterface = chronicleInterface.pageInterface.value;
     if (!pageInterface || chronicleInterface.offersInterface(pageInterface)) return null;
     return resolveHomeRouteName(current);
   });
@@ -66,7 +74,8 @@ export const useChronicleNavigation = () => {
     if (name) void router.replace({ name });
   });
 
-  const steps = computed<ChronicleNavStep[]>(() => {
+  /** Étapes de chaque interface, et entrées communes. */
+  const allSteps = computed(() => {
     void locale.value;
     const noChronicle = t('chronicle.tooltipNoChronicle');
     const noReadings = t('chronicle.tooltipNoReadings');
@@ -91,6 +100,7 @@ export const useChronicleNavigation = () => {
       isActive: () => router.currentRoute.value.name === ATELIER_ROUTE_NAME,
       disabled: !hasObservation.value,
       tooltip: !hasObservation.value ? noChronicle : '',
+      backLabel: t('chronicle.backToAtelier'),
     };
     const full: ChronicleNavStep[] = [
       {
@@ -126,8 +136,8 @@ export const useChronicleNavigation = () => {
       },
     ];
     const interfaceSteps: Record<ChronicleInterfaceId, ChronicleNavStep[]> = { atelier: [atelier], full };
-    // Entrées de bascule du menu ; le retour à l'interface complète se fait
-    // par les boutons de l'Atelier (`FullInterfaceButton`).
+    // Entrées du menu vers une interface où la chronique ne s'ouvre pas ;
+    // l'interface complète s'ouvre par les boutons de l'Atelier (`FullInterfaceButton`).
     const switchSteps: Record<ChronicleInterfaceId, ChronicleNavStep[]> = {
       atelier: [{
         ...atelier,
@@ -137,11 +147,24 @@ export const useChronicleNavigation = () => {
       }],
       full: [],
     };
+    return { interfaceSteps, switchSteps, statistics };
+  });
+
+  const steps = computed<ChronicleNavStep[]>(() => {
+    const { interfaceSteps, switchSteps, statistics } = allSteps.value;
     return [
       ...chronicleInterface.switchableInterfaces.value.flatMap((id) => switchSteps[id]),
       ...interfaceSteps[chronicleInterface.chronicleInterface.value],
       statistics,
     ];
+  });
+
+  const detour = computed<ChronicleNavDetour | null>(() => {
+    const page = chronicleInterface.pageInterface.value;
+    if (!hasObservation.value || !page || !chronicleInterface.offersInterface(page)) return null;
+    const { interfaceSteps } = allSteps.value;
+    const pages = interfaceSteps[page].filter((step) => !steps.value.some((entry) => entry.key === step.key));
+    return pages.length ? { back: interfaceSteps[chronicleInterface.chronicleInterface.value][0], steps: pages } : null;
   });
 
   const navigateTo = (step: ChronicleNavStep) => {
@@ -155,6 +178,7 @@ export const useChronicleNavigation = () => {
 
   return {
     steps,
+    detour,
     hasObservation,
     hasReadings,
     navigateTo,

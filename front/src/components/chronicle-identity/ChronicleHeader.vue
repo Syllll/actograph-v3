@@ -38,6 +38,7 @@
         <q-tooltip>{{ $t('chronicle.saveAsTooltip') }}</q-tooltip>
       </q-btn>
     </div>
+    <interface-detour-bar />
   </header>
 </template>
 
@@ -47,18 +48,20 @@
  * même endroit, en haut de toutes les pages de la chronique (emplacement
  * `header` de `DPage`, qui reste en place quand la page défile). Il lit tout
  * lui-même : la page n'a rien à savoir du type (l'Atelier, voir sa garde).
- * L'emplacement par défaut reçoit une commande propre à la page.
+ * L'emplacement par défaut reçoit une commande propre à la page. Dessous, sur une
+ * page hors du menu de la chronique, le retour et les pages voisines.
  */
 import { computed, defineComponent, nextTick, ref, watch } from 'vue';
 import { Notify } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
+import InterfaceDetourBar from 'src/components/chronicle-interface/InterfaceDetourBar.vue';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 
 export default defineComponent({
   name: 'ChronicleHeader',
-  components: { ChronicleTypeChip },
+  components: { ChronicleTypeChip, InterfaceDetourBar },
   props: {
     /** Nom modifiable sur place. */
     editable: { type: Boolean, default: false },

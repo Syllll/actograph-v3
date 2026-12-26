@@ -33,7 +33,7 @@ L'interface se déduit du type (`resolveChronicleInterface`) : c'est la premièr
 
 ## Interface : déduite du type
 
-Passer d'une interface à l'autre est un détour : rien n'est écrit, le type, les relevés et le protocole ne changent pas. Jusqu'à la 3.3.0, le choix était enregistré dans `meta.interface` ; un `full` resté là est ignoré, et un Parcours s'ouvre dans l'Atelier. Voir [Atelier](atelier.md#type-interface-et-navigation).
+Elle décide du menu sur toutes les pages. Ouvrir une page d'une autre interface est un détour : le menu ne change pas, rien n'est écrit, le type, les relevés et le protocole non plus. Jusqu'à la 3.3.0, le choix était enregistré dans `meta.interface` ; un `full` resté là est ignoré, et un Parcours s'ouvre dans l'Atelier. Voir [Atelier](atelier.md#type-interface-et-navigation).
 
 ## Conversions
 
@@ -65,7 +65,7 @@ Côté front, `useChronicleType().convertTo` envoie ce PATCH en une seule requê
 
 ## Ouvrir l'Atelier à un autre type
 
-Ajouter `'atelier'` à ses `interfaces` dans `CHRONICLE_TYPES` (`registry.ts`), à la suite pour garder l'interface complète par défaut. Menu, bascule, redirections et page d'arrivée suivent. L'écran traite déjà les durées et les chroniques enregistrées en direct (voir [Atelier](atelier.md)) ; les vérifier à l'écran avant de l'ouvrir. Les tests qui figent le registre (`registry.test.ts`) sont à mettre à jour.
+Ajouter `'atelier'` à ses `interfaces` dans `CHRONICLE_TYPES` (`registry.ts`), à la suite pour garder l'interface complète par défaut. Menu, redirections et page d'arrivée suivent. L'écran traite déjà les durées et les chroniques enregistrées en direct (voir [Atelier](atelier.md)) ; les vérifier à l'écran avant de l'ouvrir. Les tests qui figent le registre (`registry.test.ts`) sont à mettre à jour.
 
 Aujourd'hui, l'Atelier est réservé à Parcours.
 

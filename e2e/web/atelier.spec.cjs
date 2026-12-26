@@ -63,18 +63,23 @@ test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et
   // La date précède le début de la chronique : dans l'Atelier, le début recule sans question.
   await expect(panel).toBeHidden();
 
-  // Bascule vers l'interface complète puis retour par le menu : mêmes données.
+  // Pages complètes puis retour : mêmes données, et un menu qui ne change pas.
+  const bar = page.locator('[data-test=interface-bar]');
   await page.locator('[data-test=full-interface]').first().click();
   await expect(page).toHaveURL(/#\/userspace\/(analyse|protocol)/);
-  await drawer.getByText('Protocole', { exact: true }).click();
+  await expect(drawer.getByText('Protocole', { exact: true })).toHaveCount(0);
+  await bar.locator('[data-test=interface-bar-protocol]').click();
+  await expect(page).toHaveURL(/#\/userspace\/protocol/);
   await expect(page.getByText('Infirmière', { exact: true }).first()).toBeVisible();
-  await drawer.getByText('Atelier', { exact: true }).click();
+  await bar.locator('[data-test=interface-bar-back]').click();
   await expect(page).toHaveURL(/#\/userspace\/atelier/);
+  await expect(bar).toHaveCount(0);
   await expect(page.locator('input[data-test=atelier-row-name]')).toHaveValue('Poste');
-  // Précédent du navigateur : la page et le menu concordent (interface complète).
+  // Précédent du navigateur : la page complète revient avec sa barre, le menu reste.
   await page.goBack();
   await expect(page).toHaveURL(/#\/userspace\/(protocol|analyse)/);
-  await expect(drawer.getByText('Protocole', { exact: true })).toBeVisible();
+  await expect(bar).toBeVisible();
+  await expect(drawer.getByText('Protocole', { exact: true })).toHaveCount(0);
   await page.goForward();
   await expect(page).toHaveURL(/#\/userspace\/atelier/);
   await expect(drawer.getByText('Protocole', { exact: true })).toHaveCount(0);
@@ -210,6 +215,106 @@ test('Chronique convertie en Parcours depuis le Graphe : rouverte dans l’Ateli
     const boxes = [...frame.children].map(child => child.getBoundingClientRect()).sort((a, b) => a.top - b.top);
     return boxes.filter((box, i) => i > 0 && box.top < boxes[i - 1].bottom - 0.5).length;
   })).toBe(0);
+
+  expect(unexpected).toEqual([]);
+  const token = await page.evaluate(() => localStorage.getItem('token'));
+  const cleanup = await page.request.delete(origin + '/api/users/current', {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  expect(cleanup.status()).toBe(204);
+});
+
+test('Parcours converti : le même menu sur toutes les pages, avec un retour depuis les pages complètes', async ({ page }) => {
+  test.setTimeout(120000);
+  const unexpected = [];
+  page.on('pageerror', error => unexpected.push(error.message));
+  const drawer = page.locator('.q-drawer');
+  const bar = page.locator('[data-test=interface-bar]');
+  const name = 'Classique vers Parcours ' + Date.now();
+  await login(page, 735);
+
+  const at = year => new Date(Date.UTC(year, 0, 15, 12)).toISOString();
+  const file = {
+    version: '1.0.0', exportedAt: at(2020),
+    observation: { name, mode: 'calendar', createdAt: at(2020), updatedAt: at(2020), meta: {} },
+    protocol: { name, items: [{ type: 'category', name: 'Poste', action: 'continuous', order: 0,
+      graphPreferences: { displayMode: 'frieze' },
+      children: [{ type: 'observable', name: 'Infirmière', order: 0 }] }] },
+    readings: [['start', '', 2010], ['data', 'Infirmière', 2012], ['stop', '', 2020]]
+      .map(([type, label, year], sortOrder) => ({ type, name: label, dateTime: at(year), sortOrder })),
+  };
+  const [picker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    drawer.getByText('Importer depuis un fichier', { exact: true }).click(),
+  ]);
+  await picker.setFiles({ name: 'classique.jchronic', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(drawer.getByText(name, { exact: true }).first()).toBeVisible();
+
+  // Étapes de la chronique dans le menu de gauche, avant ses actions.
+  const steps = () => drawer.locator('.chronicle-subitems .q-list').evaluate(list => {
+    const items = [...list.children];
+    return items.slice(0, items.findIndex(item => item.classList.contains('chronicle-actions-separator')))
+      .map(item => item.innerText.split('\n').pop().trim());
+  });
+  const CLASSIC = ['Protocole', 'Observation', 'Graphe', 'Statistiques'];
+  const PARCOURS = ['Atelier', 'Statistiques'];
+  const goTo = async path => {
+    await page.evaluate(hash => { location.hash = hash; }, '#/userspace/' + path);
+    await expect(page).toHaveURL(new RegExp('#/userspace/' + path));
+  };
+  const FULL = [['protocol', 'Protocole'], ['observation', 'Observation'], ['analyse', 'Graphe']];
+
+  // Classique : le menu habituel, sans barre. Convertie depuis le Graphe : l'Atelier.
+  await drawer.getByText('Graphe', { exact: true }).click();
+  await expect(page).toHaveURL(/#\/userspace\/analyse/);
+  await expect.poll(steps).toEqual(CLASSIC);
+  await expect(bar).toHaveCount(0);
+  await convertChronicleType(page, 'parcours');
+  await expect(page).toHaveURL(/#\/userspace\/atelier/);
+  await expect.poll(steps).toEqual(PARCOURS);
+
+  // Pages communes et Atelier, à l'adresse puis après rechargement.
+  for (const path of ['atelier', 'statistics', 'home']) {
+    await goTo(path);
+    await expect.poll(steps).toEqual(PARCOURS);
+    await expect(bar).toHaveCount(0);
+  }
+  for (const [path, label] of FULL) {
+    await goTo(path);
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      await expect(bar.locator('[aria-current=page]')).toHaveText(label);
+      await expect.poll(steps).toEqual(PARCOURS);
+    }
+  }
+
+  // « Tous les réglages », d'une page complète à l'autre, Statistiques, puis retour.
+  await bar.locator('[data-test=interface-bar-back]').click();
+  await expect(page).toHaveURL(/#\/userspace\/atelier/);
+  await page.locator('[data-test=atelier-display]').getByRole('button', { name: 'Affichage' }).click();
+  await page.locator('[data-test=atelier-all-settings]').click();
+  await expect(page).toHaveURL(/#\/userspace\/analyse/);
+  await expect.poll(steps).toEqual(PARCOURS);
+  await bar.locator('[data-test=interface-bar-observation]').click();
+  await expect(page).toHaveURL(/#\/userspace\/observation/);
+  await drawer.getByText('Statistiques', { exact: true }).click();
+  await expect(page).toHaveURL(/#\/userspace\/statistics/);
+  await expect.poll(steps).toEqual(PARCOURS);
+  await expect(bar).toHaveCount(0);
+
+  // Téléphone : la barre du bas garde l'Atelier, la barre de retour tient en largeur.
+  await goTo('analyse');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.locator('.mobile-nav button')).toHaveText([/Accueil/, /Atelier/, /Stats/, /Menu/]);
+  await expect.poll(() => bar.evaluate(nav => nav.scrollWidth <= nav.clientWidth
+    && [...nav.querySelectorAll('button')].every(b => b.getBoundingClientRect().right <= innerWidth && b.scrollWidth <= b.clientWidth))).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Conversion inverse depuis une page complète : le menu habituel revient, sans barre.
+  await convertChronicleType(page, 'manual');
+  await expect(page).toHaveURL(/#\/userspace\/analyse/);
+  await expect.poll(steps).toEqual(CLASSIC);
+  await expect(bar).toHaveCount(0);
 
   expect(unexpected).toEqual([]);
   const token = await page.evaluate(() => localStorage.getItem('token'));

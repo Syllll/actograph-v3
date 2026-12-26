@@ -110,6 +110,7 @@ export default {
     navGraph: 'Graph',
     navStatistics: 'Statistics',
     navAtelier: 'Workshop',
+    backToAtelier: 'Back to the Workshop',
     atelierTooltip: 'Open this chronicle in the Workshop, a simpler view: rows, ranges and display',
     tooltipNoChronicle: 'No chronicle loaded',
     tooltipNoReadings:
@@ -592,7 +593,7 @@ export default {
   atelierUi: {
     title: 'Workshop',
     fullInterface: 'Full interface',
-    fullInterfaceTooltip: 'Back to the Protocol, Observation and Graph pages',
+    fullInterfaceTooltip: 'Open the Protocol, Observation and Graph pages, with all their settings',
     height: 'Height',
     heightSmall: 'Small',
     heightMedium: 'Medium',

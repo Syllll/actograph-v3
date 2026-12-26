@@ -110,6 +110,7 @@ export default {
     navGraph: 'Graphe',
     navStatistics: 'Statistiques',
     navAtelier: 'Atelier',
+    backToAtelier: 'Retour à l\'Atelier',
     atelierTooltip: 'Ouvrir cette chronique dans l\'Atelier, une vue simplifiée : lignes, plages et affichage',
     tooltipNoChronicle: 'Aucune chronique chargée',
     tooltipNoReadings:
@@ -597,7 +598,7 @@ export default {
   atelierUi: {
     title: 'Atelier',
     fullInterface: 'Interface complète',
-    fullInterfaceTooltip: 'Revenir aux pages Protocole, Observation et Graphe',
+    fullInterfaceTooltip: 'Ouvrir les pages Protocole, Observation et Graphe, avec tous leurs réglages',
     height: 'Hauteur',
     heightSmall: 'Petit',
     heightMedium: 'Moyen',

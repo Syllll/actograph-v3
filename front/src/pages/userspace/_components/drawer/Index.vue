@@ -810,8 +810,11 @@ export default defineComponent({
           return;
         }
 
+        const previousId = observation.sharedState.currentObservation?.id;
         try {
           await autosaveRestore();
+          // Chronique restaurée : ouverte dans l'interface de son type, comme un fichier.
+          if (observation.sharedState.currentObservation?.id !== previousId) await chronicleNav.openPreferredScreen();
         } catch (error) {
           console.error('Error in autosave restore:', error);
         }

@@ -8,7 +8,6 @@ import {
   interfaceOfRoute,
   resolveCreationRouteName,
   resolveRestoredRouteName,
-  keepsInterface,
   useChronicleInterface,
 } from './index';
 import { useChronicleNavigation } from 'src/composables/use-chronicle-navigation';
@@ -96,20 +95,22 @@ describe('pages des interfaces', () => {
       expect(resolveRestoredRouteName('user_atelier', observation)).toBe('user_atelier');
     }
   });
-
-  it('seules les Statistiques gardent l’interface d’où l’on vient', () => {
-    expect(keepsInterface('user_statistics')).toBe(true);
-    for (const page of ['user_home', 'user_atelier', 'user_protocol', undefined]) expect(keepsInterface(page)).toBe(false);
-  });
 });
 
 describe('menu de la chronique', () => {
   const CLASSIC = ['protocol', 'observation', 'graph', 'statistics'];
-  const DETOUR = ['atelier', ...CLASSIC];
   const ATELIER = ['atelier', 'statistics'];
+  const COMMON_PAGES = ['user_home', 'user_statistics', 'user_license'];
+  const FULL_PAGES = [['user_protocol', 'protocol'], ['user_observation', 'observation'], ['user_analyse', 'graph']];
+  const ALL_PAGES = [...COMMON_PAGES, 'user_atelier', ...FULL_PAGES.map(([page]) => page)];
   const menu = () => {
     const nav = navigation();
-    return { nav, keys: () => nav.steps.value.map((step) => step.key) };
+    return {
+      nav,
+      keys: () => nav.steps.value.map((step) => step.key),
+      /** Page hors du menu : retour, puis pages voisines. */
+      detour: () => nav.detour.value && [nav.detour.value.back.key, ...nav.detour.value.steps.map((step) => step.key)],
+    };
   };
 
   it('sans chronique, ou avec un type sans Atelier : le menu habituel', () => {
@@ -132,91 +133,104 @@ describe('menu de la chronique', () => {
     }
   });
 
-  it('Parcours laissé en « full » par la 3.3.0 : le menu de l’Atelier', () => {
-    open(parcours({ interface: 'full' }));
-    expect(menu().keys()).toEqual(ATELIER);
-  });
-
-  it('suit la page affichée : « Atelier » en tête des étapes sur les pages complètes', async () => {
-    open(parcours());
-    const { nav, keys } = menu();
-    for (const page of ['user_protocol', 'user_observation', 'user_analyse']) {
-      await goTo(page);
-      expect(keys()).toEqual(DETOUR);
+  it('Parcours : le même menu sur toutes les pages, quel que soit le chemin', async () => {
+    const { keys } = menu();
+    // `full` : valeur laissée par la 3.3.0.
+    for (const observation of [parcours(), legacyParcours(), parcours({ interface: 'full' })]) {
+      open(observation);
+      for (const from of ALL_PAGES) {
+        for (const to of ALL_PAGES) {
+          await goTo(from);
+          await goTo(to);
+          expect([from, to, keys()]).toEqual([from, to, ATELIER]);
+        }
+      }
     }
-    const steps = nav.steps.value;
-    expect(steps[0].secondary).toBe(true);
-    expect(steps.slice(1).every((step) => !step.secondary && !step.run)).toBe(true);
-    await goTo('user_atelier');
-    expect(keys()).toEqual(ATELIER);
-    expect(mockPush).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  it('Statistiques gardent le détour ; l’accueil y met fin', async () => {
-    open(parcours());
-    const { keys } = menu();
-    await goTo('user_analyse');
-    await goTo('user_statistics');
-    expect(keys()).toEqual(DETOUR);
-    await goTo('user_home');
-    expect(keys()).toEqual(ATELIER);
-    await goTo('user_statistics');
-    expect(keys()).toEqual(ATELIER);
+  it('autres types : le menu habituel sur toutes les pages, sans barre de retour', async () => {
+    const { keys, detour } = menu();
+    for (const observation of OTHER_TYPES) {
+      open(observation);
+      for (const page of ALL_PAGES) {
+        await goTo(page);
+        expect([page, keys(), detour()]).toEqual([page, CLASSIC, null]);
+      }
+    }
   });
 
-  it('rouvrir la chronique met fin au détour', async () => {
+  it('Parcours sur une page complète : retour à l’Atelier et passage entre ces pages', async () => {
     open(parcours());
-    const { nav, keys } = menu();
-    await goTo('user_analyse');
-    await goTo('user_statistics');
-    await nav.openPreferredScreen();
+    mockState.readings.sharedState.currentReadings = [{}];
+    const { nav, detour } = menu();
+    for (const [page, key] of FULL_PAGES) {
+      await goTo(page);
+      expect(detour()).toEqual(['atelier', 'protocol', 'observation', 'graph']);
+      expect(nav.detour.value!.steps.filter((step) => step.isActive()).map((step) => step.key)).toEqual([key]);
+      // Le menu ne prétend pas que l'on est dans l'Atelier.
+      expect(nav.steps.value.some((step) => step.isActive())).toBe(false);
+    }
+    nav.navigateTo(nav.detour.value!.steps[0]);
+    expect(mockPush).toHaveBeenLastCalledWith({ name: 'user_protocol' });
+    nav.navigateTo(nav.detour.value!.back);
     await nextTick();
-    await goTo('user_statistics');
-    expect(keys()).toEqual(ATELIER);
+    expect(mockPush).toHaveBeenLastCalledWith({ name: 'user_atelier' });
+    expect(detour()).toBeNull();
   });
 
-  it('une autre chronique ouverte ne reprend pas le détour', async () => {
+  it('pas de barre de retour sur une page du menu, une page commune ou sans chronique', async () => {
+    const { detour } = menu();
     open(parcours());
-    const { keys } = menu();
+    for (const page of ['user_atelier', ...COMMON_PAGES]) {
+      await goTo(page);
+      expect([page, detour()]).toEqual([page, null]);
+    }
+    open(null);
     await goTo('user_analyse');
-    await goTo('user_statistics');
-    open({ ...parcours(), id: 8 });
-    await nextTick();
-    expect(keys()).toEqual(ATELIER);
+    expect(detour()).toBeNull();
   });
 
-  it('en lecture seule : l’entrée « Atelier » reste, rien n’étant écrit', async () => {
+  it('conversion sur la page affichée : menu et barre suivent le nouveau type', async () => {
+    open(manual());
+    const { keys, detour } = menu();
+    await goTo('user_analyse');
+    expect([keys(), detour()]).toEqual([CLASSIC, null]);
+    open(parcours());
+    expect([keys(), detour()?.[0]]).toEqual([ATELIER, 'atelier']);
+    open(manual());
+    expect([keys(), detour()]).toEqual([CLASSIC, null]);
+  });
+
+  it('en lecture seule : même menu et même retour, rien n’étant écrit', async () => {
     open(parcours());
     mockState.sharedState.readOnlyObservation = { id: 7 };
-    const { keys } = menu();
+    const { nav, keys, detour } = menu();
     await goTo('user_analyse');
-    expect(keys()).toEqual(DETOUR);
-  });
-
-  it('l’entrée « Atelier » ouvre l’Atelier sans toucher à meta', async () => {
-    open(parcours({ interface: 'full' }));
-    const { nav, keys } = menu();
-    await goTo('user_analyse');
+    expect(keys()).toEqual(ATELIER);
     nav.navigateTo(nav.steps.value[0]);
     await nextTick();
     expect(mockPush).toHaveBeenCalledWith({ name: 'user_atelier' });
-    expect(keys()).toEqual(ATELIER);
-    expect(mockState.sharedState.currentObservation).toEqual(parcours({ interface: 'full' }));
+    expect(detour()).toBeNull();
+    expect(mockState.sharedState.currentObservation).toEqual(parcours());
   });
 
-  it('ouvrir l’Atelier à un autre type dans le registre suffit : menu et bascule suivent', async () => {
+  it('ouvrir l’Atelier à un autre type dans le registre suffit : une entrée de plus, sur toutes les pages', async () => {
     const direct = CHRONICLE_TYPES.direct as { interfaces: unknown };
     const before = direct.interfaces;
     direct.interfaces = ['full', 'atelier'];
     try {
       open({ id: 7, name: 'Direct', mode: 'calendar', meta: {} });
-      const { keys } = menu();
-      expect(keys()).toEqual(DETOUR);
-      await chronicleInterface().setChronicleInterface('atelier');
+      const { nav, keys, detour } = menu();
+      for (const page of ALL_PAGES) {
+        await goTo(page);
+        // Toutes les pages sont au menu : pas de barre.
+        expect([page, keys(), detour()]).toEqual([page, ['atelier', ...CLASSIC], null]);
+      }
+      expect(nav.steps.value.map((step) => !!step.secondary)).toEqual([true, false, false, false, false]);
+      nav.navigateTo(nav.steps.value[0]);
       await nextTick();
       expect(mockPush).toHaveBeenLastCalledWith({ name: 'user_atelier' });
-      expect(keys()).toEqual(ATELIER);
     } finally {
       direct.interfaces = before;
     }
@@ -227,10 +241,11 @@ describe('setChronicleInterface', () => {
   it('interface complète : ouvre le Graphe, le Protocole sans relevé, ou la page demandée', async () => {
     open(parcours());
     mockState.readings.sharedState.currentReadings = [{}];
-    const { setChronicleInterface, chronicleInterface: current } = chronicleInterface();
+    const { setChronicleInterface, chronicleInterface: menuOf, pageInterface } = chronicleInterface();
     await setChronicleInterface('full');
     expect(mockPush).toHaveBeenLastCalledWith({ name: 'user_analyse' });
-    expect(current.value).toBe('full');
+    // La page change d'interface, pas la chronique.
+    expect([menuOf.value, pageInterface.value]).toEqual(['atelier', 'full']);
     mockState.readings.sharedState.currentReadings = [];
     await setChronicleInterface('full');
     expect(mockPush).toHaveBeenLastCalledWith({ name: 'user_protocol' });

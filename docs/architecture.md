@@ -49,9 +49,9 @@ Le dépôt utilise des références `file:` sans workspaces. Vite consomme les s
 
 ## Le bandeau de la chronique et la marge des pages
 
-`ChronicleHeader` (`front/src/components/chronicle-identity/`) est le même en haut de Protocole, Observation, Graphe, Statistiques et Atelier : nom complet (deux lignes au plus, une sur un écran bas, le reste dans l'info-bulle), puce du type et « Faire une copie ». Une page le place dans l'emplacement `header` de `DPage` : la page prend alors la hauteur de la fenêtre et défile sous lui. Une commande propre à la page va dans son emplacement par défaut (« Interface complète » dans l'Atelier). Ses libellés deviennent des icônes selon la largeur du bandeau, pas celle de la fenêtre. Les fenêtres détachées ne l'ont pas : le nom est dans leur titre, le type dans la barre de session.
+`ChronicleHeader` (`front/src/components/chronicle-identity/`) est le même en haut de Protocole, Observation, Graphe, Statistiques et Atelier : nom complet (deux lignes au plus, une sur un écran bas, le reste dans l'info-bulle), puce du type et « Faire une copie ». Une page le place dans l'emplacement `header` de `DPage` : la page prend alors la hauteur de la fenêtre et défile sous lui. Une commande propre à la page va dans son emplacement par défaut (« Interface complète » dans l'Atelier). Dessous, sur une page qui n'est pas au menu de la chronique, une barre donne le retour et les pages voisines ([Atelier](features/atelier.md#type-interface-et-navigation)). Ses libellés deviennent des icônes selon la largeur du bandeau, pas celle de la fenêtre. Les fenêtres détachées ne l'ont pas : le nom est dans leur titre, le type dans la barre de session.
 
-Le contenu d'une page commence à 16 px du menu de gauche : bandeau, titre, barre d'outils, cartes. Dans ce menu, icônes et libellés sont alignés d'une section à l'autre ; quand la fenêtre est trop basse, « Voir la suite » signale les entrées cachées.
+Le contenu d'une page commence à 16 px du menu de gauche : bandeau, titre, barre d'outils, cartes. Les étapes de ce menu dépendent du type de la chronique, jamais de la page affichée ; la barre du bas, sur téléphone, montre les mêmes. Dans ce menu, icônes et libellés sont alignés d'une section à l'autre ; quand la fenêtre est trop basse, « Voir la suite » signale les entrées cachées.
 
 ## Application web
 

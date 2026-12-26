@@ -3,14 +3,14 @@
  * complète).
  *
  * Le type de la chronique dit quelles interfaces elle propose et dans laquelle
- * elle s'ouvre (`@actograph/core`). Passer dans une autre est un détour : rien
- * n'est enregistré dans la chronique, et l'accueil ou une nouvelle ouverture
- * ramène à l'interface du type. Elle ne change que l'écran d'arrivée et le
- * menu : ne l'importent que la navigation (`use-chronicle-navigation`), les
+ * elle s'ouvre (`@actograph/core`). Le type seul décide donc du menu, sur toutes
+ * les pages. Ouvrir une page d'une autre interface proposée est un détour : le
+ * menu ne change pas, rien n'est enregistré, et la page dit comment en revenir
+ * (`InterfaceDetourBar`). Ne l'importent que la navigation (`use-chronicle-navigation`), les
  * actions de chronique, la restauration web, le routeur et les boutons de
  * bascule (test : `src/chronicle-types/chronicle-type-guard.test.ts`).
  */
-import { computed, shallowRef, watch } from 'vue';
+import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   chronicleInterfaces,
@@ -21,15 +21,11 @@ import {
 import {
   CHRONICLE_INTERFACE_ROUTES,
   interfaceOfRoute,
-  keepsInterface,
   resolveOpeningRouteName,
 } from './routes';
 import { useObservation } from 'src/composables/use-observation';
 
 export * from './routes';
-
-/** Interface de la dernière page propre visitée, gardée sur les pages qui la prolongent. */
-const visited = shallowRef<{ observationId: number; interfaceId: ChronicleInterfaceId } | null>(null);
 
 export const useChronicleInterface = () => {
   const router = useRouter();
@@ -39,37 +35,20 @@ export const useChronicleInterface = () => {
   const offersInterface = (id: ChronicleInterfaceId): boolean =>
     chronicleOffersInterface(observation.sharedState.currentObservation, id);
 
-  /**
-   * Interface courante : celle de la page affichée. Menu et page concordent
-   * donc toujours, quelle que soit la façon d'y arriver.
-   */
-  const chronicleInterface = computed<ChronicleInterfaceId>(() => {
-    const current = observation.sharedState.currentObservation;
-    const route = router.currentRoute.value?.name;
-    const pageInterface = interfaceOfRoute(route);
-    if (pageInterface && offersInterface(pageInterface)) return pageInterface;
-    const last = visited.value;
-    return last && keepsInterface(route) && last.observationId === current?.id && offersInterface(last.interfaceId)
-      ? last.interfaceId
-      : resolveChronicleInterface(current);
-  });
+  /** Interface de la chronique ouverte, quelle que soit la page : celle du menu. */
+  const chronicleInterface = computed<ChronicleInterfaceId>(() =>
+    resolveChronicleInterface(observation.sharedState.currentObservation));
 
-  watch(
-    () => [router.currentRoute.value?.name, observation.sharedState.currentObservation?.id] as const,
-    ([route, observationId]) => {
-      if (keepsInterface(route)) return;
-      const interfaceId = interfaceOfRoute(route);
-      visited.value = interfaceId && observationId ? { observationId, interfaceId } : null;
-    },
-    { immediate: true },
-  );
+  /** Interface à laquelle appartient la page affichée, `null` pour une page commune. */
+  const pageInterface = computed<ChronicleInterfaceId | null>(() =>
+    interfaceOfRoute(router.currentRoute.value?.name));
 
   /** Autres interfaces proposées par le type. */
   const switchableInterfaces = computed<ChronicleInterfaceId[]>(() =>
     chronicleInterfaces(observation.sharedState.currentObservation)
       .filter((id) => id !== chronicleInterface.value));
 
-  /** Passe à une interface, par `target` ou sa page de bascule, si le type la propose. */
+  /** Ouvre une page d'une interface, par `target` ou sa page de bascule, si le type la propose. */
   const setChronicleInterface = async (value: ChronicleInterfaceId, target?: string): Promise<void> => {
     if (!observation.sharedState.currentObservation?.id || !offersInterface(value)) return;
     const hasReadings = observation.readings.sharedState.currentReadings.length > 0;
@@ -90,6 +69,7 @@ export const useChronicleInterface = () => {
 
   return {
     chronicleInterface,
+    pageInterface,
     switchableInterfaces,
     offersInterface,
     setChronicleInterface,

@@ -139,7 +139,7 @@ Détails : [ajuster et annoter](features/ajuster-annoter-graphe.md).
 
 ![Atelier : un parcours professionnel fictif de 2009 à 2024, en frises](images/parcours.png)
 
-L'Atelier réunit saisie et graphe sur un seul écran. C'est l'écran d'ouverture d'un Parcours ; l'interface complète reste à un clic.
+L'Atelier réunit saisie et graphe sur un seul écran. C'est l'écran d'ouverture d'un Parcours ; l'interface complète reste à un clic. 🧪 Le menu d'un Parcours montre Atelier et Statistiques sur toutes ses pages ; Protocole, Observation et Graphe, ouverts depuis l'Atelier, ont en haut un retour vers lui.
 
 - Ajouter des lignes et de grandes catégories, les renommer sur place, les réordonner ; glisser une ligne d'une grande catégorie à une autre.
 - Cliquer dans une ligne pour ajouter une plage, sur une plage pour la modifier, ou faire glisser ses bords. Une année seule suffit : `2008`.

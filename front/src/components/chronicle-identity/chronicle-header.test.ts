@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { App } from 'vue';
 import { Quasar } from 'quasar';
-import { reactive } from 'vue';
+import { reactive, ref } from 'vue';
 import ChronicleHeader from './ChronicleHeader.vue';
 
 const mockSharedState = reactive<{ currentObservation: Record<string, unknown> | null }>({ currentObservation: null });
@@ -15,6 +15,8 @@ jest.mock('src/composables/use-observation', () => ({
 jest.mock('src/composables/use-chronicle-actions', () => ({
   useChronicleActions: () => ({ saveAsObservation: mockCopy }),
 }));
+const mockNavigation = { detour: ref<Record<string, any> | null>(null), navigateTo: jest.fn() };
+jest.mock('src/composables/use-chronicle-navigation', () => ({ useChronicleNavigation: () => mockNavigation }));
 
 const LONG = 'Préparation de commandes à l’entrepôt nord, équipe du matin, opérateur A, deuxième passage';
 
@@ -31,6 +33,7 @@ describe('ChronicleHeader', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSharedState.currentObservation = { id: 7, name: LONG, mode: 'calendar' };
+    mockNavigation.detour.value = null;
   });
 
   it('affiche le nom entier, le type et la commande de la page ; rien sans chronique', async () => {
@@ -62,5 +65,25 @@ describe('ChronicleHeader', () => {
     await field.setValue(' Poste 2,\n soir ');
     await field.trigger('blur');
     expect(mockUpdate).toHaveBeenCalledWith(7, { name: 'Poste 2, soir' });
+  });
+
+  it('page hors du menu : retour, pages voisines et page affichée ; sinon pas de barre', async () => {
+    const step = (key: string, active = false, disabled = false) =>
+      ({ key, label: key, icon: 'mdi-help', route: { name: key }, tooltip: '', isActive: () => active, disabled });
+    const wrapper = mountHeader();
+    expect(wrapper.find('[data-test=interface-bar]').exists()).toBe(false);
+
+    const back = { ...step('atelier'), backLabel: 'chronicle.backToAtelier' };
+    const pages = [step('protocol'), step('observation', true), step('graph', false, true)];
+    mockNavigation.detour.value = { back, steps: pages };
+    await flushPromises();
+    const bar = wrapper.find('nav[data-test=interface-bar]');
+    expect(bar.find('[data-test=interface-bar-back]').attributes('aria-label')).toBe('chronicle.backToAtelier');
+    expect(bar.find('[aria-current=page]').attributes('data-test')).toBe('interface-bar-observation');
+    expect(bar.find('[data-test=interface-bar-graph]').attributes('disabled')).toBeDefined();
+
+    await bar.find('[data-test=interface-bar-back]').trigger('click');
+    await bar.find('[data-test=interface-bar-protocol]').trigger('click');
+    expect(mockNavigation.navigateTo.mock.calls.map(([target]) => target.key)).toEqual(['atelier', 'protocol']);
   });
 });

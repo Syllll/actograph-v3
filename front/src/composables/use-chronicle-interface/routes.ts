@@ -68,11 +68,6 @@ export function resolveCreationRouteName(created: ChronicleObservationLike, fall
   return resolveOpeningRouteName(created) ?? fallback;
 }
 
-/** Vrai pour une page commune où l'on reste dans l'interface d'où l'on vient. */
-export function keepsInterface(name: unknown): boolean {
-  return name === 'user_statistics';
-}
-
 /**
  * Page à afficher après une restauration web : la page de l'adresse, sauf si
  * elle appartient à une interface que le type de la chronique ne propose pas.
