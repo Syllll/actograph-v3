@@ -7,7 +7,6 @@ import {
   ReadingTypeEnum,
 } from '../enums';
 import { isExchangeCalendarTime } from '../exchange/documents';
-import { normalizeGraphColor } from '../utils/graph-color';
 import { isValidTimeZone } from '../utils/observation-time-zone';
 import { IProtocolItem } from '../types';
 import { ProjectData, ProjectError, ProjectSource, check } from './model';
@@ -16,6 +15,11 @@ import { reconcileProject } from './protocol';
 import { projectSource } from './periods';
 
 export const PROJECT_FILE_BYTES = 100 * 1024 * 1024;
+export const PROJECT_WEB_FILE_BYTES = 25 * 1024 * 1024;
+export const PROJECT_WEB_MAX_READINGS = 300000;
+export function projectFileMaxBytes(web: boolean) {
+  return web ? PROJECT_WEB_FILE_BYTES : PROJECT_FILE_BYTES;
+}
 interface PortableMember {
   name: string;
   values: Record<string, string>;
@@ -54,10 +58,11 @@ function safeJson(v: unknown, depth = 0) {
 }
 function itemFields(x: IJchronicProtocolItem, category: boolean) {
   fields(x, 'type name description action order meta graphPreferences children');
-  label(x.name, 10000);
+  // The ordinary import accepts empty names, repeated names and a null order.
+  check(typeof x.name === 'string' && x.name.length <= 10000 && !x.name.includes('\0'));
   text(x.description);
   check(x.type === (category ? 'category' : 'observable'));
-  if (x.order !== undefined) check(Number.isSafeInteger(x.order));
+  if (x.order != null) check(Number.isSafeInteger(x.order));
   if (x.action !== undefined)
     check(Object.values(ProtocolItemActionEnum).includes(x.action as ProtocolItemActionEnum));
   if (x.meta !== undefined) object(x.meta);
@@ -70,11 +75,8 @@ function itemFields(x: IJchronicProtocolItem, category: boolean) {
       'color strokeWidth displayMode backgroundPattern supportCategoryName supportCategoryId supportGroupName visible showLabel',
     );
     check(g.supportCategoryId == null);
-    if (g.color != null)
-      check(
-        typeof g.color === 'string' &&
-          g.color.length <= 100 && /^#[a-f0-9]{6}$/i.test(normalizeGraphColor(g.color, '')),
-      );
+    // An unknown colour is ignored, as in the ordinary import.
+    if (g.color != null) check(typeof g.color === 'string' && g.color.length <= 100);
     if (g.strokeWidth != null)
       check(typeof g.strokeWidth === 'number' && g.strokeWidth >= 0 && g.strokeWidth <= 100);
     if (g.displayMode != null) check(Object.values(DisplayModeEnum).includes(g.displayMode));
@@ -105,8 +107,6 @@ function validateChronic(c: IJchronicImport, id: number): ProjectSource {
     text(c.protocol.description);
     check(Array.isArray(c.protocol.items));
   }
-  // Reading names identify observables across the entire protocol.
-  const observableNames = new Set<string>();
   const items = (c.protocol?.items ?? []).map((cat) => {
     itemFields(cat, true);
     const item = {
@@ -114,8 +114,6 @@ function validateChronic(c: IJchronicImport, id: number): ProjectSource {
       id: String(index++),
       children: (cat.children ?? []).map((x) => {
         itemFields(x, false);
-        check(!observableNames.has(x.name));
-        observableNames.add(x.name);
         return { ...x, id: String(index++) };
       }),
     };
@@ -187,9 +185,10 @@ export function bindProjectFile(file: ProjectFile, sources: ProjectSource[]): Pr
   for (const k of ['colors', 'categories'] as const)
     check(Object.keys(clean.display[k]).length === Object.keys(data.display[k]).length);
   const seen = new Set<string>();
-  for (const n of nodes.filter((n) => !n.category)) {
+  for (const n of nodes) {
     for (const s of n.sources) {
-      const k = s.observationId + '/' + (n.link && n.link !== 'apart' ? n.link : n.key);
+      const k =
+        s.observationId + '/' + (!n.category && n.link && n.link !== 'apart' ? n.link : n.key);
       check(!seen.has(k));
       seen.add(k);
     }
@@ -232,7 +231,19 @@ export function writeProjectFile(
   sources: ProjectSource[],
   chronicles: IJchronicImport[],
 ): string {
-  const { name, description, criteria, groupBy, settings, display, links, nextKey } = p;
+  const { name, description, criteria, groupBy, settings, nextKey } = p;
+  // Only items that exist now are exported, not the decisions kept for absent ones.
+  const live = new Set(p.members.flatMap((m) => m.bindings.map(([, key]) => key)));
+  const keep = <T>(record: Record<string, T>) =>
+    Object.fromEntries(Object.entries(record).filter(([key]) => live.has(key)));
+  const links = Object.fromEntries(
+    Object.entries(p.links).filter(([k, v]) => live.has(k) && (v === 'apart' || live.has(v))),
+  );
+  const display = {
+    ...p.display,
+    colors: keep(p.display.colors),
+    categories: keep(p.display.categories),
+  };
   const members = p.members.map((m, i): PortableMember => {
     const source = sources[i];
     check(source.id === m.observationId);
@@ -255,6 +266,18 @@ export function writeProjectFile(
     chronicles,
   };
   const content = JSON.stringify(file);
-  readProjectFile(content);
+  try {
+    readProjectFile(content);
+  } catch (e) {
+    if (!(e instanceof ProjectError) || e.code !== 'PROJECT_FILE_INVALID') throw e;
+    for (const [i, c] of chronicles.entries()) {
+      try {
+        validateChronic(JSON.parse(JSON.stringify(c)), i + 1);
+      } catch {
+        throw new ProjectError('PROJECT_EXPORT_CHRONICLE', c.observation.name);
+      }
+    }
+    throw e;
+  }
   return content;
 }

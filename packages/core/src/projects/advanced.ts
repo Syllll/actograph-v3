@@ -51,6 +51,12 @@ export function projectInterruptions(
         direct: boolean;
       }[] = [];
       const next = new Map<string, number>();
+      // The five minutes are counted time: pauses left out do not use them up.
+      const counted = (from: number, delay: number) => {
+        if (!Number.isFinite(delay)) return null;
+        const length = o.time(from + delay) - o.time(from);
+        return length <= 300000 ? length : null;
+      };
       for (let i = list.length - 1; i >= 0; i--) {
         const s = list[i],
           prev = list[i - 1],
@@ -78,7 +84,7 @@ export function projectInterruptions(
             start: s.start,
             was: prev.code,
             length: o.time(s.end) - o.time(s.start),
-            back: delay <= 300000 ? o.time(s.start + delay) - o.time(s.start) : null,
+            back: counted(s.start, delay),
             next: following,
             direct: following === prev.code,
           });
@@ -93,7 +99,7 @@ export function projectInterruptions(
           lost: cuts.length - backs.length,
           rate: projectRate(cuts.length, o.duration),
           back: median(backs),
-          longest: longest || null,
+          longest,
         },
       ];
     }),
@@ -177,25 +183,24 @@ export function projectConditional(a: ProjectAnalysis, key: string, condition: s
     for (const o of group.items) {
       if (!o.metrics[condition] || !o.segments[key]) continue;
       const windows = o.segments[from.key].filter((s) => s.code === condition);
+      const span = windows.reduce((t, w) => t + o.time(w.end) - o.time(w.start), 0);
       const sums = new Map<string, number>();
-      let i = 0,
-        total = 0;
+      let i = 0;
       for (const s of o.segments[key]) {
         while (i < windows.length && windows[i].end <= s.start) i++;
         for (let j = i; j < windows.length && windows[j].start < s.end; j++) {
           const w = windows[j];
           const d = o.time(Math.min(s.end, w.end)) - o.time(Math.max(s.start, w.start));
           sums.set(s.code, (sums.get(s.code) ?? 0) + d);
-          total += d;
         }
       }
-      if (total)
+      if (span)
         results.set(
           o,
           new Map(
             cat.codes
               .filter((c) => o.metrics[c.key])
-              .map((c) => [c.key, ((sums.get(c.key) ?? 0) / total) * 100]),
+              .map((c) => [c.key, ((sums.get(c.key) ?? 0) / span) * 100]),
           ),
         );
     }

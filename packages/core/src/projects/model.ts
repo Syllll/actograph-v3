@@ -13,6 +13,9 @@ export interface ProjectMember {
   secondOf: number | null;
   /** [stable protocol item id, local project key] */
   bindings: [string, string][];
+  /** Decisions kept for protocol items that are absent for now. Never used in
+   * calculations, never exported. */
+  dormant?: [string, string][];
 }
 export interface ProjectSettings {
   includePauses: boolean;
@@ -86,7 +89,12 @@ export class ProjectError extends Error {
       | 'PROJECT_INVALID'
       | 'PROJECT_TOO_LARGE'
       | 'PROJECT_FILE_INVALID'
-      | 'PROJECT_PARCOURS' = 'PROJECT_INVALID',
+      | 'PROJECT_PARCOURS'
+      | 'PROJECT_EXPORT_CHRONICLE'
+      | 'PROJECT_TOO_MANY_READINGS'
+      | 'PROJECT_IMPORT_BUSY' = 'PROJECT_INVALID',
+    /** Name of the chronicle at fault, for PROJECT_EXPORT_CHRONICLE. */
+    public chronicle?: string,
   ) {
     super(code);
   }

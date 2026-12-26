@@ -87,21 +87,24 @@ export function projectRows(input: ProjectData, sources: ProjectChronicle[]) {
       toPeriods(pauses),
       data.settings.includeSessionGaps ? [] : toPeriods(source.gaps),
     );
+    const origins = new Map<ProjectSegment[], number>();
     for (const [index, start, end, session] of source.periods) {
       const code = codes[index];
       const metric = metrics[code];
       check(metric);
-      metric.onCount++;
       metric.onDuration += time(end) - time(start);
       const list = segments[required(parents.get(code))];
       const last = list[list.length - 1];
-      if (
+      const joins =
         code.startsWith('oc') &&
         last?.code === code &&
         last.end === start &&
-        last.session === session
-      )
-        last.end = end;
+        last.session === session;
+      // A finer coding counted with a broader observable is one period, not
+      // several. The same observable recorded twice still counts twice.
+      if (!joins || origins.get(list) === index) metric.onCount++;
+      origins.set(list, index);
+      if (joins) last.end = end;
       else list.push({ code, start, end, session });
     }
     for (const [code, m] of Object.entries(metrics)) {

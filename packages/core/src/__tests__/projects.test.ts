@@ -1,6 +1,8 @@
 import { required } from '../projects/model';
+import { colorDistance } from '../projects/colors';
 import {
   analyzeProject,
+  bindProjectFile,
   calculateCategoryStatistics,
   calculateGeneralStatistics,
   compareProject,
@@ -9,12 +11,18 @@ import {
   IProtocolItem,
   IReading,
   ObservationModeEnum,
+  PROJECT_WEB_MAX_READINGS,
   prepareProjectChronicle,
+  ProjectError,
   projectAfter,
   projectAgreement,
   projectClock,
   projectConditional,
   projectDuplicates,
+  projectErrorMessage,
+  projectFileMaxBytes,
+  projectMessages,
+  projectOverlap,
   projectInterruptions,
   projectRows,
   projectTables,
@@ -347,7 +355,7 @@ it('preserves fine-code counts and durations, local links, colors and second cod
   });
   const v = analyzeProject(p, sources);
   expect(v.rows[1].metrics[whole.key]).toMatchObject({
-    onCount: 2,
+    onCount: 1,
     onPercentage: 100,
     onDuration: 10000,
   });
@@ -448,6 +456,417 @@ it('matches normalized spaces but keeps accents, honors the first available colo
   expect(reconcileProject(separate, sources).pending.map((n) => n.name)).toEqual(['Suite']);
   left.children = [one];
   const after = reconcileProject(separate, [source(1, [left]), sources[1]]);
-  expect(after.data.links).toEqual({});
+  expect(after.nodes.map((n) => n.name)).not.toContain('Entree');
+  expect(after.data.members[0].dormant).toEqual([[required(two).id, extra.key]]);
+  expect(after.data.links).toEqual({ [extra.key]: 'apart' });
   expect(after.categories[0].codes.map((n) => n.name)).toEqual(['Entrée', 'Suite']);
+  const gone = editProject(separate, [source(1, [left]), sources[1]], { remove: [1] });
+  expect(gone.links).toEqual({});
+});
+
+const named = (name: string, labels: string[], action = A.Continuous): IProtocolItem => ({
+  id: name,
+  name,
+  type: T.Category,
+  action,
+  children: labels.map((label) => ({ id: 'id-' + label, name: label, type: T.Observable })),
+});
+const own = (r: ReturnType<typeof reconcileProject>) =>
+  r.nodes
+    .filter((n) => n.category)
+    .every((n) => new Set(n.sources.map((x) => x.observationId)).size === n.sources.length);
+
+describe('observables of one chronicle', () => {
+  const rows = [start(), mark(0, 'Déchiffrer'), mark(5, 'Lire'), stop()];
+  const renamed = () => {
+    const first = named('Act', ['Lire', 'Saisir']);
+    const sources = [source(1, [first]), source(2, [named('Act', ['Lire', 'Saisir'])])];
+    const p = project(sources);
+    required(first.children)[0].name = 'Déchiffrer';
+    required(first.children).push({ id: 'new', name: 'Lire', type: T.Observable });
+    return { p, sources: [source(1, [first], rows), sources[1]] };
+  };
+
+  it('are never merged after a rename and a new observable with the old name', () => {
+    const { p, sources } = renamed();
+    const r = reconcileProject(p, sources);
+    expect(own(r)).toBe(true);
+    expect(r.pending.map((n) => n.name)).toEqual(['Lire']);
+    const metrics = Object.values(analyzeProject(p, sources).rows[0].metrics);
+    expect(metrics.map((m) => m.onPercentage).sort()).toEqual([0, 50, 50]);
+  });
+
+  it('are separated again in an already saved project', () => {
+    const { p, sources } = renamed();
+    const key = required(p.members[0].bindings.find(([id]) => id === 'id-Lire'))[1];
+    const damaged = {
+      ...p,
+      members: p.members.map((m, i) =>
+        i === 0 ? { ...m, bindings: [...m.bindings, ['new', key] as [string, string]] } : m,
+      ),
+    };
+    const fixed = reconcileProject(damaged, sources);
+    expect(own(fixed)).toBe(true);
+    expect(fixed.data.members[0].bindings.find(([id]) => id === 'new')?.[1]).not.toBe(key);
+    expect(reconcileProject(fixed.data, sources).data).toEqual(fixed.data);
+  });
+
+  it('stay apart when only the case differs, in the project and in its file', () => {
+    const sources = [
+      source(1, [named('Act', ['Lire', 'lire'])]),
+      source(2, [named('Act', ['Lire'])]),
+    ];
+    const p = project(sources);
+    const r = reconcileProject(p, sources);
+    expect(own(r)).toBe(true);
+    expect(r.pending.map((n) => n.name)).toEqual(['lire']);
+    const portable = sources.map((x) => ({
+      version: '1.0.0',
+      exportedAt: new Date(epoch).toISOString(),
+      observation: {
+        name: x.name,
+        createdAt: new Date(epoch).toISOString(),
+        updatedAt: new Date(epoch).toISOString(),
+      },
+      protocol: {
+        name: 'P',
+        items: x.items.map((c) => ({
+          type: 'category',
+          name: c.name,
+          children: required(c.children).map((o) => ({ type: 'observable', name: o.name })),
+        })),
+      },
+    }));
+    const file = readProjectFile(writeProjectFile(p, sources, portable));
+    const bound = bindProjectFile(
+      file,
+      sources.map((x) => ({ ...x })),
+    );
+    expect(bound.members.map((m) => m.bindings)).toEqual(p.members.map((m) => m.bindings));
+  });
+});
+
+it('divides a conditional share by the time the condition holds', () => {
+  const state = cat('Action', ['Lire', 'Saisir', 'Fin']);
+  required(state.children)[2].meta = { role: 'stateEnd' };
+  const sources = [
+    source(
+      1,
+      [state, cat('Lieu', ['Bureau', 'Accueil'])],
+      [start(), mark(0, 'Bureau'), mark(0, 'Lire'), mark(15, 'Fin'), mark(50, 'Saisir'), stop(60)],
+    ),
+  ];
+  const a = analyzeProject(project(sources), sources);
+  const [action, place] = a.protocol.categories;
+  const [read, enter] = action.codes;
+  const result = projectConditional(a, action.key, place.codes[0].key);
+  expect(result.find((l) => l.code === read.key)?.groups[0].mean).toBe(25);
+  expect(result.find((l) => l.code === enter.key)?.groups[0].mean).toBeCloseTo(100 / 6);
+});
+
+it('counts a finer coding joined into one period once, and a repeated observable twice', () => {
+  const sources = [
+    source(1, [cat('Action', ['ABC'])], [start(), mark(0, 'ABC'), stop()]),
+    source(2, [cat('Action', ['A', 'B'])], [start(), mark(0, 'A'), mark(5, 'B'), stop()]),
+    source(3, [cat('Action', ['A', 'B'])], [start(), mark(0, 'A'), mark(5, 'A'), stop()]),
+  ];
+  let p = project(sources);
+  const [whole, a, b] = reconcileProject(p, sources).categories[0].codes;
+  for (const n of [a, b]) p = editProject(p, sources, { link: { from: n.key, to: whole.key } });
+  const v = analyzeProject(p, sources);
+  expect(v.rows[1].metrics[whole.key].onCount).toBe(1);
+  expect(v.rows[1].segments[v.protocol.categories[0].key]).toHaveLength(1);
+  const stats = calculateCategoryStatistics(
+    sources[2].items[0],
+    scopeReadingsForStatistics([start(), mark(0, 'A'), mark(5, 'A'), stop()]).scopedReadings,
+    new Date(epoch),
+    new Date(epoch + 10000),
+    true,
+    { includeSessionGaps: true },
+  );
+  const times = stats.observables.find((o) => o.observableName === 'A');
+  expect(v.rows[2].metrics[whole.key].onCount).toBe(times?.onCount);
+});
+
+describe('project files', () => {
+  const date = new Date(epoch).toISOString();
+  const chronicle = (name: string, items: unknown[]) => ({
+    version: '1.0.0',
+    exportedAt: date,
+    observation: { name, createdAt: date, updatedAt: date },
+    protocol: { name: 'P', items },
+    readings: [],
+  });
+  const item = (name: string, labels: string[], extra = {}) => ({
+    type: 'category',
+    name,
+    ...extra,
+    children: labels.map((l) => ({ type: 'observable', name: l, ...extra })),
+  });
+  const trip = (specs: { name: string; labels: string[]; extra?: object }[]) => {
+    const items = specs.map(({ name, labels, extra }) => item(name, labels, extra));
+    const raw = chronicle('Chronique', items);
+    const flat: IProtocolItem[] = specs.map((c, i) => ({
+      id: 'c' + i,
+      name: c.name,
+      type: T.Category,
+      action: A.Continuous,
+      children: c.labels.map((x, j) => ({
+        id: 'c' + i + 'o' + j,
+        name: x,
+        type: T.Observable,
+        graphPreferences: (c.extra as IProtocolItem | undefined)?.graphPreferences,
+      })),
+    }));
+    const src = prepareProjectChronicle({ id: 1, name: 'Chronique', items: flat }, []);
+    const text = writeProjectFile(project([src]), [src], [raw] as never);
+    expect(bindProjectFile(readProjectFile(text), [src]).members).toHaveLength(1);
+  };
+
+  it('round-trip what the ordinary import accepts', () => {
+    trip([
+      { name: 'Activité', labels: ['Autre', 'Lire'] },
+      { name: 'Lieu', labels: ['Autre'] },
+    ]);
+    trip([{ name: 'Activité', labels: ['Même', 'Même'] }]);
+    trip([{ name: 'Activité', labels: ['', 'B'] }]);
+    trip([{ name: 'Activité', labels: ['A'], extra: { order: null } }]);
+    trip([
+      {
+        name: 'Activité',
+        labels: ['A'],
+        extra: { graphPreferences: { color: 'rgba(1,2,3,0.5)' } },
+      },
+    ]);
+  });
+
+  it('name the chronicle that cannot be exported', () => {
+    const src = source(1);
+    const bad = { ...chronicle('Chronique fautive', []), exportedAt: 'demain' };
+    let error: unknown;
+    try {
+      writeProjectFile(project([src]), [{ ...src, name: 'Chronique fautive' }], [bad] as never);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(ProjectError);
+    expect(error).toMatchObject({
+      code: 'PROJECT_EXPORT_CHRONICLE',
+      chronicle: 'Chronique fautive',
+    });
+    expect(projectErrorMessage(error as ProjectError, 'fr')).toContain('Chronique fautive');
+  });
+
+  it('expose their limits and messages', () => {
+    expect(projectFileMaxBytes(true)).toBe(25 * 1024 * 1024);
+    expect(projectFileMaxBytes(false)).toBe(100 * 1024 * 1024);
+    expect(PROJECT_WEB_MAX_READINGS).toBe(300000);
+    expect(projectMessages.fr.PROJECT_OWN).toContain('Observé ici et pas ailleurs');
+    expect(projectMessages.en.PROJECT_OWN).toContain('Observed here and not elsewhere');
+  });
+});
+
+describe('agreement between two codings', () => {
+  const chrono = (id: number, rows: IReading[]) =>
+    prepareProjectChronicle(
+      { id, name: 'C' + id, items: [activity], mode: ObservationModeEnum.Chronometer },
+      rows,
+    );
+  const agree = (sources: ReturnType<typeof source>[]) => {
+    const p = editProject(project(sources), sources, {
+      assignments: [{ observationId: 2, secondOf: 1 }],
+    });
+    const a = analyzeProject(p, sources);
+    return required(projectAgreement(a, a.protocol.categories[0].key, 2, 1));
+  };
+
+  it('aligns on the real time when both chronicles have one', () => {
+    const first = source(
+      1,
+      [activity],
+      [start(), mark(0, 'A'), mark(70, 'B'), mark(90, 'A'), stop(100)],
+    );
+    const late = source(
+      2,
+      [activity],
+      [start(60), mark(60, 'A'), mark(70, 'B'), mark(90, 'A'), stop(100)],
+    );
+    expect(agree([first, late])).toMatchObject({
+      alignment: 'clock',
+      po: 1,
+      codedByBothMs: 40000,
+      observedMs: 100000,
+    });
+  });
+
+  it('keeps elapsed time for a stopwatch and reports how much both coded', () => {
+    const first = chrono(1, [start(), mark(0, 'A'), mark(50, 'B'), stop(100)]);
+    const short = chrono(2, [start(), mark(0, 'A'), mark(50, 'B'), stop(70)]);
+    expect(agree([first, short])).toMatchObject({
+      alignment: 'elapsed',
+      codedByBothMs: 70000,
+      observedMs: 100000,
+    });
+  });
+});
+
+it('compares the counted time of a return and keeps a never-recorded longest run at zero', () => {
+  const items = [cat('Act', ['Saisir', 'Répondre'])];
+  const rows = [
+    start(),
+    mark(0, 'Saisir'),
+    mark(100, 'Répondre'),
+    mark(120, '', R.PAUSE_START),
+    mark(720, '', R.PAUSE_END),
+    mark(760, 'Saisir'),
+    stop(800),
+  ];
+  const sources = [source(1, items, rows)];
+  const p = {
+    ...project(sources),
+    settings: { includePauses: false, includeSessionGaps: false },
+  };
+  const a = analyzeProject(p, sources);
+  const [save, reply] = a.protocol.categories[0].codes;
+  const cut = projectInterruptions(a, a.protocol.categories[0].key, reply.key, [save.key]);
+  expect(cut.details[0]).toMatchObject({ lost: 0, back: 60000 });
+  const quiet = [source(1, [activity], [start(), mark(0, 'C'), stop()])];
+  const q = analyzeProject(project(quiet), quiet);
+  const [x, y] = q.protocol.categories[0].codes;
+  const none = projectInterruptions(q, q.protocol.categories[0].key, y.key, [x.key]);
+  expect(none.details[0].longest).toBe(0);
+  expect(none.longest[0].mean).toBe(0);
+});
+
+describe('protocol memory', () => {
+  const link = () => {
+    const sources = [source(1, [named('Act', ['Lire'])]), source(2, [named('Act', ['L1', 'L2'])])];
+    let p = project(sources);
+    const r = reconcileProject(p, sources);
+    const to = required(r.nodes.find((n) => n.name === 'Lire')).key;
+    for (const n of ['L1', 'L2'])
+      p = editProject(p, sources, {
+        link: { from: required(r.nodes.find((x) => x.name === n)).key, to },
+      });
+    return { p, sources };
+  };
+
+  it('keeps the decisions of a chronicle converted to a Parcours and back', () => {
+    const { p, sources } = link();
+    const away = editProject(p, [sources[0], { ...sources[1], parcours: true }], {});
+    expect(away.members[1].bindings).toEqual([]);
+    const back = editProject(away, sources, {});
+    expect(back.links).toEqual(p.links);
+    expect(back.members[1].bindings).toEqual(p.members[1].bindings);
+    expect(back.members[1].dormant).toBeUndefined();
+  });
+
+  it('keeps the decision about an observable removed for a while', () => {
+    const { p, sources } = link();
+    const fewer = source(2, [named('Act', ['L1'])]);
+    const away = editProject(p, [sources[0], fewer], {});
+    expect(reconcileProject(away, [sources[0], fewer]).nodes.map((n) => n.name)).not.toContain(
+      'L2',
+    );
+    const back = editProject(away, sources, {});
+    expect(back.links).toEqual(p.links);
+    expect(back.members[1].bindings).toEqual(p.members[1].bindings);
+  });
+
+  it('does not export what is dormant', () => {
+    const { p, sources } = link();
+    const fewer = source(2, [named('Act', ['L1'])]);
+    const away = editProject(p, [sources[0], fewer], {});
+    const portable = [sources[0], fewer].map((x) => ({
+      version: '1.0.0',
+      exportedAt: new Date(epoch).toISOString(),
+      observation: {
+        name: x.name,
+        createdAt: new Date(epoch).toISOString(),
+        updatedAt: new Date(epoch).toISOString(),
+      },
+      protocol: {
+        name: 'P',
+        items: x.items.map((c) => ({
+          type: 'category',
+          name: c.name,
+          children: required(c.children).map((o) => ({ type: 'observable', name: o.name })),
+        })),
+      },
+    }));
+    const file = readProjectFile(writeProjectFile(away, [sources[0], fewer], portable));
+    expect(Object.keys(file.project.links)).toHaveLength(1);
+    expect(file.project.members.every((m) => !('dormant' in m))).toBe(true);
+  });
+});
+
+describe('duplicates', () => {
+  it('flags an exact copy once and ignores a short stopwatch session', () => {
+    const one = source(1);
+    const copy = { ...one, id: 2 };
+    expect(projectDuplicates(project([one, copy]), [one, copy])).toEqual([
+      { sourceId: 1, mergedId: 2 },
+    ]);
+    const watch = (id: number, rows: IReading[]) =>
+      prepareProjectChronicle(
+        { id, name: 'C' + id, items: [activity], mode: ObservationModeEnum.Chronometer },
+        rows,
+      );
+    const short = watch(1, [start(), mark(2, 'A'), stop(9)]);
+    const long = watch(2, [start(), mark(1, 'B'), mark(2, 'A'), mark(4, 'C'), stop(50)]);
+    expect(projectDuplicates(project([short, long]), [short, long])).toEqual([]);
+    const third = watch(3, [start(), mark(1, 'B'), mark(2, 'A'), mark(4, 'C'), stop(9)]);
+    expect(projectDuplicates(project([third, long]), [third, long])).toHaveLength(1);
+  });
+});
+
+describe('questions and colours of the protocol', () => {
+  it('asks only about observables present in half of the chronicles or fewer', () => {
+    const labels = [['A', 'B', 'C', 'D'], ['A', 'B', 'C'], ['A', 'B'], ['A']];
+    const sources = labels.map((l, i) => source(i + 1, [named('Act', l)]));
+    const p = project(sources);
+    const r = reconcileProject(p, sources);
+    expect(r.pending.map((n) => n.name)).toEqual(['C', 'D']);
+    const c = required(r.nodes.find((n) => n.name === 'C'));
+    const q = editProject(p, sources, { split: { key: c.key, observationIds: [1] } });
+    expect(reconcileProject(q, sources).pending.map((n) => n.name)).toEqual(['D']);
+  });
+
+  it('gives every observable of a category a distinguishable colour', () => {
+    const items = named('Act', ['Chercher', 'Préparer', 'Soins', 'Injectables']);
+    ['#dc9c00', '#e69f00', '#3f9d72', '#009e73'].forEach((color, i) => {
+      required(items.children)[i].graphPreferences = { color };
+    });
+    const sources = [source(1, [items])];
+    const codes = reconcileProject(project(sources), sources).categories[0].codes;
+    for (const a of codes)
+      for (const b of codes)
+        if (a !== b)
+          expect(colorDistance(required(a.color), required(b.color))).toBeGreaterThanOrEqual(20);
+  });
+
+  it('continues the palette from one category to the next and keeps points black', () => {
+    const items = [
+      named('Un', ['A', 'B', 'C']),
+      named('Deux', ['D', 'E', 'F']),
+      named('Trois', ['G', 'H', 'I']),
+      named('Points', ['P', 'Q'], A.Discrete),
+    ];
+    const sources = [source(1, items)];
+    const r = reconcileProject(project(sources), sources);
+    const continuous = r.categories.slice(0, 3).flatMap((c) => c.codes.map((n) => n.color));
+    expect(new Set(continuous).size).toBe(9);
+    expect(r.categories[3].codes.map((n) => n.color)).toEqual(['#111827', '#111827']);
+  });
+
+  it('describes what a candidate adds or lacks', () => {
+    const base = [source(1, [named('Act', ['A', 'B'])]), source(2, [named('Act', ['A', 'B'])])];
+    const near = source(3, [named('Act', ['A', 'Z'])]);
+    const result = projectOverlap(near, base);
+    expect(result.same).toBe(false);
+    expect(result.extra).toEqual(['Z']);
+    expect(result.missing).toEqual(['B']);
+    expect(result.differences).toEqual(['Z', 'B']);
+    expect(result.common).toEqual(['Act']);
+  });
 });

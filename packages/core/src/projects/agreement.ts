@@ -1,5 +1,5 @@
 import { ProjectAnalysis, ProjectRow, ProjectSegment } from './analysis';
-import { check } from './model';
+import { check, required } from './model';
 
 interface Difference {
   a: string;
@@ -9,14 +9,14 @@ interface Difference {
 }
 
 /** Integer seconds on the elapsed axis. A ten-day gap allocates no samples. */
-function samples(row: ProjectRow, key: string) {
+function samples(row: ProjectRow, key: string, shift = 0) {
   const source = row.segments[key];
   const result: ProjectSegment[] = [];
   let i = 0;
   const pauses = row.source.pauses;
   const add = (s: ProjectSegment, start: number, end: number) => {
-    start = Math.ceil(start / 1000);
-    end = Math.ceil(end / 1000);
+    start = Math.ceil((start + shift) / 1000);
+    end = Math.ceil((end + shift) / 1000);
     if (start < end) result.push({ ...s, start, end });
   };
   for (const s of source) {
@@ -97,8 +97,14 @@ export function projectAgreement(a: ProjectAnalysis, key: string, secondId: numb
     (o) => o.observationId === second?.secondOf && o.source.status === 'ready',
   );
   if (!second?.segments[key] || !first?.segments[key]) return null;
+  const clock =
+    first.source.timeZone !== null &&
+    second.source.timeZone !== null &&
+    first.source.startMs !== null &&
+    second.source.startMs !== null;
+  const shift = clock ? required(second.source.startMs) - required(first.source.startMs) : 0;
   const x = samples(first, key),
-    y = samples(second, key);
+    y = samples(second, key, shift);
   const p = directional(x, y, tolerance),
     q = directional(y, x, tolerance);
   const pairs = new Map<string, { a: string; b: string; duration: number; count: number }>();
@@ -111,6 +117,9 @@ export function projectAgreement(a: ProjectAnalysis, key: string, secondId: numb
   }
   return {
     n: p.n,
+    alignment: clock ? ('clock' as const) : ('elapsed' as const),
+    codedByBothMs: p.n * 1000,
+    observedMs: first.duration,
     po: p.po === null || q.po === null ? null : (p.po + q.po) / 2,
     k: p.k === null || q.k === null ? null : (p.k + q.k) / 2,
     diff: p.diff,

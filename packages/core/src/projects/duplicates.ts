@@ -34,11 +34,14 @@ export function projectDuplicates(data: ProjectData, sources: ProjectChronicle[]
   for (const a of entries)
     for (const b of entries) {
       if (
-        a.o.periods.length >= b.o.periods.length ||
+        a.o.periods.length > b.o.periods.length ||
+        (a.o.periods.length === b.o.periods.length && a.o.id >= b.o.id) ||
         (a.o.timeZone === null) !== (b.o.timeZone === null)
       )
         continue;
-      if (a.sets.some((list) => list.every((k) => b.keys.has(k))))
+      // A stopwatch session of one or two readings fits inside any recording.
+      const least = a.o.timeZone === null ? 3 : 1;
+      if (a.sets.some((list) => list.length >= least && list.every((k) => b.keys.has(k))))
         hits.set(a.o.id + '/' + b.o.id, { sourceId: a.o.id, mergedId: b.o.id });
     }
   return [...hits.values()];

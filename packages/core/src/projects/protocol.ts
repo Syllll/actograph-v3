@@ -1,7 +1,7 @@
 import { ProtocolItemActionEnum } from '../enums';
 import { splitCategoryObservables } from '../statistics';
 import { normalizeGraphColor } from '../utils/graph-color';
-import { colorsForObservables, getGraphPalette } from '../utils/graph-palettes';
+import { farthestColor, isDistinctColor, PROJECT_POINT_COLOR } from './colors';
 import { ProjectData, ProjectSource, ProjectMember, projectName, check, required } from './model';
 import { IProtocolItem } from '../types';
 
@@ -46,6 +46,9 @@ const target = (node: ProjectNode) => (node.link && node.link !== 'apart' ? node
 export function reconcileProject(input: ProjectData, sources: ProjectSource[]): ProjectProtocol {
   const sourcesById = new Map(sources.map((o) => [o.id, o]));
   const members: ProjectMember[] = input.members.map((m) => ({ ...m, bindings: [] }));
+  // Decisions about items that are absent for now (a Parcours, a removed
+  // observable) wait here with their identifiers until the item comes back.
+  const earlier = input.members.map((m) => new Map([...(m.dormant ?? []), ...m.bindings]));
   const data = { ...input, members, links: {} as Record<string, string> };
   const nodes = new Map<string, ProjectNode>();
   const entries: Entry[] = [];
@@ -54,7 +57,7 @@ export function reconcileProject(input: ProjectData, sources: ProjectSource[]): 
     const source = sourcesById.get(member.observationId);
     check(source);
     if (source.parcours) return;
-    const old = new Map(input.members[i].bindings);
+    const old = earlier[i];
     bindings.set(source.id, old);
     for (const item of source.items) {
       const kind = item.action === ProtocolItemActionEnum.Discrete ? 'discrete' : 'continuous';
@@ -80,18 +83,22 @@ export function reconcileProject(input: ProjectData, sources: ProjectSource[]): 
             ? originals.get(origin) ?? (!nodes.has(old) ? old : undefined)
             : names.get(name);
         let key = known ?? prefix + data.nextKey++;
+        const used = occupied.get(entry.member.observationId) ?? new Set<string>();
         if (!category) {
           // A new or restored chronicle may contain BOTH categories of
           // an earlier match. Never superpose its two independent timelines.
-          const used = occupied.get(entry.member.observationId) ?? new Set<string>();
           const link = input.links[key];
           const effective = link && link !== 'apart' ? link : key;
           if (used.has(effective)) {
             key = prefix + data.nextKey++;
             used.add(key);
           } else used.add(effective);
-          occupied.set(entry.member.observationId, used);
-        }
+        } else if (used.has(key)) {
+          // Two observables of one chronicle never share their own key.
+          key = prefix + data.nextKey++;
+          used.add(key);
+        } else used.add(key);
+        occupied.set(entry.member.observationId, used);
         if (stable && !originals.has(origin)) originals.set(origin, key);
         if (!names.has(name)) names.set(name, key);
         let node = nodes.get(key);
@@ -166,45 +173,76 @@ export function reconcileProject(input: ProjectData, sources: ProjectSource[]): 
     if (target(n) === n.key) cat.codes.push({ ...n, ids });
     if ((ids.length && ids.length < cat.ids.length) || target(n) !== n.key) extras.push(n);
   }
+  let rank = 0;
   for (const cat of categories) {
-    const taken = new Set<string>();
+    const taken: string[] = [];
     const uncolored = [];
+    const discrete = cat.kind === 'discrete';
     for (const code of cat.codes) {
       code.color = data.display.colors[code.key];
-      if (code.color) taken.add(code.color.toLowerCase());
+      if (code.color) taken.push(code.color);
     }
     for (const code of cat.codes) {
       if (code.color) continue;
       const color = preferred.get(code.key);
-      if (!color || taken.has(color.toLowerCase())) uncolored.push(code);
+      if (!color || (!discrete && !isDistinctColor(color, taken))) uncolored.push(code);
       else {
         code.color = color;
-        taken.add(color.toLowerCase());
+        taken.push(color);
       }
     }
-    if (!uncolored.length) continue;
-    const palette = colorsForObservables(getGraphPalette(null), Math.min(128, cat.codes.length));
-    let cursor = 0;
-    for (const code of uncolored) {
-      let color: string;
-      do {
-        color =
-          palette[cursor] ?? '#' + ((cursor * 2654435761) & 0xffffff).toString(16).padStart(6, '0');
-        cursor++;
-      } while (taken.has(color.toLowerCase()));
-      code.color = color;
-      taken.add(color.toLowerCase());
+    if (discrete) {
+      for (const code of uncolored) code.color = PROJECT_POINT_COLOR;
+      continue;
     }
+    for (const code of uncolored) {
+      code.color = farthestColor(rank, taken);
+      taken.push(code.color);
+    }
+    if (cat.codes.length) rank++;
+  }
+  const dormantKeys = new Set<string>();
+  data.members.forEach((m, i) => {
+    const present = new Set(m.bindings.map(([id]) => id));
+    const dormant = [...earlier[i]].filter(([id]) => !present.has(id));
+    if (dormant.length) m.dormant = dormant;
+    else delete m.dormant;
+    for (const [, key] of dormant) dormantKeys.add(key);
+  });
+  for (const key of dormantKeys) {
+    const to = input.links[key];
+    if (to && !(key in data.links) && (to === 'apart' || nodes.has(to) || dormantKeys.has(to)))
+      data.links[key] = to;
   }
   const { colors, categories: views } = data.display;
   data.display = {
     ...data.display,
-    colors: Object.fromEntries(Object.entries(colors).filter(([key]) => nodes.get(key)?.category)),
+    colors: Object.fromEntries(
+      Object.entries(colors).filter(
+        ([key]) => nodes.get(key)?.category || (dormantKeys.has(key) && key.startsWith('o')),
+      ),
+    ),
     categories: Object.fromEntries(
-      Object.entries(views).filter(([key]) => nodes.has(key) && !nodes.get(key)?.category),
+      Object.entries(views).filter(
+        ([key]) =>
+          (nodes.has(key) && !nodes.get(key)?.category) ||
+          (dormantKeys.has(key) && key.startsWith('c')),
+      ),
     ),
   };
-  return { data, nodes: all, categories, extras, pending: extras.filter((n) => !n.link) };
+  const half = (n: ProjectNode) => (owners.get(n.key)?.size ?? 0) * 2;
+  const apart = new Set(
+    all
+      .filter((n) => n.category && n.link === 'apart')
+      .map((n) => n.category + '|' + projectName(n.name)),
+  );
+  const pending = extras.filter(
+    (n) =>
+      !n.link &&
+      half(n) <= required(byKey.get(n.category ?? '')).ids.length &&
+      !apart.has(n.category + '|' + projectName(n.name)),
+  );
+  return { data, nodes: all, categories, extras, pending };
 }
 
 export function projectOverlap(candidate: ProjectSource, others: ProjectSource[]) {
@@ -212,18 +250,44 @@ export function projectOverlap(candidate: ProjectSource, others: ProjectSource[]
     o.items.map((c) => ({
       name: c.name,
       key: JSON.stringify([c.action ?? 'continuous', projectName(c.name)]),
-      codes: splitCategoryObservables(c).stateObservables.map((i) => projectName(i.name)),
+      codes: splitCategoryObservables(c).stateObservables.map((i) => ({
+        name: i.name,
+        key: projectName(i.name),
+      })),
     }));
   const union = new Map<string, Set<string>>();
+  const labels = new Map<string, string>();
+  const codeLabels = new Map<string, string>();
   for (const c of others.flatMap(keys)) {
     const set = union.get(c.key) ?? new Set<string>();
-    c.codes.forEach((x) => set.add(x));
+    labels.set(c.key, labels.get(c.key) ?? c.name);
+    for (const x of c.codes) {
+      set.add(x.key);
+      codeLabels.set(c.key + x.key, codeLabels.get(c.key + x.key) ?? x.name);
+    }
     union.set(c.key, set);
   }
   const mine = keys(candidate);
   const common = mine
-    .filter((c) => c.codes.some((x) => union.get(c.key)?.has(x)))
+    .filter((c) => c.codes.some((x) => union.get(c.key)?.has(x.key)))
     .map((c) => c.name);
+  // Names present only in the candidate, and names it lacks.
+  const extra: string[] = [];
+  const missing: string[] = [];
+  const own = new Set(mine.map((c) => c.key));
+  for (const c of mine) {
+    const theirs = union.get(c.key);
+    if (!theirs) extra.push(c.name);
+    else for (const x of c.codes) if (!theirs.has(x.key)) extra.push(x.name);
+  }
+  for (const [key, theirs] of union) {
+    if (!own.has(key)) missing.push(required(labels.get(key)));
+    else {
+      const mineCodes = new Set(mine.find((c) => c.key === key)?.codes.map((x) => x.key));
+      for (const code of theirs)
+        if (!mineCodes.has(code)) missing.push(required(codeLabels.get(key + code)));
+    }
+  }
   return {
     common,
     same:
@@ -231,7 +295,10 @@ export function projectOverlap(candidate: ProjectSource, others: ProjectSource[]
       mine.every(
         (c) =>
           union.get(c.key)?.size === c.codes.length &&
-          c.codes.every((x) => union.get(c.key)?.has(x)),
+          c.codes.every((x) => union.get(c.key)?.has(x.key)),
       ),
+    extra,
+    missing,
+    differences: [...new Set([...extra, ...missing])],
   };
 }

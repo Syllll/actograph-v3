@@ -67,8 +67,22 @@ export function validateData(p: ProjectData, maxMembers = 300) {
   const byId = new Map(p.members.map((m) => [m.observationId, m]));
   check(byId.size === p.members.length);
   for (const m of p.members) {
-    fields(m, 'observationId values secondOf bindings');
+    fields(m, 'observationId values secondOf bindings dormant');
     check(validId(m.observationId) && Array.isArray(m.bindings));
+    if (m.dormant !== undefined)
+      check(
+        Array.isArray(m.dormant) &&
+          m.dormant.length <= 10000 &&
+          m.dormant.every(
+            (d) =>
+              Array.isArray(d) &&
+              d.length === 2 &&
+              typeof d[0] === 'string' &&
+              d[0].length <= 100 &&
+              typeof d[1] === 'string' &&
+              /^[oc][cd][1-9]\d{0,9}$/.test(d[1]),
+          ),
+      );
     check(
       m.secondOf === null ||
         (m.secondOf !== m.observationId && byId.get(m.secondOf)?.secondOf === null),
