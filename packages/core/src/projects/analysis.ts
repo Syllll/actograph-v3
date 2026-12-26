@@ -69,8 +69,11 @@ export function projectRows(input: ProjectData, sources: ProjectChronicle[]) {
   const parents = new Map(
     protocol.categories.flatMap((c) => c.codes.map((n) => [n.key, c.key] as const)),
   );
-  const resolve = (key: string) =>
-    data.links[key] && data.links[key] !== 'apart' ? data.links[key] : key;
+  // Persisted links can refer to an absent observable or a converted Parcours.
+  // Only the reconciled nodes carry matches that apply to the current rows.
+  const active = new Map<string, string>();
+  for (const n of protocol.nodes) if (n.link && n.link !== 'apart') active.set(n.key, n.link);
+  const resolve = (key: string) => active.get(key) ?? key;
   const rows = data.members.map((member): ProjectRow => {
     const source = required(byId.get(member.observationId));
     const bindings = new Map(member.bindings);

@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { ProjectError } from '@actograph/core';
+import * as projectFiles from '@actograph/core/projects/file';
 import { DataSource } from 'typeorm';
 import { AllEntities } from '../../database/all-entities';
 import { Observation } from '../observations/entities/observation.entity';
@@ -41,6 +42,7 @@ describe('projects service', () => {
     service = new ProjectsService(db);
   });
   afterEach(async () => {
+    jest.restoreAllMocks();
     await db.destroy();
     process.env = env;
   });
@@ -75,6 +77,80 @@ describe('projects service', () => {
       );
     return o.id;
   };
+
+  it('counts only visible pairs and restores a dormant pair after a rename', async () => {
+    const a = await chronicle('A');
+    const b = await chronicle('B');
+    const p = await service.run((m) =>
+      service.create(m, user.id, {
+        name: 'P',
+        add: [b, a],
+        assignments: [{ observationId: b, secondOf: a }],
+      }),
+    );
+    const summary = async () => (await service.list(db.manager, user.id, b))[0];
+    expect(await summary()).toMatchObject({
+      observationIds: [b, a],
+      secondCodings: 1,
+    });
+    await db.manager.softDelete(Observation, a);
+    expect(await summary()).toMatchObject({
+      observationIds: [b],
+      secondCodings: 0,
+    });
+    const read = () => service.run((m) => service.read(m, user.id, p.id));
+    const { project } = await read();
+    expect(project.members[0].secondOf).toBeNull();
+    await service.run((m) =>
+      service.update(m, user.id, p.id, project.revision, { name: 'Renommé' }),
+    );
+    await db.manager.restore(Observation, a);
+    expect((await read()).project.members[0].secondOf).toBe(a);
+    expect((await summary()).secondCodings).toBe(1);
+  });
+
+  it('keeps a new pair when its reference had a dormant reference of its own', async () => {
+    const a = await chronicle('A');
+    const b = await chronicle('B');
+    const c = await chronicle('C');
+    const p = await service.run((m) =>
+      service.create(m, user.id, {
+        name: 'P',
+        add: [a, b, c],
+        assignments: [{ observationId: b, secondOf: a }],
+      }),
+    );
+    const read = () => service.run((m) => service.read(m, user.id, p.id));
+    await db.manager.softDelete(Observation, a);
+    const { project } = await read();
+    await service.run((m) =>
+      service.update(m, user.id, p.id, project.revision, {
+        assignments: [{ observationId: c, secondOf: b }],
+      }),
+    );
+    await db.manager.restore(Observation, a);
+    expect((await read()).project.members.map((x) => x.secondOf)).toEqual([
+      null,
+      null,
+      b,
+    ]);
+    expect((await service.list(db.manager, user.id))[0].secondCodings).toBe(1);
+  });
+
+  it('checks the web export size including project settings and bindings', async () => {
+    const a = await chronicle('A');
+    const p = await service.run((m) =>
+      service.create(m, user.id, { name: 'Étude', add: [a] }),
+    );
+    const write = () => service.exportFile(db.manager, user.id, p.id);
+    const file = await write();
+    jest
+      .spyOn(projectFiles, 'projectFileMaxBytes')
+      .mockReturnValue(Buffer.byteLength(file) - 1);
+    await expect(write()).rejects.toEqual(
+      new ProjectError('PROJECT_TOO_LARGE'),
+    );
+  });
 
   it('names the chronicle when a project cannot be exported', async () => {
     const a = await chronicle('Bonne');
