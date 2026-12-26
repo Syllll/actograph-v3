@@ -80,6 +80,18 @@ function current(expected: string, project: Project) {
   if (expected !== project.revision)
     throw new ConflictException('PROJECT_CONFLICT');
 }
+
+type Coding = { observationId: number; secondOf: number | null };
+/** A trashed reference leaves its second codings independent, including in
+ * the list. Older projects can also have a chain after a trash restore. */
+function activePairs(members: Coding[]) {
+  const visible = new Set(members.map((x) => x.observationId));
+  const pairs = new Map<number, number>();
+  for (const { observationId, secondOf } of members)
+    if (secondOf && visible.has(secondOf)) pairs.set(observationId, secondOf);
+  return new Map([...pairs].filter(([, id]) => !pairs.has(id)));
+}
+
 function snapshot(
   entity: ProjectEntity,
   data: ProjectData,
@@ -172,21 +184,24 @@ export class ProjectsService {
       .select(['pm.projectId', 'pm.observationId', 'pm.configuration'])
       .orderBy('pm.position')
       .getMany();
-    const ids = new Map<number, number[]>();
-    const seconds = new Map<number, number>();
+    const members = new Map<number, Coding[]>();
     for (const row of rows) {
-      const list = ids.get(row.projectId) ?? [];
-      list.push(row.observationId);
-      ids.set(row.projectId, list);
-      if (JSON.parse(row.configuration).secondOf)
-        seconds.set(row.projectId, (seconds.get(row.projectId) ?? 0) + 1);
+      const list = members.get(row.projectId) ?? [];
+      list.push({
+        observationId: row.observationId,
+        secondOf: JSON.parse(row.configuration).secondOf,
+      });
+      members.set(row.projectId, list);
     }
     return projects
-      .map((p) => ({
-        ...p,
-        observationIds: ids.get(p.id) ?? [],
-        secondCodings: seconds.get(p.id) ?? 0,
-      }))
+      .map((p) => {
+        const list = members.get(p.id) ?? [];
+        return {
+          ...p,
+          observationIds: list.map((x) => x.observationId),
+          secondCodings: activePairs(list).size,
+        };
+      })
       .filter(
         (p) =>
           observationId === undefined ||
@@ -303,20 +318,13 @@ export class ProjectsService {
       })),
     };
     // A reference in the trash stays dormant. Restoring it restores the pair.
-    const seconds = new Set(
-      raw.members
-        .filter((x) => x.secondOf && visible.has(x.secondOf))
-        .map((x) => x.observationId),
-    );
+    const pairs = activePairs(raw.members);
     const normalized = editProject(
       {
         ...raw,
         members: raw.members.map((x) => ({
           ...x,
-          secondOf:
-            x.secondOf && visible.has(x.secondOf) && !seconds.has(x.secondOf)
-              ? x.secondOf
-              : null,
+          secondOf: pairs.get(x.observationId) ?? null,
         })),
       },
       observations.map(source),
@@ -422,12 +430,16 @@ export class ProjectsService {
       -1,
       ...[...old.values()].map((r) => r.position),
     );
+    // A member chosen as a new reference can no longer be a second coding
+    // itself. Restoring its old reference must not undo the new pairing.
+    const references = new Set(members.map((x) => x.secondOf));
     const rows = members.map(
       ({ observationId, values, secondOf, bindings, dormant }, i) => {
         const prior = old.get(observationId);
         const ref = prior && JSON.parse(prior.configuration).secondOf;
         if (
           hiddenIds.has(ref) &&
+          !references.has(observationId) &&
           !editedSeconds.has(observationId) &&
           secondOf === null
         )
@@ -714,6 +726,7 @@ export class ProjectsService {
       for (const o of observations)
         if (!parsedItems(o))
           throw new ProjectError('PROJECT_EXPORT_CHRONICLE', o.name);
+      const maxBytes = projectFileMaxBytes(isWebMode());
       let bytes = 0;
       const chronicles = [];
       for (const batch of await this.readingBatches(m, observations)) {
@@ -733,13 +746,20 @@ export class ProjectsService {
               : null,
           });
           bytes += Buffer.byteLength(JSON.stringify(chronic));
-          if (bytes > projectFileMaxBytes(isWebMode()))
-            throw new ProjectError('PROJECT_TOO_LARGE');
+          if (bytes > maxBytes) throw new ProjectError('PROJECT_TOO_LARGE');
           chronicles.push(chronic);
         }
       }
       await breathe();
-      return writeProjectFile(project, observations.map(source), chronicles);
+      // The import limit also covers project settings, bindings and JSON syntax.
+      const content = writeProjectFile(
+        project,
+        observations.map(source),
+        chronicles,
+      );
+      if (Buffer.byteLength(content) > maxBytes)
+        throw new ProjectError('PROJECT_TOO_LARGE');
+      return content;
     });
   }
 

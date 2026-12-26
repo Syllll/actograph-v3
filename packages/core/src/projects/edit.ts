@@ -233,8 +233,9 @@ export function editProject(
           a.kind === b.kind &&
           (!b.link || b.link === 'apart'),
       );
-      // Flatten incoming links. One source cannot contribute overlapping timelines.
+      const redirects = new Map([[from, to]]);
       if (!a.category) {
+        // One source cannot contribute overlapping timelines.
         const owners = new Set(
           nodes
             .filter((n) => n.key === to || n.link === to)
@@ -255,11 +256,20 @@ export function editProject(
         for (const n of nodes)
           if (n.category === from && !n.link) {
             const peer = peers.get(projectName(n.name));
-            if (peer) data.links[n.key] = peer;
+            if (peer) redirects.set(n.key, peer);
           }
       }
-      for (const k of Object.keys(data.links)) if (data.links[k] === from) data.links[k] = to;
-      data.links[from] = to;
+      // Move incoming matches together, including those of homonymous codes
+      // matched automatically when joining two categories.
+      for (const [k, old] of Object.entries(data.links)) {
+        const next = redirects.get(old);
+        if (next) data.links[k] = next;
+      }
+      for (const [key, destination] of redirects) {
+        // Selecting this destination supersedes any suspended outgoing match.
+        if (data.links[destination] !== 'apart') delete data.links[destination];
+        data.links[key] = destination;
+      }
     }
   }
   return reconcileProject(data, sources).data;

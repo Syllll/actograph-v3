@@ -209,10 +209,12 @@ export function reconcileProject(input: ProjectData, sources: ProjectSource[]): 
     else delete m.dormant;
     for (const [, key] of dormant) dormantKeys.add(key);
   });
-  for (const key of dormantKeys) {
-    const to = input.links[key];
-    if (to && !(key in data.links) && (to === 'apart' || nodes.has(to) || dormantKeys.has(to)))
-      data.links[key] = to;
+  // Either end of a match may disappear temporarily. Keep that decision in
+  // storage only. A shared key is still active if any member supplies it.
+  const absent = (key: string) => !nodes.has(key) && dormantKeys.has(key);
+  for (const [key, to] of Object.entries(input.links)) {
+    if (absent(key) && (to === 'apart' || nodes.has(to) || absent(to))) data.links[key] = to;
+    else if (nodes.has(key) && absent(to)) data.links[key] = to;
   }
   const { colors, categories: views } = data.display;
   data.display = {

@@ -1,0 +1,45 @@
+{
+  "version": "3.4.1",
+  "date": "2026-12-26",
+  "targets": ["desktop-test"],
+  "fr": {
+    "title": "Passer d’une chronique à l’autre dans un projet",
+    "summary": [
+      "Quand vous changez de chronique, la page et le protocole suivent la chronique ouverte. Créer un Parcours depuis un projet ouvre son Atelier.",
+      "Les comparaisons conservent vos rapprochements et vos réglages, même après plusieurs modifications rapides."
+    ],
+    "details": {
+      "fixed": [
+        "Sur la page Protocole, les flèches du projet affichent les catégories de la nouvelle chronique. Vous ne risquez plus de modifier celles de la précédente.",
+        "Un projet qui finit de charger ne prend plus la place de la chronique que vous venez d’ouvrir. Après une conversion, la liste et ses filtres indiquent le nouveau type.",
+        "Si la nouvelle chronique ne peut pas s’ouvrir, le protocole choisi à la création ne remplace plus celui de la chronique restée ouverte.",
+        "Un protocole illisible est signalé dans le choix des chroniques et ne bloque plus la sélection des autres.",
+        "Modifier à la suite plusieurs critères, couleurs ou réglages de calcul conserve chaque changement.",
+        "Rapprocher deux catégories conserve les regroupements d’observables déjà faits. Si une chronique devient un Parcours, les autres restent comparables et les rapprochements reprennent quand elle revient en saisie manuelle.",
+        "Un second codage peut redevenir principal même dans un projet de deux chroniques. Le décompte et les paires restent cohérents après un passage par la corbeille.",
+        "Sur le graphe, deux relevés simultanés de catégories différentes gardent leur propre libellé. Une ancienne vidéo inactive ne masque plus une chronique datée dans la vue en heure réelle.",
+        "Les statistiques avancées restent utilisables si la catégorie choisie comme condition disparaît."
+      ]
+    }
+  },
+  "en": {
+    "title": "Switching between chronicles in a project",
+    "summary": [
+      "The page and protocol now follow the chronicle you open. Creating a Pathway from a project opens its Workshop.",
+      "Comparisons keep your matches and settings, even when you make several changes in quick succession."
+    ],
+    "details": {
+      "fixed": [
+        "On the Protocol page, the project arrows show the new chronicle’s categories. You can no longer accidentally edit the previous chronicle’s categories.",
+        "A project that finishes loading no longer replaces a chronicle you just opened. After a conversion, the list and its filters reflect the new type.",
+        "If a new chronicle cannot open, the protocol you selected when creating it no longer replaces the one in the chronicle that stayed open.",
+        "The chronicle picker flags unreadable protocols and still lets you select other chronicles.",
+        "Changing several criteria, colours or calculation settings in quick succession preserves each change.",
+        "Matching two categories preserves existing observable groups. If you convert a chronicle to a Pathway, the others remain comparable and its matches take effect again when you switch back to manual entry.",
+        "A second coding can become a primary coding again even in a two-chronicle project. Counts and pairs stay consistent when you move a chronicle to the trash and restore it.",
+        "On the graph, simultaneous readings in different categories keep their own labels. An inactive video no longer hides a dated chronicle from the clock time view.",
+        "Advanced statistics remain available if the category selected as a condition disappears."
+      ]
+    }
+  }
+}

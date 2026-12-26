@@ -88,6 +88,9 @@ export const notice = (message: string) => Notify.create({ type: 'positive', mes
 /** Saves wait for each other: the next one starts from the revision the last one produced. */
 let queue: Promise<unknown> = Promise.resolve();
 let waiting = 0;
+// The API replaces whole settings, display and member values. Build these edits
+// from the latest revision when dequeued, including after a confirmed retry.
+type QueuedEdit = ProjectEdit | ((latest: Project) => ProjectEdit);
 
 export function useProjectData() {
   const { t, locale } = useI18n();
@@ -128,15 +131,15 @@ export function useProjectData() {
       if (seq === listId) report(e);
     }
   }
-  async function load(id: number) {
+  async function load(id: number, stillWanted = () => true) {
     const seq = ++loadId;
     try {
       const data = await projectService.analysis(id);
-      if (seq !== loadId) return false;
+      if (seq !== loadId || !stillWanted()) return false;
       accept(data);
       return true;
     } catch (e) {
-      if (seq === loadId) report(e);
+      if (seq === loadId && stillWanted()) report(e);
       return false;
     }
   }
@@ -145,7 +148,7 @@ export function useProjectData() {
     snapshot.value = undefined;
     prepared.value = undefined;
   }
-  async function save(edit: ProjectEdit, target?: Project): Promise<boolean> {
+  async function save(edit: QueuedEdit, target?: Project): Promise<boolean> {
     const id = target?.id ?? current.value?.id;
     // A project read before this save was queued is as fresh as the screen was.
     const fresh = target && target.revision === current.value?.revision;
@@ -159,11 +162,12 @@ export function useProjectData() {
       if (!--waiting) busy.value = false;
     }
   }
-  async function persist(edit: ProjectEdit, given: Project | undefined, intended?: number): Promise<boolean> {
+  async function persist(request: QueuedEdit, given: Project | undefined, intended?: number): Promise<boolean> {
     const target = given ?? (current.value?.id === intended ? current.value : undefined);
     if (!target) return false;
     const id = target.id;
     try {
+      const edit = typeof request === 'function' ? request(target) : request;
       const next = await projectService.update(target, edit);
       const old = snapshot.value;
       if (old?.project.id === id) {
@@ -200,7 +204,7 @@ export function useProjectData() {
             ok: t('projects.apply'),
           })
         )
-          return await persist(edit, latest.project, id);
+          return await persist(request, latest.project, id);
       } else report(e);
       return false;
     }

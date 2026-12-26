@@ -98,10 +98,13 @@
                 <div v-else-if="o.source.status !== 'ready'" class="text-weight-medium">
                   <q-icon name="warning" />{{ $t('projects.' + o.source.status) }}
                 </div>
+                <div v-if="o.secondOf && !project.criteria.length" class="chronicles-second">
+                  {{ $t('projects.second') }}
+                </div>
               </td>
               <td>{{ date(o.source) }}</td>
               <td class="text-right">{{ fd(o.duration, false) }}</td>
-              <td v-if="o.secondOf" :colspan="project.criteria.length || 1" class="chronicles-second">
+              <td v-if="o.secondOf && project.criteria.length" :colspan="project.criteria.length" class="chronicles-second">
                 {{ $t('projects.second') }}
               </td>
               <template v-else>
@@ -152,11 +155,13 @@ export default defineComponent({
       primary.value.flatMap((o) => [o, ...view.value.rows.filter((s) => s.secondOf === o.observationId)])
     );
     const references = computed(() => new Set(rows.value.map((o) => o.secondOf)));
-    function pick(o: ProjectRow, id: string, v: string | null) {
-      const values = { ...o.values };
-      if (v) values[id] = v;
-      else delete values[id];
-      void p.save({ assignments: [{ observationId: o.observationId, values }] });
+    function pick({ observationId }: ProjectRow, id: string, v: string | null) {
+      void p.save(({ members }) => {
+        const values = { ...members.find((m) => m.observationId === observationId)?.values };
+        if (v) values[id] = v;
+        else delete values[id];
+        return { assignments: [{ observationId, values }] };
+      });
     }
     async function second(o: ProjectRow) {
       const base = project.value;
@@ -187,7 +192,8 @@ export default defineComponent({
       unreadable,
       compact: compactWorkspace,
       example: computed(() => project.value.criteria[0]?.values[0]?.name ?? ''),
-      canSecond: (o: ProjectRow) => !references.value.has(o.observationId) && primary.value.length > 1,
+      canSecond: (o: ProjectRow) =>
+        !!o.secondOf || (!references.value.has(o.observationId) && primary.value.length > 1),
       editId: ref<string | null>(null),
       references,
       second,

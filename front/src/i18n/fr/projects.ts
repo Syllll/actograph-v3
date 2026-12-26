@@ -84,6 +84,7 @@ export default {
   parcoursNoProject: 'Un Parcours ne peut pas être ajouté à un projet.',
   unset: 'À préciser',
   unreadable: 'Protocole illisible, hors calcul. Retirez-la du projet ou corrigez son protocole.',
+  unreadableChoice: 'Protocole illisible. Corrigez-le pour comparer cette chronique et exporter le projet.',
   second: 'Second codage, sert à l’onglet Accord',
   secondCodings: '0 | 1 second codage | {count} seconds codages',
   secondOf: 'Second codage de…',

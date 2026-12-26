@@ -10,7 +10,7 @@ import {
 import { calculateSessionGaps } from '../utils/reading-sessions';
 import { hasMissingStopReading } from '../utils/reading-recording-state';
 import { getCalendarDateParts, getObservationTimeZone } from '../utils/observation-time-zone';
-import { resolveChronicleType } from '../chronicle-types';
+import { readChronicleFacts, resolveChronicleType } from '../chronicle-types';
 import { ProjectSource } from './model';
 
 export type ProjectInterval = [start: number, end: number];
@@ -78,7 +78,7 @@ export function prepareProjectChronicle(
     ...source,
     startMs: start?.getTime() ?? null,
     timeZone:
-      o.mode === ObservationModeEnum.Chronometer || o.videoPath
+      readChronicleFacts(o).timeBasis === 'chronometer'
         ? null
         : getObservationTimeZone(o.meta) ?? '',
     status: source.parcours ? 'parcours' : empty ? 'empty' : unfinished ? 'unfinished' : 'ready',

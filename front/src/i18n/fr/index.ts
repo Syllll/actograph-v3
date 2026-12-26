@@ -230,6 +230,7 @@ export default {
     deleteSuccess: 'La chronique « {name} » a été supprimée.',
     deleteError: 'La chronique n’a pas pu être supprimée. Vos données sont conservées.',
     createError: 'Erreur lors de la création de la chronique',
+    createdNotOpened: 'La chronique « {name} » a été créée, mais elle n’a pas pu être ouverte. Aucun protocole n’a été copié.',
     importSuccess: 'Chronique importée avec succès',
     importError: 'Erreur lors de l\'import de la chronique',
     exportNoChronicle: 'Aucune chronique chargée à exporter',

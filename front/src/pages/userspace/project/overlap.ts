@@ -1,4 +1,29 @@
-import { projectName, splitCategoryObservables, type ProjectSource } from '@actograph/core';
+import {
+  projectName,
+  projectSource,
+  splitCategoryObservables,
+  type ProjectObservation,
+  type ProjectSource,
+} from '@actograph/core';
+
+export type ProjectChoice = ProjectSource & { unreadable?: boolean };
+/** Keep the same time basis as the chronicle and isolate unreadable protocols
+ * so a single damaged entry cannot prevent choosing any other chronicle. */
+export function projectChoice(
+  row: Omit<ProjectObservation, 'items'> & { protocol?: { items?: string } }
+): ProjectChoice {
+  try {
+    const items = JSON.parse(row.protocol?.items ?? '[]');
+    const valid = (item: ProjectSource['items'][number]): boolean =>
+      typeof item?.id === 'string' &&
+      typeof item.name === 'string' &&
+      (item.children === undefined || (Array.isArray(item.children) && item.children.every(valid)));
+    if (Array.isArray(items) && items.every(valid)) return projectSource({ ...row, items });
+  } catch {
+    // The project API also treats invalid JSON as an empty protocol.
+  }
+  return { ...projectSource({ ...row, items: [] }), unreadable: true };
+}
 
 interface Code {
   key: string;

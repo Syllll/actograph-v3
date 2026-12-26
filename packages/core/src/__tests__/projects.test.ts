@@ -176,6 +176,21 @@ it('merges and undoes categories and their homonyms', () => {
   expect(reconcileProject(undone, sources).categories).toHaveLength(2);
 });
 
+it('retains existing fine-to-broad matches through a category match', () => {
+  const sources = [
+    source(1, [cat('Action', ['Lire'])], [start(), mark(0, 'Lire'), stop()]),
+    source(2, [cat('Tâche', ['Lire', 'L1'])], [start(), mark(0, 'L1'), stop()]),
+  ];
+  const p = project(sources);
+  const [action, task] = reconcileProject(p, sources).categories;
+  const [whole, part] = task.codes;
+  const linked = editProject(p, sources, { link: { from: part.key, to: whole.key } });
+  const merged = editProject(linked, sources, { link: { from: task.key, to: action.key } });
+  const result = analyzeProject(merged, sources);
+  expect(result.lines).toHaveLength(1);
+  expect(result.lines[0].shares[0].mean).toBe(100);
+});
+
 it('never fills an absent observable, averages chronicles, keeps unset and private profiles apart', () => {
   const sources = [
     source(1),
@@ -421,7 +436,13 @@ it('keeps values by id across renames and excludes unfinished manual and video s
     readings,
   );
   const video = prepareProjectChronicle(
-    { id: 4, name: 'Vidéo', items: [activity], videoPath: 'session.mp4' },
+    {
+      id: 4,
+      name: 'Vidéo',
+      items: [activity],
+      mode: ObservationModeEnum.Chronometer,
+      videoPath: 'session.mp4',
+    },
     readings,
   );
   const sources = [source(1), source(2), manual, video];
@@ -699,6 +720,25 @@ describe('agreement between two codings', () => {
     });
   });
 
+  it('keeps the clock on calendar recordings with an inactive video path', () => {
+    const first = source(1);
+    for (const mode of [ObservationModeEnum.Calendar, null, undefined]) {
+      const late = prepareProjectChronicle(
+        {
+          id: 2,
+          name: 'Saisie importée',
+          items: [activity],
+          mode,
+          videoPath: 'ancienne.mp4',
+          meta: { entryMode: 'manual', timeZone: 'Europe/Paris' },
+        },
+        [start(3), mark(3, 'A'), stop(10)],
+      );
+      expect(projectClock(late)).toBe(2000);
+      expect(agree([first, late])).toMatchObject({ alignment: 'clock', codedByBothMs: 7000 });
+    }
+  });
+
   it('keeps elapsed time for a stopwatch and reports how much both coded', () => {
     const first = chrono(1, [start(), mark(0, 'A'), mark(50, 'B'), stop(100)]);
     const short = chrono(2, [start(), mark(0, 'A'), mark(50, 'B'), stop(70)]);
@@ -759,6 +799,48 @@ describe('protocol memory', () => {
     expect(back.links).toEqual(p.links);
     expect(back.members[1].bindings).toEqual(p.members[1].bindings);
     expect(back.members[1].dormant).toBeUndefined();
+  });
+
+  it('suspends incoming links when their target becomes a Parcours and restores them on return', () => {
+    const { p, sources } = link();
+    const converted = prepareProjectChronicle(
+      { ...sources[0], meta: { entryMode: 'manual', chronicleType: 'parcours' } },
+      [],
+    );
+    const remaining = source(2, sources[1].items, [start(), mark(0, 'L1'), mark(5, 'L2'), stop()]);
+    const away = editProject(p, [converted, remaining], {});
+    const result = analyzeProject(away, [converted, remaining]);
+    expect(result.protocol.categories[0].codes.map((c) => c.name)).toEqual(['L1', 'L2']);
+    expect(result.lines.map((l) => l.shares[0].mean)).toEqual([50, 50]);
+    const back = editProject(away, [sources[0], remaining], {});
+    expect(back.links).toEqual(p.links);
+    const restored = analyzeProject(back, [sources[0], remaining]);
+    expect(restored.protocol.categories[0].codes.map((c) => c.name)).toEqual(['Lire']);
+    expect(restored.rows[1].metrics[restored.lines[0].code].onPercentage).toBe(100);
+  });
+
+  it('still computes a shared observable when the one it counted with is absent', () => {
+    const first = source(1, [named('Act', ['Lire', 'L1'])]);
+    const second = source(2, [named('Act', ['L1'])], [start(), mark(0, 'L1'), stop()]);
+    const sources = [first, second];
+    const p = project(sources);
+    const [whole, part] = reconcileProject(p, sources).categories[0].codes;
+    const linked = editProject(p, sources, { link: { from: part.key, to: whole.key } });
+    const remaining = [source(1, [], []), second];
+    const away = editProject(linked, remaining, {});
+    const result = analyzeProject(away, remaining);
+    expect(result.rows[1].metrics[part.key].onDuration).toBe(10000);
+    expect(editProject(away, sources, {}).links).toEqual(linked.links);
+  });
+
+  it('lets a new match override an unavailable target', () => {
+    const { p, sources } = link();
+    const remaining = [source(1, [], []), sources[1]];
+    const away = editProject(p, remaining, {});
+    const [one, two] = reconcileProject(away, remaining).categories[0].codes;
+    const paired = editProject(away, remaining, { link: { from: two.key, to: one.key } });
+    expect(paired.links).toEqual({ [two.key]: one.key });
+    expect(editProject(paired, sources, {}).links).toEqual(paired.links);
   });
 
   it('keeps the decision about an observable removed for a while', () => {

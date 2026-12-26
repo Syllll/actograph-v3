@@ -42,7 +42,7 @@
         </div>
         <list-filters
           v-model="filter"
-          :rows="state.rows"
+          :rows="chronicles"
           :projects="foundProjects.length"
           class="q-mt-sm"
         />
@@ -159,6 +159,7 @@ import { useI18n } from 'vue-i18n';
 import { isWeb } from 'src/platform/runtime';
 import { useAppResume } from 'src/composables/use-app-resume';
 import { catalogue, type Summary } from '@services/projects/index.service';
+import { catalogueRows } from './catalogue-rows';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
 import { useRelativeDay } from 'src/composables/use-relative-day';
@@ -383,12 +384,13 @@ export default defineComponent({
           };
         });
     });
+    const chronicles = computed(() => catalogueRows(state.rows, observation.sharedState.currentObservation));
     const shown = computed(() => {
       const f = filter.value,
         by = state.sortField as 'name' | 'updatedAt' | 'createdAt';
       const rows = [
         ...(!f.length || f.includes('project') ? foundProjects.value : []),
-        ...state.rows.filter((o) => !f.length || f.includes(resolveChronicleType(o))),
+        ...chronicles.value.filter((o) => !f.length || f.includes(resolveChronicleType(o))),
       ];
       return rows.sort((a, b) => {
         if (by === 'name') return a.name.localeCompare(b.name, locale.value);
@@ -416,6 +418,7 @@ export default defineComponent({
       pagination,
       filter,
       foundProjects,
+      chronicles,
       shown,
       summary,
       owners,

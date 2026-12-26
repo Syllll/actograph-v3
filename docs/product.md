@@ -62,7 +62,9 @@ Le nom complet de la chronique ouverte, son type et « Faire une copie » resten
 - **Graphe** aligne les chroniques au départ ou à l’heure réelle. Les chronomètres et les vidéos ont seulement un temps écoulé. Les couleurs choisies ici restent propres au projet. Le graphe s’exporte en SVG et PNG.
 - **Statistiques** donne le même poids à chaque chronique. Un observable prévu mais jamais relevé vaut zéro. Si le protocole ne le prévoit pas, la chronique reste hors de cette moyenne. Les profils propres à un groupe sont présentés séparément. On peut examiner les interruptions, les enchaînements, les activités simultanées et l’accord entre deux codages, puis exporter les tableaux en CSV ou Excel.
 
-Les chroniques vides ou sans fin sont signalées et écartées des moyennes. Les Parcours ne peuvent pas être ajoutés. Une chronique convertie en Parcours reste signalée dans la liste et sort des calculs.
+Les chroniques vides ou sans fin sont signalées et écartées des moyennes. Les Parcours ne peuvent pas être ajoutés. Une chronique convertie en Parcours reste signalée dans la liste et sort des calculs. Si elle redevient une saisie manuelle, ses rapprochements reprennent effet, sauf si vous les avez remplacés entre-temps.
+
+Depuis une chronique du projet, les flèches du bandeau passent à la précédente ou à la suivante. Elles conservent la page si elle figure dans le menu de la nouvelle chronique et si ses relevés le permettent. Par exemple, depuis le Protocole, passer à un Parcours ouvre son Atelier. Le bouton au nom du projet ramène à la comparaison.
 
 Copier le projet conserve ses liens et ses réglages. Le supprimer conserve ses chroniques. Avant de supprimer une chronique, la confirmation cite les projets concernés. Les changements apportés à la chronique sont pris en compte à la prochaine ouverture du projet.
 

@@ -264,6 +264,26 @@ describe('setChronicleInterface', () => {
 });
 
 describe('page et chronique', () => {
+  it('flèches du projet : garde une étape disponible ou rejoint la page adaptée au nouveau type', async () => {
+    const nav = navigation();
+    mockState.readings.sharedState.currentReadings = [{}];
+    open(parcours());
+    await nav.openFromProject('user_protocol');
+    expect(currentRoute.value.name).toBe('user_atelier');
+    await nav.openFromProject('user_statistics');
+    expect(currentRoute.value.name).toBe('user_statistics');
+    for (const other of OTHER_TYPES) {
+      open(other);
+      await nav.openFromProject('user_atelier');
+      expect(currentRoute.value.name).toBe('user_analyse');
+      await nav.openFromProject('user_protocol');
+      expect(currentRoute.value.name).toBe('user_protocol');
+    }
+    mockState.readings.sharedState.currentReadings = [];
+    await nav.openFromProject('user_statistics');
+    expect(currentRoute.value.name).toBe('user_protocol');
+  });
+
   it('type sans Atelier : retour à la page habituelle', async () => {
     navigation();
     for (const observation of OTHER_TYPES) {

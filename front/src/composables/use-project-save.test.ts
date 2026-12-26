@@ -1,6 +1,8 @@
 import { ref } from 'vue';
 import { Notify } from 'quasar';
 import { projectService } from '@services/projects/index.service';
+import { emptyProject, type Project, type ProjectEdit } from '@actograph/core';
+import { confirmDialog } from 'src/utils/dialog-promise';
 import { busy, snapshot, useProjectData } from './use-projects/data';
 
 jest.mock('@services/projects/index.service', () => ({
@@ -19,6 +21,16 @@ beforeEach(() => {
   jest.resetAllMocks();
   service.list.mockResolvedValue([]);
   snapshot.value = { project: project('r0'), chronicles: [], duplicates: [] } as never;
+});
+
+it('ignores a late project response after the user chose a chronicle', async () => {
+  const { load } = useProjectData();
+  service.analysis.mockResolvedValue({ project: project('r1'), chronicles: [], duplicates: [] });
+  let wanted = true;
+  const pending = load(1, () => wanted);
+  wanted = false;
+  expect(await pending).toBe(false);
+  expect(snapshot.value?.project.revision).toBe('r0');
 });
 
 it('queues two quick edits: the second starts from the revision the first produced', async () => {
@@ -43,6 +55,34 @@ it('queues two quick edits: the second starts from the revision the first produc
   expect(service.update.mock.calls.map((c) => c[0].revision)).toEqual(['r0', 'r01']);
   expect(snapshot.value?.project.name).toBe('b');
   expect(busy.value).toBe(false);
+});
+
+it('keeps both settings when checkboxes change before the first save finishes', async () => {
+  const initial = { ...emptyProject('P'), ...project('r0'), updatedAt: '' };
+  snapshot.value = { project: initial, chronicles: [], duplicates: [] };
+  service.update.mockImplementation(async (p: Project, edit: ProjectEdit) => ({
+    ...p,
+    ...edit,
+    revision: p.revision + '1',
+  }));
+  const { save } = useProjectData();
+  const first = save(({ settings }) => ({ settings: { ...settings, includePauses: false } }));
+  const second = save(({ settings }) => ({ settings: { ...settings, includeSessionGaps: false } }));
+  expect(await Promise.all([first, second])).toEqual([true, true]);
+  expect(snapshot.value.project.settings).toEqual({ includePauses: false, includeSessionGaps: false });
+});
+
+it('reapplies a display change to the server settings after a confirmed conflict', async () => {
+  const initial = { ...emptyProject('P'), ...project('r0'), updatedAt: '' };
+  snapshot.value = { project: initial, chronicles: [], duplicates: [] };
+  const latest = { ...initial, revision: 'r1', display: { ...initial.display, height: 45 } };
+  service.analysis.mockResolvedValue({ project: latest, chronicles: [], duplicates: [] });
+  service.update.mockRejectedValueOnce({ response: { status: 409 } })
+    .mockImplementationOnce(async (p: Project, edit: ProjectEdit) => ({ ...p, ...edit, revision: 'r2' }));
+  (confirmDialog as jest.Mock).mockResolvedValue(true);
+  const { save } = useProjectData();
+  expect(await save(({ display }) => ({ display: { ...display, base: 'clock' } }))).toBe(true);
+  expect(snapshot.value.project.display).toMatchObject({ height: 45, base: 'clock' });
 });
 
 it('drops an edit queued for a project that is no longer the open one', async () => {
