@@ -1,0 +1,69 @@
+{
+  "version": "3.4.0",
+  "date": "2026-12-26",
+  "targets": [
+    "desktop-test"
+  ],
+  "fr": {
+    "title": "Projets : comparer plusieurs chroniques",
+    "summary": [
+      "Réunissez des chroniques dans un projet pour les comparer, sans modifier aucune d’elles.",
+      "Comparez par critère, par exemple le lieu ou le moment, sur un graphe commun et dans des statistiques où chaque chronique compte autant.",
+      "Les statistiques traitent les pauses de la même façon dans toutes les vues, et l’export donne des nombres utilisables dans une formule."
+    ],
+    "details": {
+      "added": [
+        "« Nouveau projet » réunit des chroniques. Une chronique peut appartenir à plusieurs projets ; ses relevés et son protocole ne changent pas.",
+        "Page Chroniques du projet : créez des critères, donnez une valeur à chaque chronique et choisissez « Comparer par ». Un second codage sert à mesurer l’accord entre deux observateurs.",
+        "Page Protocole du projet : les catégories et observables de même nom sont réunis. Vous pouvez séparer des homonymes, rapprocher des libellés différents ou garder un observable à part.",
+        "Page Graphe du projet : les chroniques sont alignées sur un même départ ou sur l’heure réelle, avec des couleurs propres au projet. Le graphe s’exporte en SVG ou en PNG.",
+        "Page Statistiques du projet : moyennes par groupe, interruptions, enchaînements, activités simultanées et accord entre deux codages. Les tableaux s’exportent en CSV ou en Excel.",
+        "Un fichier de projet rassemble le projet et ses chroniques, sans les vidéos, pour le sauvegarder ou le transmettre. L’import crée un nouveau projet et de nouvelles chroniques.",
+        "Un assistant IA externe connecté à ActoGraph peut lire, comparer, exporter et modifier les projets, avec historique et annulation."
+      ],
+      "improved": [
+        "En mode avancé des statistiques, un état en cours reste actif pendant une pause exclue, comme dans les vues générale et par catégorie. Le réglage des pauses change les durées et les pourcentages, jamais le nombre d’occurrences.",
+        "L’export des statistiques garde ses colonnes et ajoute les durées en secondes et les pourcentages sous forme de nombres.",
+        "Avant de supprimer une chronique, la confirmation cite les projets qui l’utilisent."
+      ],
+      "fixed": [
+        "Sur le graphe, les noms placés sous la frise du bas ne recouvrent plus les dates de l’axe du temps.",
+        "En mode avancé des statistiques, revenir sur l’onglet recalcule la dernière demande avec les relevés actuels. Les titres et les exports décrivent bien la demande calculée.",
+        "En mode avancé, une condition jamais vraie affiche « Aucune donnée » au lieu d’une erreur ou d’un diagramme à 100 %.",
+        "En mode avancé, un événement noté à la fin exacte d’une séance est compté, comme dans la vue par catégorie.",
+        "Les statistiques demandées par un assistant IA suivent le réglage de la chronique pour le temps entre les séances."
+      ]
+    }
+  },
+  "en": {
+    "title": "Projects: compare several chronicles",
+    "summary": [
+      "Bring chronicles together in a project to compare them, without changing any of them.",
+      "Compare by criterion, such as place or time of day, on a shared graph and in statistics where every chronicle counts equally.",
+      "Statistics handle pauses the same way in every view, and the export gives numbers you can use in a formula."
+    ],
+    "details": {
+      "added": [
+        "“New project” brings chronicles together. A chronicle can belong to several projects; its readings and its protocol do not change.",
+        "Project Chronicles page: create criteria, give each chronicle a value and choose “Compare by”. A second coding is used to measure agreement between two observers.",
+        "Project Protocol page: categories and observables with the same name are brought together. You can separate namesakes, match different labels or keep an observable apart.",
+        "Project Graph page: chronicles are aligned on a shared start or on real time, with colours that belong to the project. The graph exports as SVG or PNG.",
+        "Project Statistics page: averages per group, interruptions, sequences, simultaneous activities and agreement between two codings. Tables export as CSV or Excel.",
+        "A project file gathers the project and its chronicles, without videos, to back it up or pass it on. Importing creates a new project and new chronicles.",
+        "An external AI assistant connected to ActoGraph can read, compare, export and edit projects, with history and undo."
+      ],
+      "improved": [
+        "In advanced statistics, a running state stays active during an excluded pause, as in the overall and per-category views. The pause setting changes durations and percentages, never the number of occurrences.",
+        "The statistics export keeps its columns and adds durations in seconds and percentages as numbers.",
+        "Before a chronicle is deleted, the confirmation lists the projects that use it."
+      ],
+      "fixed": [
+        "On the graph, names placed under the bottom band no longer cover the dates of the time axis.",
+        "In advanced statistics, coming back to the tab recomputes the last request on the current readings. Titles and exports describe the request that was computed.",
+        "In advanced mode, a condition that never holds shows “No data” instead of an error or a 100% chart.",
+        "In advanced mode, an event noted at the exact end of a session is counted, as in the per-category view.",
+        "Statistics requested by an AI assistant follow the chronicle setting for the time between sessions."
+      ]
+    }
+  }
+}
