@@ -12,7 +12,7 @@
       <title>{{ r.row.source.name }}</title>
       <rect x="0" :y="r.y" :width="scale.left - 4" :height="r.height" fill="transparent" />
       <text
-        v-for="(line, i) in lines(r.row.source.name)"
+        v-for="(line, i) in lines(r.label)"
         :key="i"
         :x="scale.left - 9"
         :y="r.y + 12 + i * 14"
@@ -55,9 +55,10 @@ export default defineComponent({
   emits: ['inspect'],
   setup(props) {
     function lines(s: string) {
-      const n = props.scale.left < 100 ? 12 : 21;
+      const n = Math.floor((props.scale.left - 16) / 6.4);
       if (s.length <= n) return [s];
-      const cut = s.lastIndexOf(' ', n);
+      const comma = s.lastIndexOf(',', n - 1),
+        cut = comma > n * 0.4 ? comma + 1 : s.lastIndexOf(' ', n);
       const at = cut > 0 ? cut : n;
       const rest = s.slice(at).trim();
       return [s.slice(0, at), rest.length > n ? rest.slice(0, n - 1) + '…' : rest];

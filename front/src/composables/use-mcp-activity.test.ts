@@ -165,6 +165,24 @@ describe('polling', () => {
   });
 });
 
+describe('projects', () => {
+  it('refreshes the open project when the project cursor moves, without marking a chronicle', async () => {
+    mockApi.settings.mockResolvedValue({ enabled: true });
+    mockApi.activity.mockResolvedValueOnce({ items: [], lastId: 10, lastProjectId: 3 });
+    await activity.start();
+    await tick(0);
+    const before = externalChangeRevision.value;
+    mockApi.activity.mockResolvedValueOnce({ items: [], lastId: 10, lastProjectId: 3 });
+    await tick();
+    expect(externalChangeRevision.value).toBe(before);
+    mockApi.activity.mockResolvedValueOnce({ items: [], lastId: 10, lastProjectId: 4 });
+    await tick();
+    expect(externalChangeRevision.value).toBe(before + 1);
+    expect(staleObservationIds.size).toBe(0);
+    expect(activity.state.notice).toBeNull();
+  });
+});
+
 describe('open chronicle', () => {
   it('raises the blocking notice for the open chronicle only', async () => {
     await startEnabled();

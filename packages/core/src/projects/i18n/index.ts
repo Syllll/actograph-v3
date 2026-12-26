@@ -7,7 +7,7 @@ export const projectMessages = {
     PROJECT_TOO_LARGE:
       'Le projet dépasse la taille autorisée. Un fichier de projet est limité à 25 Mio sur le web et à 100 Mio sur le bureau.',
     PROJECT_EXPORT_CHRONICLE:
-      'La chronique « {name} » ne peut pas être exportée dans un fichier de projet. Retirez-la du projet ou corrigez son protocole.',
+      'La chronique « {name} » ne peut pas être exportée dans un fichier de projet. Retirez-la du projet ou corrigez son protocole.',
     PROJECT_TOO_MANY_READINGS:
       'Ce projet contient trop de relevés pour la version web (300 000 au plus). Retirez des chroniques ou utilisez l’application de bureau.',
     PROJECT_IMPORT_BUSY:

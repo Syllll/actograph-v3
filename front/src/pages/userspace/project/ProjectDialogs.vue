@@ -72,7 +72,12 @@
                         .map((x) => x.name)
                         .join(', ')
                 }}</q-item-label>
-                <q-item-label caption class="project-match">{{ match(o) }}</q-item-label></q-item-section
+                <q-item-label v-if="dates.get(o.id)" caption>{{
+                  $t('projects.modifiedOn', { date: dates.get(o.id) })
+                }}</q-item-label>
+                <q-item-label caption class="project-match">{{
+                  matches.get(o.id)
+                }}</q-item-label></q-item-section
               >
             </q-item>
           </q-list>
@@ -85,21 +90,23 @@
 <script lang="ts">
 import { computed, defineComponent, reactive, ref, shallowRef, watch } from 'vue';
 import { DDialogCard } from '@lib-improba/components/app/modals';
-import { projectSource, projectOverlap, type ProjectSource, type Project } from '@actograph/core';
+import { projectSource, type ProjectSource, type Project } from '@actograph/core';
+import { OverlapTally } from './overlap';
 import { useI18n } from 'vue-i18n';
 import { observationService } from '@services/observations/index.service';
 import { projectService } from '@services/projects/index.service';
 import { editor, useProjects } from 'src/composables/use-projects';
-import { projectsOf } from 'src/composables/use-projects/data';
+import { projectsOf, notice } from 'src/composables/use-projects/data';
 import { confirmDialog } from 'src/utils/dialog-promise';
 export default defineComponent({
   components: { DDialogCard },
   setup() {
     const p = useProjects(),
-      { t } = useI18n();
+      { t, locale } = useI18n();
     const target = shallowRef<Project>(),
       sources = shallowRef<ProjectSource[]>([]);
     const form = reactive({ name: '', description: '', ids: [] as number[] });
+    const dates = shallowRef(new Map<number, string>());
     const loading = ref(false),
       saving = ref(false);
     const existing = computed(() => target.value?.members.map((m) => m.observationId) ?? []);
@@ -120,10 +127,16 @@ export default defineComponent({
       try {
         const project = request.id ? await projectService.read(request.id) : undefined;
         const list: ProjectSource[] = [];
+        const days = new Map<number, string>();
         if (request.mode !== 'edit') {
           // Protocols alone suffice here. Preview readings only for the chosen members.
           const rows = await observationService.findAllForCurrentUser();
           for (const row of rows) {
+            if (row.updatedAt)
+              days.set(
+                row.id,
+                new Date(row.updatedAt).toLocaleDateString(locale.value, { dateStyle: 'medium' })
+              );
             const items = JSON.parse(row.protocol?.items || '[]');
             list.push(
               projectSource({ id: row.id, name: row.name, meta: row.meta, videoPath: row.videoPath, items })
@@ -132,6 +145,7 @@ export default defineComponent({
         }
         if (editor.value !== request) return;
         search.value = '';
+        dates.value = days;
         sources.value = list;
         target.value = project;
         form.name = project?.name ?? '';
@@ -156,16 +170,33 @@ export default defineComponent({
           !target.value?.members.find((m) => m.observationId === o.id)?.secondOf
       )
     );
-    function match(o: ProjectSource) {
-      const others = selectedSources.value.filter((x) => x.id !== o.id);
-      if (o.parcours || !others.length) return '';
-      const { same, common } = projectOverlap(o, others);
-      return common.length
-        ? same
-          ? t('projects.same')
-          : t('projects.common', { names: common.join(', ') })
-        : t('projects.different');
-    }
+    // Counted once per selection: each choice is compared with the others by tallies.
+    const matches = computed(() => {
+      const tally = new OverlapTally();
+      for (const o of selectedSources.value) tally.add(o);
+      const chosen = new Set(selectedSources.value.map((o) => o.id));
+      const result = new Map<number, string>();
+      for (const o of choices.value) {
+        const included = chosen.has(o.id);
+        if (o.parcours || selectedSources.value.length - (included ? 1 : 0) < 1) continue;
+        const { same, common, differences } = tally.overlap(o, included);
+        result.set(
+          o.id,
+          same
+            ? t('projects.same')
+            : common.length && common.length === o.items.length && differences.length
+            ? t('projects.nearlySame', {
+                names:
+                  differences.slice(0, 4).join(', ') +
+                  (differences.length > 4 ? ' +' + (differences.length - 4) : ''),
+              })
+            : common.length
+            ? t('projects.common', { names: common.join(', ') })
+            : t('projects.different')
+        );
+      }
+      return result;
+    });
     async function submit() {
       if (invalid.value || saving.value) return;
       saving.value = true;
@@ -203,6 +234,7 @@ export default defineComponent({
           !(await p.save(editor.value?.mode === 'edit' ? fields : { add: form.ids }, target.value))
         )
           return;
+        else if (editor.value?.mode === 'add') notice(t('projects.addedTo', form.ids.length));
         editor.value = undefined;
       } catch (e) {
         p.report(e);
@@ -223,7 +255,8 @@ export default defineComponent({
       choices,
       projectsOf,
       messages: p.messages,
-      match,
+      matches,
+      dates,
       submit,
     };
   },

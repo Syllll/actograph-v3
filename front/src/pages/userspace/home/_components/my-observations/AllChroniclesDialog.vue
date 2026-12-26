@@ -168,7 +168,7 @@ import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.v
 import ListFilters from 'src/pages/userspace/project/ListFilters.vue';
 import ProjectActionsMenu from 'src/pages/userspace/project/ProjectActionsMenu.vue';
 import ProjectChip from 'src/pages/userspace/project/ProjectChip.vue';
-import { current, summaries, projectsOf } from 'src/composables/use-projects/data';
+import { current, summaries, projectsOf, chronicleCount } from 'src/composables/use-projects/data';
 import { useProjects } from 'src/composables/use-projects';
 import ChronicleListStatus from './ChronicleListStatus.vue';
 import ChronicleActionsMenu from './ChronicleActionsMenu.vue';
@@ -374,13 +374,12 @@ export default defineComponent({
       return summaries.value
         .filter((p) => !term || p.name.toLowerCase().includes(term))
         .map((p) => {
-          const n = p.observationIds.length;
           return {
             id: `p${p.id}`,
             name: p.name,
             project: p,
             updatedAt: p.updatedAt,
-            about: t('projects.count', n),
+            about: chronicleCount((key, k) => t(key, k), p),
           };
         });
     });

@@ -1,8 +1,12 @@
 <template>
-  <stat-card :title="$t(view.own.length || !view.biggest.length ? 'projects.shared' : 'projects.biggest')">
+  <p v-if="single" class="note" data-testid="one-only">{{ $t('projects.oneOnly') }}</p>
+  <stat-card :title="title">
     <template v-if="overview.length">
-      <p class="note">{{ $t(view.overview.length ? 'projects.share' : 'projects.rates') }}</p>
-      <group-bars :rows="overview" :format="view.overview.length ? pct : dec" />
+      <p class="note">{{ note }}</p>
+      <group-bars :rows="overview" :format="view.overview.length ? pct : dec" :no-legend="single" />
+      <p v-if="partial" class="note q-mt-sm" data-testid="partial-note">
+        {{ $t('projects.partial', { names: partial }) }}
+      </p>
     </template>
     <p v-else class="note">{{ $t(view.shared.length ? 'projects.noData' : 'projects.nothing') }}</p>
   </stat-card>
@@ -47,6 +51,28 @@ export default defineComponent({
         ? view.value.overview.map((l) => ({ ...l, groups: l.shares }))
         : view.value.shared.slice(0, 5).map((l) => ({ ...l, groups: l.rates }))
     );
+    const counted = computed(() => view.value.groups.reduce((n, g) => n + g.items.length, 0));
+    const compared = computed(() => view.value.groups.length > 1);
+    const title = computed(() =>
+      !compared.value
+        ? t('projects.timeShare')
+        : t(view.value.own.length || !view.value.biggest.length ? 'projects.shared' : 'projects.biggest')
+    );
+    const note = computed(() =>
+      !view.value.overview.length
+        ? t('projects.rates')
+        : t(compared.value ? 'projects.compareNote' : 'projects.soloNote')
+    );
+    // Observables that some of the protocols of their category do not have.
+    const partial = computed(() => {
+      const names = new Set<string>();
+      for (const l of overview.value) {
+        const cat = view.value.protocol.categories.find((c) => c.key === l.category);
+        const code = cat?.codes.find((c) => c.key === l.code);
+        if (cat && code && code.ids.length < cat.ids.length) names.add(code.name);
+      }
+      return names.size ? fmt.quotedList([...names]) : '';
+    });
     const metrics = computed(() => {
       const { general, uneven, protocol } = view.value;
       function row(label: string, get: (g: (typeof general)[number]) => string) {
@@ -63,7 +89,17 @@ export default defineComponent({
           .map((c) => row(c.name + ' · ' + t('projects.perHour'), (g) => fmt.dec(g.eventsPerHour[c.key]))),
       ];
     });
-    return { ...fmt, view, metrics, overview, messages: useProjectData().messages };
+    return {
+      ...fmt,
+      view,
+      metrics,
+      overview,
+      title,
+      note,
+      partial,
+      single: computed(() => counted.value === 1),
+      messages: useProjectData().messages,
+    };
   },
 });
 </script>

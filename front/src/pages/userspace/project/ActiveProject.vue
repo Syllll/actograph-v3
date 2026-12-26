@@ -19,7 +19,7 @@
       <div class="row items-center q-gutter-x-md text-body2 text-grey-7">
         <span
           ><q-icon name="mdi-book-multiple" size="xs" class="q-mr-xs" />{{
-            $t('projects.count', view.rows.length)
+            counted
           }}</span
         >
         <span
@@ -29,7 +29,8 @@
               view.rows.reduce(
                 (s, o) => s + (o.source.status === 'ready' && !o.secondOf ? o.duration : 0),
                 0
-              )
+              ),
+              false
             )
           }}</span
         >
@@ -64,15 +65,25 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue';
+import { computed, defineComponent } from 'vue';
+import { useI18n } from 'vue-i18n';
 import ProjectChip from './ProjectChip.vue';
-import { current, view, pending } from 'src/composables/use-projects/data';
+import { current, view, pending, chronicleCount } from 'src/composables/use-projects/data';
 import { editor, useProjects } from 'src/composables/use-projects';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 import { compactWorkspace } from 'src/composables/use-drawer';
 export default defineComponent({
   components: { ProjectChip },
-  setup: () => ({
+  setup: () => {
+    const { t } = useI18n();
+    return {
+    counted: computed(() =>
+      chronicleCount((key, n) => t(key, n), {
+        id: current.value!.id,
+        observationIds: current.value!.members.map((m) => m.observationId),
+        secondCodings: 0,
+      })
+    ),
     editor,
     project: current,
     view,
@@ -80,7 +91,8 @@ export default defineComponent({
     compactWorkspace,
     p: useProjects(),
     fd: useProjectFormat().fd,
-  }),
+    };
+  },
 });
 </script>
 

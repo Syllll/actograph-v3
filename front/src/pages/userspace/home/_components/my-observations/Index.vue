@@ -76,6 +76,12 @@
           </q-item-section>
         </q-item>
       </q-list>
+      <p v-if="storedCount" class="stored-note" role="note">
+        {{ $t('projects.stored', storedCount) }}
+        <button type="button" class="stored-note__link" @click="methods.openAllChronicles">
+          {{ $t('projects.seeAll') }}
+        </button>
+      </p>
     </component>
 
     <div class="col-auto q-pa-sm">
@@ -124,7 +130,7 @@ import { useRelativeDay } from 'src/composables/use-relative-day';
 import ProjectChip from 'src/pages/userspace/project/ProjectChip.vue';
 import ProjectActionsMenu from 'src/pages/userspace/project/ProjectActionsMenu.vue';
 import ListFilters from 'src/pages/userspace/project/ListFilters.vue';
-import { current, summaries, projectsOf } from 'src/composables/use-projects/data';
+import { current, summaries, projectsOf, chronicleCount } from 'src/composables/use-projects/data';
 import { useProjects } from 'src/composables/use-projects';
 import AllChroniclesDialog from './AllChroniclesDialog.vue';
 import ChronicleListStatus from './ChronicleListStatus.vue';
@@ -266,13 +272,20 @@ export default defineComponent({
         (o) => !filter.value.length || filter.value.includes(resolveChronicleType(o))
       )
     );
-    const shownChronicles = computed(() => kept.value.slice(0, MAX_RECENT_ITEMS));
+    // « Tout » leaves out the chronicles already stored in a project. Filters and search keep them.
+    const stored = computed(() =>
+      filter.value.length ? [] : kept.value.filter((o) => projectsOf(o.id).length)
+    );
+    const shownChronicles = computed(() => {
+      const hidden = new Set(stored.value.map((o) => o.id));
+      return kept.value.filter((o) => !hidden.has(o.id)).slice(0, MAX_RECENT_ITEMS);
+    });
     const matching = computed(() => shownProjects.value.length + kept.value.length);
     const owners = (id: number) =>
       projectsOf(id)
         .map((p) => p.name)
         .join(', ');
-    const count = (item: Summary) => t('projects.count', item.observationIds.length);
+    const count = (item: Summary) => chronicleCount((key, n) => t(key, n), item);
     return {
       current,
       summaries,
@@ -280,6 +293,7 @@ export default defineComponent({
       shownProjects,
       shownChronicles,
       matching,
+      storedCount: computed(() => stored.value.length),
       owners,
       projects,
       count,
@@ -314,6 +328,22 @@ export default defineComponent({
     color: var(--accent-text);
     background: var(--button-rest-bg);
     box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .stored-note {
+    margin: 8px 12px;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+  .stored-note__link {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+    color: var(--accent-text);
+    cursor: pointer;
+    text-decoration: underline;
   }
 
   .observation-item :deep(.q-item__label--caption) {

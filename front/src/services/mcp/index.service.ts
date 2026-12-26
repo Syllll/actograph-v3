@@ -132,7 +132,7 @@ export const mcpService = {
     return (await api().post(`${adminUrl()}/visit`)).data;
   },
   /** Sans `since` : le point de départ, sans aucun élément. */
-  async activity(since?: number): Promise<{ items: McpActivityEntry[]; lastId: number }> {
+  async activity(since?: number): Promise<{ items: McpActivityEntry[]; lastId: number; lastProjectId?: number }> {
     return (await api().get(`${adminUrl()}/activity`, { params: { since } })).data;
   },
   async interventions(limit = 200): Promise<McpIntervention[]> {

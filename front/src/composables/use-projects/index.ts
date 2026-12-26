@@ -1,6 +1,7 @@
 import { computed, onUnmounted, shallowRef, watch, inject, provide, type InjectionKey } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { Notify } from 'quasar';
 import { observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
 import { useObservation } from '../use-observation';
 import { useChronicleNavigation } from '../use-chronicle-navigation';
@@ -16,7 +17,7 @@ import {
   waitForObservationTasks,
 } from 'src/utils/observation-mutation-guard';
 import { projectService, type Summary } from '@services/projects/index.service';
-import { current, summaries, pending, reset, useProjectData } from './data';
+import { current, summaries, pending, reset, notice, useProjectData } from './data';
 import { saveFile } from '@services/projects/save';
 
 export const editor = shallowRef<{ mode: 'create' | 'edit' | 'add'; id?: number; preset?: number }>();
@@ -33,6 +34,20 @@ const icons = {
   graph: 'mdi-chart-line',
   statistics: 'mdi-chart-box',
 };
+
+/** A spinner for an opening that lasts, so a click never seems ignored. */
+async function withProgress<T>(label: string, work: () => Promise<T>) {
+  let dismiss: (() => void) | undefined;
+  const timer = setTimeout(() => {
+    dismiss = Notify.create({ spinner: true, message: label, timeout: 0, group: false });
+  }, 400);
+  try {
+    return await work();
+  } finally {
+    clearTimeout(timer);
+    dismiss?.();
+  }
+}
 
 const projectKey: InjectionKey<ReturnType<typeof createNavigation>> = Symbol('projects');
 export function useProjects() {
@@ -90,7 +105,7 @@ function createNavigation() {
   }
   async function open(id: number, name = 'user_home') {
     if (!(await leave())) return;
-    if (await data.load(id)) await router.push({ name });
+    if (await withProgress(t('projects.opening'), () => data.load(id))) await router.push({ name });
     else if (pages[route()]) await router.replace({ name: 'user_home' });
   }
   async function close() {
@@ -112,16 +127,18 @@ function createNavigation() {
   async function importProject(path: string) {
     if (!(await leave())) return;
     try {
-      const imported = await projectService.importFile(path);
+      const imported = await withProgress(t('projects.importing'), () => projectService.importFile(path));
       await data.refresh();
       await open(imported.id, 'project_chronicles');
+      notice(t('projects.imported', imported.chroniclesCreated ?? 0));
     } catch (e) {
       data.report(e);
     }
   }
   async function exportProject(item: Pick<Summary, 'id' | 'name'> = current.value!) {
     try {
-      await saveFile(item.name, 'jproject', await projectService.exportFile(item.id));
+      const done = await saveFile(item.name, 'jproject', await projectService.exportFile(item.id));
+      if (done) notice(t('projects.exported'));
     } catch (e) {
       data.report(e);
     }
@@ -144,19 +161,37 @@ function createNavigation() {
 // Only installed in the main userspace, never in detached panels.
 export function useProjectContext() {
   const router = useRouter();
+  const { t } = useI18n();
   const p = createNavigation();
   provide(projectKey, p);
   const { sharedState } = useObservation();
+  let again = false;
   const refresh = async () => {
+    if (p.busy.value) {
+      // Taken up again when the running save ends, never dropped.
+      again = true;
+      return;
+    }
     await p.refresh();
     const id = current.value?.id;
-    if (!id || p.busy.value) return;
+    if (!id) return;
     if (!summaries.value.some((item) => item.id === id)) {
       p.forget();
       if (String(router.currentRoute.value.name).startsWith('project_'))
         await router.replace({ name: 'user_home' });
-    } else await p.load(id);
+      notice(t('projects.gone'));
+    } else {
+      const before = current.value?.revision;
+      if ((await p.load(id)) && before && current.value?.revision !== before)
+        notice(t('projects.refreshed'));
+    }
   };
+  watch(p.busy, (busy) => {
+    if (!busy && again) {
+      again = false;
+      void refresh();
+    }
+  });
   void p.refresh();
   useAppResume(refresh);
   watch([externalChangeRevision, observationDeletionRevision], refresh);

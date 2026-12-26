@@ -4,7 +4,7 @@ import { useLicense } from 'src/composables/use-license';
 import { CHRONOMETER_T0 } from 'src/utils/chronometer.constants';
 import { useProjects } from 'src/composables/use-projects';
 import { view, project } from 'src/composables/use-projects/data';
-import { layout, axis, bounds, position, type Range } from './layout';
+import { layout, axis, bounds, position, shortNames, categoryVisible, type Range } from './layout';
 import { exportGraph } from './export';
 export function useProjectGraph() {
   const { t } = useI18n(),
@@ -29,21 +29,40 @@ export function useProjectGraph() {
     closed.value.has(key) ? closed.value.delete(key) : closed.value.add(key);
   const width = ref(600),
     range = ref<Range | null>(null);
+  // A file is wider than a phone, so that names and times keep their room.
+  const drawWidth = computed(() => (exporting.value ? Math.max(width.value, 900) : width.value));
   const all = computed(() => bounds(rows.value, display.value.base));
   watch(
     () => display.value.base,
     () => (range.value = null)
   );
+  const labels = computed(() => {
+    const unset = { name: null, items: view.value.unset.filter((r) => position(r, display.value.base, 0) !== null) };
+    return shortNames([...view.value.groups, unset]);
+  });
+  // The file keeps whole names: the label column grows to hold them on two lines.
+  const wide = computed(() => {
+    if (!exporting.value) return 0;
+    const longest = rows.value.reduce((n, r) => Math.max(n, r.source.name.length), 0);
+    return Math.min(380, Math.ceil(longest / 2 + 4) * 6.4 + 16);
+  });
   const chart = computed(() =>
-    layout(view.value, display.value, exporting.value ? new Set() : closed.value, t('projects.unset'))
+    layout(
+      view.value,
+      display.value,
+      exporting.value ? new Set() : closed.value,
+      t('projects.unset'),
+      exporting.value ? undefined : labels.value
+    )
   );
-  const scale = computed(() => axis(width.value, range.value ?? all.value));
+  const scale = computed(() => axis(drawWidth.value, range.value ?? all.value, wide.value));
   const scroller = ref<HTMLElement>(),
     top = ref(0),
     bottom = ref(700);
   const seen = () => {
     const el = scroller.value;
     if (el) {
+      if (el.clientWidth) width.value = Math.max(el.clientWidth, 225);
       top.value = el.scrollTop;
       bottom.value = el.scrollTop + el.clientHeight;
     }
@@ -80,7 +99,7 @@ export function useProjectGraph() {
           project.value.name,
           svg.value,
           format,
-          view.value.protocol.categories.filter((c) => display.value.categories[c.key]?.visible !== false),
+          view.value.protocol.categories.filter((c) => categoryVisible(view.value, display.value, c)),
           isStudentAccess.value ? t('licenseUi.studentWatermark') : ''
         );
     } catch (e) {
@@ -97,6 +116,7 @@ export function useProjectGraph() {
     all,
     shift,
     width,
+    drawWidth,
     range,
     chart,
     closed,
@@ -112,5 +132,9 @@ export function useProjectGraph() {
     download,
     exporting,
     zoom,
+    zoomed: computed(() => range.value !== null),
+    visibleCategories: computed(() =>
+      view.value.protocol.categories.filter((c) => categoryVisible(view.value, display.value, c))
+    ),
   };
 }

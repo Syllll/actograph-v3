@@ -1,4 +1,5 @@
 <template>
+  <p class="note">{{ $t('projects.agreeIntro') }}</p>
   <stat-card :title="$t('projects.pair')">
     <div v-if="other" class="codings">
       <q-input
@@ -24,7 +25,7 @@
   <stat-card v-if="result?.n">
     <div class="row q-gutter-x-lg q-mb-md">
       <div>
-        <div class="big">{{ result.po === null ? '-' : pct(result.po * 100) }}</div>
+        <div class="big">{{ result.po === null ? UNDEFINED_VALUE : pct(result.po * 100) }}</div>
         {{ $t('projects.sameTime') }}
       </div>
       <div>
@@ -32,9 +33,18 @@
         {{ $t('projects.kappa') }}
       </div>
     </div>
+    <ul class="agree-facts" data-testid="agreement-facts">
+      <li>{{ $t('projects.toleranceShown', { seconds: tolerance }) }}</li>
+      <li>{{ $t(result.alignment === 'clock' ? 'projects.alignClock' : 'projects.alignElapsed') }}</li>
+      <li>
+        {{
+          $t('projects.coverage', { coded: fd(result.codedByBothMs), observed: fd(result.observedMs) })
+        }}
+      </li>
+    </ul>
     <div class="agree">
       <template v-for="band in bands" :key="band.label">
-        <span class="agree__name">{{ band.label }}</span>
+        <span class="agree__name" :title="band.label">{{ band.label }}</span>
         <svg class="agree__band" viewBox="0 0 1000 20" preserveAspectRatio="none" aria-hidden="true">
           <rect width="1000" height="20" fill="var(--tint)" />
           <rect
@@ -49,10 +59,14 @@
       </template>
     </div>
     <div class="text-subtitle2 q-mt-md">{{ $t('projects.differences') }}</div>
-    <q-markup-table flat bordered dense>
+    <q-markup-table flat bordered dense class="agree-table">
       <thead>
         <tr>
-          <th v-for="k in ['reference', 'other', 'duration', 'times']" :key="k" class="text-left">
+          <th
+            v-for="k in ['reference', 'other', 'duration', 'times']"
+            :key="k"
+            :class="k === 'duration' || k === 'times' ? 'text-right' : 'text-left'"
+          >
             {{ $t('projects.' + k) }}
           </th>
         </tr>
@@ -61,11 +75,12 @@
         <tr v-for="d in result.top" :key="d.a + d.b">
           <td>{{ label(d.a) }}</td>
           <td>{{ label(d.b) }}</td>
-          <td>{{ fd(d.duration * 1000) }}</td>
-          <td>{{ dec(d.count) }}</td>
+          <td class="text-right">{{ fd(d.duration * 1000) }}</td>
+          <td class="text-right">{{ dec(d.count) }}</td>
         </tr>
       </tbody>
     </q-markup-table>
+    <p class="note q-mt-md q-mb-none">{{ $t('projects.threshold') }}</p>
   </stat-card>
   <p v-else-if="other">{{ $t('projects.noData') }}</p>
 </template>
@@ -74,7 +89,7 @@ import { computed, defineComponent, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { projectAgreement } from '@actograph/core';
 import { view } from 'src/composables/use-projects/data';
-import { useProjectFormat } from 'src/composables/use-projects/format';
+import { useProjectFormat, UNDEFINED_VALUE } from 'src/composables/use-projects/format';
 import StatCard from './StatCard.vue';
 export default defineComponent({
   components: { StatCard },
@@ -82,7 +97,7 @@ export default defineComponent({
   setup(props) {
     const { t } = useI18n(),
       second = ref<number>(),
-      tolerance = ref(0);
+      tolerance = ref(2);
     const rows = computed(() => view.value.rows.filter((o) => o.status === 'second'));
     const options = computed(() =>
       rows.value.map((o) => ({ value: o.observationId, label: o.source.name }))
@@ -98,7 +113,7 @@ export default defineComponent({
         ? [
             { label: t('projects.reference'), segs: result.value.reference },
             { label: other.value.source.name, segs: result.value.second },
-            { label: t('projects.differences'), segs: result.value.diff },
+            { label: t('projects.diffBand'), segs: result.value.diff },
           ]
         : []
     );
@@ -113,7 +128,8 @@ export default defineComponent({
       bands,
       scale,
       tolerance,
-      seconds: Array.from({ length: 61 }, (_, i) => i),
+      seconds: [0, 1, 2, 3, 5, 10],
+      UNDEFINED_VALUE,
       second: computed({ get: () => other.value?.observationId, set: (v) => (second.value = v) }),
     };
   },

@@ -133,7 +133,11 @@ export default defineComponent({
           const result = item.projectId
             ? (await api().post(`${httpUtils.apiUrl()}/mcp-admin/interventions/${id}/undo`, { projectConfirmation })).data
             : await activity.undo(id, includeLater);
-          if (item.projectId) void methods.load();
+          if (item.projectId) {
+            void methods.load();
+            // The open project may have changed, or no longer exist.
+            externalChangeRevision.value += 1;
+          }
           const message = undoneMessage([result]);
           if (message !== 'undone') state.lost = message;
           $q.notify({

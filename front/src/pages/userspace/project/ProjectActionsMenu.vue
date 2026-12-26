@@ -25,7 +25,7 @@ import { defineComponent, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { projectService, type Summary } from '@services/projects/index.service';
 import { editor, useProjects } from 'src/composables/use-projects';
-import { current } from 'src/composables/use-projects/data';
+import { current, notice } from 'src/composables/use-projects/data';
 import { askDialog, confirmDialog } from 'src/utils/dialog-promise';
 export default defineComponent({
   props: { project: { type: Object as PropType<Summary>, required: true } },
@@ -40,7 +40,7 @@ export default defineComponent({
             title: t('projects.copy'),
             message: t('projects.copyInfo'),
             prompt: {
-              model: project.name,
+              model: t('projects.copyName', { name: project.name.slice(0, 240) }),
               type: 'text',
               isValid: (v: string) => !!v.trim() && v.length <= 256,
             },
@@ -61,6 +61,7 @@ export default defineComponent({
             return;
           await projectService.remove(project);
           if (project.id === current.value?.id) p.forget();
+          notice(t('projects.deleted'));
         }
         await p.refresh();
       } catch (e) {

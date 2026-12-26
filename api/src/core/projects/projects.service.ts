@@ -169,17 +169,24 @@ export class ProjectsService {
       .createQueryBuilder(ProjectMemberEntity, 'pm')
       .innerJoin('pm.project', 'p', 'p.userId = :uid', { uid: userId })
       .innerJoin('pm.observation', 'o', 'o.userId = :uid')
-      .select(['pm.projectId', 'pm.observationId'])
+      .select(['pm.projectId', 'pm.observationId', 'pm.configuration'])
       .orderBy('pm.position')
       .getMany();
     const ids = new Map<number, number[]>();
+    const seconds = new Map<number, number>();
     for (const row of rows) {
       const list = ids.get(row.projectId) ?? [];
       list.push(row.observationId);
       ids.set(row.projectId, list);
+      if (JSON.parse(row.configuration).secondOf)
+        seconds.set(row.projectId, (seconds.get(row.projectId) ?? 0) + 1);
     }
     return projects
-      .map((p) => ({ ...p, observationIds: ids.get(p.id) ?? [] }))
+      .map((p) => ({
+        ...p,
+        observationIds: ids.get(p.id) ?? [],
+        secondCodings: seconds.get(p.id) ?? 0,
+      }))
       .filter(
         (p) =>
           observationId === undefined ||

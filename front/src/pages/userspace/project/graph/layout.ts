@@ -24,8 +24,70 @@ export function bounds(rows: ProjectRow[], base: ProjectDisplay['base']): Range 
   if (!Number.isFinite(startMs)) startMs = 0;
   return { startMs, endMs: Math.max(startMs + 1, endMs) };
 }
-export function axis(width: number, { startMs, endMs }: Range) {
-  const left = width < 520 ? 94 : 157,
+type CategoryView = { rows: ProjectRow[]; protocol: { categories: ProjectCategory[] } };
+const defaults = new WeakMap<CategoryView, Set<string>>();
+/** What opens on screen: the punctual categories and the first continuous one,
+ * plus the first continuous category of any chronicle that would show nothing. */
+function defaultCategories(view: CategoryView) {
+  let keys = defaults.get(view);
+  if (keys) return keys;
+  const all = view.protocol.categories;
+  const continuous = all.filter((c) => c.kind === 'continuous');
+  keys = new Set(all.filter((c) => c.kind === 'discrete').map((c) => c.key));
+  if (continuous[0]) keys.add(continuous[0].key);
+  for (const row of view.rows) {
+    if (continuous.some((c) => keys!.has(c.key) && row.segments[c.key])) continue;
+    const first = continuous.find((c) => row.segments[c.key]);
+    if (first) keys.add(first.key);
+  }
+  defaults.set(view, keys);
+  return keys;
+}
+/** A saved choice of the user always wins. */
+export function categoryVisible(view: CategoryView, display: ProjectDisplay, cat: ProjectCategory) {
+  return display.categories[cat.key]?.visible ?? defaultCategories(view).has(cat.key);
+}
+
+/** Names shortened for the screen: what every chronicle shares at the start
+ * and the value of the group (already in the group title) are left out. */
+export function shortNames(groups: { name: string | null; items: ProjectRow[] }[]) {
+  const all = groups.flatMap((g) => g.items.map((row) => ({ row, group: g.name })));
+  const names = all.map((o) => o.row.source.name);
+  const result = new Map(all.map((o) => [o.row.observationId, o.row.source.name]));
+  if (all.length < 2) return result;
+  let common = names[0];
+  for (const name of names) {
+    let i = 0;
+    while (i < common.length && i < name.length && common[i] === name[i]) i++;
+    common = common.slice(0, i);
+  }
+  const cut = common.lastIndexOf(', ') + 2;
+  const prefix = cut > 1 ? cut : 0;
+  const escape = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const short = all.map(({ row, group }) => {
+    let name = row.source.name.slice(prefix);
+    if (group) {
+      const value = new RegExp('(^|, )' + escape(group.trim()) + '(?=,|$)', 'iu');
+      const without = name.replace(value, '').replace(/^, /, '');
+      if (without) name = without;
+    }
+    return name === row.source.name ? name : name.charAt(0).toUpperCase() + name.slice(1);
+  });
+  // Two chronicles of one group must never end up with the same label.
+  const seen = new Set<string>();
+  const clash = all.some(({ group }, i) => {
+    const key = group + '|' + short[i];
+    return seen.size === seen.add(key).size;
+  });
+  if (!clash) all.forEach((o, i) => result.set(o.row.observationId, short[i]));
+  return result;
+}
+
+/** Height of the time axis drawn under the bands. */
+export const AXIS_HEIGHT = 72;
+
+export function axis(width: number, { startMs, endMs }: Range, wide = 0) {
+  const left = Math.max(width < 520 ? 94 : 157, wide),
     right = width - 24;
   const span = Math.max(1, endMs - startMs);
   const x = (t: number) => left + ((t - startMs) / span) * (right - left);
@@ -52,10 +114,11 @@ export function layout(
   view: ProjectAnalysis,
   display: ProjectDisplay,
   closed: Set<string | null>,
-  unset: string
+  unset: string,
+  labels?: Map<number, string>
 ) {
   let y = 10;
-  const categories = view.protocol.categories.filter((c) => display.categories[c.key]?.visible !== false);
+  const categories = view.protocol.categories.filter((c) => categoryVisible(view, display, c));
   const groups = [...view.groups];
   if (view.unset.length) groups.push({ key: '', name: unset, items: view.unset });
   const blocks = groups
@@ -84,7 +147,13 @@ export function layout(
               y += h + 4;
             }
             y = Math.max(y, start + 28) + 9;
-            return { row, y: start, height: y - start, bands };
+            return {
+              row,
+              y: start,
+              height: y - start,
+              bands,
+              label: labels?.get(row.observationId) ?? row.source.name,
+            };
           });
       return { key: g.key, name: g.name, count: g.items.length, y: top, rows };
     });

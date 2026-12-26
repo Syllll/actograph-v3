@@ -4,14 +4,28 @@
     <div v-for="row in rows" :key="row.code" class="group-bars__row" role="listitem">
       <div v-if="!bare" class="group-bars__name">
         {{ label(row.code) }}
-        <div v-if="row.own" class="group-bars__note">{{ $t('projects.own') }}</div>
+        <template v-if="!many">
+          <small v-if="partial(row.groups[0])" class="group-bars__fraction" :title="fractionText(row.groups[0])"
+            >{{ row.groups[0].n }}/{{ row.groups[0].size }}</small
+          >
+        </template>
+        <div v-if="row.own" class="group-bars__note">{{ $t('projects.noEquivalent') }}</div>
       </div>
       <div class="group-bars__lines">
         <div v-for="g in row.groups" :key="g.key ?? 0" class="group-bars__line">
-          <span v-if="many" class="group-bars__group ellipsis"
-            >{{ group(g.key) }} <small v-if="g.n !== g.size">{{ g.n }}/{{ g.size }}</small></span
+          <span v-if="many" class="group-bars__group"
+            >{{ group(g.key) }}
+            <small v-if="partial(g)" class="group-bars__fraction" :title="fractionText(g)"
+              >{{ g.n }}/{{ g.size }}</small
+            ></span
           >
-          <div class="group-bars__track">
+          <small
+            v-else-if="bare && partial(g)"
+            class="group-bars__fraction group-bars__fraction--bare"
+            :title="fractionText(g)"
+            >{{ g.n }}/{{ g.size }}</small
+          >
+          <div class="group-bars__track" role="group" :aria-label="label(row.code) ?? group(g.key)">
             <div
               v-if="g.mean != null"
               class="group-bars__bar"
@@ -22,13 +36,21 @@
               :key="v.observationId"
               type="button"
               class="group-bars__dot"
+              :data-id="v.observationId"
+              :tabindex="stop(row.code, g) === v.observationId ? 0 : -1"
               :style="{ left: pos(v.value) }"
               :aria-label="`${name(v.observationId)} : ${format(v.value)}`"
+              @focus="active[lineKey(row.code, g)] = v.observationId"
+              @keydown="move($event, g, v.observationId)"
             >
-              <q-tooltip v-if="!$q.platform.has.touch" :delay="100"
+              <q-tooltip v-if="!$q.platform.has.touch && menuOpen !== v.observationId" :delay="100"
                 >{{ name(v.observationId) }} : {{ format(v.value) }}</q-tooltip
               >
-              <q-menu anchor="top middle" self="bottom middle"
+              <q-menu
+                anchor="top middle"
+                self="bottom middle"
+                @show="menuOpen = v.observationId"
+                @hide="menuOpen = null"
                 ><div class="q-pa-sm row items-center no-wrap q-gutter-sm">
                   <div>
                     <div class="text-weight-medium">{{ name(v.observationId) }}</div>
@@ -46,10 +68,13 @@
               ></q-menu>
             </button>
           </div>
-          <span class="group-bars__value">{{ g.mean == null ? '-' : format(g.mean) }}</span>
+          <span class="group-bars__value">{{ g.mean == null ? UNDEFINED_VALUE : format(g.mean) }}</span>
         </div>
       </div>
     </div>
+    <p v-if="firstPartial && !noLegend" class="group-bars__legend group-bars__legend--fraction" data-testid="fraction-legend">
+      {{ fractionText(firstPartial) }}
+    </p>
     <div v-if="!noLegend" class="group-bars__legend">
       <span><i class="bar" />{{ $t('projects.mean') }}</span
       ><span><i class="dot" />{{ $t('projects.dot') }}</span>
@@ -58,10 +83,11 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, type PropType } from 'vue';
+import { computed, defineComponent, reactive, ref, type PropType } from 'vue';
 import type { ProjectAnalysis } from '@actograph/core';
 import { useProjects } from 'src/composables/use-projects';
-import { useProjectFormat } from 'src/composables/use-projects/format';
+import { useProjectFormat, UNDEFINED_VALUE } from 'src/composables/use-projects/format';
+import { useI18n } from 'vue-i18n';
 type Groups = ProjectAnalysis['lines'][number]['rates'];
 type Line = { code: string; groups: Groups; own?: boolean };
 export default defineComponent({
@@ -72,19 +98,54 @@ export default defineComponent({
     noLegend: Boolean,
   },
   setup(props) {
+    const { t } = useI18n();
     const max = computed(() =>
       props.rows.reduce(
         (a, r) => r.groups.reduce((b, g) => g.values.reduce((c, v) => Math.max(c, v.value ?? 0), b), a),
         1e-9
       )
     );
+    const points = (g: Groups[number]) =>
+      g.values.flatMap((v) => (v.value === null ? [] : [{ ...v, value: v.value }]));
+    const partial = (g?: { n: number; size: number }) => !!g && g.n !== g.size;
+    const fractionText = (g: { n: number; size: number }) =>
+      t('projects.fraction', { n: g.n, size: g.size });
+    // One tab stop per line: the arrow keys move from one point to the next.
+    const active = reactive<Record<string, number>>({});
+    const lineKey = (code: string, g: Groups[number]) => code + '|' + (g.key ?? '');
+    const stop = (code: string, g: Groups[number]) => active[lineKey(code, g)] ?? points(g)[0]?.observationId;
+    function move(e: KeyboardEvent, g: Groups[number], id: number) {
+      const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+      if (!keys.includes(e.key)) return;
+      const list = points(g).sort((a, b) => a.value - b.value);
+      const at = list.findIndex((v) => v.observationId === id);
+      const next =
+        e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+          ? list.length - 1
+          : Math.min(list.length - 1, Math.max(0, at + (e.key === 'ArrowRight' ? 1 : -1)));
+      e.preventDefault();
+      const button = (e.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(
+        `[data-id="${list[next].observationId}"]`
+      );
+      button?.focus();
+    }
     return {
       p: useProjects(),
       ...useProjectFormat(),
+      UNDEFINED_VALUE,
       many: computed(() => props.rows.some((r) => r.groups.some((g) => g.key !== null))),
+      firstPartial: computed(() => props.rows.flatMap((r) => r.groups).find(partial)),
       pos: (v: number) => (v / max.value) * 100 + '%',
-      points: (g: Groups[number]) =>
-        g.values.flatMap((v) => (v.value === null ? [] : [{ ...v, value: v.value }])),
+      points,
+      partial,
+      fractionText,
+      active,
+      lineKey,
+      stop,
+      move,
+      menuOpen: ref<number | null>(null),
     };
   },
 });
@@ -123,6 +184,22 @@ export default defineComponent({
   font-size: 0.8125rem;
   color: var(--text-muted);
 }
+.group-bars__fraction {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  cursor: help;
+}
+.group-bars__fraction--bare {
+  flex: none;
+  margin-left: 0;
+}
+.group-bars__legend--fraction {
+  margin: 0;
+}
 .group-bars__track {
   position: relative;
   flex: 1;
@@ -146,10 +223,11 @@ export default defineComponent({
   background: #fff;
   cursor: pointer;
   opacity: 0.92;
+  // A 29 px target around the point (the border is not part of the box that inset uses).
   &::after {
     content: '';
     position: absolute;
-    inset: -8px -3px;
+    inset: -11px;
   }
   &:hover {
     z-index: 2;

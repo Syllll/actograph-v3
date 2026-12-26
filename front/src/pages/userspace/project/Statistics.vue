@@ -1,7 +1,8 @@
 <template>
   <DPage>
     <template #header><project-header /></template>
-    <div class="statistics-workspace fit column no-wrap relative-position">
+    <project-empty v-if="!view.rows.length" icon="mdi-chart-box-outline" />
+    <div v-else class="statistics-workspace fit column no-wrap relative-position">
       <div class="row items-center justify-between statistics-toolbar">
         <q-tabs
           v-model="tab"
@@ -51,21 +52,18 @@
       <q-separator />
       <div class="col scroll q-pa-md">
         <div class="column statistics-cards">
-          <div v-if="excluded.length && tab !== 'agree'" class="unset" role="status">
-            <span class="col"
-              >{{ $t('projects.excluded') }} ·
-              {{
-                excluded.map((o) => o.source.name + ' (' + $t('projects.' + o.status) + ')').join(', ')
-              }}</span
-            >
-            <q-btn
-              flat
-              dense
-              no-caps
-              :label="$t('projects.chronicles')"
-              :to="{ name: 'project_chronicles' }"
-            />
-          </div>
+          <template v-if="tab !== 'agree'">
+            <div v-for="c in causes" :key="c.status" class="unset" role="status">
+              <span class="col">{{ c.text }}</span>
+              <q-btn
+                flat
+                dense
+                no-caps
+                :label="$t(c.status === 'unset' ? 'projects.setValue' : 'projects.open')"
+                @click="c.go"
+              />
+            </div>
+          </template>
           <div v-if="!view.groups.length && tab !== 'agree'" class="text-center q-pa-lg">
             {{ $t('projects.emptyStats') }}
           </div>
@@ -107,10 +105,14 @@
 <script lang="ts">
 import { computed, defineComponent, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
+import { useProjects } from 'src/composables/use-projects';
+import { useProjectFormat } from 'src/composables/use-projects/format';
 import { compactWorkspace } from 'src/composables/use-drawer';
 import { view, project, useProjectData } from 'src/composables/use-projects/data';
 import { useLicense } from 'src/composables/use-license';
 import { exportStatistics } from './statistics/export';
+import ProjectEmpty from './ProjectEmpty.vue';
 import ProjectHeader from './ProjectHeader.vue';
 import CompareBy from './CompareBy.vue';
 import StatCard from './statistics/StatCard.vue';
@@ -119,10 +121,13 @@ import AgreementPanel from './statistics/AgreementPanel.vue';
 import AnalysisPanel from './statistics/AnalysisPanel.vue';
 export default defineComponent({
   name: 'ProjectStatisticsPage',
-  components: { ProjectHeader, CompareBy, StatCard, OverviewPanel, AgreementPanel, AnalysisPanel },
+  components: { ProjectHeader, ProjectEmpty, CompareBy, StatCard, OverviewPanel, AgreementPanel, AnalysisPanel },
   setup() {
     const p = useProjectData(),
-      { locale } = useI18n(),
+      { locale, t } = useI18n(),
+      router = useRouter(),
+      projects = useProjects(),
+      format = useProjectFormat(),
       { isStudentAccess } = useLicense();
     const tab = ref('general'),
       key = ref('');
@@ -161,9 +166,26 @@ export default defineComponent({
         key.value = id;
         tab.value = 'category';
       },
-      excluded: computed(() =>
-        view.value.rows.filter((o) => o.status !== 'ready' && o.status !== 'second')
-      ),
+      // One line per cause, with the names that matter and a way to act on them.
+      causes: computed(() => {
+        const rows = view.value.rows.filter((o) => o.status !== 'ready' && o.status !== 'second');
+        const criterion = project.value.criteria.find((c) => c.id === project.value.groupBy)?.name ?? '';
+        return (['unset', 'unfinished', 'empty', 'parcours'] as const).flatMap((status) => {
+          const list = rows.filter((o) => o.status === status);
+          if (!list.length) return [];
+          const ids = list.map((o) => o.observationId);
+          return [
+            {
+              status,
+              text: t('projects.cause_' + status, { names: format.nameList(ids), criterion }, list.length),
+              go: () =>
+                status === 'unset'
+                  ? router.push({ name: 'project_chronicles' })
+                  : projects.openChronicle(ids[0]),
+            },
+          ];
+        });
+      }),
     };
   },
 });
@@ -242,6 +264,11 @@ export default defineComponent({
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 10px;
+    .q-field__native > span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
   }
   .big {
     font-size: 1.75rem;
@@ -257,6 +284,20 @@ export default defineComponent({
   .agree__name {
     font-size: 0.8125rem;
     max-width: 130px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .agree-table th.text-right {
+    white-space: nowrap;
+  }
+  .agree-facts {
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-muted);
   }
   .agree__band {
     width: 100%;

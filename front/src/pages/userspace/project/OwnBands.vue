@@ -8,22 +8,29 @@
           {{ label(b.category) }}<q-icon name="mdi-chevron-right" size="16px" aria-hidden="true" />
         </button>
         <div class="own__body">
-          <div v-if="b.category.startsWith('cc')" class="own__bar" aria-hidden="true">
-            <span
-              v-for="p in b.parts"
-              :key="p.code"
-              :style="{ width: `${p.mean ?? 0}%`, background: color(p.code) }"
-            />
+          <div v-for="set in sets(b)" :key="set.key" class="own__set">
+            <div v-if="b.category.startsWith('cc')" class="own__bar" aria-hidden="true">
+              <span
+                v-for="p in set.parts"
+                :key="p.code"
+                :style="{ width: `${p.mean ?? 0}%`, background: color(p.code) }"
+              />
+            </div>
+            <div class="own__legend">
+              <span v-for="p in set.parts" :key="p.code"
+                ><i :style="{ background: color(p.code) }" />{{ label(p.code) }}
+                <b>{{
+                  b.category.startsWith('cc') ? pct(p.mean) : dec(p.mean) + ' ' + $t('projects.perHour')
+                }}</b></span
+              >
+            </div>
+            <i18n-t keypath="projects.ownLink" tag="div" scope="global" class="own__note">
+              <template #names>{{ nameList(set.ids) }}</template>
+              <template #link
+                ><router-link :to="{ name: 'project_protocol' }">{{ $t('projects.protocol') }}</router-link></template
+              >
+            </i18n-t>
           </div>
-          <div class="own__legend">
-            <span v-for="p in b.parts" :key="p.code"
-              ><i :style="{ background: color(p.code) }" />{{ label(p.code) }}
-              <b>{{
-                b.category.startsWith('cc') ? pct(p.mean) : dec(p.mean) + ' ' + $t('projects.perHour')
-              }}</b></span
-            >
-          </div>
-          <div v-if="b.parts.some((p) => p.pending)" class="own__note">{{ $t('projects.link') }}</div>
         </div>
       </div>
     </section>
@@ -34,7 +41,23 @@
 import { defineComponent } from 'vue';
 import { view } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
-export default defineComponent({ emits: ['open'], setup: () => ({ view, ...useProjectFormat() }) });
+type Band = (typeof view.value.profiles)[number]['bands'][number];
+// Only the observables that come from the same chronicles are stacked in one bar.
+function sets(band: Band) {
+  const result = new Map<string, { key: string; ids: number[]; parts: Band['parts'] }>();
+  for (const part of band.parts) {
+    const ids = [...part.observationIds].sort((a, b) => a - b);
+    const key = ids.join();
+    const set = result.get(key) ?? { key, ids, parts: [] };
+    set.parts.push(part);
+    result.set(key, set);
+  }
+  return [...result.values()];
+}
+export default defineComponent({
+  emits: ['open'],
+  setup: () => ({ view, sets, ...useProjectFormat() }),
+});
 </script>
 <style lang="scss" scoped>
 .own__group {
@@ -109,9 +132,15 @@ export default defineComponent({ emits: ['open'], setup: () => ({ view, ...usePr
     font-variant-numeric: tabular-nums;
   }
 }
+.own__set + .own__set {
+  margin-top: 10px;
+}
 .own__note {
   font-size: 0.8125rem;
   color: var(--text-muted);
+  a {
+    color: var(--accent-text);
+  }
 }
 @media (max-width: 699px) {
   .own__band {

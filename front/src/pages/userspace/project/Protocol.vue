@@ -16,12 +16,19 @@
       </div>
       <template v-else>
         <p class="protocol-hint">{{ $t('projects.merged') }}</p>
-        <q-banner v-for="n in protocol.pending" :key="n.key" rounded class="protocol-ask q-mb-md">
+        <q-banner v-if="question" rounded class="protocol-ask q-mb-md" role="group">
           <template #avatar><q-icon name="mdi-link-variant" size="24px" /></template>
-          {{ $t('projects.ask', { code: n.name, names: where(n) }) }}
-          <div class="row q-gutter-sm q-mt-xs">
+          <i18n-t :keypath="question.key" tag="span" scope="global">
+            <template #code
+              ><strong>{{ question.node.name }}</strong></template
+            >
+            <template v-if="question.name !== undefined" #name>{{ question.name }}</template>
+            <template v-if="question.count !== undefined" #count>{{ question.count }}</template>
+            <template v-if="question.groups !== undefined" #groups>{{ question.groups }}</template>
+          </i18n-t>
+          <div class="row items-center q-gutter-sm q-mt-xs">
             <q-btn
-              v-if="targets(n).length"
+              v-if="targets(question.node).length"
               unelevated
               no-caps
               class="bg-accent-strong text-white"
@@ -31,17 +38,30 @@
               <q-menu
                 ><q-list dense>
                   <q-item
-                    v-for="target in targets(n)"
+                    v-for="target in targets(question.node)"
                     :key="target.key"
                     clickable
                     v-close-popup
-                    @click="link(n, target.key)"
+                    @click="link(question.node, target.key)"
                     ><q-item-section>{{ target.name }}</q-item-section></q-item
                   >
                 </q-list></q-menu
               >
             </q-btn>
-            <q-btn outline no-caps color="accent" :label="$t('projects.apart')" @click="link(n, 'apart')" />
+            <q-btn
+              outline
+              no-caps
+              color="accent"
+              :label="$t('projects.apart')"
+              @click="link(question.node, 'apart')"
+            />
+            <template v-if="protocol.pending.length > 1">
+              <q-space />
+              <span class="protocol-ask__count">{{
+                $t('projects.outOf', { n: position + 1, total: protocol.pending.length })
+              }}</span>
+              <q-btn flat dense no-caps color="accent" :label="$t('projects.nextQuestion')" @click="asked++" />
+            </template>
           </div>
         </q-banner>
         <section v-for="part in parts" :key="part.title" class="protocol-part">
@@ -74,7 +94,7 @@
               >
                 <span class="col protocol-name"
                   ><q-icon v-if="n.link && n.link !== 'apart'" name="mdi-subdirectory-arrow-right" />{{
-                    n.name
+                    title(n)
                   }}
                   <small v-if="n.link && n.link !== 'apart'">→ {{ label(n.link) }}</small></span
                 >
@@ -88,19 +108,40 @@
   </DPage>
 </template>
 <script lang="ts">
-import { computed, defineComponent, reactive } from 'vue';
+import { computed, defineComponent, reactive, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { ProjectNode, ProjectCategory } from '@actograph/core';
 import ProjectHeader from './ProjectHeader.vue';
 import CountMenu from './CountMenu.vue';
 import { editor } from 'src/composables/use-projects';
-import { view, project, useProjectData } from 'src/composables/use-projects/data';
+import { view, project, nodeTitle, notice, useProjectData } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 export default defineComponent({
   name: 'ProjectProtocolPage',
   components: { ProjectHeader, CountMenu },
   setup() {
     const { save } = useProjectData(),
+      { t } = useI18n(),
       { label, name } = useProjectFormat();
+    const asked = ref(0);
+    // One question at a time. The sources include second codings, which are not asked about.
+    const position = computed(() => asked.value % Math.max(1, protocol.value.pending.length));
+    const question = computed((): { node: ProjectNode; key: string; name?: string; count?: number; groups?: string } | undefined => {
+      const node = protocol.value.pending[position.value];
+      if (!node) return undefined;
+      const main = new Set(view.value.rows.filter((o) => !o.secondOf).map((o) => o.observationId));
+      const all = [...new Set(node.sources.map((s) => s.observationId))];
+      const ids = all.filter((id) => main.has(id));
+      const from = ids.length ? ids : all;
+      if (from.length === 1) return { node, key: 'projects.ask', name: name(from[0]) ?? '' };
+      const groups = view.value.groups
+        .filter((g) => g.name && g.items.some((o) => from.includes(o.observationId)))
+        .map((g) => g.name)
+        .join(', ');
+      return groups
+        ? { node, key: 'projects.askMany', count: from.length, groups }
+        : { node, key: 'projects.askCount', count: from.length };
+    });
     const protocol = computed(() => view.value.protocol);
     const parts = computed(() => {
       const { categories } = protocol.value;
@@ -131,8 +172,19 @@ export default defineComponent({
       targets: (n: ProjectNode) =>
         protocol.value.categories.find((c) => c.key === n.category)?.codes.filter((c) => c.key !== n.key) ??
         [],
-      where: (n: ProjectNode) => n.sources.map((s) => name(s.observationId)).join(', '),
-      link: (node: ProjectNode, to: string) => save({ link: { from: node.key, to } }),
+      asked,
+      position,
+      question,
+      title: nodeTitle,
+      link: async (node: ProjectNode, to: string) => {
+        if (!(await save({ link: { from: node.key, to } }))) return;
+        const target = protocol.value.nodes.find((n) => n.key === to)?.name ?? '';
+        notice(
+          to === 'apart'
+            ? t('projects.keptApart', { code: node.name })
+            : t('projects.matched', { code: node.name, target })
+        );
+      },
     };
   },
 });
@@ -151,6 +203,10 @@ export default defineComponent({
   border: 1px solid var(--notice-line);
   max-width: 860px;
   line-height: 1.45;
+}
+.protocol-ask__count {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
 }
 .protocol-kind {
   background: color-mix(in srgb, var(--control) 16%, transparent) !important;

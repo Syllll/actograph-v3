@@ -20,6 +20,12 @@
             /></q-item-section>
             <q-item-section>{{ o.source.name }} {{ original(o.observationId) }}</q-item-section>
           </q-item>
+          <template v-if="canSplit">
+            <q-separator />
+            <q-item clickable v-close-popup @click="split"
+              ><q-item-section>{{ $t('projects.split') }}</q-item-section></q-item
+            >
+          </template>
         </q-list></q-menu
       >
     </q-btn>
@@ -27,7 +33,7 @@
       flat
       dense
       no-caps
-      v-if="peers.length || node.link || pending || canSplit"
+      v-if="matchable"
       icon-right="mdi-chevron-down"
       :aria-label="$t('projects.match', { name: node.name })"
       :label="node.link === 'apart' ? $t('projects.separate') : pending ? $t('projects.link') : undefined"
@@ -38,7 +44,7 @@
           <q-item-label header>{{ $t('projects.match', { name: node.name }) }}</q-item-label>
           <q-item v-for="other in peers" :key="other.key" clickable v-close-popup @click="link(other.key)"
             ><q-item-section
-              >{{ other.name }}<q-item-label caption>{{ where(other) }}</q-item-label></q-item-section
+              >{{ title(other) }}<q-item-label caption>{{ share(other) }}</q-item-label></q-item-section
             ></q-item
           >
           <q-item v-if="node.link" clickable v-close-popup @click="link(sameName?.key ?? null)"
@@ -55,9 +61,6 @@
           <q-item v-if="pending" clickable v-close-popup @click="link('apart')"
             ><q-item-section>{{ $t('projects.apart') }}</q-item-section></q-item
           >
-          <q-item v-if="canSplit" clickable v-close-popup @click="split"
-            ><q-item-section>{{ $t('projects.split') }}</q-item-section></q-item
-          >
         </q-list></q-menu
       >
     </q-btn>
@@ -67,7 +70,7 @@
 import { computed, defineComponent, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { projectName, type ProjectNode } from '@actograph/core';
-import { project, view, useProjectData } from 'src/composables/use-projects/data';
+import { project, view, nodeTitle, notice, useProjectData } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 import { askDialog } from 'src/utils/dialog-promise';
 export default defineComponent({
@@ -85,6 +88,7 @@ export default defineComponent({
         (o) => !o.secondOf && (!props.parentIds || props.parentIds.includes(o.observationId))
       )
     );
+    const pending = computed(() => view.value.protocol.pending.some((n) => n.key === props.node.key));
     const peers = computed(() => {
       const { node } = props;
       const categories = view.value.protocol.categories;
@@ -114,7 +118,7 @@ export default defineComponent({
       }));
       const ids = await askDialog<number[]>({
         title: t('projects.split'),
-        message: props.node.name,
+        message: t('projects.splitHint', { name: props.node.name }),
         cancel: t('dialogs.cancel'),
         options: {
           type: 'checkbox',
@@ -128,18 +132,34 @@ export default defineComponent({
     return {
       all,
       peers,
+      pending,
       sameName,
       canSplit: computed(() => new Set(props.node.sources.map((s) => s.observationId)).size > 1),
       split,
-      where: (n: ProjectNode) => n.sources.map((s) => name(s.observationId)).join(', '),
+      title: nodeTitle,
+      share: (n: ProjectNode & { ids: number[] }) =>
+        t('projects.outOf', { n: n.ids.length, total: all.value.length }),
       original: (id: number) =>
         props.node.sources
           .filter((s) => s.observationId === id && s.name !== props.node.name)
           .map((s) => s.name)
           .join(', '),
       count: computed(() => t('projects.outOf', { n: props.ids.length, total: all.value.length })),
-      pending: computed(() => view.value.protocol.pending.some((n) => n.key === props.node.key)),
-      link: (to: string | null) => save({ link: { from: props.node.key, to } }),
+      matchable: computed(
+        () =>
+          !!props.node.link ||
+          pending.value ||
+          (peers.value.length > 0 && props.ids.length < all.value.length)
+      ),
+      link: async (to: string | null) => {
+        if (!(await save({ link: { from: props.node.key, to } })) || !to) return;
+        const code = props.node.name;
+        notice(
+          to === 'apart'
+            ? t('projects.keptApart', { code })
+            : t('projects.matched', { code, target: view.value.protocol.nodes.find((n) => n.key === to)?.name ?? '' })
+        );
+      },
     };
   },
 });

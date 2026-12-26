@@ -3,95 +3,127 @@
     <template #header><project-header /></template>
     <div class="protocol-workspace q-px-md q-py-sm full-width">
       <h2 class="text-h6 q-mt-xs">{{ $t('projects.chronicles') }}</h2>
-      <div class="row items-center q-gutter-sm q-mb-md">
+      <div v-if="!rows.length" class="column items-center q-pa-lg text-center">
+        <q-icon name="mdi-bookshelf" size="64px" />
+        <div class="text-h6">{{ $t('projects.emptyTitle') }}</div>
+        {{ $t('projects.emptyHint') }}
         <q-btn
           icon="mdi-playlist-plus"
           :label="$t('projects.add')"
-          class="protocol-cta-btn"
+          class="protocol-cta-btn q-mt-md"
           outline
           color="accent"
           no-caps
           @click="editor = { mode: 'add', id: project.id }"
         />
-        <q-btn
-          icon="mdi-chart-line"
-          :label="$t('projects.go_graph')"
-          class="protocol-cta-btn"
-          outline
-          color="accent"
-          no-caps
-          :disable="!rows.length"
-          @click="p.steps.value[2].go()"
-        />
-        <compare-by v-if="project.criteria.length" />
       </div>
-      <div v-if="!rows.length" class="column items-center q-pa-lg text-center">
-        <q-icon name="mdi-bookshelf" size="64px" />
-        <div class="text-h6">{{ $t('projects.emptyTitle') }}</div>
-        {{ $t('projects.emptyHint') }}
-      </div>
-      <p class="chronicles-hint">
-        <template v-if="project.criteria.length">{{ $t('projects.tags') }}</template>
-        <button type="button" class="chronicles-more" @click="editId = ''">
-          {{ $t('projects.addCriterion') }}
-        </button>
-        <q-btn
-          v-for="c in project.criteria"
-          :key="c.id"
-          flat
-          dense
-          no-caps
-          icon="edit"
-          :label="c.name"
-          @click="editId = c.id"
-        />
-      </p>
-      <criterion-editor v-if="editId !== null" :id="editId" @close="editId = null" />
-      <q-markup-table v-if="rows.length" flat bordered class="chronicles-table" :class="{ compact }">
-        <thead>
-          <tr>
-            <th v-for="key in ['chronicle', 'observedOn', 'duration']" :key="key" class="text-left">
-              {{ $t('projects.' + key) }}
-            </th>
-            <th v-for="c in project.criteria" :key="c.id" class="text-left">{{ c.name }}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="o in rows" :key="o.observationId">
-            <td>
-              <button class="chronicle-link" @click="p.openChronicle(o.observationId)">
-                <q-icon v-if="o.secondOf" name="mdi-subdirectory-arrow-right" />{{ o.source.name }}
-              </button>
-              <div v-if="o.source.status !== 'ready'" class="text-weight-medium">
-                <q-icon name="warning" />{{ $t('projects.' + o.source.status) }}
-              </div>
-              <div v-if="o.secondOf">{{ $t('projects.second', { name: name(o.secondOf) }) }}</div>
-            </td>
-            <td>{{ date(o.source) }}</td>
-            <td>{{ fd(o.duration) }}</td>
-            <td v-for="c in project.criteria" :key="c.id">
-              <template v-if="!o.secondOf"
-                ><span v-if="compact" class="q-mr-xs">{{ c.name }}</span>
-                <project-value :attr="c" :value="o.values[c.id]" @pick="(v) => pick(o, c.id, v)"
-              /></template>
-            </td>
-            <td>
-              <q-btn
-                v-if="!references.has(o.observationId) && rows.length > 1"
-                flat
-                dense
-                round
-                icon="mdi-account-multiple-check"
-                :aria-label="$t('projects.secondOf')"
-                @click="second(o)"
-                ><q-tooltip>{{ $t('projects.secondOf') }}</q-tooltip></q-btn
-              >
-              <chronicle-actions-menu :observation="o.source" />
-            </td>
-          </tr>
-        </tbody>
-      </q-markup-table>
+      <template v-else>
+        <div class="row items-center q-gutter-sm q-mb-md">
+          <q-btn
+            icon="mdi-playlist-plus"
+            :label="$t('projects.add')"
+            class="protocol-cta-btn"
+            outline
+            color="accent"
+            no-caps
+            @click="editor = { mode: 'add', id: project.id }"
+          />
+          <q-btn
+            icon="mdi-chart-line"
+            :label="$t('projects.go_graph')"
+            class="protocol-cta-btn"
+            outline
+            color="accent"
+            no-caps
+            @click="p.steps.value[2].go()"
+          />
+          <compare-by v-if="project.criteria.length" />
+        </div>
+        <p class="chronicles-hint">
+          <template v-if="!project.criteria.length">{{ $t('projects.criteriaIntro') }}</template>
+          <template v-else-if="example">{{ $t('projects.tags', { example }) }}</template>
+          <template v-else>{{ $t('projects.tagsPlain') }}</template>
+          <button type="button" class="chronicles-more" @click="editId = ''">
+            {{ $t('projects.addCriterion') }}
+          </button>
+        </p>
+        <div v-if="compact && project.criteria.length" class="row items-center q-gutter-xs q-mb-sm">
+          <span class="chronicles-hint q-mr-xs">{{ $t('projects.criteria') }}</span>
+          <q-btn
+            v-for="c in project.criteria"
+            :key="c.id"
+            flat
+            dense
+            no-caps
+            size="sm"
+            icon-right="edit"
+            :label="c.name"
+            :aria-label="$t('projects.editCriterion', { name: c.name })"
+            @click="editId = c.id"
+          />
+        </div>
+        <criterion-editor v-if="editId !== null" :id="editId" @close="editId = null" />
+        <q-markup-table flat bordered class="chronicles-table" :class="{ compact }">
+          <thead>
+            <tr>
+              <th class="text-left">{{ $t('projects.chronicle') }}</th>
+              <th class="text-left">{{ $t('projects.observedOn') }}</th>
+              <th class="text-right">{{ $t('projects.duration') }}</th>
+              <th v-for="c in project.criteria" :key="c.id" class="text-left">
+                {{ c.name }}
+                <q-btn
+                  flat
+                  dense
+                  round
+                  size="xs"
+                  icon="edit"
+                  color="grey-7"
+                  :aria-label="$t('projects.editCriterion', { name: c.name })"
+                  @click="editId = c.id"
+                  ><q-tooltip>{{ $t('projects.editCriterion', { name: c.name }) }}</q-tooltip></q-btn
+                >
+              </th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="o in rows" :key="o.observationId" :class="{ 'is-second': o.secondOf }">
+              <td>
+                <button class="chronicle-link" @click="p.openChronicle(o.observationId)">
+                  <q-icon v-if="o.secondOf" name="mdi-subdirectory-arrow-right" />{{ o.source.name }}
+                </button>
+                <div v-if="unreadable.has(o.observationId)" class="text-weight-medium">
+                  <q-icon name="warning" />{{ $t('projects.unreadable') }}
+                </div>
+                <div v-else-if="o.source.status !== 'ready'" class="text-weight-medium">
+                  <q-icon name="warning" />{{ $t('projects.' + o.source.status) }}
+                </div>
+              </td>
+              <td>{{ date(o.source) }}</td>
+              <td class="text-right">{{ fd(o.duration, false) }}</td>
+              <td v-if="o.secondOf" :colspan="project.criteria.length || 1" class="chronicles-second">
+                {{ $t('projects.second') }}
+              </td>
+              <template v-else>
+                <td v-for="c in project.criteria" :key="c.id">
+                  <span v-if="compact && !o.values[c.id]" class="q-mr-xs">{{ c.name }}</span>
+                  <project-value :attr="c" :value="o.values[c.id]" @pick="(v) => pick(o, c.id, v)" />
+                </td>
+              </template>
+              <td>
+                <chronicle-actions-menu :observation="o.source">
+                  <template #before>
+                    <q-item v-if="canSecond(o)" clickable v-close-popup @click="second(o)">
+                      <q-item-section avatar><q-icon name="mdi-account-multiple-check" /></q-item-section>
+                      <q-item-section>{{ $t('projects.secondOf') }}</q-item-section>
+                    </q-item>
+                  </template>
+                </chronicle-actions-menu>
+              </td>
+            </tr>
+          </tbody>
+        </q-markup-table>
+      </template>
     </div>
   </DPage>
 </template>
@@ -100,7 +132,7 @@ import { computed, defineComponent, ref } from 'vue';
 import type { ProjectRow } from '@actograph/core';
 import { compactWorkspace } from 'src/composables/use-drawer';
 import { useProjects, editor } from 'src/composables/use-projects';
-import { project, view } from 'src/composables/use-projects/data';
+import { project, view, unreadable } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 import { useI18n } from 'vue-i18n';
 import { askDialog } from 'src/utils/dialog-promise';
@@ -152,7 +184,10 @@ export default defineComponent({
       project,
       rows,
       editor,
+      unreadable,
       compact: compactWorkspace,
+      example: computed(() => project.value.criteria[0]?.values[0]?.name ?? ''),
+      canSecond: (o: ProjectRow) => !references.value.has(o.observationId) && primary.value.length > 1,
       editId: ref<string | null>(null),
       references,
       second,
@@ -200,6 +235,12 @@ export default defineComponent({
       white-space: nowrap;
     }
   }
+}
+.chronicles-second {
+  color: var(--text-muted);
+}
+.is-second td:first-child {
+  padding-left: 28px;
 }
 .chronicle-link {
   background: none;

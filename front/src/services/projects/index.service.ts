@@ -2,15 +2,23 @@ import type { AxiosInstance } from 'axios';
 import { api } from '@lib-improba/boot/axios';
 import httpUtils from '@services/utils/http.utils';
 import type { Project, ProjectChronicle, ProjectEdit, ProjectSource } from '@actograph/core';
-import { PROJECT_FILE_BYTES, ProjectError } from '@actograph/core';
+import { ProjectError, projectFileMaxBytes } from '@actograph/core';
+import { isWeb } from 'src/platform/runtime';
 import { observationService } from '@services/observations/index.service';
 import type { IObservation } from '@services/observations/interface';
 
 export type Summary = Pick<Project, 'id' | 'name' | 'description' | 'updatedAt'> & {
   observationIds: number[];
+  secondCodings: number;
 };
 export type Duplicate = { sourceId: number; mergedId: number };
-export type Snapshot = { project: Project; chronicles: ProjectChronicle[]; duplicates: Duplicate[] };
+export type Snapshot = {
+  project: Project;
+  chronicles: ProjectChronicle[];
+  duplicates: Duplicate[];
+  /** Chronicles whose protocol cannot be read: they stay in the project, counted as empty. */
+  unreadable?: number[];
+};
 const url = (suffix = '') => httpUtils.apiUrl() + '/projects' + suffix;
 const slow = { timeout: 180000 };
 export const projectService = {
@@ -56,18 +64,21 @@ export const projectService = {
   async importFile(path: string) {
     if (!window.api) throw new Error();
     // Check before allocating a base64 copy, including in the Electron main process.
+    const max = projectFileMaxBytes(isWeb);
     const stat = await window.api.getFileStats?.(path);
-    if ((stat?.size ?? 0) > PROJECT_FILE_BYTES) throw new ProjectError('PROJECT_TOO_LARGE');
+    if ((stat?.size ?? 0) > max) throw new ProjectError('PROJECT_TOO_LARGE');
     const read = await window.api.readFileBinary(path);
     if (!read.success || !read.data) throw new ProjectError('PROJECT_FILE_INVALID');
-    if (read.data.length > Math.ceil(PROJECT_FILE_BYTES / 3) * 4)
+    if (read.data.length > Math.ceil(max / 3) * 4)
       throw new ProjectError('PROJECT_TOO_LARGE');
     const binary = atob(read.data);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     const form = new FormData();
     form.append('file', new Blob([bytes]), 'project.jproject');
-    return (await (api() as AxiosInstance).post<Project>(url('/import'), form, slow)).data;
+    return (
+      await (api() as AxiosInstance).post<Project & { chroniclesCreated?: number }>(url('/import'), form, slow)
+    ).data;
   },
 };
 

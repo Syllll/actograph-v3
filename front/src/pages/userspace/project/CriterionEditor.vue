@@ -27,10 +27,12 @@
       />
       <div v-for="(v, i) in draft.values" :key="v.id" class="row items-center q-mt-sm">
         <q-input
+          :ref="(el: any) => (fields[i] = el)"
           dense
           outlined
           class="col"
           v-model="v.name"
+          @keydown.enter.prevent="addValue"
           maxlength="256"
           :label="$t('projects.value') + ' ' + (i + 1)"
         />
@@ -62,7 +64,7 @@
   </q-dialog>
 </template>
 <script lang="ts">
-import { computed, defineComponent, reactive } from 'vue';
+import { computed, defineComponent, nextTick, reactive } from 'vue';
 import { v4 } from 'uuid';
 import { useI18n } from 'vue-i18n';
 import { projectName, type ProjectCriterion } from '@actograph/core';
@@ -79,11 +81,22 @@ export default defineComponent({
     const base = project.value,
       original = base.criteria.find((c) => c.id === props.id);
     const draft = reactive<ProjectCriterion>(
-      original ? structuredClone(original) : { id: v4(), name: '', values: [] }
+      original
+        ? structuredClone(original)
+        : { id: v4(), name: '', values: [{ id: v4(), name: '' }, { id: v4(), name: '' }] }
     );
-    const addValue = () => draft.values.push({ id: v4(), name: '' });
+    const fields: { focus?: () => void }[] = [];
+    const addValue = async () => {
+      if (draft.values.length >= 500) return;
+      draft.values.push({ id: v4(), name: '' });
+      await nextTick();
+      fields[draft.values.length - 1]?.focus?.();
+    };
+    // A blank new value is dropped on saving. A blank existing one must be deleted on purpose.
+    const known = new Set(original?.values.map((v) => v.id));
+    const kept = () => draft.values.filter((v) => v.name.trim() || known.has(v.id));
     const invalid = computed(() => {
-      const values = draft.values.map((v) => projectName(v.name));
+      const values = kept().map((v) => projectName(v.name));
       return (
         !draft.name.trim() ||
         base.criteria.some((c) => c.id !== draft.id && projectName(c.name) === projectName(draft.name)) ||
@@ -92,19 +105,28 @@ export default defineComponent({
       );
     });
     async function submit(remove: boolean) {
+      const values = kept();
       if (
         original &&
-        (remove || original.values.some((a) => !draft.values.some((v) => a.id === v.id))) &&
-        !(await confirmDialog({ message: t('projects.lose'), cancel: t('dialogs.cancel') }))
+        (remove || original.values.some((a) => !values.some((v) => a.id === v.id))) &&
+        !(await confirmDialog({
+          title: remove ? t('projects.removeCriterion') : undefined,
+          message: remove ? t('projects.loseCriterion', { name: original.name }) : t('projects.lose'),
+          cancel: t('dialogs.cancel'),
+          ok: remove ? { label: t('projects.delete'), color: 'negative', noCaps: true } : undefined,
+        }))
       )
         return;
+      const next = { ...draft, name: draft.name.trim(), values };
       const criteria = base.criteria
         .filter((c) => !remove || c.id !== draft.id)
-        .map((c) => (c.id === draft.id ? draft : c));
-      if (!original) criteria.push(draft);
-      if (await p.save({ criteria }, base)) emit('close');
+        .map((c) => (c.id === draft.id ? next : c));
+      if (!original) criteria.push(next);
+      // The first criterion is what the student created it for: compare by it right away.
+      const first = !original && !base.criteria.length && !base.groupBy;
+      if (await p.save(first ? { criteria, groupBy: next.id } : { criteria }, base)) emit('close');
     }
-    return { ...p, draft, adding: !original, addValue, invalid, submit };
+    return { ...p, draft, fields, adding: !original, addValue, invalid, submit };
   },
 });
 </script>

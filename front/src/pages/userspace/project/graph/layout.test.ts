@@ -1,4 +1,4 @@
-import { axis, bounds, layout, paths } from './layout';
+import { axis, bounds, categoryVisible, layout, paths, shortNames } from './layout';
 import {
   emptyProject,
   analyzeProject,
@@ -44,4 +44,45 @@ it('collapses 300 rows without drawing segments and clips a zoomed band', () => 
   const scale = axis(360, { startMs: 500, endMs: 800 });
   expect(paths(rows[0].row, rows[0].bands[0], display, scale).shapes[0].d).toContain('M94 40h242');
   expect(scale.ticks.length).toBeLessThan(6);
+});
+
+it('opens on the first continuous category and the punctual ones, and respects a saved choice', () => {
+  const view = fixture(2);
+  const base = view.protocol.categories[0];
+  const second = { ...base, key: 'second', kind: 'continuous' as const };
+  const third = { ...base, key: 'third', kind: 'continuous' as const };
+  const event = { ...base, key: 'event', kind: 'discrete' as const };
+  const list = [base, second, third, event];
+  const rows = view.rows.map((r) => ({ ...r, segments: { ...r.segments, third: [] } }));
+  const shown = (display: typeof view.protocol.data.display) =>
+    list.map((c) => categoryVisible({ rows, protocol: { categories: list } }, display, c));
+  const display = { ...view.protocol.data.display, categories: {} };
+  expect(shown(display)).toEqual([true, false, false, true]);
+  const saved = {
+    ...display,
+    categories: {
+      second: { visible: true, mode: 'frieze' as const },
+      [base.key]: { visible: false, mode: 'frieze' as const },
+    },
+  };
+  expect(shown(saved)).toEqual([false, true, false, true]);
+  // A chronicle that has only a later category still shows something.
+  const only = rows.map((r) => ({ ...r, segments: { third: [] } }));
+  expect(
+    list.map((c) => categoryVisible({ rows: only, protocol: { categories: list } }, display, c))
+  ).toEqual([true, false, true, true]);
+});
+it('shortens names without the shared start or the value of the group, never into duplicates', () => {
+  const row = (id: number, name: string) => ({ observationId: id, source: { name } }) as never;
+  const names = (groups: Parameters<typeof shortNames>[0]) => [...shortNames(groups).values()];
+  expect(
+    names([
+      { name: 'Avant', items: [row(1, 'Préparation, soignant A, avant'), row(2, 'Préparation, soignant B, avant')] },
+      { name: 'Après', items: [row(3, 'Préparation, soignant A, après')] },
+    ])
+  ).toEqual(['Soignant A', 'Soignant B', 'Soignant A']);
+  expect(
+    names([{ name: 'Avant', items: [row(1, 'Poste 1, avant'), row(2, 'Poste 1, avant')] }])
+  ).toEqual(['Poste 1, avant', 'Poste 1, avant']);
+  expect(names([{ name: null, items: [row(1, 'Seule')] }])).toEqual(['Seule']);
 });

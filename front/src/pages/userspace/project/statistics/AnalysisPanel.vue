@@ -6,11 +6,15 @@
     </template>
     <div class="text-subtitle2">{{ $t('projects.rates') }}</div>
     <group-bars :rows="rates" :format="dec" />
+    <p v-if="partial" class="note" data-testid="partial-note">
+      {{ $t('projects.partial', { names: partial }) }}
+    </p>
     <p v-if="rates.some((l) => l.own)" class="note">{{ messages.PROJECT_OWN }}</p>
   </stat-card>
   <template v-if="tab === 'cuts'">
     <stat-card :title="$t('projects.track')">
-      <div class="sentence row">
+      <div class="sentence row items-center">
+        <span>{{ $t('projects.when') }}</span>
         <q-select
           v-model="cutBy"
           outlined
@@ -18,8 +22,9 @@
           emit-value
           map-options
           :options="options"
-          :label="$t('projects.interrupts')"
+          :aria-label="$t('projects.interrupts')"
         />
+        <span>{{ $t('projects.interruptsVerb') }}</span>
         <q-select
           v-model="tracked"
           outlined
@@ -28,9 +33,12 @@
           map-options
           multiple
           :options="peers"
-          :label="$t('projects.tracked')"
+          :aria-label="$t('projects.tracked')"
         />
       </div>
+      <p v-if="cuts" class="note q-mt-sm q-mb-none" data-testid="cuts-scope">
+        {{ $t('projects.scope', { n: cuts.details.length, total: counted }) }}
+      </p>
     </stat-card>
     <stat-card v-if="cuts?.details.length">
       <div v-for="key in keys" :key="key">
@@ -73,6 +81,9 @@
     />
     <group-bars v-if="conditional.length" :rows="conditional" :format="pct" />
     <p v-else>{{ $t('projects.noData') }}</p>
+    <p v-if="conditional.length" class="note q-mt-sm q-mb-none" data-testid="conditional-note">
+      {{ $t('projects.condNote') }}
+    </p>
   </stat-card>
 </template>
 <script lang="ts">
@@ -95,9 +106,35 @@ export default defineComponent({
       [...view.value.shared, ...view.value.own].filter((l) => l.category === props.cat.key)
     );
     const options = computed(() => props.cat.codes.map((c) => ({ value: c.key, label: c.name })));
-    const cutBy = ref(options.value[0].value),
+    const counted = computed(() => view.value.groups.reduce((n, g) => n + g.items.length, 0));
+    // Open on the pair with the most interruptions followed by a resumption.
+    function bestPair() {
+      const time = (key: string) =>
+        view.value.rows.reduce((sum, o) => sum + (o.metrics[key]?.onDuration ?? 0), 0);
+      const codes = options.value
+        .map((o) => o.value)
+        .sort((a, b) => time(b) - time(a))
+        .slice(0, 8);
+      let best: { cutBy: string; tracked: string } | null = null,
+        most = 0;
+      for (const cut of codes)
+        for (const follow of codes) {
+          if (cut === follow) continue;
+          const found = projectInterruptions(view.value, props.cat.key, cut, [follow]).details.reduce(
+            (n, d) => n + d.cuts.filter((c) => c.back !== null).length,
+            0
+          );
+          if (found > most) {
+            most = found;
+            best = { cutBy: cut, tracked: follow };
+          }
+        }
+      return best;
+    }
+    const start = props.tab === 'cuts' ? bestPair() : null;
+    const cutBy = ref(start?.cutBy ?? options.value[0].value),
       after = ref(cutBy.value),
-      tracked = ref<string[]>([]);
+      tracked = ref<string[]>(start ? [start.tracked] : []);
     const peers = computed(() => options.value.filter((o) => o.value !== cutBy.value));
     watch(
       peers,
@@ -138,8 +175,16 @@ export default defineComponent({
     const conditional = computed(() =>
       condition.value ? projectConditional(view.value, props.cat.key, condition.value) : []
     );
+    const format = useProjectFormat();
+    // Observables that some of the protocols of this category do not have.
+    const partial = computed(() => {
+      const some = props.cat.codes.filter((c) => c.ids.length < props.cat.ids.length);
+      return some.length ? format.quotedList(some.map((c) => c.name)) : '';
+    });
     return {
-      ...useProjectFormat(),
+      ...format,
+      counted,
+      partial,
       messages: useProjectData().messages,
       options,
       cutBy,

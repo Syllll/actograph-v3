@@ -56,7 +56,6 @@ test('projet étudiant, rapprochement, statistiques, fichiers et séparation des
   await button('Ajouter un critère').click();
   await button('Moment').click();
   for (const [i, name] of ['Avant', 'Après'].entries()) {
-    await button('Ajouter une valeur').click();
     await dialog.getByLabel('Valeur ' + (i + 1)).fill(name);
   }
   await patch(button('Enregistrer'));
@@ -64,8 +63,8 @@ test('projet étudiant, rapprochement, statistiques, fichiers et séparation des
     await row(name).locator('.project-value').click();
     await patch(menu(name === 'Soir' ? 'Après' : 'Avant'));
   }
-  await page.locator('.compare-by').click();
-  await patch(page.getByRole('option', { name: 'Moment' }));
+  // The first criterion is already the one the project compares by.
+  await expect(page.locator('.compare-by')).toContainText('Moment');
   await nav('Protocole').click();
   await page.locator('.protocol-ask').filter({ hasText: 'Déchiffrer' }).getByText('Oui, c’est…').click();
   await patch(menu('Lire'));
@@ -87,6 +86,7 @@ test('projet étudiant, rapprochement, statistiques, fichiers et séparation des
   await nav('Graphe').click();
   await expect(page.locator('.project-svg rect[role=button]')).toHaveCount(3);
   await expect(page.locator('.student-watermark')).toBeVisible();
+  await expect(page.getByTestId('project-axis')).toBeVisible();
   expect((await download('SVG', 'svg')).toString()).toContain('Accès étudiant');
   expect((await download('PNG', 'png')).toString('hex', 0, 8)).toBe('89504e470d0a1a0a');
 
@@ -95,7 +95,7 @@ test('projet étudiant, rapprochement, statistiques, fichiers et séparation des
     await nav('Statistiques').click();
     await expect(page.locator('.student-stats-notice')).toBeVisible();
     // (15/60 + 90/120)/2 = 50 %, pas 105/180. Après rapprochement, 12/60 = 20 %.
-    await expect(reading.locator('.group-bars__value')).toHaveText(['50 %', '20 %']);
+    await expect(reading.locator('.group-bars__value')).toHaveText(['50,0 %', '20,0 %']);
     await expect(reading.locator('.group-bars__dot')).toHaveCount(3);
   }
   await checkStats();
