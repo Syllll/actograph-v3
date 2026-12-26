@@ -130,7 +130,7 @@
             {{ t('statisticsUi.resultsForCategory') }}
             {{ statistics.sharedState.conditionalStatistics.targetCategory.categoryName }}
           </div>
-          <div v-if="state.conditions.length > 0" class="text-body2 q-mb-md">
+          <div v-if="resultConditions.length > 0" class="text-body2 q-mb-md">
             <div>{{ filteredResultsIntroText }}</div>
             <div class="text-h6 text-primary">
               {{ filteredResultsValueText }}
@@ -172,7 +172,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, reactive, computed, watch } from 'vue';
+import { defineComponent, onMounted, reactive, computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useStatistics } from 'src/composables/use-statistics';
 import { useObservation } from 'src/composables/use-observation';
@@ -202,7 +202,7 @@ import {
   buildConditionalObservableOptions,
   resolveCategoryIsContinuous,
 } from 'src/composables/use-statistics/conditional-observable-options.utils';
-import { sumTargetCategoryOccurrences } from 'src/composables/use-statistics/conditional-statistics.utils';
+import { describeConditions, sumTargetCategoryOccurrences } from 'src/composables/use-statistics/conditional-statistics.utils';
 
 function formatOccurrenceCount(
   t: (key: string, values?: Record<string, unknown>) => string,
@@ -292,18 +292,27 @@ export default defineComponent({
         }));
     });
 
+    // Le résultat affiché se décrit par sa propre demande : le formulaire a pu
+    // changer depuis le calcul.
+    const resultGroups = computed(() =>
+      statistics.sharedState.conditionalStatistics?.conditions ?? []);
+    const resultConditions = computed(() =>
+      resultGroups.value.flatMap(({ observables }) => observables));
+    const resultCategoryId = computed(() =>
+      statistics.sharedState.conditionalStatistics?.targetCategory?.categoryId ?? '');
+
     const isContinuousCategory = computed(() => {
-      if (!state.targetCategoryId || !observation.protocol?.sharedState?.currentProtocol) {
+      if (!resultCategoryId.value || !observation.protocol?.sharedState?.currentProtocol) {
         return true;
       }
 
       const protocol = observation.protocol.sharedState.currentProtocol;
       const items = protocolService.parseProtocolItems(protocol);
-      return resolveCategoryIsContinuous(items, state.targetCategoryId);
+      return resolveCategoryIsContinuous(items, resultCategoryId.value);
     });
 
     const hasNoMatchingConditions = computed(() => {
-      if (state.conditions.length === 0) {
+      if (resultConditions.value.length === 0) {
         return false;
       }
 
@@ -347,7 +356,7 @@ export default defineComponent({
           const conditionGroups: IConditionGroup[] = state.conditions.length > 0
             ? [
                 {
-                  observables: state.conditions,
+                  observables: state.conditions.map((condition) => ({ ...condition })),
                   operator: state.conditionOperator,
                 },
               ]
@@ -364,8 +373,36 @@ export default defineComponent({
       },
     };
 
+    /**
+     * Retour sur l'onglet : les relevés ou le protocole ont pu changer. La
+     * dernière demande revient dans le formulaire et se recalcule ; si elle ne
+     * tient plus (catégorie ou observable supprimé), son résultat disparaît.
+     */
+    const restoreLastRequest = async () => {
+      const request = statistics.sharedState.lastConditionalRequest;
+      statistics.sharedState.conditionalStatistics = null;
+      if (!request) return;
+      const [group] = request.conditionGroups;
+      state.targetCategoryId = request.targetCategoryId;
+      const names = new Set(observableOptions.value.map(({ value }) => value));
+      const conditions = group?.observables ?? [];
+      if (
+        !categoryOptions.value.some(({ value }: { value: string }) => value === request.targetCategoryId) ||
+        !conditions.every(({ observableName }) => names.has(observableName))
+      ) {
+        state.targetCategoryId = null;
+        statistics.sharedState.lastConditionalRequest = null;
+        return;
+      }
+      state.conditions = conditions.map((condition) => ({ ...condition }));
+      state.conditionOperator = group?.operator ?? ConditionOperatorEnum.AND;
+      await methods.calculateConditionalStatistics();
+    };
+
+    onMounted(restoreLastRequest);
+
     const conditionNames = computed(() =>
-      state.conditions.map((condition) => condition.observableName).filter(Boolean),
+      resultConditions.value.map((condition) => condition.observableName).filter(Boolean),
     );
 
     // Un diagramme d'occurrences compte des évènements, il n'a pas de durée :
@@ -404,16 +441,7 @@ export default defineComponent({
     const pieShareTitleText = computed(() => {
       const stats = statistics.sharedState.conditionalStatistics;
       const categoryName = stats?.targetCategory?.categoryName || '';
-      const conditionSummary = state.conditions
-        .filter((condition) => condition.observableName)
-        .map((condition) => {
-          const stateLabel =
-            condition.state === ObservableStateEnum.ON
-              ? t('statisticsUi.stateOn')
-              : t('statisticsUi.stateOff');
-          return `${condition.observableName} ${t('statisticsUi.conditionIs')} ${stateLabel}`;
-        })
-        .join(', ');
+      const conditionSummary = describeConditions(resultGroups.value, t);
 
       return conditionSummary
         ? t('statisticsUi.pieShareTitle', {
@@ -448,7 +476,7 @@ export default defineComponent({
     const pieChartColors = computed(() => {
       const stats = statistics.sharedState.conditionalStatistics;
       const protocol = observation.protocol?.sharedState?.currentProtocol;
-      const categoryId = state.targetCategoryId ?? '';
+      const categoryId = resultCategoryId.value;
       const observables = filterAndSortPieChartObservables(
         stats?.targetCategory?.observables || [],
       );
@@ -472,7 +500,7 @@ export default defineComponent({
       }
 
       const protocol = observation.protocol?.sharedState?.currentProtocol;
-      const categoryId = state.targetCategoryId ?? '';
+      const categoryId = resultCategoryId.value;
 
       return stats.targetCategory.observables
         .map((obs, index) => ({ obs, index }))
@@ -498,7 +526,7 @@ export default defineComponent({
 
     const barChartColors = computed(() => {
       return resolveCategoryGraphColor(
-        state.targetCategoryId,
+        resultCategoryId.value,
         observation.protocol?.sharedState?.currentProtocol,
       );
     });
@@ -523,6 +551,7 @@ export default defineComponent({
       barChartData,
       barChartColors,
       isContinuousCategory,
+      resultConditions,
       hasNoMatchingConditions,
     };
   },

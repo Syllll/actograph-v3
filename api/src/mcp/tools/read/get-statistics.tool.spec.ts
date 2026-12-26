@@ -612,6 +612,92 @@ describe('get_statistics', () => {
     }
   });
 
+  it('counts it with the conditions too, up to the end of the session', async () => {
+    const id = `desk-${await add({
+      ...TYPICAL,
+      readings: [
+        ...(TYPICAL.readings ?? []).slice(0, 11),
+        { name: 'Appel', dateTime: '2026-12-14T10:00:00Z' },
+        { type: ReadingTypeEnum.STOP, dateTime: '2026-12-14T10:00:00Z' },
+      ],
+    })}`;
+    const result = await get({
+      ids: [id],
+      kind: 'conditional',
+      target: 'Appel',
+      conditions: [{ observable: 'Alarme active' }],
+      from: '2026-12-14 10:00',
+    });
+    expect(table(result)[0].count).toBe(2);
+    expect(result.chronicles[0]).not.toHaveProperty('readingsExactlyAtEnd');
+  });
+
+  it('follows the setting of the chronicle for the time between sessions', async () => {
+    const { START, STOP } = ReadingTypeEnum;
+    // Deux séances d'une heure, séparées par deux heures.
+    const seed = (sessionGapsInStatistics: string) => ({
+      ...TYPICAL,
+      meta: { ...TYPICAL.meta, sessionGapsInStatistics },
+      readings: [
+        { type: START, dateTime: '2026-12-14T08:00:00Z' },
+        { name: 'Assis', dateTime: '2026-12-14T08:00:00Z' },
+        { type: STOP, dateTime: '2026-12-14T09:00:00Z' },
+        { type: START, dateTime: '2026-12-14T11:00:00Z' },
+        { name: 'Debout', dateTime: '2026-12-14T11:00:00Z' },
+        { type: STOP, dateTime: '2026-12-14T12:00:00Z' },
+      ],
+    });
+    const counted = await add(seed('counted'));
+    const excluded = await add(seed('excluded'));
+    const conditions = [{ observable: 'Alarme active', state: 'off' }];
+    for (const [id, percent, hours] of [
+      [counted, 25, 4],
+      [excluded, 50, 2],
+    ]) {
+      for (const request of [
+        { kind: 'category', categories: ['Posture'] },
+        { kind: 'conditional', target: 'Posture', conditions },
+      ]) {
+        const result = await get({ ids: [`desk-${id}`], ...request });
+        const rows = table(result);
+        const app =
+          request.kind === 'category'
+            ? await service.getCategoryStatistics(id, 'cat-Posture')
+            : (
+                await service.getConditionalStatistics(id, {
+                  targetCategoryId: 'cat-Posture',
+                  groupOperator: ConditionOperatorEnum.AND,
+                  conditionGroups: [
+                    {
+                      operator: ConditionOperatorEnum.AND,
+                      observables: [
+                        {
+                          observableName: 'Alarme active',
+                          state: ObservableStateEnum.OFF,
+                        },
+                      ],
+                    },
+                  ],
+                })
+              ).targetCategory;
+        expect(rows.map((row) => row.percent)).toEqual([percent, percent, 0]);
+        expect(rows.map((row) => row.percent)).toEqual(
+          app.observables.map(({ onPercentage }) => onPercentage),
+        );
+        expect(result.chronicles[0]).toMatchObject({
+          observationDurationMs: hours * 60 * MINUTE,
+          sessionGapDurationMs: 120 * MINUTE,
+          sessionGaps: id === counted ? 'counted' : 'excluded',
+        });
+      }
+    }
+    const both = await get({
+      ids: [`desk-${counted}`, `desk-${excluded}`],
+      kind: 'general',
+    });
+    expect(both.warnings.join()).toContain('time between sessions');
+  });
+
   it('counts what the user noted apart from the session markers', async () => {
     const ids = [`desk-${await add(TYPICAL)}`];
     const { chronicles } = await get({ ids, kind: 'general' });

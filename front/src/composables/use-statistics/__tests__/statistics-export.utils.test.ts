@@ -293,3 +293,32 @@ describe('export : place des pauses', () => {
     });
   });
 });
+
+describe('export du mode avancé', () => {
+  const build = (conditions: unknown[]) => buildStatisticsWorksheets({
+    activeTab: 'advanced',
+    generalStatistics: null,
+    categoryStatistics: null,
+    conditionalStatistics: {
+      conditions,
+      targetCategory: { categoryId: 'p', categoryName: 'Posture', observables: [] },
+      filteredDuration: 60,
+    } as never,
+    t,
+    formatDuration,
+  })?.[0].rows.map((row) => row.observableName);
+
+  it('nomme les conditions du calcul en première ligne', () => {
+    expect(build([{
+      operator: 'or',
+      observables: [{ observableName: 'Active', state: 'on' }, { observableName: 'Debout', state: 'off' }],
+    }])?.[0]).toBe(
+      'statisticsUi.exportConditionsRow Active statisticsUi.conditionIs statisticsUi.stateOn '
+      + 'statisticsUi.operatorOr Debout statisticsUi.conditionIs statisticsUi.stateOff',
+    );
+  });
+
+  it('n’ajoute rien sans condition', () => {
+    expect(build([])).toEqual(['statisticsUi.colFilteredDuration (Posture)']);
+  });
+});

@@ -1,7 +1,11 @@
 <template>
   <div class="relative-position" :style="{ width: '100%', height: height + 'px' }">
     <div ref="chartContainer" class="fit chart-sheet"></div>
+    <div v-if="!hasData" class="absolute-center text-body2 chart-no-data" data-test="chart-no-data">
+      {{ t('statisticsUi.chartNoData') }}
+    </div>
     <q-btn
+      v-else
       flat
       round
       dense
@@ -43,7 +47,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, onMounted, onUnmounted, watch, PropType } from 'vue';
+import { computed, defineComponent, ref, onMounted, onUnmounted, watch, PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAppResume, onChartsRefresh } from 'src/composables/use-app-resume';
 import { useChartImageExport } from 'src/composables/use-chart-image-export';
@@ -70,13 +74,21 @@ export default defineComponent({
     },
   },
   setup(props) {
+    /** Sans aucune durée, une part unique afficherait « 100 % » : le diagramme le dit en clair. */
+    const hasData = computed(() => (props.data ?? []).some((slice) => slice.value > 0));
+
     const { t, locale } = useI18n();
     const chartContainer = ref<HTMLElement | null>(null);
     let root: am5.Root | null = null;
     let chart: am5percent.PieChart | null = null;
     let exporting: am5exporting.Exporting | null = null;
 
-    const emptySlice = () => ({ label: '', value: 1, durationLabel: '' });
+    const disposeChart = () => {
+      root?.dispose();
+      root = null;
+      chart = null;
+      exporting = null;
+    };
 
     const createChart = () => {
       if (!chartContainer.value) {
@@ -84,8 +96,9 @@ export default defineComponent({
       }
 
       // Dispose existing chart if any
-      if (root) {
-        root.dispose();
+      disposeChart();
+      if (!hasData.value) {
+        return;
       }
 
       // Create root element
@@ -116,11 +129,7 @@ export default defineComponent({
       series.set('colors', colorSet);
 
       // Set data
-      if (props.data && props.data.length > 0 && props.data.some((d) => d.value > 0)) {
-        series.data.setAll(props.data);
-      } else {
-        series.data.setAll([emptySlice()]);
-      }
+      series.data.setAll(props.data);
 
       // Add labels
       series.labels.template.setAll({
@@ -156,18 +165,14 @@ export default defineComponent({
     };
 
     const updateChart = () => {
-      if (!chart || !root) {
+      if (!chart || !root || !hasData.value) {
         createChart();
         return;
       }
 
       const series = chart.series.getIndex(0) as am5percent.PieSeries | undefined;
       if (series) {
-        if (props.data && props.data.length > 0 && props.data.some((d) => d.value > 0)) {
-          series.data.setAll(props.data);
-        } else {
-          series.data.setAll([emptySlice()]);
-        }
+        series.data.setAll(props.data);
 
         // Update legend
         const legend = chart.children.getIndex(0) as am5.Legend | undefined;
@@ -199,12 +204,7 @@ export default defineComponent({
 
     onUnmounted(() => {
       unsubscribeChartsRefresh?.();
-      if (root) {
-        root.dispose();
-        root = null;
-        chart = null;
-        exporting = null;
-      }
+      disposeChart();
     });
 
     watch(
@@ -220,7 +220,7 @@ export default defineComponent({
       () => {
         if (chart && root) {
           const series = chart.series.getIndex(0) as am5percent.PieSeries | undefined;
-          if (series) {
+          if (series && props.colors.length > 0) {
             const colorSet = am5.ColorSet.new(root, {
               colors: props.colors.map((color) => am5.color(color)),
             });
@@ -237,6 +237,7 @@ export default defineComponent({
 
     return {
       t,
+      hasData,
       chartContainer,
       exportSelection,
       exportFormatOptions,
@@ -251,6 +252,10 @@ export default defineComponent({
 .body--dark .chart-sheet {
   border-radius: 4px;
   background: #fff;
+}
+
+.chart-no-data {
+  color: #586474;
 }
 
 // Posé sur la feuille blanche, dans les deux thèmes.
