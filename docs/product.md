@@ -156,9 +156,9 @@ Détails : [Parcours](features/parcours.md), [Atelier](features/atelier.md).
 - **Vue globale** : durée d'observation, nombre de relevés, pauses, durée par catégorie, et par groupe.
 - **Par catégorie** : part du temps, durée et nombre d'occurrences de chaque observable, avec diagrammes.
 - **Mode avancé** : croiser les catégories sous conditions, par exemple « les postures pendant l'emballage ».
-- Compter ou exclure les pauses, au choix pour chaque chronique.
+- Compter ou exclure les pauses, au choix pour chaque chronique, avec le même effet dans les trois vues. 🧪 En mode avancé, un état en cours reste « on » pendant une pause exclue.
 - Compter ou exclure le temps entre deux séances, de la même façon.
-- Exporter les tableaux en Excel ou CSV, les diagrammes en PNG ou JPEG.
+- Exporter les tableaux en Excel ou CSV, les diagrammes en PNG ou JPEG. 🧪 L'export donne aussi les durées en secondes et les pourcentages en nombres, à utiliser dans une formule.
 
 Détails : [statistiques](statistics.md).
 

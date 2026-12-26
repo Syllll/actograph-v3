@@ -116,3 +116,18 @@ it('modifier le formulaire ne change pas le titre du résultat déjà affiché',
   await flushPromises();
   expect(wrapper.text()).toContain(title);
 });
+
+it('des occurrences pendant une pause exclue ne s’annoncent pas comme un résultat vide', async () => {
+  const onCount = async (count: number) => {
+    mockConditional.mockImplementation(async (_id: number, request: { conditionGroups: unknown[] }) => ({
+      conditions: request.conditionGroups,
+      targetCategory: { categoryId: 'p', categoryName: 'Posture', observables: [{ observableId: 'Debout', observableName: 'Debout', onDuration: 0, onPercentage: 0, onCount: count }] },
+      filteredDuration: 0,
+    }));
+    const wrapper = show();
+    await calculate(wrapper);
+    return (wrapper.vm as unknown as { hasNoMatchingConditions: boolean }).hasNoMatchingConditions;
+  };
+  expect(await onCount(1)).toBe(false);
+  expect(await onCount(0)).toBe(true);
+});

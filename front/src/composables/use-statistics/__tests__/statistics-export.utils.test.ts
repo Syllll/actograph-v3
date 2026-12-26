@@ -252,17 +252,17 @@ describe('export : place des pauses', () => {
 
   it('pauses comptées (défaut) : pourcentages sur toute la durée, ligne de pause explicite', () => {
     expect(categorySheet(counted)).toEqual([
-      { observableName: 'A', onDuration: `${4 * MIN}ms`, onPercentage: '40.0%', onCount: 1 },
-      { observableName: 'B', onDuration: `${5 * MIN}ms`, onPercentage: '50.0%', onCount: 1 },
-      { observableName: 'statisticsUi.exportPausesCountedRow', onDuration: `${MIN}ms`, onPercentage: '', onCount: '' },
+      { observableName: 'A', onDuration: `${4 * MIN}ms`, onPercentage: '40.0%', onCount: 1, onDurationSeconds: 240, onPercentageNumber: 40 },
+      { observableName: 'B', onDuration: `${5 * MIN}ms`, onPercentage: '50.0%', onCount: 1, onDurationSeconds: 300, onPercentageNumber: 50 },
+      { observableName: 'statisticsUi.exportPausesCountedRow', onDuration: `${MIN}ms`, onPercentage: '', onCount: '', onDurationSeconds: 60, onPercentageNumber: null },
     ]);
   });
 
   it('pauses exclues : durées et pourcentages sans le temps de pause', () => {
     expect(categorySheet(excluded, false)).toEqual([
-      { observableName: 'A', onDuration: `${3 * MIN}ms`, onPercentage: '33.3%', onCount: 1 },
-      { observableName: 'B', onDuration: `${5 * MIN}ms`, onPercentage: '55.6%', onCount: 1 },
-      { observableName: 'statisticsUi.exportPausesExcludedRow', onDuration: `${MIN}ms`, onPercentage: '', onCount: '' },
+      { observableName: 'A', onDuration: `${3 * MIN}ms`, onPercentage: '33.3%', onCount: 1, onDurationSeconds: 180, onPercentageNumber: 33.333333 },
+      { observableName: 'B', onDuration: `${5 * MIN}ms`, onPercentage: '55.6%', onCount: 1, onDurationSeconds: 300, onPercentageNumber: 55.555556 },
+      { observableName: 'statisticsUi.exportPausesExcludedRow', onDuration: `${MIN}ms`, onPercentage: '', onCount: '', onDurationSeconds: 60, onPercentageNumber: null },
     ]);
   });
 
@@ -277,7 +277,7 @@ describe('export : place des pauses', () => {
       categoryStatistics: { ...counted, sessionGapDuration: 2 * MIN },
       t, formatDuration, sessionGapsCounted,
     })![0].rows.slice(3);
-    const row = { onDuration: `${2 * MIN}ms`, onPercentage: '', onCount: '' };
+    const row = { onDuration: `${2 * MIN}ms`, onPercentage: '', onCount: '', onDurationSeconds: 120, onPercentageNumber: null };
     expect(labels()).toEqual([{ observableName: 'statisticsUi.exportSessionGapsCountedRow', ...row }]);
     expect(labels(false)).toEqual([{ observableName: 'statisticsUi.exportSessionGapsExcludedRow', ...row }]);
   });
@@ -289,7 +289,7 @@ describe('export : place des pauses', () => {
       t, formatDuration, pausesCounted: false,
     })![0].rows;
     expect(rows.at(-1)).toEqual({
-      observableName: 'statisticsUi.exportPausesExcludedRow', onDuration: `${MIN}ms`, onPercentage: '', onCount: '',
+      observableName: 'statisticsUi.exportPausesExcludedRow', onDuration: `${MIN}ms`, onPercentage: '', onCount: '', onDurationSeconds: 60, onPercentageNumber: null,
     });
   });
 });
@@ -320,5 +320,59 @@ describe('export du mode avancé', () => {
 
   it('n’ajoute rien sans condition', () => {
     expect(build([])).toEqual(['statisticsUi.colFilteredDuration (Posture)']);
+  });
+});
+
+describe('export : colonnes en nombres', () => {
+  const observables = [{ observableId: 'a', observableName: 'A', onDuration: 1500, onPercentage: 100 / 3, onCount: 1 }];
+  const posture = { categoryId: 'c', categoryName: 'Posture', observationDuration: 4500, observables };
+  const general = {
+    totalDuration: 4500, observationDuration: 4500, totalReadings: 3, pauseCount: 1, pauseDuration: 500,
+    categories: [
+      { categoryId: 'c', categoryName: 'Posture', activeObservablesCount: 1, totalDuration: 1500 },
+      { categoryId: 'e', categoryName: 'Événements', activeObservablesCount: 1, totalDuration: 0 },
+    ],
+    groups: [{
+      groupName: 'G', coveredDuration: 1500, coveredPercentage: 100 / 3, onCount: 2,
+      categories: [
+        { categoryId: 'c', categoryName: 'Posture', continuous: true, coveredDuration: 1500, onCount: 1 },
+        { categoryId: 'e', categoryName: 'Événements', continuous: false, coveredDuration: 0, onCount: 1 },
+      ],
+    }],
+  };
+  const build = (input: object) => buildStatisticsWorksheets({
+    activeTab: 'general', generalStatistics: general as never, categoryStatistics: posture as never,
+    conditionalStatistics: { conditions: [], targetCategory: posture, filteredDuration: 4500 } as never,
+    t, formatDuration, categoryIsContinuous: (id: string) => id === 'c', ...input,
+  })!;
+  const column = (sheet: ReturnType<typeof build>[number], key: string) => sheet.rows.map((row) => row[key]);
+
+  it('garde les colonnes affichées à leur place et ajoute les nombres après', () => {
+    expect(build({ activeTab: 'category' })[0].columns.map(({ key }) => key)).toEqual([
+      'observableName', 'onDuration', 'onPercentage', 'onCount', 'onDurationSeconds', 'onPercentageNumber',
+    ]);
+  });
+
+  it('donne les durées en secondes et les pourcentages dans chaque feuille, sinon une cellule vide', () => {
+    const [metrics, byCategory] = build({});
+    expect(column(metrics, 'valueSeconds')).toEqual([4.5, 4, null, null, 0.5, null]);
+    expect(column(byCategory, 'totalDurationSeconds')).toEqual([1.5, null]);
+
+    const byGroup = build({ generalBreakdown: 'group' })[1];
+    expect(column(byGroup, 'durationSeconds')).toEqual([1.5, 1.5, null]);
+    expect(column(byGroup, 'percentageNumber')).toEqual([33.333333, null, null]);
+
+    const [advanced] = build({ activeTab: 'advanced' });
+    expect(column(advanced, 'onDurationSeconds')).toEqual([4.5, 1.5]);
+    expect(column(advanced, 'onPercentageNumber')).toEqual([null, 33.333333]);
+  });
+
+  it('chaque colonne annoncée existe dans chaque ligne', () => {
+    for (const sheet of [...build({}), ...build({ generalBreakdown: 'group' }), ...build({ activeTab: 'category' }),
+      ...build({ activeTab: 'advanced' }), ...build({ activeTab: 'advanced', targetCategoryIsContinuous: false })]) {
+      for (const row of sheet.rows) {
+        for (const { key } of sheet.columns) expect(row[key as string]).not.toBeUndefined();
+      }
+    }
   });
 });
