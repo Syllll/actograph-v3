@@ -40,7 +40,11 @@ jest.mock('@pages/userspace/home/_components/my-observations/MergeObservationsDi
 jest.mock('@pages/userspace/home/_components/cloud/CloudLoginDialog.vue', () => ({}));
 jest.mock('@pages/userspace/home/_components/cloud/CloudSyncDialog.vue', () => ({}));
 
-beforeEach(() => { jest.clearAllMocks(); });
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockObservation.sharedState.currentObservation = { id: 55 };
+  mockCreateObservation.mockResolvedValue(55);
+});
 
 describe('manual creation navigation and payload', () => {
   it('persists manual metadata and opens the protocol editor for a new protocol', async () => {
@@ -84,7 +88,7 @@ describe('manual creation navigation and payload', () => {
 
   it('keeps the page opened by the user while the chronicle was being created', async () => {
     mockCreateDialog.mockResolvedValue({ name: 'Direct', mode: 'calendar' });
-    mockCreateObservation.mockImplementationOnce(async () => { mockNavigationGuard({ name: 'user_protocol' }); });
+    mockCreateObservation.mockImplementationOnce(async () => { mockNavigationGuard({ name: 'user_protocol' }); return 55; });
     await useChronicleActions().createObservation();
     expect(mockRouterPush).not.toHaveBeenCalled();
     expect(mockStopWatching).toHaveBeenCalledTimes(1);
@@ -92,9 +96,18 @@ describe('manual creation navigation and payload', () => {
 
   it('still opens the arrival page after the automatic redirect to the usual page', async () => {
     mockCreateDialog.mockResolvedValue({ name: 'Notes', mode: 'calendar', meta: { entryMode: 'manual' } });
-    mockCreateObservation.mockImplementationOnce(async () => { mockNavigationGuard({ name: 'user_observation' }); });
+    mockCreateObservation.mockImplementationOnce(async () => { mockNavigationGuard({ name: 'user_observation' }); return 55; });
     await useChronicleActions().createObservation();
     expect(mockRouterPush).toHaveBeenCalledWith({ name: 'user_protocol' });
+  });
+
+  it('never applies the selected protocol to the previous chronicle when it could not close', async () => {
+    mockCreateDialog.mockResolvedValue({ name: 'Notes', mode: 'calendar', sourceObservationId: 12 });
+    mockCreateObservation.mockResolvedValueOnce(56);
+    await useChronicleActions().createObservation();
+    expect(mockCloneProtocol).not.toHaveBeenCalled();
+    expect(mockRouterPush).not.toHaveBeenCalled();
+    expect(mockNotify).toHaveBeenCalledWith(expect.objectContaining({ message: 'chronicleActions.createdNotOpened' }));
   });
 
   it('stops watching navigation when the creation fails', async () => {

@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs/promises');
-const { login, origin, removeFixtureProfile } = require('./helpers.cjs');
+const { chooseChronicleType, convertChronicleType, login, origin, removeFixtureProfile } = require('./helpers.cjs');
 
 test.afterEach(removeFixtureProfile);
 
@@ -152,4 +152,119 @@ test('projet étudiant, rapprochement, statistiques, fichiers et séparation des
   await expect(dialog).toContainText(copy.name);
   await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click();
   await expect(page.locator('.chronicles-table tbody tr')).toHaveCount(2);
+});
+
+async function openPair(page, student) {
+  await login(page, student);
+  const a = await seed(page, 'Matin', 'Lire', 15, 60);
+  const b = await seed(page, 'Soir', 'Déchiffrer', 12, 60);
+  const response = await page.request.post(origin + '/api/projects', {
+    headers: await auth(page), data: { name: 'Horaires', add: [a, b] },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  await page.reload();
+  await page.locator('.observation-item').getByText('Horaires', { exact: true }).click();
+  await page.locator('.project-nav-steps').getByText('Chroniques', { exact: true }).click();
+  await expect(page.locator('.chronicle-link')).toHaveCount(2);
+}
+
+test('changer de chronique dans un projet remplace aussi le protocole en cours d’édition', async ({ page }) => {
+  await openPair(page, 963);
+  await page.getByRole('button', { name: 'Matin', exact: true }).click();
+  const nav = page.locator('.chronicle-nav-block');
+  await nav.getByText('Protocole', { exact: true }).click();
+  const tree = page.locator('.q-tree');
+  await expect(tree).toContainText('Lire');
+  await page.getByRole('button', { name: 'Chronique suivante' }).click();
+  await expect(page.getByTestId('chronicle-header')).toContainText('Soir');
+  await expect(tree).toContainText('Déchiffrer');
+  await expect(tree).not.toContainText('Lire');
+  await page.getByRole('button', { name: 'Chronique précédente' }).click();
+  await expect(tree).toContainText('Lire');
+  await expect(page).toHaveURL(/userspace\/protocol$/);
+});
+
+test('depuis le projet, un nouveau Parcours arrive à l’Atelier et la liste suit sa conversion', async ({ page }) => {
+  const unexpected = [];
+  page.on('pageerror', error => unexpected.push(error.message));
+  await openPair(page, 964);
+  const drawer = page.locator('.q-drawer');
+  const dialog = page.getByRole('dialog');
+  await drawer.locator('.project-nav-steps').getByText('Graphe', { exact: true }).click();
+  await expect(page.getByTestId('project-axis')).toBeVisible();
+  await drawer.getByText('Nouvelle chronique', { exact: true }).click();
+  await chooseChronicleType(page, 'Parcours');
+  await dialog.locator('input[type=text]').first().fill('Mon parcours');
+  await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
+  await expect(page).toHaveURL(/userspace\/atelier$/);
+  await expect(drawer.locator('.project-nav-block')).toHaveCount(0);
+  await expect(drawer.locator('.chronicle-subitems')).toContainText('Atelier');
+  await drawer.getByText('Mes chroniques', { exact: true }).click();
+  const row = page.locator('.observation-item').filter({ hasText: 'Mon parcours' });
+  await expect(row).toContainText('Parcours');
+  await convertChronicleType(page, 'manual', { chip: drawer.locator('.chronicle-type-chip') });
+  await expect(row).toContainText('Saisie manuelle');
+  await expect(drawer.locator('.chronicle-subitems')).not.toContainText('Atelier');
+  await expect(drawer.locator('.chronicle-subitems')).toContainText('Protocole');
+  expect(unexpected).toEqual([]);
+});
+
+test('réessayer après la fermeture d’un autre onglet ouvre bien la chronique du projet', async ({ page, context }) => {
+  await openPair(page, 965);
+  const other = await context.newPage();
+  await other.goto(origin + '/#/userspace/home');
+  await other.locator('.observation-item').getByText('Horaires', { exact: true }).click();
+  await other.locator('.project-nav-steps').getByText('Chroniques', { exact: true }).click();
+  await other.getByRole('button', { name: 'Matin', exact: true }).click();
+  await expect(other.locator('.project-return')).toBeVisible();
+  await page.bringToFront();
+  await page.getByRole('button', { name: 'Matin', exact: true }).click();
+  const retry = page.getByRole('dialog').getByRole('button', { name: 'Réessayer' });
+  await expect(retry).toBeVisible();
+  await other.close();
+  await retry.click();
+  await expect(page.getByTestId('chronicle-header')).toContainText('Matin');
+  await expect(page.locator('.project-return')).toBeVisible();
+  await expect(page).toHaveURL(/userspace\/analyse$/);
+});
+
+test('dans un projet de deux chroniques, un second codage peut redevenir principal', async ({ page }) => {
+  await openPair(page, 966);
+  const setCoding = async label => {
+    await page.getByRole('button', { name: 'Actions de la chronique « Soir »' }).click();
+    await page.locator('.q-menu').getByText('Second codage de…', { exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText(label, { exact: true }).click();
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+  };
+  const seconds = page.locator('.chronicles-table tr.is-second');
+  await setCoding('Matin');
+  await expect(seconds).toContainText('Soir');
+  await setCoding('Codage principal');
+  await expect(seconds).toHaveCount(0);
+  await expect(page.locator('.chronicle-link')).toHaveCount(2);
+});
+
+test('les flèches du projet passent du graphe à l’Atelier pour un membre converti en Parcours', async ({ page }) => {
+  const unexpected = [];
+  page.on('pageerror', error => unexpected.push(error.message));
+  await openPair(page, 967);
+  await page.getByRole('button', { name: 'Soir', exact: true }).click();
+  await convertChronicleType(page, 'parcours');
+  await expect(page).toHaveURL(/userspace\/atelier$/);
+  await page.getByRole('button', { name: 'Revenir au projet Horaires' }).click();
+  await expect(page.locator('.chronicles-table')).toContainText('Parcours, hors calcul');
+  await page.getByRole('button', { name: 'Matin', exact: true }).click();
+  await expect(page).toHaveURL(/userspace\/analyse$/);
+  const nav = page.locator('.chronicle-subitems');
+  await expect(nav).toContainText('Protocole');
+  await page.getByRole('button', { name: 'Chronique suivante' }).click();
+  await expect(page).toHaveURL(/userspace\/atelier$/);
+  await expect(nav).toContainText('Atelier');
+  await expect(nav).not.toContainText('Protocole');
+  await page.getByRole('button', { name: 'Chronique précédente' }).click();
+  await expect(page).toHaveURL(/userspace\/analyse$/);
+  await expect(nav).toContainText('Protocole');
+  await expect(nav).not.toContainText('Atelier');
+  expect(unexpected).toEqual([]);
 });

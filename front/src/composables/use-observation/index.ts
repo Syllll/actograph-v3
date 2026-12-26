@@ -413,6 +413,7 @@ export const useObservation = (options?: { init?: boolean }) => {
         },
       });
       await methods.loadObservation(response.id);
+      return response.id;
     },
 
     updateObservation: async (id: number, updateData: {

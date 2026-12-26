@@ -230,6 +230,7 @@ export default {
     deleteSuccess: 'Chronicle “{name}” was deleted.',
     deleteError: 'The chronicle could not be deleted. Your data is kept.',
     createError: 'Could not create the chronicle',
+    createdNotOpened: 'The chronicle “{name}” was created but could not be opened. No protocol was copied.',
     importSuccess: 'Chronicle imported successfully',
     importError: 'Could not import the chronicle',
     exportNoChronicle: 'No chronicle loaded to export',

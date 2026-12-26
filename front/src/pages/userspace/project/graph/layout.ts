@@ -3,6 +3,7 @@ import {
   type ProjectAnalysis,
   type ProjectDisplay,
   type ProjectRow,
+  type ProjectSegment,
   type ProjectCategory,
 } from '@actograph/core';
 export interface Range {
@@ -11,6 +12,20 @@ export interface Range {
 }
 export const position = (row: ProjectRow, base: ProjectDisplay['base'], ms: number) =>
   base === 'clock' ? projectClock(row.source, ms) : ms;
+
+/** Multiple categories can start together. Match the effective code before
+ * looking up the original observable, including when codes were linked. */
+export function recordedName(row: ProjectRow, segment: ProjectSegment) {
+  const { periods, itemIds, items } = row.source;
+  const period = periods.find(
+    ([index, start, , session]) =>
+      start === segment.start && session === segment.session && row.codes[index] === segment.code
+  );
+  if (!period) return;
+  const id = itemIds[period[0]];
+  return items.flatMap((c) => c.children ?? []).find((x) => x.id === id)?.name;
+}
+
 export function bounds(rows: ProjectRow[], base: ProjectDisplay['base']): Range {
   let startMs = Infinity,
     endMs = -Infinity;

@@ -68,6 +68,8 @@
                 ><q-item-label caption>{{
                   o.parcours
                     ? messages.PROJECT_PARCOURS
+                    : o.unreadable
+                    ? $t('projects.unreadableChoice')
                     : projectsOf(o.id)
                         .map((x) => x.name)
                         .join(', ')
@@ -90,8 +92,8 @@
 <script lang="ts">
 import { computed, defineComponent, reactive, ref, shallowRef, watch } from 'vue';
 import { DDialogCard } from '@lib-improba/components/app/modals';
-import { projectSource, type ProjectSource, type Project } from '@actograph/core';
-import { OverlapTally } from './overlap';
+import type { Project } from '@actograph/core';
+import { OverlapTally, projectChoice, type ProjectChoice } from './overlap';
 import { useI18n } from 'vue-i18n';
 import { observationService } from '@services/observations/index.service';
 import { projectService } from '@services/projects/index.service';
@@ -104,7 +106,7 @@ export default defineComponent({
     const p = useProjects(),
       { t, locale } = useI18n();
     const target = shallowRef<Project>(),
-      sources = shallowRef<ProjectSource[]>([]);
+      sources = shallowRef<ProjectChoice[]>([]);
     const form = reactive({ name: '', description: '', ids: [] as number[] });
     const dates = shallowRef(new Map<number, string>());
     const loading = ref(false),
@@ -126,7 +128,7 @@ export default defineComponent({
       loading.value = true;
       try {
         const project = request.id ? await projectService.read(request.id) : undefined;
-        const list: ProjectSource[] = [];
+        const list: ProjectChoice[] = [];
         const days = new Map<number, string>();
         if (request.mode !== 'edit') {
           // Protocols alone suffice here. Preview readings only for the chosen members.
@@ -137,10 +139,7 @@ export default defineComponent({
                 row.id,
                 new Date(row.updatedAt).toLocaleDateString(locale.value, { dateStyle: 'medium' })
               );
-            const items = JSON.parse(row.protocol?.items || '[]');
-            list.push(
-              projectSource({ id: row.id, name: row.name, meta: row.meta, videoPath: row.videoPath, items })
-            );
+            list.push(projectChoice(row));
           }
         }
         if (editor.value !== request) return;
@@ -150,7 +149,7 @@ export default defineComponent({
         target.value = project;
         form.name = project?.name ?? '';
         form.description = project?.description ?? '';
-        form.ids = list.filter((o) => o.id === request.preset && !o.parcours).map((o) => o.id);
+        form.ids = available.value.filter((o) => o.id === request.preset && !o.parcours).map((o) => o.id);
         if (list.some((o) => o.id === request.preset && o.parcours))
           p.report(new Error('PROJECT_PARCOURS'));
       } catch (e) {
@@ -167,6 +166,7 @@ export default defineComponent({
         (o) =>
           selected.value.includes(o.id) &&
           !o.parcours &&
+          !o.unreadable &&
           !target.value?.members.find((m) => m.observationId === o.id)?.secondOf
       )
     );
@@ -178,7 +178,7 @@ export default defineComponent({
       const result = new Map<number, string>();
       for (const o of choices.value) {
         const included = chosen.has(o.id);
-        if (o.parcours || selectedSources.value.length - (included ? 1 : 0) < 1) continue;
+        if (o.parcours || o.unreadable || selectedSources.value.length - (included ? 1 : 0) < 1) continue;
         const { same, common, differences } = tally.overlap(o, included);
         result.set(
           o.id,

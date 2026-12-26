@@ -1,5 +1,18 @@
-import { projectOverlap, type ProjectSource } from '@actograph/core';
-import { OverlapTally } from './overlap';
+import { ObservationModeEnum, projectOverlap, type ProjectSource } from '@actograph/core';
+import { OverlapTally, projectChoice } from './overlap';
+
+it('only excludes a declared Parcours when its time basis supports it', () => {
+  const row = { id: 1, name: 'A', meta: { entryMode: 'manual', interface: 'parcours' } };
+  expect(projectChoice({ ...row, mode: ObservationModeEnum.Calendar }).parcours).toBe(true);
+  expect(projectChoice({ ...row, mode: ObservationModeEnum.Chronometer }).parcours).toBe(false);
+});
+
+it('isolates damaged protocols in the selection and keeps the valid ones', () => {
+  const choices = ['[', 'null', '[{"id":"a","name":"A","children":[{}]}]', '[{"id":"a","name":"A"}]']
+    .map((items, i) => projectChoice({ id: i + 1, name: 'Test', protocol: { items } }));
+  expect(choices.map((o) => o.unreadable)).toEqual([true, true, true, undefined]);
+  expect(choices.map((o) => o.items.length)).toEqual([0, 0, 0, 1]);
+});
 
 const names = ['A', 'B', 'C', 'D', 'E'];
 const codes = ['x', 'y', 'z', 'w', 'Y '];

@@ -53,12 +53,11 @@ const projectKey: InjectionKey<ReturnType<typeof createNavigation>> = Symbol('pr
 export function useProjects() {
   return inject(projectKey, null) ?? createNavigation();
 }
-function createNavigation() {
+function createNavigation(nav = useChronicleNavigation()) {
   const router = useRouter();
   const { t } = useI18n();
   const observation = useObservation();
   const { sharedState, methods } = observation;
-  const nav = useChronicleNavigation();
   const sync = useWindowSync();
   const popout = usePopout();
   const mini = useMiniGraph();
@@ -105,7 +104,10 @@ function createNavigation() {
   }
   async function open(id: number, name = 'user_home') {
     if (!(await leave())) return;
-    if (await withProgress(t('projects.opening'), () => data.load(id))) await router.push({ name });
+    const stillOpening = () => !sharedState.loading && !opened.value && !sharedState.readOnlyObservation;
+    const loaded = await withProgress(t('projects.opening'), () => data.load(id, stillOpening));
+    if (!stillOpening()) return;
+    if (loaded && current.value?.id === id) await router.push({ name });
     else if (pages[route()]) await router.replace({ name: 'user_home' });
   }
   async function close() {
@@ -113,16 +115,31 @@ function createNavigation() {
     await router.push({ name: 'user_home' });
     data.forget();
   }
-  async function openChronicle(id: number, name?: string) {
-    if (!(await leave())) return;
+  // Associer la page demandée à ce dialogue précis, même si plusieurs
+  // tentatives sont nécessaires pour obtenir le verrou de l'autre onglet.
+  const retryPages = new WeakMap<object, string | undefined>();
+  async function loadMember(id: number, name?: string) {
     try {
       await methods.loadObservation(id);
+      if (sharedState.readOnlyObservation?.id === id) retryPages.set(sharedState.readOnlyObservation, name);
       if (opened.value?.id === id) await nav.openFromProject(name);
       else if (pages[route()]) await router.replace({ name: 'project_chronicles' });
     } catch (e) {
       data.report(e);
       await router.replace({ name: 'project_chronicles' });
     }
+  }
+  async function openChronicle(id: number, name?: string) {
+    if (await leave()) await loadMember(id, name);
+  }
+  async function retryChronicle() {
+    const locked = sharedState.readOnlyObservation;
+    if (!locked || sharedState.loading) return;
+    // Garder le modèle en lecture seule jusqu'à loadObservation pour que
+    // celui-ci attende la libération du verrou lors de la nouvelle tentative.
+    if (retryPages.has(locked) && current.value) return loadMember(locked.id, retryPages.get(locked));
+    await methods.loadObservation(locked.id);
+    if (opened.value?.id === locked.id) await nav.openPreferredScreen();
   }
   async function importProject(path: string) {
     if (!(await leave())) return;
@@ -152,6 +169,7 @@ function createNavigation() {
     open,
     close,
     openChronicle,
+    retryChronicle,
     importProject,
     exportProject,
     back: () => current.value && open(current.value.id, pages[route()] || 'project_chronicles'),
@@ -162,7 +180,8 @@ function createNavigation() {
 export function useProjectContext() {
   const router = useRouter();
   const { t } = useI18n();
-  const p = createNavigation();
+  const nav = useChronicleNavigation();
+  const p = createNavigation(nav);
   provide(projectKey, p);
   const { sharedState } = useObservation();
   let again = false;
@@ -196,10 +215,10 @@ export function useProjectContext() {
   useAppResume(refresh);
   watch([externalChangeRevision, observationDeletionRevision], refresh);
   watch([() => p.opened.value?.id, p.inProject], ([id, inside]) => {
-    if (id && current.value && !inside) {
+    if (id && !inside) {
       p.forget();
       if (String(router.currentRoute.value.name).startsWith('project_'))
-        void router.replace({ name: 'user_home' });
+        void nav.replaceWithChronicleHome();
     }
   });
   const remove = router.beforeEach(async (to) => {

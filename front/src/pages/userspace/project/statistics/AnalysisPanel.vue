@@ -171,7 +171,16 @@ export default defineComponent({
         )
         .flatMap((c) => c.codes.map((n) => ({ value: n.key, label: c.name + ' · ' + n.name })))
     );
-    const condition = ref(conditions.value[0]?.value);
+    // On refresh, the target can stay unchanged while the other category
+    // disappears or becomes available for the first time.
+    const condition = ref<string>();
+    watch(
+      conditions,
+      (list) => {
+        if (!list.some((item) => item.value === condition.value)) condition.value = list[0]?.value;
+      },
+      { immediate: true }
+    );
     const conditional = computed(() =>
       condition.value ? projectConditional(view.value, props.cat.key, condition.value) : []
     );

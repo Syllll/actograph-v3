@@ -1,4 +1,4 @@
-import { axis, bounds, categoryVisible, layout, paths, shortNames } from './layout';
+import { axis, bounds, categoryVisible, layout, paths, recordedName, shortNames } from './layout';
 import {
   emptyProject,
   analyzeProject,
@@ -33,6 +33,25 @@ it('keeps the civil day beyond midnight and skips stopwatch rows', () => {
   const result = layout(view, { ...view.protocol.data.display, base: 'clock' }, new Set(), '');
   expect(result.blocks[0].rows.map((r) => r.bands.length)).toEqual([1]);
   expect(result.blocks[0].count).toBe(1);
+});
+it('identifies the recorded observable of each simultaneous category', () => {
+  const source = fixture(1).rows[0].source;
+  const first = source.items[0];
+  source.items.push({
+    ...first,
+    id: 'b',
+    name: 'B',
+    children: [{ ...first.children![0], id: 'y', name: 'Y' }],
+  });
+  source.itemIds.push('y');
+  source.periods.push([1, 0, 60000, 0]);
+  const data = editProject(emptyProject('Test'), [source], { add: [source.id] });
+  const view = analyzeProject(data, [source]);
+  const [row] = view.rows;
+  expect(view.protocol.categories.map((cat) => recordedName(row, row.segments[cat.key][0]))).toEqual([
+    'X',
+    'Y',
+  ]);
 });
 it('collapses 300 rows without drawing segments and clips a zoomed band', () => {
   const view = fixture(300),

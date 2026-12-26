@@ -29,6 +29,7 @@
 import { computed, defineComponent } from 'vue';
 import { DDialogCard } from '@lib-improba/components';
 import { useObservation } from 'src/composables/use-observation';
+import { useProjects } from 'src/composables/use-projects';
 import { CHRONOMETER_T0 } from '@utils/chronometer.constants';
 
 export default defineComponent({
@@ -42,9 +43,7 @@ export default defineComponent({
     const formatTime = (time: string) => snapshot.value?.mode === 'chronometer'
       ? observation.timerMethods.formatDuration((+new Date(time) - +CHRONOMETER_T0) / 1000)
       : new Date(time).toLocaleString();
-    const retry = () => {
-      if (snapshot.value) return observation.methods.loadObservation(snapshot.value.id);
-    };
+    const { retryChronicle: retry } = useProjects();
     return { observation, snapshot, hasLocks: !!navigator.locks, rows, formatTime, retry };
   },
 });

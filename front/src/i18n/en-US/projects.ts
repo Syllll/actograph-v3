@@ -83,6 +83,7 @@ export default {
   parcours: 'Pathway, excluded',
   parcoursNoProject: 'A Pathway cannot be added to a project.',
   unreadable: 'Unreadable protocol, excluded. Remove it from the project or fix its protocol.',
+  unreadableChoice: 'Unreadable protocol. Fix it to compare this chronicle and export the project.',
   unset: 'To specify',
   second: 'Second coding, used in the Agreement tab',
   secondCodings: '0 | 1 second coding | {count} second codings',

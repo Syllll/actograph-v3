@@ -26,7 +26,7 @@
                   :key="key"
                   :model-value="project.settings[key]"
                   :label="$t(key === 'includePauses' ? 'projects.pauses' : 'projects.gaps')"
-                  @update:model-value="save({ settings: { ...project.settings, [key]: $event } })"
+                  @update:model-value="setSetting(key, $event)"
                 /></div
             ></q-menu>
           </q-btn>
@@ -161,6 +161,8 @@ export default defineComponent({
       download,
       formats: ['xlsx', 'csv'] as const,
       settings: ['includePauses', 'includeSessionGaps'] as const,
+      setSetting: (key: keyof typeof project.value.settings, value: boolean) =>
+        p.save(({ settings }) => ({ settings: { ...settings, [key]: value } })),
       tabs: ['general', 'category', 'cuts', 'agree', 'advanced'],
       open: (id: string) => {
         key.value = id;

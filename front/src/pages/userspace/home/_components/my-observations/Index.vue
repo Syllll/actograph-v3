@@ -2,7 +2,7 @@
   <div class="my-observations fit column no-wrap">
     <list-filters
       v-model="filter"
-      :rows="state.recentObservations"
+      :rows="chronicles"
       :projects="summaries.length"
       class="col-auto q-px-sm q-pb-sm"
     />
@@ -122,6 +122,7 @@ import { resolveChronicleType } from '@actograph/core';
 import { useI18n } from 'vue-i18n';
 import { useAppResume } from 'src/composables/use-app-resume';
 import { catalogue, type Summary } from '@services/projects/index.service';
+import { catalogueRows } from './catalogue-rows';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
 import { useLeaveRecording } from 'src/composables/use-leave-recording';
@@ -267,8 +268,9 @@ export default defineComponent({
     const shownProjects = computed(() =>
       !filter.value.length || filter.value.includes('project') ? summaries.value : []
     );
+    const chronicles = computed(() => catalogueRows(state.recentObservations, observation.sharedState.currentObservation));
     const kept = computed(() =>
-      state.recentObservations.filter(
+      chronicles.value.filter(
         (o) => !filter.value.length || filter.value.includes(resolveChronicleType(o))
       )
     );
@@ -292,6 +294,7 @@ export default defineComponent({
       filter,
       shownProjects,
       shownChronicles,
+      chronicles,
       matching,
       storedCount: computed(() => stored.value.length),
       owners,

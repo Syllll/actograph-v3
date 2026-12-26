@@ -375,7 +375,7 @@ import ProjectEmpty from './ProjectEmpty.vue';
 import ProjectHeader from './ProjectHeader.vue';
 import GraphAxis from './graph/GraphAxis.vue';
 import GraphRow from './graph/GraphRow.vue';
-import { AXIS_HEIGHT, categoryVisible } from './graph/layout';
+import { AXIS_HEIGHT, categoryVisible, recordedName } from './graph/layout';
 import { useProjectGraph } from './graph/use-project-graph';
 type Picked = { row: ProjectRow; category: string; index: number };
 export default defineComponent({
@@ -394,9 +394,11 @@ export default defineComponent({
   setup() {
     const p = useProjects(),
       { t, locale } = useI18n(),
-      format = useProjectFormat();
+      format = useProjectFormat(),
+      graph = useProjectGraph();
     const display = computed(() => project.value.display);
-    const update = (patch: Partial<ProjectDisplay>) => p.save({ display: { ...display.value, ...patch } });
+    const update = (patch: Partial<ProjectDisplay>) =>
+      p.save(({ display }) => ({ display: { ...display, ...patch } }));
     // A category the user never touched opens on the first continuous one and the punctual ones.
     const pref = (key: string) => {
       const cat = view.value.protocol.categories.find((c) => c.key === key) as ProjectCategory;
@@ -404,14 +406,33 @@ export default defineComponent({
         display.value.categories[key] ?? { mode: 'frieze', visible: categoryVisible(view.value, display.value, cat) }
       );
     };
-    const setCat = (key: string, patch: Partial<ProjectDisplay['categories'][string]>) =>
-      update({ categories: { ...display.value.categories, [key]: { ...pref(key), ...patch } } });
-    const changeColor = (key: string, e: Event) =>
-      update({ colors: { ...display.value.colors, [key]: (e.target as HTMLInputElement).value } });
+    const setCat = (key: string, patch: Partial<ProjectDisplay['categories'][string]>) => {
+      const initial = pref(key);
+      return p.save(({ display }) => {
+        const categories = { ...display.categories };
+        categories[key] = { ...(categories[key] ?? initial), ...patch };
+        return { display: { ...display, categories } };
+      });
+    };
+    const changeColor = (key: string, e: Event) => {
+      const color = (e.target as HTMLInputElement).value;
+      return p.save(({ display }) => ({
+        display: { ...display, colors: { ...display.colors, [key]: color } },
+      }));
+    };
     const height = ref(display.value.height);
     watch(display, (d) => (height.value = d.height));
     const picked = shallowRef<Picked | null>(null),
       page = ref(1);
+    // A reloaded or hidden row must not leave the previous segment on screen.
+    watch(graph.chart, ({ blocks }) => {
+      if (!picked.value) return;
+      const { row, category } = picked.value;
+      const visible = blocks.some((g) =>
+        g.rows.some((r) => r.row.source === row.source && r.bands.some((b) => b.cat.key === category))
+      );
+      if (!visible) picked.value = null;
+    });
     const inspect = (data: Picked) => {
       picked.value = data;
       page.value = data.index + 1;
@@ -427,11 +448,9 @@ export default defineComponent({
     const noted = computed(() => {
       const row = picked.value?.row,
         s = segment.value;
-      const period = s && row?.source.periods.find((x) => x[1] === s.start && x[3] === s.session);
-      if (!row || !s || !period) return '';
-      const id = row.source.itemIds[period[0]];
-      const item = row.source.items.flatMap((c) => c.children ?? []).find((x) => x.id === id);
-      return item && item.name !== format.label(s.code) ? item.name : '';
+      if (!row || !s) return '';
+      const name = recordedName(row, s);
+      return name && name !== format.label(s.code) ? name : '';
     });
     const when = computed(() => {
       const source = picked.value?.row.source,
@@ -450,7 +469,7 @@ export default defineComponent({
     const split = ref(compactWorkspace.value || Screen.width >= 1200 ? 280 : 0);
     const snap = (value: number) => (split.value = value < 120 ? 0 : Math.max(240, value));
     return {
-      ...useProjectGraph(),
+      ...graph,
       ...format,
       ...useBarDensity(800, 600),
       p,

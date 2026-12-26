@@ -7,7 +7,6 @@ import {
   ATELIER_ROUTE_NAME,
   resolveHomeRouteName,
   resolveOpeningRouteName,
-  interfaceOfRoute,
   useChronicleInterface,
 } from 'src/composables/use-chronicle-interface';
 
@@ -184,13 +183,18 @@ export const useChronicleNavigation = () => {
     hasObservation,
     hasReadings,
     navigateTo,
+    replaceWithChronicleHome() {
+      return router.replace({ name: resolveHomeRouteName(observation.sharedState.currentObservation) });
+    },
     async openFromProject(requested?: string) {
       const current = observation.sharedState.currentObservation;
       if (!current) return;
-      const fallback = resolveOpeningRouteName(current) || (hasReadings.value ? 'user_analyse' : 'user_protocol');
-      const target = requested && (hasReadings.value || !['user_analyse', 'user_statistics'].includes(requested)) ? requested : fallback;
-      const page = interfaceOfRoute(target);
-      await router.push({ name: page && !chronicleInterface.offersInterface(page) ? fallback : target });
+      const preferred = resolveOpeningRouteName(current);
+      const fallback = preferred ?? (hasReadings.value ? 'user_analyse' : 'user_protocol');
+      // Les flèches conservent l'étape si elle figure au menu de la nouvelle
+      // chronique. Un détour de l'interface complète ne s'impose pas à un Parcours.
+      const step = steps.value.find((s) => s.route.name === requested && !s.disabled);
+      await router.push({ name: step?.route.name ?? fallback });
     },
     openPreferredScreen: chronicleInterface.openPreferredScreen,
   };

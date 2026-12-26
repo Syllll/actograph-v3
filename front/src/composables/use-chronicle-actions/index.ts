@@ -162,21 +162,22 @@ export const useChronicleActions = (importProject?: (path: string) => Promise<vo
     });
 
     try {
-      await observation.methods.createObservation(createOptions);
-
-      if (diagRes.sourceObservationId && observation.sharedState.currentObservation?.id) {
-        await protocolService.cloneProtocol(
-          diagRes.sourceObservationId,
-          observation.sharedState.currentObservation.id,
-        );
-        await observation.protocol.methods.loadProtocol(
-          observation.sharedState.currentObservation,
-        );
+      const createdId = await observation.methods.createObservation(createOptions);
+      const created = observation.sharedState.currentObservation;
+      // Si la synchronisation a empêché la fermeture, l'ancienne chronique
+      // est toujours active. Ne jamais y copier le protocole de la nouvelle.
+      if (!created || created.id !== createdId) {
+        $q.notify({ type: 'warning', message: t('chronicleActions.createdNotOpened', { name: diagRes.name }) });
+        return;
+      }
+      if (diagRes.sourceObservationId) {
+        await protocolService.cloneProtocol(diagRes.sourceObservationId, createdId);
+        await observation.protocol.methods.loadProtocol(created);
       }
 
       await nextTick();
       await new Promise(resolve => setTimeout(resolve, 100));
-      if (leftMeanwhile) return;
+      if (leftMeanwhile || observation.sharedState.currentObservation?.id !== createdId) return;
       // La chronique s'ouvre dans l'interface de son type si celle-ci a sa
       // propre page d'arrivée ; sinon la page habituelle.
       await router.push({

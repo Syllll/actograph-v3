@@ -5,7 +5,7 @@
       <Drawer />
     </template>
     <div class="actograph-userspace">
-      <router-view v-if="current || !String(route.name).startsWith('project_')" />
+      <router-view v-if="showPage" :key="editorKey" />
       <McpChangeNotice />
       <MiniGraphHost :active="route.name === 'user_observation'" />
     </div>
@@ -32,7 +32,7 @@
   <template v-else>
     <Drawer />
     <div class="actograph-userspace">
-      <router-view v-if="current || !String(route.name).startsWith('project_')" />
+      <router-view v-if="showPage" :key="editorKey" />
       <ReadOnlyObservation />
       <ProjectDialogs />
       <McpChangeNotice />
@@ -44,7 +44,7 @@
 <script lang="ts">
 import { current } from 'src/composables/use-projects/data';
 import { useProjectContext } from 'src/composables/use-projects';
-import { defineComponent } from 'vue';
+import { computed, defineComponent } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useObservationSession } from 'src/platform/observation-session';
 import { useChronicleTypeChangeDialog } from 'src/chronicle-types/use-type-change-dialog';
@@ -70,17 +70,23 @@ export default defineComponent({
   setup() {
     const route = useRoute();
     useProjectContext();
+    const observation = useObservation();
+    const showPage = computed(() => !!current.value || !String(route.name).startsWith('project_'));
+    // Changer de membre ou ouvrir une copie peut garder la même route. L'arbre,
+    // les brouillons et les identifiants de l'éditeur appartiennent à une seule chronique.
+    const editorKey = computed(() => route.name === 'user_protocol'
+      ? observation.sharedState.currentObservation?.id
+      : undefined);
     // Seul branchement du changement de type : cette mise en page vit autant que
     // la session, sur toutes les pages et dans les deux versions. Les fenêtres
     // détachées (`/popup/…`) ne la montent pas : la puce n'y est pas cliquable.
     useChronicleTypeChangeDialog();
     if (!isWeb) {
       useRecordingClose();
-      return { current, route, isWeb, resume: null };
+      return { route, showPage, editorKey, isWeb, resume: null };
     }
 
     const router = useRouter();
-    const observation = useObservation();
     const resume = useObservationSession(
       String(route.name),
       observation.sharedState,
@@ -93,7 +99,7 @@ export default defineComponent({
         void router.replace({ name });
       }
     );
-    return { current, route, isWeb, resume };
+    return { route, showPage, editorKey, isWeb, resume };
   },
 });
 </script>
