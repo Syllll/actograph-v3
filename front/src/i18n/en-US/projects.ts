@@ -1,4 +1,5 @@
 export default {
+  menuLabel: 'Actions for project “{name}”',
   new: 'New project',
   one: 'Project',
   many: 'Projects',

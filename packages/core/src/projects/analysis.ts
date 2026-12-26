@@ -1,3 +1,4 @@
+import { protectSpreadsheetText } from '../exchange/delimited-text';
 import { calculateReferenceDuration } from '../statistics';
 import { ProjectData, ProjectMember, check, required } from './model';
 import { ProjectChronicle, ProjectInterval, projectTime } from './periods';
@@ -254,7 +255,7 @@ export function analyzeProject(data: ProjectData, sources: ProjectChronicle[]) {
 export type ProjectAnalysis = ReturnType<typeof analyzeProject>;
 
 export function projectTables(a: ProjectAnalysis) {
-  const safe = (s: string | null) => (s && /^(?:[=+@'\t\r\n-]|\s+[=+@-])/.test(s) ? "'" + s : s);
+  const safe = (s: string | null) => (s === null ? null : protectSpreadsheetText(s));
   const names = new Map(a.protocol.nodes.map((n) => [n.key, safe(n.name)]));
   const groups = new Map(a.groups.map((g) => [g.key, safe(g.name)]));
   const table = (lines: ProjectAnalysis['lines']) =>

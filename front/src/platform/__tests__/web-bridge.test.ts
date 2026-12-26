@@ -114,11 +114,13 @@ describe('pont web', () => {
 
   it('refuse la lecture d’un chemin inconnu et l’import d’une vidéo renommée', async () => {
     const api = window.api!;
-    const options = { filters: [{ name: 'Chroniques', extensions: ['chronic', 'jchronic', '*'] }] };
+    const options = { filters: [{ name: 'Chroniques', extensions: ['chronic', 'jchronic', 'jproject', '*'] }] };
     await expect(choose(new File(['video'], 'session.mp4', { type: 'video/mp4' }), options)).rejects.toThrow();
     await expect(api.readFile('webfile://unknown/data.csv')).resolves.toMatchObject({ success: false });
     await expect(api.getFileStats!('/ancien/disque/video.mp4')).resolves.toEqual({ success: true, exists: false });
     const video = '\0\0\0\u0018ftypmp42';
+    const project = await choose(new File([video], 'renamed.jproject'), options);
+    await expect(api.readFileBinary(project.filePaths![0])).resolves.toMatchObject({ success: false });
     const binary = await choose(new File([video], 'renamed.chronic'), options);
     const text = await choose(new File([video], 'renamed.jchronic'), options);
     await expect(api.readFileBinary(binary.filePaths![0])).resolves.toMatchObject({ success: false });

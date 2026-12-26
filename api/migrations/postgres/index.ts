@@ -1,4 +1,4 @@
-import { AddMcpProjectHistory1798155000000 } from '../1798155000000-add-mcp-project-history';
+import { AddMcpProjectHistory1798155000000 } from './1798155000000-web-mcp-project-history';
 import { WebProjects1798160000000 } from './1798160000000-web-projects';
 import { WebPostgres1797510000000 } from './1797510000000-web-postgres';
 import { WebMcp1798120000000 } from './1798120000000-web-mcp';

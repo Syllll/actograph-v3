@@ -405,3 +405,49 @@ it('keeps a full project editable after a desktop restore without accepting extr
   expect(() => editProject(p, sources, { add: [302] })).toThrow();
   expect(editProject(p, sources, { remove: [1] }).members).toHaveLength(300);
 });
+
+it('keeps values by id across renames and excludes unfinished manual and video sessions', () => {
+  const readings = [start(), mark(0, 'A')];
+  const manual = prepareProjectChronicle(
+    { id: 3, name: 'Saisie', items: [activity], meta: { entryMode: 'manual', endRequired: true } },
+    readings,
+  );
+  const video = prepareProjectChronicle(
+    { id: 4, name: 'Vidéo', items: [activity], videoPath: 'session.mp4' },
+    readings,
+  );
+  const sources = [source(1), source(2), manual, video];
+  const p = editProject(project(sources), sources, groups);
+  const renamed = editProject(p, sources, {
+    criteria: [{ id: 'm', name: 'Lieu', values: [{ id: 'x', name: 'Ici' }] }],
+  });
+  const a = analyzeProject(renamed, sources);
+  expect(a.groups.map((g) => g.name)).toEqual(['Ici']);
+  expect(a.rows.map((r) => r.status)).toEqual(['ready', 'unset', 'unfinished', 'unfinished']);
+  expect(a.rows[1].values).toEqual({});
+  expect(a.general[0].count).toBe(1);
+  expect(projectClock(video)).toBeNull();
+  expect(p.members[1].values).toEqual({ m: 'y' });
+});
+
+it('matches normalized spaces but keeps accents, honors the first available color and forgets deleted items', () => {
+  const left = cat('  À   table', ['Entrée', 'Entree']);
+  const right = cat('à table', ['Entrée', 'Suite']);
+  const [one, two] = required(left.children);
+  delete one.graphPreferences;
+  two.graphPreferences = { color: '#123456' };
+  required(right.children)[0].graphPreferences = { color: '#aBC' };
+  const sources = [source(1, [left]), source(2, [right])];
+  const p = project(sources);
+  const before = reconcileProject(p, sources);
+  expect(before.categories).toHaveLength(1);
+  const [common, extra] = before.categories[0].codes;
+  expect(common).toMatchObject({ ids: [1, 2], color: '#aabbcc' });
+  expect(extra).toMatchObject({ ids: [1], color: '#123456' });
+  const separate = editProject(p, sources, { link: { from: extra.key, to: 'apart' } });
+  expect(reconcileProject(separate, sources).pending.map((n) => n.name)).toEqual(['Suite']);
+  left.children = [one];
+  const after = reconcileProject(separate, [source(1, [left]), sources[1]]);
+  expect(after.data.links).toEqual({});
+  expect(after.categories[0].codes.map((n) => n.name)).toEqual(['Entrée', 'Suite']);
+});

@@ -6,10 +6,7 @@ import {
   Project,
   ProjectData,
   ProjectFile,
-  prepareProjectChronicle,
-  ObservationModeEnum,
   projectDuplicates,
-  ProjectSource,
   projectMessages,
 } from '@actograph/core';
 import { ProjectsService } from '@core/projects/projects.service';
@@ -24,8 +21,6 @@ import {
   parseProjectId,
 } from '../../contracts/ids';
 import { McpDb } from '../../db/mcp-db';
-import { toCoreReadings } from '../read/chronicle-view';
-import { countRows } from '../read/readings-store';
 import { OwnedChronicles } from '../owned-chronicles';
 import { Confirmations, quoteName } from '../write/confirmations';
 import { Interventions } from '../write/interventions';
@@ -122,45 +117,6 @@ export class McpProjects {
     });
   }
 
-  /** preview HTTP ne renvoie que les doublons, sans statuts ni mesures.
-   * Pour la simulation, préparer les mêmes lignes sans créer de projet. */
-  private async preview(
-    m: EntityManager,
-    ctx: McpCallContext,
-    data: ProjectData,
-    sources: ProjectSource[],
-  ) {
-    const byId = new Map(sources.map((o) => [o.id, o]));
-    const chronicles = [];
-    let total = 0;
-    for (const { observationId } of data.members) {
-      const source = byId.get(observationId);
-      if (!source) throw new ProjectError();
-      const { rows } = await countRows(m, source);
-      total += rows;
-      if (rows > 100000 || total > 2000000)
-        throw new ProjectError('PROJECT_TOO_LARGE');
-      const o = await this.chronicles.load(m, ctx.userId, observationId, {
-        readings: true,
-      });
-      chronicles.push(
-        prepareProjectChronicle(
-          {
-            ...source,
-            mode: o.mode as ObservationModeEnum,
-            meta: o.meta,
-            videoPath: o.hasVideo ? 'video' : null,
-          },
-          toCoreReadings(o),
-        ),
-      );
-    }
-    return projectWarnings(
-      analyzeProject(data, chronicles),
-      projectDuplicates(data, chronicles),
-    );
-  }
-
   async edit(
     ctx: McpCallContext,
     input: EditRequest,
@@ -234,9 +190,11 @@ export class McpProjects {
             const extra = [...ids.keys()].filter((x) => !known.has(x));
             for (let i = 0; i < extra.length; i += 300)
               sources.push(
-                ...(
-                  await this.service.preview(m, userId, extra.slice(i, i + 300))
-                ).sources,
+                ...(await this.service.candidateSources(
+                  m,
+                  userId,
+                  extra.slice(i, i + 300),
+                )),
               );
             if (creating)
               data = editProject(data, sources, { name: input.name });
@@ -250,7 +208,11 @@ export class McpProjects {
             });
             problems.throwIfAny();
             if (dryRun) {
-              warnings = await this.preview(m, ctx, data, sources);
+              const chronicles = await this.service.simulate(m, userId, data);
+              warnings = projectWarnings(
+                analyzeProject(data, chronicles),
+                projectDuplicates(data, chronicles),
+              );
             } else {
               if (action === 'create')
                 saved = await this.service.create(m, userId, {

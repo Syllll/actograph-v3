@@ -7,6 +7,7 @@ import {
   ReadingTypeEnum,
 } from '../enums';
 import { isExchangeCalendarTime } from '../exchange/documents';
+import { normalizeGraphColor } from '../utils/graph-color';
 import { isValidTimeZone } from '../utils/observation-time-zone';
 import { IProtocolItem } from '../types';
 import { ProjectData, ProjectError, ProjectSource, check } from './model';
@@ -72,7 +73,7 @@ function itemFields(x: IJchronicProtocolItem, category: boolean) {
     if (g.color != null)
       check(
         typeof g.color === 'string' &&
-          /^#[a-f0-9]{3}(?:[a-f0-9]{3}(?:[a-f0-9]{2})?)?$/i.test(g.color),
+          g.color.length <= 100 && /^#[a-f0-9]{6}$/i.test(normalizeGraphColor(g.color, '')),
       );
     if (g.strokeWidth != null)
       check(typeof g.strokeWidth === 'number' && g.strokeWidth >= 0 && g.strokeWidth <= 100);

@@ -35,7 +35,7 @@ Les commandes sont indépendantes. `stop` suspend les services, `start` les repr
 
 ## Retrouver une chronique
 
-L’accueil affiche les huit chroniques les plus récemment modifiées. Dans **Mes chroniques**, choisissez **Rechercher une chronique** ou **Voir toutes les chroniques**. Saisissez une partie du nom et choisissez le tri par nom, par date de modification ou par date de création. Au clavier, utilisez Tab pour atteindre le titre puis Entrée pour ouvrir la chronique.
+L’accueil affiche les projets et les huit chroniques les plus récemment modifiées. **Nouveau projet** permet de choisir des chroniques du compte. La recherche commune retrouve aussi les projets. Dans **Mes chroniques**, choisissez **Rechercher une chronique** ou **Voir toutes les chroniques**. Saisissez une partie du nom et choisissez le tri par nom, par date de modification ou par date de création. Au clavier, utilisez Tab pour atteindre le titre puis Entrée pour ouvrir la chronique.
 
 Si la liste ne se charge pas, choisissez **Réessayer**. La recherche conserve le texte saisi et le tri. Le message **Aucune chronique trouvée** apparaît uniquement quand le serveur a répondu sans trouver de correspondance.
 
@@ -56,13 +56,13 @@ Ces adaptations concernent le navigateur. L’application [ActoGraph Mobile](../
 |---|---|
 | Accès | Le site authentifie. L’API vérifie son jeton puis délivre une [session propre à l’application](authentification.md#version-web). Une nouvelle connexion avec le même compte remplace la précédente. Le bureau et le site conservent leurs sessions. |
 | Droits | Le site vérifie les [droits du compte](comptes-et-licences.md#quel-accès-dans-le-navigateur-) à la connexion. Seul l’accès étudiant affiche un filigrane sur le graphe et une mention sur les statistiques. Le transfert Cloud du bureau, l’activation pro et les commandes de mise à jour sont absents. |
-| Chroniques | L’API enregistre les chroniques, protocoles, relevés, réglages et références de vidéo. Le quota initial est de 300 chroniques actives, copies et imports compris. Le navigateur n’écrit aucune sauvegarde périodique dans un dossier du poste. |
+| Chroniques | L’API enregistre les chroniques, protocoles, relevés, réglages et références de vidéo. Le quota par défaut passe à 300 chroniques actives 🧪, copies et imports compris. Le navigateur n’écrit aucune sauvegarde périodique dans un dossier du poste. |
 | Versions | Le numéro affiché à l’accueil et dans Aide > À propos est celui du tag déployé ; en local, celui de `front/package.json`. L’[historique des versions](features/historique-des-versions.md) montre les seules versions publiées pour le web (cible `web`), embarquées au build. La première est la 3.2.0. |
-| [Projets](features/projets.md) | Un lien ne consomme aucune place. L’import `.jproject` crée toutes les chroniques en une transaction et vérifie leur nombre exact sous verrou. Le plafond par défaut est configurable par `WEB_MAX_OBSERVATIONS_PER_USER`. |
-| Fichiers | Le [pont web](../front/src/platform/web-bridge/index.ts) utilise le sélecteur du navigateur et les téléchargements. Import `.chronic` v1 et `.jchronic`, export `.jchronic`, échanges CSV/XLSX, graphe PNG et rapport texte. Les données importées transitent vers l’API. Une requête métier est limitée à 25 Mio, encodage compris, sauf le fichier multipart de projet limité à 100 Mio. |
+| [Projets](features/projets.md) 🧪 | Un lien ne consomme aucune place. L’import `.jproject` crée toutes les chroniques en une transaction et vérifie leur nombre exact sous verrou. Le plafond par défaut est configurable par `WEB_MAX_OBSERVATIONS_PER_USER`. |
+| Fichiers | Le [pont web](../front/src/platform/web-bridge/index.ts) utilise le sélecteur du navigateur et les téléchargements. Import `.chronic` v1 et `.jchronic`, export `.jchronic`, échanges CSV/XLSX, graphe PNG et rapport texte. Pour un projet, import et export `.jproject`, graphe SVG ou PNG et tableaux CSV ou Excel. Les données importées transitent vers l’API. Une requête métier est limitée à 25 Mio, encodage compris, sauf le fichier multipart de projet limité à 100 Mio. |
 | Vidéo | Le contenu reste sur le poste. Une URL blob pointe vers le fichier sélectionné. Les panneaux de la même session peuvent recevoir le fichier localement. Si l’ouverture échoue avant la lecture des métadonnées, le lecteur réessaie une fois sur le poste, puis propose de sélectionner le fichier. Un nom de fichier peut figurer dans la chronique. Après rechargement, sélectionner à nouveau le fichier, y compris pour une chronique venant du bureau. Lors du rechargement du lecteur principal, le navigateur conserve la position en secondes dans l’onglet, avec les identifiants de session et de chronique. |
 | Onglets | Un seul onglet principal peut modifier une chronique. Le second permet la consultation et propose de réessayer après fermeture du premier. Les panneaux suivent le propriétaire. Utiliser les commandes de fermeture de l’application et attendre la fin de la synchronisation, surtout si la connexion est instable. Une fermeture brutale peut interrompre des requêtes. |
-| Suppression | Exporter les travaux à conserver. Dans les préférences, choisir **Supprimer mes données** et saisir `SUPPRIMER`. Cette opération supprime le profil et les chroniques de cette application. Le compte du site, ses licences, les fichiers téléchargés et les sauvegardes déjà constituées ont leur propre cycle de vie. Voir [comptes et licences](comptes-et-licences.md). |
+| Suppression | Exporter les travaux à conserver. Dans les préférences, choisir **Supprimer mes données** et saisir `SUPPRIMER`. Cette opération supprime le profil, les projets et les chroniques de cette application. Le compte du site, ses licences, les fichiers téléchargés et les sauvegardes déjà constituées ont leur propre cycle de vie. Voir [comptes et licences](comptes-et-licences.md). |
 
 ## Développement
 
@@ -72,20 +72,27 @@ L’API utilise `ACTOGRAPH_SITE_API_URL` pour joindre le même service de compte
 
 ## Tests reproductibles
 
-Utiliser Node 20 et lancer la pile locale. Les tests emploient leurs propres comptes numérotés et peuvent en supprimer les données. Le test de récupération demande GnuPG et Python 3. L’essai de charge facultatif prend dix minutes.
+Utiliser Node 20 et Docker. Les tests emploient leurs propres comptes numérotés et peuvent en supprimer les données. Le test de récupération demande GnuPG et Python 3. L’essai de charge facultatif prend dix minutes.
 
 ```bash
 (cd e2e/web && npm ci --ignore-scripts)
 (cd e2e/web && ./node_modules/.bin/playwright install --with-deps chromium firefox webkit)
-(cd e2e/web && npm test)
+bash scripts/web/local.sh up
+# Scénario des projets seul, puis suite Chromium complète
+(cd e2e/web && npm test -- --project=chromium projets.spec.cjs)
+(cd e2e/web && npm test -- --project=chromium)
+bash e2e/web/postgres.sh
 bash e2e/web/backup.sh
+# Tous les navigateurs si nécessaire
+(cd e2e/web && npm test)
 # Essai de charge facultatif sur une pile dédiée
 (cd e2e/web && npm run load)
+bash scripts/web/local.sh down
 ```
 
-La [CI web](../.github/workflows/web-ci.yml) d’une pull request se limite à l’essentiel, en tâches parallèles d’environ cinq minutes : code partagé, API, [migrations, reprise et concurrence sur PostgreSQL](../e2e/web/postgres.sh), frontend, tags, parcours dans Chromium et restauration chiffrée. Un tag web ne relance que les règles de publication et trois parcours dans Chromium (accès, session, parcours principal), sur les images construites comme en production.
+La [CI web](../.github/workflows/web-ci.yml) d’une pull request se limite à l’essentiel, en tâches parallèles d’environ cinq minutes : code partagé, API, [migrations, reprise et concurrence sur PostgreSQL](../e2e/web/postgres.sh), frontend, tags, parcours dans Chromium et restauration chiffrée. Chromium découvre [projets.spec.cjs](../e2e/web/projets.spec.cjs) avec les autres scénarios hors `@large-video`. Un tag web relance les règles de publication et la sélection `acces session parcours projets` sur les images construites comme en production. La [mesure à 300 chroniques](features/projets-verification.md#mesures-locales) reste facultative et hors CI.
 
-Les essais longs se lancent en local avec les commandes ci-dessus, avant de publier un changement qui touche la vidéo, les fichiers ou la compatibilité entre navigateurs : Firefox, WebKit, vidéo de 1,1 Go et réouverture des téléchargements par le bureau. GitHub peut aussi les lancer à la demande (onglet Actions, « Web CI », « Run workflow »), jamais automatiquement.
+Les essais longs se lancent en local avec les commandes ci-dessus, avant de publier un changement qui touche la vidéo, les fichiers ou la compatibilité entre navigateurs : Firefox, WebKit, vidéo de 1,1 Go et réouverture des fichiers `.jchronic` et `.jproject` de chaque navigateur par le bundle de bureau. GitHub peut aussi les lancer à la demande (onglet Actions, « Web CI », « Run workflow »), jamais automatiquement.
 
 L’essai de charge est séparé. Il vérifie 50 sessions sur la même adresse IP, une écriture toutes les cinq secondes par session et un 95e centile sous 300 ms. Il ne mesure ni le site réel ni les postes de cours. Compléter par les [essais du bureau](plans/20261217-recette-bureau.md) et la recette manuelle de la [revue](plans/20261217-version-web-etudiante-revue.md).
 

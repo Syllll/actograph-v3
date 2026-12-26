@@ -96,6 +96,8 @@ const {
     },
   });
   try {
+    const { seedDesktop313, exerciseProjects } = require('./projects.cjs');
+    await seedDesktop313(path.join(directory, 'desktop-test.db'));
     const initial = supervisor.ensureRunning();
     assert.equal(supervisor.ensureRunning(), initial);
     assert.equal(await initial, true, output);
@@ -170,9 +172,24 @@ const {
       );
     }
     assert.ok(statuses.includes('ready'));
-    children[0].kill('SIGKILL');
-    await new Promise((resolve) => children[0].once('close', resolve));
-    assert.equal(await supervisor.ensureRunning(), true, output);
+    await exerciseProjects(
+      (pathname, body) =>
+        request(pathname, token, {
+          method: body ? 'POST' : 'GET',
+          headers: {
+            Authorization: `Bearer ${jwt}`,
+            ...(typeof body === 'string'
+              ? { 'Content-Type': 'application/json' }
+              : {}),
+          },
+          body,
+        }),
+      async () => {
+        children[0].kill('SIGKILL');
+        await new Promise((resolve) => children[0].once('close', resolve));
+        assert.equal(await supervisor.ensureRunning(), true, output);
+      },
+    );
     assert.equal(children.length, 2);
     assert.ok(statuses.includes('backend-ready'));
     await supervisor.shutdown();

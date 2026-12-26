@@ -388,10 +388,7 @@ export class ProjectsService {
   async create(m: EntityManager, userId: number, edit: ProjectEdit) {
     idCheck(userId);
     size(edit);
-    const add = projectEditIds(edit);
-    await lockObservationOwner(m, userId);
-    const observations = await this.owned(m, userId, add);
-    if (observations.length !== add.length) missing();
+    const observations = await this.candidates(m, userId, projectEditIds(edit));
     const data = editProject(emptyProject(''), observations.map(source), edit);
     return snapshot(await this.store(m, userId, data), data, observations);
   }
@@ -533,13 +530,37 @@ export class ProjectsService {
     };
   }
 
-  async preview(m: EntityManager, userId: number, observationIds: number[]) {
+  /** Resolve the same protocol projection for MCP edits and HTTP previews. */
+  private async candidates(
+    m: EntityManager,
+    userId: number,
+    observationIds: number[],
+  ) {
     idCheck(userId);
     if (!Array.isArray(observationIds)) throw new ProjectError();
     const ids = projectEditIds({ add: observationIds });
     await lockObservationOwner(m, userId);
     const observations = await this.owned(m, userId, ids);
     if (observations.length !== ids.length) missing();
+    return observations;
+  }
+
+  async candidateSources(m: EntityManager, userId: number, ids: number[]) {
+    return (await this.candidates(m, userId, ids)).map(source);
+  }
+
+  /** MCP dry runs use the same batches, limits and periods as a saved project. */
+  async simulate(m: EntityManager, userId: number, data: ProjectData) {
+    size(data);
+    await lockObservationOwner(m, userId);
+    const ids = data.members.map((member) => member.observationId);
+    const observations = await this.owned(m, userId, ids);
+    if (observations.length !== ids.length) missing();
+    return this.prepare(m, observations);
+  }
+
+  async preview(m: EntityManager, userId: number, observationIds: number[]) {
+    const observations = await this.candidates(m, userId, observationIds);
     const sources = observations.map(source);
     const data = editProject(emptyProject('preview'), sources, {
       add: sources.filter((o) => !o.parcours).map((o) => o.id),

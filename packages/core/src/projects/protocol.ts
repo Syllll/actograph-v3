@@ -1,5 +1,6 @@
 import { ProtocolItemActionEnum } from '../enums';
 import { splitCategoryObservables } from '../statistics';
+import { normalizeGraphColor } from '../utils/graph-color';
 import { colorsForObservables, getGraphPalette } from '../utils/graph-palettes';
 import { ProjectData, ProjectSource, ProjectMember, projectName, check, required } from './model';
 import { IProtocolItem } from '../types';
@@ -33,6 +34,11 @@ interface Entry {
   old?: string;
 }
 export const projectColor = /^#[\da-f]{6}$/i;
+function sourceColor(item: IProtocolItem) {
+  const value = item.graphPreferences?.color;
+  const normalized = typeof value === 'string' ? normalizeGraphColor(value, '') : '';
+  return projectColor.test(normalized) ? normalized : undefined;
+}
 const target = (node: ProjectNode) => (node.link && node.link !== 'apart' ? node.link : node.key);
 
 /** Rebuild both levels. Reserve surviving keys before matching new names,
@@ -101,8 +107,7 @@ export function reconcileProject(input: ProjectData, sources: ProjectSource[]): 
       const { id: itemId, name } = e.item;
       e.member.bindings.push([itemId, node.key]);
       node.sources.push({ observationId: e.member.observationId, itemId, name });
-      const color = e.item.graphPreferences?.color;
-      if (!node.color && color && projectColor.test(color)) node.color = color;
+      node.color ??= sourceColor(e.item);
       const to = input.links[node.key];
       const other = nodes.get(to);
       if (
@@ -144,8 +149,8 @@ export function reconcileProject(input: ProjectData, sources: ProjectSource[]): 
   }
   const preferred = new Map<string, string>();
   for (const e of children) {
-    const value = e.item.graphPreferences?.color;
-    if (!value || !projectColor.test(value)) continue;
+    const value = sourceColor(e.item);
+    if (!value) continue;
     const key = target(required(childNodes.get(e)));
     if (!preferred.has(key)) preferred.set(key, value);
   }

@@ -55,6 +55,9 @@ export const projectService = {
   },
   async importFile(path: string) {
     if (!window.api) throw new Error();
+    // Check before allocating a base64 copy, including in the Electron main process.
+    const stat = await window.api.getFileStats?.(path);
+    if ((stat?.size ?? 0) > PROJECT_FILE_BYTES) throw new ProjectError('PROJECT_TOO_LARGE');
     const read = await window.api.readFileBinary(path);
     if (!read.success || !read.data) throw new ProjectError('PROJECT_FILE_INVALID');
     if (read.data.length > Math.ceil(PROJECT_FILE_BYTES / 3) * 4)

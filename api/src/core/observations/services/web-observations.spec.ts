@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { ProjectsController } from '../../projects/projects.controller';
 import { ProjectsService } from '../../projects/projects.service';
-import { analyzeProject } from '@actograph/core';
 import {
   ExecutionContext,
   INestApplication,
@@ -9,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
+  analyzeProject,
   ConditionOperatorEnum,
   createReadingsExchange,
   ObservationModeEnum,
@@ -336,6 +336,86 @@ describe(`web observations with two accounts (${
       .expect(200);
     expect(await count(alice)).toBe(2);
     expect((await get('/projects')).body).toHaveLength(1);
+  });
+
+  it('follows renamed items and new readings, but never enrolls copies or merges', async () => {
+    const session = (name: string, offset: number) =>
+      observations.create({
+        userId: alice.id,
+        name,
+        mode: ObservationModeEnum.Calendar,
+        protocol: {
+          categories: [
+            { name: 'Posture', observables: [{ name: reading.name }] },
+          ],
+        },
+        readings: [
+          ReadingTypeEnum.START,
+          ReadingTypeEnum.DATA,
+          ReadingTypeEnum.STOP,
+        ].map((type, i) => ({
+          type,
+          name: i === 1 ? reading.name : '',
+          dateTime: new Date(+reading.dateTime + offset + i * 1000),
+        })),
+      });
+    const first = await session('A', 0);
+    const second = await session('B', 10000);
+    const service = app.get(ProjectsService);
+    const p = await service.run((m) =>
+      service.create(m, alice.id, {
+        name: 'Comparaison',
+        add: [first.id, second.id],
+      }),
+    );
+    const clone = await observations.clone(first.id, alice.id);
+    const merged = await observations.merge({
+      userId: alice.id,
+      sourceObservationId1: first.id,
+      sourceObservationId2: second.id,
+      name: 'Fusion',
+    });
+    for (const id of [clone.id, merged.id])
+      expect(await service.run((m) => service.list(m, alice.id, id))).toEqual(
+        [],
+      );
+    const preview = await service.run((m) =>
+      service.preview(m, alice.id, [first.id, merged.id]),
+    );
+    expect(preview.duplicates).toEqual([
+      { sourceId: first.id, mergedId: merged.id },
+    ]);
+
+    const observation = { id: first.id };
+    const protocol = await db.manager.findOneByOrFail(Protocol, {
+      observation,
+    });
+    const items = JSON.parse(protocol.items);
+    items[0].children[0].name = 'Assis';
+    await db.manager.update(Protocol, protocol.id, {
+      items: JSON.stringify(items),
+    });
+    await db.manager.update(Observation, first.id, { name: 'Matin' });
+    await db.manager.update(
+      Reading,
+      { observation, type: ReadingTypeEnum.DATA },
+      { name: 'Assis' },
+    );
+    await db.manager.update(
+      Reading,
+      { observation, type: ReadingTypeEnum.STOP },
+      { dateTime: new Date(+reading.dateTime + 5000) },
+    );
+    const { project, chronicles } = await service.run((m) =>
+      service.analysis(m, alice.id, p.id),
+    );
+    expect(project.revision).not.toEqual(p.revision);
+    expect(project.members).toEqual(p.members);
+    const view = analyzeProject(project, chronicles);
+    expect(view.lines).toHaveLength(1);
+    expect(view.rows[0].source.name).toBe('Matin');
+    expect(view.rows[0].metrics[view.lines[0].code].onDuration).toBe(4000);
+    expect(view.lines[0].shares[0].mean).toBe(65);
   });
 
   it('imports all chronicles with fresh identities, exact quota and identical statistics', async () => {

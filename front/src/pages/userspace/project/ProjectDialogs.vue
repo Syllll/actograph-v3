@@ -111,7 +111,8 @@ export default defineComponent({
     const selected = computed(() => [...existing.value, ...form.ids]);
     const invalid = computed(
       () =>
-        selected.value.length > 300 || (editor.value?.mode === 'add' ? !form.ids.length : !form.name.trim())
+        (editor.value?.mode !== 'edit' && selected.value.length > 300) ||
+        (editor.value?.mode === 'add' ? !form.ids.length : !form.name.trim())
     );
     watch(editor, async (request) => {
       if (!request) return;

@@ -1,6 +1,6 @@
 # Architecture du bureau et de l’application web
 
-ActoGraph bureau associe Electron, le frontend Quasar/Vue 3, une API NestJS et une base SQLite TypeORM locale. La [version web](#application-web) réutilise le frontend et l’API du bureau. Elle est disponible pour les essais locaux et reste à publier. Le mobile possède son propre parcours.
+ActoGraph bureau associe Electron, le frontend Quasar/Vue 3, une API NestJS et une base SQLite TypeORM locale. La [version web](#application-web) réutilise le frontend et l’API du bureau. Le mobile possède son propre parcours.
 
 ## Processus et données
 
@@ -35,6 +35,16 @@ La variante de recette [ActoGraph Test](plans/20261217-recette-bureau.md) conser
 - La vidéo est référencée par un chemin local. Elle n'est pas incorporée au fichier `.jchronic`.
 
 L'activation d'une nouvelle licence pro contacte le serveur de licences. Une licence déjà enregistrée peut fonctionner hors ligne si la copie locale reste valide. L'accès étudiant ne nécessite pas de clé. Voir [validation des licences](license-validation.md).
+
+## Projets de comparaison
+
+Le [contexte Vue](../front/src/composables/use-projects/data.ts) charge les résumés pour la liste, puis une analyse à l’ouverture. Il conserve les périodes hors de la réactivité profonde. **Comparer par** réutilise les lignes préparées. Les réglages de temps et les rapprochements déclenchent un nouveau calcul local. Le [graphe de projet](../front/src/pages/userspace/project/graph/) dessine en SVG les lignes visibles. Les annotations des graphes individuels ne font pas partie des données d’analyse.
+
+Le [service NestJS](../api/src/core/projects/projects.service.ts) vérifie le propriétaire du projet et de ses membres. HTTP ouvre une transaction. Les [outils MCP](../api/src/mcp/domain/projects/projects.ts) passent leur gestionnaire de transaction au même service, y compris pour simuler une édition. Les deux utilisent les fonctions de [core](../packages/core/src/projects/) pour rapprocher les protocoles et préparer les périodes par lots avec le moteur des statistiques individuelles. La page et les outils calculent les mêmes indicateurs sur ces périodes.
+
+- Les deux registres de migrations ajoutent `projects`, `project_members` et le journal séparé `mcp_project_interventions`. Les associations utilisent le couple chronique et identifiant stable de l’élément de protocole. Une mise en corbeille masque le lien. Une restauration le rend visible.
+- SQLite sérialise les transactions. PostgreSQL verrouille le propriétaire puis les chroniques dans l’ordre des identifiants. Une révision périmée provoque un conflit HTTP 409. L’écran recharge la version courante et demande confirmation avant de réappliquer la modification.
+- La copie réutilise les membres. L’[import de projet](features/projets.md#fichier-et-transactions) réserve le quota web en une fois et recrée les chroniques et leurs liens dans une transaction. Les références du fichier utilisent des positions et des noms. Le format individuel reste inchangé.
 
 ## Packages et applications
 

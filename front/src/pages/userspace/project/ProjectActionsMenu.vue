@@ -5,7 +5,7 @@
     dense
     size="sm"
     icon="more_vert"
-    :aria-label="$t('chronicleActions.menuLabel', { name: project.name })"
+    :aria-label="$t('projects.menuLabel', { name: project.name })"
     @click.stop
     @keydown.enter.stop
     @keydown.space.stop
