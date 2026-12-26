@@ -1,5 +1,6 @@
 import {
   arePausesCountedInStatistics,
+  areSessionGapsCountedInStatistics,
   calculateCategoryStatistics,
   calculateCategoryStatisticsForPeriods,
   calculateConditionalStatistics,
@@ -75,11 +76,13 @@ export function computeStatistics(
   const includePauses = request.pauses
     ? request.pauses === 'counted'
     : arePausesCountedInStatistics(meta);
+  // Réglage de la chronique, comme dans l'application.
+  const includeSessionGaps = areSessionGapsCountedInStatistics(meta);
   const general = calculateGeneralStatistics(
     view.readings,
     view.items,
     includePauses,
-    { categoryGroups: meta?.categoryGroups },
+    { categoryGroups: meta?.categoryGroups, includeSessionGaps },
   );
   const period = readPeriod(view, request);
   const selection = selectCategories(view, request.categories);
@@ -90,14 +93,27 @@ export function computeStatistics(
     empty: !view.readings.length,
     missing: selection.missing,
   };
-  const summary = summarize(view, general, includePauses);
+  const summary = summarize(view, general, includePauses, includeSessionGaps);
   if (request.kind === 'conditional') {
-    const result = conditional(view, request, period, includePauses);
+    const result = conditional(
+      view,
+      request,
+      period,
+      includePauses,
+      includeSessionGaps,
+    );
     return {
       ...base,
       rows: result.rows,
       basisMs: result.basisMs,
-      summary: { ...summary, ...result.summary, ...atPeriodEnd(view, period) },
+      summary: {
+        ...summary,
+        ...result.summary,
+        // À la fin de la séance, rien ne suit : ces relevés sont comptés.
+        ...(period &&
+          period.endMs < period.observationEndMs &&
+          atPeriodEnd(view, period)),
+      },
     };
   }
   if (!view.bounds) return { ...base, rows: [], basisMs: 0, summary };
@@ -125,6 +141,7 @@ export function computeStatistics(
               ],
               includePauses,
               new Date(period?.observationEndMs ?? window.endMs),
+              { includeSessionGaps },
             ),
           )
         : calculateCategoryStatistics(
@@ -133,6 +150,7 @@ export function computeStatistics(
             new Date(view.bounds?.startMs ?? 0),
             new Date(view.bounds?.endMs ?? 0),
             includePauses,
+            { includeSessionGaps },
           ),
     ]),
   );
@@ -182,6 +200,7 @@ function summarize(
   view: ChronicleView,
   general: ReturnType<typeof calculateGeneralStatistics>,
   includePauses: boolean,
+  includeSessionGaps: boolean,
 ): Record<string, unknown> {
   const { unknownReadingCount } = diagnoseProtocolCorrespondence(
     view.scoped,
@@ -200,6 +219,11 @@ function summarize(
     pauseCount: general.pauseCount,
     pauseDurationMs: general.pauseDuration,
     pauses: includePauses ? 'counted' : 'excluded',
+    // Seulement s'il y a du temps entre deux séances.
+    ...(general.sessionGapDuration && {
+      sessionGapDurationMs: general.sessionGapDuration,
+      sessionGaps: includeSessionGaps ? 'counted' : 'excluded',
+    }),
     // Sans relevé de fin, la dernière durée s'arrête au dernier relevé.
     provisional: hasMissingStopReading(view.readings),
     excludedOutsideSession: view.outside.size,
@@ -368,6 +392,7 @@ function conditional(
   request: StatisticsRequest,
   period: Period | null,
   includePauses: boolean,
+  includeSessionGaps: boolean,
 ) {
   const target = resolveTarget(view, request.target ?? '');
   const conditions = (request.conditions ?? []).map((condition, index) => ({
@@ -415,6 +440,7 @@ function conditional(
         targetCategoryId: target.category.item.id,
       },
       includePauses,
+      { includeSessionGaps },
     );
   const basisMs =
     categoryStatistics.observationDuration ??

@@ -5,7 +5,7 @@ import {
   IGeneralStatistics,
   IObservableStatistics,
 } from '@services/observations/statistics.interface';
-import { sumTargetCategoryOccurrences } from './conditional-statistics.utils';
+import { describeConditions, sumTargetCategoryOccurrences } from './conditional-statistics.utils';
 import { buildGroupStatisticsRows } from './group-statistics.utils';
 
 export type StatisticsExportTab = 'general' | 'category' | 'advanced';
@@ -305,6 +305,16 @@ export const buildStatisticsWorksheets = (
           onPercentage: '',
           onCount: sumTargetCategoryOccurrences(targetCategory.observables),
         };
+    // Un export lu seul doit dire sous quelles conditions il a été calculé.
+    const conditions = describeConditions(conditionalStatistics.conditions, t);
+    const conditionRows = conditions
+      ? [{
+          observableName: `${t('statisticsUi.exportConditionsRow')} ${conditions}`,
+          onDuration: '',
+          onPercentage: '',
+          onCount: '',
+        }]
+      : [];
 
     return [
       {
@@ -316,6 +326,7 @@ export const buildStatisticsWorksheets = (
           { header: t('statisticsUi.colOccurrences'), key: 'onCount', width: 15 },
         ],
         rows: [
+          ...conditionRows,
           summaryRow,
           ...observableRows,
           ...(targetCategoryIsContinuous ? buildSetAsideTimeRows(targetCategory, setAsideTime, t, formatDuration) : []),

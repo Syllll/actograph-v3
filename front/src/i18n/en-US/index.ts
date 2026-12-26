@@ -821,6 +821,7 @@ export default {
     exportSheetGeneral: 'General',
     exportSheetGeneralByCategory: 'By category',
     exportSheetCategory: 'Category',
+    exportConditionsRow: 'Conditions:',
     exportSheetConditional: 'Conditional statistics',
     colObservable: 'Observable',
     colOnDuration: 'On duration',

@@ -26,6 +26,7 @@ import {
 import {
   findObservablePeriods,
   countObservableActivationsInPeriods,
+  findReadingsAtSessionEnd,
   splitCategoryObservables,
 } from './category-statistics';
 import { scopeReadingsForStatistics } from './reading-scope';
@@ -246,7 +247,11 @@ export function calculateCategoryStatisticsForPeriods(
   includePauses = false,
   /** Fin de la chronique : un état encore ouvert dure jusque-là. */
   observationEnd: Date | null = null,
-  options: { includeSessionGaps?: boolean } = {},
+  options: {
+    includeSessionGaps?: boolean;
+    /** Relevés à compter avec la période qui se termine à leur instant. */
+    closingReadings?: ReadonlySet<IReading>;
+  } = {},
 ): ICategoryStatistics {
   const category = protocolItems.find(
     (item) => item.id === categoryId && item.type === ProtocolItemTypeEnum.Category,
@@ -271,6 +276,7 @@ export function calculateCategoryStatisticsForPeriods(
           readings,
           observableName,
           periods,
+          options.closingReadings,
         );
 
         return {
@@ -378,6 +384,31 @@ export function calculateCategoryStatisticsForPeriods(
 }
 
 /**
+ * Relevés de fin de séance à compter dans la période qu'ils terminent. Une
+ * borne choisie par l'utilisateur à l'intérieur de la chronique reste exclue :
+ * le relevé appartient alors à la période suivante.
+ */
+function resolveClosingReadings(
+  readings: IReading[],
+  conditionGroups: IConditionGroup[],
+  observationEnd: Date | null,
+): Set<IReading> {
+  if (!observationEnd) {
+    return new Set();
+  }
+  const chosenBounds = new Set(
+    conditionGroups
+      .flatMap(({ timeRange }) => [timeRange?.startTime, timeRange?.endTime])
+      .map((bound) => bound?.getTime())
+      .filter((bound) => bound !== observationEnd.getTime()),
+  );
+  return new Set(
+    [...findReadingsAtSessionEnd(readings, observationEnd)]
+      .filter((reading) => !chosenBounds.has(reading.dateTime.getTime())),
+  );
+}
+
+/**
  * Calculate conditional statistics
  * Returns both the category statistics and the filtered periods used
  */
@@ -422,7 +453,14 @@ export function calculateConditionalStatistics(
     filteredPeriods,
     includePauses,
     observationEnd,
-    options,
+    {
+      ...options,
+      closingReadings: resolveClosingReadings(
+        scopedReadings,
+        request.conditionGroups,
+        observationEnd,
+      ),
+    },
   );
 
   return {

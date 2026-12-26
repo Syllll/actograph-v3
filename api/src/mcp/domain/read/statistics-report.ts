@@ -218,6 +218,12 @@ function warningsOf(results: ChronicleStatistics[]): string[] {
       'Pauses are counted in some chronicles and excluded in others, so percentages are not on the same basis. Send "pauses" to use one rule for all.',
     );
   }
+  const gapRules = results.flatMap(({ summary }) => summary.sessionGaps ?? []);
+  if (new Set(gapRules).size > 1) {
+    warnings.push(
+      'The time between sessions is counted in some chronicles and excluded in others (see sessionGaps), so percentages are not on the same basis. This is a setting of each chronicle, on its Statistics page.',
+    );
+  }
   const atEnd = ids(({ summary }) => summary.readingsExactlyAtEnd);
   if (atEnd) {
     warnings.push(

@@ -15,13 +15,18 @@ La page **Statistiques** calcule durées et occurrences à partir des relevés d
 - **Bornes** : du premier Début à la dernière Fin, comme le [graphe](graph.md#sessions-prises-en-compte). Les relevés situés entre une Fin et le Début suivant sont écartés.
 - **Catégorie continue** : un observable est « on » de son relevé au relevé suivant de la même catégorie, à sa [fin explicite](protocol.md#groupes-fin-explicite-et-nouveaux-éléments) ou à la Fin de la session.
 - **Catégorie ponctuelle** : seules les occurrences sont comptées. La durée s'affiche « — ».
+- **Dernier instant** : un événement noté à l'instant exact de la Fin d'une séance est compté, dans toutes les vues, avec les conditions valides juste avant cette Fin.
 - **Pauses** : le réglage **Compter les pauses** s'applique aux trois vues et à l'export. Voir [pauses](pauses.md#statistiques).
 - **Temps entre les séances** : l'intervalle entre une Fin et le Début suivant compte dans la durée totale, où il apparaît « Non renseigné ». Le réglage **Compter le temps entre les séances** (`meta.sessionGapsInStatistics`), affiché seulement s'il y en a, permet de l'exclure : les pourcentages portent alors sur les séances seules. Les durées des états et les occurrences ne changent pas. Le réglage vaut pour les trois vues et l'export.
 - **Format des durées** et chronique sans relevé Fin : voir [relevés](reading.md#parcours-de-saisie-manuelle).
 
+En mode avancé, revenir sur l'onglet recalcule la dernière demande sur les relevés actuels. Si sa catégorie ou un de ses observables n'existe plus, le résultat disparaît. Sans aucune durée à répartir, le camembert affiche « Aucune donnée ».
+
+L'outil `get_statistics` du serveur MCP suit les deux réglages de la chronique, pauses et temps entre les séances.
+
 ## Export
 
-**Exporter** produit la vue affichée en Excel, ou en CSV quand elle tient sur une seule feuille. Les diagrammes s'exportent en PNG ou JPEG depuis leur propre bouton.
+**Exporter** produit la vue affichée en Excel, ou en CSV quand elle tient sur une seule feuille. En mode avancé, la première ligne donne les conditions du calcul. Les diagrammes s'exportent en PNG ou JPEG depuis leur propre bouton.
 
 ## API
 

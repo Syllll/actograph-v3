@@ -148,12 +148,44 @@ export function calculateContinuousObservableDurations(
 }
 
 /**
+ * Relevés DATA notés à l'instant exact où leur séance se termine : le STOP les
+ * suit au même instant, ou aucune séance ne suit `observationEnd`. `readings`
+ * est dans l'ordre de l'application.
+ */
+export function findReadingsAtSessionEnd(
+  readings: readonly IReading[],
+  observationEnd: Date,
+): Set<IReading> {
+  const atEnd = new Set<IReading>();
+  let stopMs: number | null = null;
+  for (let i = readings.length - 1; i >= 0; i--) {
+    const reading = readings[i];
+    const timestamp = reading.dateTime.getTime();
+    if (reading.type === ReadingTypeEnum.STOP) {
+      stopMs = timestamp;
+    } else if (reading.type === ReadingTypeEnum.START) {
+      stopMs = null;
+    } else if (
+      reading.type === ReadingTypeEnum.DATA &&
+      (timestamp === stopMs || timestamp === observationEnd.getTime())
+    ) {
+      atEnd.add(reading);
+    }
+  }
+  return atEnd;
+}
+
+/**
  * Count DATA activations for an observable that fall inside the given periods.
+ * A reading counts in [start, end[, so that two consecutive periods never count
+ * it twice. Nothing follows the readings of `closingReadings` in their session:
+ * they belong to the period that ends with them, ]start, end].
  */
 export function countObservableActivationsInPeriods(
   readings: IReading[],
   observableName: string,
   periods: IPeriod[],
+  closingReadings?: ReadonlySet<IReading>,
 ): number {
   if (periods.length === 0) {
     return 0;
@@ -165,10 +197,10 @@ export function countObservableActivationsInPeriods(
     }
 
     const timestamp = reading.dateTime.getTime();
-    return periods.some(
-      (period) =>
-        timestamp >= period.start.getTime() && timestamp < period.end.getTime(),
-    );
+    const closing = closingReadings?.has(reading) ?? false;
+    return periods.some((period) => closing
+      ? timestamp > period.start.getTime() && timestamp <= period.end.getTime()
+      : timestamp >= period.start.getTime() && timestamp < period.end.getTime());
   }).length;
 }
 
