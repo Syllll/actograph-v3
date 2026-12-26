@@ -32,7 +32,7 @@ describe('MCP server', () => {
     const tables = h.db.entityMetadatas
       .map(({ tableName }) => tableName)
       .filter((name) => /^(mcp|oauth)_/.test(name));
-    expect(tables).toHaveLength(8);
+    expect(tables).toHaveLength(9);
     for (const table of tables) {
       expect([table, await h.db.manager.count(table)]).toEqual([table, 0]);
     }

@@ -24,7 +24,7 @@
     <q-list separator class="mcp-history">
       <q-item v-for="item in state.items" :key="item.id" class="q-px-none" data-testid="mcp-intervention">
         <q-item-section>
-          <q-item-label>{{ item.observationName ?? $t('mcp.history.deletedChronicle') }}</q-item-label>
+          <q-item-label>{{ item.projectName ?? item.observationName ?? $t('mcp.history.deletedChronicle') }}</q-item-label>
           <q-item-label class="text-caption">
             {{ actionLabel(item) }} {{ author(item) }}, {{ formatDate(item.createdAt) }}
             <strong v-if="item.status === 'undone'">{{ $t('mcp.history.status.undone') }}</strong>
@@ -35,7 +35,7 @@
           <details class="text-caption">
             <summary>{{ $t('mcp.history.detail') }}</summary>
             <div v-if="blocked(item) === 'later'" data-testid="mcp-later">
-              {{ $t('mcp.history.blocked.later') }}
+              {{ $t(item.projectId ? 'mcp.history.projectLater' : 'mcp.history.blocked.later') }}
             </div>
             <div v-if="item.protocolBasis" class="q-mb-xs" data-testid="mcp-protocol-basis">
               {{ $t(`mcp.history.protocol.${item.protocolBasis.source}`) }}
@@ -65,6 +65,8 @@
 </template>
 
 <script lang="ts">
+import { api } from 'src/../lib-improba/boot/axios';
+import httpUtils from '@services/utils/http.utils';
 import { defineComponent, onMounted, reactive, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
@@ -73,6 +75,12 @@ import { mcpService, type McpIntervention } from '@services/mcp/index.service';
 import { useMcpActivity } from 'src/composables/use-mcp-activity';
 import { undoneMessage } from 'src/utils/mcp-undone';
 import { externalChangeRevision } from 'src/utils/observation-mutation-guard';
+
+type HistoryItem = Omit<McpIntervention, 'observationId'> & {
+  observationId?: number;
+  projectId?: number;
+  projectName?: string;
+};
 
 const KNOWN_ERRORS = [
   'RECORDING_IN_PROGRESS',
@@ -92,7 +100,7 @@ export default defineComponent({
     const activity = useMcpActivity();
 
     const state = reactive({
-      items: [] as McpIntervention[],
+      items: [] as HistoryItem[],
       loading: false,
       failed: false,
       undoing: null as number | null,
@@ -116,19 +124,39 @@ export default defineComponent({
           if (current === generation) state.loading = false;
         }
       },
-      async undo(item: McpIntervention, includeLater = false) {
+      async undo(item: HistoryItem, includeLater = false, projectConfirmation?: string) {
         const { id } = item;
         state.undoing = id;
         state.lost = null;
         try {
-          const message = undoneMessage([await activity.undo(id, includeLater)]);
+          // Une annulation de projet ne doit pas invalider une chronique ouverte.
+          const result = item.projectId
+            ? (await api().post(`${httpUtils.apiUrl()}/mcp-admin/interventions/${id}/undo`, { projectConfirmation })).data
+            : await activity.undo(id, includeLater);
+          if (item.projectId) void methods.load();
+          const message = undoneMessage([result]);
           if (message !== 'undone') state.lost = message;
           $q.notify({
             type: 'positive',
-            message: t(`mcp.history.${restores(item) ? 'restored' : 'undone'}`),
+            message: t(restores(item) ? restoredLabel(item) : 'mcp.history.undone'),
           });
         } catch (error: any) {
           const code = error?.response?.data?.code;
+          if (item.projectId && (code === 'PROJECT_CONFIRM' || code === 'PROJECT_REMOVE')) {
+            $q.dialog({
+              title: item.projectName,
+              message: t(`mcp.history.${code}`),
+              cancel: { label: t('mcp.history.laterCancel'), flat: true, noCaps: true },
+              ok: {
+                label: t(code === 'PROJECT_REMOVE' ? 'mcp.history.removeProject' : 'mcp.history.laterConfirm'),
+                color: 'negative',
+                noCaps: true,
+              },
+            })
+              .onOk(() => { void methods.undo(item, false, error.response.data.projectConfirmation); })
+              .onCancel(() => { void methods.load(); });
+            return;
+          }
           if (code === 'LATER_INTERVENTIONS' && !includeLater) {
             methods.confirmLater(item);
             return;
@@ -140,7 +168,7 @@ export default defineComponent({
           state.undoing = null;
         }
       },
-      confirmLater(item: McpIntervention) {
+      confirmLater(item: HistoryItem) {
         $q.dialog({
           title: t('mcp.history.laterTitle'),
           message: t('mcp.history.laterMessage'),
@@ -152,35 +180,38 @@ export default defineComponent({
       },
     };
 
-    const actionLabel = ({ tool, kind }: McpIntervention) => {
+    const restoredLabel = (item: HistoryItem) => (item.projectId ? 'mcp.history.restoredProject' : 'mcp.history.restored');
+    const actionLabel = ({ tool, kind, projectId }: HistoryItem) => {
+      if (projectId) return t(`mcp.history.project.${kind}`);
       if (kind !== 'undo' && KNOWN_TOOLS.includes(tool)) return t(`mcp.history.tools.${tool}`);
       return t(`mcp.history.kinds.${kind}`);
     };
 
-    /** Annuler une suppression, c'est restaurer la chronique. */
-    const restores = ({ kind }: McpIntervention) => kind === 'delete';
+    const restores = ({ kind }: HistoryItem) => kind === 'delete';
 
     /** Les annulations de l'utilisateur sont inscrites au nom de l'application. */
-    const author = ({ clientName }: McpIntervention) => (clientName === 'ActoGraph'
+    const author = ({ clientName }: HistoryItem) => (clientName === 'ActoGraph'
       ? t('mcp.history.byYou')
       : t('mcp.history.by', { name: clientName }));
 
     /** Pourquoi une ligne n'a pas de bouton, quand elle ne le dit pas elle-même. */
-    const blocked = (item: McpIntervention): 'later' | 'expired' | null => {
-      if (item.canUndo || item.status === 'undone' || item.observationName === null) return null;
+    const blocked = (item: HistoryItem): 'later' | 'expired' | null => {
+      if (item.canUndo || item.status === 'undone') return null;
+      if (item.projectId) return 'later';
+      if (item.observationName === null) return null;
       const later = state.items.some((other) => other.observationId === item.observationId
         && other.id > item.id && other.status === 'done' && other.kind !== 'undo');
       return later ? 'later' : 'expired';
     };
 
-    const undoButton = (item: McpIntervention) => ({
+    const undoButton = (item: HistoryItem) => ({
       outline: true,
       dense: true,
       noCaps: true,
       class: 'q-px-sm',
-      label: t(restores(item) ? 'mcp.history.restore' : 'mcp.undo'),
+      label: restores(item) ? t(item.projectId ? 'mcp.history.restoreProject' : 'mcp.history.restore') : t('mcp.undo'),
       'aria-label': restores(item)
-        ? t('mcp.history.restoreLabel', { name: item.observationName ?? '' })
+        ? t(item.projectId ? 'mcp.history.restoreProjectLabel' : 'mcp.history.restoreLabel', { name: item.projectName ?? item.observationName ?? '' })
         : t('mcp.history.undoLabel', { action: actionLabel(item) }),
       loading: state.undoing === item.id,
       disable: state.undoing !== null,

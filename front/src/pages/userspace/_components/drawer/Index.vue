@@ -115,6 +115,10 @@
               {{ $t('chronicle.newChronicle') }}
             </q-tooltip>
           </q-item>
+          <q-item clickable v-ripple :aria-label="$t('projects.new')" @click="editor = { mode: 'create' }">
+            <q-item-section avatar><q-icon name="mdi-folder-plus-outline" size="sm" /></q-item-section>
+            <q-item-section>{{ $t('projects.new') }}<q-tooltip v-if="!computedState.isMiniRail.value">{{ $t('projects.intro') }}</q-tooltip></q-item-section>
+          </q-item>
           <q-item
             clickable
             v-ripple
@@ -212,6 +216,7 @@
               <q-separator :key="'sep' + index" v-if="menuItem.separator" />
             </template>
 
+            <ProjectNavCard :mini="computedState.isMiniRail.value" />
             <!-- Active chronicle: grouped card so the open file stands out from global nav -->
             <div
               v-if="observation.sharedState.currentObservation"
@@ -580,6 +585,8 @@
 import { defineComponent, computed, inject, onMounted, ref, watch } from 'vue';
 import { useQuasar, type QScrollArea } from 'quasar';
 import { menu } from './menu';
+import ProjectNavCard from 'src/pages/userspace/project/ProjectNavCard.vue';
+import { editor, useProjects } from 'src/composables/use-projects';
 import MobileNavigation from './MobileNavigation.vue';
 import { compactWorkspace, useDrawer } from 'src/composables/use-drawer';
 import { useRouter } from 'vue-router';
@@ -614,6 +621,7 @@ const DRAWER_BREAKPOINT_PX = 500;
 
 export default defineComponent({
   components: {
+    ProjectNavCard,
     MobileNavigation,
     Logo,
     LicenseBadge,
@@ -621,6 +629,7 @@ export default defineComponent({
   },
   setup() {
     const drawer = useDrawer();
+    const projects = useProjects();
     const quasar = useQuasar();
     const router = useRouter();
     const auth = useAuth(router);
@@ -631,7 +640,7 @@ export default defineComponent({
     const { isRecording, leaveRecording } = useLeaveRecording();
     const chronicleType = useChronicleType();
     const { t, locale } = useI18n();
-    const chronicleActions = useChronicleActions();
+    const chronicleActions = useChronicleActions(projects.importProject);
     const chronicleNav = useChronicleNavigation();
     const notifications = useNotifications();
     const autosaveRestore = inject<(() => void | Promise<void>) | undefined>(
@@ -766,6 +775,7 @@ export default defineComponent({
         const name = observation.sharedState.currentObservation?.name;
         if (!name) return;
 
+        if (projects.inProject.value) return projects.back();
         // Pendant un enregistrement, une seule question : celle qui termine la séance.
         const confirmed = isRecording()
           ? await leaveRecording()
@@ -847,6 +857,7 @@ export default defineComponent({
     };
 
     return {
+      editor,
       navHidden, navScroll, onNavScroll, scrollNav,
       chronicleType,
       requestChronicleTypeChange,

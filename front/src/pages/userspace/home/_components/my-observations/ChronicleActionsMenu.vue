@@ -1,6 +1,10 @@
 <template>
   <q-btn
-    flat round dense size="sm" icon="more_vert"
+    flat
+    round
+    dense
+    size="sm"
+    icon="more_vert"
     :aria-label="$t('chronicleActions.menuLabel', { name: observation.name })"
     :loading="actions.deletingObservationIds.has(observation.id)"
     :disable="actions.deletingObservationIds.size > 0"
@@ -14,9 +18,25 @@
           <q-item-section avatar><q-icon name="mdi-content-duplicate" /></q-item-section>
           <q-item-section>{{ $t('chronicleActions.copyMenu') }}</q-item-section>
         </q-item>
-        <q-item v-if="isOpenChronicle" clickable v-close-popup data-testid="change-type" @click.stop="requestChronicleTypeChange">
+        <q-item
+          v-if="isOpenChronicle"
+          clickable
+          v-close-popup
+          data-testid="change-type"
+          @click.stop="requestChronicleTypeChange"
+        >
           <q-item-section avatar><q-icon name="mdi-swap-horizontal" /></q-item-section>
           <q-item-section>{{ $t('chronicleTypes.change') }}</q-item-section>
+        </q-item>
+        <q-item v-if="chosen" clickable v-close-popup @click.stop="remove">
+          <q-item-section avatar><q-icon name="mdi-folder-remove-outline" /></q-item-section>
+          <q-item-section>{{ $t('projects.detach') }}</q-item-section>
+        </q-item>
+        <q-item clickable v-close-popup @click.stop="toProject">
+          <q-item-section avatar><q-icon name="mdi-folder-plus-outline" /></q-item-section>
+          <q-item-section>{{
+            $t(owners.length ? 'projects.another' : 'projects.toProject')
+          }}</q-item-section>
         </q-item>
         <q-item clickable v-close-popup @click.stop="actions.deleteObservation(observation)">
           <q-item-section avatar><q-icon name="delete_outline" color="negative" /></q-item-section>
@@ -33,11 +53,18 @@ import type { IObservation } from '@services/observations/interface';
 import { requestChronicleTypeChange } from 'src/chronicle-types/type-change-request';
 import { useObservation } from 'src/composables/use-observation';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
-
+import { editor } from 'src/composables/use-projects';
+import { useProjectData, projectsOf, current, summaries } from 'src/composables/use-projects/data';
+import { projectService } from '@services/projects/index.service';
+import { useI18n } from 'vue-i18n';
+import { askDialog, confirmDialog } from 'src/utils/dialog-promise';
 export default defineComponent({
   name: 'ChronicleActionsMenu',
   props: {
-    observation: { type: Object as PropType<Pick<IObservation, 'id' | 'name' | 'videoPath'>>, required: true },
+    observation: {
+      type: Object as PropType<Pick<IObservation, 'id' | 'name' | 'videoPath'>>,
+      required: true,
+    },
   },
   emits: ['copied'],
   setup(props, { emit }) {
@@ -48,7 +75,62 @@ export default defineComponent({
     const copy = async () => {
       if (await actions.saveAsObservation(props.observation)) emit('copied');
     };
-    return { actions, copy, isOpenChronicle, requestChronicleTypeChange };
+    const { t } = useI18n();
+    const { save, report } = useProjectData();
+    const owners = computed(() => projectsOf(props.observation.id));
+    const chosen = computed(
+      () =>
+        owners.value.find((p) => p.id === current.value?.id) ??
+        (owners.value.length === 1 ? owners.value[0] : null)
+    );
+    async function remove() {
+      const item = chosen.value;
+      if (
+        !item ||
+        !(await confirmDialog({
+          title: t('projects.detach'),
+          message: t('projects.keep', { name: item.name }),
+          cancel: t('dialogs.cancel'),
+        }))
+      )
+        return;
+      try {
+        await save({ remove: [props.observation.id] }, await projectService.read(item.id));
+      } catch (e) {
+        report(e);
+      }
+    }
+    async function toProject() {
+      const items = summaries.value
+        .filter((p) => !p.observationIds.includes(props.observation.id))
+        .map((p) => ({ label: p.name, value: String(p.id) }));
+      const id = await askDialog<string>({
+        title: t('projects.toProject'),
+        message: props.observation.name,
+        options: {
+          type: 'radio',
+          model: items[0]?.value ?? '0',
+          items: [...items, { label: t('projects.new'), value: '0' }],
+        },
+        cancel: t('dialogs.cancel'),
+      });
+      if (id !== null)
+        editor.value = {
+          mode: Number(id) ? 'add' : 'create',
+          id: Number(id),
+          preset: props.observation.id,
+        };
+    }
+    return {
+      owners,
+      chosen,
+      remove,
+      toProject,
+      actions,
+      copy,
+      isOpenChronicle,
+      requestChronicleTypeChange,
+    };
   },
 });
 </script>

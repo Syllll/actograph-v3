@@ -6,7 +6,7 @@ export const actographGuideTool: McpToolDefinition<{ topic?: GuideTopic }> = {
   name: 'actograph_guide',
   title: 'ActoGraph guide',
   description:
-    'Explains how to work with ActoGraph: vocabulary (chronique, protocole, catégorie, observable, relevé), how to build a protocol with the user, how times and time zones work, step-by-step recipes (messy notes to a chronicle, adding readings, comparing chronicles, fixing mistakes), statistics, exports, undo and limits. Read the overview once before your first change or analysis, then the topic you need: "protocol" before creating a protocol, "recipes" before creating a chronicle.',
+    'Explains how to work with ActoGraph: comparison projects, vocabulary (chronique, protocole, catégorie, observable, relevé), how to build a protocol with the user, how times and time zones work, step-by-step recipes (messy notes to a chronicle, adding readings, comparing chronicles, fixing mistakes), statistics, exports, undo and limits. Read the overview once before your first change or analysis, then the topic you need: "protocol" before creating a protocol, "recipes" before creating a chronicle.',
   inputSchema: {
     type: 'object',
     properties: {

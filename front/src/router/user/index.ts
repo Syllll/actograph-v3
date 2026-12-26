@@ -2,6 +2,11 @@ import { RouteRecordRaw } from 'vue-router';
 
 import { isDesktopTest, isWeb } from 'src/platform/runtime';
 
+async function requireProject() {
+  const { current } = await import('src/composables/use-projects/data');
+  return current.value ? true : { name: 'user_home' };
+}
+
 const meta = { auth: true, access: ['user', 'admin'] };
 
 export const userRoutes: RouteRecordRaw[] = [
@@ -41,6 +46,30 @@ export const userRoutes: RouteRecordRaw[] = [
         path: 'statistics',
         name: 'user_statistics',
         component: () => import('pages/userspace/statistics/Index.vue'),
+      },
+      {
+        path: 'project/protocol',
+        name: 'project_protocol',
+        component: () => import('src/pages/userspace/project/Protocol.vue'),
+        beforeEnter: requireProject,
+      },
+      {
+        path: 'project/chronicles',
+        name: 'project_chronicles',
+        component: () => import('src/pages/userspace/project/Chronicles.vue'),
+        beforeEnter: requireProject,
+      },
+      {
+        path: 'project/graph',
+        name: 'project_graph',
+        component: () => import('src/pages/userspace/project/Graph.vue'),
+        beforeEnter: requireProject,
+      },
+      {
+        path: 'project/statistics',
+        name: 'project_statistics',
+        component: () => import('src/pages/userspace/project/Statistics.vue'),
+        beforeEnter: requireProject,
       },
       {
         path: 'license',

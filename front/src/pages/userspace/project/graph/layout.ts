@@ -1,0 +1,131 @@
+import {
+  projectClock,
+  type ProjectAnalysis,
+  type ProjectDisplay,
+  type ProjectRow,
+  type ProjectCategory,
+} from '@actograph/core';
+export interface Range {
+  startMs: number;
+  endMs: number;
+}
+export const position = (row: ProjectRow, base: ProjectDisplay['base'], ms: number) =>
+  base === 'clock' ? projectClock(row.source, ms) : ms;
+export function bounds(rows: ProjectRow[], base: ProjectDisplay['base']): Range {
+  let startMs = Infinity,
+    endMs = -Infinity;
+  for (const row of rows) {
+    const start = position(row, base, 0),
+      end = position(row, base, row.source.elapsed);
+    if (start === null || end === null) continue;
+    startMs = Math.min(startMs, start, end);
+    endMs = Math.max(endMs, end, start);
+  }
+  if (!Number.isFinite(startMs)) startMs = 0;
+  return { startMs, endMs: Math.max(startMs + 1, endMs) };
+}
+export function axis(width: number, { startMs, endMs }: Range) {
+  const left = width < 520 ? 94 : 157,
+    right = width - 24;
+  const span = Math.max(1, endMs - startMs);
+  const x = (t: number) => left + ((t - startMs) / span) * (right - left);
+  const spacing = span / Math.max(1, Math.floor((right - left) / 75));
+  const step =
+    [
+      1, 10, 100, 500, 1000, 5000, 10000, 30000, 60000, 120000, 300000, 600000, 1800000, 3600000, 7200000,
+      14400000, 43200000, 86400000,
+    ].find((n) => n >= spacing) ?? Math.ceil(spacing / 86400000) * 86400000;
+  const ticks = [];
+  const pad = (n: number) => String(Math.floor(n)).padStart(2, '0');
+  for (let t = Math.ceil(startMs / step) * step; t <= endMs; t += step) {
+    const label =
+      Math.floor(t / 3600000) +
+      ':' +
+      pad((t % 3600000) / 60000) +
+      (step < 60000 ? ':' + pad((t % 60000) / 1000) : '') +
+      (step < 1000 ? '.' + String(t % 1000).padStart(3, '0') : '');
+    ticks.push({ x: x(t), label });
+  }
+  return { left, right, x, ticks };
+}
+export function layout(
+  view: ProjectAnalysis,
+  display: ProjectDisplay,
+  closed: Set<string | null>,
+  unset: string
+) {
+  let y = 10;
+  const categories = view.protocol.categories.filter((c) => display.categories[c.key]?.visible !== false);
+  const groups = [...view.groups];
+  if (view.unset.length) groups.push({ key: '', name: unset, items: view.unset });
+  const blocks = groups
+    .map((g) => ({ ...g, items: g.items.filter((row) => position(row, display.base, 0) !== null) }))
+    .filter((g) => g.items.length)
+    .map((g) => {
+      const top = y;
+      y += 30;
+      const rows = closed.has(g.key)
+        ? []
+        : g.items.map((row) => {
+            const start = y;
+            const bands = [];
+            for (const cat of categories) {
+              if (!row.segments[cat.key]) continue;
+              const mode = cat.kind === 'discrete' ? 'dots' : display.categories[cat.key]?.mode ?? 'frieze';
+              const h: number =
+                mode === 'dots'
+                  ? 12
+                  : mode === 'normal'
+                  ? Math.max(1, cat.codes.length) * 12
+                  : bands.length
+                  ? Math.min(display.height, 14)
+                  : display.height;
+              bands.push({ cat, y, h, mode });
+              y += h + 4;
+            }
+            y = Math.max(y, start + 28) + 9;
+            return { row, y: start, height: y - start, bands };
+          });
+      return { key: g.key, name: g.name, count: g.items.length, y: top, rows };
+    });
+  return { blocks, height: y };
+}
+
+// Geometry is computed only for bands in the viewport. One path per code.
+export function paths(
+  row: ProjectRow,
+  band: { cat: ProjectCategory; y: number; h: number; mode: string },
+  display: ProjectDisplay,
+  scale: ReturnType<typeof axis>
+) {
+  const codes = new Map(
+    band.cat.codes.map((c, i) => [c.key, { key: c.key, color: c.color, d: '', level: i }])
+  );
+  const at = (t: number) => Math.round(scale.x(position(row, display.base, t) ?? 0) * 10) / 10;
+  let prevY = 0,
+    lastEnd = -1,
+    lastSession = -1,
+    steps = '';
+  for (const s of row.segments[band.cat.key]) {
+    const item = codes.get(s.code);
+    if (!item) continue;
+    const x = at(s.start),
+      end = s.start === s.end ? x : at(s.end);
+    if (x > scale.right || end < scale.left) continue;
+    const a = Math.max(x, scale.left),
+      w = Math.max(0.6, Math.min(end, scale.right) - a);
+    if (band.mode === 'dots')
+      item.d += 'M' + (a - 2.6) + ' ' + (band.y + 6) + 'a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0';
+    else {
+      const normal = band.mode === 'normal';
+      const y = band.y + (normal ? item.level * 12 + 4 : 0);
+      if (normal && s.start === lastEnd && s.session === lastSession)
+        steps += 'M' + a + ' ' + prevY + 'V' + y;
+      item.d += 'M' + a + ' ' + y + 'h' + w + 'v' + (normal ? 3 : band.h) + 'H' + a + 'Z';
+      lastEnd = s.end;
+      lastSession = s.session;
+      prevY = y;
+    }
+  }
+  return { steps, shapes: [...codes.values()].filter((c) => c.d) };
+}

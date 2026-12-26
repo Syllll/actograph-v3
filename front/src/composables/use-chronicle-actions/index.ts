@@ -42,7 +42,7 @@ import {
  * Every UI surface (drawer, home page, active-chronicle card…) should
  * delegate to these methods instead of reimplementing the logic.
  */
-export const useChronicleActions = () => {
+export const useChronicleActions = (importProject?: (path: string) => Promise<void>) => {
   // The web interceptor already displayed the translated quota and limit.
   const isQuotaError = (error: any) => error?.response?.data?.code === 'OBSERVATION_QUOTA_EXCEEDED';
   const $q = useQuasar();
@@ -60,10 +60,21 @@ export const useChronicleActions = () => {
       $q.notify({ type: 'warning', message: t('chronicleActions.deleteRecording') });
       return false;
     }
+    let memberships: string;
+    try {
+      const { projectService } = await import('@services/projects/index.service');
+      const projects = await projectService.list(target.id);
+      memberships = projects.length
+        ? ' ' + t('projects.deletedFrom', { names: projects.map((p) => p.name).join(', ') }, projects.length)
+        : '';
+    } catch {
+      $q.notify({ type: 'negative', message: t('projects.failed') });
+      return false;
+    }
     const confirmed = await new Promise<boolean>((resolve) => {
       $q.dialog({
         title: t('chronicleActions.deleteTitle'),
-        message: t('chronicleActions.deleteMessage', { name: target.name }),
+        message: t('chronicleActions.deleteMessage', { name: target.name }) + memberships,
         cancel: { label: t('dialogs.cancel'), flat: true, noCaps: true },
         ok: { label: t('chronicleActions.deleteConfirm'), color: 'negative', noCaps: true },
       }).onOk(() => resolve(true)).onDismiss(() => resolve(false));
@@ -208,7 +219,7 @@ export const useChronicleActions = () => {
       const dialogResult = await window.api.showOpenDialog({
         defaultPath: defaultPath || undefined,
         filters: [
-          { name: t('cloud.chronicFiles'), extensions: ['jchronic', 'chronic'] },
+          { name: t('projects.files'), extensions: ['jchronic', 'chronic', 'jproject'] },
           { name: t('dialogs.createObservation.allFiles'), extensions: ['*'] },
         ],
       });
@@ -216,9 +227,13 @@ export const useChronicleActions = () => {
       if (dialogResult.canceled || !dialogResult.filePaths || dialogResult.filePaths.length === 0) {
         return;
       }
+      const path = dialogResult.filePaths[0];
+      if (importProject && path.toLowerCase().endsWith('.jproject')) {
+        await importProject(path);
+        return;
+      }
       if (!await leaveRecording()) return;
-
-      const newObservation = await importService.importFromFile(dialogResult.filePaths[0]);
+      const newObservation = await importService.importFromFile(path);
       await observation.methods.loadObservation(newObservation.id);
 
       await nextTick();

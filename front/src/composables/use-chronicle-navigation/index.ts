@@ -6,6 +6,8 @@ import type { ChronicleInterfaceId } from '@actograph/core';
 import {
   ATELIER_ROUTE_NAME,
   resolveHomeRouteName,
+  resolveOpeningRouteName,
+  interfaceOfRoute,
   useChronicleInterface,
 } from 'src/composables/use-chronicle-interface';
 
@@ -182,6 +184,14 @@ export const useChronicleNavigation = () => {
     hasObservation,
     hasReadings,
     navigateTo,
+    async openFromProject(requested?: string) {
+      const current = observation.sharedState.currentObservation;
+      if (!current) return;
+      const fallback = resolveOpeningRouteName(current) || (hasReadings.value ? 'user_analyse' : 'user_protocol');
+      const target = requested && (hasReadings.value || !['user_analyse', 'user_statistics'].includes(requested)) ? requested : fallback;
+      const page = interfaceOfRoute(target);
+      await router.push({ name: page && !chronicleInterface.offersInterface(page) ? fallback : target });
+    },
     openPreferredScreen: chronicleInterface.openPreferredScreen,
   };
 };

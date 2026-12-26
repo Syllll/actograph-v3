@@ -91,7 +91,10 @@ export interface McpActivityResponse {
 /** `GET interventions?chronicleId=&limit=`, la plus récente d'abord. */
 export interface McpInterventionView {
   id: number;
-  observationId: number;
+  projectId?: number;
+  projectName?: string;
+
+  observationId?: number;
   /** Null si la chronique n'existe plus. */
   observationName: string | null;
   door: Door;
@@ -110,6 +113,7 @@ export interface McpInterventionView {
 
 /** `POST interventions/:id/undo` : le clic de l'utilisateur vaut accord. */
 export interface McpUndoRequest {
+  projectConfirmation?: string;
   /** Défaire aussi les interventions plus récentes de la même chronique. */
   includeLater?: boolean;
 }
@@ -117,7 +121,8 @@ export interface McpUndoRequest {
 export interface McpUndoResponse {
   /** L'annulation elle-même, qui s'annule à son tour. */
   interventionId: number;
-  observationId: number;
+  projectId?: number;
+  observationId?: number;
   observationName: string;
   state: 'active' | 'trash';
   /** De la plus récente à la plus ancienne ; la dernière est la cible. */
@@ -134,6 +139,7 @@ export interface McpUndoResponse {
 
 /** Refus de `undo`. `LATER_INTERVENTIONS` : redemander avec `includeLater`. */
 export interface McpUndoError {
+  projectConfirmation?: string;
   statusCode: number;
   code: string;
   message: string;

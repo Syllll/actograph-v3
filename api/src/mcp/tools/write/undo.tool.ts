@@ -10,7 +10,8 @@ import { CONFIRMATION_TICKET } from './delete-chronicles.tool';
 import { REQUEST_ID } from './reading-schema';
 
 interface Input {
-  chronicleId: string;
+  chronicleId?: string;
+  projectId?: string;
   toInterventionId?: string;
   includeLater?: boolean;
   requestId?: string;
@@ -21,10 +22,11 @@ export const undoTool: McpToolDefinition<Input> = {
   name: 'undo',
   title: 'Undo AI changes',
   description:
-    'Undoes the last change made by an AI assistant to a chronicle ("chronique"), or restores a chronicle that an AI assistant moved to the trash ("corbeille"). Called again, it goes one step further back: if the answer is lost, retry with the same "requestId" or with an explicit "toInterventionId", never with a bare second call. Undoing the creation of a chronicle moves it to the trash. To go back further at once, send "toInterventionId" (see history): that intervention and everything after it are undone, which needs "includeLater": true. An undo can itself be undone: send its own "interventionId" as "toInterventionId". If the user has changed the chronicle by hand since, if a chronicle that was worked on would go to the trash, or if going back would remove most of the content of the chronicle, the answer has status "confirmation_required" and nothing was changed: show "sayToUser" to the user, stop, and wait for an explicit yes in their next message before calling again with "confirmationTicket".',
+    'Send either projectId (project changes, never touches chronicles) or chronicleId. Undoes the last change made by an AI assistant to a chronicle ("chronique"), or restores a chronicle that an AI assistant moved to the trash ("corbeille"). Called again, it goes one step further back: if the answer is lost, retry with the same "requestId" or with an explicit "toInterventionId", never with a bare second call. Undoing the creation of a chronicle moves it to the trash. To go back further at once, send "toInterventionId" (see history): that intervention and everything after it are undone, which needs "includeLater": true. An undo can itself be undone: send its own "interventionId" as "toInterventionId". If a project would be deleted, if the user has changed the project or chronicle by hand since, if a chronicle that was worked on would go to the trash, or if going back would remove most of the content of the chronicle, the answer has status "confirmation_required" and nothing was changed: show "sayToUser" to the user, stop, and wait for an explicit yes in their next message before calling again with "confirmationTicket".',
   inputSchema: {
     type: 'object',
     properties: {
+      projectId: { type: 'string' },
       chronicleId: {
         type: 'string',
         description: 'Id of the chronicle, in the list or in the trash.',
@@ -43,7 +45,7 @@ export const undoTool: McpToolDefinition<Input> = {
       requestId: REQUEST_ID,
       confirmationTicket: CONFIRMATION_TICKET,
     },
-    required: ['chronicleId'],
+    oneOf: [{ required: ['chronicleId'] }, { required: ['projectId'] }],
     additionalProperties: false,
   },
   annotations: {
@@ -55,6 +57,13 @@ export const undoTool: McpToolDefinition<Input> = {
   kind: 'write',
   async handler(ctx, input, { write }) {
     const { door } = ctx;
+    if (input.projectId !== undefined)
+      return {
+        structured: await write.projects.history.assistant(ctx, {
+          ...input,
+          projectId: input.projectId,
+        }),
+      };
     const undone = await write.undoer.undo(ctx, {
       tool: 'undo',
       chronicleId: parseChronicleId(door, input.chronicleId),

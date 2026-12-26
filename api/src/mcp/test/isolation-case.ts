@@ -10,6 +10,11 @@ export interface BobFixture {
   chronicleDbId: number;
   readingId: number;
   itemId: string;
+  projectId: string;
+  aliceProjectId: string;
+  projectChange: string;
+  revision: string;
+  aliceRevision: string;
 }
 
 /**

@@ -25,12 +25,31 @@
           {{ shortLabel(step) }}
         </button>
       </template>
+      <template v-else-if="project">
+        <button
+          v-for="step in p.steps.value"
+          :key="step.key"
+          type="button"
+          :aria-label="step.label"
+          :aria-current="step.isActive() ? 'page' : undefined"
+          @click="step.go()"
+        >
+          <span class="nav-icon-host"
+            ><q-icon :name="step.icon" /><i v-if="step.badge" class="nav-dot"
+          /></span>
+          {{ step.short }}
+        </button>
+      </template>
       <template v-else>
         <button type="button" :aria-label="$t('chronicle.newChronicle')" @click="actions.createObservation">
           <q-icon name="mdi-plus-circle-outline" />
           {{ $t('web.mobile.create') }}
         </button>
-        <button type="button" :aria-label="$t('chronicle.importFromFile')" @click="actions.importObservation">
+        <button
+          type="button"
+          :aria-label="$t('chronicle.importFromFile')"
+          @click="actions.importObservation"
+        >
           <q-icon name="mdi-file-import-outline" />
           {{ $t('chronicle.importShort') }}
         </button>
@@ -56,12 +75,38 @@
         <q-btn round flat icon="close" :aria-label="$t('web.mobile.close')" v-close-popup />
       </div>
       <q-list>
+        <template v-if="project && !chronicle">
+          <q-separator />
+          <div class="sheet-chronicle text-weight-medium q-px-md q-py-sm">
+            <div>{{ project.name }}</div>
+            <project-chip size="md" />
+          </div>
+          <q-item
+            v-for="item in projectItems"
+            :key="item.label"
+            clickable
+            v-close-popup
+            @click="item.run()"
+          >
+            <q-item-section avatar><q-icon :name="item.icon" /></q-item-section>
+            <q-item-section>{{ item.label }}</q-item-section>
+          </q-item>
+        </template>
         <template v-if="chronicle">
           <q-separator />
+          <q-item v-if="project" clickable v-close-popup @click="p.back()"
+            ><q-item-section avatar><q-icon name="mdi-arrow-left" /></q-item-section
+            ><q-item-section>{{ $t('projects.return') }}</q-item-section></q-item
+          >
           <div class="sheet-chronicle text-weight-medium q-px-md q-py-sm">
             <div>{{ chronicle }}</div>
             <!-- Le menu se ferme avant de laisser la place au changement de type. -->
-            <chronicle-type-chip size="md" clickable class="q-mx-none q-mb-none" @change-type="open = false" />
+            <chronicle-type-chip
+              size="md"
+              clickable
+              class="q-mx-none q-mb-none"
+              @change-type="open = false"
+            />
           </div>
           <q-item v-for="item in fileItems" :key="item.label" clickable v-close-popup @click="item.run()">
             <q-item-section avatar><q-icon :name="item.icon" /></q-item-section>
@@ -92,6 +137,9 @@
 </template>
 
 <script lang="ts">
+import ProjectChip from 'src/pages/userspace/project/ProjectChip.vue';
+import { current as project } from 'src/composables/use-projects/data';
+import { useProjects, editor } from 'src/composables/use-projects';
 import { computed, defineComponent, ref, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useChronicleActions } from 'src/composables/use-chronicle-actions';
@@ -100,7 +148,7 @@ import { requestChronicleTypeChange } from 'src/chronicle-types/type-change-requ
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
 
 export default defineComponent({
-  components: { ChronicleTypeChip },
+  components: { ChronicleTypeChip, ProjectChip },
   props: {
     account: String,
     access: String,
@@ -110,25 +158,67 @@ export default defineComponent({
   emits: ['navigate', 'close-chronicle', 'help', 'preferences', 'logout'],
   setup(props, { emit }) {
     const { t } = useI18n();
-    const actions = useChronicleActions();
+    const p = useProjects();
+    const actions = useChronicleActions(p.importProject);
     const open = ref(false);
+    const projectItems = computed(() => [
+      {
+        label: t('projects.add'),
+        icon: 'mdi-playlist-plus',
+        run: () => {
+          editor.value = { mode: 'add', id: project.value?.id };
+        },
+      },
+      { label: t('projects.export'), icon: 'mdi-download', run: () => p.exportProject() },
+      { label: t('projects.close'), icon: 'mdi-folder-remove-outline', run: () => p.close() },
+      {
+        label: t('projects.new'),
+        icon: 'mdi-folder-plus-outline',
+        run: () => {
+          editor.value = { mode: 'create' };
+        },
+      },
+    ]);
     const shortLabel = (step: ChronicleNavStep) => {
       if (step.key === 'observation') return t('web.mobile.observe');
       if (step.key === 'statistics') return t('web.mobile.stats');
       return step.label;
     };
     const fileItems = computed(() => [
-      { label: t('chronicle.saveAs'), icon: 'mdi-content-duplicate', run: () => actions.saveAsObservation() },
+      {
+        label: t('chronicle.saveAs'),
+        icon: 'mdi-content-duplicate',
+        run: () => actions.saveAsObservation(),
+      },
       { label: t('chronicleTypes.change'), icon: 'mdi-swap-horizontal', run: requestChronicleTypeChange },
       { label: t('chronicle.export'), icon: 'mdi-download', run: actions.exportObservation },
       { label: t('chronicle.merge'), icon: 'merge_type', run: actions.mergeObservations },
-      { label: t('chronicle.closeActiveTooltip'), icon: 'mdi-book-remove-outline', run: () => emit('close-chronicle') },
-      { label: t('chronicle.newChronicle'), icon: 'mdi-plus-circle-outline', run: actions.createObservation },
-      { label: t('chronicle.importFromFile'), icon: 'mdi-file-import-outline', run: actions.importObservation },
+      {
+        label: t('chronicle.closeActiveTooltip'),
+        icon: 'mdi-book-remove-outline',
+        run: () => emit('close-chronicle'),
+      },
+      {
+        label: t('chronicle.newChronicle'),
+        icon: 'mdi-plus-circle-outline',
+        run: actions.createObservation,
+      },
+      {
+        label: t('projects.new'),
+        icon: 'mdi-folder-plus-outline',
+        run: () => {
+          editor.value = { mode: 'create' };
+        },
+      },
+      {
+        label: t('chronicle.importFromFile'),
+        icon: 'mdi-file-import-outline',
+        run: actions.importObservation,
+      },
     ]);
     // Barre du bas : les étapes seulement, sans les entrées discrètes.
     const primarySteps = computed(() => props.steps.filter((step) => !step.secondary));
-    return { actions, open, shortLabel, fileItems, primarySteps };
+    return { p, project, projectItems, actions, open, shortLabel, fileItems, primarySteps };
   },
 });
 </script>
@@ -169,7 +259,8 @@ export default defineComponent({
     border-radius: 16px;
   }
 
-  [aria-current], [aria-expanded="true"] {
+  [aria-current],
+  [aria-expanded='true'] {
     font-weight: 700;
 
     .q-icon {
@@ -178,11 +269,34 @@ export default defineComponent({
     }
   }
 
-  [aria-disabled="true"] { opacity: 0.48; }
+  .nav-icon-host {
+    position: relative;
+    display: flex;
+  }
+  .nav-dot {
+    position: absolute;
+    top: 1px;
+    right: 6px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 1.5px solid var(--secondary);
+  }
+
+  [aria-disabled='true'] {
+    opacity: 0.48;
+  }
 
   @media (max-height: 480px) {
-    button { min-height: 48px; gap: 1px; }
-    .q-icon { height: 24px; font-size: 21px; }
+    button {
+      min-height: 48px;
+      gap: 1px;
+    }
+    .q-icon {
+      height: 24px;
+      font-size: 21px;
+    }
   }
 }
 
@@ -193,7 +307,9 @@ export default defineComponent({
   max-height: 86dvh;
   overscroll-behavior: contain;
 
-  .q-item__section--avatar { min-width: 42px; }
+  .q-item__section--avatar {
+    min-width: 42px;
+  }
   .sheet-chronicle {
     overflow-wrap: anywhere;
     background: color-mix(in srgb, var(--accent) 12%, var(--secondary));

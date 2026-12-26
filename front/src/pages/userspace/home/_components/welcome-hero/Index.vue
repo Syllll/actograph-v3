@@ -9,7 +9,7 @@
       </div>
     </div>
 
-    <div class="action-cards q-mb-md" :class="{ pair: !cloudEnabled }">
+    <div class="action-cards q-mb-md" :class="{ pair: !cloudEnabled, trio: true }">
       <button
         type="button"
         class="action-card cursor-pointer"
@@ -25,6 +25,12 @@
         </span>
       </button>
 
+      <button type="button" class="action-card cursor-pointer" v-ripple @click="editor = {mode:'create'}">
+        <q-icon name="mdi-folder-plus-outline" size="40px" color="accent" class="action-card__icon" />
+        <span class="action-card__title text-subtitle1 text-weight-bold">{{ $t('projects.new') }}</span>
+        <span class="action-card__caption text-caption text-neutral-high">{{ $t('projects.intro') }}</span>
+      </button>
+
       <button
         type="button"
         class="action-card cursor-pointer"
@@ -36,7 +42,7 @@
           {{ $t('chronicle.importShort') }}
         </span>
         <span class="action-card__caption text-caption text-neutral-high">
-          {{ $t('chronicle.importFromJchronic') }}
+          {{ $t('projects.formats') }}
         </span>
       </button>
 
@@ -80,12 +86,13 @@
 </template>
 
 <script lang="ts">
+import {editor} from 'src/composables/use-projects';
 import { cloudEnabled, isWeb } from 'src/platform/runtime';
 import { defineComponent } from 'vue';
 
 export default defineComponent({
   name: 'WelcomeHero',
-  setup() { return { cloudEnabled, isWeb }; },
+  setup() { return { editor, cloudEnabled, isWeb }; },
   props: {
     isCloudAuthenticated: {
       type: Boolean,
@@ -103,11 +110,11 @@ export default defineComponent({
 
 .action-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: stretch;
   gap: 1rem;
   width: 100%;
-  max-width: 40.5rem;
+  max-width: 56rem;
 
   @media (min-width: 601px) {
     &.pair {
@@ -115,6 +122,8 @@ export default defineComponent({
       max-width: 30rem;
     }
   }
+
+  @media (min-width: 601px) { &.pair.trio { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 44rem; } }
 
   @media (max-width: 600px) {
     grid-template-columns: 1fr;

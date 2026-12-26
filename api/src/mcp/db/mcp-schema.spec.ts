@@ -20,6 +20,18 @@ const rows = (userId: number, tag: string): Record<string, object> => ({
     requestId: 'r1',
     createdAt: 1_798_000_000_123,
   },
+  mcp_project_interventions: {
+    userId,
+    projectId: 1,
+    name: tag,
+    door: 'desktop',
+    clientName: 'Test',
+    tool: 'edit_project',
+    kind: 'create',
+    summary: 'Created',
+    snapshot: 'x',
+    createdAt: 1,
+  },
   mcp_confirmations: {
     hash: 'c' + tag,
     userId,
@@ -120,13 +132,13 @@ describe('MCP schema', () => {
     const { alice, bob } = harness.users;
     await insert(alice, 'a');
     await insert(bob, 'b');
-    expect(await counts()).toEqual(Array(8).fill(2));
+    expect(await counts()).toEqual(Array(9).fill(2));
     const [intervention] = await db.manager.find<any>('mcp_interventions');
     expect(intervention.createdAt).toBe(1_798_000_000_123);
     expect(intervention).toMatchObject({ status: 'done', pinned: false });
 
     await db.query(`DELETE FROM users WHERE id = ${alice}`);
-    expect(await counts()).toEqual(Array(8).fill(1));
+    expect(await counts()).toEqual(Array(9).fill(1));
   });
 
   it('refuses the same request id twice for one user, not a missing one', async () => {
@@ -167,11 +179,28 @@ describe('MCP schema', () => {
     expect(files).toMatchObject([{ name: 'a.csv', grantId: null }]);
   });
 
+  it('rolls back project history without affecting existing chronicle changes', async () => {
+    const { AddMcpProjectHistory1798155000000 } = await import(
+      '../../../migrations/1798155000000-add-mcp-project-history'
+    );
+    const migration = new AddMcpProjectHistory1798155000000();
+    const before = await db.manager.count('mcp_interventions');
+    const runner = db.createQueryRunner();
+    try {
+      await migration.down(runner);
+      expect(await runner.hasTable('mcp_project_interventions')).toBe(false);
+      await migration.up(runner);
+      expect(await db.manager.count('mcp_interventions')).toBe(before);
+    } finally {
+      await runner.release();
+    }
+  });
+
   it('opens with the migration list of the previous version', async () => {
     if (db.options.type === 'postgres') return;
     const { AllMigrations } = await import('../../database/all-migrations');
     const previous = AllMigrations.filter(({ name }) => !/^AddMcp/.test(name));
-    expect(previous).toHaveLength(AllMigrations.length - 4);
+    expect(previous).toHaveLength(AllMigrations.length - 5);
     const dir = mkdtempSync(join(tmpdir(), 'actograph-mcp-'));
     try {
       const database = join(dir, 'newer.db');

@@ -106,6 +106,29 @@ export interface ChroniclePage {
  */
 @Injectable()
 export class OwnedChronicles {
+  /** Filtre en lot les références de projet sans charger les relevés. */
+  async ownedIds(
+    manager: EntityManager,
+    userId: UserId,
+    ids: number[],
+    includeDeleted = false,
+  ) {
+    const owner = toUserId(userId);
+    const found = new Set<number>();
+    for (let i = 0; i < ids.length; i += 500) {
+      const query = manager
+        .createQueryBuilder(Observation, 'o')
+        .select('o.id')
+        .where('o."userId" = :owner AND o.id IN (:...ids)', {
+          owner,
+          ids: ids.slice(i, i + 500),
+        });
+      if (includeDeleted) query.withDeleted();
+      for (const row of await query.getMany()) found.add(row.id);
+    }
+    return found;
+  }
+
   async load(
     manager: EntityManager,
     userId: UserId,

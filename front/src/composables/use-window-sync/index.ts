@@ -101,6 +101,9 @@ const ensureChannel = (): BroadcastChannel | null => {
   channel.onmessage = (event: MessageEvent<WindowSyncMessage>) => {
     const message = event.data;
     if (!message || message.senderId === senderId) return;
+    // A closing desktop panel can still publish its last snapshot after
+    // the owner has returned to the project and released the chronicle.
+    if (isOwner && currentObsId === null && message.obsId != null && message.type.startsWith('state:')) return;
 
     if (
       message.obsId != null &&

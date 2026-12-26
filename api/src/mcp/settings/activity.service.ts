@@ -53,19 +53,32 @@ export class McpActivityService {
   }
 
   /** Aussi après une désactivation : couper l'accès n'empêche pas de défaire. */
-  interventions(
+  async interventions(
     id: UserId,
     options: { chronicleId?: number; limit?: number },
   ): Promise<McpInterventionView[]> {
-    return this.write.history.listForUser(toUserId(id), options);
+    const userId = toUserId(id);
+    const items = await this.write.history.listForUser(userId, options);
+    if (options.chronicleId !== undefined) return items;
+    const limit = options.limit ?? 100;
+    const projects = await this.write.projects.history.list(userId, limit);
+    return [...projects.map((x) => x.view), ...items]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
   }
 
   async undo(
     id: UserId,
     interventionId: number,
-    { includeLater }: McpUndoRequest,
+    { includeLater, projectConfirmation }: McpUndoRequest,
   ): Promise<McpUndoResponse> {
     try {
+      if (interventionId < 0)
+        return await this.write.projects.history.user(
+          toUserId(id),
+          -interventionId,
+          { includeLater, projectConfirmation },
+        );
       const outcome = await this.write.undoer.undoAsUser(
         toUserId(id),
         interventionId,
@@ -89,6 +102,8 @@ export class McpActivityService {
       const { code, message } = error;
       const statusCode = code === 'NOT_FOUND' ? 404 : 409;
       const body: McpUndoError = { statusCode, code, message };
+      if (typeof error.details?.projectConfirmation === 'string')
+        body.projectConfirmation = error.details.projectConfirmation;
       throw new HttpException(body, statusCode);
     }
   }

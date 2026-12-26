@@ -5,6 +5,7 @@ import { getWebSessionId } from '../web-session';
 import { WebFileRegistry } from './file-registry';
 
 const DATA_TYPES: Record<string, string> = {
+  jproject: 'application/json',
   jchronic: 'application/json',
   csv: 'text/csv;charset=utf-8',
   txt: 'text/plain;charset=utf-8',

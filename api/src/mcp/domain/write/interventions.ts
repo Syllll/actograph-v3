@@ -1,3 +1,4 @@
+import { McpProjectIntervention } from '../../db/entities/mcp-project-intervention.entity';
 import { Injectable } from '@nestjs/common';
 import { EntityManager, In, SelectQueryBuilder } from 'typeorm';
 import type { Door, McpContext } from '../../contracts/context';
@@ -267,7 +268,18 @@ export class Interventions {
       .limit(limit);
     if (kind) query.andWhere('i.kind = :kind', { kind });
     const written = await query.getRawMany<{ createdAt: string | number }>();
+    const projects = manager
+      .createQueryBuilder(McpProjectIntervention, 'p')
+      .select('p.createdAt', 'at')
+      .where('p."userId" = :userId AND p."createdAt" > :start', {
+        userId,
+        start: Date.now() - period,
+      })
+      .orderBy('p.id', 'DESC')
+      .limit(limit);
+    if (kind) projects.andWhere('p.kind = :kind', { kind });
     const times = [
+      ...(await projects.getRawMany()).map((row) => Number(row.at)),
       ...written.map(({ createdAt }) => Number(createdAt)),
       ...(kind ? [] : this.recentDryRuns(userId)),
     ].sort((a, b) => b - a);
@@ -295,6 +307,7 @@ export class Interventions {
       input?: object;
       tool: string;
       chronicleId?: number;
+      project?: boolean;
     },
   ): Promise<Replay | null> {
     const { requestId, input, tool, chronicleId } = request;
@@ -311,8 +324,15 @@ export class Interventions {
         own: `${requestId}:`,
       })
       .getOne();
-    if (!row) return null;
     if (
+      !row &&
+      (request.project ||
+        !(await manager.countBy(McpProjectIntervention, { userId, requestId })))
+    )
+      return null;
+    if (
+      !row ||
+      request.project ||
       row.requestId?.split(':')[1] !== requestHash(input) ||
       row.tool !== tool ||
       (chronicleId !== undefined && row.observationId !== chronicleId)
@@ -602,7 +622,16 @@ export class Interventions {
     await this.dropSnapshots(manager, surplus);
     const lost = surplus.filter((row) => active.includes(row)).length;
 
-    const budget = writeLimit('snapshotBytesPerUser');
+    const projects = await manager
+      .createQueryBuilder(McpProjectIntervention, 'p')
+      .select('SUM(LENGTH(p.snapshot))', 'size')
+      .where('p."userId" = :userId AND p."createdAt" >= :expired', {
+        userId,
+        expired,
+      })
+      .getRawOne();
+    const budget =
+      writeLimit('snapshotBytesPerUser') - Number(projects?.size ?? 0);
     const stored = await this.owned(manager, userId)
       .select('i.id', 'id')
       .addSelect('i."observationId"', 'observationId')

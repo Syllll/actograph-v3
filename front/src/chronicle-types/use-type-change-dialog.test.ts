@@ -8,6 +8,7 @@ import ChronicleActionsMenu from 'src/pages/userspace/home/_components/my-observ
 import { chronicleTypeChangeAvailable, requestChronicleTypeChange } from './type-change-request';
 import { useChronicleTypeChangeDialog } from './use-type-change-dialog';
 
+jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, locale: { value: 'fr' } }) }));
 const mockCreateDialog = jest.fn();
 const mockSharedState = { currentObservation: null as { id: number } | null };
 jest.mock('@lib-improba/utils/dialog.utils', () => ({ createDialog: (options: unknown) => mockCreateDialog(options) }));

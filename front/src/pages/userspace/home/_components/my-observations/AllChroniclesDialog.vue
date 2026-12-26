@@ -24,7 +24,7 @@
             :maxlength="isWeb ? 510 : undefined"
             dense
             outlined
-            :label="$t('observationsList.searchChronicle')"
+            :label="$t('projects.search')"
             @update:model-value="methods.handleSearch"
           />
           <q-select
@@ -40,14 +40,20 @@
             @update:model-value="methods.fetchAll()"
           />
         </div>
+        <list-filters
+          v-model="filter"
+          :rows="state.rows"
+          :projects="foundProjects.length"
+          class="q-mt-sm"
+        />
       </q-card-section>
 
       <q-card-section class="col q-pt-sm scroll" style="min-height: 0">
         <ChronicleListStatus
-          v-if="state.loading || state.failed || !state.rows.length"
+          v-if="state.loading || state.failed || !shown.length"
           :loading="state.loading"
           :failed="state.failed"
-          :filtered="!!state.searchText.trim()"
+          :filtered="!!state.searchText.trim() || !!filter.length"
           @retry="methods.fetchAll()"
         />
         <q-table
@@ -55,15 +61,18 @@
           class="fit virtual-table"
           flat
           dense
-          :rows="state.rows"
+          :rows="shown"
           :columns="tableColumns"
           row-key="id"
           virtual-scroll
+          :virtual-scroll-item-size="52"
           :virtual-scroll-sticky-size-start="40"
           table-style="max-height: 100%"
-          :rows-per-page-options="[0]"
-          hide-pagination
-          hide-bottom
+          :rows-per-page-label="$t('projects.pageSize')"
+          :pagination-label="pageLabel"
+          :rows-per-page-options="[25, 50, 100]"
+          v-model:pagination="pagination"
+          :hide-bottom="shown.length <= 25"
           :visible-columns="narrow ? ['name', 'actions'] : undefined"
           @row-click="methods.handleRowClick"
         >
@@ -81,14 +90,22 @@
                   type="button"
                   class="chronicle-name cursor-pointer"
                   :class="{
-                    'text-weight-bold all-chronicles-dialog__active-name':
-                      methods.isActive(cellProps.row.id),
+                    'text-weight-bold all-chronicles-dialog__active-name': methods.isActive(
+                      cellProps.row.id
+                    ),
                   }"
                 >
                   {{ cellProps.row.name }}
                   <span v-if="narrow" class="block text-caption text-neutral-high">
-                    {{ methods.typeLabel(cellProps.row) }} · {{ methods.formatDate(cellProps.row.updatedAt) }}
+                    {{ cellProps.row.project ? $t('projects.one') : methods.typeLabel(cellProps.row) }} ·
+                    {{ methods.formatDate(cellProps.row.updatedAt) }}
                   </span>
+                  <span v-if="cellProps.row.project" class="block text-caption text-neutral-high">{{
+                    cellProps.row.about
+                  }}</span>
+                  <span v-else-if="owners(cellProps.row.id)" class="block text-caption text-neutral-high"
+                    ><q-icon name="mdi-folder-outline" /> {{ owners(cellProps.row.id) }}</span
+                  >
                 </button>
               </div>
             </q-td>
@@ -96,7 +113,8 @@
 
           <template v-slot:body-cell-type="cellProps">
             <q-td :props="cellProps">
-              <chronicle-type-chip :observation="cellProps.row" class="q-ma-none" />
+              <project-chip v-if="cellProps.row.project" />
+              <chronicle-type-chip v-else :observation="cellProps.row" class="q-ma-none" />
             </q-td>
           </template>
 
@@ -108,7 +126,8 @@
 
           <template v-slot:body-cell-actions="cellProps">
             <q-td :props="cellProps" @click.stop>
-              <ChronicleActionsMenu :observation="cellProps.row" @copied="methods.handleHide" />
+              <project-actions-menu v-if="cellProps.row.project" :project="cellProps.row.project" />
+              <ChronicleActionsMenu v-else :observation="cellProps.row" @copied="methods.handleHide" />
             </q-td>
           </template>
         </q-table>
@@ -117,12 +136,7 @@
       <q-card-section class="col-auto q-pt-none">
         <div class="row items-center justify-between">
           <div v-if="!state.failed && !state.loading" class="text-body2 text-neutral-high">
-            {{ state.totalCount }}
-            {{
-              state.totalCount === 1
-                ? $t('observationsList.chronicleWordSingular')
-                : $t('observationsList.chronicleWordPlural')
-            }}
+            {{ summary }}
           </div>
           <q-btn
             unelevated
@@ -139,36 +153,51 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, reactive, watch, computed, onUnmounted } from 'vue';
+import { defineComponent, type PropType, reactive, ref, watch, computed, onUnmounted } from 'vue';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { isWeb } from 'src/platform/runtime';
 import { useAppResume } from 'src/composables/use-app-resume';
-import { observationService } from '@services/observations/index.service';
+import { catalogue, type Summary } from '@services/projects/index.service';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
 import { useRelativeDay } from 'src/composables/use-relative-day';
 import { resolveChronicleType } from '@actograph/core';
 import { CHRONICLE_TYPE_PRESENTATION } from 'src/chronicle-types/presentation';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
+import ListFilters from 'src/pages/userspace/project/ListFilters.vue';
+import ProjectActionsMenu from 'src/pages/userspace/project/ProjectActionsMenu.vue';
+import ProjectChip from 'src/pages/userspace/project/ProjectChip.vue';
+import { current, summaries, projectsOf } from 'src/composables/use-projects/data';
+import { useProjects } from 'src/composables/use-projects';
 import ChronicleListStatus from './ChronicleListStatus.vue';
 import ChronicleActionsMenu from './ChronicleActionsMenu.vue';
-import { deletingObservationIds, externalChangeRevision, observationDeletionRevision, isObservationDeleted } from 'src/utils/observation-mutation-guard';
+import {
+  deletingObservationIds,
+  externalChangeRevision,
+  observationDeletionRevision,
+  isObservationDeleted,
+} from 'src/utils/observation-mutation-guard';
 
 export default defineComponent({
   name: 'AllChroniclesDialog',
   components: {
+    ListFilters,
+    ProjectActionsMenu,
+    ProjectChip,
     ChronicleActionsMenu,
     ChronicleListStatus,
     ChronicleTypeChip,
   },
+  emits: ['update:modelValue', 'selected'],
   props: {
+    initialFilter: { type: Array as PropType<string[]>, default: () => [] },
     modelValue: {
       type: Boolean,
       default: false,
     },
   },
-  emits: ['update:modelValue', 'selected'],
+
   setup(props, { emit }) {
     const $q = useQuasar();
     const narrow = computed(() => $q.screen.width < 600);
@@ -253,21 +282,15 @@ export default defineComponent({
           // markers (512 characters at most on the web). It escapes literal SQL wildcards in the term.
           const term = state.searchText.trim();
           const searchString = term ? `*${term}*` : term;
-          const response = await observationService.findWithPagination(
-            {
-              limit: 500,
-              offset: 0,
-              orderBy: state.sortField,
-              order: state.sortField === 'name' ? 'ASC' : 'DESC',
-            },
-            {
-              searchString: searchString || undefined,
-            }
+          const rows = await catalogue(
+            state.sortField,
+            searchString || undefined,
+            () => generation === fetchGeneration
           );
           if (generation !== fetchGeneration) return;
           state.failed = false;
-          state.rows = response.results.filter((obs) => !isObservationDeleted(obs.id));
-          state.totalCount = Math.max(0, response.count - (response.results.length - state.rows.length));
+          state.rows = rows.filter((obs) => !isObservationDeleted(obs.id));
+          state.totalCount = state.rows.length;
         } catch {
           if (generation === fetchGeneration) state.failed = true;
         } finally {
@@ -277,7 +300,12 @@ export default defineComponent({
         }
       },
 
-      handleRowClick(_evt: Event, row: IObservation) {
+      handleRowClick(_evt: Event, row: IObservation | { project: Summary }) {
+        if ('project' in row) {
+          methods.handleHide();
+          void projects.open(row.project.id);
+          return;
+        }
         if (deletingObservationIds.size) return;
         emit('selected', row.id);
       },
@@ -286,7 +314,8 @@ export default defineComponent({
         localShow.value = false;
       },
 
-      isActive(id: number): boolean {
+      isActive(id: number | string): boolean {
+        if (typeof id === 'string') return id === 'p' + current.value?.id;
         return observation.sharedState.currentObservation?.id === id;
       },
 
@@ -304,6 +333,7 @@ export default defineComponent({
       (newVal) => {
         if (newVal) {
           state.searchText = '';
+          filter.value = [...props.initialFilter];
           state.sortField = 'updatedAt';
           methods.fetchAll();
         } else {
@@ -330,7 +360,66 @@ export default defineComponent({
 
     onUnmounted(cancelSearch);
 
+    const projects = useProjects();
+    const pagination = ref({ rowsPerPage: 25, page: 1 });
+
+    const filter = ref<string[]>([]);
+    const owners = (id: number) =>
+      projectsOf(id)
+        .map((p) => p.name)
+        .join(', ');
+    /** Les projets répondent à la même recherche que les chroniques. */
+    const foundProjects = computed(() => {
+      const term = state.searchText.trim().toLowerCase();
+      return summaries.value
+        .filter((p) => !term || p.name.toLowerCase().includes(term))
+        .map((p) => {
+          const n = p.observationIds.length;
+          return {
+            id: `p${p.id}`,
+            name: p.name,
+            project: p,
+            updatedAt: p.updatedAt,
+            about: t('projects.count', n),
+          };
+        });
+    });
+    const shown = computed(() => {
+      const f = filter.value,
+        by = state.sortField as 'name' | 'updatedAt' | 'createdAt';
+      const rows = [
+        ...(!f.length || f.includes('project') ? foundProjects.value : []),
+        ...state.rows.filter((o) => !f.length || f.includes(resolveChronicleType(o))),
+      ];
+      return rows.sort((a, b) => {
+        if (by === 'name') return a.name.localeCompare(b.name, locale.value);
+        if (by === 'createdAt') {
+          // L'API ne donne pas la date de création des projets. Les regrouper
+          // dans leur ordre de création sans leur attribuer une date fictive.
+          if ('project' in a) return 'project' in b ? b.project.id - a.project.id : -1;
+          if ('project' in b) return 1;
+          return +new Date(b.createdAt) - +new Date(a.createdAt);
+        }
+        return +new Date(b.updatedAt) - +new Date(a.updatedAt);
+      });
+    });
+    watch(shown, () => {
+      pagination.value.page = 1;
+    });
+    const summary = computed(() => {
+      const n = shown.value.filter((r) => 'project' in r).length,
+        m = shown.value.length - n;
+      return [n && t('projects.number', n), (m || !n) && t('projects.count', m)].filter(Boolean).join(', ');
+    });
     return {
+      pageLabel: (start: number, end: number, total: number) =>
+        t('projects.outOf', { n: start + ' - ' + end, total }),
+      pagination,
+      filter,
+      foundProjects,
+      shown,
+      summary,
+      owners,
       isWeb,
       narrow,
       tableColumns,
@@ -354,8 +443,13 @@ export default defineComponent({
   overflow: hidden;
 
   @media (max-width: 599px) {
-    :deep(td:last-child .q-btn) { width: 44px; height: 44px; }
-    :deep(td:last-child) { padding-inline: 8px; }
+    :deep(td:last-child .q-btn) {
+      width: 44px;
+      height: 44px;
+    }
+    :deep(td:last-child) {
+      padding-inline: 8px;
+    }
   }
 
   .chronicle-filters {

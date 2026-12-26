@@ -11,9 +11,14 @@
         </div>
       </div>
 
+      <template v-if="project && !hasCurrentObservation">
+        <div class="col-auto q-pa-xs">
+          <div class="box"><HomeTitle :title="$t('projects.opened')" /><ActiveProject /></div>
+        </div>
+      </template>
       <!-- ===== Layout A: No chronicle loaded ===== -->
       <template v-if="!hasCurrentObservation">
-        <div class="col-auto q-pa-xs">
+        <div v-if="!project" class="col-auto q-pa-xs">
           <WelcomeHero
             :is-cloud-authenticated="cloud?.sharedState.isAuthenticated"
             @create="chronicleActions.createObservation"
@@ -69,6 +74,9 @@
 
 <script lang="ts">
 import { defineComponent, computed, onMounted } from 'vue';
+import ActiveProject from 'src/pages/userspace/project/ActiveProject.vue';
+import { useProjects } from 'src/composables/use-projects';
+import { current as project } from 'src/composables/use-projects/data';
 import HomeTitle from './_components/Title.vue';
 import MyObservations from './_components/my-observations/Index.vue';
 import FirstSteps from './_components/first-steps/Index.vue';
@@ -81,6 +89,7 @@ import { useChronicleActions } from 'src/composables/use-chronicle-actions';
 
 export default defineComponent({
   components: {
+    ActiveProject,
     HomeTitle,
     MyObservations,
     FirstSteps,
@@ -90,17 +99,16 @@ export default defineComponent({
   setup() {
     const observation = useObservation();
     const cloud = cloudEnabled ? useCloud() : null;
-    const chronicleActions = useChronicleActions();
+    const chronicleActions = useChronicleActions(useProjects().importProject);
 
     onMounted(async () => {
       await cloud?.methods.init();
     });
 
-    const hasCurrentObservation = computed(
-      () => !!observation.sharedState.currentObservation,
-    );
+    const hasCurrentObservation = computed(() => !!observation.sharedState.currentObservation);
 
     return {
+      project,
       observation,
       isWeb,
       cloud,
@@ -113,9 +121,15 @@ export default defineComponent({
 
 <style lang="scss" scoped>
 // Avec les 4 px de chaque panneau, la marge gauche commune aux pages.
-.home-workspace { padding: 4px 12px; }
-.home-panels { min-height: 0; }
-.web-home { overflow-wrap: anywhere; }
+.home-workspace {
+  padding: 4px 12px;
+}
+.home-panels {
+  min-height: 0;
+}
+.web-home {
+  overflow-wrap: anywhere;
+}
 
 @media (min-width: 1024px) {
   .web-home .home-panels {

@@ -1,15 +1,42 @@
 <template>
-  <div class="my-observations fit column">
+  <div class="my-observations fit column no-wrap">
+    <list-filters
+      v-model="filter"
+      :rows="state.recentObservations"
+      :projects="summaries.length"
+      class="col-auto q-px-sm q-pb-sm"
+    />
     <component :is="compactWorkspace ? 'div' : QScrollArea" class="col">
       <ChronicleListStatus
-        v-if="state.failed || !state.recentObservations.length"
+        v-if="state.failed || !matching"
         :loading="state.loading"
         :failed="state.failed"
         @retry="methods.fetchRecent()"
       />
       <q-list dense separator>
         <q-item
-          v-for="obs in state.recentObservations"
+          v-for="item in shownProjects"
+          :key="'p' + item.id"
+          clickable
+          :ripple="false"
+          class="observation-item"
+          :active="current?.id === item.id"
+          active-class="active-item"
+          @click="projects.open(item.id)"
+        >
+          <q-item-section side><project-chip icon-only /></q-item-section>
+          <q-item-section>
+            <q-item-label class="text-weight-medium">{{ item.name }}</q-item-label>
+            <q-item-label caption>{{ count(item) }}</q-item-label>
+          </q-item-section>
+          <q-item-section v-if="!compactWorkspace" side><project-chip /></q-item-section>
+          <q-item-section side
+            ><q-item-label caption>{{ methods.formatDate(item.updatedAt) }}</q-item-label></q-item-section
+          >
+          <q-item-section side><ProjectActionsMenu :project="item" /></q-item-section>
+        </q-item>
+        <q-item
+          v-for="obs in shownChronicles"
           :key="obs.id"
           clickable
           :ripple="false"
@@ -28,9 +55,15 @@
             />
           </q-item-section>
           <q-item-section>
-            <q-item-label class="text-weight-medium" :class="{ 'text-weight-bold': methods.isActive(obs.id) }">
+            <q-item-label
+              class="text-weight-medium"
+              :class="{ 'text-weight-bold': methods.isActive(obs.id) }"
+            >
               {{ obs.name }}
             </q-item-label>
+            <q-item-label v-if="owners(obs.id)" caption
+              ><q-icon name="mdi-folder-outline" /> {{ owners(obs.id) }}</q-item-label
+            >
           </q-item-section>
           <q-item-section v-if="!compactWorkspace" side>
             <chronicle-type-chip :observation="obs" class="q-ma-none" />
@@ -58,13 +91,18 @@
           class="text-body2"
         />
         <div v-if="!state.failed && !state.loading" class="text-caption text-neutral-high">
-          {{ $t('observationsList.totalCount', { count: state.totalCount }) }}
+          {{
+            filter.length
+              ? $t('projects.outOf', { n: shownProjects.length + shownChronicles.length, total: matching })
+              : $t('observationsList.totalCount', { count: matching })
+          }}
         </div>
       </div>
     </div>
 
     <AllChroniclesDialog
       v-model="state.showAllDialog"
+      :initial-filter="filter"
       @selected="methods.onChronicleSelected"
     />
   </div>
@@ -73,26 +111,40 @@
 <script lang="ts">
 import { compactWorkspace } from 'src/composables/use-drawer';
 import { QScrollArea } from 'quasar';
-import { defineComponent, reactive, watch, computed, onMounted } from 'vue';
+import { defineComponent, reactive, ref, watch, computed, onMounted } from 'vue';
+import { resolveChronicleType } from '@actograph/core';
 import { useI18n } from 'vue-i18n';
 import { useAppResume } from 'src/composables/use-app-resume';
-import { observationService } from '@services/observations/index.service';
+import { catalogue, type Summary } from '@services/projects/index.service';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
 import { useLeaveRecording } from 'src/composables/use-leave-recording';
 import { useChronicleNavigation } from 'src/composables/use-chronicle-navigation';
 import { useRelativeDay } from 'src/composables/use-relative-day';
+import ProjectChip from 'src/pages/userspace/project/ProjectChip.vue';
+import ProjectActionsMenu from 'src/pages/userspace/project/ProjectActionsMenu.vue';
+import ListFilters from 'src/pages/userspace/project/ListFilters.vue';
+import { current, summaries, projectsOf } from 'src/composables/use-projects/data';
+import { useProjects } from 'src/composables/use-projects';
 import AllChroniclesDialog from './AllChroniclesDialog.vue';
 import ChronicleListStatus from './ChronicleListStatus.vue';
 import ChronicleActionsMenu from './ChronicleActionsMenu.vue';
 import ChronicleTypeChip from 'src/components/chronicle-type/ChronicleTypeChip.vue';
-import { deletingObservationIds, externalChangeRevision, observationDeletionRevision, isObservationDeleted } from 'src/utils/observation-mutation-guard';
+import {
+  deletingObservationIds,
+  externalChangeRevision,
+  observationDeletionRevision,
+  isObservationDeleted,
+} from 'src/utils/observation-mutation-guard';
 
 const MAX_RECENT_ITEMS = 8;
 
 export default defineComponent({
   name: 'MyObservations',
   components: {
+    ListFilters,
+    ProjectChip,
+    ProjectActionsMenu,
     AllChroniclesDialog,
     ChronicleActionsMenu,
     ChronicleListStatus,
@@ -100,7 +152,7 @@ export default defineComponent({
   },
   setup() {
     const observation = useObservation();
-    const { isRecording, leaveRecording } = useLeaveRecording();
+    const { isRecording } = useLeaveRecording();
     const chronicleNav = useChronicleNavigation();
     const { t, locale } = useI18n();
     const relativeDay = useRelativeDay();
@@ -132,16 +184,11 @@ export default defineComponent({
           state.loading = true;
         }
         try {
-          const response = await observationService.findWithPagination({
-            limit: MAX_RECENT_ITEMS,
-            offset: 0,
-            orderBy: 'updatedAt',
-            order: 'DESC',
-          });
+          const rows = await catalogue('updatedAt', undefined, () => generation === fetchGeneration);
           if (generation !== fetchGeneration) return;
           state.failed = false;
-          state.recentObservations = response.results.filter((obs) => !isObservationDeleted(obs.id));
-          state.totalCount = Math.max(0, response.count - (response.results.length - state.recentObservations.length));
+          state.recentObservations = rows.filter((obs) => !isObservationDeleted(obs.id));
+          state.totalCount = state.recentObservations.length;
         } catch {
           if (generation === fetchGeneration) state.failed = true;
         } finally {
@@ -156,7 +203,7 @@ export default defineComponent({
         // La chronique enregistrée est déjà ouverte : la recharger couperait la séance.
         const alreadyRecording = isRecording() && observation.sharedState.currentObservation?.id === id;
         if (!alreadyRecording) {
-          if (!await leaveRecording()) return;
+          if (!(await projects.leave())) return;
           await observation.methods.loadObservation(id);
         }
         // Une chronique dont l'interface a sa propre page d'arrivée s'y ouvre (choix fait par la navigation).
@@ -182,6 +229,7 @@ export default defineComponent({
     };
 
     onMounted(() => {
+      void projects.refresh();
       methods.fetchRecent();
     });
 
@@ -208,7 +256,33 @@ export default defineComponent({
       }
     );
 
+    const projects = useProjects();
+    const filter = ref<string[]>([]);
+    const shownProjects = computed(() =>
+      !filter.value.length || filter.value.includes('project') ? summaries.value : []
+    );
+    const kept = computed(() =>
+      state.recentObservations.filter(
+        (o) => !filter.value.length || filter.value.includes(resolveChronicleType(o))
+      )
+    );
+    const shownChronicles = computed(() => kept.value.slice(0, MAX_RECENT_ITEMS));
+    const matching = computed(() => shownProjects.value.length + kept.value.length);
+    const owners = (id: number) =>
+      projectsOf(id)
+        .map((p) => p.name)
+        .join(', ');
+    const count = (item: Summary) => t('projects.count', item.observationIds.length);
     return {
+      current,
+      summaries,
+      filter,
+      shownProjects,
+      shownChronicles,
+      matching,
+      owners,
+      projects,
+      count,
       compactWorkspace,
       QScrollArea,
       state,

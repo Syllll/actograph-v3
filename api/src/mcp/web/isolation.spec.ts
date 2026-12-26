@@ -1,3 +1,4 @@
+import { seedProjects } from '../test/project-isolation';
 import { ObservationModeEnum, ReadingTypeEnum } from '@actograph/core';
 import { ActivityGraph } from '../../core/observations/entities/activity-graph.entity';
 import { Observation } from '../../core/observations/entities/observation.entity';
@@ -108,6 +109,7 @@ describe('account isolation through the web door', () => {
       observation: { id: chronicleDbId },
     });
     bob = {
+      ...(await seedProjects(h, chronicleDbId)),
       chronicleId: `web-${chronicleDbId}`,
       chronicleDbId,
       readingId: reading.id,
@@ -117,7 +119,11 @@ describe('account isolation through the web door', () => {
   afterAll(() => s?.stop());
 
   const bobData = async () =>
-    JSON.stringify(
+    JSON.stringify([
+      await h.db.query('SELECT * FROM projects ORDER BY id'),
+      await h.db.query(
+        'SELECT * FROM project_members ORDER BY "projectId",position',
+      ),
       await Promise.all(
         ['observations', 'protocols', 'activity-graphs', 'readings'].map(
           (table) =>
@@ -128,7 +134,7 @@ describe('account isolation through the web door', () => {
             ),
         ),
       ),
-    );
+    ]);
 
   it.each(MCP_TOOLS.map(({ name }) => name))(
     '%s never shows nor changes the data of another account',
