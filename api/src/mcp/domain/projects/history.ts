@@ -49,9 +49,9 @@ interface Undo extends Request {
 }
 const recent = () =>
   MoreThanOrEqual(Date.now() - DAY * writeLimit('retentionDays'));
-const historyRow = (row: Change) => ({
+const historyRow = (row: Change, dropped: Set<number>) => ({
   ...row,
-  hasSnapshot: row.contentHashBefore !== null,
+  hasSnapshot: row.contentHashBefore !== null && !dropped.has(row.id),
 });
 const status = (row: Change) =>
   row.undoneAt === null ? ('done' as const) : ('undone' as const);
@@ -103,7 +103,7 @@ export class ProjectHistory {
         'Use a new requestId for a different change.',
       );
     return {
-      ...(await unpack<Saved>(row.snapshot)).result,
+      ...(row.snapshot ? (await unpack<Saved>(row.snapshot)).result : {}),
       interventionId: formatProjectChange(ctx.door, row.id),
       replayed: true,
       undone: !!row.undoneAt,
@@ -166,6 +166,7 @@ export class ProjectHistory {
     const lost = await this.journal.prune(m, userId, {
       chronicleIds: [],
       interventionIds: [],
+      projectInterventionIds: [row.id],
       strict: kind !== 'undo',
     });
     return { id: row.id, lost };
@@ -177,12 +178,26 @@ export class ProjectHistory {
     ids: number[],
     cutoff = recent(),
   ) {
-    return (
-      await m.find(Change, {
-        where: { userId, projectId: In(ids), createdAt: cutoff },
-        order: { id: 'ASC' },
-      })
-    ).map(historyRow);
+    const found = await m.find(Change, {
+      where: { userId, projectId: In(ids), createdAt: cutoff },
+      order: { id: 'ASC' },
+    });
+    // The retention emptied these snapshots.
+    const dropped = new Set(
+      found.length
+        ? (
+            await m
+              .createQueryBuilder(Change, 'p')
+              .select('p.id', 'id')
+              .where(
+                'p."userId" = :userId AND p."projectId" IN (:...ids) AND p."createdAt" >= :since AND LENGTH(p.snapshot) = 0',
+                { userId, ids, since: found[0].createdAt },
+              )
+              .getRawMany<{ id: number | string }>()
+          ).map((x) => Number(x.id))
+        : [],
+    );
+    return found.map((row) => historyRow(row, dropped));
   }
 
   /** L'API de préférences emploie des numéros signés pour distinguer les deux journaux. */
@@ -331,6 +346,11 @@ export class ProjectHistory {
         'No active project change to undo. Call history.',
       );
     }
+    if (!plan.available)
+      throw new McpToolError(
+        'UNDO_EXPIRED',
+        'ActoGraph no longer keeps the state before this project change, so it cannot be undone. Call history to see which ones still can.',
+      );
     const { later, toTrash, overwritesManualWork } = plan;
     if (toTrash && !before)
       throw new McpToolError(

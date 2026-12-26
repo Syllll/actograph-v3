@@ -590,6 +590,8 @@ export class Interventions {
     keep: {
       chronicleIds: number[];
       interventionIds: number[];
+      /** Project interventions in progress. */
+      projectInterventionIds?: number[];
       strict: boolean;
     },
   ): Promise<number> {
@@ -620,7 +622,14 @@ export class Interventions {
       }
     }
     await this.dropSnapshots(manager, surplus);
-    const lost = surplus.filter((row) => active.includes(row)).length;
+    const lost =
+      surplus.filter((row) => active.includes(row)).length +
+      (await this.pruneProjects(
+        manager,
+        userId,
+        keep.projectInterventionIds ?? [],
+        expired,
+      ));
 
     const projects = await manager
       .createQueryBuilder(McpProjectIntervention, 'p')
@@ -674,6 +683,99 @@ export class Interventions {
           : 'This chronicle is too large to be changed by an AI.'
       } Tell the user, who can still make the change in ActoGraph.`,
     );
+  }
+
+  /**
+   * Même règle pour les projets : les 30 dernières photographies de chaque
+   * projet, la première de chaque jour et celles d'avant une suppression.
+   * Elles ne prennent jamais plus de la moitié de la place du compte, les plus
+   * anciennes d'abord : une modification de projet n'est jamais refusée faute
+   * de place, et ne chasse pas les photographies des chroniques.
+   * Rend le nombre d'interventions en vigueur qui ne peuvent plus être annulées.
+   */
+  private async pruneProjects(
+    manager: EntityManager,
+    userId: UserId,
+    keep: number[],
+    expired: number,
+  ): Promise<number> {
+    const raw = await manager
+      .createQueryBuilder(McpProjectIntervention, 'p')
+      .select('p.id', 'id')
+      .addSelect('p."projectId"', 'projectId')
+      .addSelect('p.kind', 'kind')
+      .addSelect('p."undoTarget"', 'undoTarget')
+      .addSelect('p."contentHashBefore"', 'contentHashBefore')
+      .addSelect('p."contentHashAfter"', 'contentHashAfter')
+      .addSelect('p."createdAt"', 'createdAt')
+      .addSelect('LENGTH(p.snapshot)', 'size')
+      .where('p."userId" = :userId AND p."createdAt" >= :expired', {
+        userId: toUserId(userId),
+        expired,
+      })
+      .orderBy('p.id', 'ASC')
+      .getRawMany();
+    const rows = raw.map((row) => ({
+      id: Number(row.id),
+      projectId: Number(row.projectId),
+      kind: row.kind as McpInterventionKind,
+      undoTarget: row.undoTarget === null ? null : Number(row.undoTarget),
+      contentHashBefore: row.contentHashBefore as string | null,
+      contentHashAfter: row.contentHashAfter as string | null,
+      size: Number(row.size),
+      day: Math.floor(Number(row.createdAt) / DAY),
+      hasSnapshot: Number(row.size) > 0 && row.contentHashBefore !== null,
+    }));
+    const projects = new Map<number, typeof rows>();
+    for (const row of rows) {
+      const own = projects.get(row.projectId) ?? [];
+      own.push(row);
+      projects.set(row.projectId, own);
+    }
+    const kept = new Set(keep);
+    const drop: typeof rows = [];
+    const pinned = new Set<number>();
+    const perProject = writeLimit('snapshotsPerChronicle');
+    for (const own of projects.values()) {
+      const days = new Set<number>();
+      for (const row of own) {
+        if (!days.has(row.day) || row.kind === 'delete') pinned.add(row.id);
+        days.add(row.day);
+      }
+      drop.push(
+        ...own
+          .filter((row) => row.hasSnapshot && !pinned.has(row.id))
+          .filter((row) => !kept.has(row.id))
+          .slice(0, -perProject),
+      );
+    }
+    const dropped = new Set(drop);
+    let total = rows
+      .filter((row) => !dropped.has(row))
+      .reduce((sum, row) => sum + row.size, 0);
+    const cap = writeLimit('snapshotBytesPerUser') / 2;
+    const rest = rows.filter((row) => row.hasSnapshot && !dropped.has(row));
+    for (const row of [
+      ...rest.filter((row) => !pinned.has(row.id)),
+      ...rest.filter((row) => pinned.has(row.id)),
+    ]) {
+      if (total <= cap) break;
+      if (kept.has(row.id)) continue;
+      drop.push(row);
+      total -= row.size;
+    }
+    if (!drop.length) return 0;
+    await manager.update(
+      McpProjectIntervention,
+      { userId: toUserId(userId), id: In(drop.map(({ id }) => id)) },
+      { snapshot: '' },
+    );
+    const gone = new Set(drop.map(({ id }) => id));
+    let lost = 0;
+    for (const own of projects.values())
+      for (const row of activePath(own))
+        if (gone.has(row.id) && row.kind !== 'undo') lost++;
+    return lost;
   }
 
   /**

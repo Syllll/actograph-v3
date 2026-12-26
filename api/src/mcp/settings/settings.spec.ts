@@ -21,6 +21,7 @@ import { Observation } from '@core/observations/entities/observation.entity';
 import { McpDesktopKey } from '../db/entities/mcp-desktop-key.entity';
 import { McpFile } from '../db/entities/mcp-file.entity';
 import { McpIntervention } from '../db/entities/mcp-intervention.entity';
+import { McpProjectIntervention } from '../db/entities/mcp-project-intervention.entity';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import { OAuthGrant } from '../db/entities/oauth-grant.entity';
 import { OAuthToken } from '../db/entities/oauth-token.entity';
@@ -397,15 +398,18 @@ describe('MCP settings (desktop)', () => {
 
       beforeEach(async () => {
         await h.db.manager.clear(McpIntervention);
+        await h.db.manager.clear(McpProjectIntervention);
         chronicle = await h.addChronicle('alice', { name: 'Marche' });
         other = await h.addChronicle('alice', { name: 'Course' });
       });
 
       it('answers nothing before any activation', async () => {
-        await get('activity').expect(200).expect({ items: [], lastId: 0 });
+        await get('activity')
+          .expect(200)
+          .expect({ items: [], lastId: 0, lastProjectId: 0 });
         await get('activity?since=7')
           .expect(200)
-          .expect({ items: [], lastId: 7 });
+          .expect({ items: [], lastId: 7, lastProjectId: 0 });
         await get('interventions').expect(200).expect([]);
         expect(await row()).toBeNull();
       });
@@ -414,7 +418,11 @@ describe('MCP settings (desktop)', () => {
         await post('enable').send(accept).expect(200);
         const before = await write('A');
         const start = await get('activity').expect(200);
-        expect(start.body).toEqual({ items: [], lastId: before });
+        expect(start.body).toEqual({
+          items: [],
+          lastId: before,
+          lastProjectId: 0,
+        });
         const first = await write('B');
         const second = await write('C', other);
         const { body } = await get(`activity?since=${before}`).expect(200);
@@ -435,7 +443,39 @@ describe('MCP settings (desktop)', () => {
         await get(`activity?since=${second}`).expect({
           items: [],
           lastId: second,
+          lastProjectId: 0,
         });
+      });
+
+      it('shows a project change in its own cursor, without marking a chronicle', async () => {
+        await post('enable').send(accept).expect(200);
+        const since = (await get('activity').expect(200)).body.lastId;
+        const { epoch } = await h.db.manager.findOneByOrFail(McpSettings, {
+          userId: h.users.alice,
+        });
+        const created = (
+          await h.callTool(h.context('alice', { epoch }), 'edit_project', {
+            action: 'create',
+            name: 'Projet',
+            operations: [{ add: ['desk-' + chronicle] }],
+          })
+        ).structuredContent as { projectId: string; revision: string };
+        const { body } = await get(`activity?since=${since}`).expect(200);
+        expect(body.items).toEqual([]);
+        expect(body.lastId).toBe(since);
+        expect(body.lastProjectId).toBeGreaterThan(0);
+        const next = (
+          await h.callTool(h.context('alice', { epoch }), 'edit_project', {
+            action: 'edit',
+            projectId: created.projectId,
+            revision: created.revision,
+            operations: [{ description: 'Suite' }],
+          })
+        ).structuredContent;
+        expect(next).toMatchObject({ status: 'done' });
+        const after = (await get(`activity?since=${since}`).expect(200)).body;
+        expect(after.lastProjectId).toBeGreaterThan(body.lastProjectId);
+        expect(after.items).toEqual([]);
       });
 
       it('says which changes were confirmed', async () => {
@@ -489,7 +529,11 @@ describe('MCP settings (desktop)', () => {
           }),
         ]);
         await post('disable').expect(200);
-        await get('activity?since=0').expect({ items: [], lastId: 0 });
+        await get('activity?since=0').expect({
+          items: [],
+          lastId: 0,
+          lastProjectId: 0,
+        });
         expect((await get('interventions').expect(200)).body).toHaveLength(3);
 
         const later = await undo(first).expect(409);

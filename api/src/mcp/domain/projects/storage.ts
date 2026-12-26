@@ -1,4 +1,8 @@
-import { ProjectError, projectMessages } from '@actograph/core';
+import {
+  ProjectError,
+  projectErrorMessage,
+  projectMessages,
+} from '@actograph/core';
 import { ProjectEntity } from '@core/projects/entities/project.entity';
 import { ProjectMemberEntity } from '@core/projects/entities/project-member.entity';
 import {
@@ -21,7 +25,7 @@ export function projectFailure(e: unknown): never {
       projectMessages.en.PROJECT_CONFLICT,
     );
   if (e instanceof ProjectError)
-    throw new McpToolError(e.code, projectMessages.en[e.code]);
+    throw new McpToolError(e.code, projectErrorMessage(e, 'en'));
   if (e instanceof BadRequestException)
     throw new McpToolError(
       'PROJECT_INVALID',
@@ -61,10 +65,49 @@ export async function projectSnapshot(
   return { name, description, configuration, revision, members };
 }
 export type Snapshot = Awaited<ReturnType<typeof projectSnapshot>>;
+/** A match that nobody decided (no link, no color, no view) is only the
+ * automatic bookkeeping of opening a project: it does not change the state. */
+function decisions(configuration: string, memberConfigurations: string[]) {
+  const rest = JSON.parse(configuration);
+  delete rest.nextKey;
+  const used = new Set<string>();
+  for (const [from, to] of Object.entries(rest.links ?? {})) {
+    used.add(from);
+    used.add(String(to));
+  }
+  for (const key of ['colors', 'categories'])
+    for (const k of Object.keys(rest.display?.[key] ?? {})) used.add(k);
+  return {
+    configuration: rest,
+    members: memberConfigurations.map((text) => {
+      const member = JSON.parse(text);
+      delete member.dormant;
+      return {
+        ...member,
+        bindings: (member.bindings ?? []).filter(([, key]: [string, string]) =>
+          used.has(key),
+        ),
+      };
+    }),
+  };
+}
 export function fingerprint(value: Snapshot) {
   if (!value) return null;
   const { name, description, configuration, members } = value;
-  return requestHash({ name, description, configuration, members });
+  const kept = decisions(
+    configuration,
+    members.map((x) => x.configuration),
+  );
+  return requestHash({
+    name,
+    description,
+    configuration: kept.configuration,
+    members: members.map(({ observationId, position }, i) => ({
+      observationId,
+      position,
+      configuration: kept.members[i],
+    })),
+  });
 }
 
 /** Une annulation restaure exactement l'ordre et les clés, même après une séparation.

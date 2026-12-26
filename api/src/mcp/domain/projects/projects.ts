@@ -85,11 +85,20 @@ export class McpProjects {
   async read(ctx: McpCallContext, input: Report, stats = false) {
     const { door, userId } = ctx;
     const id = parseProjectId(door, input.projectId);
-    const { project, chronicles, duplicates } = await this.run(ctx, (m) =>
-      this.service.analysis(m, userId, id),
+    const { project, chronicles, duplicates, unreadable } = await this.run(
+      ctx,
+      (m) => this.service.analysis(m, userId, id, true),
     );
     try {
-      return report(door, project, chronicles, duplicates, input, stats);
+      return report(
+        door,
+        project,
+        chronicles,
+        duplicates,
+        input,
+        stats,
+        unreadable,
+      );
     } catch (e) {
       return projectFailure(e);
     }
@@ -198,14 +207,16 @@ export class McpProjects {
               );
             if (creating)
               data = editProject(data, sources, { name: input.name });
-            edits.forEach((op, i) => {
+            for (const [i, op] of edits.entries()) {
               try {
                 if (!Object.keys(op).length) throw new ProjectError();
                 data = editProject(data, sources, op);
               } catch (e) {
                 editProblem(problems, i, e);
               }
-            });
+              // Une opération sur 300 chroniques prend quelques dizaines de ms.
+              await new Promise((resolve) => setImmediate(resolve));
+            }
             problems.throwIfAny();
             if (dryRun) {
               const chronicles = await this.service.simulate(m, userId, data);
@@ -230,15 +241,31 @@ export class McpProjects {
                       )
                     : current.project;
               if (!saved) throw new ProjectError();
-              for (const op of edits)
-                saved = await this.service.update(
+              if (edits.length) {
+                // The result is already computed in `data`: a single write.
+                const seconds = new Set(
+                  edits.flatMap(
+                    (op) =>
+                      op.assignments
+                        ?.filter((x) => 'secondOf' in x)
+                        .map((x) => x.observationId) ?? [],
+                  ),
+                );
+                saved = await this.service.replace(
                   m,
                   userId,
                   saved.id,
                   saved.revision,
-                  op,
+                  data,
+                  seconds,
                 );
-              const analysis = await this.service.analysis(m, userId, saved.id);
+              }
+              const analysis = await this.service.analysis(
+                m,
+                userId,
+                saved.id,
+                true,
+              );
               warnings = projectWarnings(
                 analyzeProject(analysis.project, analysis.chronicles),
                 analysis.duplicates,

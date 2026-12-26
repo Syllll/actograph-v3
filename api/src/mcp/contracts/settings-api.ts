@@ -86,6 +86,12 @@ export interface McpActivityResponse {
   items: McpActivityEntry[];
   /** À renvoyer dans `since`. Un numéro, pas une heure : aucune horloge en jeu. */
   lastId: number;
+  /**
+   * Dernière modification de projet, ou annulation, par l'IA ou dans les
+   * préférences. Curseur à part : un changement ici ne marque aucune chronique,
+   * il demande seulement d'actualiser le projet ouvert.
+   */
+  lastProjectId: number;
 }
 
 /** `GET interventions?chronicleId=&limit=`, la plus récente d'abord. */

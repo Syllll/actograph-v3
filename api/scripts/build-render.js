@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Fabrique le dossier des fils d'exécution du serveur MCP (`mcp-render/`) : le
- * rendu du graphe et le calcul des grandes chroniques, chacun complet en un
+ * rendu du graphe, le calcul des grandes chroniques et la lecture d'un fichier
+ * de projet, chacun complet en un
  * fichier, le module wasm et les polices. Le même dossier sert au
  * bureau (à côté de `api.bundle.js`), au serveur web et aux tests ; il n'a
  * besoin d'aucun `node_modules`. L'API n'en charge rien avant le premier besoin.
@@ -57,6 +58,15 @@ async function buildReadWorker(outdir) {
   );
 }
 
+/** Fil de lecture d'un fichier de projet (import web). Ne demande que packages/core. */
+function buildProjectFileWorker(outdir) {
+  assertBuilt([core]);
+  return buildThread(
+    'src/core/projects/upload/project-file-worker.ts',
+    path.join(outdir, 'project-file-worker.js'),
+  );
+}
+
 /** Texte de la licence de chaque paquet tiers entré dans un fichier produit. */
 function licenseTexts(metafiles) {
   const folders = new Set(
@@ -102,6 +112,7 @@ async function buildRender(outdir = path.join(api, 'dist/mcp-render')) {
   fs.rmSync(outdir, { recursive: true, force: true });
   fs.mkdirSync(outdir, { recursive: true });
   const readWorker = await buildReadWorker(outdir);
+  const projectWorker = await buildProjectFileWorker(outdir);
   const result = await buildThread(
     'src/mcp/domain/render/worker/render-worker.ts',
     path.join(outdir, 'render-worker.js'),
@@ -124,9 +135,13 @@ async function buildRender(outdir = path.join(api, 'dist/mcp-render')) {
     path.join(outdir, 'NOTICE.txt'),
     `resvg.wasm: @resvg/resvg-wasm ${version}, unmodified, Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/). Source: https://github.com/thx/resvg-js
 Arimo_*.ttf: SIL Open Font License 1.1, see OFL.txt.
-render-worker.js and read-worker.js include the packages below.
+render-worker.js, read-worker.js and project-file-worker.js include the packages below.
 
-${licenseTexts([result.metafile, readWorker.metafile])}`,
+${licenseTexts([
+      result.metafile,
+      readWorker.metafile,
+      projectWorker.metafile,
+    ])}`,
   );
   return { outdir, metafile: result.metafile };
 }

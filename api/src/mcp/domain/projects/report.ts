@@ -127,7 +127,16 @@ function extra(door: Door, view: ProjectAnalysis, r: Report) {
     if (!view.rows.some((row) => row.observationId === second)) throw missing();
     const a = projectAgreement(view, category, second, r.tolerance);
     return {
-      agreement: a && { n: a.n, k: a.k, po: a.po, top: a.top, unit: 'seconds' },
+      agreement: a && {
+        n: a.n,
+        k: a.k,
+        po: a.po,
+        top: a.top,
+        unit: 'seconds',
+        alignment: a.alignment,
+        codedByBothMs: a.codedByBothMs,
+        observedMs: a.observedMs,
+      },
     };
   }
   if (r.cutBy !== undefined) {
@@ -172,6 +181,7 @@ export function report(
   duplicates: Duplicate[],
   request: Report,
   stats: boolean,
+  unreadable: number[] = [],
 ) {
   const view = stats
     ? compareProject(projectRows(project, chronicles), request.groupBy)
@@ -194,7 +204,14 @@ export function report(
     revision,
     settings,
     groupBy: request.groupBy === undefined ? project.groupBy : request.groupBy,
-    warnings: projectWarnings(view, duplicates),
+    warnings: [
+      ...projectWarnings(view, duplicates),
+      ...(unreadable.length
+        ? [
+            `${unreadable.length} chronicle(s) have an unreadable protocol and are treated as having none. Tell the user to fix or remove them in ActoGraph.`,
+          ]
+        : []),
+    ],
   };
   const members = rows.map(
     ({ source, status, values, secondOf, duration }) => ({
@@ -203,6 +220,7 @@ export function report(
       status,
       values,
       secondOf: secondOf ? cid(secondOf) : null,
+      ...(unreadable.includes(source.id) && { protocolUnreadable: true }),
       ...(stats && status === 'ready' && { duration }),
     }),
   );

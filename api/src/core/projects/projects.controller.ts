@@ -14,13 +14,18 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '@users/guards/jwt-auth.guard';
 import { UserRolesGuard } from '@users/guards/user-roles.guard';
 import { UserRoleEnum } from '@users/utils/user-role.enum';
 import { Roles } from '@users/utils/roles.decorator';
-import { PROJECT_FILE_BYTES, ProjectEdit } from '@actograph/core';
+import { ProjectEdit } from '@actograph/core';
 import { ProjectsService } from './projects.service';
+import {
+  ImportSlot,
+  ProjectImportGuard,
+  ProjectUploadInterceptor,
+  readProjectUpload,
+} from './upload/project-upload';
 
 type Auth = { user: { id: number } };
 function bodyKeys(body: unknown, keys: string[]) {
@@ -58,23 +63,24 @@ export class ProjectsController {
     );
   }
   @Post('import')
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: PROJECT_FILE_BYTES, files: 1, fields: 0 },
-    }),
-  )
-  importFile(@Req() r: Auth, @UploadedFile() file: Express.Multer.File) {
-    if (!file?.originalname.toLowerCase().endsWith('.jproject'))
-      throw new BadRequestException('PROJECT_FILE_INVALID');
-    let content: string;
+  @UseGuards(ProjectImportGuard)
+  @UseInterceptors(ProjectUploadInterceptor)
+  async importFile(
+    @Req() r: Auth & { importSlot?: ImportSlot },
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    const slot = r.importSlot;
+    if (slot) slot.working = true;
     try {
-      content = new TextDecoder('utf-8', { fatal: true }).decode(file.buffer);
-    } catch {
-      throw new BadRequestException('PROJECT_FILE_INVALID');
+      if (!file?.originalname.toLowerCase().endsWith('.jproject'))
+        throw new BadRequestException('PROJECT_FILE_INVALID');
+      const content = await readProjectUpload(file.buffer);
+      return await this.service.run((m) =>
+        this.service.importFile(m, r.user.id, content),
+      );
+    } finally {
+      slot?.release();
     }
-    return this.service.run((m) =>
-      this.service.importFile(m, r.user.id, content),
-    );
   }
   @Get(':id')
   read(@Req() r: Auth, @Param('id', ParseIntPipe) id: number) {
@@ -82,7 +88,9 @@ export class ProjectsController {
   }
   @Get(':id/analysis')
   analysis(@Req() r: Auth, @Param('id', ParseIntPipe) id: number) {
-    return this.service.run((m) => this.service.analysis(m, r.user.id, id));
+    return this.service.run((m) =>
+      this.service.analysis(m, r.user.id, id, true),
+    );
   }
   @Get(':id/export')
   @Header('Content-Type', 'application/json; charset=utf-8')

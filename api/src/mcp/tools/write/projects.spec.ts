@@ -155,6 +155,11 @@ describe('projects through MCP', () => {
       tolerance: 1,
     });
     expect(agreement.agreement.n).toBeGreaterThan(0);
+    expect(agreement.agreement).toMatchObject({
+      alignment: expect.stringMatching(/^(clock|elapsed)$/),
+      codedByBothMs: agreement.agreement.n * 1000,
+      observedMs: expect.any(Number),
+    });
     const copy = await call('edit_project', {
       action: 'copy',
       ...ref(changed),
@@ -331,5 +336,50 @@ describe('projects through MCP', () => {
         )
       ).error.code,
     ).toBe('NOT_FOUND');
+  });
+  it('saves a batch of operations with one write', async () => {
+    const service = h.module.get(ProjectsService);
+    const p = await call('edit_project', create());
+    const replace = jest.spyOn(service, 'replace');
+    const update = jest.spyOn(service, 'update');
+    const batch = Array.from({ length: 20 }, (_, i) => ({
+      description: 'd' + i,
+    }));
+    const done = await edit(p, ...batch);
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(update).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
+    expect(done.status).toBe('done');
+    expect((await get(done)).description).toBe('d19');
+    await edit(done, { assignments: [{ observationId: b, secondOf: a }] });
+  });
+  it('trims project snapshots like chronicle ones and says what can no longer be undone', async () => {
+    let p = await call('edit_project', create());
+    const first = p.interventionId;
+    for (let i = 0; i < 34; i++) p = await edit(p, { description: 'e' + i });
+    const rows = await h.db.query(
+      'SELECT COUNT(*) AS n FROM mcp_project_interventions WHERE LENGTH(snapshot) = 0',
+    );
+    expect(Number(rows[0].n)).toBeGreaterThanOrEqual(3);
+    const history = (
+      await call('history', { projectId: p.projectId, limit: 100 })
+    ).interventions;
+    expect(history.filter((x: any) => x.canUndo).length).toBeLessThanOrEqual(
+      32,
+    );
+    const oldest = history.find(
+      (x: any) => x.id === 'desk-pi' + (Number(first.slice(7)) + 1),
+    );
+    expect(oldest.canUndo).toBe(false);
+    expect(
+      (
+        await call(
+          'undo',
+          { projectId: p.projectId, toInterventionId: oldest.id },
+          true,
+        )
+      ).error.code,
+    ).toBe('UNDO_EXPIRED');
+    expect(history[0].canUndo).toBe(true);
   });
 });

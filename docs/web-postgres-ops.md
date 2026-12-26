@@ -88,7 +88,7 @@ bash scripts/web/deploy-server.sh "$tag" import-sqlite "$snapshot" --apply
 
 Le transfert historique SQLite web s’arrête au dernier schéma web SQLite, antérieur aux projets. Garder la première migration PostgreSQL seule pour ce transfert, puis laisser l’API créer les tables de projets. Une base de bureau ne suit pas ce chemin. Utiliser le [fichier de projet](features/projets.md) pour déplacer un ensemble de chroniques.
 
-La valeur par défaut de `WEB_MAX_OBSERVATIONS_PER_USER` est 300. Sur une installation existante, une valeur explicite de 50 continue à s’appliquer tant que le fichier d’environnement la fixe. La requête multipart de projet demande une limite de 101 Mio sur le mandataire pour un fichier de 100 Mio.
+La valeur par défaut de `WEB_MAX_OBSERVATIONS_PER_USER` est 300. Sur une installation existante, une valeur explicite de 50 continue à s’appliquer tant que le fichier d’environnement la fixe. Un fichier de projet est limité à 25 Mio sur le web : le nginx du conteneur frontal accepte 26 Mio et un Apache de 26 Mio (`LimitRequestBody 27262976`) suffit, sans réglage particulier pour les projets. Une valeur explicite `WEB_MAX_OBSERVATIONS_PER_USER=50` dans le fichier d’environnement du serveur reste à 50 : la passer à 300 est une action manuelle, aucune étape automatique ne le fait.
 
 ## Sauvegarder et restaurer PostgreSQL
 

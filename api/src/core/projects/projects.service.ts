@@ -5,6 +5,7 @@ import {
   NotFoundException,
   PayloadTooLargeException,
 } from '@nestjs/common';
+import { isWebMode } from 'config/mode';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { DataSource, EntityManager, In } from 'typeorm';
@@ -17,11 +18,12 @@ import {
   ProjectData,
   ProjectEdit,
   ProjectError,
-  PROJECT_FILE_BYTES,
+  ProjectFile,
+  projectFileMaxBytes,
+  PROJECT_WEB_MAX_READINGS,
   projectEditIds,
   projectDuplicates,
   projectSource,
-  readProjectFile,
   writeProjectFile,
 } from '@actograph/core';
 import { Observation } from '../observations/entities/observation.entity';
@@ -46,15 +48,28 @@ function size(value: unknown) {
     throw new ProjectError();
   }
 }
-function itemsOf(o: Observation): IProtocolItem[] {
+const plain = (x: unknown): x is Record<string, unknown> =>
+  !!x && typeof x === 'object' && !Array.isArray(x);
+function parsedItems(o: Observation): IProtocolItem[] | null {
   try {
     const items = o.protocol ? JSON.parse(o.protocol.items) : [];
-    if (!Array.isArray(items)) throw new ProjectError();
-    return items;
+    const valid = (x: unknown): boolean =>
+      plain(x) &&
+      typeof x.id === 'string' &&
+      typeof x.name === 'string' &&
+      (x.children === undefined ||
+        (Array.isArray(x.children) && x.children.every(valid)));
+    return Array.isArray(items) && items.every(valid) ? items : null;
   } catch {
-    throw new ProjectError();
+    return null;
   }
 }
+/** An unreadable protocol counts as an empty one: the project stays open. */
+function itemsOf(o: Observation): IProtocolItem[] {
+  return parsedItems(o) ?? [];
+}
+const unreadable = (observations: Observation[]) =>
+  observations.filter((o) => !parsedItems(o)).map((o) => o.id);
 function source(o: Observation) {
   return projectSource({ ...o, items: itemsOf(o) });
 }
@@ -84,6 +99,32 @@ function snapshot(
   };
 }
 
+interface LoadedProject {
+  entity: ProjectEntity;
+  stored: ProjectMemberEntity[];
+  raw: ProjectData;
+  observations: Observation[];
+  all: Observation[];
+  project: Project;
+}
+
+const heavyTails = new Map<number, Promise<void>>();
+/** One heavy computation at a time for an account, the others wait their turn. */
+async function heavy<T>(userId: number, work: () => Promise<T>): Promise<T> {
+  const previous = heavyTails.get(userId) ?? Promise.resolve();
+  let done!: () => void;
+  const tail = previous.then(() => new Promise<void>((r) => (done = r)));
+  heavyTails.set(userId, tail);
+  await previous;
+  try {
+    return await work();
+  } finally {
+    done();
+    if (heavyTails.get(userId) === tail) heavyTails.delete(userId);
+  }
+}
+const breathe = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 @Injectable()
 export class ProjectsService {
   constructor(private readonly db: DataSource) {}
@@ -93,6 +134,13 @@ export class ProjectsService {
         if (e instanceof ProjectError) {
           if (e.code === 'PROJECT_TOO_LARGE')
             throw new PayloadTooLargeException(e.code);
+          if (e.code === 'PROJECT_EXPORT_CHRONICLE')
+            throw new BadRequestException({
+              statusCode: 400,
+              error: 'Bad Request',
+              message: e.code,
+              chronicle: e.chronicle,
+            });
           throw new BadRequestException(e.code);
         }
         throw e;
@@ -144,6 +192,7 @@ export class ProjectsService {
     m: EntityManager,
     userId: number,
     ids: number[],
+    lock = true,
   ): Promise<Observation[]> {
     if (!ids.length) return [];
     const unique = [...new Set(ids)];
@@ -153,7 +202,12 @@ export class ProjectsService {
       const ordered = [...unique].sort((a, b) => a - b);
       const byId = new Map<number, Observation>();
       for (let i = 0; i < ordered.length; i += 500) {
-        for (const o of await this.owned(m, userId, ordered.slice(i, i + 500)))
+        for (const o of await this.owned(
+          m,
+          userId,
+          ordered.slice(i, i + 500),
+          lock,
+        ))
           byId.set(o.id, o);
       }
       return unique.flatMap((id) => byId.get(id) ?? []);
@@ -167,7 +221,7 @@ export class ProjectsService {
         ids: unique,
       })
       .orderBy('o.id');
-    if (m.connection.options.type === 'postgres')
+    if (lock && m.connection.options.type === 'postgres')
       query.setLock('pessimistic_write');
     const locked = await query.getMany();
     if (locked.length !== unique.length) missing();
@@ -210,20 +264,23 @@ export class ProjectsService {
     userId: number,
     id: number,
     add: number[] = [],
-  ) {
+    lock = true,
+  ): Promise<LoadedProject> {
     idCheck(id);
     idCheck(userId);
-    await lockObservationOwner(m, userId);
+    if (lock) await lockObservationOwner(m, userId);
     const entity =
       (await m.findOneBy(ProjectEntity, { id, userId })) ?? missing();
     const stored = await m.find(ProjectMemberEntity, {
       where: { projectId: id },
       order: { position: 'ASC' },
     });
-    const all = await this.owned(m, userId, [
-      ...stored.map((r) => r.observationId),
-      ...add,
-    ]);
+    const all = await this.owned(
+      m,
+      userId,
+      [...stored.map((r) => r.observationId), ...add],
+      lock,
+    );
     const visible = new Set(all.map((o) => o.id));
     if (add.some((x) => !visible.has(x))) missing();
     const ids = new Set(stored.map((r) => r.observationId));
@@ -260,13 +317,15 @@ export class ProjectsService {
     );
     const state = { entity, stored, raw, observations, all };
     // Persist new automatic matches at first opening (before a later rename).
+    // Opening is not an edit: the project keeps its place in the list.
     if (
       !isDeepStrictEqual(
         normalized.members.map((x) => x.bindings),
         raw.members.map((x) => x.bindings),
       )
     ) {
-      await this.store(m, userId, normalized, state);
+      if (!lock) return this.load(m, userId, id, add, true);
+      await this.store(m, userId, normalized, state, new Set(), false);
     }
     return { ...state, project: snapshot(entity, normalized, observations) };
   }
@@ -281,6 +340,7 @@ export class ProjectsService {
       raw: ProjectData;
     },
     editedSeconds = new Set<number>(),
+    touch = true,
   ) {
     size(data);
     const { name, description, members, criteria, groupBy, nextKey, settings } =
@@ -332,7 +392,10 @@ export class ProjectsService {
       userId,
       name,
       description,
-      updatedAt: new Date().toISOString(),
+      updatedAt:
+        touch || !previous
+          ? new Date().toISOString()
+          : previous.entity.updatedAt,
       revision: randomUUID(),
       configuration,
     };
@@ -353,7 +416,7 @@ export class ProjectsService {
       ...[...old.values()].map((r) => r.position),
     );
     const rows = members.map(
-      ({ observationId, values, secondOf, bindings }, i) => {
+      ({ observationId, values, secondOf, bindings, dormant }, i) => {
         const prior = old.get(observationId);
         const ref = prior && JSON.parse(prior.configuration).secondOf;
         if (
@@ -366,7 +429,12 @@ export class ProjectsService {
           projectId,
           observationId,
           position: prior?.position ?? maxPosition + 1 + i,
-          configuration: JSON.stringify({ values, secondOf, bindings }),
+          configuration: JSON.stringify({
+            values,
+            secondOf,
+            bindings,
+            ...(dormant?.length && { dormant }),
+          }),
         };
       },
     );
@@ -418,6 +486,32 @@ export class ProjectsService {
     );
   }
 
+  /** One write for a project already edited in memory (an MCP batch). */
+  async replace(
+    m: EntityManager,
+    userId: number,
+    id: number,
+    revision: string,
+    data: ProjectData,
+    editedSeconds = new Set<number>(),
+  ) {
+    size(data);
+    const state = await this.load(
+      m,
+      userId,
+      id,
+      data.members.map((x) => x.observationId),
+    );
+    current(revision, state.project);
+    const entity = await this.store(m, userId, data, state, editedSeconds);
+    const keep = new Set(data.members.map((x) => x.observationId));
+    return snapshot(
+      entity,
+      data,
+      state.all.filter((o) => keep.has(o.id)),
+    );
+  }
+
   async copy(
     m: EntityManager,
     userId: number,
@@ -444,8 +538,12 @@ export class ProjectsService {
   }
 
   async read(m: EntityManager, userId: number, id: number) {
-    const { project, observations } = await this.load(m, userId, id);
-    return { project, sources: observations.map(source) };
+    const { project, observations } = await this.load(m, userId, id, [], false);
+    return {
+      project,
+      sources: observations.map(source),
+      unreadable: unreadable(observations),
+    };
   }
 
   private async readings(m: EntityManager, ids: number[], full: boolean) {
@@ -489,8 +587,15 @@ export class ProjectsService {
     for (const o of observations) {
       const count = sizes.get(o.id) ?? 0;
       total += count;
-      if (count > 100000 || total > 2000000)
-        throw new ProjectError('PROJECT_TOO_LARGE');
+      if (
+        count > 100000 ||
+        total > (isWebMode() ? PROJECT_WEB_MAX_READINGS : 2000000)
+      )
+        throw new ProjectError(
+          isWebMode() && count <= 100000
+            ? 'PROJECT_TOO_MANY_READINGS'
+            : 'PROJECT_TOO_LARGE',
+        );
       if (!batches.length || size + count > 50000) {
         batches.push([]);
         size = 0;
@@ -501,32 +606,54 @@ export class ProjectsService {
     return batches;
   }
 
-  private async prepare(m: EntityManager, observations: Observation[]) {
-    const chronicles = [];
-    for (const batch of await this.readingBatches(m, observations)) {
-      const readings = await this.readings(
-        m,
-        batch.map((o) => o.id),
-        false,
-      );
-      for (const o of batch)
-        chronicles.push(
-          prepareProjectChronicle(
-            { ...o, items: itemsOf(o) },
-            readings.get(o.id) ?? [],
-          ),
+  private prepare(
+    m: EntityManager,
+    userId: number,
+    observations: Observation[],
+  ) {
+    return heavy(userId, async () => {
+      const chronicles = [];
+      for (const batch of await this.readingBatches(m, observations)) {
+        const readings = await this.readings(
+          m,
+          batch.map((o) => o.id),
+          false,
         );
-    }
-    return chronicles;
+        for (const o of batch) {
+          await breathe();
+          chronicles.push(
+            prepareProjectChronicle(
+              { ...o, items: itemsOf(o) },
+              readings.get(o.id) ?? [],
+            ),
+          );
+        }
+      }
+      return chronicles;
+    });
   }
 
-  async analysis(m: EntityManager, userId: number, id: number) {
-    const { project, observations } = await this.load(m, userId, id);
-    const chronicles = await this.prepare(m, observations);
+  /** `readOnly` : no lock on the chronicles while computing (HTTP and MCP reads). */
+  async analysis(
+    m: EntityManager,
+    userId: number,
+    id: number,
+    readOnly = false,
+  ) {
+    const { project, observations } = await this.load(
+      m,
+      userId,
+      id,
+      [],
+      !readOnly,
+    );
+    const chronicles = await this.prepare(m, userId, observations);
+    await breathe();
     return {
       project,
       chronicles,
       duplicates: projectDuplicates(project, chronicles),
+      unreadable: unreadable(observations),
     };
   }
 
@@ -556,7 +683,7 @@ export class ProjectsService {
     const ids = data.members.map((member) => member.observationId);
     const observations = await this.owned(m, userId, ids);
     if (observations.length !== ids.length) missing();
-    return this.prepare(m, observations);
+    return this.prepare(m, userId, observations);
   }
 
   async preview(m: EntityManager, userId: number, observationIds: number[]) {
@@ -567,47 +694,79 @@ export class ProjectsService {
     });
     return {
       sources,
-      duplicates: projectDuplicates(data, await this.prepare(m, observations)),
+      duplicates: projectDuplicates(
+        data,
+        await this.prepare(m, userId, observations),
+      ),
     };
   }
 
   async exportFile(m: EntityManager, userId: number, id: number) {
-    const { project, observations } = await this.load(m, userId, id);
-    let bytes = 0;
-    const chronicles = [];
-    for (const batch of await this.readingBatches(m, observations)) {
-      const readingsById = await this.readings(
-        m,
-        batch.map((o) => o.id),
-        true,
-      );
-      for (const o of batch) {
-        const readings = readingsById.get(o.id);
-        const chronic = buildChronicExport({
-          ...o,
-          readings,
-          protocol: o.protocol
-            ? { ...o.protocol, name: o.protocol.name || o.name }
-            : null,
-        });
-        bytes += Buffer.byteLength(JSON.stringify(chronic));
-        if (bytes > PROJECT_FILE_BYTES)
-          throw new ProjectError('PROJECT_TOO_LARGE');
-        chronicles.push(chronic);
+    const { project, observations } = await this.load(m, userId, id, [], false);
+    return heavy(userId, async () => {
+      for (const o of observations)
+        if (!parsedItems(o))
+          throw new ProjectError('PROJECT_EXPORT_CHRONICLE', o.name);
+      let bytes = 0;
+      const chronicles = [];
+      for (const batch of await this.readingBatches(m, observations)) {
+        const readingsById = await this.readings(
+          m,
+          batch.map((o) => o.id),
+          true,
+        );
+        for (const o of batch) {
+          await breathe();
+          const readings = readingsById.get(o.id);
+          const chronic = buildChronicExport({
+            ...o,
+            readings,
+            protocol: o.protocol
+              ? { ...o.protocol, name: o.protocol.name || o.name }
+              : null,
+          });
+          bytes += Buffer.byteLength(JSON.stringify(chronic));
+          if (bytes > projectFileMaxBytes(isWebMode()))
+            throw new ProjectError('PROJECT_TOO_LARGE');
+          chronicles.push(chronic);
+        }
       }
-    }
-    return writeProjectFile(project, observations.map(source), chronicles);
+      await breathe();
+      return writeProjectFile(project, observations.map(source), chronicles);
+    });
   }
 
-  async importFile(m: EntityManager, userId: number, content: string) {
+  /** `file` vient de `readProjectUpload` : déjà contrôlé, relevés comptés. */
+  async importFile(m: EntityManager, userId: number, file: ProjectFile) {
     idCheck(userId);
-    const file = readProjectFile(content);
+    if (isWebMode()) {
+      let total = 0;
+      for (const c of file.chronicles) total += c.readings?.length ?? 0;
+      if (total > PROJECT_WEB_MAX_READINGS)
+        throw new ProjectError('PROJECT_TOO_MANY_READINGS');
+    }
     const data = await insertProjectFile(m, userId, file);
+    const names = new Set(
+      (
+        await m.find(ProjectEntity, {
+          select: { name: true },
+          where: { userId },
+        })
+      ).map((p) => p.name),
+    );
+    const base = data.name;
+    for (let n = 2; names.has(data.name); n++) {
+      const suffix = ' (' + n + ')';
+      data.name = base.slice(0, 256 - suffix.length) + suffix;
+    }
     const observations = await this.owned(
       m,
       userId,
       data.members.map((x) => x.observationId),
     );
-    return snapshot(await this.store(m, userId, data), data, observations);
+    return {
+      ...snapshot(await this.store(m, userId, data), data, observations),
+      chroniclesCreated: observations.length,
+    };
   }
 }

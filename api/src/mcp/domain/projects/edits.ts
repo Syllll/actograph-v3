@@ -1,4 +1,8 @@
-import { ProjectEdit, ProjectError, projectMessages } from '@actograph/core';
+import {
+  ProjectEdit,
+  ProjectError,
+  projectErrorMessage,
+} from '@actograph/core';
 import { Door } from '../../contracts/context';
 import { parseChronicleId } from '../../contracts/ids';
 import { Problems } from '../write/problems';
@@ -82,6 +86,6 @@ export function editProblem(problems: Problems, i: number, error: unknown) {
   problems.add({
     field: `operations[${i}]`,
     code: error.code,
-    message: projectMessages.en[error.code],
+    message: projectErrorMessage(error, 'en'),
   });
 }

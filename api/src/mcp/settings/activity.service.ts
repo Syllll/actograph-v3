@@ -14,6 +14,7 @@ import type {
 import { activationOf } from '../db/activation';
 import { McpConfirmation } from '../db/entities/mcp-confirmation.entity';
 import { McpIntervention } from '../db/entities/mcp-intervention.entity';
+import { McpProjectIntervention } from '../db/entities/mcp-project-intervention.entity';
 import { McpSettings } from '../db/entities/mcp-settings.entity';
 import { McpDb } from '../db/mcp-db';
 import { WriteServices } from '../domain/write/write-services';
@@ -35,21 +36,32 @@ export class McpActivityService {
     return this.db.read(async (manager) => {
       const settings = await manager.findOneBy(McpSettings, { userId });
       if (!activationOf(settings).enabled)
-        return { items: [], lastId: since ?? 0 };
+        return { items: [], lastId: since ?? 0, lastProjectId: 0 };
+      const lastProjectId = await this.lastProject(manager, userId);
       if (since === undefined) {
         const last = await manager
           .createQueryBuilder(McpIntervention, 'i')
           .select('MAX(i.id)', 'id')
           .where('i."userId" = :userId', { userId })
           .getRawOne<{ id: number | string | null }>();
-        return { items: [], lastId: Number(last?.id ?? 0) };
+        return { items: [], lastId: Number(last?.id ?? 0), lastProjectId };
       }
       const items = await this.write.history.activity(manager, userId, since);
       return {
         items: await this.describe(manager, userId, items),
         lastId: items[items.length - 1]?.interventionId ?? since,
+        lastProjectId,
       };
     });
+  }
+
+  private async lastProject(manager: EntityManager, userId: UserId) {
+    const last = await manager
+      .createQueryBuilder(McpProjectIntervention, 'p')
+      .select('MAX(p.id)', 'id')
+      .where('p."userId" = :userId', { userId })
+      .getRawOne<{ id: number | string | null }>();
+    return Number(last?.id ?? 0);
   }
 
   /** Aussi après une désactivation : couper l'accès n'empêche pas de défaire. */
