@@ -138,13 +138,13 @@ export default defineComponent({
       split,
       title: nodeTitle,
       share: (n: ProjectNode & { ids: number[] }) =>
-        t('projects.outOf', { n: n.ids.length, total: all.value.length }),
+        t('projects.inChronicles', { n: n.ids.length, total: all.value.length }),
       original: (id: number) =>
         props.node.sources
           .filter((s) => s.observationId === id && s.name !== props.node.name)
           .map((s) => s.name)
           .join(', '),
-      count: computed(() => t('projects.outOf', { n: props.ids.length, total: all.value.length })),
+      count: computed(() => t('projects.inChronicles', { n: props.ids.length, total: all.value.length })),
       matchable: computed(
         () =>
           !!props.node.link ||

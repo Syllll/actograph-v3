@@ -129,12 +129,140 @@ describe('projects service', () => {
       }),
     );
     await db.manager.restore(Observation, a);
+    // The former reference is one more coding of the same session.
     expect((await read()).project.members.map((x) => x.secondOf)).toEqual([
-      null,
+      b,
       null,
       b,
     ]);
+    expect((await service.list(db.manager, user.id))[0].secondCodings).toBe(2);
+  });
+
+  it('counts a session once while its reference is in the trash, then restores it', async () => {
+    const ids: number[] = [];
+    for (const name of ['A', 'B', 'C', 'D']) ids.push(await chronicle(name));
+    const [a, b, c, d] = ids;
+    const p = await service.run((m) =>
+      service.create(m, user.id, {
+        name: 'P',
+        add: ids,
+        criteria: [
+          { id: 'm', name: 'Moment', values: [{ id: 'x', name: 'Avant' }] },
+        ],
+        assignments: [{ observationId: a, values: { m: 'x' } }],
+        session: { reference: a, others: [b, c] },
+        separate: [a, d],
+      }),
+    );
+    const analysis = () =>
+      service.run((m) => service.analysis(m, user.id, p.id));
+    const references = async () =>
+      (await analysis()).project.members.map((x) => x.secondOf);
+    const edit = async (change: object) => {
+      const { project } = await analysis();
+      return service.run((m) =>
+        service.update(m, user.id, p.id, project.revision, change),
+      );
+    };
+    expect(await references()).toEqual([null, a, a, null]);
+    expect((await analysis()).duplicates).toEqual([]);
+
+    await db.manager.softDelete(Observation, a);
+    const { project, duplicates } = await analysis();
+    expect(project.members.map((x) => x.secondOf)).toEqual([null, b, null]);
+    expect(project.members[0].values).toEqual({ m: 'x' });
+    expect(duplicates).toEqual([]);
     expect((await service.list(db.manager, user.id))[0].secondCodings).toBe(1);
+    await edit({ name: 'Renommé' });
+    await db.manager.restore(Observation, a);
+    expect(await references()).toEqual([null, a, a, null]);
+
+    // A coding in the trash follows the reference chosen meanwhile.
+    await db.manager.softDelete(Observation, c);
+    await edit({ session: { reference: b, others: [a] } });
+    await db.manager.restore(Observation, c);
+    expect(await references()).toEqual([b, null, b, null]);
+    await db.manager.softDelete(Observation, c);
+    await edit({ remove: [b] });
+    await db.manager.restore(Observation, c);
+    expect(await references()).toEqual([null, a, null]);
+
+    // A choice made while the reference was away wins over its return.
+    await db.manager.softDelete(Observation, a);
+    await edit({ separate: [c, d] });
+    await db.manager.restore(Observation, a);
+    const { project: last } = await analysis();
+    expect(last.members.map((x) => x.secondOf)).toEqual([c, null, null]);
+    const copy = await service.run((m) =>
+      service.copy(m, user.id, p.id, last.revision, 'Copie'),
+    );
+    expect(copy.separate).toEqual(last.separate);
+  });
+
+  it('never counts a session twice after its chronicles come back from the trash', async () => {
+    const ids: number[] = [];
+    for (const name of ['A', 'B', 'C']) ids.push(await chronicle(name));
+    const [a, b, c] = ids;
+    const value = (observationId: number, id: string) => ({
+      assignments: [{ observationId, values: { m: id } }],
+    });
+    const p = await service.run((m) =>
+      service.create(m, user.id, {
+        name: 'P',
+        add: ids,
+        criteria: [
+          {
+            id: 'm',
+            name: 'Moment',
+            values: [
+              { id: 'x', name: 'Avant' },
+              { id: 'y', name: 'Après' },
+            ],
+          },
+        ],
+        ...value(a, 'x'),
+        session: { reference: a, others: [b, c] },
+      }),
+    );
+    const read = async () =>
+      (await service.run((m) => service.read(m, user.id, p.id))).project;
+    const edit = async (change: object) => {
+      const { revision } = await read();
+      return service.run((m) =>
+        service.update(m, user.id, p.id, revision, change),
+      );
+    };
+    const members = async () =>
+      (await read()).members.map((x) => [x.secondOf, x.values.m]);
+
+    await db.manager.softDelete(Observation, a);
+    await edit({ session: { reference: c, others: [b] } });
+    await db.manager.restore(Observation, a);
+    expect((await members()).map((x) => x[0])).toEqual([c, c, null]);
+
+    // The value given to the replacement stays, even an empty one.
+    await db.manager.softDelete(Observation, c);
+    await edit(value(a, 'y'));
+    await db.manager.restore(Observation, c);
+    expect(await members()).toEqual([
+      [null, 'y'],
+      [a, 'x'],
+      [a, 'x'],
+    ]);
+    await db.manager.softDelete(Observation, a);
+    await edit({ assignments: [{ observationId: b, values: {} }] });
+    expect((await members())[0]).toEqual([null, undefined]);
+    await db.manager.restore(Observation, a);
+
+    // The reference leaves the project while the others are in the trash.
+    await db.manager.softDelete(Observation, [a, c]);
+    await edit({ ...value(b, 'y'), name: 'Q' });
+    await edit({ remove: [b] });
+    await db.manager.restore(Observation, [a, c]);
+    expect(await members()).toEqual([
+      [null, 'y'],
+      [a, 'x'],
+    ]);
   });
 
   it('checks the web export size including project settings and bindings', async () => {

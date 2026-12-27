@@ -6,7 +6,7 @@ import { CHRONOMETER_T0 } from 'src/utils/chronometer.constants';
 import { useProjects } from 'src/composables/use-projects';
 import { view, project } from 'src/composables/use-projects/data';
 import { chronicleDisplay } from './chronicle';
-import { AXIS_HEIGHT, layout, axis, bounds, position, shortNames, type Range } from './layout';
+import { AXIS_HEIGHT, layout, axis, bounds, position, shortNames, graphGroups, type Range } from './layout';
 import { useChronicleGraphs } from './use-chronicle-graphs';
 import { exportGraph } from './export';
 export function useProjectGraph() {
@@ -16,7 +16,7 @@ export function useProjectGraph() {
   const display = computed(() => project.value.display);
   const exporting = ref(false);
   const eligible = computed(() =>
-    view.value.rows.filter((r) => r.status === 'ready' || r.status === 'unset')
+    view.value.rows.filter((r) => r.status === 'ready' || r.status === 'unset' || r.status === 'second')
   );
   const rows = computed(() => eligible.value.filter((r) => position(r, display.value.base, 0) !== null));
   const hiddenRows = computed(() => eligible.value.length - rows.value.length);
@@ -24,7 +24,7 @@ export function useProjectGraph() {
   watch(
     () => [project.value.id, project.value.groupBy, view.value.collapse].join(),
     () => {
-      closed.value = new Set(view.value.collapse ? [...view.value.groups.map((g) => g.key), ''] : []);
+      closed.value = new Set(view.value.collapse ? [...view.value.groups.map((g) => g.key), '', 'left'] : []);
     },
     { immediate: true }
   );
@@ -38,8 +38,7 @@ export function useProjectGraph() {
     () => (range.value = null)
   );
   const labels = computed(() => {
-    const unset = { name: null, items: view.value.unset.filter((r) => position(r, display.value.base, 0) !== null) };
-    return shortNames([...view.value.groups, unset]);
+    return shortNames(graphGroups(view.value, display.value.base));
   });
   const graphs = useChronicleGraphs();
   const own = computed(() => chronicleDisplay(view.value, display.value));
@@ -55,7 +54,7 @@ export function useProjectGraph() {
       view.value,
       display.value.base,
       exporting.value ? new Set() : closed.value,
-      t('projects.unset'),
+      { unset: t('projects.unset'), left: t('projects.leftOut') },
       (row) => (graphs.engine.value ? sizeOf(row).bottom : 0),
       exporting.value ? undefined : labels.value
     )

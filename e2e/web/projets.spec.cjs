@@ -8,8 +8,10 @@ async function auth(page) {
   return { Authorization: 'Bearer ' + await page.evaluate(() => localStorage.getItem('token')) };
 }
 
-async function seed(page, name, first, change, duration) {
-  const instant = seconds => new Date(Date.UTC(2026, 0, 1, 9, 0, seconds)).toISOString();
+let day = 0;
+/** Each chronicle has its own day, unless `on` places it on a given one. */
+async function seed(page, name, first, change, duration, on = ++day) {
+  const instant = seconds => new Date(Date.UTC(2026, 0, on, 9, 0, seconds)).toISOString();
   const data = {
     version: '1.0.0', exportedAt: instant(duration),
     observation: { name, mode: 'calendar', createdAt: instant(0), updatedAt: instant(duration) },
@@ -66,7 +68,7 @@ test('projet étudiant, rapprochement, statistiques, fichiers et séparation des
   // The first criterion is already the one the project compares by.
   await expect(page.locator('.compare-by')).toContainText('Moment');
   await nav('Protocole').click();
-  await page.locator('.protocol-ask').filter({ hasText: 'Déchiffrer' }).getByText('Oui, c’est…').click();
+  await page.locator('.protocol-ask').filter({ hasText: 'Déchiffrer' }).getByText('Oui, sous le nom…').click();
   await patch(menu('Lire'));
   await expect(page.locator('.protocol-ask')).toHaveCount(0);
 
@@ -248,19 +250,22 @@ test('réessayer après la fermeture d’un autre onglet ouvre bien la chronique
   await expect(page).toHaveURL(/userspace\/analyse$/);
 });
 
-test('dans un projet de deux chroniques, un second codage peut redevenir principal', async ({ page }) => {
+test('une même séance se déclare à la main, change de référence et se compte de nouveau à part', async ({ page }) => {
   await openPair(page, 966);
-  const setCoding = async label => {
-    await page.getByRole('button', { name: 'Actions de la chronique « Soir »' }).click();
-    await page.locator('.q-menu').getByText('Second codage de…', { exact: true }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByText(label, { exact: true }).click();
-    await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+  const act = async (name, label) => {
+    await page.getByRole('button', { name: `Actions de la chronique « ${name} »` }).click();
+    await page.locator('.q-menu').getByText(label, { exact: true }).click();
+    await expect(page.locator('.q-menu')).toHaveCount(0);
   };
   const seconds = page.locator('.chronicles-table tr.is-second');
-  await setCoding('Matin');
-  await expect(seconds).toContainText('Soir');
-  await setCoding('Codage principal');
+  await act('Soir', 'Même observation qu’une autre chronique…');
+  await page.getByRole('dialog').getByRole('radio', { name: /^Matin/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(seconds).toHaveCount(1);
+  await expect(seconds).toContainText('Même observation que « Matin »');
+  await act('Soir', 'Compter celle-ci plutôt que « Matin »');
+  await expect(seconds).toContainText('Même observation que « Soir »');
+  await act('Matin', 'Ce n’est pas la même observation : la compter aussi');
   await expect(seconds).toHaveCount(0);
   await expect(page.locator('.chronicle-link')).toHaveCount(2);
 });
@@ -273,7 +278,7 @@ test('les flèches du projet passent du graphe à l’Atelier pour un membre con
   await convertChronicleType(page, 'parcours');
   await expect(page).toHaveURL(/userspace\/atelier$/);
   await page.getByRole('button', { name: 'Revenir au projet Horaires' }).click();
-  await expect(page.locator('.chronicles-table')).toContainText('Parcours, hors calcul');
+  await expect(page.locator('.chronicles-table')).toContainText('C’est un Parcours, en dates et en années : pas compté dans les statistiques');
   await page.getByRole('button', { name: 'Matin', exact: true }).click();
   await expect(page).toHaveURL(/userspace\/analyse$/);
   const nav = page.locator('.chronicle-subitems');
@@ -301,11 +306,11 @@ test('sans critère, « Comparer par » propose d’en créer un, et le choix re
 
   await nav('Statistiques');
   await cards.click();
-  await option('Ne pas comparer').click();
+  await option('Toutes ensemble, sans les comparer').click();
   await cards.click();
   await option(create).click();
   await dialog.getByRole('button', { name: 'Annuler', exact: true }).click();
-  await expect(cards).toContainText('Ne pas comparer');
+  await expect(cards).toContainText('Toutes ensemble, sans les comparer');
 
   await nav('Graphe');
   await page.getByRole('button', { name: 'Affichage', exact: true }).click();
@@ -317,7 +322,7 @@ test('sans critère, « Comparer par » propose d’en créer un, et le choix re
   await expect(page).toHaveURL(/userspace\/project\/chronicles$/);
   await expect(page.getByText('Donnez maintenant une valeur à chaque chronique')).toBeVisible();
   await expect(cards).toContainText('Moment');
-  for (const name of ['Ne pas comparer', 'Moment']) {
+  for (const name of ['Toutes ensemble, sans les comparer', 'Moment']) {
     await cards.click();
     await option(name).click();
     await expect(cards).toContainText(name);
@@ -325,10 +330,10 @@ test('sans critère, « Comparer par » propose d’en créer un, et le choix re
   expect(unexpected).toEqual([]);
 });
 
-test('l’alerte de double comptage nomme les chroniques et permet d’en retirer une', async ({ page }) => {
-  await login(page, 970);
+async function openCopies(page, student) {
+  await login(page, student);
   const ids = [];
-  for (const name of ['Matin', 'Copie de Matin']) ids.push(await seed(page, name, 'Lire', 15, 60));
+  for (const name of ['Matin', 'Copie de Matin']) ids.push(await seed(page, name, 'Lire', 15, 60, 20));
   ids.push(await seed(page, 'Soir', 'Déchiffrer', 12, 60));
   const response = await page.request.post(origin + '/api/projects', {
     headers: await auth(page), data: { name: 'Copies', add: ids },
@@ -338,15 +343,40 @@ test('l’alerte de double comptage nomme les chroniques et permet d’en retire
   await page.locator('.observation-item').getByText('Copies', { exact: true }).click();
   await page.locator('.project-nav-steps').getByText('Chroniques', { exact: true }).click();
   const alert = page.locator('.dup');
-  await alert.getByRole('button', { name: 'Voir lesquelles' }).click();
+  await expect(alert).toContainText('« Matin » et « Copie de Matin »');
+  await alert.getByRole('button', { name: 'Indiquer ce qu’elles montrent' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('2 chroniques ont les mêmes relevés');
   await expect(dialog.locator('li')).toHaveCount(2);
   await expect(dialog).not.toContainText('Soir');
+  return { ids, alert, dialog };
+}
+
+test('même période : une copie en trop quitte le projet sans être supprimée', async ({ page }) => {
+  const { ids, alert, dialog } = await openCopies(page, 970);
+  await dialog.getByRole('radio', { name: 'L’une est une copie, ajoutée au projet par erreur' }).click();
   await dialog.getByRole('button', { name: /^Retirer.*Copie de Matin/ }).click();
   await expect(dialog).toHaveCount(0);
   await expect(alert).toHaveCount(0);
   await expect(page.locator('.chronicle-link')).toHaveText(['Matin', 'Soir']);
   const kept = await page.request.get(origin + '/api/observations/' + ids[1], { headers: await auth(page) });
   expect(kept.status()).toBe(200);
+});
+
+test('même période : deux observateurs, une seule référence comptée et l’accord mesuré', async ({ page }) => {
+  const { alert, dialog } = await openCopies(page, 971);
+  await dialog.getByRole('radio', { name: 'Plusieurs observateurs ont suivi la même personne ou le même poste' }).click();
+  await dialog.getByRole('radio', { name: 'Copie de Matin', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
+  await expect(page.locator('.chronicles-table tr.is-second')).toContainText('Même observation que « Copie de Matin »');
+  const nav = name => page.locator('.project-nav-steps').getByText(name, { exact: true }).click();
+  await nav('Graphe');
+  await expect(page.locator('.project-graph svg text').filter({ hasText: 'pas comptée' })).toHaveCount(1);
+  await nav('Statistiques');
+  await page.getByRole('button', { name: 'Voir si les observateurs ont relevé la même chose' }).click();
+  await expect(page.getByTestId('agreement-facts')).toBeVisible();
+  await expect(page.locator('.big').first()).toContainText('100');
+  await page.reload();
+  await expect(alert).toHaveCount(0);
 });

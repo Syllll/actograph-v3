@@ -60,7 +60,15 @@
                 flat
                 dense
                 no-caps
-                :label="$t(c.status === 'unset' ? 'projects.setValue' : 'projects.open')"
+                :label="
+                  $t(
+                    c.status === 'unset'
+                      ? 'projects.setValue'
+                      : c.status.startsWith('second')
+                      ? 'projects.seeAgreement'
+                      : 'projects.open'
+                  )
+                "
                 @click="c.go"
               />
             </div>
@@ -104,6 +112,7 @@
   </DPage>
 </template>
 <script lang="ts">
+import type { ProjectRow } from '@actograph/core';
 import { computed, defineComponent, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -171,10 +180,13 @@ export default defineComponent({
       },
       // One line per cause, with the names that matter and a way to act on them.
       causes: computed(() => {
-        const rows = view.value.rows.filter((o) => o.status !== 'ready' && o.status !== 'second');
+        const rows = view.value.rows.filter((o) => o.status !== 'ready');
         const criterion = project.value.criteria.find((c) => c.id === project.value.groupBy)?.name ?? '';
-        return (['unset', 'unfinished', 'empty', 'parcours'] as const).flatMap((status) => {
-          const list = rows.filter((o) => o.status === status);
+        const causeOf = (o: ProjectRow) =>
+          o.status === 'second' && rows.some((r) => r.observationId === o.secondOf) ? 'secondWaiting' : o.status;
+        const order = ['second', 'secondWaiting', 'unset', 'unfinished', 'empty', 'parcours'] as const;
+        return order.flatMap((status) => {
+          const list = rows.filter((o) => causeOf(o) === status);
           if (!list.length) return [];
           const ids = list.map((o) => o.observationId);
           return [
@@ -182,7 +194,9 @@ export default defineComponent({
               status,
               text: t('projects.cause_' + status, { names: format.nameList(ids), criterion }, list.length),
               go: () =>
-                status === 'unset'
+                status.startsWith('second')
+                  ? (tab.value = 'agree')
+                  : status === 'unset'
                   ? router.push({ name: 'project_chronicles' })
                   : projects.openChronicle(ids[0]),
             },

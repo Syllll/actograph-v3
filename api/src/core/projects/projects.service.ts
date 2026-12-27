@@ -21,6 +21,11 @@ import {
   ProjectFile,
   projectFileMaxBytes,
   PROJECT_WEB_MAX_READINGS,
+  resolveSessions,
+  sessionReferences,
+  sessionRoots,
+  sessionValues,
+  projectEditedSessions,
   projectEditIds,
   projectDuplicates,
   projectSource,
@@ -82,15 +87,6 @@ function current(expected: string, project: Project) {
 }
 
 type Coding = { observationId: number; secondOf: number | null };
-/** A trashed reference leaves its second codings independent, including in
- * the list. Older projects can also have a chain after a trash restore. */
-function activePairs(members: Coding[]) {
-  const visible = new Set(members.map((x) => x.observationId));
-  const pairs = new Map<number, number>();
-  for (const { observationId, secondOf } of members)
-    if (secondOf && visible.has(secondOf)) pairs.set(observationId, secondOf);
-  return new Map([...pairs].filter(([, id]) => !pairs.has(id)));
-}
 
 function snapshot(
   entity: ProjectEntity,
@@ -196,10 +192,11 @@ export class ProjectsService {
     return projects
       .map((p) => {
         const list = members.get(p.id) ?? [];
+        const ids = new Set(list.map((x) => x.observationId));
         return {
           ...p,
           observationIds: list.map((x) => x.observationId),
-          secondCodings: activePairs(list).size,
+          secondCodings: sessionReferences(list, (x) => ids.has(x)).size,
         };
       })
       .filter(
@@ -308,24 +305,22 @@ export class ProjectsService {
     const ids = new Set(stored.map((r) => r.observationId));
     const observations = all.filter((o) => ids.has(o.id));
     const active = stored.filter((r) => visible.has(r.observationId));
+    const member = (r: ProjectMemberEntity) => ({
+      ...JSON.parse(r.configuration),
+      observationId: r.observationId,
+    });
     const raw: ProjectData = {
       ...JSON.parse(entity.configuration),
       name: entity.name,
       description: entity.description,
-      members: active.map((r) => ({
-        ...JSON.parse(r.configuration),
-        observationId: r.observationId,
-      })),
+      members: active.map(member),
     };
-    // A reference in the trash stays dormant. Restoring it restores the pair.
-    const pairs = activePairs(raw.members);
+    // A reference in the trash stays dormant: another coding of its session
+    // counts meanwhile. Restoring it restores the session.
     const normalized = editProject(
       {
         ...raw,
-        members: raw.members.map((x) => ({
-          ...x,
-          secondOf: pairs.get(x.observationId) ?? null,
-        })),
+        members: resolveSessions(stored.map(member), (x) => visible.has(x)),
       },
       observations.map(source),
       {},
@@ -360,6 +355,7 @@ export class ProjectsService {
     size(data);
     const { name, description, members, criteria, groupBy, nextKey, settings } =
       data;
+    const { separate } = data;
     const links = { ...data.links };
     const display = {
       ...data.display,
@@ -372,18 +368,7 @@ export class ProjectsService {
       (r) => !active.has(r.observationId),
     );
     const hiddenIds = new Set(hidden.map((r) => r.observationId));
-    // Removing a member explicitly also detaches its hidden second codings.
     const retained = new Set(members.map((x) => x.observationId));
-    for (const row of hidden) {
-      const config = JSON.parse(row.configuration);
-      if (active.has(config.secondOf) && !retained.has(config.secondOf)) {
-        await m.update(
-          ProjectMemberEntity,
-          { projectId: row.projectId, observationId: row.observationId },
-          { configuration: JSON.stringify({ ...config, secondOf: null }) },
-        );
-      }
-    }
     if (previous && hidden.length) {
       const oldConfig: ProjectData = JSON.parse(previous.entity.configuration);
       const keys = new Set(members.flatMap((x) => x.bindings.map((b) => b[1])));
@@ -401,6 +386,7 @@ export class ProjectsService {
       nextKey,
       settings,
       links,
+      ...(separate && { separate }),
       display,
     });
     const values = {
@@ -430,27 +416,92 @@ export class ProjectsService {
       -1,
       ...[...old.values()].map((r) => r.position),
     );
-    // A member chosen as a new reference can no longer be a second coding
-    // itself. Restoring its old reference must not undo the new pairing.
-    const references = new Set(members.map((x) => x.secondOf));
+    // Chronicles in the trash follow what became of their session, so that it
+    // still counts once when they are restored.
+    const stored = [...old.values()].map((r) => ({
+      observationId: r.observationId,
+      config: JSON.parse(r.configuration),
+    }));
+    const roots = sessionRoots(
+      stored.map(({ observationId, config }) => ({
+        observationId,
+        secondOf: config.secondOf,
+      })),
+    );
+    const gone = (id: number) => active.has(id) && !retained.has(id);
+    const waiting = new Map<number, typeof stored>();
+    for (const x of stored) {
+      const root = roots.get(x.observationId) ?? x.observationId;
+      if (hiddenIds.has(x.observationId))
+        waiting.set(root, [...(waiting.get(root) ?? []), x]);
+    }
+    const dormantReference = new Map<number, number>();
+    for (const [root, asleep] of waiting) {
+      const group = members.filter((x) => roots.get(x.observationId) === root);
+      const own = new Set(group.map((x) => x.observationId));
+      const leads = [
+        ...new Set(group.map((x) => x.secondOf ?? x.observationId)),
+      ];
+      // Nobody changed this session: restoring the reference brings it all back.
+      const untouched =
+        hiddenIds.has(root) &&
+        leads.length === 1 &&
+        group.every(
+          (x) =>
+            !editedSeconds.has(x.observationId) &&
+            (!x.secondOf || own.has(x.secondOf)),
+        ) &&
+        !members.some(
+          (x) => x.secondOf && own.has(x.secondOf) && !own.has(x.observationId),
+        );
+      if (untouched) for (const id of own) dormantReference.set(id, root);
+      let lead = retained.has(root) || untouched ? root : leads[0];
+      const changes = new Map<number, object>();
+      if (hiddenIds.has(root) && leads.length === 1 && !untouched)
+        for (const x of asleep)
+          changes.set(x.observationId, { secondOf: lead });
+      else if (gone(root)) {
+        lead ??= asleep[0].observationId;
+        const last = previous?.raw.members.find(
+          (x) => x.observationId === root,
+        );
+        for (const x of asleep)
+          changes.set(
+            x.observationId,
+            x.observationId === lead
+              ? {
+                  secondOf: null,
+                  values: sessionValues(last?.values, x.config.values),
+                }
+              : { secondOf: lead },
+          );
+      } else
+        for (const x of asleep)
+          if (gone(x.config.secondOf))
+            changes.set(x.observationId, { secondOf: root });
+      for (const { observationId, config } of asleep)
+        if (changes.has(observationId))
+          await m.update(
+            ProjectMemberEntity,
+            { projectId, observationId },
+            {
+              configuration: JSON.stringify({
+                ...config,
+                ...changes.get(observationId),
+              }),
+            },
+          );
+    }
     const rows = members.map(
       ({ observationId, values, secondOf, bindings, dormant }, i) => {
         const prior = old.get(observationId);
-        const ref = prior && JSON.parse(prior.configuration).secondOf;
-        if (
-          hiddenIds.has(ref) &&
-          !references.has(observationId) &&
-          !editedSeconds.has(observationId) &&
-          secondOf === null
-        )
-          secondOf = ref;
         return {
           projectId,
           observationId,
           position: prior?.position ?? maxPosition + 1 + i,
           configuration: JSON.stringify({
             values,
-            secondOf,
+            secondOf: dormantReference.get(observationId) ?? secondOf,
             bindings,
             ...(dormant?.length && { dormant }),
           }),
@@ -491,11 +542,7 @@ export class ProjectsService {
     const state = await this.load(m, userId, id, projectEditIds(edit));
     current(revision, state.project);
     const data = editProject(state.project, state.all.map(source), edit);
-    const changed = new Set(
-      edit.assignments
-        ?.filter((x) => 'secondOf' in x)
-        .map((x) => x.observationId),
-    );
+    const changed = projectEditedSessions([edit]);
     const entity = await this.store(m, userId, data, state, changed);
     const keep = new Set(data.members.map((x) => x.observationId));
     return snapshot(

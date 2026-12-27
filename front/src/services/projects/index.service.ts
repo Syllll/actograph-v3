@@ -30,15 +30,6 @@ export const projectService = {
   async analysis(id: number) {
     return (await (api() as AxiosInstance).get<Snapshot>(url('/' + id + '/analysis'), slow)).data;
   },
-  async preview(observationIds: number[]) {
-    return (
-      await (api() as AxiosInstance).post<{ sources: ProjectSource[]; duplicates: ProjectDuplicate[] }>(
-        url('/preview'),
-        { observationIds },
-        slow
-      )
-    ).data;
-  },
   async create(edit: ProjectEdit) {
     return (await (api() as AxiosInstance).post<Project>(url(), edit)).data;
   },

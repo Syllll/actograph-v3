@@ -92,21 +92,18 @@
 <script lang="ts">
 import { computed, defineComponent, reactive, ref, shallowRef, watch } from 'vue';
 import { DDialogCard } from '@lib-improba/components/app/modals';
-import { useProjectFormat } from 'src/composables/use-projects/format';
-import { projectDuplicateGroups, type Project } from '@actograph/core';
+import type { Project } from '@actograph/core';
 import { OverlapTally, projectChoice, type ProjectChoice } from './overlap';
 import { useI18n } from 'vue-i18n';
 import { observationService } from '@services/observations/index.service';
 import { projectService } from '@services/projects/index.service';
 import { editor, useProjects } from 'src/composables/use-projects';
-import { projectsOf, notice } from 'src/composables/use-projects/data';
-import { confirmDialog } from 'src/utils/dialog-promise';
+import { current, notice, projectsOf, sameTimeOpen, snapshot } from 'src/composables/use-projects/data';
 export default defineComponent({
   components: { DDialogCard },
   setup() {
     const p = useProjects(),
-      { t, locale } = useI18n(),
-      { quotedList } = useProjectFormat();
+      { t, locale } = useI18n();
     const target = shallowRef<Project>(),
       sources = shallowRef<ProjectChoice[]>([]);
     const form = reactive({ name: '', description: '', ids: [] as number[] });
@@ -204,38 +201,6 @@ export default defineComponent({
       saving.value = true;
       try {
         const fields = { name: form.name.trim(), description: form.description.trim() };
-        if (form.ids.length) {
-          const { duplicates, sources } = await projectService.preview(selected.value);
-          const names = (ids: number[]) =>
-            quotedList(ids.map((id) => sources.find((o) => o.id === id)?.name ?? ''));
-          const secondary = new Set(
-            target.value?.members.filter((m) => m.secondOf).map((m) => m.observationId)
-          );
-          const conflicts = duplicates.filter(
-            (d) =>
-              !secondary.has(d.sourceId) &&
-              !secondary.has(d.mergedId) &&
-              [d.sourceId, d.mergedId].some((id) => form.ids.includes(id))
-          );
-          if (
-            conflicts.length &&
-            !(await confirmDialog({
-              title: t('projects.dupTitle'),
-              message: [
-                ...projectDuplicateGroups(conflicts).map((g) =>
-                  g.kind === 'same'
-                    ? t('projects.dupSameNames', { names: names(g.ids) })
-                    : t('projects.dupInsideNames', { name: names([g.into]), names: names(g.ids) })
-                ),
-                t('projects.dupCount'),
-              ].join('\n\n'),
-              style: 'white-space: pre-line',
-              cancel: t('dialogs.cancel'),
-              ok: t('projects.addSubmit'),
-            }))
-          )
-            return;
-        }
         if (!target.value) {
           if (!(await p.leave())) return;
           const created = await projectService.create({ ...fields, add: form.ids });
@@ -246,6 +211,12 @@ export default defineComponent({
         )
           return;
         else if (editor.value?.mode === 'add') notice(t('projects.addedTo', form.ids.length));
+        // Added chronicles observed at the same time as others: ask right away.
+        if (
+          current.value?.id === (target.value?.id ?? current.value?.id) &&
+          snapshot.value?.duplicates.some((d) => form.ids.includes(d.sourceId) || form.ids.includes(d.mergedId))
+        )
+          sameTimeOpen.value = true;
         editor.value = undefined;
       } catch (e) {
         p.report(e);

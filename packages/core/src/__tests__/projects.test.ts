@@ -296,9 +296,7 @@ it('handles local midnight, elapsed recordings, empty and converted chronicles a
     [start(), mark(0, 'A'), stop(), start(20), mark(21, 'B'), stop(30)],
   );
   const p = project([s, merged]);
-  expect(projectDuplicates(p, [s, merged])).toEqual([
-    { sourceId: 1, mergedId: 2, kind: 'inside' },
-  ]);
+  expect(projectDuplicates(p, [s, merged])).toEqual([{ sourceId: 1, mergedId: 2, kind: 'inside' }]);
   expect(analyzeProject(p, [s, converted]).rows[1].status).toBe('parcours');
 });
 
@@ -353,7 +351,14 @@ it('rejects malformed edits, clears deleted criteria and keeps missing denominat
     { criteria: [null] },
     { display: [] },
     { display: { ...p.display, friezeHeight: 5 } },
-    { display: { ...p.display, categories: { [view.protocol.categories[0].key]: { visible: true, mode: 'frieze', imposed: false } } } },
+    {
+      display: {
+        ...p.display,
+        categories: {
+          [view.protocol.categories[0].key]: { visible: true, mode: 'frieze', imposed: false },
+        },
+      },
+    },
     { add: [0] },
     { assignments: [{ observationId: 2, values: { m: 'z' } }] },
   ]) {
@@ -413,6 +418,7 @@ it('preserves fine-code counts and durations, local links, colors and second cod
   expect(file.project.members[1].secondOf).toBe(0);
   expect(file.project.links).toEqual(p.links);
   expect(file.project.display).toEqual(p.display);
+  expect(file.project).not.toHaveProperty('separate');
 });
 
 it('keeps independent timelines when adding both sides of an existing category match', () => {
@@ -692,8 +698,8 @@ describe('project files', () => {
     expect(projectFileMaxBytes(true)).toBe(25 * 1024 * 1024);
     expect(projectFileMaxBytes(false)).toBe(100 * 1024 * 1024);
     expect(PROJECT_WEB_MAX_READINGS).toBe(300000);
-    expect(projectMessages.fr.PROJECT_OWN).toContain('Observé ici et pas ailleurs');
-    expect(projectMessages.en.PROJECT_OWN).toContain('Observed here and not elsewhere');
+    expect(projectMessages.fr.PROJECT_OWN).toContain('sans les comparer');
+    expect(projectMessages.en.PROJECT_OWN).toContain('without comparing');
   });
 });
 
@@ -913,21 +919,213 @@ describe('duplicates', () => {
     ]);
   });
 
-  it('names every chronicle once in its group of copies', () => {
+  it('asks one question per set of chronicles, whatever links them', () => {
     const rows = [start(), mark(0, 'A'), mark(2, 'B'), stop(9)];
     const other = [start(20), mark(21, 'C'), stop(30)];
-    const copies = [1, 2, 3, 4].map((id) => source(id, undefined, rows));
-    const merged = source(5, undefined, [...rows, ...other]);
-    const shared = source(6, undefined, [...other, start(40), mark(41, 'A'), stop(50)]);
-    const alone = source(7, undefined, [start(60), mark(61, 'A'), stop(70)]);
-    const all = [...copies, merged, shared, alone];
-    const pairs = projectDuplicates(project(all), all);
-    expect(pairs.filter((d) => d.kind === 'same')).toHaveLength(6);
-    expect(projectDuplicateGroups(pairs)).toEqual([
-      { kind: 'same', ids: [1, 2, 3, 4] },
-      { kind: 'inside', into: 5, ids: [1, 2, 3, 4, 6], partial: [6] },
+    const copies = [1, 2, 3].map((id) => source(id, undefined, rows));
+    const merged = source(4, undefined, [...rows, ...other]);
+    const apart = [5, 6].map((id) =>
+      source(id, undefined, [start(60), mark(61, 'A'), stop(69 + id)]),
+    );
+    const alone = source(7, undefined, [start(100), mark(101, 'A'), stop(110)]);
+    const ask = (all: ReturnType<typeof source>[]) =>
+      projectDuplicateGroups(projectDuplicates(project(all), all));
+    expect(ask(copies)).toEqual([{ ids: [1, 2, 3], readings: 'same' }]);
+    expect(ask([...copies, merged, ...apart, alone])).toEqual([
+      { ids: [1, 2, 3, 4], readings: 'some' },
+      { ids: [5, 6], readings: 'same' },
     ]);
     expect(projectDuplicateGroups([])).toEqual([]);
+  });
+});
+
+describe('chronicles of one session', () => {
+  const at = (id: number, from: number, to: number, name = 'A') =>
+    source(id, undefined, [start(from), mark(from + 1, name), stop(to)]);
+  const asked = (p: ReturnType<typeof project>, all: ReturnType<typeof source>[]) =>
+    projectDuplicateGroups(projectDuplicates(p, all));
+  const refs = (p: ReturnType<typeof project>) =>
+    p.members.map((m) => [m.observationId, m.secondOf]);
+
+  it('asks when recordings share half of the shorter one, not for the time between sessions', () => {
+    const a = at(1, 0, 100, 'A');
+    const kinds = (b: ReturnType<typeof source>) =>
+      projectDuplicates(project([a, b]), [a, b]).map((d) => d.kind);
+    expect(kinds(at(2, 60, 140, 'B'))).toEqual(['overlap']);
+    expect(kinds(at(2, 61, 140, 'B'))).toEqual([]);
+    expect(kinds(at(2, 100, 140, 'B'))).toEqual([]);
+    const around = [start(-50), mark(-49, 'B'), stop(-10), start(120), mark(121, 'C'), stop(150)];
+    expect(kinds(source(2, undefined, around))).toEqual([]);
+    const watch = prepareProjectChronicle(
+      { id: 2, name: 'W', items: [activity], mode: ObservationModeEnum.Chronometer },
+      [start(), mark(1, 'B'), stop(100)],
+    );
+    expect(kinds(watch)).toEqual([]);
+  });
+
+  it('counts only the reference, which can change and leaves its values to the next one', () => {
+    const all = [at(1, 0, 10), at(2, 2, 12, 'B'), at(3, 1, 11, 'C'), at(4, 50, 60)];
+    const { criteria, groupBy } = groups;
+    let p = editProject(project(all), all, {
+      criteria,
+      groupBy,
+      assignments: [1, 4].map((observationId) => ({ observationId, values: { m: 'x' } })),
+    });
+    expect(asked(p, all)).toEqual([{ ids: [1, 2, 3], readings: 'different' }]);
+    p = editProject(p, all, { session: { reference: 1, others: [2, 3] } });
+    expect(refs(p)).toEqual([
+      [1, null],
+      [2, 1],
+      [3, 1],
+      [4, null],
+    ]);
+    expect(asked(p, all)).toEqual([]);
+    const view = analyzeProject(p, all);
+    expect(view.groups[0].items.map((o) => o.observationId)).toEqual([1, 4]);
+    expect(view.rows.map((o) => o.shift)).toEqual([0, 2000, 1000, 0]);
+
+    p = editProject(p, all, { session: { reference: 2, others: [1] } });
+    expect(refs(p)).toEqual([
+      [1, 2],
+      [2, null],
+      [3, 2],
+      [4, null],
+    ]);
+    expect(p.members[1].values).toEqual({ m: 'x' });
+    p = editProject(p, all, { remove: [2] });
+    expect(refs(p)).toEqual([
+      [1, null],
+      [3, 1],
+      [4, null],
+    ]);
+    expect(p.members[0].values).toEqual({ m: 'x' });
+    for (const session of [
+      { reference: 1, others: [] },
+      { reference: 1, others: [1] },
+      { reference: 1, others: [9] },
+      { reference: 1, others: [3, 3] },
+    ])
+      expect(() => editProject(p, all, { session })).toThrow(ProjectError);
+  });
+
+  it('closes the question for different situations, also for the other codings of a session', () => {
+    const all = [at(1, 0, 10), at(2, 0, 10, 'B'), at(3, 0, 10, 'C'), at(4, 0, 10, 'B')];
+    let p = editProject(project(all), all, { session: { reference: 1, others: [2] } });
+    p = editProject(p, all, { separate: [1, 3] });
+    expect(p.separate).toEqual([[1, 2, 3]]);
+    expect(asked(p, all).map((g) => g.ids)).toEqual([[1, 3, 4]]);
+    p = editProject(p, all, { separate: [1, 3, 4] });
+    expect(p.separate).toEqual([[1, 2, 3, 4]]);
+    expect(asked(p, all)).toEqual([]);
+    // The reference changes or leaves: the answer still holds.
+    p = editProject(p, all, { session: { reference: 2, others: [1] } });
+    expect(asked(p, all)).toEqual([]);
+    p = editProject(p, all, { remove: [2] });
+    expect(asked(p, all)).toEqual([]);
+    expect(p.separate).toEqual([[1, 3, 4]]);
+    // Two codings of one session declared different: both count again.
+    p = editProject(p, all, { session: { reference: 1, others: [3] } });
+    p = editProject(p, all, { separate: [1, 3] });
+    expect(refs(p).map((r) => r[1])).toEqual([null, null, null]);
+    expect(asked(p, all)).toEqual([]);
+    expect(editProject(p, all, { remove: [3, 4] })).not.toHaveProperty('separate');
+    expect(() => editProject(p, all, { separate: [1] })).toThrow(ProjectError);
+    expect(() => editProject(p, all, { separate: [1, 9] })).toThrow(ProjectError);
+  });
+
+  it('keeps every answer in a project file', () => {
+    const all = [1, 2, 3].map((id) => at(id, 0, 10, 'ABC'[id - 1]));
+    let p = editProject(project(all), all, { session: { reference: 2, others: [1] } });
+    p = editProject(p, all, { separate: [2, 3] });
+    const text = writeProjectFile(
+      p,
+      all,
+      all.map((o) => ({
+        version: '1.0.0',
+        exportedAt: '2026-01-01T00:00:00Z',
+        observation: {
+          name: o.name,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+        protocol: {
+          name: 'P',
+          items: o.items.map((c) => ({
+            type: 'category',
+            name: c.name,
+            children: required(c.children).map((x) => ({ type: 'observable', name: x.name })),
+          })),
+        },
+      })),
+    );
+    const file = readProjectFile(text);
+    expect(file.project.separate).toEqual([[0, 1, 2]]);
+    const moved = all.map((o) => ({ ...o, id: o.id + 40 }));
+    const imported = bindProjectFile(file, moved);
+    expect(refs(imported)).toEqual([
+      [41, 42],
+      [42, null],
+      [43, null],
+    ]);
+    expect(imported.separate).toEqual([[41, 42, 43]]);
+    const broken = JSON.parse(text);
+    broken.project.separate = [[0, 7]];
+    expect(() => readProjectFile(JSON.stringify(broken))).toThrow(ProjectError);
+  });
+
+  it('keeps the place of the session in the comparison when its reference changes', () => {
+    const all = [at(1, 0, 10), at(2, 0, 10, 'B')];
+    const { criteria, groupBy } = groups;
+    const values = (id: number, v: string) => ({
+      assignments: [{ observationId: id, values: { m: v } }],
+    });
+    let p = editProject(project(all), all, { criteria, groupBy, ...values(1, 'x') });
+    p = editProject(p, all, { session: { reference: 1, others: [2] } });
+    p = editProject(p, all, { session: { reference: 2, others: [1] } });
+    p = editProject(p, all, values(2, 'y'));
+    p = editProject(p, all, { session: { reference: 1, others: [2] } });
+    expect(p.members[0].values).toEqual({ m: 'y' });
+  });
+
+  it('keeps an answer given before a coding joined the session', () => {
+    const all = [at(1, 0, 10), at(2, 0, 10, 'B'), at(3, 0, 10, 'C')];
+    let p = editProject(project(all), all, { separate: [1, 3] });
+    p = editProject(p, all, { session: { reference: 1, others: [2] } });
+    p = editProject(p, all, { remove: [1] });
+    expect(asked(p, all)).toEqual([]);
+  });
+
+  it('starts codings together when their clocks cannot match them', () => {
+    const all = [at(1, 0, 10), at(2, 604800, 604810)];
+    const p = editProject(project(all), all, { session: { reference: 1, others: [2] } });
+    const view = analyzeProject(p, all);
+    expect(view.rows[1].shift).toBe(0);
+    const key = view.protocol.categories[0].key;
+    expect(required(projectAgreement(view, key, 2))).toMatchObject({ po: 1, alignment: 'elapsed' });
+  });
+
+  it('does not call same a stopwatch recording with one reading more', () => {
+    const watch = (id: number, more: ReturnType<typeof mark>[]) =>
+      prepareProjectChronicle(
+        { id, name: 'W' + id, items: [activity], mode: ObservationModeEnum.Chronometer },
+        [start(), mark(1, 'A'), mark(2, 'B'), mark(3, 'C'), stop(10), ...more],
+      );
+    const all = [watch(1, []), watch(2, [start(20), mark(21, 'A'), stop(30)])];
+    expect(projectDuplicates(project(all), all).map((d) => d.kind)).toEqual(['inside']);
+  });
+
+  it('names what a single protocol has when it measures the agreement', () => {
+    const rows = [start(), mark(0, 'A'), stop()];
+    const all = [source(1, undefined, rows), source(2, [cat('Activité', ['A', 'Z'])], rows)];
+    const p = editProject(project(all), all, { session: { reference: 1, others: [2] } });
+    const view = analyzeProject(p, all);
+    const result = required(projectAgreement(view, view.protocol.categories[0].key, 2));
+    expect(result.po).toBe(1);
+    expect(result.onlyOne).toEqual([
+      { name: 'B', observationId: 1 },
+      { name: 'C', observationId: 1 },
+      { name: 'Z', observationId: 2 },
+    ]);
   });
 });
 

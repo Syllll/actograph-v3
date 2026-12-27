@@ -1,5 +1,5 @@
-import { ProjectAnalysis, ProjectRow, ProjectSegment } from './analysis';
-import { check, required } from './model';
+import { ProjectAnalysis, ProjectRow, ProjectSegment, sessionShift } from './analysis';
+import { check } from './model';
 
 interface Difference {
   a: string;
@@ -97,14 +97,9 @@ export function projectAgreement(a: ProjectAnalysis, key: string, secondId: numb
     (o) => o.observationId === second?.secondOf && o.source.status === 'ready',
   );
   if (!second?.segments[key] || !first?.segments[key]) return null;
-  const clock =
-    first.source.timeZone !== null &&
-    second.source.timeZone !== null &&
-    first.source.startMs !== null &&
-    second.source.startMs !== null;
-  const shift = clock ? required(second.source.startMs) - required(first.source.startMs) : 0;
+  const clock = sessionShift(first.source, second.source) !== null;
   const x = samples(first, key),
-    y = samples(second, key, shift);
+    y = samples(second, key, second.shift);
   const p = directional(x, y, tolerance),
     q = directional(y, x, tolerance);
   const pairs = new Map<string, { a: string; b: string; duration: number; count: number }>();
@@ -115,7 +110,14 @@ export function projectAgreement(a: ProjectAnalysis, key: string, secondId: numb
     item.count++;
     pairs.set(a + '/' + b, item);
   }
+  // An observable missing from one protocol can only be a difference.
+  const codes = a.protocol.categories.find((c) => c.key === key)?.codes ?? [];
+  const onlyOne = codes.flatMap(({ key: code, name }) => {
+    const owners = [first, second].filter((o) => o.codes.includes(code));
+    return owners.length === 1 ? [{ name, observationId: owners[0].observationId }] : [];
+  });
   return {
+    onlyOne,
     n: p.n,
     alignment: clock ? ('clock' as const) : ('elapsed' as const),
     codedByBothMs: p.n * 1000,

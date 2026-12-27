@@ -7,6 +7,7 @@ import {
   ProjectData,
   ProjectFile,
   projectDuplicates,
+  projectEditedSessions,
   projectMessages,
 } from '@actograph/core';
 import { ProjectsService } from '@core/projects/projects.service';
@@ -243,21 +244,13 @@ export class McpProjects {
               if (!saved) throw new ProjectError();
               if (edits.length) {
                 // The result is already computed in `data`: a single write.
-                const seconds = new Set(
-                  edits.flatMap(
-                    (op) =>
-                      op.assignments
-                        ?.filter((x) => 'secondOf' in x)
-                        .map((x) => x.observationId) ?? [],
-                  ),
-                );
                 saved = await this.service.replace(
                   m,
                   userId,
                   saved.id,
                   saved.revision,
                   data,
-                  seconds,
+                  projectEditedSessions(edits),
                 );
               }
               const analysis = await this.service.analysis(

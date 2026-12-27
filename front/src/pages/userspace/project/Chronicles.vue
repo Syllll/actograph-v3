@@ -97,15 +97,16 @@
                 <div v-else-if="o.source.status !== 'ready'" class="text-weight-medium">
                   <q-icon name="warning" />{{ $t('projects.' + o.source.status) }}
                 </div>
-                <div v-if="o.secondOf && !project.criteria.length" class="chronicles-second">
-                  {{ $t('projects.second') }}
+                <div v-if="o.secondOf" class="chronicles-second">
+                  {{ $t('projects.second', { name: name(o.secondOf) }) }}
+                </div>
+                <div v-else-if="references.has(o.observationId)" class="chronicles-second">
+                  {{ $t(o.status === 'ready' ? 'projects.isReference' : 'projects.isReferenceWaiting') }}
                 </div>
               </td>
               <td>{{ date(o.source) }}</td>
               <td class="text-right">{{ fd(o.duration, false) }}</td>
-              <td v-if="o.secondOf && project.criteria.length" :colspan="project.criteria.length" class="chronicles-second">
-                {{ $t('projects.second') }}
-              </td>
+              <td v-if="o.secondOf && project.criteria.length" :colspan="project.criteria.length" />
               <template v-else>
                 <td v-for="c in project.criteria" :key="c.id">
                   <span v-if="compact && !o.values[c.id]" class="q-mr-xs">{{ c.name }}</span>
@@ -115,7 +116,25 @@
               <td>
                 <chronicle-actions-menu :observation="o.source">
                   <template #before>
-                    <q-item v-if="canSecond(o)" clickable v-close-popup @click="second(o)">
+                    <template v-if="o.secondOf">
+                      <q-item
+                        clickable
+                        v-close-popup
+                        @click="p.save({ session: { reference: o.observationId, others: [o.secondOf] } })"
+                      >
+                        <q-item-section avatar><q-icon name="mdi-account-check-outline" /></q-item-section>
+                        <q-item-section>{{ $t('projects.makeReference', { name: name(o.secondOf) }) }}</q-item-section>
+                      </q-item>
+                      <q-item
+                        clickable
+                        v-close-popup
+                        @click="p.save({ separate: [o.secondOf, o.observationId] })"
+                      >
+                        <q-item-section avatar><q-icon name="mdi-call-split" /></q-item-section>
+                        <q-item-section>{{ $t('projects.countApart') }}</q-item-section>
+                      </q-item>
+                    </template>
+                    <q-item v-else-if="primary.length > 1" clickable v-close-popup @click="second(o)">
                       <q-item-section avatar><q-icon name="mdi-account-multiple-check" /></q-item-section>
                       <q-item-section>{{ $t('projects.secondOf') }}</q-item-section>
                     </q-item>
@@ -148,6 +167,7 @@ export default defineComponent({
   setup() {
     const p = useProjects(),
       { t } = useI18n();
+    const format = useProjectFormat();
     const primary = computed(() => view.value.rows.filter((o) => !o.secondOf));
     const rows = computed(() =>
       primary.value.flatMap((o) => [o, ...view.value.rows.filter((s) => s.secondOf === o.observationId)])
@@ -165,20 +185,21 @@ export default defineComponent({
       const base = project.value;
       const items = primary.value
         .filter((x) => x !== o)
-        .map((x) => ({ value: String(x.observationId), label: x.source.name }));
+        .map((x) => ({ value: String(x.observationId), label: `${x.source.name} (${format.date(x.source)}, ${format.fd(x.duration, false)})` }));
       const id = await askDialog<string>({
         title: t('projects.secondOf'),
-        message: o.source.name,
+        message: t('projects.secondOfHint', { name: o.source.name }),
         cancel: t('dialogs.cancel'),
         options: {
           type: 'radio',
-          model: String(o.secondOf ?? 0),
-          items: [{ value: '0', label: t('projects.primary') }, ...items],
+          model: '',
+          items,
+          isValid: (id) => !!id,
         },
       });
       if (id !== null)
         await p.save(
-          { assignments: [{ observationId: o.observationId, secondOf: Number(id) || null }] },
+          { session: { reference: Number(id), others: [o.observationId] } },
           base
         );
     }
@@ -190,13 +211,12 @@ export default defineComponent({
       unreadable,
       compact: compactWorkspace,
       example: computed(() => project.value.criteria[0]?.values[0]?.name ?? ''),
-      canSecond: (o: ProjectRow) =>
-        !!o.secondOf || (!references.value.has(o.observationId) && primary.value.length > 1),
+      primary,
       criterionEditor,
       references,
       second,
       pick,
-      ...useProjectFormat(),
+      ...format,
     };
   },
 });

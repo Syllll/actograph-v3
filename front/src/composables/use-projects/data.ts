@@ -24,6 +24,8 @@ export const projectsOf = (id: number) => summaries.value.filter((p) => p.observ
 export const busy = ref(false);
 /** Criterion being edited: '' for a new one, `compare` when it is meant to compare by it. */
 export const criterionEditor = shallowRef<{ id: string; compare?: boolean }>();
+/** The question about chronicles observed at the same time. */
+export const sameTimeOpen = ref(false);
 let loadId = 0,
   listId = 0;
 export function reset() {
@@ -33,6 +35,7 @@ export function reset() {
   prepared.value = undefined;
   summaries.value = [];
   criterionEditor.value = undefined;
+  sameTimeOpen.value = false;
 }
 
 const prepared = shallowRef<ReturnType<typeof projectRows>>();
@@ -179,7 +182,9 @@ export function useProjectData() {
         else {
           const chronicles = old.chronicles.filter((o) => !edit.remove?.includes(o.id));
           const duplicates =
-            edit.remove || edit.assignments ? projectDuplicates(next, chronicles) : old.duplicates;
+            edit.remove || edit.assignments || edit.session || edit.separate
+              ? projectDuplicates(next, chronicles)
+              : old.duplicates;
           accept(
             {
               project: next,
@@ -190,6 +195,16 @@ export function useProjectData() {
             Object.keys(edit).every((k) => ['groupBy', 'name', 'description'].includes(k))
           );
         }
+      }
+      // A removed reference leaves its place to another coding of its session.
+      for (const id of edit.remove ?? []) {
+        const heir = next.members.find(
+          (m) =>
+            !m.secondOf &&
+            target.members.some((x) => x.observationId === m.observationId && x.secondOf === id)
+        );
+        const name = old?.chronicles.find((o) => o.id === heir?.observationId)?.name;
+        if (name) notice(t('projects.newReference', { name }));
       }
       void refresh();
       return true;

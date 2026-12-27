@@ -353,6 +353,31 @@ describe('projects through MCP', () => {
     expect((await get(done)).description).toBe('d19');
     await edit(done, { assignments: [{ observationId: b, secondOf: a }] });
   });
+  it('lets the user say what simultaneous chronicles are, without deciding for them', async () => {
+    const p = await call('edit_project', create());
+    const session = await edit(p, {
+      session: { reference: b, others: [a] },
+    });
+    expect(
+      (await get(session)).chronicles.find((x: any) => x.id === a).secondOf,
+    ).toBe(b);
+    const apart = await edit(session, { separate: [a, b] });
+    const read = await get(apart);
+    expect(read.separate).toEqual([expect.arrayContaining([a, b])]);
+    expect(read.duplicates).toEqual([]);
+    expect(read.chronicles.every((x: any) => x.secondOf === null)).toBe(true);
+    const refused = await call(
+      'edit_project',
+      {
+        action: 'edit',
+        projectId: apart.projectId,
+        revision: apart.revision,
+        operations: [{ session: { reference: a, others: ['desk-99999'] } }],
+      },
+      true,
+    );
+    expect(refused.error).toBeDefined();
+  });
   it('trims project snapshots like chronicle ones and says what can no longer be undone', async () => {
     let p = await call('edit_project', create());
     const first = p.interventionId;

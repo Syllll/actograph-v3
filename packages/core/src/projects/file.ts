@@ -174,7 +174,17 @@ export function bindProjectFile(file: ProjectFile, sources: ProjectSource[]): Pr
       bindings,
     };
   });
-  const data = { ...file.project, members };
+  const { separate } = file.project;
+  if (separate !== undefined)
+    check(
+      Array.isArray(separate) &&
+        separate.every((ids) => Array.isArray(ids) && ids.every((i) => sources[i])),
+    );
+  const data = {
+    ...file.project,
+    members,
+    ...(separate && { separate: separate.map((ids) => ids.map((i) => sources[i].id)) }),
+  };
   validateData(data);
   const { data: clean, nodes } = reconcileProject(data, sources);
   check(clean.nextKey === data.nextKey);
@@ -259,10 +269,25 @@ export function writeProjectFile(
       }),
     };
   });
+  const position = new Map(sources.map((s, i) => [s.id, i]));
+  const separate = (p.separate ?? [])
+    .map((ids) => ids.flatMap((id) => position.get(id) ?? []))
+    .filter((ids) => ids.length > 1);
   const file: ProjectFile = {
     format: 'actograph-project',
     version: 1,
-    project: { name, description, criteria, groupBy, settings, display, links, nextKey, members },
+    project: {
+      name,
+      description,
+      criteria,
+      groupBy,
+      settings,
+      display,
+      links,
+      ...(separate.length && { separate }),
+      nextKey,
+      members,
+    },
     chronicles,
   };
   const content = JSON.stringify(file);

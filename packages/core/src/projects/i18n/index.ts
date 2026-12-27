@@ -1,7 +1,8 @@
 /** Shared error keys. Callers choose the language at display time. */
 export const projectMessages = {
   fr: {
-    PROJECT_INVALID: 'Vérifiez le nom, les critères et les rapprochements du projet.',
+    PROJECT_INVALID:
+      'Cette modification du projet n’a pas pu être enregistrée. Vérifiez les noms et les choix saisis.',
     PROJECT_FILE_INVALID:
       'Le fichier de projet est incomplet, endommagé ou d’une version incompatible.',
     PROJECT_TOO_LARGE:
@@ -18,15 +19,16 @@ export const projectMessages = {
     PROJECT_PARCOURS:
       'Un Parcours se lit en dates et en années. Il ne peut pas être comparé aux durées observées dans un projet.',
     PROJECT_DUPLICATE:
-      'Des chroniques de ce projet semblent contenir les mêmes relevés. Ces relevés comptent alors plusieurs fois dans les résultats.',
+      'Des chroniques de ce projet ont été faites au même moment ou ont des relevés en commun. Tant que vous n’avez pas indiqué si elles montrent la même chose, ActoGraph les compte séparément dans les statistiques.',
     PROJECT_SMALL_SAMPLE:
-      'Avec si peu de chroniques par groupe, un écart décrit vos observations, il ne prouve rien au-delà.',
+      'Il y a peu de chroniques par groupe. Les écarts décrivent vos observations, ils ne suffisent pas pour conclure au-delà.',
     PROJECT_OWN:
-      'Observé ici et pas ailleurs, parce que les protocoles diffèrent. À lire séparément, sans comparer les chiffres d’un groupe à l’autre.',
+      'Le protocole d’une partie des chroniques ne contient pas ces observables. Regardez ces chiffres séparément, sans les comparer d’un groupe à l’autre.',
     PROJECT_CRITERIA: ['Moment', 'Lieu', 'Personne observée', 'Créneau'],
   },
   en: {
-    PROJECT_INVALID: 'Check the project name, criteria and matches.',
+    PROJECT_INVALID:
+      'This change to the project could not be saved. Check the names and choices you entered.',
     PROJECT_FILE_INVALID: 'The project file is incomplete, damaged or in an unsupported version.',
     PROJECT_TOO_LARGE:
       'The project exceeds the size limit. Project files are limited to 25 MiB on the web and 100 MiB on the desktop.',
@@ -41,11 +43,11 @@ export const projectMessages = {
     PROJECT_PARCOURS:
       'A life course uses dates and years. It cannot be compared with the durations observed in a project.',
     PROJECT_DUPLICATE:
-      'Some chronicles in this project seem to contain the same readings. These readings then count more than once in the results.',
+      'Some chronicles in this project were made at the same time or share readings. Until you say whether they show the same thing, ActoGraph counts them separately in the statistics.',
     PROJECT_SMALL_SAMPLE:
-      'With so few chronicles per group, differences describe your observations only.',
+      'There are few chronicles per group. The differences describe your observations, they are not enough to conclude beyond them.',
     PROJECT_OWN:
-      'Observed here and not elsewhere, because the protocols differ. Read separately, without comparing figures between groups.',
+      'The protocol of some chronicles does not contain these observables. Look at these figures separately, without comparing them between groups.',
     PROJECT_CRITERIA: ['Time', 'Place', 'Person observed', 'Time slot'],
   },
 } as const;

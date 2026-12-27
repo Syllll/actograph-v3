@@ -33,7 +33,7 @@ export async function exportStatistics(
     const two = (n: number) => String(n).padStart(2, '0');
     return Math.floor(s / 3600) + ':' + two(Math.floor(s / 60) % 60) + ':' + two(s % 60);
   };
-  const left = a.rows.filter((o) => o.status !== 'ready' && o.status !== 'second');
+  const left = a.rows.filter((o) => o.status !== 'ready');
   for (const [key, rows] of Object.entries(tables)) {
     const sheet = workbook.addWorksheet(title(key));
     const keys =
