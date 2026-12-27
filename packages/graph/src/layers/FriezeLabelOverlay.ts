@@ -195,6 +195,7 @@ export class FriezeLabelOverlay {
       });
       text.eventMode = 'none';
       text.anchor.set(0.5, 0.5);
+      text.roundPixels = true; // net, comme les libellés d'axe
       this.texts.push(text);
       this.container.addChild(text);
     }

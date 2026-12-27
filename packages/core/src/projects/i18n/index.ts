@@ -18,7 +18,7 @@ export const projectMessages = {
     PROJECT_PARCOURS:
       'Un Parcours se lit en dates et en années. Il ne peut pas être comparé aux durées observées dans un projet.',
     PROJECT_DUPLICATE:
-      'Une séance semble déjà présente dans une autre chronique. Elle pourrait compter deux fois.',
+      'Des chroniques de ce projet semblent contenir les mêmes relevés. Ces relevés comptent alors plusieurs fois dans les résultats.',
     PROJECT_SMALL_SAMPLE:
       'Avec si peu de chroniques par groupe, un écart décrit vos observations, il ne prouve rien au-delà.',
     PROJECT_OWN:
@@ -40,7 +40,8 @@ export const projectMessages = {
       'The project or a protocol has changed. Reopen the project before editing it again.',
     PROJECT_PARCOURS:
       'A life course uses dates and years. It cannot be compared with the durations observed in a project.',
-    PROJECT_DUPLICATE: 'A session seems to appear in another chronicle. It could be counted twice.',
+    PROJECT_DUPLICATE:
+      'Some chronicles in this project seem to contain the same readings. These readings then count more than once in the results.',
     PROJECT_SMALL_SAMPLE:
       'With so few chronicles per group, differences describe your observations only.',
     PROJECT_OWN:

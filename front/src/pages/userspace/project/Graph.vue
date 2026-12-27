@@ -73,13 +73,26 @@
                         </div>
                       </template>
                       <compare-by />
-                      <div class="q-mt-md">{{ $t('projects.height') }} · {{ height }} px</div>
+                      <div class="q-mt-md">
+                        {{ $t('projects.height') }} ·
+                        {{ height ? height + ' px' : $t('projects.asOriginal') }}
+                      </div>
                       <q-slider
-                        v-model="height"
-                        :min="12"
-                        :max="60"
+                        :model-value="height ?? DEFAULT_GRAPH_FRIEZE_HEIGHT"
+                        :min="MIN_GRAPH_FRIEZE_HEIGHT"
+                        :max="MAX_GRAPH_FRIEZE_HEIGHT"
                         :aria-label="$t('projects.height')"
-                        @change="update({ height: $event })"
+                        @update:model-value="height = $event ?? undefined"
+                        @change="update({ friezeHeight: $event })"
+                      />
+                      <q-btn
+                        v-if="ownDisplay"
+                        flat
+                        dense
+                        no-caps
+                        icon="mdi-restore"
+                        :label="$t('projects.restoreDisplay')"
+                        @click="restore"
                       /></div
                   ></q-menu>
                 </q-btn>
@@ -122,7 +135,10 @@
               <div v-if="!rows.length" class="col flex flex-center text-center q-pa-md">
                 {{ $t(hiddenRows ? 'projects.noData' : 'projects.emptyStats') }}
               </div>
-              <div v-else class="project-canvas">
+              <div v-else-if="engineFailed" class="col flex flex-center text-center q-pa-md" role="alert">
+                {{ $t('projects.notDrawn') }}
+              </div>
+              <div v-else class="project-canvas" :aria-busy="!engineReady">
                 <q-resize-observer @resize="resize" />
                 <div ref="scroller" class="project-canvas__scroll" @scroll.passive="seen">
                   <q-resize-observer @resize="seen" />
@@ -146,14 +162,6 @@
                       :y2="chart.height"
                       stroke="#e4e6eb"
                     />
-                    <line
-                      :x1="scale.left"
-                      :x2="scale.left"
-                      y1="12"
-                      :y2="chart.height"
-                      stroke="#111"
-                      stroke-width="2"
-                    />
                     <g v-for="g in chart.blocks" :key="g.key ?? 0">
                       <g
                         class="chron-label"
@@ -176,7 +184,9 @@
                         :key="r.row.observationId"
                         :r="r"
                         :scale="scale"
-                        :display="display"
+                        :base="display.base"
+                        :own="own"
+                        :drawn="drawn.get(r.row.observationId)"
                         :visible="exporting || (r.y + r.height >= top - 120 && r.y < bottom + 120)"
                         @inspect="inspect"
                       />
@@ -185,39 +195,42 @@
                       <graph-axis :scale="scale" :width="drawWidth" :base="display.base" />
                     </g>
                   </svg>
+                  <div class="project-canvas__fixed">
+                    <svg
+                      :width="drawWidth"
+                      :height="AXIS_HEIGHT"
+                      class="project-axis"
+                      data-testid="project-axis"
+                      aria-hidden="true"
+                    >
+                      <g transform="translate(0 4)">
+                        <graph-axis :scale="scale" :width="drawWidth" :base="display.base" />
+                      </g>
+                    </svg>
+                  </div>
                 </div>
-                <div v-if="below" class="below">
+                <div v-if="below" class="below" :style="{ '--axis': AXIS_HEIGHT + 'px' }">
                   <button type="button" @click="down">
                     <q-icon name="mdi-chevron-down" />{{ $t('projects.below') }} ·
                     {{ $t('projects.count', below) }}
                   </button>
                 </div>
-                <div class="project-canvas__fixed">
-                  <svg
-                    :width="width"
-                    :height="AXIS_HEIGHT"
-                    class="project-axis"
-                    data-testid="project-axis"
-                    aria-hidden="true"
-                  >
-                    <g transform="translate(0 4)">
-                      <graph-axis :scale="scale" :width="width" :base="display.base" />
-                    </g>
-                  </svg>
-                </div>
                 <StudentWatermark />
                 <div v-if="compact || !split" class="legend" data-testid="project-legend">
-                  <span v-for="c in visibleCategories" :key="c.key" class="legend__cat">
+                  <span v-for="c in legend" :key="c.key" class="legend__cat">
                     <b>{{ c.name }}</b>
                     <span v-for="n in c.codes" :key="n.key"
-                      ><i :class="{ dot: c.kind === 'discrete' }" :style="{ background: n.color }" />{{
-                        n.name
-                      }}</span
+                      ><i
+                        v-for="value in n.colors"
+                        :key="value"
+                        :class="{ dot: c.kind === 'discrete' }"
+                        :style="{ background: value }"
+                      />{{ n.name }}</span
                     >
                   </span>
                 </div>
                 <div v-if="picked && segment" class="seg-card" role="status">
-                  <span class="seg-card__swatch" :style="{ background: color(segment.code) }" />
+                  <span class="seg-card__swatch" :style="{ background: own.color(picked.row, segment.code) }" />
                   <div class="col seg-card__text">
                     <div class="text-weight-medium">
                       {{
@@ -315,21 +328,21 @@
                     <div class="settings__row settings__cat">
                       <q-checkbox
                         dense
-                        :model-value="pref(cat.key).visible"
+                        :model-value="own.categoryVisible(cat.key)"
                         :aria-label="cat.name"
                         @update:model-value="setCat(cat.key, { visible: $event })"
                       />
                       <span class="text-weight-medium">{{ cat.name }}</span>
                       <q-select
                         v-if="cat.kind === 'continuous'"
-                        :model-value="pref(cat.key).mode"
+                        :model-value="projectImposedMode(display.categories[cat.key]) ?? 'original'"
                         outlined
                         dense
                         emit-value
                         map-options
                         :options="modes"
                         :aria-label="$t('projects.display') + ' ' + cat.name"
-                        @update:model-value="setCat(cat.key, { mode: $event })"
+                        @update:model-value="setMode(cat.key, $event)"
                       />
                       <span v-else>{{ $t('projects.discrete') }}</span>
                     </div>
@@ -339,14 +352,24 @@
                         <input
                           type="color"
                           class="swatch"
-                          :value="n.color"
+                          :value="display.colors[n.key] ?? colors.get(n.key)?.[0] ?? n.color"
                           :aria-label="$t('projects.color', { name: n.name })"
                           @change="changeColor(n.key, $event)"
                         />
                       </div>
                     </div>
                   </div>
-                  <p class="settings__note">{{ $t('projects.colors') }}</p>
+                  <p class="settings__note">{{ $t('projects.displayNote') }}</p>
+                  <q-btn
+                    v-if="ownDisplay"
+                    flat
+                    dense
+                    no-caps
+                    class="q-mt-sm"
+                    icon="mdi-restore"
+                    :label="$t('projects.restoreDisplay')"
+                    @click="restore"
+                  />
                 </div></q-scroll-area
               >
             </div>
@@ -360,7 +383,14 @@
 import { computed, defineComponent, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Screen } from 'quasar';
-import type { ProjectCategory, ProjectDisplay, ProjectRow } from '@actograph/core';
+import {
+  DEFAULT_GRAPH_FRIEZE_HEIGHT,
+  MAX_GRAPH_FRIEZE_HEIGHT,
+  MIN_GRAPH_FRIEZE_HEIGHT,
+  projectImposedMode,
+  type ProjectDisplay,
+  type ProjectRow,
+} from '@actograph/core';
 import WorkspacePanels from '../_components/WorkspacePanels.vue';
 import TimeRangeSlider from '../analyse/_components/graph/TimeRangeSlider.vue';
 import GraphSegmented from 'src/components/graph-tools/GraphSegmented.vue';
@@ -375,7 +405,8 @@ import ProjectEmpty from './ProjectEmpty.vue';
 import ProjectHeader from './ProjectHeader.vue';
 import GraphAxis from './graph/GraphAxis.vue';
 import GraphRow from './graph/GraphRow.vue';
-import { AXIS_HEIGHT, categoryVisible, recordedName } from './graph/layout';
+import { hasOwnDisplay } from './graph/chronicle';
+import { AXIS_HEIGHT, recordedName } from './graph/layout';
 import { useProjectGraph } from './graph/use-project-graph';
 type Picked = { row: ProjectRow; category: string; index: number };
 export default defineComponent({
@@ -399,38 +430,43 @@ export default defineComponent({
     const display = computed(() => project.value.display);
     const update = (patch: Partial<ProjectDisplay>) =>
       p.save(({ display }) => ({ display: { ...display, ...patch } }));
-    // A category the user never touched opens on the first continuous one and the punctual ones.
-    const pref = (key: string) => {
-      const cat = view.value.protocol.categories.find((c) => c.key === key) as ProjectCategory;
-      return (
-        display.value.categories[key] ?? { mode: 'frieze', visible: categoryVisible(view.value, display.value, cat) }
-      );
-    };
     const setCat = (key: string, patch: Partial<ProjectDisplay['categories'][string]>) => {
-      const initial = pref(key);
+      const visible = graph.own.value.categoryVisible(key);
       return p.save(({ display }) => {
-        const categories = { ...display.categories };
-        categories[key] = { ...(categories[key] ?? initial), ...patch };
-        return { display: { ...display, categories } };
+        // Without a chosen mode, each chronicle keeps its own.
+        const choice = { ...(display.categories[key] ?? { visible, mode: 'frieze' as const }), ...patch };
+        if (!choice.imposed) delete choice.imposed;
+        return { display: { ...display, categories: { ...display.categories, [key]: choice } } };
       });
     };
+    const setMode = (key: string, mode: 'original' | 'frieze' | 'normal') =>
+      setCat(
+        key,
+        mode === 'original' ? { mode: 'frieze', imposed: undefined } : { mode, imposed: true }
+      );
+    const ownDisplay = computed(() => hasOwnDisplay(display.value));
+    /** Back to the graphs of the chronicles, as they are. */
+    const restore = () =>
+      p.save(({ display }) => ({
+        display: { base: display.base, height: display.height, colors: {}, categories: {} },
+      }));
     const changeColor = (key: string, e: Event) => {
       const color = (e.target as HTMLInputElement).value;
       return p.save(({ display }) => ({
         display: { ...display, colors: { ...display.colors, [key]: color } },
       }));
     };
-    const height = ref(display.value.height);
-    watch(display, (d) => (height.value = d.height));
+    const height = ref(display.value.friezeHeight);
+    watch(display, (d) => (height.value = d.friezeHeight));
     const picked = shallowRef<Picked | null>(null),
       page = ref(1);
     // A reloaded or hidden row must not leave the previous segment on screen.
-    watch(graph.chart, ({ blocks }) => {
+    watch([graph.chart, graph.own], ([{ blocks }, own]) => {
       if (!picked.value) return;
       const { row, category } = picked.value;
-      const visible = blocks.some((g) =>
-        g.rows.some((r) => r.row.source === row.source && r.bands.some((b) => b.cat.key === category))
-      );
+      const visible =
+        own.categoryVisible(category) &&
+        blocks.some((g) => g.rows.some((r) => r.row.source === row.source));
       if (!visible) picked.value = null;
     });
     const inspect = (data: Picked) => {
@@ -477,9 +513,16 @@ export default defineComponent({
       display,
       view,
       height,
+      DEFAULT_GRAPH_FRIEZE_HEIGHT,
+      MIN_GRAPH_FRIEZE_HEIGHT,
+      MAX_GRAPH_FRIEZE_HEIGHT,
+      projectImposedMode,
       update,
-      pref,
       setCat,
+      setMode,
+      ownDisplay,
+      restore,
+      colors: computed(() => graph.own.value.colors(graph.rows.value)),
       changeColor,
 
       formats: ['svg', 'png'] as const,
@@ -509,7 +552,7 @@ export default defineComponent({
         { id: 'clock', icon: 'mdi-clock-outline', label: t('projects.clock'), testid: 'base-clock' },
       ]),
       modes: computed(() =>
-        ['frieze', 'normal'].map((value) => ({ value, label: t('projects.' + value) }))
+        ['original', 'normal', 'frieze'].map((value) => ({ value, label: t('projects.' + value) }))
       ),
     };
   },
@@ -540,18 +583,20 @@ export default defineComponent({
 .project-canvas__scroll {
   flex: 0 1 auto;
   min-height: 0;
-  overflow: hidden auto;
+  overflow: auto;
 }
 // What is drawn must follow the width of the page, never decide it.
 .project-canvas__scroll,
-.project-canvas__fixed,
 .legend {
   width: 0;
   min-width: 100%;
 }
+// The times stay in view, and follow the graphs when a narrow screen scrolls sideways.
 .project-canvas__fixed {
-  flex: none;
-  overflow: hidden;
+  position: sticky;
+  bottom: 0;
+  width: max-content;
+  background: #fff;
 }
 .below {
   position: relative;
@@ -562,7 +607,7 @@ export default defineComponent({
   align-items: flex-end;
   button {
     position: absolute;
-    bottom: 4px;
+    bottom: calc(var(--axis) + 4px);
     display: inline-flex;
     align-items: center;
     gap: 4px;

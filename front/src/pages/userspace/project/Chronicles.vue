@@ -43,7 +43,7 @@
           <template v-if="!project.criteria.length">{{ $t('projects.criteriaIntro') }}</template>
           <template v-else-if="example">{{ $t('projects.tags', { example }) }}</template>
           <template v-else>{{ $t('projects.tagsPlain') }}</template>
-          <button type="button" class="chronicles-more" @click="editId = ''">
+          <button type="button" class="chronicles-more" @click="criterionEditor = { id: '' }">
             {{ $t('projects.addCriterion') }}
           </button>
         </p>
@@ -59,10 +59,9 @@
             icon-right="edit"
             :label="c.name"
             :aria-label="$t('projects.editCriterion', { name: c.name })"
-            @click="editId = c.id"
+            @click="criterionEditor = { id: c.id }"
           />
         </div>
-        <criterion-editor v-if="editId !== null" :id="editId" @close="editId = null" />
         <q-markup-table flat bordered class="chronicles-table" :class="{ compact }">
           <thead>
             <tr>
@@ -79,7 +78,7 @@
                   icon="edit"
                   color="grey-7"
                   :aria-label="$t('projects.editCriterion', { name: c.name })"
-                  @click="editId = c.id"
+                  @click="criterionEditor = { id: c.id }"
                   ><q-tooltip>{{ $t('projects.editCriterion', { name: c.name }) }}</q-tooltip></q-btn
                 >
               </th>
@@ -131,22 +130,21 @@
   </DPage>
 </template>
 <script lang="ts">
-import { computed, defineComponent, ref } from 'vue';
+import { computed, defineComponent } from 'vue';
 import type { ProjectRow } from '@actograph/core';
 import { compactWorkspace } from 'src/composables/use-drawer';
 import { useProjects, editor } from 'src/composables/use-projects';
-import { project, view, unreadable } from 'src/composables/use-projects/data';
+import { criterionEditor, project, view, unreadable } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 import { useI18n } from 'vue-i18n';
 import { askDialog } from 'src/utils/dialog-promise';
 import ProjectHeader from './ProjectHeader.vue';
 import CompareBy from './CompareBy.vue';
-import CriterionEditor from './CriterionEditor.vue';
 import ProjectValue from './ProjectValue.vue';
 import ChronicleActionsMenu from '../home/_components/my-observations/ChronicleActionsMenu.vue';
 export default defineComponent({
   name: 'ProjectChroniclesPage',
-  components: { ProjectHeader, CompareBy, CriterionEditor, ProjectValue, ChronicleActionsMenu },
+  components: { ProjectHeader, CompareBy, ProjectValue, ChronicleActionsMenu },
   setup() {
     const p = useProjects(),
       { t } = useI18n();
@@ -194,7 +192,7 @@ export default defineComponent({
       example: computed(() => project.value.criteria[0]?.values[0]?.name ?? ''),
       canSecond: (o: ProjectRow) =>
         !!o.secondOf || (!references.value.has(o.observationId) && primary.value.length > 1),
-      editId: ref<string | null>(null),
+      criterionEditor,
       references,
       second,
       pick,

@@ -6,9 +6,9 @@ Un projet réunit des chroniques d’un même compte pour les comparer. Il poss�
 
 **Nouveau projet** ouvre la sélection des chroniques du compte. Une chronique peut participer à plusieurs projets. Ses relevés, son protocole et ses métadonnées restent indépendants des décisions de comparaison. Le menu d’une chronique permet aussi de l’ajouter à un projet. Le menu du projet permet de le renommer, de le décrire, de le copier ou de le supprimer.
 
-1. Dans **Chroniques**, créer un critère, lui donner des valeurs et les affecter. Les suggestions de noms sont facultatives. **Comparer par** choisit le regroupement. **Ne pas comparer** réunit toutes les chroniques admissibles. Une copie ou une fusion de chroniques reste hors projet jusqu’à un ajout explicite.
+1. Dans **Chroniques**, créer un critère, lui donner des valeurs et les affecter. Les suggestions de noms sont facultatives. **Comparer par** choisit le regroupement. **Ne pas comparer** réunit toutes les chroniques admissibles. Sans critère, la même liste propose d’en créer un : le choix reste toujours réversible. Une copie ou une fusion de chroniques reste hors projet jusqu’à un ajout explicite.
 2. Dans **Protocole**, répondre aux questions sur les observables partiellement couverts. Le menu d’une catégorie permet un rapprochement. On peut séparer des homonymes puis les réunir à nouveau.
-3. Dans **Graphe**, choisir les couleurs, le départ commun ou l’heure réelle, déplier les groupes et ouvrir une chronique. La vue en heure réelle indique les chroniques sans horloge civile. Le graphe s’exporte en SVG ou en PNG.
+3. Dans **Graphe**, chaque chronique garde [l’apparence de son propre graphe](#graphe-du-projet). Choisir le départ commun ou l’heure réelle, déplier les groupes et ouvrir une chronique. La vue en heure réelle indique les chroniques sans horloge civile. Le graphe s’exporte en SVG ou en PNG.
 4. Dans **Statistiques**, les points permettent de retrouver les chroniques qui composent la moyenne. L’ouverture d’une chronique donne accès à ses propres résultats et à un bouton de retour au projet. Les tableaux sont disponibles en CSV ou dans un classeur Excel à trois feuilles, dont une avec le détail par chronique.
 
 Sur petit écran web, la navigation se trouve en bas. Le bureau et le web utilisent le même [service du frontend](../../front/src/services/projects/index.service.ts). Les essais sont dans les fichiers `projects.test.ts` du core, `projects.spec.ts` et `projects-import.spec.ts` de l’API, `projets.spec.cjs` du web. Les [mesures](#mesures) restent facultatives et hors CI.
@@ -33,9 +33,20 @@ Préfixer par `/api` derrière le frontal web. Envoyer le JWT habituel et le sec
 
 `unreadable` liste les chroniques dont le protocole enregistré est illisible. Le projet les traite comme des chroniques sans protocole, les signale et permet de les retirer. L’export est refusé tant qu’elles y figurent. Sur le web, un seul import de projet s’exécute à la fois pour tout le serveur : le suivant reçoit 429 `PROJECT_IMPORT_BUSY` avant même l’envoi du fichier. Le fichier est lu dans un fil à part à la mémoire plafonnée, jamais dans le processus principal. Le bureau garde la lecture sur place.
 
-La liste donne déjà toutes les appartenances par `observationIds`, seconds codages compris, et leur nombre par `secondCodings`. Pour prévisualiser un ajout, envoyer les membres actuels et les candidats ensemble. Comparer les protocoles avec `projectOverlap(candidate,others)` qui donne `{same,common:string[]}` (noms des catégories avec un observable en commun, plus `extra` pour les noms propres au candidat, `missing` pour ceux qui lui manquent et `differences` leur total). Un tableau `common` vide laisse les graphes visibles. La sélection signale les paires de `duplicates` concernant un candidat. Cette détection est indicative. Elle cherche tous les relevés d’une séance dans une chronique plus longue, par noms et instants, relatifs au premier événement pour les chronomètres. Deux séances identiques peuvent coïncider et une retouche peut empêcher la reconnaissance. L’ajout reste possible. L’analyse exclut les seconds codages de cette recherche.
+La liste donne déjà toutes les appartenances par `observationIds`, seconds codages compris, et leur nombre par `secondCodings`. Pour prévisualiser un ajout, envoyer les membres actuels et les candidats ensemble. Comparer les protocoles avec `projectOverlap(candidate,others)` qui donne `{same,common:string[]}` (noms des catégories avec un observable en commun, plus `extra` pour les noms propres au candidat, `missing` pour ceux qui lui manquent et `differences` leur total). Un tableau `common` vide laisse les graphes visibles. La sélection signale les paires de `duplicates` concernant un candidat. Cette détection est indicative. Elle cherche tous les relevés d’une séance dans une chronique plus longue, par noms et instants, relatifs au premier événement pour les chronomètres. Deux séances identiques peuvent coïncider et une retouche peut empêcher la reconnaissance. L’ajout reste possible. `kind` distingue les mêmes relevés (`same`), une chronique contenue dans une autre (`inside`) et une séance en commun (`partial`). `projectDuplicateGroups` les réunit pour l’écran, qui nomme les chroniques, les ouvre et permet de les retirer du projet. L’analyse exclut les seconds codages de cette recherche.
 
 `projectMessages[lang]` fournit les messages métier en français et en anglais. `PROJECT_CRITERIA` fournit les suggestions de noms sans créer de critères. `PROJECT_DUPLICATE`, `PROJECT_SMALL_SAMPLE` et `PROJECT_OWN` fournissent les avertissements de double comptage, de petit effectif et de profil propre.
+
+### Graphe du projet
+
+**Une chronique garde dans un projet l’apparence de son propre graphe** : traits, frises, arrière-plans, traits verticaux, motifs, couleurs, épaisseurs, étiquettes, hauteurs, groupes, catégories masquées et annotations. Deux chroniques aux affichages différents gardent chacune le leur. Seuls l’échelle de temps et l’alignement de l’axe vertical sont communs, pour que les chroniques se comparent. Le graphe d’une chronique n’est donc jamais redessiné autrement : c’est le même moteur qui le produit.
+
+Ce que l’utilisateur choisit dans le graphe du projet s’applique à toutes ses chroniques, sans modifier leurs graphes : couleur d’un observable (`colors`), mode d’une catégorie continue, hauteur des frises (`friezeHeight`), catégorie masquée. **Revenir à l’affichage des chroniques** efface ces choix.
+
+- `projectImposedMode` dit si un mode a été choisi. Jusqu’à la version 3.4.3, `mode:'frieze'` était enregistré sans choix de l’utilisateur : seul, il vaut « comme dans la chronique ». Un choix s’écrit avec `imposed:true`. Un ancien `mode:'normal'` reste un choix.
+- `visible:true` garde une catégorie masquée dans les chroniques qui la masquent, sauf si toutes la masquent.
+- Le graphe s’appuie sur `HostRow` et `measureHostRow` de `@actograph/graph` : le moteur du graphe, sans canevas, rend le SVG d’une chronique entre deux abscisses et sur une plage de temps données. `host-row.test.ts` vérifie que les formes et les noms sont ceux du graphe de la chronique. Les relevés sont lus quand la chronique arrive à l’écran.
+- La légende montre plusieurs couleurs pour un observable quand les chroniques n’ont pas la même. Les statistiques gardent une seule couleur par observable, distincte des autres de sa catégorie.
 
 ### Modèle et modifications
 
@@ -43,14 +54,15 @@ Les types publics viennent de [@actograph/core](../../packages/core/src/projects
 
 ```ts
 type Summary = { id:number, name:string, description:string, updatedAt:string, observationIds:number[], secondCodings:number }
-type Duplicate = { sourceId:number, mergedId:number }
+type Duplicate = { sourceId:number, mergedId:number, kind:'same'|'inside'|'partial' }
 type Label = { id:string, name:string }
 type Criterion = Label & { values:Label[] }
 type Settings = { includePauses:boolean, includeSessionGaps:boolean }
 type Display = {
-  base:'start'|'clock', height:number,
+  base:'start'|'clock', height:number, // ancienne hauteur commune, conservée sans effet
+  friezeHeight?:number, // 12 à 80, absent : celle de chaque chronique
   colors:Record<string,string>,
-  categories:Record<string,{visible:boolean,mode:'normal'|'frieze'}>
+  categories:Record<string,{visible:boolean,mode:'normal'|'frieze',imposed?:true}>
 }
 type Member = {
   observationId:number, values:Record<string,string>, secondOf:number|null,

@@ -1,4 +1,4 @@
-import { axis, bounds, categoryVisible, layout, paths, recordedName, shortNames } from './layout';
+import { axis, bounds, layout, recordedName, segmentAt, shortNames } from './layout';
 import {
   emptyProject,
   analyzeProject,
@@ -30,8 +30,8 @@ function fixture(n: number) {
 it('keeps the civil day beyond midnight and skips stopwatch rows', () => {
   const view = fixture(2);
   expect(bounds(view.rows, 'clock')).toEqual({ startMs: 86370000, endMs: 86430000 });
-  const result = layout(view, { ...view.protocol.data.display, base: 'clock' }, new Set(), '');
-  expect(result.blocks[0].rows.map((r) => r.bands.length)).toEqual([1]);
+  const result = layout(view, 'clock', new Set(), '', () => 100);
+  expect(result.blocks[0].rows.map((r) => r.row.observationId)).toEqual([1]);
   expect(result.blocks[0].count).toBe(1);
 });
 it('identifies the recorded observable of each simultaneous category', () => {
@@ -53,43 +53,28 @@ it('identifies the recorded observable of each simultaneous category', () => {
     'Y',
   ]);
 });
-it('collapses 300 rows without drawing segments and clips a zoomed band', () => {
-  const view = fixture(300),
-    display = view.protocol.data.display;
+it('gives each chronicle the height of its own graph, and nothing to a closed group', () => {
+  const view = fixture(300);
   expect(view.collapse).toBe(true);
-  expect(layout(view, display, new Set([null]), '').blocks[0].rows).toHaveLength(0);
-  const rows = layout(view, display, new Set(), '').blocks[0].rows;
+  expect(layout(view, 'start', new Set([null]), '', () => 100).blocks[0].rows).toHaveLength(0);
+  const { rows } = layout(view, 'start', new Set(), '', (row) => row.observationId * 10).blocks[0];
   expect(rows).toHaveLength(300);
-  const scale = axis(360, { startMs: 500, endMs: 800 });
-  expect(paths(rows[0].row, rows[0].bands[0], display, scale).shapes[0].d).toContain('M94 40h242');
-  expect(scale.ticks.length).toBeLessThan(6);
+  expect(rows[1].height - rows[0].height).toBe(10);
+  expect(rows[2].y).toBe(rows[1].y + rows[1].height);
+  expect(axis(360, { startMs: 500, endMs: 800 }, 94).ticks.length).toBeLessThan(6);
 });
-
-it('opens on the first continuous category and the punctual ones, and respects a saved choice', () => {
-  const view = fixture(2);
-  const base = view.protocol.categories[0];
-  const second = { ...base, key: 'second', kind: 'continuous' as const };
-  const third = { ...base, key: 'third', kind: 'continuous' as const };
-  const event = { ...base, key: 'event', kind: 'discrete' as const };
-  const list = [base, second, third, event];
-  const rows = view.rows.map((r) => ({ ...r, segments: { ...r.segments, third: [] } }));
-  const shown = (display: typeof view.protocol.data.display) =>
-    list.map((c) => categoryVisible({ rows, protocol: { categories: list } }, display, c));
-  const display = { ...view.protocol.data.display, categories: {} };
-  expect(shown(display)).toEqual([true, false, false, true]);
-  const saved = {
-    ...display,
-    categories: {
-      second: { visible: true, mode: 'frieze' as const },
-      [base.key]: { visible: false, mode: 'frieze' as const },
-    },
-  };
-  expect(shown(saved)).toEqual([false, true, false, true]);
-  // A chronicle that has only a later category still shows something.
-  const only = rows.map((r) => ({ ...r, segments: { third: [] } }));
-  expect(
-    list.map((c) => categoryVisible({ rows: only, protocol: { categories: list } }, display, c))
-  ).toEqual([true, false, true, true]);
+it('finds the segment under the pointer, or the nearest one', () => {
+  const [row] = fixture(1).rows;
+  const scale = axis(324, { startMs: 0, endMs: 1000 }, 100);
+  const at = (x: number) =>
+    segmentAt(
+      { ...row, segments: { k: [{ start: 0, end: 200 }, { start: 600, end: 1000 }] } } as never,
+      'k',
+      'start',
+      scale,
+      x
+    );
+  expect([at(110), at(150), at(190), at(299)]).toEqual([0, 0, 1, 1]);
 });
 it('shortens names without the shared start or the value of the group, never into duplicates', () => {
   const row = (id: number, name: string) => ({ observationId: id, source: { name } }) as never;

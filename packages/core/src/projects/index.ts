@@ -1,6 +1,7 @@
-export { emptyProject, projectName, ProjectError } from './model';
+export { emptyProject, projectImposedMode, projectName, ProjectError } from './model';
 export type {
   Project,
+  ProjectCategoryDisplay,
   ProjectCriterion,
   ProjectData,
   ProjectDisplay,

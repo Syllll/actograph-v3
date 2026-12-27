@@ -1,0 +1,96 @@
+import {
+  analyzeProject,
+  DisplayModeEnum,
+  editProject,
+  emptyProject,
+  ProtocolItemActionEnum,
+  type IGraphPreferences,
+  type ProjectChronicle,
+  type ProjectDisplay,
+} from '@actograph/core';
+import { chronicleDisplay, hasOwnDisplay } from './chronicle';
+
+function chronicle(id: number, preferences: IGraphPreferences, color: string): ProjectChronicle {
+  return {
+    id,
+    name: String(id),
+    parcours: false,
+    status: 'ready',
+    elapsed: 1000,
+    startMs: 0,
+    timeZone: 'UTC',
+    pauses: [],
+    gaps: [],
+    totalReadings: 3,
+    itemIds: ['x' + id],
+    periods: [[0, 0, 1000, 0]],
+    graphMeta: { graphFriezeHeight: 10 + id },
+    items: [
+      {
+        id: 'a' + id,
+        name: 'A',
+        action: ProtocolItemActionEnum.Continuous,
+        graphPreferences: { ...preferences, color },
+        children: [{ id: 'x' + id, name: 'X' }],
+      },
+    ] as ProjectChronicle['items'],
+  };
+}
+function setup(display: Partial<ProjectDisplay> = {}, hiddenIn: number[] = []) {
+  const sources = [
+    chronicle(1, { displayMode: DisplayModeEnum.Normal, visible: !hiddenIn.includes(1) }, '#ff0000'),
+    chronicle(2, { displayMode: DisplayModeEnum.Frieze, visible: !hiddenIn.includes(2) }, '#0000ff'),
+  ];
+  const data = editProject(emptyProject('Test'), sources, { add: [1, 2] });
+  const view = analyzeProject(data, sources);
+  const full = { ...view.protocol.data.display, ...display };
+  const own = chronicleDisplay(view, full);
+  const drawn = view.rows.map((row) => {
+    const o = own.graph(row) as unknown as {
+      protocol: { items: ProjectChronicle['items'] };
+      meta: Record<string, unknown>;
+    };
+    const [item] = o.protocol.items;
+    const { displayMode, visible } = item.graphPreferences ?? {};
+    return [displayMode, visible, o.meta.graphFriezeHeight, item.children?.[0].graphPreferences?.color];
+  });
+  return { view, own, drawn, key: view.protocol.categories[0].key, code: view.protocol.categories[0].codes[0].key };
+}
+const { key, code } = setup();
+
+it('keeps lines as lines, friezes as friezes, and the settings of each chronicle', () => {
+  const { own, drawn, view } = setup();
+  expect(drawn).toEqual([
+    ['normal', true, 11, undefined],
+    ['frieze', true, 12, undefined],
+  ]);
+  expect(own.colors(view.rows).get(code)).toEqual(['#ff0000', '#0000ff']);
+  expect(hasOwnDisplay(view.protocol.data.display)).toBe(false);
+});
+it('does not take the former automatic frieze for a choice of the user', () => {
+  const old = { categories: { [key]: { visible: true, mode: 'frieze' as const } }, height: 28 };
+  expect(setup(old).drawn.map((x) => x[0])).toEqual(['normal', 'frieze']);
+  expect(hasOwnDisplay({ ...setup().view.protocol.data.display, ...old })).toBe(false);
+});
+it('applies to every chronicle what the user chose for the project', () => {
+  const { drawn } = setup({
+    friezeHeight: 50,
+    colors: { [code]: '#123456' },
+    categories: { [key]: { visible: true, mode: 'frieze', imposed: true } },
+  });
+  expect(drawn).toEqual([
+    ['frieze', true, 50, '#123456'],
+    ['frieze', true, 50, '#123456'],
+  ]);
+  expect(setup({ categories: { [key]: { visible: false, mode: 'frieze' } } }).drawn.map((x) => x[1])).toEqual([
+    false,
+    false,
+  ]);
+});
+it('leaves a category hidden where its chronicle hides it, and shows one hidden everywhere on request', () => {
+  const chosen = { categories: { [key]: { visible: true, mode: 'frieze' as const } } };
+  expect(setup({}, [2]).own.categoryVisible(key)).toBe(true);
+  expect(setup(chosen, [2]).drawn.map((x) => x[1])).toEqual([true, false]);
+  expect(setup({}, [1, 2]).own.categoryVisible(key)).toBe(false);
+  expect(setup(chosen, [1, 2]).drawn.map((x) => x[1])).toEqual([true, true]);
+});

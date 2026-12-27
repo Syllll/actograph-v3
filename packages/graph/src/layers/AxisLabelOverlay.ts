@@ -39,6 +39,8 @@ export interface AxisLabelOverlayProjectors {
   worldToOverlay: (p: { x: number; y: number }) => { x: number; y: number };
 }
 
+const isStraight = (descriptor: AxisLabelDescriptor) => descriptor.angleDeg === 0;
+
 export class AxisLabelOverlay {
   readonly container: Container;
   private worldToOverlay: AxisLabelOverlayProjectors['worldToOverlay'] | null = null;
@@ -130,7 +132,8 @@ export class AxisLabelOverlay {
       const overlayPos = this.projectDescriptor(descriptor);
 
       let text = this.labelById.get(descriptor.id);
-      if (!text || options.recreate) {
+      // Pixi lit `roundPixels` une seule fois : un libellé qui se redresse est recréé.
+      if (!text || options.recreate || text.roundPixels !== isStraight(descriptor)) {
         if (text) {
           this.destroyLabel(text);
         }
@@ -222,6 +225,8 @@ export class AxisLabelOverlay {
       },
     });
     text.eventMode = 'none';
+    // Posé entre deux pixels, un nom droit est flou et paraît plus gras que ses voisins.
+    text.roundPixels = isStraight(descriptor);
     return text;
   }
 

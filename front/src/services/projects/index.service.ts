@@ -1,7 +1,7 @@
 import type { AxiosInstance } from 'axios';
 import { api } from '@lib-improba/boot/axios';
 import httpUtils from '@services/utils/http.utils';
-import type { Project, ProjectChronicle, ProjectEdit, ProjectSource } from '@actograph/core';
+import type { Project, ProjectChronicle, ProjectDuplicate, ProjectEdit, ProjectSource } from '@actograph/core';
 import { ProjectError, projectFileMaxBytes } from '@actograph/core';
 import { isWeb } from 'src/platform/runtime';
 import { observationService } from '@services/observations/index.service';
@@ -11,11 +11,10 @@ export type Summary = Pick<Project, 'id' | 'name' | 'description' | 'updatedAt'>
   observationIds: number[];
   secondCodings: number;
 };
-export type Duplicate = { sourceId: number; mergedId: number };
 export type Snapshot = {
   project: Project;
   chronicles: ProjectChronicle[];
-  duplicates: Duplicate[];
+  duplicates: ProjectDuplicate[];
   /** Chronicles whose protocol cannot be read: they stay in the project, counted as empty. */
   unreadable?: number[];
 };
@@ -33,7 +32,7 @@ export const projectService = {
   },
   async preview(observationIds: number[]) {
     return (
-      await (api() as AxiosInstance).post<{ sources: ProjectSource[]; duplicates: Duplicate[] }>(
+      await (api() as AxiosInstance).post<{ sources: ProjectSource[]; duplicates: ProjectDuplicate[] }>(
         url('/preview'),
         { observationIds },
         slow

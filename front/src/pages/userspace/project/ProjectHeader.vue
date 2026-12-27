@@ -15,18 +15,33 @@
     </div>
     <div v-if="snapshot?.duplicates.length" class="dup" role="status">
       <q-icon name="warning" /> {{ messages.PROJECT_DUPLICATE }}
+      <button type="button" class="dup__link" @click="duplicates = true">{{ $t('projects.dupShow') }}</button>
     </div>
+    <duplicates-dialog v-model="duplicates" />
+    <criterion-editor v-if="criterionEditor" v-bind="criterionEditor" @close="criterionEditor = undefined" />
   </header>
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue';
+import { defineComponent, onBeforeUnmount, ref } from 'vue';
 import ProjectChip from './ProjectChip.vue';
-import { current, snapshot, useProjectData } from 'src/composables/use-projects/data';
+import CriterionEditor from './CriterionEditor.vue';
+import DuplicatesDialog from './DuplicatesDialog.vue';
+import { criterionEditor, current, snapshot, useProjectData } from 'src/composables/use-projects/data';
 import { editor } from 'src/composables/use-projects';
 export default defineComponent({
-  components: { ProjectChip },
-  setup: () => ({ editor, project: current, snapshot, messages: useProjectData().messages }),
+  components: { ProjectChip, CriterionEditor, DuplicatesDialog },
+  setup() {
+    onBeforeUnmount(() => (criterionEditor.value = undefined));
+    return {
+      editor,
+      project: current,
+      snapshot,
+      messages: useProjectData().messages,
+      criterionEditor,
+      duplicates: ref(false),
+    };
+  },
 });
 </script>
 
@@ -35,6 +50,16 @@ export default defineComponent({
   background: var(--notice-bg);
   color: var(--notice-text);
   padding: 4px 12px;
+  &__link {
+    border: 0;
+    background: none;
+    padding: 4px 2px;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    color: inherit;
+    cursor: pointer;
+  }
 }
 .project-header-bar {
   flex: 0 0 auto;

@@ -4,7 +4,6 @@ import {
   type ProjectDisplay,
   type ProjectRow,
   type ProjectSegment,
-  type ProjectCategory,
 } from '@actograph/core';
 export interface Range {
   startMs: number;
@@ -38,29 +37,6 @@ export function bounds(rows: ProjectRow[], base: ProjectDisplay['base']): Range 
   }
   if (!Number.isFinite(startMs)) startMs = 0;
   return { startMs, endMs: Math.max(startMs + 1, endMs) };
-}
-type CategoryView = { rows: ProjectRow[]; protocol: { categories: ProjectCategory[] } };
-const defaults = new WeakMap<CategoryView, Set<string>>();
-/** What opens on screen: the punctual categories and the first continuous one,
- * plus the first continuous category of any chronicle that would show nothing. */
-function defaultCategories(view: CategoryView) {
-  let keys = defaults.get(view);
-  if (keys) return keys;
-  const all = view.protocol.categories;
-  const continuous = all.filter((c) => c.kind === 'continuous');
-  keys = new Set(all.filter((c) => c.kind === 'discrete').map((c) => c.key));
-  if (continuous[0]) keys.add(continuous[0].key);
-  for (const row of view.rows) {
-    if (continuous.some((c) => keys!.has(c.key) && row.segments[c.key])) continue;
-    const first = continuous.find((c) => row.segments[c.key]);
-    if (first) keys.add(first.key);
-  }
-  defaults.set(view, keys);
-  return keys;
-}
-/** A saved choice of the user always wins. */
-export function categoryVisible(view: CategoryView, display: ProjectDisplay, cat: ProjectCategory) {
-  return display.categories[cat.key]?.visible ?? defaultCategories(view).has(cat.key);
 }
 
 /** Names shortened for the screen: what every chronicle shares at the start
@@ -98,12 +74,13 @@ export function shortNames(groups: { name: string | null; items: ProjectRow[] }[
   return result;
 }
 
-/** Height of the time axis drawn under the bands. */
+/** Height of the time axis drawn under the graphs. */
 export const AXIS_HEIGHT = 72;
+/** Room of the chronicle name above its graph. */
+export const NAME_HEIGHT = 24;
 
-export function axis(width: number, { startMs, endMs }: Range, wide = 0) {
-  const left = Math.max(width < 520 ? 94 : 157, wide),
-    right = width - 24;
+export function axis(width: number, { startMs, endMs }: Range, left: number) {
+  const right = Math.max(left + 1, width - 24);
   const span = Math.max(1, endMs - startMs);
   const x = (t: number) => left + ((t - startMs) / span) * (right - left);
   const spacing = span / Math.max(1, Math.floor((right - left) / 75));
@@ -123,21 +100,23 @@ export function axis(width: number, { startMs, endMs }: Range, wide = 0) {
       (step < 1000 ? '.' + String(t % 1000).padStart(3, '0') : '');
     ticks.push({ x: x(t), label });
   }
-  return { left, right, x, ticks };
+  return { left, right, startMs, endMs, x, ticks };
 }
+
+/** Where each chronicle goes, from the height its own graph needs. */
 export function layout(
   view: ProjectAnalysis,
-  display: ProjectDisplay,
+  base: ProjectDisplay['base'],
   closed: Set<string | null>,
   unset: string,
+  heightOf: (row: ProjectRow) => number,
   labels?: Map<number, string>
 ) {
   let y = 10;
-  const categories = view.protocol.categories.filter((c) => categoryVisible(view, display, c));
   const groups = [...view.groups];
   if (view.unset.length) groups.push({ key: '', name: unset, items: view.unset });
   const blocks = groups
-    .map((g) => ({ ...g, items: g.items.filter((row) => position(row, display.base, 0) !== null) }))
+    .map((g) => ({ ...g, items: g.items.filter((row) => position(row, base, 0) !== null) }))
     .filter((g) => g.items.length)
     .map((g) => {
       const top = y;
@@ -146,27 +125,11 @@ export function layout(
         ? []
         : g.items.map((row) => {
             const start = y;
-            const bands = [];
-            for (const cat of categories) {
-              if (!row.segments[cat.key]) continue;
-              const mode = cat.kind === 'discrete' ? 'dots' : display.categories[cat.key]?.mode ?? 'frieze';
-              const h: number =
-                mode === 'dots'
-                  ? 12
-                  : mode === 'normal'
-                  ? Math.max(1, cat.codes.length) * 12
-                  : bands.length
-                  ? Math.min(display.height, 14)
-                  : display.height;
-              bands.push({ cat, y, h, mode });
-              y += h + 4;
-            }
-            y = Math.max(y, start + 28) + 9;
+            y += NAME_HEIGHT + heightOf(row) + 14;
             return {
               row,
               y: start,
               height: y - start,
-              bands,
               label: labels?.get(row.observationId) ?? row.source.name,
             };
           });
@@ -174,42 +137,26 @@ export function layout(
     });
   return { blocks, height: y };
 }
+export type GraphRowPlace = ReturnType<typeof layout>['blocks'][number]['rows'][number];
 
-// Geometry is computed only for bands in the viewport. One path per code.
-export function paths(
+/** Segment under the pointer, or the nearest one. */
+export function segmentAt(
   row: ProjectRow,
-  band: { cat: ProjectCategory; y: number; h: number; mode: string },
-  display: ProjectDisplay,
-  scale: ReturnType<typeof axis>
+  category: string,
+  base: ProjectDisplay['base'],
+  scale: ReturnType<typeof axis>,
+  x: number
 ) {
-  const codes = new Map(
-    band.cat.codes.map((c, i) => [c.key, { key: c.key, color: c.color, d: '', level: i }])
-  );
-  const at = (t: number) => Math.round(scale.x(position(row, display.base, t) ?? 0) * 10) / 10;
-  let prevY = 0,
-    lastEnd = -1,
-    lastSession = -1,
-    steps = '';
-  for (const s of row.segments[band.cat.key]) {
-    const item = codes.get(s.code);
-    if (!item) continue;
-    const x = at(s.start),
-      end = s.start === s.end ? x : at(s.end);
-    if (x > scale.right || end < scale.left) continue;
-    const a = Math.max(x, scale.left),
-      w = Math.max(0.6, Math.min(end, scale.right) - a);
-    if (band.mode === 'dots')
-      item.d += 'M' + (a - 2.6) + ' ' + (band.y + 6) + 'a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0';
-    else {
-      const normal = band.mode === 'normal';
-      const y = band.y + (normal ? item.level * 12 + 4 : 0);
-      if (normal && s.start === lastEnd && s.session === lastSession)
-        steps += 'M' + a + ' ' + prevY + 'V' + y;
-      item.d += 'M' + a + ' ' + y + 'h' + w + 'v' + (normal ? 3 : band.h) + 'H' + a + 'Z';
-      lastEnd = s.end;
-      lastSession = s.session;
-      prevY = y;
+  let index = 0,
+    distance = Infinity;
+  row.segments[category]?.forEach((s, i) => {
+    const a = scale.x(position(row, base, s.start) ?? 0),
+      b = scale.x(position(row, base, s.end) ?? 0);
+    const d = Math.max(0, a - x, x - b);
+    if (d < distance) {
+      index = i;
+      distance = d;
     }
-  }
-  return { steps, shapes: [...codes.values()].filter((c) => c.d) };
+  });
+  return index;
 }

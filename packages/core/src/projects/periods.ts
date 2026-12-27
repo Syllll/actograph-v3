@@ -25,6 +25,9 @@ export interface ProjectChronicle extends ProjectSource {
   gaps: ProjectInterval[];
   itemIds: string[];
   periods: ProjectPeriod[];
+  mode?: ObservationModeEnum | null;
+  /** Settings of its own graph, as stored in the chronicle. */
+  graphMeta?: Record<string, unknown>;
 }
 export interface ProjectObservation {
   id: number;
@@ -45,17 +48,31 @@ export function projectSource(o: ProjectObservation): ProjectSource {
       name: c.name,
       type: c.type,
       action: c.action,
+      meta: c.meta,
+      graphPreferences: c.graphPreferences,
       children: (c.children ?? []).map((x) => ({
         id: x.id,
         type: x.type,
         name: x.name,
         meta: x.meta?.role === 'stateEnd' ? { role: 'stateEnd' } : undefined,
-        graphPreferences: x.graphPreferences?.color
-          ? { color: x.graphPreferences.color }
-          : undefined,
+        graphPreferences: x.graphPreferences,
       })),
     })),
   };
+}
+
+const GRAPH_META = [
+  'annotations',
+  'categoryGroups',
+  'endRequired',
+  'entryMode',
+  'timeDisplayFormat',
+  'timeZone',
+];
+function graphMeta(meta: ProjectObservation['meta']) {
+  return Object.fromEntries(
+    Object.entries(meta ?? {}).filter(([k]) => k.startsWith('graph') || GRAPH_META.includes(k)),
+  );
 }
 
 /** One sorted boundary list per category, including explicit ends and STOP.
@@ -88,6 +105,8 @@ export function prepareProjectChronicle(
     gaps: calculateSessionGaps(rows).map(relative),
     itemIds: [],
     periods: [],
+    mode: o.mode,
+    graphMeta: graphMeta(o.meta),
   };
   if (!end || source.parcours) return result;
   for (const category of source.items) {

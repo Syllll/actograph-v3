@@ -1,13 +1,24 @@
 import { ProjectChronicle } from './periods';
 import { ProjectData, required } from './model';
 
+/** `same`: both hold the same readings. `inside`: all the readings of the source
+ * are in the other one. `partial`: at least one whole recording of the source is. */
+export type ProjectDuplicate = {
+  sourceId: number;
+  mergedId: number;
+  kind: 'same' | 'inside' | 'partial';
+};
+export type ProjectDuplicateGroup =
+  | { kind: 'same'; ids: number[] }
+  | { kind: 'inside'; into: number; ids: number[]; partial: number[] };
+
 /** Look for a whole source session inside a longer recording. Calendar
  * timestamps survive overlapping merges. Stopwatch sessions can be shifted
  * but keep the spacing of their events. This is a warning, not proof. */
 export function projectDuplicates(data: ProjectData, sources: ProjectChronicle[]) {
   const active = new Set(data.members.filter((m) => !m.secondOf).map((m) => m.observationId));
   const candidates = sources.filter((o) => active.has(o.id) && o.status === 'ready');
-  const hits = new Map<string, { sourceId: number; mergedId: number }>();
+  const hits = new Map<string, ProjectDuplicate>();
   const entries = candidates.map((o) => {
     const names = new Map(
       o.items.flatMap((c) => (c.children ?? []).map((x) => [x.id, x.name] as const)),
@@ -41,8 +52,42 @@ export function projectDuplicates(data: ProjectData, sources: ProjectChronicle[]
         continue;
       // A stopwatch session of one or two readings fits inside any recording.
       const least = a.o.timeZone === null ? 3 : 1;
-      if (a.sets.some((list) => list.length >= least && list.every((k) => b.keys.has(k))))
-        hits.set(a.o.id + '/' + b.o.id, { sourceId: a.o.id, mergedId: b.o.id });
+      const found = a.sets.filter((list) => list.every((k) => b.keys.has(k)));
+      if (!found.some((list) => list.length >= least)) continue;
+      const inside = found.length === a.sets.length;
+      const same = inside && b.sets.every((list) => list.every((k) => a.keys.has(k)));
+      hits.set(a.o.id + '/' + b.o.id, {
+        sourceId: a.o.id,
+        mergedId: b.o.id,
+        kind: same ? 'same' : inside ? 'inside' : 'partial',
+      });
     }
   return [...hits.values()];
+}
+
+/** The pairs as a person reads them: each set of identical chronicles once, then
+ * each chronicle that holds the readings of others. */
+export function projectDuplicateGroups(pairs: ProjectDuplicate[]): ProjectDuplicateGroup[] {
+  const copies = new Map<number, number[]>();
+  for (const { sourceId: a, mergedId: b, kind } of pairs) {
+    if (kind !== 'same') continue;
+    const ids = [...new Set([...(copies.get(a) ?? [a]), ...(copies.get(b) ?? [b])])];
+    for (const id of ids) copies.set(id, ids);
+  }
+  const groups: ProjectDuplicateGroup[] = [...new Set(copies.values())].map((ids) => ({
+    kind: 'same',
+    ids,
+  }));
+  const holders = new Map<number, Extract<ProjectDuplicateGroup, { kind: 'inside' }>>();
+  for (const { sourceId, mergedId, kind } of pairs) {
+    if (kind === 'same') continue;
+    // Copies of the holder are already listed together.
+    const into = copies.get(mergedId)?.[0] ?? mergedId;
+    const holder = holders.get(into) ?? { kind: 'inside', into, ids: [], partial: [] };
+    holders.set(into, holder);
+    if (holder.ids.includes(sourceId)) continue;
+    holder.ids.push(sourceId);
+    if (kind === 'partial') holder.partial.push(sourceId);
+  }
+  return [...groups, ...holders.values()];
 }

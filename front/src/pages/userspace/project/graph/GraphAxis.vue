@@ -13,7 +13,7 @@
       <line :x1="tick.x" :x2="tick.x" y1="0" y2="8" stroke="#111" />
       <text :transform="`translate(${tick.x - 5} 20) rotate(45)`">{{ tick.label }}</text>
     </g>
-    <text :x="width - 12" :y="AXIS_HEIGHT - 6" text-anchor="end" font-style="italic" font-size="11" fill="#586474">
+    <text :x="width - 12" :y="AXIS_HEIGHT - 10" text-anchor="end" font-style="italic" font-size="11" fill="#586474">
       {{ $t(base === 'clock' ? 'projects.axisClock' : 'projects.axisElapsed') }}
     </text>
   </g>

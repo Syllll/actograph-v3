@@ -1,6 +1,7 @@
 import { ProtocolItemActionEnum } from '../enums';
 import { splitCategoryObservables } from '../statistics';
 import { normalizeGraphColor } from '../utils/graph-color';
+import { mergeGraphPreferences } from '../utils/graph-preferences';
 import { farthestColor, isDistinctColor, PROJECT_POINT_COLOR } from './colors';
 import { ProjectData, ProjectSource, ProjectMember, projectName, check, required } from './model';
 import { IProtocolItem } from '../types';
@@ -29,13 +30,15 @@ export interface ProjectProtocol {
 interface Entry {
   member: ProjectMember;
   item: IProtocolItem;
+  /** Its category: an observable without a colour takes the one of the category. */
+  parent?: IProtocolItem;
   category: string | null;
   kind: ProjectNode['kind'];
   old?: string;
 }
 export const projectColor = /^#[\da-f]{6}$/i;
-function sourceColor(item: IProtocolItem) {
-  const value = item.graphPreferences?.color;
+function sourceColor({ item, parent }: Entry) {
+  const value = mergeGraphPreferences(parent?.graphPreferences, item.graphPreferences)?.color;
   const normalized = typeof value === 'string' ? normalizeGraphColor(value, '') : '';
   return projectColor.test(normalized) ? normalized : undefined;
 }
@@ -114,7 +117,7 @@ export function reconcileProject(input: ProjectData, sources: ProjectSource[]): 
       const { id: itemId, name } = e.item;
       e.member.bindings.push([itemId, node.key]);
       node.sources.push({ observationId: e.member.observationId, itemId, name });
-      node.color ??= sourceColor(e.item);
+      node.color ??= sourceColor(e);
       const to = input.links[node.key];
       const other = nodes.get(to);
       if (
@@ -137,6 +140,7 @@ export function reconcileProject(input: ProjectData, sources: ProjectSource[]): 
     for (const item of splitCategoryObservables(e.item).stateObservables) {
       children.push({
         item,
+        parent: e.item,
         member: e.member,
         kind: e.kind,
         category: target(node),
@@ -156,7 +160,7 @@ export function reconcileProject(input: ProjectData, sources: ProjectSource[]): 
   }
   const preferred = new Map<string, string>();
   for (const e of children) {
-    const value = sourceColor(e.item);
+    const value = sourceColor(e);
     if (!value) continue;
     const key = target(required(childNodes.get(e)));
     if (!preferred.has(key)) preferred.set(key, value);

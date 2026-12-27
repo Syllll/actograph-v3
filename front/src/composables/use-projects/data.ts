@@ -22,6 +22,8 @@ export const snapshot = shallowRef<Snapshot>();
 export const current = computed(() => snapshot.value?.project);
 export const projectsOf = (id: number) => summaries.value.filter((p) => p.observationIds.includes(id));
 export const busy = ref(false);
+/** Criterion being edited: '' for a new one, `compare` when it is meant to compare by it. */
+export const criterionEditor = shallowRef<{ id: string; compare?: boolean }>();
 let loadId = 0,
   listId = 0;
 export function reset() {
@@ -30,6 +32,7 @@ export function reset() {
   snapshot.value = undefined;
   prepared.value = undefined;
   summaries.value = [];
+  criterionEditor.value = undefined;
 }
 
 const prepared = shallowRef<ReturnType<typeof projectRows>>();

@@ -234,6 +234,13 @@ describe('YAxis : groupes de catégories', () => {
     expect(descriptor).toMatchObject({ text: 'Emploi', fontWeight: 'bold', anchorX: 1 });
   });
 
+  it('écrit le nom d’une frise et ceux des observables avec le même poids', () => {
+    const names = layout(protocolItems({})).axis.getLabelDescriptors().filter((d) => d.kind === 'y-tick');
+    expect(names.map((d) => d.text)).toContain('Catégorie b');
+    expect(names.map((d) => d.text)).toContain('A1');
+    expect(new Set(names.map((d) => d.fontWeight))).toEqual(new Set(['normal']));
+  });
+
   it('laisse une marge sous la flèche au titre du groupe du haut, en gras droit atténué', () => {
     const withTitles = layout(protocolItems({ a: 'Emploi', b: 'Lieu', c: 'Lieu' }), {
       categoryGroups: [{ name: 'Emploi', showTitle: true }, { name: 'Lieu', showTitle: true }],

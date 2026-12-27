@@ -288,3 +288,65 @@ test('les flèches du projet passent du graphe à l’Atelier pour un membre con
   await expect(nav).not.toContainText('Atelier');
   expect(unexpected).toEqual([]);
 });
+
+test('sans critère, « Comparer par » propose d’en créer un, et le choix reste réversible', async ({ page }) => {
+  const unexpected = [];
+  page.on('pageerror', error => unexpected.push(error.message));
+  await openPair(page, 969);
+  const nav = name => page.locator('.project-nav-steps').getByText(name, { exact: true }).click();
+  const option = name => page.getByRole('option', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  const create = 'Créer un critère pour comparer…';
+  const cards = page.locator('.compare-by');
+
+  await nav('Statistiques');
+  await cards.click();
+  await option('Ne pas comparer').click();
+  await cards.click();
+  await option(create).click();
+  await dialog.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(cards).toContainText('Ne pas comparer');
+
+  await nav('Graphe');
+  await page.getByRole('button', { name: 'Affichage', exact: true }).click();
+  await cards.click();
+  await option(create).click();
+  await dialog.locator('input').first().fill('Moment');
+  for (const [i, name] of ['Avant', 'Après'].entries()) await dialog.getByLabel('Valeur ' + (i + 1)).fill(name);
+  await dialog.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page).toHaveURL(/userspace\/project\/chronicles$/);
+  await expect(page.getByText('Donnez maintenant une valeur à chaque chronique')).toBeVisible();
+  await expect(cards).toContainText('Moment');
+  for (const name of ['Ne pas comparer', 'Moment']) {
+    await cards.click();
+    await option(name).click();
+    await expect(cards).toContainText(name);
+  }
+  expect(unexpected).toEqual([]);
+});
+
+test('l’alerte de double comptage nomme les chroniques et permet d’en retirer une', async ({ page }) => {
+  await login(page, 970);
+  const ids = [];
+  for (const name of ['Matin', 'Copie de Matin']) ids.push(await seed(page, name, 'Lire', 15, 60));
+  ids.push(await seed(page, 'Soir', 'Déchiffrer', 12, 60));
+  const response = await page.request.post(origin + '/api/projects', {
+    headers: await auth(page), data: { name: 'Copies', add: ids },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  await page.reload();
+  await page.locator('.observation-item').getByText('Copies', { exact: true }).click();
+  await page.locator('.project-nav-steps').getByText('Chroniques', { exact: true }).click();
+  const alert = page.locator('.dup');
+  await alert.getByRole('button', { name: 'Voir lesquelles' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('2 chroniques ont les mêmes relevés');
+  await expect(dialog.locator('li')).toHaveCount(2);
+  await expect(dialog).not.toContainText('Soir');
+  await dialog.getByRole('button', { name: /^Retirer.*Copie de Matin/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(alert).toHaveCount(0);
+  await expect(page.locator('.chronicle-link')).toHaveText(['Matin', 'Soir']);
+  const kept = await page.request.get(origin + '/api/observations/' + ids[1], { headers: await auth(page) });
+  expect(kept.status()).toBe(200);
+});

@@ -67,17 +67,19 @@
 import { computed, defineComponent, nextTick, reactive } from 'vue';
 import { v4 } from 'uuid';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import { projectName, type ProjectCriterion } from '@actograph/core';
 import { DDialogCard } from '@lib-improba/components/app/modals';
-import { project, useProjectData } from 'src/composables/use-projects/data';
+import { notice, project, useProjectData } from 'src/composables/use-projects/data';
 import { confirmDialog } from 'src/utils/dialog-promise';
 export default defineComponent({
   components: { DDialogCard },
-  props: { id: String },
+  props: { id: String, compare: Boolean },
   emits: ['close'],
   setup(props, { emit }) {
     const { t } = useI18n(),
-      p = useProjectData();
+      p = useProjectData(),
+      router = useRouter();
     const base = project.value,
       original = base.criteria.find((c) => c.id === props.id);
     const draft = reactive<ProjectCriterion>(
@@ -122,9 +124,14 @@ export default defineComponent({
         .filter((c) => !remove || c.id !== draft.id)
         .map((c) => (c.id === draft.id ? next : c));
       if (!original) criteria.push(next);
-      // The first criterion is what the student created it for: compare by it right away.
-      const first = !original && !base.criteria.length && !base.groupBy;
-      if (await p.save(first ? { criteria, groupBy: next.id } : { criteria }, base)) emit('close');
+      // The first criterion is created to compare: use it right away.
+      const use = !original && (props.compare || !base.criteria.length);
+      if (!(await p.save(use ? { criteria, groupBy: next.id } : { criteria }, base))) return;
+      emit('close');
+      if (original) return;
+      // The next step is to give each chronicle a value.
+      if (values.length) notice(t('projects.giveValues'));
+      if (props.compare) await router.push({ name: 'project_chronicles' });
     }
     return { ...p, draft, fields, adding: !original, addValue, invalid, submit };
   },
