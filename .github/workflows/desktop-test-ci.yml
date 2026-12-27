@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/desktop-test-ci.yml'
       - '.github/workflows/publish.yml'
+      - 'front/build/**'
       - 'front/src-electron/**'
       - 'front/quasar.config.js'
       - 'scripts/desktop-test/**'

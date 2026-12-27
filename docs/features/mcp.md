@@ -220,6 +220,7 @@ L'API a besoin de `packages/graph` construit en CommonJS (`yarn build:cjs`) pour
 - Jamais essayé sur Windows ni macOS, ni avec les applications hébergées réelles (Claude, ChatGPT, Mistral) : elles demandent une adresse publique. Essayé pour de vrai sous Linux : application empaquetée avec Claude Code, et web dans un navigateur avec le client MCP officiel.
 - L'IA ne peut pas : enregistrer en direct, toucher aux vidéos, déplacer le début ou la fin d'une séance vers l'intérieur, modifier les pauses, fusionner des chroniques.
 - Sur macOS, déplacer l'application change le chemin écrit dans les blocs de configuration : il faut les recopier.
+- Sous Windows, installer une mise à jour d'ActoGraph ferme le programme de liaison : relancer l'assistant s'il ne retrouve pas ActoGraph.
 - Sous Linux, l'AppImage demande FUSE pour que l'assistant puisse lancer le programme de liaison.
 - Web : toute personne qui a le lien d'un fichier peut le télécharger pendant une heure, sauf si l'accès est coupé avant. Le lien reste dans la discussion avec l'assistant, donc chez le fournisseur de l'application d'IA, et dans l'historique du navigateur.
 - Les limites de débit sont en mémoire : une seule instance de l'API web.

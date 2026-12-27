@@ -389,6 +389,12 @@ Le chemin `dbPath` n'est pas correct. Vérifier :
 - `process.argv[5]` contient le bon chemin
 - Le dossier `userData` existe et est accessible
 
+### Mise à jour Windows : « Échec de désinstallation des anciens fichiers d'application : 2 »
+
+Un processus d'ActoGraph est resté ouvert et retient les fichiers à remplacer : application figée, ou programme de liaison lancé par un assistant IA. Jusqu'à la 3.4.3, l'installateur ne le fermait jamais, à cause d'un défaut d'electron-builder 24.13.3. `front/build/installer.nsh` s'en charge : il demande une fermeture normale, attend, puis ferme de force ce qui reste. Si l'installateur est lancé à la main et qu'une fenêtre reste ouverte (enregistrement en cours), il demande à l'utilisateur de la fermer.
+
+La correction est dans le nouvel installateur : elle agit dès la mise à jour vers la première version qui la contient. L'erreur peut encore apparaître dans deux cas : un ActoGraph lancé en tant qu'administrateur, ou un assistant IA qui relance aussitôt son programme de liaison. Fermer alors ce programme, ou redémarrer Windows.
+
 ## Différence avec l’ancien empaquetage
 
 L’ancien format extrayait un ZIP de l’API au lancement. Le format courant copie directement `api.bundle.js`, la configuration et les dépendances natives dans les ressources Electron. Les migrations et le handshake de santé restent nécessaires au démarrage ; aucun délai fixe n’est garanti.

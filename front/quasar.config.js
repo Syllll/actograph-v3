@@ -694,6 +694,9 @@ module.exports = configure(function (ctx) {
           // The API is bundled into a single file (api.bundle.js) with only
           // native modules (better-sqlite3) as separate node_modules.
           // This results in instant startup without any first-launch extraction.
+
+          // Ferme vraiment ActoGraph avant de remplacer ses fichiers.
+          include: path.resolve(__dirname, 'build/installer.nsh'),
         },
         linux: {
           target: ['AppImage'],
