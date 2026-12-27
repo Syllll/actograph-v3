@@ -14,30 +14,53 @@
 # le serveur local, et le pont lancé par un assistant IA, qui reste ouvert quand
 # ActoGraph se ferme.
 
-# 0 dans RESULT si l'utilisateur a encore un processus d'ActoGraph.
-!macro findActograph RESULT
-  nsExec::Exec `"$SYSDIR\cmd.exe" /c tasklist /FI "USERNAME eq %USERNAME%" /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /FO csv | "$SYSDIR\find.exe" "${APP_EXECUTABLE_FILENAME}"`
-  Pop ${RESULT}
+
+# $R0 : 0 si l'utilisateur a encore un processus d'ActoGraph. $R2 : ce programme-ci.
+!macro findActograph
+  nsExec::Exec `"$SYSDIR\cmd.exe" /c tasklist /FI "PID ne $R2" /FI "USERNAME eq %USERNAME%" /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /FO csv | "$SYSDIR\find.exe" "${APP_EXECUTABLE_FILENAME}"`
+  Pop $R0
 !macroend
 
+# Demande la fermeture (FORCE vide) ou l'impose ("/F"), puis attend jusqu'à cinq secondes.
 !macro closeActograph FORCE
-  nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill ${FORCE} /IM "${APP_EXECUTABLE_FILENAME}" /FI "USERNAME eq %USERNAME%"`
+  nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill ${FORCE} /IM "${APP_EXECUTABLE_FILENAME}" /FI "PID ne $R2" /FI "USERNAME eq %USERNAME%"`
   Pop $R1
-!macroend
-
-# Laisse à ActoGraph jusqu'à cinq secondes pour finir.
-!macro waitForActograph
   ${for} $R1 1 5
     Sleep 1000
-    !insertmacro findActograph $R0
+    !insertmacro findActograph
     ${if} $R0 != 0
       ${exitFor}
     ${endIf}
   ${next}
 !macroend
 
+# $R1 : une fenêtre visible d'ActoGraph, ou 0. Son contenu n'est peut-être pas
+# enregistré ; le serveur local et le pont, eux, n'ont pas de fenêtre.
+!macro findActographWindow
+  StrCpy $R1 0
+  ${do}
+    FindWindow $R1 "Chrome_WidgetWin_1" "" "" $R1
+    ${if} $R1 == 0
+      ${exitDo}
+    ${endIf}
+    System::Call 'user32::IsWindowVisible(p R1) i.R3'
+    ${if} $R3 != 0
+      System::Call 'user32::GetWindowThreadProcessId(p R1, *i.R3)'
+      System::Call 'kernel32::OpenProcess(i 0x1000, i 0, i R3) p.R3'
+      StrCpy $R4 ""
+      System::Call 'kernel32::QueryFullProcessImageNameW(p R3, i 0, w.R4, *i ${NSIS_MAX_STRLEN})'
+      System::Call 'kernel32::CloseHandle(p R3)'
+      ${GetFileName} $R4 $R4
+      ${if} $R4 == "${APP_EXECUTABLE_FILENAME}"
+        ${exitDo}
+      ${endIf}
+    ${endIf}
+  ${loop}
+!macroend
+
 !macro customCheckAppRunning
-  !insertmacro findActograph $R0
+  System::Call 'kernel32::GetCurrentProcessId() i.R2'
+  !insertmacro findActograph
   ${if} $R0 == 0
     ${ifNot} ${isUpdated}
       ${ifNot} ${Cmd} `MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK`
@@ -48,11 +71,17 @@
     ${do}
       # D'abord une fermeture normale : le serveur local range sa base.
       !insertmacro closeActograph ""
-      !insertmacro waitForActograph
       ${if} $R0 == 0
-        # Le pont n'a pas de fenêtre à fermer, une application figée ne répond pas.
-        !insertmacro closeActograph "/F"
-        !insertmacro waitForActograph
+        # Pendant un enregistrement, ActoGraph demande quoi faire : ne pas
+        # l'interrompre. Une mise à jour lancée depuis ActoGraph a déjà l'accord
+        # de l'utilisateur : une fenêtre restée là est figée.
+        StrCpy $R1 0
+        ${ifNot} ${isUpdated}
+          !insertmacro findActographWindow
+        ${endIf}
+        ${if} $R1 == 0
+          !insertmacro closeActograph "/F"
+        ${endIf}
       ${endIf}
       ${if} $R0 != 0
         ${exitDo}

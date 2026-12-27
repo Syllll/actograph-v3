@@ -14,6 +14,11 @@ public static class W {
   [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   static string T(IntPtr h) { var s = new StringBuilder(1000); GetWindowText(h, s, 1000); return s.ToString(); }
+  [DllImport("user32")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  // Appuie sur un bouton (1 OK, 2 Annuler, 4 Réessayer) des boîtes de message de ce programme.
+  public static void Press(uint want, int id) { EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); var s = new StringBuilder(99); GetClassName(h, s, 99);
+    if (p == want && IsWindowVisible(h) && s.ToString() == "#32770") PostMessage(h, 0x111, (IntPtr)id, IntPtr.Zero); return true; }, IntPtr.Zero); }
   public static string Of(uint want) {
     var r = new List<string>();
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p);
@@ -29,7 +34,7 @@ function Shot($n) { try { $b = [System.Windows.Forms.SystemInformation]::Virtual
 function StartApp { Start-Process $main -ArgumentList '--remote-debugging-port=9333' -WorkingDirectory $inst; node diag/cdp.mjs wait | ForEach-Object { Write-Host "  $_" } }
 function Locked { # Fichiers que Windows refuse de renommer, comme le désinstalleur.
   Get-ChildItem $inst -Recurse -File | ForEach-Object { $t = Join-Path $env:TEMP ('r' + [guid]::NewGuid()); try { [IO.File]::Move($_.FullName, $t); [IO.File]::Move($t, $_.FullName) } catch { $_.TargetObject; $n = $_.Exception.InnerException.Message; "    " + $n } } | Select-Object -First 8 }
-function DataFiles { Get-ChildItem $env:APPDATA -Recurse -File -Include 'actograph.sqlite', '*.sqlite' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '(?i)actograph' } | ForEach-Object { "$($_.FullName.Substring($env:APPDATA.Length)) $($_.Length) $((Get-FileHash $_.FullName).Hash.Substring(0,12))" } }
+function DataFiles($a) { node --no-warnings diag/marker.mjs $a $Dir }
 $killed = { Get-Process $Exe, 'old-uninstaller', 'bench-new', 'installer' -ErrorAction SilentlyContinue | Stop-Process -Force; Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'bridge-parent' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
 Copy-Item $New "$env:TEMP\bench-new.exe" -Force
 $summary = @()
@@ -50,19 +55,28 @@ foreach ($s in $Scenarios.Split(',')) {
     Start-Sleep 4; Show 'bridge'
     if ($s -eq 'bridge') { Write-Host '  files that cannot be renamed:'; Locked | ForEach-Object { Write-Host $_ } }
   }
-  $before = DataFiles
+  if ($s -match 'recording') { node diag/cdp.mjs recording | ForEach-Object { Write-Host "  $_" } }
+  $before = DataFiles write
   $clock = [Diagnostics.Stopwatch]::StartNew()
   if ($s -match 'flow') { node diag/cdp.mjs update | ForEach-Object { Write-Host "  $_" }; $clock.Restart() }
   else {
-    $installerArgs = if ($s -match 'manual') { '/S' } else { '--updated /S --force-run' }
+    $installerArgs = if ($s -match 'gui') { '/NCRC' } elseif ($s -match 'manual') { '/S' } else { '--updated /S --force-run' }
     Start-Process "$env:TEMP\bench-new.exe" -ArgumentList $installerArgs | Out-Null
   }
   Start-Sleep 1
-  $message = ''; $seen = $false
+  $message = ''; $last = ''; $asked = ''; $seen = $false
   while ($clock.Elapsed.TotalSeconds -lt 150) {
     $i = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '--updated|bench-new' -and $_.Name -notmatch "^$Exe\.exe$|old-uninstaller|pwsh|powershell|node" })
     if ($i.Count) { $seen = $true } elseif ($seen -or $clock.Elapsed.TotalSeconds -gt 30) { break }
     foreach ($q in $i) { $t = [W]::Of($q.ProcessId); if ($t) { $message = $t } }
+    if ($s -match 'gui') {
+      # Double-clic sur l'installateur : OK à la première question, puis Annuler si l'application reste ouverte.
+      if ($message -and $message -match 'OK|Retry' -and $message -ne $last) {
+        Write-Host "  asked at $([int]$clock.Elapsed.TotalSeconds)s: $message"; Shot "$s-$([int]$clock.Elapsed.TotalSeconds)"; $last = $message; $asked += "$message ; "
+        foreach ($q in $i) { [W]::Press($q.ProcessId, $(if ($message -match 'Retry') { 2 } else { 1 })) }
+      }
+      $message = ''
+    }
     if ($message) { Shot $s; break }
     Start-Sleep 1
   }
@@ -70,10 +84,12 @@ foreach ($s in $Scenarios.Split(',')) {
   Write-Host "  installer: message='$message' after ${time}s"
   if ($message) { Get-Process 'bench-new', 'installer', 'ActoGraph-v3-x64' -ErrorAction SilentlyContinue | Stop-Process -Force; $i | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
   Start-Sleep 10; Show 'at the end'
-  $after = DataFiles
-  Write-Host "  data before: $($before -join '; ')"; Write-Host "  data after : $($after -join '; ')"
+  $running = @(Procs).Count; $version = Version
+  & $killed; Start-Sleep 2
+  $after = DataFiles read
+  Write-Host "  data before: $before"; Write-Host "  data after : $after"
   $files = @(Get-ChildItem $inst -Recurse -File -ErrorAction SilentlyContinue).Count
-  $line = "$s => version $(Version), files $files, message '$message', ${time}s, running $(@(Procs).Count)"
+  $line = "$s => version $version, files $files, message '$asked$message', ${time}s, running $running, data '$after'"
   Write-Host "  RESULT $line"; $summary += $line
 }
 & $killed

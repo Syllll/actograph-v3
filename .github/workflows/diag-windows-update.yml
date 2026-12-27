@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenarios: ['idle,app-closed', 'app-open', 'bridge,bridge-respawn', 'manual-app-open']
+        scenarios: ['idle,app-closed', 'app-open', 'bridge,bridge-respawn', 'manual-app-open,manual-app-recording', 'gui-app-open', 'gui-app-recording', 'gui-bridge']
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -84,3 +84,28 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'verify-${{ strategy.job-index }}', path: shots, retention-days: 3 }
+  verify-test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        scenarios: ['app-open', 'bridge']
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with: { path: built }
+      - shell: pwsh
+        run: |
+          # La version officielle reste ouverte pendant la mise a jour du Test : elle ne doit pas se fermer.
+          Start-Process built\installer-prod\ActoGraph-v3-x64.exe -ArgumentList '/S' -Wait
+          Start-Process "$env:LOCALAPPDATA\Programs\actograph\ActoGraph-v3.exe"
+          Start-Sleep 15
+          $n = @(Get-Process ActoGraph-v3 -ErrorAction SilentlyContinue).Count
+          $t = "$PWD\built\installer-test\ActoGraph-Test-x64.exe"
+          ./diag/bench.ps1 -Old $t -New $t -Exe 'ActoGraph Test' -Dir 'actograph-test' -Scenarios '${{ matrix.scenarios }}'
+          Write-Host "official app processes: $n before, $(@(Get-Process ActoGraph-v3 -ErrorAction SilentlyContinue).Count) after"
