@@ -4,23 +4,83 @@ on:
     branches: [diag/windows-update]
 permissions:
   contents: read
+env:
+  BASE: https://github.com/Syllll/actograph-v3/releases/download
 jobs:
   reproduce:
+    if: contains(github.event.head_commit.message, '[repro]')
+    strategy:
+      fail-fast: false
+      matrix:
+        scenarios: ['idle,app-closed', 'app-open', 'bridge', 'bridge-respawn', 'flow', 'flow-bridge']
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
-      - name: Download the published installers
-        shell: bash
+      - shell: bash
         run: |
-          base=https://github.com/Syllll/actograph-v3/releases/download
-          curl -sSfL -o old.exe "$base/v3.4.2_desktop_web/ActoGraph-v3-x64.exe"
-          curl -sSfL -o new.exe "$base/v3.4.3_desktop_web_desktop-test/ActoGraph-v3-x64.exe"
+          curl -sSfL -o old.exe "$BASE/v3.4.2_desktop_web/ActoGraph-v3-x64.exe" & curl -sSfL -o new.exe "$BASE/v3.4.3_desktop_web_desktop-test/ActoGraph-v3-x64.exe"; wait
       - shell: pwsh
-        run: ./diag/bench.ps1 -Old "$PWD\old.exe" -New "$PWD\new.exe" -Scenarios 'idle,app-closed,app-open,bridge,flow,flow-bridge'
+        run: ./diag/bench.ps1 -Old "$PWD\old.exe" -New "$PWD\new.exe" -Scenarios '${{ matrix.scenarios }}'
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots-repro, path: shots }
+        with: { name: 'repro-${{ strategy.job-index }}', path: shots, retention-days: 3 }
+  build:
+    if: contains(github.event.head_commit.message, '[build]')
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [prod, test]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.x' }
+      - name: Build an unsigned installer without any secret
+        shell: bash
+        env:
+          ACTOGRAPH_DESKTOP_CHANNEL: ${{ matrix.channel }}
+          ACTOGRAPH_TEST_UPDATES: '1'
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          set -euo pipefail
+          python -m pip install -q setuptools wheel
+          npm install -g yarn
+          for d in api front; do jq '.version = "3.4.90"' $d/package.json > t && mv t $d/package.json; done
+          if [ '${{ matrix.channel }}' = prod ]; then
+            printf 'BACKEND_DOCKER_APP_PORT_EXPOSED=3044\nAPI_URL=http://localhost:3044\nFRONTEND_URL=http://localhost:8044\nAPP_NAME=actograph-v3-api\nDB_TYPE=better-sqlite3\nDB_NAME=actograph.sqlite\nJWT_SECRET=diag-only-not-a-secret-000000000000000000\nJWT_REFRESH_GRACE_PERIOD_SECONDS=2592000\nADMINUSER_LOGIN=diag@example.org\nADMINUSER_PASSWORD=diag-Only-000\nACTOGRAPH_API=https://example.org\nACTOGRAPH_API_PASSWORD=none\n' > api/.env
+            printf 'FRONT_DOCKER_PORT_EXPOSED=8044\nAPI_URL=http://localhost:3044\nAPP_NAME=actograph-v3\nDEFAULT_COLOR_MODE=light\n' > front/.env
+          fi
+          bash scripts/build-electron.sh
+          mkdir out && cp front/dist/electron/Packaged/*.exe out/
+      - uses: actions/upload-artifact@v4
+        with: { name: 'installer-${{ matrix.channel }}', path: out, retention-days: 3, compression-level: 0 }
+  verify:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        scenarios: ['idle,app-closed', 'app-open', 'bridge,bridge-respawn', 'manual-app-open']
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with: { name: installer-prod, path: fixed }
+      - shell: bash
+        run: curl -sSfL -o old.exe "$BASE/v3.4.3_desktop_web_desktop-test/ActoGraph-v3-x64.exe"
+      - shell: pwsh
+        run: ./diag/bench.ps1 -Old "$PWD\old.exe" -New "$PWD\fixed\ActoGraph-v3-x64.exe" -Scenarios '${{ matrix.scenarios }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'verify-${{ strategy.job-index }}', path: shots, retention-days: 3 }

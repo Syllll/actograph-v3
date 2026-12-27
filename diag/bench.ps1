@@ -29,7 +29,7 @@ function Shot($n) { try { $b = [System.Windows.Forms.SystemInformation]::Virtual
 function StartApp { Start-Process $main -ArgumentList '--remote-debugging-port=9333' -WorkingDirectory $inst; node diag/cdp.mjs wait | ForEach-Object { Write-Host "  $_" } }
 function Locked { # Fichiers que Windows refuse de renommer, comme le désinstalleur.
   Get-ChildItem $inst -Recurse -File | ForEach-Object { $t = Join-Path $env:TEMP ('r' + [guid]::NewGuid()); try { [IO.File]::Move($_.FullName, $t); [IO.File]::Move($t, $_.FullName) } catch { $_.TargetObject; $n = $_.Exception.InnerException.Message; "    " + $n } } | Select-Object -First 8 }
-function Data { Get-ChildItem $env:APPDATA -Recurse -File -Include 'actograph.sqlite', '*.sqlite' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '(?i)actograph' } | ForEach-Object { "$($_.FullName.Substring($env:APPDATA.Length)) $($_.Length) $((Get-FileHash $_.FullName).Hash.Substring(0,12))" } }
+function DataFiles { Get-ChildItem $env:APPDATA -Recurse -File -Include 'actograph.sqlite', '*.sqlite' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '(?i)actograph' } | ForEach-Object { "$($_.FullName.Substring($env:APPDATA.Length)) $($_.Length) $((Get-FileHash $_.FullName).Hash.Substring(0,12))" } }
 $killed = { Get-Process $Exe, 'old-uninstaller', 'bench-new', 'installer' -ErrorAction SilentlyContinue | Stop-Process -Force; Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'bridge-parent' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force } }
 Copy-Item $New "$env:TEMP\bench-new.exe" -Force
 $summary = @()
@@ -50,7 +50,7 @@ foreach ($s in $Scenarios.Split(',')) {
     Start-Sleep 4; Show 'bridge'
     if ($s -eq 'bridge') { Write-Host '  files that cannot be renamed:'; Locked | ForEach-Object { Write-Host $_ } }
   }
-  $before = Data
+  $before = DataFiles
   $clock = [Diagnostics.Stopwatch]::StartNew()
   if ($s -match 'flow') { node diag/cdp.mjs update | ForEach-Object { Write-Host "  $_" }; $clock.Restart() }
   else {
@@ -70,7 +70,7 @@ foreach ($s in $Scenarios.Split(',')) {
   Write-Host "  installer: message='$message' after ${time}s"
   if ($message) { Get-Process 'bench-new', 'installer', 'ActoGraph-v3-x64' -ErrorAction SilentlyContinue | Stop-Process -Force; $i | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
   Start-Sleep 10; Show 'at the end'
-  $after = Data
+  $after = DataFiles
   Write-Host "  data before: $($before -join '; ')"; Write-Host "  data after : $($after -join '; ')"
   $files = @(Get-ChildItem $inst -Recurse -File -ErrorAction SilentlyContinue).Count
   $line = "$s => version $(Version), files $files, message '$message', ${time}s, running $(@(Procs).Count)"
