@@ -8,6 +8,11 @@
 // Classe PixiApp principale
 export { PixiApp } from './pixi-app';
 
+// Une chronique dans une image qui en réunit plusieurs (graphe d'un projet)
+export { HostRow, measureHostRow } from './export/host-row';
+export type { HostRowSize } from './export/host-row';
+export type { GraphHostFrame, GraphHostRow } from './pixi-app';
+
 // Options de rendu graphe (niveau session, pas par catégorie)
 export type { IGraphRenderOptions, XAxisLabelOrientation } from './types/graph-render-options';
 export {

@@ -27,7 +27,8 @@
                   :model-value="project.settings[key]"
                   :label="$t(key === 'includePauses' ? 'projects.pauses' : 'projects.gaps')"
                   @update:model-value="setSetting(key, $event)"
-                /></div
+                />
+                <div class="text-caption statistics-hint">{{ $t('projects.gapsHint') }}</div></div
             ></q-menu>
           </q-btn>
           <q-btn
@@ -193,6 +194,12 @@ export default defineComponent({
 });
 </script>
 <style lang="scss">
+// In a menu, so outside of the workspace.
+.statistics-hint {
+  max-width: 280px;
+  padding-left: 40px;
+  color: var(--text-muted);
+}
 .statistics-workspace {
   .statistics-toolbar {
     flex-shrink: 0;

@@ -92,7 +92,8 @@
 <script lang="ts">
 import { computed, defineComponent, reactive, ref, shallowRef, watch } from 'vue';
 import { DDialogCard } from '@lib-improba/components/app/modals';
-import type { Project } from '@actograph/core';
+import { useProjectFormat } from 'src/composables/use-projects/format';
+import { projectDuplicateGroups, type Project } from '@actograph/core';
 import { OverlapTally, projectChoice, type ProjectChoice } from './overlap';
 import { useI18n } from 'vue-i18n';
 import { observationService } from '@services/observations/index.service';
@@ -104,7 +105,8 @@ export default defineComponent({
   components: { DDialogCard },
   setup() {
     const p = useProjects(),
-      { t, locale } = useI18n();
+      { t, locale } = useI18n(),
+      { quotedList } = useProjectFormat();
     const target = shallowRef<Project>(),
       sources = shallowRef<ProjectChoice[]>([]);
     const form = reactive({ name: '', description: '', ids: [] as number[] });
@@ -204,7 +206,8 @@ export default defineComponent({
         const fields = { name: form.name.trim(), description: form.description.trim() };
         if (form.ids.length) {
           const { duplicates, sources } = await projectService.preview(selected.value);
-          const name = (id: number) => sources.find((o) => o.id === id)?.name;
+          const names = (ids: number[]) =>
+            quotedList(ids.map((id) => sources.find((o) => o.id === id)?.name ?? ''));
           const secondary = new Set(
             target.value?.members.filter((m) => m.secondOf).map((m) => m.observationId)
           );
@@ -217,8 +220,16 @@ export default defineComponent({
           if (
             conflicts.length &&
             !(await confirmDialog({
-              title: p.messages.value.PROJECT_DUPLICATE,
-              message: conflicts.map((d) => name(d.sourceId) + ' / ' + name(d.mergedId)).join(', '),
+              title: t('projects.dupTitle'),
+              message: [
+                ...projectDuplicateGroups(conflicts).map((g) =>
+                  g.kind === 'same'
+                    ? t('projects.dupSameNames', { names: names(g.ids) })
+                    : t('projects.dupInsideNames', { name: names([g.into]), names: names(g.ids) })
+                ),
+                t('projects.dupCount'),
+              ].join('\n\n'),
+              style: 'white-space: pre-line',
               cancel: t('dialogs.cancel'),
               ok: t('projects.addSubmit'),
             }))

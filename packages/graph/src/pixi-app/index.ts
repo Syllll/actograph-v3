@@ -30,7 +30,7 @@ import {
 } from '../engine/ExportPipeline';
 import type { GraphTimeRangeInput } from '../utils/time-range.utils';
 import type { GraphRowLayout } from '../types/row-layout';
-import { exportSvgScene } from '../engine/svg-scene-exporter';
+import { exportSceneBody, exportSvgScene } from '../engine/svg-scene-exporter';
 import type { GraphSvgDocument } from '../utils/svg-document';
 import { HoverLayer } from '../layers/HoverLayer';
 import { AxisLabelOverlay } from '../layers/AxisLabelOverlay';
@@ -86,10 +86,28 @@ import type {
 } from '../interaction/types';
 
 export interface PixiAppOptions {
-  /** Remplace l'`Application` Pixi (rendu sans navigateur). */
+  /** Remplace l'`Application` Pixi (rendu sans écran). */
   application?: Application;
-  /** Remplace la création des textures de motifs (rendu sans navigateur). */
+  /** Remplace la création des textures de motifs (rendu sans écran). */
   createPatternTexture?: (canvas: HTMLCanvasElement) => Texture;
+}
+
+/** Zone du tracé imposée par un hôte qui dessine lui-même l'axe du temps (px et ms). */
+export interface GraphHostFrame {
+  left: number;
+  right: number;
+  startMs: number;
+  endMs: number;
+}
+
+/** Une chronique dessinée pour prendre place dans une image plus grande. */
+export interface GraphHostRow {
+  /** Contenu SVG, sans document autour ni fond. */
+  body: string;
+  /** Lignes des catégories, mêmes coordonnées que le contenu. */
+  rows: GraphRowLayout['rows'];
+  /** Ordonnée du bas du tracé. */
+  bottom: number;
 }
 
 interface IPixiAppInitOptions {
@@ -130,6 +148,8 @@ const WORLD_SPACE_BELOW_AXIS_PX = 12;
 
 export class PixiApp {
   private app: Application;
+  /** Application remplacée : aucun canevas à l'écran. */
+  private readonly offscreen: boolean;
   private viewport!: Container;
   private overlayRoot!: Container;
   private reserveAxisLabelSpace = false;
@@ -261,6 +281,9 @@ export class PixiApp {
   /** Place verticale d'un graphe moins haut que le canevas : centré (défaut) ou en haut. */
   private verticalAlign: VerticalAlign = 'center';
 
+  /** Zone imposée par l'hôte : l'axe du temps n'est alors pas exporté (voir `exportHostRow`). */
+  private hostFrame: GraphHostFrame | null = null;
+
   /** Outils du graphe et leurs calques, créés par `init()`. */
   private readonly toolset = new GraphToolset(this.createToolScene());
   /** Fin d'un dessin : la scène est en place, mais pas encore affichée. */
@@ -302,6 +325,7 @@ export class PixiApp {
 
   constructor(options: PixiAppOptions = {}) {
     this.app = options.application ?? new Application();
+    this.offscreen = options.application !== undefined;
     this.patternStore = new PatternTextureStore({ textureFactory: options.createPatternTexture });
     this.registerDirtyLayers();
   }
@@ -341,7 +365,7 @@ export class PixiApp {
     const height = Math.max(1, Math.floor(rect.height));
     this.baseCanvasHeight = height;
     
-    console.log('[PixiApp] Init with dimensions:', width, 'x', height, 'dpr:', dpr);
+    if (!this.offscreen) console.log('[PixiApp] Init with dimensions:', width, 'x', height, 'dpr:', dpr);
 
     try {
       await this.app.init({
@@ -1404,6 +1428,7 @@ export class PixiApp {
    * Pixi 8: use getGlobalTransform() rather than a no-arg updateTransform().
    */
   private collectAxisLabelDescriptors() {
+    if (this.hostFrame) return this.yAxis.getLabelDescriptors();
     return [...this.xAxis.getLabelDescriptors(), ...this.yAxis.getLabelDescriptors()];
   }
 
@@ -2648,6 +2673,42 @@ export class PixiApp {
       },
       this.prepareExportWithTools(snapshot.timeRange, snapshot.annotations !== false),
     ));
+  }
+
+  /**
+   * Place le tracé entre deux abscisses et sur une échelle de temps communes à
+   * plusieurs chroniques, chacune gardant ses lignes, ses modes, ses couleurs
+   * et ses hauteurs. Pour un moteur non interactif. Ne dessine pas.
+   */
+  public setHostFrame(frame: GraphHostFrame): void {
+    this.hostFrame = frame;
+    this.yAxis.setMinOffsetX(frame.left);
+    this.xAxis.setHostRange({ startMs: frame.startMs, endMs: frame.endMs });
+    // L'axe X s'arrête à 90 % de la largeur, 20 px avant sa flèche.
+    this.resizeRenderer((frame.right + 20) / 0.9, this.app.screen.height);
+  }
+
+  /** Redessine la chronique dans la zone de `setHostFrame` et rend sa scène, sans l'axe du temps. */
+  public exportHostRow(): Promise<GraphHostRow | null> {
+    return this.queueExport(async () => {
+      const restoreTools = this.toolset.prepareExport(true);
+      try {
+        // Sans vue interactive, l'étirement vertical n'est posé nulle part ailleurs.
+        this.viewport.scale.set(1, this.axisStretch.y);
+        await this.enqueueDrawBody();
+        const [error] = this.lastDrawErrors;
+        if (error) throw new Error(error.message);
+        const layout = this.getRowLayout();
+        if (!layout) return null;
+        return {
+          body: exportSceneBody(this.app.stage, new Set([this.hoverLayer.container, this.xAxis])),
+          rows: layout.rows,
+          bottom: layout.plot.bottom,
+        };
+      } finally {
+        restoreTools();
+      }
+    });
   }
 
   private queueExport<T>(capture: () => Promise<T | null>): Promise<T | null> {

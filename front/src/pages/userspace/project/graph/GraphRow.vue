@@ -10,61 +10,68 @@
       @keydown.space.prevent="p.openChronicle(r.row.observationId)"
     >
       <title>{{ r.row.source.name }}</title>
-      <rect x="0" :y="r.y" :width="scale.left - 4" :height="r.height" fill="transparent" />
-      <text
-        v-for="(line, i) in lines(r.label)"
-        :key="i"
-        :x="scale.left - 9"
-        :y="r.y + 12 + i * 14"
-        text-anchor="end"
-      >
-        {{ line }}
-      </text>
+      <text x="8" :y="r.y + 17" font-size="13" font-weight="bold" stroke="#fff" stroke-width="4" paint-order="stroke">{{ r.label }}</text>
     </g>
-    <text v-if="!r.bands.length" :x="scale.left + 6" :y="r.y + 16" fill="#566275">
-      {{ $t('projects.noData') }}
-    </text>
-    <template v-if="visible">
-      <band-paths
-        v-for="band in r.bands"
-        :key="band.cat.key"
-        :band="band"
-        :row="r.row"
-        :display="display"
-        :scale="scale"
-        @inspect="$emit('inspect', $event)"
-      />
-    </template>
+    <g v-if="visible && drawn" :transform="`translate(0 ${r.y + NAME_HEIGHT})`">
+      <text v-if="!drawn.graph" :x="scale.left + 6" y="16" fill="#566275">
+        {{ $t(drawn.failed ? 'projects.notDrawn' : 'projects.noData') }}
+      </text>
+      <template v-else>
+        <!-- eslint-disable-next-line vue/no-v-html, vue/no-v-text-v-html-on-component -- drawn by our graph engine, texts escaped -->
+        <g class="chron-graph" v-html="drawn.graph.body" />
+        <rect
+          v-for="line in lines"
+          :key="line.key"
+          :x="scale.left"
+          :y="line.top"
+          :width="scale.right - scale.left"
+          :height="line.height"
+          fill="transparent"
+          role="button"
+          tabindex="0"
+          :aria-label="r.row.source.name + ' · ' + line.name + ' · ' + $t('projects.details')"
+          @click="show($event, line.key)"
+          @keydown.enter.prevent="show($event, line.key)"
+          @keydown.space.prevent="show($event, line.key)"
+        />
+      </template>
+    </g>
   </g>
 </template>
 <script lang="ts">
-import { defineComponent, type PropType } from 'vue';
+import { computed, defineComponent, type PropType } from 'vue';
 import type { ProjectDisplay } from '@actograph/core';
-import type { layout, axis } from './layout';
+import { NAME_HEIGHT, segmentAt, type axis, type GraphRowPlace } from './layout';
+import type { ChronicleDisplay } from './chronicle';
+import type { DrawnChronicle } from './use-chronicle-graphs';
 import { useProjects } from 'src/composables/use-projects';
-import BandPaths from './BandPaths.vue';
-type Row = ReturnType<typeof layout>['blocks'][number]['rows'][number];
 export default defineComponent({
-  components: { BandPaths },
   props: {
-    r: { type: Object as PropType<Row>, required: true },
-    display: { type: Object as PropType<ProjectDisplay>, required: true },
+    r: { type: Object as PropType<GraphRowPlace>, required: true },
+    drawn: { type: Object as PropType<DrawnChronicle>, default: undefined },
+    own: { type: Object as PropType<ChronicleDisplay>, required: true },
+    base: { type: String as PropType<ProjectDisplay['base']>, required: true },
     scale: { type: Object as PropType<ReturnType<typeof axis>>, required: true },
     visible: Boolean,
   },
   emits: ['inspect'],
-  setup(props) {
-    function lines(s: string) {
-      const n = Math.floor((props.scale.left - 16) / 6.4);
-      if (s.length <= n) return [s];
-      const comma = s.lastIndexOf(',', n - 1),
-        cut = comma > n * 0.4 ? comma + 1 : s.lastIndexOf(' ', n);
-      const at = cut > 0 ? cut : n;
-      const rest = s.slice(at).trim();
-      return [s.slice(0, at), rest.length > n ? rest.slice(0, n - 1) + '…' : rest];
+  setup(props, { emit }) {
+    const lines = computed(() =>
+      (props.drawn?.graph?.rows ?? []).flatMap(({ categoryId, top, height }) => {
+        const key = categoryId && props.own.categoryKey(props.r.row, categoryId);
+        const item = props.r.row.source.items.find((c) => c.id === categoryId);
+        return key && item && props.r.row.segments[key] ? [{ key, name: item.name, top, height }] : [];
+      })
+    );
+    function show(e: MouseEvent | KeyboardEvent, category: string) {
+      const { r, base, scale } = props;
+      const x =
+        'clientX' in e
+          ? e.clientX - (e.currentTarget as SVGRectElement).getBoundingClientRect().left + scale.left
+          : scale.left;
+      emit('inspect', { row: r.row, index: segmentAt(r.row, category, base, scale, x), category });
     }
-
-    return { lines, p: useProjects() };
+    return { lines, show, NAME_HEIGHT, p: useProjects() };
   },
 });
 </script>

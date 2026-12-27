@@ -187,6 +187,12 @@ export class YAxis extends BaseGroup {
    */
   private labelsHidden = false;
   private groupTitles: IGroupTitle[] = [];
+  /** Abscisse minimale de l'axe : plusieurs graphes empilés s'alignent (`PixiApp.setHostFrame`). */
+  private minOffsetX = 0;
+
+  public setMinOffsetX(value: number): void {
+    this.minOffsetX = value;
+  }
 
   public setFontSize(value: number | undefined): void {
     this.fontSize = normalizeAxisFontSize(value);
@@ -526,14 +532,13 @@ export class YAxis extends BaseGroup {
       if (shown.length === 0) return HIDDEN_LABELS_AXIS_OFFSET_X;
       return Math.max(HIDDEN_LABELS_AXIS_OFFSET_X, this.measuredAxisOffsetX(shown, []));
     }
-    return this.measuredAxisOffsetX(ticks, groupTitles);
+    return Math.max(this.minOffsetX, this.measuredAxisOffsetX(ticks, groupTitles));
   }
 
   private measuredAxisOffsetX(ticks: ITick[], groupTitles: IGroupTitle[]): number {
     const screenWidth = this.app.screen.width;
     const measuredTickWidth = ticks.reduce((max, tick) => Math.max(max,
-      measureAxisTextWidth(tick.label, this.fontSize, LABEL_CONFIG.FONT_FAMILY,
-        tick.isFrieze ? 'bold' : undefined)), 0);
+      measureAxisTextWidth(tick.label, this.fontSize, LABEL_CONFIG.FONT_FAMILY)), 0);
     const measuredLabelWidth = groupTitles.reduce((max, title) => Math.max(max,
       measureAxisTextWidth(title.name, this.fontSize, LABEL_CONFIG.FONT_FAMILY, 'bold')),
     measuredTickWidth);
@@ -647,10 +652,11 @@ export class YAxis extends BaseGroup {
         fontSize: this.fontSize,
         fontFamily: LABEL_CONFIG.FONT_FAMILY,
         fill: LABEL_CONFIG.COLOR,
-        fontWeight: tick.isFrieze ? 'bold' : 'normal',
+        // Un seul poids pour les noms de lignes, frise ou observable : le gras
+        // est réservé aux titres de groupe.
+        fontWeight: 'normal',
         kind: 'y-tick',
-        labelWidth: measureAxisTextWidth(tick.label, this.fontSize, LABEL_CONFIG.FONT_FAMILY,
-          tick.isFrieze ? 'bold' : undefined),
+        labelWidth: measureAxisTextWidth(tick.label, this.fontSize, LABEL_CONFIG.FONT_FAMILY),
       });
     }
 

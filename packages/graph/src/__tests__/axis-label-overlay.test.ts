@@ -324,3 +324,18 @@ it('gives newly created labels valid font defaults, including a format mention a
   expect(mention.style.fontStyle).toBe('italic');
   expect(mention.style.fontWeight).toBe('normal');
 });
+
+it('cale les noms droits sur les pixels, et recrée un libellé qui se redresse', () => {
+  const overlay = new AxisLabelOverlay();
+  overlay.setProjectors({ worldToOverlay: (p) => p });
+  const texts = () => (overlay.container as unknown as { children: Text[] }).children;
+  overlay.sync([
+    makeDescriptor({ id: 'y', kind: 'y-tick' }),
+    makeDescriptor({ id: 'x', kind: 'x-tick', angleDeg: 45 }),
+  ]);
+  expect(texts().map((t) => t.roundPixels)).toEqual([true, false]);
+  const [name] = texts();
+  overlay.sync([makeDescriptor({ id: 'y', kind: 'y-tick' }), makeDescriptor({ id: 'x', kind: 'x-tick' })]);
+  expect(texts().map((t) => t.roundPixels)).toEqual([true, true]);
+  expect(texts()[0]).toBe(name);
+});

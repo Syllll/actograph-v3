@@ -18,6 +18,7 @@ import {
   projectAgreement,
   projectClock,
   projectConditional,
+  projectDuplicateGroups,
   projectDuplicates,
   projectErrorMessage,
   projectFileMaxBytes,
@@ -295,7 +296,9 @@ it('handles local midnight, elapsed recordings, empty and converted chronicles a
     [start(), mark(0, 'A'), stop(), start(20), mark(21, 'B'), stop(30)],
   );
   const p = project([s, merged]);
-  expect(projectDuplicates(p, [s, merged])).toEqual([{ sourceId: 1, mergedId: 2 }]);
+  expect(projectDuplicates(p, [s, merged])).toEqual([
+    { sourceId: 1, mergedId: 2, kind: 'inside' },
+  ]);
   expect(analyzeProject(p, [s, converted]).rows[1].status).toBe('parcours');
 });
 
@@ -349,6 +352,8 @@ it('rejects malformed edits, clears deleted criteria and keeps missing denominat
   for (const edit of [
     { criteria: [null] },
     { display: [] },
+    { display: { ...p.display, friezeHeight: 5 } },
+    { display: { ...p.display, categories: { [view.protocol.categories[0].key]: { visible: true, mode: 'frieze', imposed: false } } } },
     { add: [0] },
     { assignments: [{ observationId: 2, values: { m: 'z' } }] },
   ]) {
@@ -366,7 +371,12 @@ it('preserves fine-code counts and durations, local links, colors and second cod
   for (const n of [a, b]) p = editProject(p, sources, { link: { from: n.key, to: whole.key } });
   p = editProject(p, sources, {
     assignments: [{ observationId: 25, secondOf: 20 }],
-    display: { ...p.display, colors: { [whole.key]: '#456789' } },
+    display: {
+      ...p.display,
+      friezeHeight: 30,
+      colors: { [whole.key]: '#456789' },
+      categories: { [whole.category as string]: { visible: true, mode: 'frieze', imposed: true } },
+    },
   });
   const v = analyzeProject(p, sources);
   expect(v.rows[1].metrics[whole.key]).toMatchObject({
@@ -887,7 +897,7 @@ describe('duplicates', () => {
     const one = source(1);
     const copy = { ...one, id: 2 };
     expect(projectDuplicates(project([one, copy]), [one, copy])).toEqual([
-      { sourceId: 1, mergedId: 2 },
+      { sourceId: 1, mergedId: 2, kind: 'same' },
     ]);
     const watch = (id: number, rows: IReading[]) =>
       prepareProjectChronicle(
@@ -898,7 +908,26 @@ describe('duplicates', () => {
     const long = watch(2, [start(), mark(1, 'B'), mark(2, 'A'), mark(4, 'C'), stop(50)]);
     expect(projectDuplicates(project([short, long]), [short, long])).toEqual([]);
     const third = watch(3, [start(), mark(1, 'B'), mark(2, 'A'), mark(4, 'C'), stop(9)]);
-    expect(projectDuplicates(project([third, long]), [third, long])).toHaveLength(1);
+    expect(projectDuplicates(project([third, long]), [third, long])).toEqual([
+      { sourceId: 2, mergedId: 3, kind: 'same' },
+    ]);
+  });
+
+  it('names every chronicle once in its group of copies', () => {
+    const rows = [start(), mark(0, 'A'), mark(2, 'B'), stop(9)];
+    const other = [start(20), mark(21, 'C'), stop(30)];
+    const copies = [1, 2, 3, 4].map((id) => source(id, undefined, rows));
+    const merged = source(5, undefined, [...rows, ...other]);
+    const shared = source(6, undefined, [...other, start(40), mark(41, 'A'), stop(50)]);
+    const alone = source(7, undefined, [start(60), mark(61, 'A'), stop(70)]);
+    const all = [...copies, merged, shared, alone];
+    const pairs = projectDuplicates(project(all), all);
+    expect(pairs.filter((d) => d.kind === 'same')).toHaveLength(6);
+    expect(projectDuplicateGroups(pairs)).toEqual([
+      { kind: 'same', ids: [1, 2, 3, 4] },
+      { kind: 'inside', into: 5, ids: [1, 2, 3, 4, 6], partial: [6] },
+    ]);
+    expect(projectDuplicateGroups([])).toEqual([]);
   });
 });
 

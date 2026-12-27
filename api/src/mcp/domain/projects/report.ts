@@ -7,6 +7,7 @@ import {
   projectAgreement,
   ProjectChronicle,
   projectConditional,
+  ProjectDuplicate,
   projectInterruptions,
   projectMessages,
   projectRows,
@@ -36,7 +37,6 @@ export interface Report extends Page {
   second?: string;
   tolerance?: number;
 }
-type Duplicate = { sourceId: number; mergedId: number };
 const messages = projectMessages.en;
 
 export function paged(
@@ -68,7 +68,7 @@ export function paged(
 
 export function projectWarnings(
   view: ProjectAnalysis,
-  duplicates: Duplicate[],
+  duplicates: ProjectDuplicate[],
 ) {
   const { smallSample, uneven, own, lines, rows, protocol } = view;
   const warnings = [];
@@ -178,7 +178,7 @@ export function report(
   door: Door,
   project: Project,
   chronicles: ProjectChronicle[],
-  duplicates: Duplicate[],
+  duplicates: ProjectDuplicate[],
   request: Report,
   stats: boolean,
   unreadable: number[] = [],
@@ -229,6 +229,7 @@ export function report(
     duplicates: duplicates.map((x) => ({
       sourceId: cid(x.sourceId),
       mergedId: cid(x.mergedId),
+      kind: x.kind,
     })),
   };
   if (!stats) {

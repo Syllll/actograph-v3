@@ -1,11 +1,16 @@
-import type { ProjectCategory } from '@actograph/core';
 import { graphExportFile } from 'src/utils/graph-export-file';
 import { saveFile } from '@services/projects/save';
+export interface LegendCategory {
+  key: string;
+  name: string;
+  kind: string;
+  codes: { key: string; name: string; colors: string[] }[];
+}
 export async function exportGraph(
   name: string,
   element: SVGSVGElement,
   format: 'svg' | 'png',
-  categories: ProjectCategory[],
+  categories: LegendCategory[],
   watermark: string
 ) {
   const svg = element.cloneNode(true) as SVGSVGElement;
@@ -43,19 +48,22 @@ export async function exportGraph(
     let x = 12;
     y += 19;
     for (const code of cat.codes) {
-      const size = context.measureText(code.name).width + 36;
+      const swatches = code.colors.length ? code.colors : ['#555'];
+      const size = context.measureText(code.name).width + 23 + 13 * swatches.length;
       if (x > 12 && x + size > width) {
         y += 18;
         x = 12;
       }
-      const swatch = document.createElementNS(svg.namespaceURI, 'rect');
-      swatch.setAttribute('x', String(x));
-      swatch.setAttribute('y', String(y - 10));
-      swatch.setAttribute('width', '11');
-      swatch.setAttribute('height', '11');
-      swatch.setAttribute('fill', code.color ?? '#555');
-      legend.appendChild(swatch);
-      text(code.name, x + 16);
+      swatches.forEach((color, i) => {
+        const swatch = document.createElementNS(svg.namespaceURI, 'rect');
+        swatch.setAttribute('x', String(x + 13 * i));
+        swatch.setAttribute('y', String(y - 10));
+        swatch.setAttribute('width', '11');
+        swatch.setAttribute('height', '11');
+        swatch.setAttribute('fill', color);
+        legend.appendChild(swatch);
+      });
+      text(code.name, x + 3 + 13 * swatches.length);
       x += size;
     }
   }

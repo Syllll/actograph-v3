@@ -127,6 +127,8 @@ export class xAxis extends BaseGroup {
   private fixedFormatFallback = false;
   /** Le pas affiché vient du maintien pendant le geste et laisse trop peu de libellés. */
   private heldOutsideTarget = false;
+  /** Échelle imposée par l'hôte, `null` d'ordinaire. */
+  private hostRange: TimeRangeMs | null = null;
   /** Un geste vient de finir sur un pas à rejouer : un dessin reste à demander. */
   private settlePending = false;
   /**
@@ -417,7 +419,17 @@ export class xAxis extends BaseGroup {
 
   /** True when the axis is currently scaled on a visible time range. */
   public isTimeRangeActive(): boolean {
+    if (this.hostRange) return true;
     return this.hasDataBounds && this.visibleTimeRange !== null && !this.timeRangeSuspended;
+  }
+
+  /**
+   * Échelle imposée par l'hôte (`PixiApp.setHostFrame`) : non bornée aux
+   * données, pour que des chroniques de durées différentes partagent un axe.
+   */
+  public setHostRange(range: TimeRangeMs | null): void {
+    this.hostRange = range;
+    this.ticksDirty = true;
   }
 
   /**
@@ -636,6 +648,7 @@ export class xAxis extends BaseGroup {
    * de données (calcul historique, inchangé).
    */
   private getAxisTimeBounds(): TimeRangeMs {
+    if (this.hostRange) return this.hostRange;
     const range = this.timeRangeSuspended ? null : this.visibleTimeRange;
     return range ?? {
       startMs: this.minTimeInMsec,

@@ -8,6 +8,7 @@ import {
   projectName,
 } from './model';
 import { projectColor, reconcileProject } from './protocol';
+import { MAX_GRAPH_FRIEZE_HEIGHT, MIN_GRAPH_FRIEZE_HEIGHT } from '../utils/observation-graph-meta';
 
 export function fields(value: unknown, keys: string) {
   check(value && typeof value === 'object' && !Array.isArray(value));
@@ -97,19 +98,26 @@ export function validateData(p: ProjectData, maxMembers = 300) {
       typeof p.settings.includeSessionGaps === 'boolean',
   );
   const d = p.display;
-  fields(d, 'base height colors categories');
+  fields(d, 'base height friezeHeight colors categories');
   check(
     (d.base === 'start' || d.base === 'clock') &&
       Number.isInteger(d.height) &&
       d.height >= 12 &&
       d.height <= 60,
   );
+  if (d.friezeHeight !== undefined)
+    check(
+      Number.isInteger(d.friezeHeight) &&
+        d.friezeHeight >= MIN_GRAPH_FRIEZE_HEIGHT &&
+        d.friezeHeight <= MAX_GRAPH_FRIEZE_HEIGHT,
+    );
   record(d.colors);
   record(d.categories);
   for (const color of Object.values(d.colors))
     check(typeof color === 'string' && projectColor.test(color));
   for (const view of Object.values(d.categories)) {
-    fields(view, 'visible mode');
+    fields(view, 'visible mode imposed');
+    check(view.imposed === undefined || view.imposed === true);
     check(typeof view.visible === 'boolean' && (view.mode === 'normal' || view.mode === 'frieze'));
   }
 }

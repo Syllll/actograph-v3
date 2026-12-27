@@ -383,7 +383,7 @@ describe(`web observations with two accounts (${
       service.preview(m, alice.id, [first.id, merged.id]),
     );
     expect(preview.duplicates).toEqual([
-      { sourceId: first.id, mergedId: merged.id },
+      { sourceId: first.id, mergedId: merged.id, kind: 'inside' },
     ]);
 
     const observation = { id: first.id };

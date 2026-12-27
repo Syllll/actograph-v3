@@ -76,6 +76,13 @@ export function exportSvgScene(
   excluded: ReadonlySet<Container> = new Set(),
   origin: { x: number; y: number } = { x: 0, y: 0 },
 ): SvgDocument {
+  const body = exportSceneBody(stage, excluded);
+  return createSvgDocument(width, height,
+    `<g transform="translate(${svgNumber(-origin.x)} ${svgNumber(-origin.y)})">${body}</g>`);
+}
+
+/** Same scene without a document around it, for a host that has its own. */
+export function exportSceneBody(stage: Container, excluded: ReadonlySet<Container>): string {
   let nextId = 0;
   const visit = (node: Container): string => {
     if (excluded.has(node) || !node.visible || !node.renderable || node.alpha <= 0) return '';
@@ -112,7 +119,5 @@ export function exportSvgScene(
     }
     return body ? `<g transform="matrix(${matrix})" opacity="${svgNumber(node.alpha)}">${body}</g>` : '';
   };
-  const body = visit(stage);
-  return createSvgDocument(width, height,
-    `<g transform="translate(${svgNumber(-origin.x)} ${svgNumber(-origin.y)})">${body}</g>`);
+  return visit(stage);
 }

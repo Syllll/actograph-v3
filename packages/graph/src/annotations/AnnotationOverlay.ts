@@ -243,6 +243,7 @@ export class AnnotationOverlay {
         text: '',
         style: { fontFamily: FONT_FAMILY, fill: ANNOTATION_TEXT_COLOR },
       });
+      text.roundPixels = true; // net, comme les libellés d'axe
       root.addChild(graphics);
       root.addChild(text);
       view = { root, graphics, text, signature: '' };

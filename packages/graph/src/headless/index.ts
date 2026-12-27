@@ -6,7 +6,7 @@
  * processus ou fil : le moteur garde un magasin de motifs global.
  */
 import { restoreNavigator } from './pre-pixi';
-import { Container, Rectangle, Texture, type Application } from 'pixi.js';
+import { Texture } from 'pixi.js';
 import {
   normalizeGraphTimeRange,
   readAnnotations,
@@ -17,6 +17,7 @@ import { feedGraph } from '../export/feed';
 import { buildLegendRows, buildLegendSvg } from '../export/legend';
 import { buildFittedLegendSvg } from './fitted-legend';
 import { graphRenderOptionsFromMeta } from '../export/render-meta';
+import { createOffscreenApplication, createOffscreenCanvas } from '../export/offscreen-application';
 import { PixiApp } from '../pixi-app';
 import { hydrateProtocolItemsFromStringIfNeeded, parseProtocolItems } from '../utils/protocol.utils';
 import { COMBINED_PADDING, combineSvgDocuments, type SvgDocument } from '../utils/svg-document';
@@ -84,9 +85,9 @@ export async function renderChronicleToSvg(
   if (content === 'legend') return toResult(drawLegend(), null);
 
   const meta = (observation as { meta?: Record<string, unknown> | null }).meta;
-  const canvas = createCanvas(width, height);
+  const canvas = createOffscreenCanvas(width, height);
   const engine = new PixiApp({
-    application: createApplication(canvas, width, height),
+    application: createOffscreenApplication(canvas, width, height),
     createPatternTexture: () => new Texture(),
   });
   try {
@@ -134,43 +135,3 @@ const toResult = (
   { markup, width, height }: SvgDocument,
   period: HeadlessGraph['period'],
 ): HeadlessGraph => ({ svg: markup, width, height, period });
-
-/** Ce que le moteur lit d'un canevas : sa taille. Sans pointeur ni fenêtre. */
-function createCanvas(width: number, height: number): HTMLCanvasElement {
-  const ignore = () => undefined;
-  return {
-    style: {},
-    parentElement: null,
-    ownerDocument: { defaultView: null },
-    getBoundingClientRect: () => ({
-      left: 0, top: 0, right: width, bottom: height, width, height,
-    }),
-    addEventListener: ignore,
-    removeEventListener: ignore,
-  } as unknown as HTMLCanvasElement;
-}
-
-/** Double de l'`Application` Pixi : une scène et une taille, sans moteur de rendu. */
-function createApplication(
-  canvas: HTMLCanvasElement,
-  width: number,
-  height: number,
-): Application {
-  const ignore = () => undefined;
-  const screen = new Rectangle(0, 0, width, height);
-  return {
-    canvas,
-    screen,
-    stage: new Container(),
-    ticker: { stop: ignore },
-    renderer: {
-      resize(nextWidth: number, nextHeight: number) {
-        screen.width = nextWidth;
-        screen.height = nextHeight;
-      },
-    },
-    init: async () => undefined,
-    render: ignore,
-    destroy: ignore,
-  } as unknown as Application;
-}

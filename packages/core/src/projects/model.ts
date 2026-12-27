@@ -21,11 +21,27 @@ export interface ProjectSettings {
   includePauses: boolean;
   includeSessionGaps: boolean;
 }
+export interface ProjectCategoryDisplay {
+  visible: boolean;
+  /** Read it with `projectImposedMode`: 'frieze' alone was the former default. */
+  mode: 'normal' | 'frieze';
+  /** The user chose this mode for every chronicle of the project. */
+  imposed?: true;
+}
+/** Only what the user chose for the project. Everything else is drawn as in
+ * the graph of each chronicle. */
 export interface ProjectDisplay {
   base: 'start' | 'clock';
+  /** Former common height of the friezes, no longer used. */
   height: number;
+  /** Height of the friezes of every chronicle. Absent: their own height. */
+  friezeHeight?: number;
   colors: Record<string, string>;
-  categories: Record<string, { visible: boolean; mode: 'normal' | 'frieze' }>;
+  categories: Record<string, ProjectCategoryDisplay>;
+}
+/** Mode chosen for the whole project, or undefined when each chronicle keeps its own. */
+export function projectImposedMode(display?: ProjectCategoryDisplay) {
+  return display && (display.imposed || display.mode === 'normal') ? display.mode : undefined;
 }
 export interface ProjectData {
   name: string;
