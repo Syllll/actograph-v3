@@ -67,14 +67,18 @@ async function updateWhileRunning(installer, executablePath) {
   const bridge = spawn(executablePath, ['-e', 'setInterval(() => {}, 1000)'], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore',
   });
-  const closed = once(bridge, 'exit');
-  await once(bridge, 'spawn');
-  // Laisse Electron ouvrir ses fichiers : ce sont eux qui bloquaient la mise à jour.
-  await new Promise(resolve => setTimeout(resolve, 3000));
-  assert.equal(bridge.exitCode, null);
-  execFileSync(installer, ['--updated', '/S'], { timeout: 120000 });
-  await closed;
-  assert(fs.statSync(executablePath).isFile());
+  try {
+    await once(bridge, 'spawn');
+    // Laisse Electron ouvrir ses fichiers : ce sont eux qui bloquaient la mise à jour.
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    assert.equal(bridge.exitCode, null);
+    const closed = once(bridge, 'exit', { signal: AbortSignal.timeout(150000) });
+    execFileSync(installer, ['--updated', '/S'], { timeout: 120000 });
+    await closed;
+    assert(fs.statSync(executablePath).isFile());
+  } finally {
+    bridge.kill();
+  }
   console.log('updated while an ActoGraph process was still running');
 }
 
