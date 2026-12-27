@@ -247,13 +247,14 @@ export class HoverLayer extends BaseLayer {
     );
 
     this.pointerDashedLines.clear();
-    this.pointerDashedLines.setStrokeStyle({ color: 'black', width: 1, cap: 'butt' });
-    if (safeMoveTo(this.pointerDashedLines, vertical.x1, vertical.y1)) {
-      this.pointerDashedLines.dashedLineTo(vertical.x2, vertical.y2).stroke();
-    }
-    this.pointerDashedLines.setStrokeStyle({ color: 'black', width: 1, cap: 'butt' });
-    if (safeMoveTo(this.pointerDashedLines, horizontal.x1, horizontal.y1)) {
-      this.pointerDashedLines.dashedLineTo(horizontal.x2, horizontal.y2).stroke();
+    // Trait blanc dessous : les tirets restent visibles sur un fond sombre.
+    for (const { x1, y1, x2, y2 } of [vertical, horizontal]) {
+      if (!safeMoveTo(this.pointerDashedLines, x1, y1)) continue;
+      this.pointerDashedLines.setStrokeStyle({ color: 'white', width: 1, cap: 'butt' });
+      this.pointerDashedLines.lineTo(x2, y2).stroke();
+      this.pointerDashedLines.setStrokeStyle({ color: 'black', width: 1, cap: 'butt' });
+      safeMoveTo(this.pointerDashedLines, x1, y1);
+      this.pointerDashedLines.dashedLineTo(x2, y2).stroke();
     }
 
     this.hoverOverlayVisible = true;

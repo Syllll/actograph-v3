@@ -116,7 +116,7 @@ Détails : [relevés](reading.md), [pauses](pauses.md).
 - Un axe du temps qui s'adapte à la durée visible, ou des graduations fixes : année, mois, semaine, jour.
 
 **Mettre en forme**
-- Afficher chaque catégorie en lignes, en frise ou en arrière-plan, ou la masquer. Un arrière-plan couvre tout le graphe, une grande catégorie (la sienne ou une autre) ou une seule catégorie, et reste visible autour des frises.
+- Afficher chaque catégorie en lignes, en frise ou en arrière-plan, ou la masquer. Un arrière-plan couvre tout le graphe, une grande catégorie (la sienne ou une autre) ou une seule catégorie, et reste visible autour des frises. Il prend exactement la couleur choisie ; un trait ou un point de couleur trop proche y est entouré d'un liseré.
 - Régler couleurs, épaisseurs et motifs ; étirer les axes ; régler la taille des textes et l'inclinaison des dates.
 - Dessiner des événements en traits verticaux sur tout le graphe.
 - Le temps entre deux séances (Terminer, puis Démarrer) est grisé comme une pause.

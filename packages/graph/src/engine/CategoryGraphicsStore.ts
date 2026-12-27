@@ -171,7 +171,10 @@ export class CategoryGraphicsStore {
     pattern: BackgroundPatternEnum,
     color: string,
   ): void {
-    this.container.addChildAt(sprite, 0);
+    // Juste derrière les tracés de sa catégorie : au fond du calque, les fonds
+    // pleins des catégories précédentes cacheraient le motif.
+    const graphic = this.getOrCreateGraphic(category);
+    this.container.addChildAt(sprite, this.container.getChildIndex(graphic));
     this.addTilingSprite(category, sprite, pattern, color);
   }
 

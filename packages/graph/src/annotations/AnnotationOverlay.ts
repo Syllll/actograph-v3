@@ -22,6 +22,8 @@ export const ANNOTATION_BUBBLE_BORDER = '#D9B44A';
 export const ANNOTATION_TEXT_COLOR = '#3B3B3B';
 export const ANNOTATION_ARROW_COLOR = '#A86A00';
 const ZONE_FILL_ALPHA = 0.18;
+const LABEL_MARGIN_PX = 3;
+const LABEL_FILL_ALPHA = 0.85;
 const BUBBLE_RADIUS_PX = 6;
 const ARROW_HEAD_PX = 7;
 const HIGHLIGHT_WIDTH_PX = 2.5;
@@ -280,6 +282,13 @@ export class AnnotationOverlay {
       if (zone.startX !== null || zone.endX !== null) {
         graphics.stroke({ color: ANNOTATION_BUBBLE_BORDER, width: 1 });
       }
+    }
+    // Le nom reste lisible sur un arrière-plan de n'importe quelle couleur.
+    if (zone.labelRect) {
+      const label = zone.labelRect;
+      graphics.rect(label.left - LABEL_MARGIN_PX, label.top,
+        label.right - label.left + 2 * LABEL_MARGIN_PX, label.bottom - label.top)
+        .fill({ color: ANNOTATION_BUBBLE_FILL, alpha: LABEL_FILL_ALPHA });
     }
     this.setText(view, zone.label, zone.labelRect?.left ?? 0, zone.labelRect?.top ?? 0, fontSize);
   }
