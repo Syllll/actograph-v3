@@ -37,6 +37,7 @@ const mockContext: GraphContext = {
   getAxisBounds: () => null,
   getVisibleXBounds: () => null,
   getFriezeInfo: () => null,
+  getGroupTitleTop: () => null,
   getObservablePreferences: () => null,
   getCategoryById: () => null,
   getEffectiveDisplayMode: () => DisplayModeEnum.Normal,

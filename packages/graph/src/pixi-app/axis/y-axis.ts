@@ -682,6 +682,17 @@ export class YAxis extends BaseGroup {
     return this.groupTitles.map((title) => ({ ...title }));
   }
 
+  /** Hauteur (monde) du bandeau d'un titre de groupe, constante à l'écran. */
+  private groupTitleHeight(): number {
+    return (this.fontSize + GROUP_CONFIG.TITLE_PADDING) / this.axisStretch.y;
+  }
+
+  /** Haut (monde) du bandeau de titre d'un groupe, `null` sans titre dessiné. */
+  public getGroupTitleTop(groupName: string): number | null {
+    const title = this.groupTitles.find((candidate) => candidate.name === groupName);
+    return title ? title.pos - this.groupTitleHeight() / 2 : null;
+  }
+
   /**
    * Lignes dessinées, de haut en bas, en coordonnées monde de l'axe (comme
    * `getFriezeInfo`). Une frise occupe sa bande ; une catégorie d'observables
@@ -724,7 +735,7 @@ export class YAxis extends BaseGroup {
         displayMode: getEffectiveDisplayMode(category),
       });
     }
-    const titleHeight = (this.fontSize + GROUP_CONFIG.TITLE_PADDING) / this.axisStretch.y;
+    const titleHeight = this.groupTitleHeight();
     for (const title of this.groupTitles) {
       rows.push({
         kind: 'group-title',
@@ -771,7 +782,7 @@ export class YAxis extends BaseGroup {
       lowerBlockHasRows = true;
       topBlockHasTitle = !!block.group?.showTitle;
       if (block.group?.showTitle) {
-        const titleHeight = (this.fontSize + GROUP_CONFIG.TITLE_PADDING) / this.axisStretch.y;
+        const titleHeight = this.groupTitleHeight();
         groupTitles.push({ name: block.group.name, pos: axisLength + titleHeight / 2 });
         axisLength += titleHeight;
       }

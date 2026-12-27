@@ -56,6 +56,8 @@ import type { ProtocolItem } from '../utils/protocol.utils';
 const FULL_TOP = 0;
 const FULL_BOTTOM = 400;
 const HALF_ROW = Y_AXIS_LAYOUT.OBSERVABLE_HEIGHT / 2;
+/** Débord d'un arrière-plan autour d'une frise : un demi-écart entre catégories. */
+const OVERHANG = Y_AXIS_LAYOUT.CATEGORY_SPACING / 2;
 const patternStore = { createTilingSprite: jest.fn(), release: jest.fn() } as never;
 
 const observable = (name: string) => ({ id: `o-${name}`, name, type: ProtocolItemTypeEnum.Observable });
@@ -160,9 +162,54 @@ describe('cumul de plusieurs arrière-plans', () => {
     // [topY, height] de chaque zone, dans l'ordre de dessin.
     expect(spy.mock.calls.map((call) => [call[2], call[4]])).toEqual([
       [FULL_TOP, FULL_BOTTOM],
-      [60, 200 + HALF_ROW - 60],
+      // Débord au-dessus de la frise du haut ; ligne normale en bas : inchangée.
+      [60 - OVERHANG, 200 + HALF_ROW - 60 + OVERHANG],
       [300 - HALF_ROW, 2 * HALF_ROW],
     ]);
     spy.mockRestore();
+  });
+});
+
+// Une frise pleine est opaque et dessinée devant : un arrière-plan calé sur le
+// bandeau d'une frise seule était dessiné, mais entièrement caché.
+describe('arrière-plan derrière une seule frise', () => {
+  const readings = [
+    { type: ReadingTypeEnum.DATA, name: 'A', dateTime: new Date(Date.UTC(2020, 0, 1)) },
+    { type: ReadingTypeEnum.STOP, name: 'stop', dateTime: new Date(Date.UTC(2020, 0, 5)) },
+  ] as IReading[];
+
+  /** Bandes [haut, bas] dessinées pour l'arrière-plan `fond`. */
+  function drawnBands(fond: ProtocolItem, titleTop: number | null = null): number[][] {
+    const ctx = { ...context([poste, sante, fond], readings), getGroupTitleTop: () => titleTop };
+    const spy = spyOnRects();
+    new BackgroundLayer({} as Application, patternStore).prepare(ctx);
+    const bands = spy.mock.calls.map((call) => [call[2] as number, (call[2] as number) + (call[4] as number)]);
+    spy.mockRestore();
+    return bands;
+  }
+
+  // La catégorie passée en arrière-plan quitte les lignes de son groupe : il
+  // ne reste que la frise « poste » (60→100).
+  const dansSonGroupe = category('fond', {
+    group: 'Emploi', mode: DisplayModeEnum.Background, prefs: { supportGroupName: 'Emploi' },
+  });
+
+  it('dépasse la frise restante de son propre groupe', () => {
+    expect(drawnBands(dansSonGroupe)).toEqual([[60 - OVERHANG, 100 + OVERHANG]]);
+  });
+
+  it('couvre aussi le bandeau de titre du groupe quand il est affiché', () => {
+    expect(drawnBands(dansSonGroupe, 20)).toEqual([[20, 100 + OVERHANG]]);
+  });
+
+  it('dépasse la frise d\'une catégorie cible', () => {
+    expect(drawnBands(background('fond', { supportCategoryId: 'poste' }), 20))
+      .toEqual([[60 - OVERHANG, 100 + OVERHANG]]);
+  });
+
+  it('laisse la zone de base (trait vertical, ancrage) sur la frise', () => {
+    expect(getBackgroundZoneForCategory(
+      context([poste, sante, dansSonGroupe]), dansSonGroupe, FULL_TOP, FULL_BOTTOM,
+    )).toEqual({ topY: 60, height: 40 });
   });
 });

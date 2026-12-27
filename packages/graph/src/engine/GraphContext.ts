@@ -51,6 +51,8 @@ export interface GraphContext {
    */
   readonly getVisibleXBounds: () => VisibleXBounds | null;
   readonly getFriezeInfo: (categoryId: string) => GraphFriezeInfo | null;
+  /** Haut du bandeau de titre d'un groupe, `null` si son titre n'est pas affiché. */
+  readonly getGroupTitleTop: (groupName: string) => number | null;
   readonly getObservablePreferences: (
     category: ProtocolItem,
     observableName: string,

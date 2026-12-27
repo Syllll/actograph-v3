@@ -31,6 +31,7 @@ export function createMockGraphContext(
       height: 40,
       centerY: 20,
     }),
+    getGroupTitleTop: () => null,
     getObservablePreferences: () => null,
     getCategoryById: () => null,
     getEffectiveDisplayMode: () => DisplayModeEnum.Normal,

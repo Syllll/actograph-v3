@@ -155,6 +155,7 @@ export class BackgroundLayer extends BaseLayer {
       category,
       fullZoneTopY,
       fullZoneBottomY,
+      { surround: true },
     );
     const zoneTopY = backgroundZone.topY;
     const zoneHeight = backgroundZone.height;

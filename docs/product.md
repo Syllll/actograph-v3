@@ -2,7 +2,7 @@
 
 ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
 
-Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.4.2** du 27 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
+Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.4.3** du 27 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
 
 - [Les mots du produit](#les-mots-du-produit)
 - [Les types de chronique](#les-types-de-chronique)
@@ -116,7 +116,7 @@ Détails : [relevés](reading.md), [pauses](pauses.md).
 - Un axe du temps qui s'adapte à la durée visible, ou des graduations fixes : année, mois, semaine, jour.
 
 **Mettre en forme**
-- Afficher chaque catégorie en lignes, en frise ou en arrière-plan, ou la masquer.
+- Afficher chaque catégorie en lignes, en frise ou en arrière-plan, ou la masquer. Un arrière-plan couvre tout le graphe, une grande catégorie (la sienne ou une autre) ou une seule catégorie, et reste visible autour des frises.
 - Régler couleurs, épaisseurs et motifs ; étirer les axes ; régler la taille des textes et l'inclinaison des dates.
 - Dessiner des événements en traits verticaux sur tout le graphe.
 - Le temps entre deux séances (Terminer, puis Démarrer) est grisé comme une pause.
@@ -228,9 +228,9 @@ Détails : [historique des versions](features/historique-des-versions.md).
 
 | Application | Pour qui, pour quoi | État au 27 décembre 2026 |
 |---|---|---|
-| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.4.2** |
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.4.3** |
 | **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
-| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.4.2** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
+| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.4.3** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
 
 Le site [actograph.io](https://actograph.io/fr/), l'espace client et le cloud sont développés dans un autre dépôt.
@@ -253,7 +253,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 
 ## Ce qui est disponible, ce qui est en test
 
-La version **3.4.2** du 27 décembre 2026 apporte les projets de comparaison au bureau et au web. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
+La version **3.4.3** du 27 décembre 2026 corrige les arrière-plans cachés par les frises, au bureau et sur le web ; la 3.4.2, du même jour, y a apporté les projets de comparaison. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
 Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 

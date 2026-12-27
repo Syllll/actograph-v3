@@ -156,6 +156,7 @@ export class GraphEngine {
         return right > yAxisStart.x ? { left: yAxisStart.x, right } : null;
       },
       getFriezeInfo: (categoryId: string) => yAxis.getFriezeInfo(categoryId),
+      getGroupTitleTop: (groupName: string) => yAxis.getGroupTitleTop(groupName),
       // Mémoïsé le temps d'un contexte (un dessin) : les couches le demandent
       // pour chaque relevé, alors qu'il ne dépend que de la catégorie et du
       // nom de l'observable. Les couches ne modifient pas le résultat.

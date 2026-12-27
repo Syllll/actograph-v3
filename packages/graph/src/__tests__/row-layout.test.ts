@@ -137,6 +137,8 @@ describe('YAxis.getRowExtents', () => {
     const titles = axis.getGroupTitles();
     expect(rows[0].top + rows[0].height / 2).toBeCloseTo(titles.find((t) => t.name === 'Emploi')!.pos);
     expect(rows[0].height).toBe(22);
+    expect(axis.getGroupTitleTop('Emploi')).toBe(rows[0].top);
+    expect(axis.getGroupTitleTop('Absent')).toBeNull();
     expect(rows[0].displayMode).toBeNull();
     for (let i = 1; i < rows.length; i++) {
       expect(rows[i].top).toBeGreaterThanOrEqual(rows[i - 1].top + rows[i - 1].height - 1e-9);

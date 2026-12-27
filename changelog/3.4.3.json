@@ -1,0 +1,37 @@
+{
+  "version": "3.4.3",
+  "date": "2026-12-27",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "Arrière-plans visibles derrière les frises",
+    "summary": [
+      "Sur le graphe, une catégorie mise en arrière-plan de sa propre grande catégorie s’affiche, même s’il n’y reste qu’une seule frise."
+    ],
+    "details": {
+      "improved": [
+        "L’arrière-plan d’une grande catégorie couvre aussi la ligne de son titre, quand ce titre est affiché. Vos graphes qui en utilisent un changent donc légèrement d’aspect, à l’écran et dans les images exportées."
+      ],
+      "fixed": [
+        "L’arrière-plan d’une grande catégorie (« Groupe » dans le menu d’affichage) réduite à une seule frise était entièrement caché derrière elle. Il dépasse maintenant autour de la frise.",
+        "L’arrière-plan d’une seule catégorie affichée en frise était caché de la même façon. Il se voit aussi autour de la frise.",
+        "Dans ActoGraph Test, la réglette de temps du graphe s’adapte à la largeur disponible dès l’ouverture."
+      ]
+    }
+  },
+  "en": {
+    "title": "Backgrounds visible behind friezes",
+    "summary": [
+      "On the graph, a category set as the background of its own main category now shows, even when only one frieze is left there."
+    ],
+    "details": {
+      "improved": [
+        "The background of a main category also covers its title row, when the title is shown. Graphs that use one will look slightly different, on screen and in exported images."
+      ],
+      "fixed": [
+        "The background of a main category (“Group” in the display menu) with a single frieze was completely hidden behind it. It now extends around the frieze.",
+        "The background of a single category shown as a frieze was hidden in the same way. It is now visible around the frieze too.",
+        "In ActoGraph Test, the graph’s time slider fits the available width as soon as the graph opens."
+      ]
+    }
+  }
+}

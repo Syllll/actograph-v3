@@ -48,6 +48,7 @@ type VerticalLineContext = Pick<
   | 'getDateTimePos'
   | 'getYPos'
   | 'getFriezeInfo'
+  | 'getGroupTitleTop'
   | 'getObservablePreferences'
   | 'getCategoryById'
   | 'getEffectiveDisplayMode'
