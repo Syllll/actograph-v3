@@ -1,0 +1,79 @@
+{
+  "version": "3.4.2",
+  "date": "2026-12-27",
+  "targets": ["desktop", "web"],
+  "fr": {
+    "title": "Comparer plusieurs chroniques dans un projet",
+    "summary": [
+      "Réunissez des chroniques dans un projet pour comparer des lieux, des moments ou d’autres critères de votre choix. Les relevés et les protocoles d’origine restent intacts.",
+      "Affichez les chroniques sur un même graphe et comparez les moyennes par groupe. Chaque chronique compte autant dans la moyenne.",
+      "Quand vous changez de chronique, les menus et le protocole suivent celle que vous ouvrez. Un Parcours s’ouvre dans son Atelier.",
+      "Les statistiques traitent les pauses de la même façon dans toutes les vues. Les durées et les pourcentages exportés peuvent servir directement dans vos formules."
+    ],
+    "details": {
+      "added": [
+        "Avec « Nouveau projet », choisissez vos chroniques, créez un critère et donnez une valeur à chacune. Utilisez « Comparer par » pour changer de regroupement.",
+        "Dans le protocole du projet, rapprochez des libellés différents ou séparez des catégories et des observables qui portent le même nom. Une chronique peut participer à plusieurs projets.",
+        "Alignez les chroniques sur un départ commun ou sur l’heure réelle. Choisissez les couleurs du projet et exportez le graphe en SVG ou en PNG.",
+        "Comparez les interruptions, les enchaînements et les activités simultanées. Un second codage permet de mesurer l’accord entre deux observateurs. Exportez les tableaux en CSV ou dans Excel.",
+        "Enregistrez le projet et ses chroniques dans un seul fichier, sans les vidéos. L’import crée un nouveau projet et de nouvelles chroniques.",
+        "Un assistant IA connecté à ActoGraph peut lire, comparer, exporter et modifier vos projets. Vous pouvez consulter l’historique de ses modifications et les annuler."
+      ],
+      "improved": [
+        "Les flèches du projet conservent la page si elle est disponible pour la chronique suivante. Après une conversion, la liste et ses filtres indiquent le nouveau type.",
+        "Si vous convertissez une chronique en Parcours, le projet continue de comparer les autres. Ses rapprochements reprennent effet quand elle revient en saisie manuelle.",
+        "Avant de supprimer une chronique, vous voyez quels projets l’utilisent. Un protocole illisible est signalé sans bloquer la sélection des autres chroniques.",
+        "Sur le web, le plafond par défaut passe de 50 à 300 chroniques actives. Si votre espace a déjà un plafond défini, il le conserve.",
+        "Dans les statistiques avancées, un état en cours reste actif pendant une pause exclue. Le réglage des pauses modifie les durées et les pourcentages, sans changer le nombre d’occurrences.",
+        "Les tableaux exportés conservent leurs colonnes et ajoutent les durées en secondes et les pourcentages sous forme de nombres."
+      ],
+      "fixed": [
+        "La page Protocole affiche les catégories de la chronique ouverte. Si une nouvelle chronique ne peut pas s’ouvrir, son protocole ne remplace plus celui de la chronique précédente.",
+        "Un projet qui finit de charger ne prend plus la place de la chronique ouverte entre-temps. Sur le web, vous pouvez reprendre l’ouverture après avoir fermé l’autre onglet.",
+        "Plusieurs réglages rapides restent enregistrés. Rapprocher deux catégories conserve les groupes d’observables déjà définis.",
+        "Un second codage peut redevenir principal dans un projet de deux chroniques. Les paires et les décomptes restent cohérents après un passage par la corbeille.",
+        "Sur le graphe, les libellés restent distincts pour les relevés simultanés et ne recouvrent plus les dates du bas. La réglette de temps s’adapte à la largeur disponible dès l’ouverture.",
+        "Une ancienne vidéo inactive ne masque plus une chronique datée dans la vue en heure réelle.",
+        "Les statistiques avancées se recalculent à votre retour. Les titres et les exports suivent le calcul affiché, même si une catégorie a disparu.",
+        "Une condition jamais remplie affiche « Aucune donnée ». Les événements à la fin exacte d’une séance sont comptés. Un assistant IA utilise le réglage de la chronique pour le temps entre les séances."
+      ]
+    }
+  },
+  "en": {
+    "title": "Compare several chronicles in a project",
+    "summary": [
+      "Bring chronicles together in a project to compare locations, times of day or other criteria you choose. The original readings and protocols stay intact.",
+      "View chronicles on one graph and compare group averages. Each chronicle carries equal weight in the average.",
+      "When you switch chronicles, the menus and protocol follow the one you open. A Pathway opens in its Workshop.",
+      "Statistics handle pauses consistently across all views. You can use exported durations and percentages directly in formulas."
+    ],
+    "details": {
+      "added": [
+        "Choose “New project”, select chronicles, create a criterion and assign a value to each chronicle. Use “Compare by” to change the grouping.",
+        "In the project protocol, match different labels or separate categories and observables that share a name. A chronicle can belong to several projects.",
+        "Align chronicles by start time or clock time. Choose project colours and export the graph as SVG or PNG.",
+        "Compare interruptions, sequences and simultaneous activities. Use a second coding to measure agreement between two observers. Export tables to CSV or Excel.",
+        "Save a project and its chronicles together in one file, without videos. Importing it creates a new project and new chronicles.",
+        "An AI assistant connected to ActoGraph can read, compare, export and edit projects. You can review its changes and undo them."
+      ],
+      "improved": [
+        "The project arrows keep you on the same page when it is available for the next chronicle. After a conversion, the list and its filters reflect the new type.",
+        "If you convert a chronicle to a Pathway, the project keeps comparing the others. Its matches take effect again when you switch back to manual entry.",
+        "Before deleting a chronicle, you can see which projects use it. The picker flags unreadable protocols and still lets you select other chronicles.",
+        "On the web, the default limit rises from 50 to 300 active chronicles. If your workspace already has a configured limit, it stays in place.",
+        "In advanced statistics, a state stays active during an excluded pause. The pause setting changes durations and percentages without changing occurrence counts.",
+        "Exported tables retain their existing columns and add durations in seconds and percentages as numbers."
+      ],
+      "fixed": [
+        "The Protocol page shows the current chronicle’s categories. If a newly created chronicle cannot open, its protocol no longer replaces the previous chronicle’s protocol.",
+        "A project that finishes loading no longer replaces a chronicle you opened in the meantime. On the web, you can retry opening a chronicle after closing the other tab.",
+        "Settings are saved even when changed in quick succession. Matching two categories preserves existing observable groups.",
+        "A second coding can become a primary coding again in a two-chronicle project. Pairs and counts stay consistent when you move a chronicle to the trash and restore it.",
+        "Graph labels stay distinct for simultaneous readings and no longer cover the dates at the bottom. The time slider fits the available width as soon as the graph opens.",
+        "An inactive video no longer hides a dated chronicle in the clock time view.",
+        "Advanced statistics recalculate when you return. Titles and exports match the results on screen, even if a category has been removed.",
+        "A condition that is never met shows “No data”. Events at the exact end of a session are counted. AI assistants use the chronicle’s setting for time between sessions."
+      ]
+    }
+  }
+}
