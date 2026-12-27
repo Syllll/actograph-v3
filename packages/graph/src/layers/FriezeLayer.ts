@@ -21,6 +21,8 @@ import {
   iterContinuousDataPairs,
 } from '../utils/continuous-segments.utils';
 import { isFinitePoint, safeEllipse, safeRect, safeRectBatch } from '../utils/safe-graphics.utils';
+import { BackgroundContrast } from '../utils/background-contrast.utils';
+import { drawPoints, type SeriesPoint } from '../utils/draw-points.utils';
 import { clipXSpan, isXVisible } from '../utils/visible-x-bounds.utils';
 import { FRIEZE_SEGMENT_STROKE } from '../lib/axis-layout.constants';
 
@@ -138,28 +140,19 @@ export class FriezeLayer extends BaseLayer {
       const visibleX = ctx.getVisibleXBounds();
       const discreteEndName = getStateEndObservableName(category);
 
+      const points: SeriesPoint[] = [];
       for (const reading of readings) {
         if (reading.type === ReadingTypeEnum.DATA && !isStateEndReading(reading, discreteEndName)) {
-          const xPos = ctx.getDateTimePos(reading.dateTime);
-          const yPos = friezeInfo.centerY;
-          if (!isFinitePoint(xPos, yPos) || !isXVisible(xPos, visibleX)) {
+          const x = ctx.getDateTimePos(reading.dateTime);
+          const y = friezeInfo.centerY;
+          if (!isFinitePoint(x, y) || !isXVisible(x, visibleX)) {
             continue;
           }
-
           const prefs = ctx.getObservablePreferences(category, reading.name || '');
-          const color = resolveGraphColor(prefs);
-          const strokeWidth = prefs?.strokeWidth ?? 4;
-
-          safeEllipse(
-            graphic,
-            xPos,
-            yPos,
-            strokeWidth / 2 / ctx.axisStretch.x,
-            strokeWidth / 2 / ctx.axisStretch.y,
-            { fill: { color } },
-          );
+          points.push({ x, y, color: resolveGraphColor(prefs), diameter: prefs?.strokeWidth ?? 4 });
         }
       }
+      drawPoints(graphic, points, new BackgroundContrast(ctx), ctx.axisStretch);
       return;
     }
 

@@ -291,8 +291,8 @@ interface PaletteCategoryLike<TObservable extends PaletteObservableLike> {
 /**
  * Catégorie dont chaque observable reçoit une teinte nettement distincte
  * plutôt qu'une nuance d'une même teinte : en traits verticaux, ses événements
- * se croisent sur tout le graphe ; en arrière-plan, ses couleurs sont si
- * transparentes que des nuances se confondent.
+ * se croisent sur tout le graphe ; en arrière-plan, ses zones sans étiquette
+ * ne se reconnaissent qu'à leur couleur.
  */
 function wantsDistinctHues(category: PaletteCategoryLike<PaletteObservableLike>): boolean {
   const mode = getEffectiveDisplayMode(category as Parameters<typeof getEffectiveDisplayMode>[0]);

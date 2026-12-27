@@ -26,6 +26,11 @@ import {
   SafeStrokeBatch,
 } from '../utils/safe-graphics.utils';
 import { clipXSpan, isXVisible } from '../utils/visible-x-bounds.utils';
+import { BackgroundContrast, HALO_OVERHANG } from '../utils/background-contrast.utils';
+import { drawPoints, type SeriesPoint } from '../utils/draw-points.utils';
+
+/** Traits de liaison entre deux états. */
+const CONNECTOR_COLOR = '#808080';
 
 export class SeriesLayer extends BaseLayer {
   readonly container: Container;
@@ -58,9 +63,10 @@ export class SeriesLayer extends BaseLayer {
       }
     }
 
+    const contrast = new BackgroundContrast(ctx);
     for (const categoryEntry of this.getNormalCategories(ctx)) {
       try {
-        this.drawCategoryNormal(categoryEntry, ctx, bounds.topRight.x);
+        this.drawCategoryNormal(categoryEntry, ctx, bounds.topRight.x, contrast);
       } catch (error) {
         options?.onCategoryError?.({
           layerId: this.id,
@@ -89,7 +95,7 @@ export class SeriesLayer extends BaseLayer {
     if (!bounds) {
       return;
     }
-    this.drawCategoryNormal(entry, ctx, bounds.topRight.x);
+    this.drawCategoryNormal(entry, ctx, bounds.topRight.x, new BackgroundContrast(ctx));
   }
 
   clearCategory(categoryId: string): void {
@@ -116,6 +122,7 @@ export class SeriesLayer extends BaseLayer {
     categoryEntry: CategoryReadingsEntry,
     ctx: GraphContext,
     axisEndX: number,
+    contrast: BackgroundContrast,
   ): void {
     const category = categoryEntry.category;
     const readings = categoryEntry.readings;
@@ -128,28 +135,19 @@ export class SeriesLayer extends BaseLayer {
 
     if (isDiscrete) {
       graphic.clear();
+      const points: SeriesPoint[] = [];
       for (const reading of readings) {
         if (reading.type === ReadingTypeEnum.DATA) {
-          const xPos = ctx.getDateTimePos(reading.dateTime);
-          const yPos = ctx.getYPos(category.id, reading.name || '');
-          if (yPos < 0 || !isFinitePoint(xPos, yPos) || !isXVisible(xPos, visibleX)) {
+          const x = ctx.getDateTimePos(reading.dateTime);
+          const y = ctx.getYPos(category.id, reading.name || '');
+          if (y < 0 || !isFinitePoint(x, y) || !isXVisible(x, visibleX)) {
             continue;
           }
-
           const prefs = ctx.getObservablePreferences(category, reading.name || '');
-          const color = resolveGraphColor(prefs);
-          const strokeWidth = prefs?.strokeWidth ?? 4;
-
-          safeEllipse(
-            graphic,
-            xPos,
-            yPos,
-            strokeWidth / 2 / ctx.axisStretch.x,
-            strokeWidth / 2 / ctx.axisStretch.y,
-            { fill: { color } },
-          );
+          points.push({ x, y, color: resolveGraphColor(prefs), diameter: prefs?.strokeWidth ?? 4 });
         }
       }
+      drawPoints(graphic, points, contrast, ctx.axisStretch);
       return;
     }
 
@@ -323,7 +321,30 @@ export class SeriesLayer extends BaseLayer {
     }
 
     const strokeBatch = new SafeStrokeBatch(graphic);
-    const verticalStyle = { color: 'grey', width: 1 / ctx.axisStretch.x };
+    const verticalStyle = { color: CONNECTOR_COLOR, width: 1 / ctx.axisStretch.x };
+
+    // Liserés d'abord, sous tous les tracés de la catégorie.
+    for (const segment of horizontals) {
+      const span = clipXSpan(segment.x1, segment.x2, visibleX);
+      if (!span) continue;
+      for (const [x1, x2] of contrast.alongX(segment.color, segment.y1, span.x1, span.x2)) {
+        strokeBatch.addLine(x1, segment.y1, x2, segment.y1, {
+          color: contrast.haloColor(segment.color),
+          width: segment.width + 2 * HALO_OVERHANG,
+        });
+      }
+    }
+    for (const segment of verticals) {
+      if (!isXVisible(segment.x1, visibleX)) continue;
+      for (const [y1, y2] of contrast.alongY(CONNECTOR_COLOR, segment.x1, segment.y1, segment.y2)) {
+        // Liaison d'un pixel : liseré réduit de moitié, pour qu'elle reste plus discrète que les états.
+        strokeBatch.addLine(segment.x1, y1, segment.x1, y2, {
+          color: contrast.haloColor(CONNECTOR_COLOR),
+          width: (1 + HALO_OVERHANG) / ctx.axisStretch.x,
+        });
+      }
+    }
+    strokeBatch.flush();
 
     for (const segments of horizontalGroups.values()) {
       for (const segment of segments) {

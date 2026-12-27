@@ -14,6 +14,7 @@
  * placement : leur étiquette se pose en haut du trait, à côté de lui
  * (`kind: 'verticalLine'`, voir `vertical-line.utils.ts`).
  */
+import { contrastingInk } from './color-contrast.utils';
 import {
   BackgroundPatternEnum,
   DisplayModeEnum,
@@ -170,19 +171,7 @@ export interface FriezeLabelLayoutOptions {
 }
 
 /** Texte noir ou blanc selon la luminance relative (WCAG) du fond. */
-export function contrastTextColor(background: string): '#000000' | '#ffffff' {
-  const hex = background.trim().replace(/^#/, '');
-  const full = hex.length === 3 || hex.length === 4
-    ? hex.slice(0, 3).split('').map((c) => c + c).join('')
-    : hex.slice(0, 6);
-  if (!/^[0-9a-f]{6}$/i.test(full)) return '#000000';
-  const channel = (offset: number) => {
-    const value = parseInt(full.slice(offset, offset + 2), 16) / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  const luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
-  return luminance > 0.179 ? '#000000' : '#ffffff';
-}
+export const contrastTextColor = contrastingInk;
 
 interface PlacedRect {
   left: number;

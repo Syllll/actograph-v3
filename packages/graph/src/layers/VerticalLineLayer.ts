@@ -7,6 +7,7 @@ import type { PatternTextureStore } from '../gpu/PatternTextureStore';
 import { BaseLayer } from './Layer';
 import { LayerDoubleBuffer } from './LayerDoubleBuffer';
 import { SafeStrokeBatch } from '../utils/safe-graphics.utils';
+import { BackgroundContrast, HALO_OVERHANG } from '../utils/background-contrast.utils';
 import {
   collectCategoryVerticalLines,
   isVerticalLineCategory,
@@ -47,10 +48,11 @@ export class VerticalLineLayer extends BaseLayer {
       }
     }
 
+    const contrast = new BackgroundContrast(ctx);
     for (const categoryEntry of ctx.readingsPerCategory) {
       if (!isVerticalLineCategory(ctx, categoryEntry.category)) continue;
       try {
-        this.drawCategoryLines(categoryEntry, ctx);
+        this.drawCategoryLines(categoryEntry, ctx, contrast);
       } catch (error) {
         options?.onCategoryError?.({
           layerId: this.id,
@@ -81,10 +83,24 @@ export class VerticalLineLayer extends BaseLayer {
     this.graphicsStore.clearAll();
   }
 
-  private drawCategoryLines(categoryEntry: CategoryReadingsEntry, ctx: GraphContext): void {
+  private drawCategoryLines(
+    categoryEntry: CategoryReadingsEntry,
+    ctx: GraphContext,
+    contrast: BackgroundContrast,
+  ): void {
     const graphic = this.graphicsStore.getOrCreateGraphic(categoryEntry.category);
     graphic.clear();
     const lines = collectCategoryVerticalLines(ctx, categoryEntry.category, categoryEntry.readings);
+    const halos = new SafeStrokeBatch(graphic);
+    for (const line of lines) {
+      for (const [y1, y2] of contrast.alongY(line.color, line.x, line.top, line.bottom)) {
+        halos.addLine(line.x, y1, line.x, y2, {
+          color: contrast.haloColor(line.color),
+          width: line.width + 2 * HALO_OVERHANG / ctx.axisStretch.x,
+        });
+      }
+    }
+    halos.flush();
     // Un pixel d'écran au moins : sur un graphe très réduit (beaucoup de
     // lignes), l'épaisseur du trait passe sous le pixel et il disparaîtrait.
     for (const minimal of [true, false]) {
