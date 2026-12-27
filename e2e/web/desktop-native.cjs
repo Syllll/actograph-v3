@@ -2,7 +2,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
+const { once } = require('node:events');
 const { _electron: electron } = require('playwright');
 const { expect } = require('@playwright/test');
 
@@ -57,6 +58,24 @@ async function main() {
   } finally {
     await app.close();
   }
+  if (win) await updateWhileRunning(installer, executablePath);
+}
+
+// Un assistant IA garde un processus d'ActoGraph ouvert après sa fermeture.
+// L'installateur doit le fermer : sinon il reste bloqué sur un message d'erreur.
+async function updateWhileRunning(installer, executablePath) {
+  const bridge = spawn(executablePath, ['-e', 'setInterval(() => {}, 1000)'], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'ignore',
+  });
+  const closed = once(bridge, 'exit');
+  await once(bridge, 'spawn');
+  // Laisse Electron ouvrir ses fichiers : ce sont eux qui bloquaient la mise à jour.
+  await new Promise(resolve => setTimeout(resolve, 3000));
+  assert.equal(bridge.exitCode, null);
+  execFileSync(installer, ['--updated', '/S'], { timeout: 120000 });
+  await closed;
+  assert(fs.statSync(executablePath).isFile());
+  console.log('updated while an ActoGraph process was still running');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -21,17 +21,10 @@
   Pop $R0
 !macroend
 
-# Demande la fermeture (FORCE vide) ou l'impose ("/F"), puis attend jusqu'à cinq secondes.
+# Demande la fermeture (FORCE vide) ou l'impose ("/F").
 !macro closeActograph FORCE
   nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill ${FORCE} /IM "${APP_EXECUTABLE_FILENAME}" /FI "PID ne $R2" /FI "USERNAME eq %USERNAME%"`
   Pop $R1
-  ${for} $R1 1 5
-    Sleep 1000
-    !insertmacro findActograph
-    ${if} $R0 != 0
-      ${exitFor}
-    ${endIf}
-  ${next}
 !macroend
 
 # $R1 : une fenêtre visible d'ActoGraph, ou 0. Son contenu n'est peut-être pas
@@ -69,21 +62,33 @@
     ${endIf}
 
     ${do}
-      # D'abord une fermeture normale : le serveur local range sa base.
+      # D'abord une fermeture normale, et cinq secondes au serveur local pour
+      # ranger sa base.
       !insertmacro closeActograph ""
-      ${if} $R0 == 0
-        # Pendant un enregistrement, ActoGraph demande quoi faire : ne pas
-        # l'interrompre. Une mise à jour lancée depuis ActoGraph a déjà l'accord
-        # de l'utilisateur : une fenêtre restée là est figée.
-        StrCpy $R1 0
-        ${ifNot} ${isUpdated}
-          !insertmacro findActographWindow
+      ${for} $R1 1 5
+        Sleep 1000
+        !insertmacro findActograph
+        ${if} $R0 != 0
+          ${exitFor}
         ${endIf}
-        ${if} $R1 == 0
-          !insertmacro closeActograph "/F"
-        ${endIf}
-      ${endIf}
+      ${next}
       ${if} $R0 != 0
+        ${exitDo}
+      ${endIf}
+
+      # Pendant un enregistrement, ActoGraph demande quoi faire : ne pas
+      # l'interrompre. Une mise à jour lancée depuis ActoGraph a déjà l'accord
+      # de l'utilisateur : une fenêtre restée là est figée.
+      StrCpy $R1 0
+      ${ifNot} ${isUpdated}
+        !insertmacro findActographWindow
+      ${endIf}
+      ${if} $R1 == 0
+        # Sans vérifier ensuite : un assistant IA peut relancer le pont aussitôt.
+        # Si des fichiers restent retenus, la désinstallation réessaie cinq fois,
+        # puis affiche son erreur.
+        !insertmacro closeActograph "/F"
+        Sleep 300
         ${exitDo}
       ${endIf}
       ${ifNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY`

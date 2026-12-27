@@ -102,7 +102,8 @@ jobs:
       - shell: pwsh
         run: |
           # La version officielle reste ouverte pendant la mise a jour du Test : elle ne doit pas se fermer.
-          Start-Process built\installer-prod\ActoGraph-v3-x64.exe -ArgumentList '/S' -Wait
+          Get-ChildItem built -Recurse | ForEach-Object { $_.FullName }
+          Start-Process "$PWD\built\installer-prod\ActoGraph-v3-x64.exe" -ArgumentList '/S' -Wait
           Start-Process "$env:LOCALAPPDATA\Programs\actograph\ActoGraph-v3.exe"
           Start-Sleep 15
           $n = @(Get-Process ActoGraph-v3 -ErrorAction SilentlyContinue).Count

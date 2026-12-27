@@ -39,6 +39,6 @@ if (action === 'update') {
   run("window.api.invoke('install-update').then(() => 1)").catch(() => {});
   await sleep(1500);
 }
-if (action === 'recording') { await run("window.api.invoke('recording-state', true).then(() => 1)"); console.log('recording declared'); }
+if (action === 'recording') { await run("window.api.invoke('recording-state', true).then(() => 1)"); await run("window.api.on('confirm-recording-close', () => window.api.invoke('recording-close-reply', 'asked')) && 1"); console.log('recording declared'); }
 if (action === 'exit') { run("window.api.invoke('exit')").catch(() => {}); await sleep(500); }
 process.exit(0);
