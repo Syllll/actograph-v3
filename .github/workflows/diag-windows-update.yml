@@ -1,0 +1,26 @@
+name: Diag Windows update
+on:
+  push:
+    branches: [diag/windows-update]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Download the published installers
+        shell: bash
+        run: |
+          base=https://github.com/Syllll/actograph-v3/releases/download
+          curl -sSfL -o old.exe "$base/v3.4.2_desktop_web/ActoGraph-v3-x64.exe"
+          curl -sSfL -o new.exe "$base/v3.4.3_desktop_web_desktop-test/ActoGraph-v3-x64.exe"
+      - shell: pwsh
+        run: ./diag/bench.ps1 -Old "$PWD\old.exe" -New "$PWD\new.exe" -Scenarios 'idle,app-closed,app-open,bridge,flow,flow-bridge'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-repro, path: shots }
