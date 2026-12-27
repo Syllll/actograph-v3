@@ -8,6 +8,7 @@ import {
   projectName,
 } from './model';
 import { projectColor, reconcileProject } from './protocol';
+import { joinSession, resolveSessions, separateSessions } from './sessions';
 import { MAX_GRAPH_FRIEZE_HEIGHT, MIN_GRAPH_FRIEZE_HEIGHT } from '../utils/observation-graph-meta';
 
 export function fields(value: unknown, keys: string) {
@@ -54,7 +55,7 @@ function record(value: unknown) {
   check(value && typeof value === 'object' && !Array.isArray(value));
 }
 export function validateData(p: ProjectData, maxMembers = 300) {
-  fields(p, 'name description criteria groupBy members links settings display nextKey');
+  fields(p, 'name description criteria groupBy members links separate settings display nextKey');
   label(p.name);
   check(
     typeof p.description === 'string' &&
@@ -92,6 +93,20 @@ export function validateData(p: ProjectData, maxMembers = 300) {
     for (const [k, v] of Object.entries(m.values)) check(criteria.get(k)?.has(v));
   }
   record(p.links);
+  // Chronicles in the trash stay in these sets, so do not require members.
+  if (p.separate !== undefined)
+    check(
+      Array.isArray(p.separate) &&
+        p.separate.length <= 1000 &&
+        p.separate.every(
+          (ids) =>
+            Array.isArray(ids) &&
+            ids.length > 1 &&
+            ids.length <= 10000 &&
+            ids.every(validId) &&
+            new Set(ids).size === ids.length,
+        ),
+    );
   fields(p.settings, 'includePauses includeSessionGaps');
   check(
     typeof p.settings.includePauses === 'boolean' &&
@@ -125,9 +140,22 @@ export function validateData(p: ProjectData, maxMembers = 300) {
 export function projectEditIds(edit: ProjectEdit) {
   fields(
     edit,
-    'name description add remove criteria groupBy assignments settings display link split',
+    'name description add remove criteria groupBy assignments session separate settings display link split',
   );
-  for (const list of [edit.add, edit.remove, edit.split?.observationIds]) {
+  if (edit.session !== undefined) {
+    fields(edit.session, 'reference others');
+    const { reference, others } = edit.session;
+    check(validId(reference) && Array.isArray(others) && others.length);
+    check(!others.includes(reference));
+  }
+  if (edit.separate !== undefined) check(Array.isArray(edit.separate) && edit.separate.length > 1);
+  for (const list of [
+    edit.add,
+    edit.remove,
+    edit.split?.observationIds,
+    edit.session?.others,
+    edit.separate,
+  ]) {
     if (list !== undefined)
       check(
         Array.isArray(list) &&
@@ -137,6 +165,14 @@ export function projectEditIds(edit: ProjectEdit) {
       );
   }
   return edit.add ?? [];
+}
+
+/** Sets still useful once the removed chronicles are forgotten. */
+function separate(sets: ProjectData['separate'], removed: Set<number>) {
+  const left = (sets ?? [])
+    .map((ids) => ids.filter((id) => !removed.has(id)))
+    .filter((ids) => ids.length > 1);
+  return left.length ? { separate: left } : {};
 }
 
 /** Return a new snapshot. Never accept bindings, nextKey or links from a PATCH. */
@@ -154,9 +190,7 @@ export function editProject(
     check(!ids.has(id) && sourceMap.has(id));
     if (sourceMap.get(id)?.parcours) throw new ProjectError('PROJECT_PARCOURS');
   }
-  const members = input.members
-    .filter((m) => !removed.has(m.observationId))
-    .map((m) => ({ ...m, secondOf: m.secondOf && removed.has(m.secondOf) ? null : m.secondOf }));
+  const members = resolveSessions(input.members, (id) => ids.has(id) && !removed.has(id));
   for (const observationId of add)
     members.push({ observationId, values: {}, secondOf: null, bindings: [] });
   const { name, description, groupBy, settings, display, links, nextKey } = input;
@@ -167,6 +201,7 @@ export function editProject(
     settings,
     display,
     links,
+    ...separate(input.separate, removed),
     nextKey,
     criteria: input.criteria,
     members,
@@ -199,6 +234,12 @@ export function editProject(
       if (change.secondOf !== undefined) m.secondOf = change.secondOf;
     }
   }
+  if (edit.session) {
+    const separate = joinSession(members, p.separate, edit.session);
+    if (separate) Object.assign(p, { separate });
+  }
+  if (edit.separate)
+    Object.assign(p, { separate: separateSessions(members, p.separate, edit.separate) });
   // A trash restore on desktop can take a full project above the creation
   // limit. It must remain readable and allow members to be removed.
   validateData(p, add.length ? 300 : Math.max(300, input.members.length));

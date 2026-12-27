@@ -51,7 +51,7 @@ export function parseEdits(door: Door, input: EditRequest, problems: Problems) {
     const list = (values: unknown[], key: string) =>
       values.map((v, j) => id(v, key + '[' + j + ']'));
     const edit = { ...op };
-    for (const key of ['add', 'remove'])
+    for (const key of ['add', 'remove', 'separate'])
       if (Array.isArray(op[key])) edit[key] = list(op[key] as unknown[], key);
     if (
       op.split &&
@@ -62,6 +62,19 @@ export function parseEdits(door: Door, input: EditRequest, problems: Problems) {
       edit.split = {
         ...op.split,
         observationIds: list(op.split.observationIds, 'split.observationIds'),
+      };
+    const session = op.session;
+    if (
+      session &&
+      typeof session === 'object' &&
+      'reference' in session &&
+      'others' in session &&
+      Array.isArray(session.others)
+    )
+      edit.session = {
+        ...session,
+        reference: id(session.reference, 'session.reference'),
+        others: list(session.others, 'session.others'),
       };
     if (Array.isArray(op.assignments))
       edit.assignments = op.assignments.map((a, j) => {

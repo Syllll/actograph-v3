@@ -41,6 +41,7 @@
           $t('projects.coverage', { coded: fd(result.codedByBothMs), observed: fd(result.observedMs) })
         }}
       </li>
+      <li v-if="onlyOne">{{ $t('projects.onlyOne', { names: onlyOne }) }}</li>
     </ul>
     <div class="agree">
       <template v-for="band in bands" :key="band.label">
@@ -96,11 +97,19 @@ export default defineComponent({
   props: { category: { type: String, required: true } },
   setup(props) {
     const { t } = useI18n(),
+      format = useProjectFormat(),
+      { name, quotedList } = format,
       second = ref<number>(),
       tolerance = ref(2);
     const rows = computed(() => view.value.rows.filter((o) => o.status === 'second'));
     const options = computed(() =>
-      rows.value.map((o) => ({ value: o.observationId, label: o.source.name }))
+      rows.value.map((o) => ({
+        value: o.observationId,
+        label:
+          new Set(rows.value.map((x) => x.secondOf)).size > 1
+            ? t('projects.withReference', { name: o.source.name, reference: name(o.secondOf ?? 0) })
+            : o.source.name,
+      }))
     );
     const other = computed(() => rows.value.find((o) => o.observationId === second.value) ?? rows.value[0]);
     const result = computed(
@@ -121,7 +130,10 @@ export default defineComponent({
       () => 1000 / bands.value.reduce((n, b) => Math.max(n, b.segs[b.segs.length - 1]?.end ?? 0), 1)
     );
     return {
-      ...useProjectFormat(),
+      ...format,
+      onlyOne: computed(() =>
+        result.value?.onlyOne.length ? quotedList(result.value.onlyOne.map((x) => x.name)) : ''
+      ),
       options,
       other,
       result,

@@ -24,6 +24,8 @@ export interface ProjectRow extends ProjectMember {
   metrics: Record<string, ProjectMetric>;
   segments: Record<string, ProjectSegment[]>;
   time: (t: number) => number;
+  /** Start after that of the reference of its session, in milliseconds. */
+  shift: number;
 }
 export interface ProjectGroup {
   key: string | null;
@@ -60,6 +62,15 @@ const toPeriods = (intervals: ProjectInterval[]) =>
   intervals.map(([a, b]) => ({ start: new Date(a), end: new Date(b) }));
 export function projectRate(count: number, duration: number) {
   return duration > 0 ? count / (duration / 3600000) : null;
+}
+
+/** Delay between two codings of one session, or null when their clocks cannot match
+ * them: no real time, or one was coded another day, from a video for example. */
+export function sessionShift(first: ProjectChronicle | undefined, second: ProjectChronicle) {
+  if (!first || first.timeZone === null || second.timeZone === null) return null;
+  if (first.startMs === null || second.startMs === null) return null;
+  const shift = second.startMs - first.startMs;
+  return shift < first.elapsed && -shift < second.elapsed ? shift : null;
 }
 
 export function projectRows(input: ProjectData, sources: ProjectChronicle[]) {
@@ -114,8 +125,11 @@ export function projectRows(input: ProjectData, sources: ProjectChronicle[]) {
       m.perHour = projectRate(m.onCount, duration);
       if (duration > 0 && code.startsWith('oc')) m.onPercentage = (m.onDuration / duration) * 100;
     }
+    // Codings of one session are read on the same clock when both have one.
+    const first = member.secondOf ? byId.get(member.secondOf) : undefined;
     return {
       ...member,
+      shift: sessionShift(first, source) ?? 0,
       source,
       duration,
       time,

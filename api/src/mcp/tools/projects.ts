@@ -60,7 +60,7 @@ const edit: McpToolDefinition<EditRequest> = {
         items: {
           type: 'object',
           description:
-            'Partial project edit: name, description, add/remove (chronicle ids), criteria, groupBy, assignments, settings, display, link or split. See guide for shapes and replacement rules.',
+            'Partial project edit: name, description, add/remove (chronicle ids), criteria, groupBy, assignments, session (same session, several observers), separate, settings, display, link or split. See guide for shapes and replacement rules.',
         },
       },
       requestId: text,

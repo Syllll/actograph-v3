@@ -19,4 +19,11 @@ export * from './advanced';
 export * from './agreement';
 export * from './file';
 export * from './duplicates';
+export {
+  projectEditedSessions,
+  resolveSessions,
+  sessionReferences,
+  sessionRoots,
+  sessionValues,
+} from './sessions';
 export * from './i18n';

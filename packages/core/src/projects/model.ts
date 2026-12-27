@@ -10,6 +10,7 @@ export interface ProjectCriterion extends ProjectLabel {
 export interface ProjectMember {
   observationId: number;
   values: Record<string, string>;
+  /** Reference of the same session, the only one that counts. Null: it counts. */
   secondOf: number | null;
   /** [stable protocol item id, local project key] */
   bindings: [string, string][];
@@ -50,6 +51,9 @@ export interface ProjectData {
   groupBy: string | null;
   members: ProjectMember[];
   links: Record<string, string>;
+  /** Sets of chronicles declared to be different situations, though observed at
+   * the same time. Absent when nobody answered that question. */
+  separate?: number[][];
   settings: ProjectSettings;
   display: ProjectDisplay;
   nextKey: number;
@@ -77,6 +81,10 @@ export interface ProjectEdit {
     values?: Record<string, string>;
     secondOf?: number | null;
   }[];
+  /** One session coded several times: only the reference counts. */
+  session?: { reference: number; others: number[] };
+  /** Different situations at the same time: all of them count. */
+  separate?: number[];
   settings?: ProjectSettings;
   display?: ProjectDisplay;
   link?: { from: string; to: string | null };

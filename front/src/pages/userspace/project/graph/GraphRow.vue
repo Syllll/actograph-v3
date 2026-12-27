@@ -10,7 +10,10 @@
       @keydown.space.prevent="p.openChronicle(r.row.observationId)"
     >
       <title>{{ r.row.source.name }}</title>
-      <text x="8" :y="r.y + 17" font-size="13" font-weight="bold" stroke="#fff" stroke-width="4" paint-order="stroke">{{ r.label }}</text>
+      <text x="8" :y="r.y + 17" font-size="13" font-weight="bold" stroke="#fff" stroke-width="4" paint-order="stroke">{{ r.label
+        }}<tspan v-if="r.row.secondOf" dx="8" font-size="12" font-weight="normal" font-style="italic" fill="#586474">{{
+          $t('projects.notCounted', { name: r.reference })
+        }}</tspan></text>
     </g>
     <g v-if="visible && drawn" :transform="`translate(0 ${r.y + NAME_HEIGHT})`">
       <text v-if="!drawn.graph" :x="scale.left + 6" y="16" fill="#566275">

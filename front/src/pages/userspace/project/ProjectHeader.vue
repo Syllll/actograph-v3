@@ -14,32 +14,47 @@
       />
     </div>
     <div v-if="snapshot?.duplicates.length" class="dup" role="status">
-      <q-icon name="warning" /> {{ messages.PROJECT_DUPLICATE }}
-      <button type="button" class="dup__link" @click="duplicates = true">{{ $t('projects.dupShow') }}</button>
+      {{ sameTime }}
+      <button type="button" class="dup__link" @click="sameTimeOpen = true">{{ $t('projects.specify') }}</button>
     </div>
-    <duplicates-dialog v-model="duplicates" />
+    <same-time-dialog v-model="sameTimeOpen" />
     <criterion-editor v-if="criterionEditor" v-bind="criterionEditor" @close="criterionEditor = undefined" />
   </header>
 </template>
 
 <script lang="ts">
-import { defineComponent, onBeforeUnmount, ref } from 'vue';
+import { computed, defineComponent, onBeforeUnmount } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { projectDuplicateGroups } from '@actograph/core';
+import { useProjectFormat } from 'src/composables/use-projects/format';
 import ProjectChip from './ProjectChip.vue';
 import CriterionEditor from './CriterionEditor.vue';
-import DuplicatesDialog from './DuplicatesDialog.vue';
-import { criterionEditor, current, snapshot, useProjectData } from 'src/composables/use-projects/data';
+import SameTimeDialog from './SameTimeDialog.vue';
+import { criterionEditor, current, sameTimeOpen, snapshot } from 'src/composables/use-projects/data';
 import { editor } from 'src/composables/use-projects';
 export default defineComponent({
-  components: { ProjectChip, CriterionEditor, DuplicatesDialog },
+  components: { ProjectChip, CriterionEditor, SameTimeDialog },
   setup() {
-    onBeforeUnmount(() => (criterionEditor.value = undefined));
+    const { t } = useI18n(),
+      { nameList } = useProjectFormat();
+    onBeforeUnmount(() => {
+      criterionEditor.value = undefined;
+      sameTimeOpen.value = false;
+    });
     return {
       editor,
       project: current,
       snapshot,
-      messages: useProjectData().messages,
       criterionEditor,
-      duplicates: ref(false),
+      sameTimeOpen,
+      sameTime: computed(() => {
+        const groups = projectDuplicateGroups(snapshot.value?.duplicates ?? []);
+        if (groups.length !== 1) return t('projects.sameTimeMany');
+        const [{ ids, readings }] = groups;
+        return t('projects.' + { same: 'sameReadingsOne', some: 'sameSomeOne', different: 'sameTimeOne' }[readings], {
+          names: nameList(ids),
+        });
+      }),
     };
   },
 });

@@ -92,7 +92,11 @@ export function projectWarnings(
   if (own.length) warnings.push(messages.PROJECT_OWN);
   if (view.groups.length > 1 && !view.shared.length)
     warnings.push('No shared observable. Do not compare these groups.');
-  if (duplicates.length) warnings.push(messages.PROJECT_DUPLICATE);
+  if (duplicates.length)
+    warnings.push(
+      messages.PROJECT_DUPLICATE +
+        ' See duplicates in get_project. Ask the user what they are, never decide.',
+    );
   if (protocol.pending.length)
     warnings.push(
       'Ask the observer before matching differently named observables.',
@@ -129,6 +133,10 @@ function extra(door: Door, view: ProjectAnalysis, r: Report) {
     return {
       agreement: a && {
         n: a.n,
+        onlyOne: a.onlyOne.map((x) => ({
+          name: x.name,
+          chronicleId: formatChronicleId(door, x.observationId),
+        })),
         k: a.k,
         po: a.po,
         top: a.top,
@@ -198,6 +206,9 @@ export function report(
     links,
   } = project;
   const cid = (n: number) => formatChronicleId(door, n);
+  const separate = project.separate?.map((ids) =>
+    ids.filter((x) => rows.some((r) => r.observationId === x)).map(cid),
+  );
   const base = {
     projectId: formatProjectId(door, id),
     name,
@@ -226,6 +237,7 @@ export function report(
   );
   const common = {
     chronicles: members,
+    ...(separate?.length && { separate }),
     duplicates: duplicates.map((x) => ({
       sourceId: cid(x.sourceId),
       mergedId: cid(x.mergedId),

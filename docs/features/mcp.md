@@ -169,7 +169,7 @@ Pour une catégorie continue, envoyer sa clé dans `category` et choisir une ana
 
 ### Modifier et annuler
 
-`edit_project` prend une `action` parmi `create`, `edit`, `copy` et `delete`. Fournir `name` pour créer ou copier. Sauf pour créer, fournir `projectId` et la `revision` de `get_project`. Après un conflit, relire et tenir compte des modifications intervenues entre-temps. Pour créer ou modifier, `operations` contient jusqu’à 50 [modifications du projet](projets.md#modèle-et-modifications) dans l’ordre. Chaque identifiant de chronique porte son préfixe de porte, y compris dans `assignments`, `secondOf` et `split`.
+`edit_project` prend une `action` parmi `create`, `edit`, `copy` et `delete`. Fournir `name` pour créer ou copier. Sauf pour créer, fournir `projectId` et la `revision` de `get_project`. Après un conflit, relire et tenir compte des modifications intervenues entre-temps. Pour créer ou modifier, `operations` contient jusqu’à 50 [modifications du projet](projets.md#modèle-et-modifications) dans l’ordre. Chaque identifiant de chronique porte son préfixe de porte, y compris dans `assignments`, `secondOf`, `session`, `separate` et `split`. Quand `duplicates` signale des chroniques de la même période, l’assistant demande à l’utilisateur ce qu’elles sont avant de choisir.
 
 ```json
 {
