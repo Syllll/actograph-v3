@@ -2,7 +2,7 @@
 
 ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
 
-Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le code de `main`. **Celles marquées 🧪 sont en test** : elles ne sont pas encore dans la version officielle, la 3.3.2 au 26 décembre 2026, que l'on télécharge sur [actograph.io](https://actograph.io/fr/download).
+Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.4.2** du 27 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
 
 - [Les mots du produit](#les-mots-du-produit)
 - [Les types de chronique](#les-types-de-chronique)
@@ -17,7 +17,7 @@ Cette page décrit toutes les fonctionnalités, telles qu'elles sont dans le cod
 | Mot | Sens |
 |---|---|
 | **Chronique** | Une observation complète : son protocole, ses relevés et son graphe. Elle s'exporte en un seul fichier, `.jchronic`. |
-| **Projet** 🧪 | Ensemble de chroniques comparées par critère, par exemple le lieu ou le moment. Une chronique peut appartenir à plusieurs projets. Les [projets](features/projets.md) sont en test sur le bureau et le web. |
+| **Projet** | Ensemble de chroniques comparées par critère, par exemple le lieu ou le moment. Une chronique peut appartenir à plusieurs projets. Les [projets](features/projets.md) sont disponibles sur le bureau et le web. |
 | **Protocole** | La grille d'observation : des catégories (Posture, Lieu…) qui contiennent des observables (Debout, Penché…). |
 | **Catégorie continue** | Un état en cours à la fois, jusqu'au suivant : une posture, un lieu. |
 | **Catégorie ponctuelle** | Un événement sans durée : un appel, une alarme. |
@@ -53,7 +53,7 @@ Détails : [chroniques et fichiers](chronic.md).
 
 Le nom complet de la chronique ouverte, son type et « Faire une copie » restent affichés en haut de toutes ses pages : Protocole, Observation, Graphe, Statistiques et Atelier. Une fenêtre détachée porte ce nom dans son titre.
 
-### Projets de comparaison 🧪
+### Projets de comparaison
 
 **Nouveau projet** réunit des chroniques du bureau ou d’un même compte web, y compris en accès étudiant. Les choix du projet ne changent ni les relevés ni les protocoles d’origine.
 
@@ -68,7 +68,7 @@ Depuis une chronique du projet, les flèches du bandeau passent à la précéden
 
 Copier le projet conserve ses liens et ses réglages. Le supprimer conserve ses chroniques. Avant de supprimer une chronique, la confirmation cite les projets concernés. Les changements apportés à la chronique sont pris en compte à la prochaine ouverture du projet.
 
-Le fichier [`.jproject`](features/projets.md#fichier-et-transactions) rassemble le projet et ses chroniques, sans les vidéos. L’import crée un nouveau projet et de nouvelles chroniques. Sur le web, il faut assez de places pour toutes, dans la limite de 300 chroniques actives par défaut 🧪. Un [assistant externe connecté par MCP](features/mcp.md#projets-de-comparaison) peut aussi lire, comparer, exporter et modifier les projets avec historique et annulation.
+Le fichier [`.jproject`](features/projets.md#fichier-et-transactions) rassemble le projet et ses chroniques, sans les vidéos. L’import crée un nouveau projet et de nouvelles chroniques. Sur le web, il faut assez de places pour toutes, dans la limite de 300 chroniques actives par défaut. Un [assistant externe connecté par MCP](features/mcp.md#projets-de-comparaison) peut aussi lire, comparer, exporter et modifier les projets avec historique et annulation.
 
 ### Protocole
 
@@ -174,9 +174,9 @@ Détails : [Parcours](features/parcours.md), [Atelier](features/atelier.md).
 - **Vue globale** : durée d'observation, nombre de relevés, pauses, durée par catégorie, et par groupe.
 - **Par catégorie** : part du temps, durée et nombre d'occurrences de chaque observable, avec diagrammes.
 - **Mode avancé** : croiser les catégories sous conditions, par exemple « les postures pendant l'emballage ».
-- Compter ou exclure les pauses, au choix pour chaque chronique, avec le même effet dans les trois vues. 🧪 En mode avancé, un état en cours reste « on » pendant une pause exclue.
+- Compter ou exclure les pauses, au choix pour chaque chronique, avec le même effet dans les trois vues. En mode avancé, un état en cours reste « on » pendant une pause exclue.
 - Compter ou exclure le temps entre deux séances, de la même façon.
-- Exporter les tableaux en Excel ou CSV, les diagrammes en PNG ou JPEG. 🧪 L'export donne aussi les durées en secondes et les pourcentages en nombres, à utiliser dans une formule.
+- Exporter les tableaux en Excel ou CSV, les diagrammes en PNG ou JPEG. L'export donne aussi les durées en secondes et les pourcentages en nombres, à utiliser dans une formule.
 
 Détails : [statistiques](statistics.md).
 
@@ -226,11 +226,11 @@ Détails : [historique des versions](features/historique-des-versions.md).
 
 ## Les applications
 
-| Application | Pour qui, pour quoi | État au 26 décembre 2026 |
+| Application | Pour qui, pour quoi | État au 27 décembre 2026 |
 |---|---|---|
-| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.3.2** |
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.4.2** |
 | **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
-| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | En ligne sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
+| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.4.2** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
 
 Le site [actograph.io](https://actograph.io/fr/), l'espace client et le cloud sont développés dans un autre dépôt.
@@ -253,7 +253,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 
 ## Ce qui est disponible, ce qui est en test
 
-Au 26 décembre 2026, tout ce que décrit cette page pour le bureau et le web est dans la version officielle **3.3.2**, sauf ce qui est marqué 🧪. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
+La version **3.4.2** du 27 décembre 2026 apporte les projets de comparaison au bureau et au web. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
 Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 

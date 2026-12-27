@@ -2,7 +2,7 @@
 
 Un projet réunit des chroniques d’un même compte pour les comparer. Il possède ses critères, rapprochements, couleurs et réglages. Il ne modifie aucune chronique. Les données restent sur le bureau ou sur le compte web où elles ont été créées. L’accès étudiant utilise les mêmes routes et le même moteur. Le graphe et les statistiques portent les mentions habituelles de l’accès étudiant.
 
-## Parcours dans l’application 🧪
+## Parcours dans l’application
 
 **Nouveau projet** ouvre la sélection des chroniques du compte. Une chronique peut participer à plusieurs projets. Ses relevés, son protocole et ses métadonnées restent indépendants des décisions de comparaison. Le menu d’une chronique permet aussi de l’ajouter à un projet. Le menu du projet permet de le renommer, de le décrire, de le copier ou de le supprimer.
 
