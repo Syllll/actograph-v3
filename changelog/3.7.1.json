@@ -11,7 +11,7 @@
     "details": {
       "improved": [
         "Le gris des pauses est beaucoup plus clair dans les chroniques, les Parcours et les projets, à l’écran comme dans les images exportées. Le temps entre deux séances prend le même gris.",
-        "MCP ActoGraph : quand un changement dans un projet est refusé, votre assistant sait maintenant pourquoi."
+        "Le MCP ActoGraph, à disposition dans Préférences › Assistants IA, a été amélioré."
       ],
       "fixed": [
         "Un clic sur le graphe ou sur la réglette de temps ferme la fenêtre « Affichage », la liste des actions et le menu « Exporter ». Ce clic n’ajoute rien et ne déplace rien sur le graphe."
@@ -27,7 +27,7 @@
     "details": {
       "improved": [
         "The gray of pauses is much lighter in chronicles, Pathways and projects, on screen and in exported images. The time between two sessions takes the same gray.",
-        "ActoGraph MCP: when a change in a project is refused, your assistant now knows why."
+        "The ActoGraph MCP, available in Preferences › AI assistants, has been improved."
       ],
       "fixed": [
         "A click on the graph or on the time slider closes the “Display” window, the list of actions and the “Export” menu. This click adds nothing and moves nothing on the graph."
