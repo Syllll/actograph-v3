@@ -1,11 +1,13 @@
 import {
+  ProjectData,
   ProjectEdit,
   ProjectError,
   projectErrorMessage,
 } from '@actograph/core';
 import { Door } from '../../contracts/context';
-import { parseChronicleId } from '../../contracts/ids';
+import { formatChronicleId, parseChronicleId } from '../../contracts/ids';
 import { Problems } from '../write/problems';
+import { refusalReason, UNEXPLAINED_REFUSAL } from './refusal';
 
 export interface EditRequest {
   action: 'create' | 'edit' | 'copy' | 'delete';
@@ -94,11 +96,27 @@ export function parseEdits(door: Door, input: EditRequest, problems: Problems) {
   return { ids, edits };
 }
 
-export function editProblem(problems: Problems, i: number, error: unknown) {
+/**
+ * Note le refus d'une opération. Quand le modèle partagé dit seulement
+ * « invalide », la cause est cherchée pour que l'assistant puisse corriger.
+ *
+ * @param project le projet avant cette opération
+ */
+export function editProblem(
+  problems: Problems,
+  i: number,
+  error: unknown,
+  { door, op, project }: { door: Door; op: ProjectEdit; project: ProjectData },
+) {
   if (!(error instanceof ProjectError)) throw error;
   problems.add({
     field: `operations[${i}]`,
     code: error.code,
-    message: projectErrorMessage(error, 'en'),
+    message:
+      error.code === 'PROJECT_INVALID'
+        ? refusalReason({ ...op }, project, (id) =>
+            formatChronicleId(door, id),
+          ) ?? UNEXPLAINED_REFUSAL
+        : projectErrorMessage(error, 'en'),
   });
 }
