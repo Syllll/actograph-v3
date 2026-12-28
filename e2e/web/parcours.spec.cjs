@@ -1,9 +1,8 @@
 const { test, expect } = require('@playwright/test');
-const { convertChronicleType, login, origin } = require('./helpers.cjs');
+const { convertChronicleType, login, origin, collectPageErrors } = require('./helpers.cjs');
 
 test('construit un protocole, enregistre au chronomètre, affiche et exporte les résultats', async ({ page }) => {
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   page.on('request', request => {
     if (request.url().includes('/security/electron/')) unexpected.push(request.url());
   });

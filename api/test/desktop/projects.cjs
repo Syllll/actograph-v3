@@ -115,8 +115,8 @@ async function exerciseProjects(request, restart) {
     assert.deepEqual(
       reading.map((row) => [row.group, row.percentage]),
       [
-        ['Avant', 50],
-        ['Après', 20],
+        ['Avant le changement', 50],
+        ['Après le changement', 20],
       ],
     );
     console.log('Web to desktop project OK, same matches and percentages');

@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs/promises');
-const { chooseChronicleType, convertChronicleType, login, origin, removeFixtureProfile } = require('./helpers.cjs');
+const { chooseChronicleType, convertChronicleType, login, origin, removeFixtureProfile, collectPageErrors } = require('./helpers.cjs');
 
 test.afterEach(removeFixtureProfile);
 
@@ -258,8 +258,7 @@ test('changer de chronique dans un projet remplace aussi le protocole en cours d
 });
 
 test('la réglette du graphe de projet suit la place disponible sans erreur de redimensionnement', async ({ page }) => {
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   await openPair(page, 968);
   // The track goes above the fields when its container is narrower than 1100 px.
   await page.setViewportSize({ width: 1200, height: 900 });
@@ -279,8 +278,7 @@ test('la réglette du graphe de projet suit la place disponible sans erreur de r
 });
 
 test('depuis le projet, un nouveau Parcours arrive à l’Atelier et la liste suit sa conversion', async ({ page }) => {
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   await openPair(page, 964);
   const drawer = page.locator('.q-drawer');
   const dialog = page.getByRole('dialog');
@@ -343,8 +341,7 @@ test('une même séance se déclare à la main, change de référence et se comp
 });
 
 test('les flèches du projet passent du graphe à l’Atelier pour un membre converti en Parcours', async ({ page }) => {
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   await openPair(page, 967);
   await openChronicle(page, 'Soir').click();
   await convertChronicleType(page, 'parcours');
@@ -370,8 +367,7 @@ test('les flèches du projet passent du graphe à l’Atelier pour un membre con
 });
 
 test('un projet ancien garde ses groupes, et le choix de comparaison reste réversible', async ({ page }) => {
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   await login(page, 969);
   const ids = [
     await seed(page, 'Matin', 'Lire', 15, 60),

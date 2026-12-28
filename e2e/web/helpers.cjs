@@ -47,7 +47,23 @@ async function convertChronicleType(page, typeId, {
   await expect(dialog).toHaveCount(0);
 }
 
-module.exports = { origin, site, credentials, login, chooseChronicleType, convertChronicleType };
+// Messages des erreurs de la page, à comparer à une liste vide en fin d'essai.
+// Exception : sur l'accueil, pendant le chargement des listes, WebKit reporte
+// parfois d'une image les zones de défilement de Quasar et le signale ainsi.
+// Rien ne se voit, et la même erreur ailleurs fait échouer l'essai.
+function collectPageErrors(page) {
+  const errors = [];
+  page.on('pageerror', ({ message }) => {
+    const atHome = page.url().includes('/userspace/home');
+    if (atHome && message.startsWith('ResizeObserver loop')) return;
+    errors.push(message);
+  });
+  return errors;
+}
+
+module.exports = {
+  origin, site, credentials, login, chooseChronicleType, convertChronicleType, collectPageErrors,
+};
 
 // Use only for the specs which keep the same synthetic identity until teardown.
 // Repeated runs should not consume the chronicle quota of a local fixture.

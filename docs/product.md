@@ -2,7 +2,7 @@
 
 ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
 
-Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.4.3** du 27 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
+Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.5.0** du 28 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
 
 - [Les mots du produit](#les-mots-du-produit)
 - [Les types de chronique](#les-types-de-chronique)
@@ -55,11 +55,11 @@ Le nom complet de la chronique ouverte, son type et « Faire une copie » resten
 
 ### Projets de comparaison
 
-**Nouveau projet** réunit des chroniques du bureau ou d’un même compte web, y compris en accès étudiant. Les choix du projet ne changent ni les relevés ni les protocoles d’origine. 🧪 La création pose d’abord la question « Laquelle de ces situations est la vôtre ? » (avant et après un changement, plusieurs personnes, plusieurs lieux, plusieurs moments, deux observateurs, aucun de ces cas), sans réponse cochée d’avance, puis demande les groupes. ActoGraph ne range rien sans vous.
+**Nouveau projet** réunit des chroniques du bureau ou d’un même compte web, y compris en accès étudiant. Les choix du projet ne changent ni les relevés ni les protocoles d’origine. La création pose d’abord la question « Laquelle de ces situations est la vôtre ? » (avant et après un changement, plusieurs personnes, plusieurs lieux, plusieurs moments, deux observateurs, aucun de ces cas), sans réponse cochée d’avance, puis demande les groupes. ActoGraph ne range rien sans vous.
 
-- 🧪 **Comparaison** est la page d’arrivée. Vous choisissez l’observable qui vous intéresse, puis ActoGraph écrit ce que vous avez noté dans chaque groupe (par exemple : « Assis » occupe 5 % du temps avant le changement, contre 56 % après), place un point par chronique et explique comment lire ces chiffres, sans verdict. Les graphes de chaque chronique sont à côté, chacune avec l’apparence de son propre graphe. **Changer de comparaison** rouvre les situations proposées sans perdre les rangements déjà faits.
-- 🧪 **Groupes** montre les groupes du projet. Au départ ils sont vides : vous y ajoutez des chroniques, ou vous demandez de l’aide pour ranger d’après le nom, l’heure, le jour ou la date d’un changement, en voyant un aperçu avant d’accepter. Seules les chroniques que vous cochez changent de groupe. Quand des chroniques couvrent la même période, ActoGraph demande de quoi il s’agit : la même séance notée par deux observateurs, des situations différentes, ou une copie ajoutée par erreur. Dans le premier cas, vous choisissez la chronique comptée dans les statistiques. Les autres restent visibles et servent à voir si les observateurs ont noté la même chose.
-- 🧪 **Observables** réunit les observables qui portent le même nom. Si les noms diffèrent, c’est vous qui décidez : ActoGraph pose une question, ne rapproche rien tout seul, et vous pouvez séparer des homonymes ou garder un observable à part.
+- **Comparaison** est la page d’arrivée. Vous choisissez l’observable qui vous intéresse, puis ActoGraph écrit ce que vous avez noté dans chaque groupe (par exemple : « Assis » occupe 5 % du temps avant le changement, contre 56 % après), place un point par chronique et explique comment lire ces chiffres, sans verdict. Les graphes de chaque chronique sont à côté, chacune avec l’apparence de son propre graphe. **Changer de comparaison** rouvre les situations proposées sans perdre les rangements déjà faits.
+- **Groupes** montre les groupes du projet. Au départ ils sont vides : vous y ajoutez des chroniques, ou vous demandez de l’aide pour ranger d’après le nom, l’heure, le jour ou la date d’un changement, en voyant un aperçu avant d’accepter. Seules les chroniques que vous cochez changent de groupe. Quand des chroniques couvrent la même période, ActoGraph demande de quoi il s’agit : la même séance notée par deux observateurs, des situations différentes, ou une copie ajoutée par erreur. Dans le premier cas, vous choisissez la chronique comptée dans les statistiques. Les autres restent visibles et servent à voir si les observateurs ont noté la même chose.
+- **Observables** réunit les observables qui portent le même nom. Si les noms diffèrent, c’est vous qui décidez : ActoGraph pose une question, ne rapproche rien tout seul, et vous pouvez séparer des homonymes ou garder un observable à part.
 - **Statistiques** donne le même poids à chaque chronique. Un observable prévu mais jamais relevé vaut zéro. Si le protocole ne le prévoit pas, la chronique reste hors de cette moyenne. Les observables suivent l’ordre du protocole, avec un bouton pour les classer par écart, et les groupes restent lisibles à dix ou vingt. On peut examiner les interruptions, les enchaînements, les activités simultanées et l’accord entre deux observateurs, puis exporter les tableaux en CSV ou Excel.
 
 Les chroniques vides ou sans fin sont signalées et écartées des moyennes. Les Parcours ne peuvent pas être ajoutés. Une chronique convertie en Parcours reste signalée dans la liste et sort des calculs. Si elle redevient une saisie manuelle, ses rapprochements reprennent effet, sauf si vous les avez remplacés entre-temps.
@@ -226,11 +226,11 @@ Détails : [historique des versions](features/historique-des-versions.md).
 
 ## Les applications
 
-| Application | Pour qui, pour quoi | État au 27 décembre 2026 |
+| Application | Pour qui, pour quoi | État au 28 décembre 2026 |
 |---|---|---|
-| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.4.3** |
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.5.0** |
 | **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
-| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.4.3** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
+| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.5.0** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
 
 Le site [actograph.io](https://actograph.io/fr/), l'espace client et le cloud sont développés dans un autre dépôt.
@@ -253,7 +253,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 
 ## Ce qui est disponible, ce qui est en test
 
-La version **3.4.3** du 27 décembre 2026 corrige les arrière-plans cachés par les frises, au bureau et sur le web ; la 3.4.2, du même jour, y a apporté les projets de comparaison. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
+La version **3.5.0** du 28 décembre 2026 apporte, au bureau et sur le web, des projets qui partent de la situation observée, la page Comparaison et des arrière-plans de la couleur exacte ; sous Windows, elle ferme ActoGraph avant de le mettre à jour. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
 Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 

@@ -1,9 +1,8 @@
 const { test, expect } = require('@playwright/test');
-const { chooseChronicleType, convertChronicleType, login, origin } = require('./helpers.cjs');
+const { chooseChronicleType, convertChronicleType, login, origin, collectPageErrors } = require('./helpers.cjs');
 
 test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et bascule aller-retour', async ({ page }) => {
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   const dialog = page.getByRole('dialog');
   const drawer = page.locator('.q-drawer');
   const panel = page.locator('[data-test=range-edit-panel]');
@@ -101,8 +100,7 @@ test('Atelier : crée un parcours, ajoute une ligne, saisit une plage au clic et
 });
 
 test('Changer de type : une saisie manuelle devient un Parcours par la puce, puis redevient une saisie manuelle', async ({ page }) => {
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   const dialog = page.getByRole('dialog');
   const drawer = page.locator('.q-drawer');
   const chip = drawer.locator('.chronicle-type-chip');
@@ -156,8 +154,7 @@ test('Changer de type : une saisie manuelle devient un Parcours par la puce, pui
 });
 
 test('Chronique convertie en Parcours depuis le Graphe : rouverte dans l’Atelier, sans lignes superposées', async ({ page }) => {
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   const drawer = page.locator('.q-drawer');
   const protocol = drawer.getByText('Protocole', { exact: true });
   const name = 'Chronique à convertir ' + Date.now();
@@ -226,8 +223,7 @@ test('Chronique convertie en Parcours depuis le Graphe : rouverte dans l’Ateli
 
 test('Parcours converti : le même menu sur toutes les pages, avec un retour depuis les pages complètes', async ({ page }) => {
   test.setTimeout(120000);
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   const drawer = page.locator('.q-drawer');
   const bar = page.locator('[data-test=interface-bar]');
   const name = 'Classique vers Parcours ' + Date.now();
@@ -325,8 +321,7 @@ test('Parcours converti : le même menu sur toutes les pages, avec un retour dep
 });
 
 test('Atelier : glisse une ligne vers une autre grande catégorie, puis ajoute un événement', async ({ page }) => {
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   const drawer = page.locator('.q-drawer');
   const name = 'Parcours à réordonner ' + Date.now();
   await login(page, 734);
