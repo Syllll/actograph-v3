@@ -41,4 +41,4 @@ jobs:
         run: bash scripts/web/local.sh up
       - name: Diagnose resize loop in WebKit
         working-directory: e2e/web
-        run: npm test -- --project=webkit projets.spec.cjs --grep "réglette du graphe" --repeat-each=12
+        run: npm test -- --project=webkit projets.spec.cjs --grep "réglette du graphe" --repeat-each=20
