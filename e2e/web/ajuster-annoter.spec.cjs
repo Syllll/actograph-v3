@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs/promises');
-const { login, origin } = require('./helpers.cjs');
+const { login, origin, collectPageErrors } = require('./helpers.cjs');
 
 test.afterEach(require('./helpers.cjs').removeFixtureProfile);
 
@@ -54,8 +54,7 @@ async function importFile(page, file) {
 
 /** Chronique d'essai importée, ouverte sur son graphe. */
 async function openChronicle(page, id, kind = DIRECT) {
-  const unexpected = [];
-  page.on('pageerror', error => unexpected.push(error.message));
+  const unexpected = collectPageErrors(page);
   await page.addInitScript(() => { window.__ACTOGRAPH_E2E__ = true; });
   await login(page, id);
   const name = 'Séance ' + Date.now();
