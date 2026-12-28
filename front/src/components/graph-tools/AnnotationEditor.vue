@@ -85,11 +85,13 @@
           <q-tooltip>{{ $t('graphAnnotations.hideHint') }}</q-tooltip>
         </q-btn>
         <q-btn
-          flat
+          unelevated
           no-caps
-          color="primary"
-          :label="$t('graphAnnotations.close')"
-          data-testid="annotation-close"
+          color="accent"
+          text-color="white"
+          icon="mdi-check"
+          :label="$t('graphAnnotations.validate')"
+          data-testid="annotation-validate"
           @click="close"
         />
       </q-card-actions>

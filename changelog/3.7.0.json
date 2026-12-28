@@ -1,0 +1,63 @@
+{
+  "version": "3.7.0",
+  "date": "2026-12-28",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "Des bulles à votre façon sur le graphe",
+    "summary": [
+      "Vous donnez aux bulles et aux zones du graphe la forme et la couleur de votre choix, et vous nommez ce qu’elles veulent dire pour vous.",
+      "Vous pouvez masquer une annotation sans la supprimer : un graphe complet pour travailler, une image allégée pour publier.",
+      "Une liste, à côté du graphe, permet de relire toutes vos annotations, de les corriger et d’écrire votre synthèse."
+    ],
+    "details": {
+      "added": [
+        "Avec l’outil « Annoter », « Forme et couleur » propose huit couleurs. Une note peut être un cadre, une bulle de parole, un nuage, un éclat ou un texte sans cadre.",
+        "Une période peut être marquée par une zone colorée, une flèche ou une double flèche.",
+        "Aucune forme ni couleur n’a de sens imposé. Dans la liste, vous pouvez leur donner un nom, par exemple « Verbatims » ou « Interruptions ».",
+        "Le bouton « Masquer » retire une annotation du graphe et des images exportées. Elle reste dans la liste, d’où vous pouvez l’afficher à nouveau.",
+        "Le bouton « Liste des annotations » ouvre la liste, rangée par heure, par forme ou par couleur. Vous y corrigez les textes et vous y écrivez votre synthèse.",
+        "Le bouton « Copier » reprend votre synthèse et toute la liste, à coller dans un document."
+      ],
+      "improved": [
+        "Dans la fenêtre où vous écrivez une bulle, un bouton « Valider » remplace « Fermer ». Fermer autrement, par exemple avec la touche Échap, garde aussi votre texte.",
+        "Un texte long s’affiche plus largement dans sa bulle : sa fin n’est plus remplacée par « … », jusqu’à 14 lignes. Une bulle déjà posée peut donc s’élargir.",
+        "Dans un projet, chaque graphe garde la place des annotations posées sous ses lignes. Elles ne recouvrent plus le graphe suivant.",
+        "L’export Excel indique la forme et la couleur de chaque annotation, et si elle est sur le graphe.",
+        "Une version d’ActoGraph antérieure à la 3.7.0 ouvre toujours vos chroniques, mais montre toutes les annotations avec l’ancien aspect, même celles que vous avez masquées.",
+        "MCP ActoGraph : la forme, la couleur et le masquage des annotations peuvent aussi être réglés."
+      ],
+      "fixed": [
+        "À l’ajout d’une catégorie dans le protocole, le bouton de validation était décalé. Il est maintenant en face du champ voisin."
+      ]
+    }
+  },
+  "en": {
+    "title": "Bubbles your way on the graph",
+    "summary": [
+      "You give the bubbles and zones of the graph the shape and color you want, and you name what they mean to you.",
+      "You can hide an annotation without deleting it: a complete graph to work with, a lighter image to publish.",
+      "A list, next to the graph, lets you read all your annotations again, correct them and write your summary."
+    ],
+    "details": {
+      "added": [
+        "With the “Annotate” tool, “Shape and color” offers eight colors. A note can be a frame, a speech bubble, a cloud, a burst or text without a frame.",
+        "A period can be marked with a tinted zone, an arrow or a double arrow.",
+        "No shape or color has a set meaning. In the list, you can give them a name, for example “Verbatims” or “Interruptions”.",
+        "The “Hide” button removes an annotation from the graph and from exported images. It stays in the list, where you can show it again.",
+        "The “List of annotations” button opens the list, sorted by time, shape or color. There you correct the texts and write your summary.",
+        "The “Copy” button takes your summary and the whole list, to paste into a document."
+      ],
+      "improved": [
+        "In the window where you write a bubble, a “Done” button replaces “Close”. Closing it any other way, for example with the Escape key, also keeps your text.",
+        "Long text gets a wider bubble: its end is no longer replaced with “…”, up to 14 lines. A bubble you already placed may therefore become wider.",
+        "In a project, each graph keeps room for the annotations placed below its rows. They no longer cover the next graph.",
+        "The Excel export shows the shape and color of each annotation, and whether it is on the graph.",
+        "A version of ActoGraph earlier than 3.7.0 still opens your chronicles, but shows all annotations with the former look, even those you have hidden.",
+        "ActoGraph MCP: the shape, color and hiding of annotations can also be set."
+      ],
+      "fixed": [
+        "When adding a category to the protocol, the confirm button was out of line. It now sits level with the field next to it."
+      ]
+    }
+  }
+}

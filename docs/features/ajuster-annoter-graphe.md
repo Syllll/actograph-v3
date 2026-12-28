@@ -86,7 +86,7 @@ Après chaque action, un message dit pendant six secondes ce qui a été écrit,
 
 - Deux sortes : **note** (bulle reliée à un point par une flèche) et **zone** (intervalle teinté avec un libellé). Texte brut, 500 caractères (`ANNOTATION_TEXT_MAX_LENGTH`), 500 annotations par chronique (`ANNOTATIONS_MAX_ITEMS`).
 - Note en **bulle** (par défaut) ou en **infobulle** : une pastille, le texte au survol ou au toucher, dans les trois outils. À l'export et sur mobile, elle est dessinée comme une bulle.
-- Sous-outil « Bulle » : toucher un point vide pose la note. « Zone » : prendre la main puis glisser (largeur minimale `ZONE_MIN_WIDTH_PX`, 6 px). L'éditeur (`AnnotationEditor.vue`) s'ouvre près du point, en bas d'écran en fenêtre étroite. Toute fermeture (bouton, Échap, clic à côté, Ctrl+Entrée) valide. Si l'enregistrement échoue, l'éditeur se rouvre avec le texte saisi.
+- Sous-outil « Bulle » : toucher un point vide pose la note. « Zone » : prendre la main puis glisser (largeur minimale `ZONE_MIN_WIDTH_PX`, 6 px). L'éditeur (`AnnotationEditor.vue`) s'ouvre près du point, en bas d'écran en fenêtre étroite. Le bouton principal est « Valider ». Toute autre fermeture (Échap, clic à côté, Ctrl+Entrée) valide aussi, pour ne jamais perdre un texte. Si l'enregistrement échoue, l'éditeur se rouvre avec le texte saisi.
 - **Sans texte, pas d'annotation** : une création fermée vide n'est pas écrite ; vider le texte d'une annotation existante la supprime (annulable).
 - On déplace la bulle (décalage), la pointe (nouvel ancrage) et les bords d'une zone avec la même prise en main que dans Ajuster.
 - Une note neuve est décalée de 56 px au-dessus de sa pointe.

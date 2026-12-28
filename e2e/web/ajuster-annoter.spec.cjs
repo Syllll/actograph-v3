@@ -272,7 +272,7 @@ async function writeNote(page, name, text) {
   const editor = page.getByTestId('annotation-editor');
   await expect(editor).toBeVisible();
   await editor.locator('textarea').fill(text);
-  await page.getByTestId('annotation-close').click();
+  await page.getByTestId('annotation-validate').click();
   await expect(editor).toHaveCount(0);
   await expect.poll(async () => JSON.stringify((await observationNamed(page, name)).meta)).toContain(text);
 }

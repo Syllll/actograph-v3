@@ -11,6 +11,7 @@ export default {
   showHoverHint: 'Une pastille sur le graphe ; le texte apparaît au survol ou au toucher.',
   delete: 'Supprimer',
   close: 'Fermer',
+  validate: 'Valider',
   readOnly: 'Cette chronique est en lecture seule : les annotations ne sont pas modifiables.',
   newerVersion: 'Ces annotations viennent d’une version plus récente d’ActoGraph : elles ne sont pas modifiables ici.',
   limitReached: 'Une chronique contient au plus {max} annotations.',

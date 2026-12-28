@@ -73,7 +73,7 @@ it('forme et couleur choisies sont montrées au fil de la saisie et rendues', as
   await flushPromises();
   const drafts = wrapper.emitted('draft') as unknown[][];
   expect(drafts[drafts.length - 1]).toEqual([{ text: 'Avant', shape: 'cloud', color: 'red' }]);
-  find<HTMLButtonElement>('annotation-close').click();
+  find<HTMLButtonElement>('annotation-validate').click();
   await flushPromises();
   expect(wrapper.emitted('ok')).toEqual([[result({ shape: 'cloud', color: 'red' })]]);
 });

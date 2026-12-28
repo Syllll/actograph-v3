@@ -1,7 +1,7 @@
 <template>
   <!-- q-tree node headers treat Space as expand (keypress + preventDefault). Stop here so the input still receives spaces. -->
   <div
-    class="protocol-inline-add row q-col-gutter-sm items-center"
+    class="protocol-inline-add row q-col-gutter-sm items-start"
     @keydown.esc.stop="onEscape"
     @keypress.stop
   >
@@ -56,35 +56,37 @@
         :disable="state.submitting"
       />
     </div>
-    <div class="col-auto protocol-inline-add__submit">
-      <q-btn
-        round
-        unelevated
-        dense
-        icon="mdi-check"
-        color="accent"
-        text-color="white"
-        :loading="state.submitting"
-        :disable="state.submitting"
-        :aria-label="t('protocolUi.inlineAddValidate')"
-        @click="onEnter"
-      >
-        <q-tooltip>{{ t('protocolUi.inlineAddValidate') }}</q-tooltip>
-      </q-btn>
-    </div>
-    <!-- Mouse equivalent of Escape: same reset + cancel path. -->
-    <div class="col-auto protocol-inline-add__close">
-      <q-btn
-        round
-        flat
-        dense
-        icon="mdi-close"
-        :disable="state.submitting"
-        :aria-label="t('protocolUi.inlineAddClose')"
-        @click="onEscape"
-      >
-        <q-tooltip>{{ t('protocolUi.inlineAddClose') }}</q-tooltip>
-      </q-btn>
+    <div class="col-auto">
+      <!-- Hauteur d'un champ : les boutons restent en face du champ voisin,
+           même quand la description ou les options prennent plusieurs lignes. -->
+      <div class="protocol-inline-add__buttons row no-wrap items-center q-gutter-x-sm">
+        <q-btn
+          round
+          unelevated
+          dense
+          icon="mdi-check"
+          color="accent"
+          text-color="white"
+          :loading="state.submitting"
+          :disable="state.submitting"
+          :aria-label="t('protocolUi.inlineAddValidate')"
+          @click="onEnter"
+        >
+          <q-tooltip>{{ t('protocolUi.inlineAddValidate') }}</q-tooltip>
+        </q-btn>
+        <!-- Mouse equivalent of Escape: same reset + cancel path. -->
+        <q-btn
+          round
+          flat
+          dense
+          icon="mdi-close"
+          :disable="state.submitting"
+          :aria-label="t('protocolUi.inlineAddClose')"
+          @click="onEscape"
+        >
+          <q-tooltip>{{ t('protocolUi.inlineAddClose') }}</q-tooltip>
+        </q-btn>
+      </div>
     </div>
     <div v-if="state.error" class="col-12 text-negative text-caption">
       {{ state.error }}
@@ -296,5 +298,9 @@ export default defineComponent({
 .protocol-inline-add__action .q-btn-toggle {
   width: 100%;
   min-height: 40px;
+}
+
+.protocol-inline-add__buttons {
+  height: 40px;
 }
 </style>

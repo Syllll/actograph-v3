@@ -20,6 +20,10 @@ test('construit un protocole, enregistre au chronomètre, affiche et exporte les
   await text('Constituer mon protocole').click();
 
   await page.getByRole('textbox', { name: 'Nom de la catégorie', exact: true }).fill('Activité');
+  // Le bouton de validation reste en face du champ voisin, avec ou sans « Fin explicite ».
+  const middle = async locator => { const box = await locator.boundingBox(); return Math.round(box.y + box.height / 2); };
+  const groupField = page.locator('.category-options-fields .q-field__control').first();
+  expect(Math.abs(await middle(button('Valider la ligne')) - await middle(groupField))).toBeLessThanOrEqual(1);
   await text('ponctuelle').first().click();
   await button('Valider la ligne').click();
   await button('Ajouter un observable').click();
