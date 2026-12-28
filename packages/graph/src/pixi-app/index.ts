@@ -2121,7 +2121,10 @@ export class PixiApp {
       getRowExtents: () => this.yAxis.getRowExtents(),
       getViewport: () => this.viewport,
       getZoomScale: () => this.zoomState.scale,
-      getCanvasSize: () => this.getCanvasSize(),
+      // Dans l'image d'un hôte, la hauteur du canevas ne borne pas les annotations : l'hôte leur fait place.
+      getCanvasSize: () => (this.hostFrame
+        ? { width: this.getCanvasSize().width, height: Infinity }
+        : this.getCanvasSize()),
       getPlotBounds: () => this.getPlotBoundsInOverlay(),
       getVisibleBounds: () => this.getFriezeLabelBounds(),
       getDataTimeBounds: () => this.xAxis.getDataTimeBounds(),

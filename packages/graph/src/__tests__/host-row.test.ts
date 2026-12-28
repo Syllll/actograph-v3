@@ -150,6 +150,27 @@ describe('Une chronique dans une image commune', () => {
       host.destroy();
     });
 
+    it.each([1, 0.5])('fait place à une flèche et à une bulle posées sous le tracé (%s)', async (scale) => {
+      const host = new HostRow();
+      const item = { at: T0 + 10 * MINUTE, y: 1, text: 'Dessous', color: 'green' };
+      const arrow = { ...item, id: 'z', kind: 'zone', to: T0 + 50 * MINUTE, shape: 'arrow', offset: { dx: 0, dy: 300 } };
+      const note = { ...item, id: 'n', kind: 'note', offset: { dx: 0, dy: 300 } };
+      const plain = measureHostRow(chronicle(), scale);
+      for (const found of [arrow, note]) {
+        const { bottom } = measureHostRow(chronicle({ annotations: { items: [found] } }), scale);
+        // Dessinée à sa vraie hauteur, que la taille du canevas ne borne pas.
+        const { body } = await draw(host, chronicle({ annotations: { items: [found] } }), scale);
+        const text = names(body).find((name) => name.text === 'Dessous')!;
+        expect(Math.abs(text.y - (plain.bottom + 300 * scale))).toBeLessThan(12);
+        expect(bottom).toBeGreaterThan(text.y);
+        expect(bottom - text.y).toBeLessThan(40);
+      }
+      // Masquée une par une ou toutes ensemble : aucune place perdue.
+      expect(measureHostRow(chronicle({ annotations: { items: [{ ...arrow, hidden: true }] } }), scale)).toEqual(plain);
+      expect(measureHostRow(chronicle({ annotations: { visible: false, items: [arrow] } }), scale)).toEqual(plain);
+      host.destroy();
+    });
+
     it('garde les motifs et rapproche les bulles de leur pointe', async () => {
       const host = new HostRow();
       const at = T0 + 10 * MINUTE;

@@ -5,7 +5,13 @@
  * viennent de l'hôte.
  */
 import { Texture, type Application } from 'pixi.js';
-import { readAnnotations, resolveAnnotationsForGraph, type IObservation } from '@actograph/core';
+import {
+  readAnnotations,
+  resolveAnnotationsForGraph,
+  type IObservation,
+  type ResolvedAnnotation,
+} from '@actograph/core';
+import { annotationsBottom } from '../annotations/annotation-extent';
 import { PixiApp, type GraphHostFrame, type GraphHostRow } from '../pixi-app';
 import { YAxis } from '../pixi-app/axis/y-axis';
 import { parseProtocolItems } from '../utils/protocol.utils';
@@ -21,8 +27,16 @@ const compaction = (meta: Meta) => meta?.graphYCompact as number | undefined;
 export interface HostRowSize {
   /** Place de ses noms de lignes : abscisse de son axe vertical. */
   left: number;
-  /** Ordonnée du bas de son tracé. */
+  /** Ordonnée du bas de son tracé, ou des annotations posées dessous. */
   bottom: number;
+}
+
+/** Annotations dessinées. Une bulle se rapproche de sa pointe comme les lignes entre elles. */
+function drawnAnnotations(observation: IObservation, scale: number): ResolvedAnnotation[] {
+  const annotations = readAnnotations(metaOf(observation));
+  if (!annotations.visible || !annotations.items.length) return [];
+  return resolveAnnotationsForGraph(annotations, parseProtocolItems(observation.protocol!)).map((item) =>
+    (scale === 1 ? item : { ...item, offset: { ...item.offset, dy: item.offset.dy * scale } }));
 }
 
 /** Largeur d'écran qui laisse aux noms toute la place utile : la même mesure sur tous les écrans. */
@@ -47,7 +61,11 @@ export function measureHostRow(observation: IObservation, scale = 1): HostRowSiz
     });
     axis.setAxisStretch({ x: 1, y });
     axis.setData(observation);
-    return { left: axis.getAxisStartX(), bottom: axis.getAxisStartY() * y };
+    const items = drawnAnnotations(observation, scale);
+    return {
+      left: axis.getAxisStartX(),
+      bottom: Math.max(axis.getAxisStartY() * y, annotationsBottom(items, axis, y, options.yAxisFontSize)),
+    };
   } finally {
     axis.destroy({ children: true });
   }
@@ -80,7 +98,6 @@ export class HostRow {
     this.ready ??= this.engine.init({ view: this.canvas, interactive: false });
     await this.ready;
     const meta = metaOf(observation);
-    const annotations = readAnnotations(meta);
     this.engine.setHostFrame(frame, scale);
     await feedGraph(
       this.engine,
@@ -94,12 +111,7 @@ export class HostRow {
       {
         draw: false,
         beforeData: () =>
-          this.engine.setAnnotations(
-            // Une bulle se rapproche de sa pointe comme les lignes entre elles.
-            resolveAnnotationsForGraph(annotations, parseProtocolItems(observation.protocol!)).map((item) =>
-              (scale === 1 ? item : { ...item, offset: { ...item.offset, dy: item.offset.dy * scale } })),
-            { visible: annotations.visible },
-          ),
+          this.engine.setAnnotations(drawnAnnotations(observation, scale), { visible: true }),
       },
     );
     const row = await this.engine.exportHostRow();

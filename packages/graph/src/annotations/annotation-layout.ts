@@ -96,7 +96,7 @@ export interface LayoutEnvironment {
   frame: { width: number; height: number };
   fontSize: number;
   timeToX(ms: number): number | null;
-  getRowAnchor(categoryId: string, observableName?: string | null): RowAnchor | null;
+  getRowAnchor(categoryId: string, observableName?: string | null): Pick<RowAnchor, 'y' | 'top' | 'bottom'> | null;
   texts: AnnotationTextCache;
   /** Faux : les infobulles sont dessinées en bulles (export, graphe non interactif). */
   collapsible: boolean;

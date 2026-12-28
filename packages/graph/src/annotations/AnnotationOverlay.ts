@@ -22,6 +22,10 @@ import { EPISODE_SHAPES, HIGHLIGHT_WIDTH_PX, LABEL_FILL_ALPHA, NOTE_SHAPES, pain
 import { AnnotationTextCache } from './annotation-text';
 
 const FONT_FAMILY = 'Arial';
+
+/** Textes mesurés dans la police des annotations. */
+export const createAnnotationTexts = (): AnnotationTextCache =>
+  new AnnotationTextCache((text, fontSize) => measureAxisTextWidth(text, fontSize, FONT_FAMILY));
 export const ANNOTATION_TEXT_COLOR = '#3B3B3B';
 const ZONE_FILL_ALPHA = 0.18;
 const LABEL_MARGIN_PX = 3;
@@ -70,8 +74,7 @@ export class AnnotationOverlay {
   /** `GraphToolHost.getRevision` à la dernière disposition. */
   private laidOutRevision: number | null = null;
   private readonly views = new Map<string, AnnotationView>();
-  private readonly texts = new AnnotationTextCache((text, fontSize) =>
-    measureAxisTextWidth(text, fontSize, FONT_FAMILY));
+  private readonly texts = createAnnotationTexts();
 
   constructor(private readonly host: GraphToolHost) {
     this.container = new Container();
