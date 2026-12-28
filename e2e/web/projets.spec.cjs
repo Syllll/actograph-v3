@@ -257,10 +257,17 @@ test('changer de chronique dans un projet remplace aussi le protocole en cours d
   await expect(page).toHaveURL(/userspace\/protocol$/);
 });
 
-test('la réglette du graphe de projet suit la place disponible sans erreur de redimensionnement', async ({ page }) => {
+test('la réglette du graphe de projet suit la place disponible sans erreur de redimensionnement', async ({ page }, info) => {
   const unexpected = [];
   page.on('pageerror', error => unexpected.push(error.message));
-  await openPair(page, 968);
+  await page.addInitScript(() => {
+    const N = window.ResizeObserver; window.__ro = [];
+    const log = t => { window.__ro.push(Math.round(performance.now()) + ' ' + t); };
+    window.ResizeObserver = class extends N { constructor(cb) { super((es, o) => {
+      log(es.map(e => e.target.tagName + '.' + String(e.target.className.baseVal ?? e.target.className).slice(0, 60) + ' ' + e.contentRect.width.toFixed(1) + 'x' + e.contentRect.height.toFixed(1)).join(' ; ')); return cb(es, o); }); } };
+    window.addEventListener('error', e => log('### ' + location.hash + location.pathname + ' ' + e.message));
+  });
+  await openPair(page, 900 + info.repeatEachIndex);
   // The track goes above the fields when its container is narrower than 1100 px.
   await page.setViewportSize({ width: 1200, height: 900 });
   const slider = page.locator('.time-range-slider');
@@ -275,6 +282,7 @@ test('la réglette du graphe de projet suit la place disponible sans erreur de r
   await expect.poll(trackAboveFields).toBe(false);
   await page.setViewportSize({ width: 1200, height: 900 });
   await expect.poll(trackAboveFields).toBe(true);
+  console.log('RO ' + info.repeatEachIndex + ' ' + unexpected.length + '\n' + (await page.evaluate(() => window.__ro)).join('\n'));
   expect(unexpected).toEqual([]);
 });
 
