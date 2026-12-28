@@ -1,0 +1,69 @@
+{
+  "version": "3.5.0",
+  "date": "2026-12-28",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "Comparer des chroniques, plus simplement",
+    "summary": [
+      "Quand vous créez un projet, ActoGraph vous demande ce que vous avez observé, puis vous formez vos groupes de chroniques.",
+      "La nouvelle page Comparaison répond en une phrase chiffrée pour l’observable que vous choisissez, avec un point par chronique et les graphes à côté.",
+      "Quand deux chroniques couvrent la même période, vous dites s’il s’agit de la même séance, de situations différentes ou d’une copie.",
+      "Les arrière-plans du graphe ont exactement la couleur que vous avez choisie, comme dans la légende. Vos graphes existants paraissent donc plus colorés.",
+      "Sous Windows, la mise à jour de l’application n’échoue plus quand ActoGraph est resté ouvert en arrière-plan."
+    ],
+    "details": {
+      "added": [
+        "Six situations sont proposées à la création d’un projet : avant et après un changement, plusieurs personnes, plusieurs lieux, plusieurs moments, deux observateurs de la même séance, ou aucun de ces cas.",
+        "Les groupes sont vides au départ. Une aide au rangement d’après le nom, l’heure, le jour ou une date est disponible sur demande : elle montre un aperçu avant de changer quoi que ce soit.",
+        "La page Groupes permet de déplacer, renommer, ajouter ou retirer, et d’annuler le dernier changement.",
+        "Quand deux observateurs ont noté la même séance, vous choisissez la chronique qui compte dans les statistiques. L’autre reste visible, et vous voyez s’ils ont noté la même chose."
+      ],
+      "improved": [
+        "Dans un projet, la page Graphe devient Comparaison, la page Chroniques devient Groupes et la page Protocole devient Observables. Vos projets existants gardent leurs groupes et leurs réglages.",
+        "« Changer de comparaison » rouvre les situations proposées sans perdre les rangements déjà faits.",
+        "Les observables d’un projet suivent l’ordre de votre protocole. Vous pouvez les classer du plus grand écart au plus petit.",
+        "Au-delà de quatre groupes, la page Groupes passe en liste compacte.",
+        "Sur un arrière-plan, un trait ou un point de couleur trop proche est entouré d’un fin contour, à l’écran et dans les images exportées.",
+        "Les assistants externes que vous connectez reçoivent les valeurs de chaque groupe et vous posent la question quand un choix vous revient."
+      ],
+      "fixed": [
+        "Dans un projet, chaque chronique garde l’aspect de son propre graphe : une courbe reste une courbe, une frise reste une frise. Les noms de l’axe sont plus nets.",
+        "Les couleurs des arrière-plans étaient très éclaircies et devenaient difficiles à distinguer, surtout en mode sombre.",
+        "Un arrière-plan à motif n’est plus caché par un arrière-plan plein placé au même endroit.",
+        "Sous Windows, la mise à jour n’affiche plus « Échec de désinstallation des anciens fichiers d’application » quand ActoGraph est resté ouvert en arrière-plan : l’installateur le ferme lui-même."
+      ]
+    }
+  },
+  "en": {
+    "title": "A simpler way to compare chronicles",
+    "summary": [
+      "When you create a project, ActoGraph asks what you observed, then you form your groups of chronicles.",
+      "The new Comparison page answers with one sentence and its figures for the observable you choose, with one dot per chronicle and the graphs alongside.",
+      "When two chronicles cover the same period, you say whether they show the same session, different situations or a copy.",
+      "Graph backgrounds now have exactly the colour you chose, as in the legend. Your existing graphs therefore look more colourful.",
+      "On Windows, updating the application no longer fails when ActoGraph was still running in the background."
+    ],
+    "details": {
+      "added": [
+        "Six situations are offered when you create a project: before and after a change, several people, several places, several times, two observers of the same session, or none of these.",
+        "Groups start empty. Help with sorting by name, time, day or date is available on request: it shows a preview before changing anything.",
+        "The Groups page lets you move, rename, add or remove, and undo the last change.",
+        "When two observers recorded the same session, you choose which chronicle counts in the statistics. The other stays visible, and you can see whether they recorded the same thing."
+      ],
+      "improved": [
+        "In a project, the Graph page is now Comparison, the Chronicles page is now Groups and the Protocol page is now Observables. Your existing projects keep their groups and settings.",
+        "“Change the comparison” reopens the suggested situations without losing the groups you have already made.",
+        "A project’s observables follow the order of your protocol. You can sort them from the largest gap to the smallest.",
+        "With more than four groups, the Groups page switches to a compact list.",
+        "On a background, a line or point whose colour is too close gets a thin outline, on screen and in exported images.",
+        "External assistants you connect receive the values of each group and ask you when a choice is yours to make."
+      ],
+      "fixed": [
+        "In a project, each chronicle keeps the look of its own graph: a line stays a line, a frieze stays a frieze. Axis names are sharper.",
+        "Background colours were heavily lightened and became hard to tell apart, especially in dark mode.",
+        "A patterned background is no longer hidden by a solid background in the same place.",
+        "On Windows, updates no longer show “Failed to uninstall old application files” when ActoGraph was still running in the background: the installer now closes it."
+      ]
+    }
+  }
+}
