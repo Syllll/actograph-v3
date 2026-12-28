@@ -67,6 +67,8 @@
         <q-btn
           flat
           no-caps
+          dense
+          padding="xs sm"
           color="negative"
           icon="mdi-delete-outline"
           :label="$t('graphAnnotations.delete')"
@@ -77,6 +79,8 @@
           v-if="posed"
           flat
           no-caps
+          dense
+          padding="xs sm"
           icon="mdi-eye-off-outline"
           :label="$t('graphAnnotations.hide')"
           data-testid="annotation-hide"
@@ -85,6 +89,7 @@
           <q-tooltip>{{ $t('graphAnnotations.hideHint') }}</q-tooltip>
         </q-btn>
         <q-btn
+          class="annotation-editor__validate"
           unelevated
           no-caps
           color="accent"
@@ -125,7 +130,7 @@ export interface AnnotationEditorResult extends AnnotationEditorDraft {
   hidden: boolean;
 }
 
-const CARD_WIDTH = 340;
+const CARD_WIDTH = 360;
 /** Hauteur supposée de la carte, pour qu'elle reste dans la fenêtre. */
 const CARD_HEIGHT = 430;
 
@@ -203,8 +208,13 @@ export default defineComponent({
 <style scoped lang="scss">
 .annotation-editor {
   position: fixed;
-  width: 340px;
+  width: 360px;
   max-width: calc(100vw - 24px);
+}
+
+/* À droite, même quand la fenêtre trop étroite l'envoie sur une seconde rangée. */
+.annotation-editor .annotation-editor__validate {
+  margin-left: auto;
 }
 
 .annotation-editor--bottom {
