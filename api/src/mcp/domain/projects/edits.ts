@@ -51,7 +51,7 @@ export function parseEdits(door: Door, input: EditRequest, problems: Problems) {
     const list = (values: unknown[], key: string) =>
       values.map((v, j) => id(v, key + '[' + j + ']'));
     const edit = { ...op };
-    for (const key of ['add', 'remove', 'separate'])
+    for (const key of ['add', 'remove', 'separate', 'order'])
       if (Array.isArray(op[key])) edit[key] = list(op[key] as unknown[], key);
     if (
       op.split &&

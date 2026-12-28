@@ -21,14 +21,25 @@
             no-caps
             color="accent"
             icon="mdi-swap-horizontal"
-            :label="$t('compare.changeQuestion')"
+            :label="
+              $t(together ? 'compare.compareGroups' : 'compare.changeQuestion')
+            "
             @click="editor = { mode: 'compare', id: project.id }"
+          />
+          <q-btn
+            v-if="together && canOrder"
+            outline
+            no-caps
+            color="accent"
+            icon="mdi-swap-vertical"
+            :label="$t('compare.orderChange')"
+            @click="ordering = true"
           />
           <q-btn
             unelevated
             no-caps
             class="gt-xs bg-accent-strong text-white"
-            icon="mdi-compare-horizontal"
+            :icon="together ? 'mdi-chart-timeline' : 'mdi-compare-horizontal'"
             :label="$t(a.kind === 'none' ? 'compare.seeAll' : 'compare.see')"
             @click="p.goTo('compare')"
           />
@@ -42,12 +53,14 @@
         :pairs="pairs"
         :loading="loading"
         :can-undo="canUndo"
+        :order="order"
         @change="change"
         @undo="undo"
         @need="load"
         @open="(id: number) => p.openChronicle(id)"
         @copy="saveAsObservation"
       />
+      <order-dialog v-model="ordering" />
     </div>
   </DPage>
 </template>
@@ -74,6 +87,7 @@ import ProjectHeader from '../ProjectHeader.vue';
 import { useArrangeWords, useBoard, useBoardSave } from './use-board';
 import { useCandidates } from './candidates';
 import Board from './Board.vue';
+import OrderDialog from '../OrderDialog.vue';
 
 /** A session with one chronicle, or without a counted one, cannot be saved as such.
  * Keep it while the application is open. */
@@ -83,7 +97,7 @@ const drafts = new Map<
 >();
 export default defineComponent({
   name: 'ProjectGroupsPage',
-  components: { ProjectHeader, Board },
+  components: { ProjectHeader, Board, OrderDialog },
   setup() {
     const { t } = useI18n(),
       p = useProjects(),
@@ -123,9 +137,17 @@ export default defineComponent({
       () => projectService.candidates(),
       p.report
     );
+    /** The chronicles are only seen together, without groups. */
+    const together = computed(() => projectKind(project.value) === 'none');
     return {
       p,
       a,
+      together,
+      ordering: ref(false),
+      canOrder: computed(
+        () => project.value.members.filter((m) => !m.secondOf).length > 1
+      ),
+      order: computed(() => project.value.members.map((m) => m.observationId)),
       project,
       editor,
       canUndo,
@@ -146,7 +168,7 @@ export default defineComponent({
           (a.value.kind !== 'duo' &&
             project.value.criteria.find((c) => c.id === project.value.groupBy)
               ?.name) ||
-          t('compare.arrange')
+          t(together.value ? 'projects.chronicles' : 'compare.arrange')
       ),
       pairs: computed(() =>
         (snapshot.value?.duplicates ?? []).map((d): [number, number] => [

@@ -1,7 +1,10 @@
 <template>
   <DPage class="compare">
     <template #header><project-header /></template>
-    <project-empty v-if="!view.rows.length" icon="mdi-compare-horizontal" />
+    <project-empty
+      v-if="!view.rows.length"
+      :icon="kind === 'none' ? 'mdi-chart-timeline' : 'mdi-compare-horizontal'"
+    />
     <div
       v-else
       ref="page"
@@ -13,30 +16,33 @@
       "
     >
       <q-resize-observer @resize="width = $event.width" />
-      <aside class="answer">
+      <aside class="answer" :class="{ 'answer--none': kind === 'none' }">
         <div class="answer__title">
           <h2>{{ title }}</h2>
-          <q-btn
-            flat
-            dense
-            no-caps
-            icon="mdi-compare-horizontal"
-            :label="$t('compare.changeQuestion')"
-            @click="editor = { mode: 'compare', id: project.id }"
-          />
-        </div>
-        <project-questions :key="project.id" :name-of="nameOf" />
-        <p v-if="kind === 'none'" class="answer__note">
-          {{
+          <span v-if="kind === 'none'" class="answer__sum">{{
             $t(
               'compare.sumUp',
               { d: fd(total, false), n: counted.length },
               counted.length
             )
-          }}
-          {{ $t('compare.gatherHint') }}
-        </p>
-        <template v-else-if="kind === 'duo'">
+          }}</span>
+          <q-btn
+            flat
+            dense
+            no-caps
+            icon="mdi-compare-horizontal"
+            :label="
+              $t(
+                kind === 'none'
+                  ? 'compare.compareGroups'
+                  : 'compare.changeQuestion'
+              )
+            "
+            @click="editor = { mode: 'compare', id: project.id }"
+          />
+        </div>
+        <project-questions :key="project.id" :name-of="nameOf" />
+        <template v-if="kind === 'duo'">
           <observer-agreement
             :pairs="pairs"
             :category="category"
@@ -58,7 +64,7 @@
             <p>{{ $t('compare.agreeWhy') }}</p>
           </details>
         </template>
-        <template v-else>
+        <template v-else-if="kind !== 'none'">
           <div
             v-if="view.groups.length < 2"
             class="answer__missing"
@@ -501,8 +507,29 @@ export default defineComponent({
     list-style-type: disclosure-open;
   }
 }
-.answer__title + .answer__note {
-  margin: 0;
+// The graphs are the page: what is above them stays on one line when it can.
+.answer--none {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  .answer__title {
+    margin-bottom: 0;
+    .q-btn {
+      margin-left: auto;
+    }
+  }
+  .answer__note {
+    margin: 4px 0;
+  }
+  :deep(.questions) {
+    margin: 4px 0;
+  }
+}
+.compare__body--inline .answer--none .answer__title .q-btn {
+  margin-left: -4px;
+}
+.answer__sum {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
 }
 .answer__focus {
   min-height: 40px;

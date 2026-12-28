@@ -2,6 +2,7 @@ import { computed, onUnmounted, shallowRef, watch, inject, provide, type Injecti
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Notify } from 'quasar';
+import { projectKind } from '@actograph/core';
 import { observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
 import { useObservation } from '../use-observation';
 import { useChronicleNavigation } from '../use-chronicle-navigation';
@@ -40,6 +41,10 @@ const icons = {
   groups: 'mdi-view-column-outline',
   statistics: 'mdi-chart-box',
   protocol: 'mdi-tag-text-outline',
+};
+const iconsTogether: Partial<typeof icons> = {
+  compare: 'mdi-chart-timeline',
+  groups: 'mdi-format-list-bulleted',
 };
 
 /** A spinner for an opening that lasts, so a click never seems ignored. */
@@ -83,16 +88,27 @@ function createNavigation(nav = useChronicleNavigation()) {
     statistics: 'projects.statistics',
     protocol: 'compare.words',
   };
+  const labelsTogether: Partial<typeof labels> = {
+    compare: 'compare.navNone',
+    groups: 'projects.chronicles',
+  };
+  /** The chronicles are only seen together: no page speaks of comparison or groups. */
+  const together = computed(() => !!current.value && projectKind(current.value) === 'none');
   const steps = computed(() =>
     pageNames.map((id) => {
       const key = 'project_' + id;
-      const icon = icons[id];
-      const label = t(labels[id]);
+      const icon = (together.value && iconsTogether[id]) || icons[id];
+      const label = t((together.value && labelsTogether[id]) || labels[id]);
       return {
         key,
         icon,
         label,
-        short: id === 'statistics' ? t('web.mobile.stats') : label,
+        short:
+          id === 'statistics'
+            ? t('web.mobile.stats')
+            : id === 'compare' && together.value
+            ? t('compare.navNoneShort')
+            : label,
         cta: label,
         isActive: () => route() === key,
         go: () => router.push({ name: key }),

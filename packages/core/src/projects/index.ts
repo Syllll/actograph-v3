@@ -1,4 +1,11 @@
-export { emptyProject, projectImposedMode, projectName, ProjectError } from './model';
+export {
+  emptyProject,
+  PROJECT_GRAPH_SCALE_MIN,
+  projectGraphScale,
+  projectImposedMode,
+  projectName,
+  ProjectError,
+} from './model';
 export type {
   Project,
   ProjectCategoryDisplay,

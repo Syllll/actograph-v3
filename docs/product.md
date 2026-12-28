@@ -2,7 +2,7 @@
 
 ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
 
-Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.5.0** du 28 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
+Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.6.0** du 28 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
 
 - [Les mots du produit](#les-mots-du-produit)
 - [Les types de chronique](#les-types-de-chronique)
@@ -17,7 +17,7 @@ Cette page décrit les fonctionnalités de `main`. La version officielle du bure
 | Mot | Sens |
 |---|---|
 | **Chronique** | Une observation complète : son protocole, ses relevés et son graphe. Elle s'exporte en un seul fichier, `.jchronic`. |
-| **Projet** | Ensemble de chroniques rangées en groupes pour être comparées, par exemple avant et après un changement, ou deux lieux. Une chronique peut appartenir à plusieurs projets. Les [projets](features/projets.md) sont disponibles sur le bureau et le web. |
+| **Projet** | Ensemble de chroniques réunies pour être vues l’une sous l’autre, ou rangées en groupes pour être comparées, par exemple avant et après un changement, ou deux lieux. Une chronique peut appartenir à plusieurs projets. Les [projets](features/projets.md) sont disponibles sur le bureau et le web. |
 | **Protocole** | La grille d'observation : des catégories (Posture, Lieu…) qui contiennent des observables (Debout, Penché…). |
 | **Catégorie continue** | Un état en cours à la fois, jusqu'au suivant : une posture, un lieu. |
 | **Catégorie ponctuelle** | Un événement sans durée : un appel, une alarme. |
@@ -55,7 +55,9 @@ Le nom complet de la chronique ouverte, son type et « Faire une copie » resten
 
 ### Projets de comparaison
 
-**Nouveau projet** réunit des chroniques du bureau ou d’un même compte web, y compris en accès étudiant. Les choix du projet ne changent ni les relevés ni les protocoles d’origine. La création pose d’abord la question « Laquelle de ces situations est la vôtre ? » (avant et après un changement, plusieurs personnes, plusieurs lieux, plusieurs moments, deux observateurs, aucun de ces cas), sans réponse cochée d’avance, puis demande les groupes. ActoGraph ne range rien sans vous.
+**Nouveau projet** réunit des chroniques du bureau ou d’un même compte web, y compris en accès étudiant. Les choix du projet ne changent ni les relevés ni les protocoles d’origine. La création pose d’abord la question « Laquelle de ces situations est la vôtre ? », sans réponse cochée d’avance : **Voir ensemble, sans comparer** (plusieurs chroniques l’une sous l’autre, par exemple plusieurs journées de travail) ou **Comparer, avec des chiffres** (avant et après un changement, plusieurs personnes, plusieurs lieux, plusieurs moments, deux observateurs). Elle demande ensuite les chroniques ou les groupes. ActoGraph ne range rien sans vous.
+
+Pour voir ensemble, le menu du projet dit **Vue d’ensemble** et **Chroniques** à la place de **Comparaison** et **Groupes**, et aucun chiffre ne compare les chroniques. **Comparer des groupes** reste proposé, sans rien perdre.
 
 - **Comparaison** est la page d’arrivée. Vous choisissez l’observable qui vous intéresse, puis ActoGraph écrit ce que vous avez noté dans chaque groupe (par exemple : « Assis » occupe 5 % du temps avant le changement, contre 56 % après), place un point par chronique et explique comment lire ces chiffres, sans verdict. Les graphes de chaque chronique sont à côté, chacune avec l’apparence de son propre graphe. **Changer de comparaison** rouvre les situations proposées sans perdre les rangements déjà faits.
 - **Groupes** montre les groupes du projet. Au départ ils sont vides : vous y ajoutez des chroniques, ou vous demandez de l’aide pour ranger d’après le nom, l’heure, le jour ou la date d’un changement, en voyant un aperçu avant d’accepter. Seules les chroniques que vous cochez changent de groupe. Quand des chroniques couvrent la même période, ActoGraph demande de quoi il s’agit : la même séance notée par deux observateurs, des situations différentes, ou une copie ajoutée par erreur. Dans le premier cas, vous choisissez la chronique comptée dans les statistiques. Les autres restent visibles et servent à voir si les observateurs ont noté la même chose.
@@ -67,6 +69,8 @@ Les chroniques vides ou sans fin sont signalées et écartées des moyennes. Les
 Depuis une chronique du projet, les flèches du bandeau passent à la précédente ou à la suivante. Elles conservent la page si elle figure dans le menu de la nouvelle chronique et si ses relevés le permettent. Par exemple, depuis les Statistiques du projet, passer à un Parcours ouvre son Atelier. Le bouton au nom du projet ramène à la page du projet d’où vous êtes parti.
 
 Copier le projet conserve ses liens et ses réglages. Le supprimer conserve ses chroniques. Avant de supprimer une chronique, la confirmation cite les projets concernés. Les changements apportés à la chronique sont pris en compte à la prochaine ouverture du projet.
+
+Au-dessus des graphes d’un projet, **Hauteur** les réduit (jusqu’à 30 %, ou **Tout voir à l’écran**, dans la limite de ce minimum), **Ordre** choisit quelle chronique vient avant l’autre et **Agrandir** leur donne toute la fenêtre. La hauteur et l’ordre sont enregistrés dans le projet et suivis par l’image exportée ; le graphe de chaque chronique, dans sa propre page, ne change pas. Quand les chroniques n’ont pas les mêmes observables, changer l’ordre peut changer l’ordre, l’orthographe et la couleur commune des observables dans les statistiques. Quand un observable n’a pas la même couleur partout, ActoGraph le signale et propose d’en choisir une commune.
 
 Le fichier [`.jproject`](features/projets.md#fichier-et-transactions) rassemble le projet et ses chroniques, sans les vidéos. L’import crée un nouveau projet et de nouvelles chroniques. Sur le web, il faut assez de places pour toutes, dans la limite de 300 chroniques actives par défaut. Un [assistant externe connecté par MCP](features/mcp.md#projets-de-comparaison) peut aussi lire, comparer, exporter et modifier les projets avec historique et annulation.
 
@@ -231,9 +235,9 @@ Détails : [historique des versions](features/historique-des-versions.md).
 
 | Application | Pour qui, pour quoi | État au 28 décembre 2026 |
 |---|---|---|
-| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.5.0** |
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.6.0** |
 | **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
-| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.5.0** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
+| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.6.0** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
 
 Le site [actograph.io](https://actograph.io/fr/), l'espace client et le cloud sont développés dans un autre dépôt.
@@ -256,13 +260,15 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 
 ## Ce qui est disponible, ce qui est en test
 
-La version **3.5.0** du 28 décembre 2026 apporte, au bureau et sur le web, des projets qui partent de la situation observée, la page Comparaison et des arrière-plans de la couleur exacte ; sous Windows, elle ferme ActoGraph avant de le mettre à jour. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
+La version **3.6.0** du 28 décembre 2026 apporte, au bureau et sur le web, la vue d’ensemble de plusieurs chroniques l’une sous l’autre et le réglage de la hauteur et de l’ordre des graphes d’un projet. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
 Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 
 ## Limites à connaître
 
 - **La vidéo n'est pas dans le fichier exporté** : seul son emplacement l'est. Sur un autre poste, il faut la fournir à part.
+- **Les graphes d’un projet** réduits à la hauteur minimale ne tiennent pas forcément tous à l’écran, par exemple six longues journées sur un petit écran.
+- **Un projet dont la hauteur a été réglée**, et son fichier `.jproject`, ne s’ouvrent pas dans une version antérieure à la 3.6.0.
 - **La fusion** ne reprend pas les relevés d'origine, ni les réglages qui diffèrent entre les deux chroniques. Elle refuse de mélanger dates et chronomètre. Jusqu'à la version 3.1.3, elle perdait le début et la fin de la seconde séance : le graphe et les statistiques s'arrêtaient à la première. Une chronique fusionnée ainsi est à refaire depuis les originales.
 - **Ajuster** ne déplace ni le début, ni la fin, ni les pauses, et ne s'applique pas aux catégories en arrière-plan. Deux événements placés au même instant se corrigent dans la liste des relevés.
 - **L'Atelier** est à l'étroit sur un écran de téléphone.

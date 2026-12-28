@@ -24,6 +24,8 @@ export const projectsOf = (id: number) => summaries.value.filter((p) => p.observ
 export const busy = ref(false);
 /** The question about chronicles observed at the same time. */
 export const sameTimeOpen = ref(false);
+/** The note about different colours was hidden, until the project is closed. */
+export const colorNoteHidden = ref(false);
 let loadId = 0,
   listId = 0;
 export function reset() {
@@ -33,6 +35,7 @@ export function reset() {
   prepared.value = undefined;
   summaries.value = [];
   sameTimeOpen.value = false;
+  colorNoteHidden.value = false;
 }
 
 const prepared = shallowRef<ReturnType<typeof projectRows>>();
@@ -139,6 +142,7 @@ export function useProjectData() {
     try {
       const data = await projectService.analysis(id);
       if (seq !== loadId || !stillWanted()) return false;
+      if (id !== current.value?.id) colorNoteHidden.value = false;
       accept(data);
       return true;
     } catch (e) {
@@ -150,6 +154,7 @@ export function useProjectData() {
     loadId++;
     snapshot.value = undefined;
     prepared.value = undefined;
+    colorNoteHidden.value = false;
   }
   async function save(edit: QueuedEdit, target?: Project): Promise<boolean> {
     const id = target?.id ?? current.value?.id;

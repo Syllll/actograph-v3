@@ -21,18 +21,19 @@
       color="accent"
       icon="mdi-compare-horizontal"
       class="compare-by__change"
-      :label="$q.screen.lt.md ? undefined : $t('compare.changeQuestion')"
-      :aria-label="$t('compare.changeQuestion')"
+      :label="$q.screen.lt.md ? undefined : $t(change)"
+      :aria-label="$t(change)"
       @click="editor = { mode: 'compare', id: project.id }"
     >
-      <q-tooltip v-if="$q.screen.lt.md">{{ $t('compare.changeQuestion') }}</q-tooltip>
+      <q-tooltip v-if="$q.screen.lt.md">{{ $t(change) }}</q-tooltip>
     </q-btn>
-    <p class="compare-by__hint">{{ $t('projects.compareHint') }}</p>
+    <p class="compare-by__hint">{{ $t(together ? 'projects.compareHintNone' : 'projects.compareHint') }}</p>
   </div>
 </template>
 <script lang="ts">
 import { defineComponent, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { projectKind } from '@actograph/core';
 import { editor } from 'src/composables/use-projects';
 import { project, useProjectData } from 'src/composables/use-projects/data';
 export default defineComponent({
@@ -53,7 +54,10 @@ export default defineComponent({
     const current = computed(
       () => project.value.criteria.find((c) => c.id === project.value.groupBy)?.name || t('projects.noGroup')
     );
-    return { project, options, pick, current, editor, ...data };
+    /** Nothing is compared: the page of the graphs has another name. */
+    const together = computed(() => projectKind(project.value) === 'none');
+    const change = computed(() => (together.value ? 'compare.compareGroups' : 'compare.changeQuestion'));
+    return { together, change, project, options, pick, current, editor, ...data };
   },
 });
 </script>

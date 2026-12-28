@@ -57,7 +57,7 @@ export class BackgroundLayer extends BaseLayer {
     const bands = getBackgroundBands(ctx, reportError);
     for (const band of bands) {
       try {
-        this.drawBand(band, options);
+        this.drawBand(band, ctx, options);
       } catch (error) {
         reportError(band.entry, error);
       }
@@ -104,7 +104,7 @@ export class BackgroundLayer extends BaseLayer {
     this.graphicsStore.clearAll();
   }
 
-  private drawBand({ entry, zone, spans }: BackgroundBand, options?: LayerPrepareOptions): void {
+  private drawBand({ entry, zone, spans }: BackgroundBand, ctx: GraphContext, options?: LayerPrepareOptions): void {
     const { category, readings } = entry;
     const graphic = this.graphicsStore.getOrCreateGraphic(category);
 
@@ -146,6 +146,9 @@ export class BackgroundLayer extends BaseLayer {
           pattern, color, x1, zone.topY, x2 - x1, zone.height,
         );
         if (tilingSprite) {
+          // Un motif garde son dessin quand un hôte réduit la hauteur.
+          const { hostScale } = ctx.axisStretch;
+          if (hostScale) tilingSprite.tileScale.y /= hostScale;
           this.graphicsStore.addTilingSpriteBehindGraphics(category, tilingSprite, pattern, color);
         }
       }

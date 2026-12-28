@@ -84,6 +84,16 @@ const GROUP_CONFIG = {
   TITLE_COLOR: '#4b5563',
 } as const;
 
+/** Réduction en hauteur demandée par un hôte (`PixiApp.setHostFrame`). */
+const HOST_SCALE_CONFIG = {
+  /** Plus petite taille des noms (px écran). */
+  MIN_FONT_SIZE: 7,
+  /** Une frise plus basse ne laisserait voir que son contour (px écran). */
+  MIN_FRIEZE_HEIGHT: 6,
+  /** Hauteur d'une ligne de texte, pour une taille de 1. */
+  LINE_HEIGHT: 1.2,
+} as const;
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -190,8 +200,39 @@ export class YAxis extends BaseGroup {
   /** Abscisse minimale de l'axe : plusieurs graphes empilés s'alignent (`PixiApp.setHostFrame`). */
   private minOffsetX = 0;
 
+  /** Hauteur voulue par l'hôte, de 0,3 à 1. `axisStretch.y` la contient déjà. */
+  private hostScale = 1;
+
   public setMinOffsetX(value: number): void {
     this.minOffsetX = value;
+  }
+
+  public setHostScale(value: number): void {
+    this.hostScale = value;
+  }
+
+  /**
+   * Taille des noms (px écran) : celle de la chronique, réduite quand l'hôte
+   * réduit la hauteur au point que deux lignes voisines se toucheraient. Des
+   * noms déjà serrés dans la chronique rapetissent dans la même proportion.
+   */
+  public getLabelFontSize(): number {
+    const { fontSize, hostScale } = this;
+    if (hostScale === 1) return fontSize;
+    const { MIN_FONT_SIZE, LINE_HEIGHT } = HOST_SCALE_CONFIG;
+    // Plus petit écart entre deux noms : deux observables, ou une frise et l'observable du dessous.
+    const largest = (stretch: number, friezeHeight: number) => Math.min(
+      getYAxisObservableHeight(fontSize) * stretch,
+      TICK_CONFIG.CATEGORY_SPACING * stretch + friezeHeight / 2,
+    ) / LINE_HEIGHT;
+    const own = Math.min(fontSize, largest(this.axisStretch.y / hostScale, this.friezeHeight));
+    const size = fontSize * Math.min(1, largest(this.axisStretch.y, this.hostFriezeHeight()) / own);
+    return Math.max(MIN_FONT_SIZE, Math.floor(size * 2) / 2);
+  }
+
+  /** Hauteur affichée d'une frise (px écran), réduction de l'hôte comprise. */
+  private hostFriezeHeight(): number {
+    return Math.max(HOST_SCALE_CONFIG.MIN_FRIEZE_HEIGHT, this.friezeHeight * this.hostScale);
   }
 
   public setFontSize(value: number | undefined): void {
@@ -239,7 +280,7 @@ export class YAxis extends BaseGroup {
 
   /** Une ligne d'étiquette et ses deux marges (px écran). */
   private friezeLabelScreenGap(): number {
-    return this.fontSize * 1.2 + 2 * FRIEZE_LABEL_OFFSET;
+    return this.getLabelFontSize() * 1.2 + (1 + this.hostScale) * FRIEZE_LABEL_OFFSET;
   }
 
   /**
@@ -537,10 +578,11 @@ export class YAxis extends BaseGroup {
 
   private measuredAxisOffsetX(ticks: ITick[], groupTitles: IGroupTitle[]): number {
     const screenWidth = this.app.screen.width;
+    const fontSize = this.getLabelFontSize();
     const measuredTickWidth = ticks.reduce((max, tick) => Math.max(max,
-      measureAxisTextWidth(tick.label, this.fontSize, LABEL_CONFIG.FONT_FAMILY)), 0);
+      measureAxisTextWidth(tick.label, fontSize, LABEL_CONFIG.FONT_FAMILY)), 0);
     const measuredLabelWidth = groupTitles.reduce((max, title) => Math.max(max,
-      measureAxisTextWidth(title.name, this.fontSize, LABEL_CONFIG.FONT_FAMILY, 'bold')),
+      measureAxisTextWidth(title.name, fontSize, LABEL_CONFIG.FONT_FAMILY, 'bold')),
     measuredTickWidth);
     const estimatedLabelWidth = Math.min(measuredLabelWidth, screenWidth * 0.35);
 
@@ -602,7 +644,7 @@ export class YAxis extends BaseGroup {
       tickY,
       {
         color: TICK_CONFIG.COLOR,
-        width: TICK_CONFIG.TICK_WIDTH,
+        width: TICK_CONFIG.TICK_WIDTH / this.hostScale,
       },
     );
 
@@ -621,7 +663,7 @@ export class YAxis extends BaseGroup {
       tickY,
       {
         color: TICK_CONFIG.COLOR,
-        width: TICK_CONFIG.TICK_WIDTH,
+        width: TICK_CONFIG.TICK_WIDTH / this.hostScale,
       },
     );
 
@@ -634,6 +676,7 @@ export class YAxis extends BaseGroup {
 
     const axisX = this.axisStart.x;
     const labelOffset = worldLabelOffsetForStretch(this.axisStretch.x);
+    const fontSize = this.getLabelFontSize();
     const descriptors: AxisLabelDescriptor[] = [];
 
     for (const tick of this.ticks) {
@@ -649,14 +692,14 @@ export class YAxis extends BaseGroup {
         angleDeg: 0,
         anchorX: 1,
         anchorY: 0.5,
-        fontSize: this.fontSize,
+        fontSize,
         fontFamily: LABEL_CONFIG.FONT_FAMILY,
         fill: LABEL_CONFIG.COLOR,
         // Un seul poids pour les noms de lignes, frise ou observable : le gras
         // est réservé aux titres de groupe.
         fontWeight: 'normal',
         kind: 'y-tick',
-        labelWidth: measureAxisTextWidth(tick.label, this.fontSize, LABEL_CONFIG.FONT_FAMILY),
+        labelWidth: measureAxisTextWidth(tick.label, fontSize, LABEL_CONFIG.FONT_FAMILY),
       });
     }
 
@@ -671,12 +714,12 @@ export class YAxis extends BaseGroup {
         angleDeg: 0,
         anchorX: 1,
         anchorY: 0.5,
-        fontSize: this.fontSize,
+        fontSize,
         fontFamily: LABEL_CONFIG.FONT_FAMILY,
         fill: GROUP_CONFIG.TITLE_COLOR,
         fontWeight: 'bold',
         kind: 'y-group-title',
-        labelWidth: measureAxisTextWidth(title.name, this.fontSize, LABEL_CONFIG.FONT_FAMILY, 'bold'),
+        labelWidth: measureAxisTextWidth(title.name, fontSize, LABEL_CONFIG.FONT_FAMILY, 'bold'),
       });
     }
 
@@ -690,7 +733,7 @@ export class YAxis extends BaseGroup {
 
   /** Hauteur (monde) du bandeau d'un titre de groupe, constante à l'écran. */
   private groupTitleHeight(): number {
-    return (this.fontSize + GROUP_CONFIG.TITLE_PADDING) / this.axisStretch.y;
+    return (this.getLabelFontSize() + GROUP_CONFIG.TITLE_PADDING * this.hostScale) / this.axisStretch.y;
   }
 
   /** Haut (monde) du bandeau de titre d'un groupe, `null` sans titre dessiné. */
@@ -795,7 +838,7 @@ export class YAxis extends BaseGroup {
     }
     if (topBlockHasTitle) {
       // Le premier titre (en haut) reste sous la pointe de la flèche.
-      axisLength += GROUP_CONFIG.TOP_TITLE_CLEARANCE / this.axisStretch.y;
+      axisLength += GROUP_CONFIG.TOP_TITLE_CLEARANCE * this.hostScale / this.axisStretch.y;
     }
 
     return { axisLength, ticks, groupTitles };
@@ -841,7 +884,7 @@ export class YAxis extends BaseGroup {
         // affichée fixe même quand l'utilisatrice compacte l'axe Y (voir
         // PixiApp.axisStretch), contrairement aux lignes d'observables
         // normales qui doivent se compacter.
-        const worldFriezeHeight = this.friezeHeight / this.axisStretch.y;
+        const worldFriezeHeight = this.hostFriezeHeight() / this.axisStretch.y;
         const friezeStartY = axisLength;
         axisLength += worldFriezeHeight;
 

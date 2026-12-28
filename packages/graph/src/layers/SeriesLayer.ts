@@ -31,6 +31,8 @@ import { drawPoints, type SeriesPoint } from '../utils/draw-points.utils';
 
 /** Traits de liaison entre deux états. */
 const CONNECTOR_COLOR = '#808080';
+/** Épaisseur d'un état sans réglage. */
+const DEFAULT_LINE_WIDTH = 2;
 
 export class SeriesLayer extends BaseLayer {
   readonly container: Container;
@@ -288,7 +290,7 @@ export class SeriesLayer extends BaseLayer {
         previousDataName || firstDataReading.name || '',
       );
       const horizontalColor = resolveGraphColor(horizontalPrefs);
-      const horizontalStrokeWidth = horizontalPrefs?.strokeWidth ?? 2;
+      const horizontalStrokeWidth = horizontalPrefs?.strokeWidth ?? DEFAULT_LINE_WIDTH;
 
       horizontals.push({
         x1: last.x,
@@ -321,6 +323,10 @@ export class SeriesLayer extends BaseLayer {
     }
 
     const strokeBatch = new SafeStrokeBatch(graphic);
+    // Hauteur réduite par un hôte : un trait s'amincit avec elle, sans passer sous
+    // l'épaisseur ordinaire (ni sous la sienne), sinon sa couleur ne se verrait plus.
+    const { hostScale = 1 } = ctx.axisStretch;
+    const thickness = (width: number) => Math.max(width, Math.min(width, DEFAULT_LINE_WIDTH) / hostScale);
     const verticalStyle = { color: CONNECTOR_COLOR, width: 1 / ctx.axisStretch.x };
 
     // Liserés d'abord, sous tous les tracés de la catégorie.
@@ -330,7 +336,7 @@ export class SeriesLayer extends BaseLayer {
       for (const [x1, x2] of contrast.alongX(segment.color, segment.y1, span.x1, span.x2)) {
         strokeBatch.addLine(x1, segment.y1, x2, segment.y1, {
           color: contrast.haloColor(segment.color),
-          width: segment.width + 2 * HALO_OVERHANG,
+          width: thickness(segment.width) + 2 * HALO_OVERHANG / hostScale,
         });
       }
     }
@@ -356,7 +362,7 @@ export class SeriesLayer extends BaseLayer {
         }
         strokeBatch.addLine(span.x1, segment.y1, span.x2, segment.y2, {
           color: segment.color,
-          width: segment.width,
+          width: thickness(segment.width),
         });
       }
       strokeBatch.flush();

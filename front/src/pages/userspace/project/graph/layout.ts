@@ -79,8 +79,38 @@ export function shortLabels(groups: { name: string | null; rows: ProjectRow[] }[
 
 /** Height of the time axis drawn under the graphs. */
 export const AXIS_HEIGHT = 72;
-/** Room of the title of a group, and of a chronicle name above its graph. */
-export const EXPORT_HEADS = { group: 26, name: 24 };
+/** Room of the title of a group, of a chronicle name above its graph, and between two
+ * chronicles. `top`: above everything. */
+export interface Heads {
+  group: number;
+  name: number;
+  gap: number;
+  top: number;
+}
+export const EXPORT_HEADS: Heads = { group: 26, name: 24, gap: 14, top: 10 };
+/** Under this height of the graphs, in percent, what surrounds them takes less room too. */
+export const COMPACT_UNDER = 60;
+export function headsFor(percent: number, { narrow = false, printed = false } = {}): Heads {
+  const compact = percent < COMPACT_UNDER;
+  if (printed) return compact ? { ...EXPORT_HEADS, name: 20, gap: 4 } : EXPORT_HEADS;
+  // On a narrow screen, the name and its date are on two lines.
+  if (compact) return { group: 36, name: narrow ? 36 : 16, gap: 0, top: 0 };
+  return { group: 36, name: narrow ? 48 : 30, gap: 14, top: 0 };
+}
+
+/** Largest height, in percent, at which everything fits. `fits` is false when even the
+ * smallest one is too tall. `heightAt` never decreases. */
+export function fitScale(room: number, heightAt: (percent: number) => number, least: number, step = 5) {
+  if (heightAt(least) > room) return { percent: least, fits: false };
+  let low = 0,
+    high = Math.floor((100 - least) / step);
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (heightAt(least + middle * step) <= room) low = middle;
+    else high = middle - 1;
+  }
+  return { percent: least + low * step, fits: true };
+}
 
 export function axis(width: number, { startMs, endMs }: Range, left: number) {
   const right = Math.max(left + 1, width - 24);
@@ -116,21 +146,20 @@ export function layout(
   labels?: Map<number, string>,
   heads = EXPORT_HEADS
 ) {
-  const printed = heads === EXPORT_HEADS;
-  let y = printed ? 10 : 0;
+  let y = heads.top;
   const shown = new Map(
     view.rows.map((o) => [o.observationId, labels?.get(o.observationId) ?? o.source.name])
   );
   const blocks = graphGroups(view, base, names.unset, names.left).map((g) => {
     const top = y;
-    // On screen, the only group of a project without groups needs no title.
-    const head = !printed && g.name === null ? 0 : heads.group;
+    // The only group of a project without groups needs no title.
+    const head = g.name === null ? 0 : heads.group;
     y += head + 4;
     const rows = closed.has(g.key)
       ? []
       : g.rows.map((row) => {
           const start = y;
-          y += heads.name + heightOf(row) + 14;
+          y += heads.name + heightOf(row) + heads.gap;
           return {
             row,
             y: start,

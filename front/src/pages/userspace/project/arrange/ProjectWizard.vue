@@ -10,7 +10,15 @@
       class="wizard column no-wrap"
       :class="{ 'wizard--wide': step === 2 }"
       role="document"
-      :aria-label="$t(live ? 'compare.changeQuestion' : 'compare.newProject')"
+      :aria-label="
+        $t(
+          !live
+            ? 'compare.newProject'
+            : shown === 'none'
+            ? 'compare.compareGroups'
+            : 'compare.changeQuestion'
+        )
+      "
     >
       <header class="wizard__head">
         <q-btn
@@ -91,27 +99,34 @@
               @click="restore"
             />
           </div>
-          <h3>{{ $t('compare.otherCases') }}</h3>
         </section>
         <p>{{ $t('compare.askHint') }}</p>
-        <button
-          v-for="k in kinds"
-          :key="k.id"
-          type="button"
-          class="choice"
-          :disabled="saving"
-          @click="choose(k.id)"
+        <section
+          v-for="part in parts"
+          :key="part.title"
+          class="wizard__part"
+          :aria-label="$t('compare.' + part.title)"
         >
-          <q-icon :name="k.icon" size="26px" class="choice__icon" />
-          <span class="choice__text">
-            <b>{{ $t('compare.' + k.id) }}</b>
-            <span>{{ $t('compare.' + k.id + 'Hint') }}</span>
-            <span v-if="k.id === shown" class="choice__now">{{
-              $t('compare.currentOne')
-            }}</span>
-          </span>
-          <q-icon name="mdi-chevron-right" size="22px" />
-        </button>
+          <h3>{{ $t('compare.' + part.title) }}</h3>
+          <button
+            v-for="k in part.kinds"
+            :key="k"
+            type="button"
+            class="choice"
+            :disabled="saving"
+            @click="choose(k)"
+          >
+            <q-icon :name="ICONS[k]" size="26px" class="choice__icon" />
+            <span class="choice__text">
+              <b>{{ $t('compare.' + k) }}</b>
+              <span>{{ $t('compare.' + k + 'Hint') }}</span>
+              <span v-if="k === shown" class="choice__now">{{
+                $t('compare.currentOne')
+              }}</span>
+            </span>
+            <q-icon name="mdi-chevron-right" size="22px" />
+          </button>
+        </section>
       </div>
 
       <div v-else class="wizard__body col scroll">
@@ -132,6 +147,7 @@
           :loading="loading"
           :existing="live"
           :can-undo="canUndo"
+          :order="live ? order : undefined"
           @change="change"
           @undo="undo"
           @need="load"
@@ -194,6 +210,7 @@ import {
 } from './board';
 import { useArrangeWords, useBoard, useBoardSave } from './use-board';
 import { useCandidates } from './candidates';
+import { wholeOrder } from '../order';
 import Board from './Board.vue';
 
 const ICONS = {
@@ -204,13 +221,21 @@ const ICONS = {
   duo: 'mdi-account-multiple-check-outline',
   none: 'mdi-chart-timeline',
 };
+/** What the user wants to do: see the chronicles, or compare them. */
+const PARTS = [
+  { title: 'partTogether', kinds: ['none'] as const },
+  {
+    title: 'partCompare',
+    kinds: PROJECT_KINDS.filter((k) => k !== 'none'),
+  },
+];
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A project in two steps: what the user did in the field, then the groups. The same
  * steps change what an open project compares. */
 export default defineComponent({
   components: { Board },
   setup() {
-    const { t } = useI18n(),
+    const { t, locale } = useI18n(),
       p = useProjects(),
       words = useArrangeWords(),
       save = useBoardSave(words),
@@ -386,8 +411,23 @@ export default defineComponent({
         }
         if (!(await p.leave())) return false;
         // Everything in one request: a failure leaves no half-made project.
+        const edit = arrangementEdit(a.value, words);
+        // The graphs start in the order of the list the user chose from, by name.
+        const names = new Map(candidates.value.map((o) => [o.id, o.name]));
+        const named = (edit.add ?? [])
+          .map((id) => ({ id, name: names.get(id) ?? '' }))
+          .sort((x, y) =>
+            x.name.localeCompare(y.name, locale.value, { numeric: true })
+          );
         const { id } = await projectService.create({
-          ...arrangementEdit(a.value, words),
+          ...edit,
+          order: wholeOrder(
+            (edit.assignments ?? []).map((x) => ({
+              observationId: x.observationId,
+              secondOf: x.secondOf ?? null,
+            })),
+            named.map((o) => o.id)
+          ),
           name: name.value.trim(),
         });
         // The project exists from here: a second click must not create another one.
@@ -445,7 +485,9 @@ export default defineComponent({
       undoDrop,
       project: current,
       compact: compactWorkspace,
-      kinds: PROJECT_KINDS.map((id) => ({ id, icon: ICONS[id] })),
+      ICONS,
+      parts: PARTS,
+      order: computed(() => current.value?.members.map((m) => m.observationId)),
       shown: computed(() =>
         live.value && current.value && !current.value.groupBy
           ? projectKind(current.value)
@@ -534,14 +576,16 @@ export default defineComponent({
   max-width: 460px;
   margin: 4px 0 14px;
 }
-.wizard__prepared h3 {
+.wizard__prepared h3,
+.wizard__part h3 {
   margin: 4px 0 8px;
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.3;
   letter-spacing: normal;
 }
-.wizard__prepared h3:last-child {
+.wizard__prepared + p,
+.wizard__part + .wizard__part {
   margin-top: 18px;
 }
 .prepared {

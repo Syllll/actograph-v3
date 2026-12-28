@@ -57,13 +57,17 @@ export function useChronicleGraphs() {
 
   /** Names of its lines and height, without reading its data. */
   const sizes = new WeakMap<ProjectChronicle, { key: string; size: ReturnType<typeof measureHostRow> }>();
-  function size(row: ProjectRow, display: ChronicleDisplay, settings: string) {
+  function size(row: ProjectRow, display: ChronicleDisplay, settings: string, height: number) {
     const known = sizes.get(row.source);
     if (known?.key === settings) return known.size;
-    const found = engine.value!.measureHostRow(display.graph(row));
+    const found = engine.value!.measureHostRow(display.graph(row), height);
     sizes.set(row.source, { key: settings, size: found });
     return found;
   }
+
+  /** Its height at another scale, not kept. */
+  const bottomAt = (row: ProjectRow, display: ChronicleDisplay, height: number) =>
+    engine.value!.measureHostRow(display.graph(row), height).bottom;
 
   // One engine, one chronicle at a time. A newer request takes over between two.
   let queue: Promise<unknown> = Promise.resolve();
@@ -71,13 +75,20 @@ export function useChronicleGraphs() {
   let nextSource = 0;
   function draw(
     rows: ProjectRow[],
-    options: { base: ProjectDisplay['base']; scale: Scale; display: ChronicleDisplay; settings: string }
+    options: {
+      base: ProjectDisplay['base'];
+      scale: Scale;
+      display: ChronicleDisplay;
+      settings: string;
+      /** Of its own height: 1, or less. */
+      height: number;
+    }
   ) {
     const id = ++request;
     const run = queue.then(async () => {
       await load;
       if (!engine.value) throw new Error('graph engine');
-      const { base, scale, display, settings } = options;
+      const { base, scale, display, settings, height } = options;
       for (const [i, row] of rows.entries()) {
         const { source } = row;
         if (!sources.has(source)) sources.set(source, ++nextSource);
@@ -93,7 +104,7 @@ export function useChronicleGraphs() {
           const observation: IObservation = { ...display.graph(row), readings: await readingsOf(source) };
           if (gone || id !== request) return false;
           host ??= new engine.value.HostRow();
-          graph = await host.draw(observation, frame, 'c' + row.observationId);
+          graph = await host.draw(observation, frame, 'c' + row.observationId, height);
         } catch (e) {
           console.warn('[project-graph] chronicle not drawn', e);
           error = true;
@@ -114,5 +125,5 @@ export function useChronicleGraphs() {
     gone = true;
     void queue.finally(() => host?.destroy());
   });
-  return { engine, failed, drawn, size, draw };
+  return { engine, failed, drawn, size, bottomAt, draw };
 }
