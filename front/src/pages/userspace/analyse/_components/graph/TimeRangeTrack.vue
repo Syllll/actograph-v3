@@ -4,6 +4,7 @@
     class="time-range-track"
     :class="{ 'time-range-track--active': active, 'time-range-track--disabled': disable }"
     data-test="time-range-track"
+    @pointerdown.capture="closeMenusOnPress"
     @pointerdown="methods.onPointerDown"
     @pointermove="methods.onPointerMove"
     @pointerup="methods.onPointerEnd"
@@ -96,6 +97,7 @@ import {
   type TrackGrab,
   type TrackPositions,
 } from 'src/utils/time-range-track';
+import { closeMenusOnPress } from 'src/utils/close-menus-on-press';
 
 type Grab = Exclude<TrackGrab, 'undecided'>;
 
@@ -353,7 +355,7 @@ export default defineComponent({
       window.removeEventListener('blur', onWindowBlur);
     });
 
-    return { rootRef, hovering, focused, held, active, percent, thumbs, showLabels, mergedText, methods };
+    return { rootRef, hovering, focused, held, active, percent, thumbs, showLabels, mergedText, methods, closeMenusOnPress };
   },
 });
 </script>

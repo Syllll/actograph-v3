@@ -21,8 +21,9 @@ export interface PauseOverlayStyle {
   alpha: number;
 }
 
+/** Gris très clair : une pause se devine, elle ne doit pas attirer l'œil. */
 export const DEFAULT_PAUSE_OVERLAY_STYLE: PauseOverlayStyle = {
-  color: 0x888888,
+  color: 0xeeeeee,
   alpha: 1,
 };
 

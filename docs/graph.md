@@ -697,7 +697,7 @@ Une pause marque un intervalle temporel avec `PAUSE_START` et `PAUSE_END`.
 
 ### Overlay `maskPauses`
 
-- Défaut code : `maskPauses: false` → overlay **visible** (gris `0x888888`, alpha `1`, pleine hauteur data-area, au-dessus des segments).
+- Défaut code : `maskPauses: false` → overlay **visible** (gris très clair `0xeeeeee`, alpha `1`, pleine hauteur data-area, au-dessus des segments).
 - `maskPauses: true` → overlay masqué (segments seuls, toujours continus).
 - Cette option appartient à l'API du moteur de rendu.
 - Intervalles : `getGraphPausePeriods` → `calculatePausePeriods` (`@actograph/core`).

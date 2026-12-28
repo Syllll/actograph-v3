@@ -96,7 +96,7 @@ describe('PauseOverlayLayer', () => {
     gaps.prepare(ctx);
 
     expect(drawn(pauses)).toEqual([]);
-    expect(drawn(gaps)).toEqual([[[100, 0, 200, 400], { color: 0x888888, alpha: 1 }]]);
+    expect(drawn(gaps)).toEqual([[[100, 0, 200, 400], { color: 0xeeeeee, alpha: 1 }]]);
   });
 });
 

@@ -1,5 +1,5 @@
 <template>
-  <div class="mini-graph-viewer" :aria-busy="loading" data-testid="mini-graph-viewer">
+  <div class="mini-graph-viewer" :aria-busy="loading" data-testid="mini-graph-viewer" @pointerdown.capture="closeMenusOnPress">
     <canvas ref="canvasRef" :aria-label="$t('miniGraph.canvasLabel')" />
     <div v-if="error" class="mini-graph-overlay" role="alert">
       <q-icon name="error_outline" size="28px" />
@@ -20,6 +20,7 @@
 import { computed, defineComponent, onMounted, onBeforeUnmount, ref, watch, type PropType } from 'vue';
 import { ReadingTypeEnum, type IObservation } from '@actograph/core';
 import { buildMiniGraphObservation } from 'src/utils/mini-graph-data';
+import { closeMenusOnPress } from 'src/utils/close-menus-on-press';
 import { graphRenderOptionsFromMeta } from 'src/utils/graph-render-meta';
 import { MiniGraphRenderer } from 'src/utils/mini-graph-renderer';
 
@@ -108,7 +109,7 @@ export default defineComponent({
       renderer = null;
     });
     expose({ fit: () => renderer?.fit() });
-    return { canvasRef, loading, error, hasReadings, restart, fit: () => renderer?.fit() };
+    return { closeMenusOnPress, canvasRef, loading, error, hasReadings, restart, fit: () => renderer?.fit() };
   },
 });
 </script>
