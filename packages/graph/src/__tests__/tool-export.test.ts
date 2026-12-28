@@ -38,7 +38,7 @@ describe('PixiApp : export avec les outils', () => {
     await kit.ready();
     kit.engine.setAnnotations([{
       id: 'a', kind: 'note', atMs: T0 + 10 * MINUTE, categoryId: 'traits', text: NOTE_TEXT,
-      show: 'hover', offset: { dx: 40, dy: 60 },
+      show: 'hover', offset: { dx: 40, dy: 60 }, shape: 'frame', color: 'yellow',
     }]);
     kit.engine.setTool('adjust');
     kit.engine.setData(sampleObservation());

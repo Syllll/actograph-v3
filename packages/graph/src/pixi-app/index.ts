@@ -81,7 +81,7 @@ import type {
   AdjustOptions,
   AdjustScreenTarget,
   AdjustTargets,
-  AnnotationToolKind,
+  AnnotationToolOptions,
   GraphToolId,
 } from '../interaction/types';
 
@@ -2154,7 +2154,7 @@ export class PixiApp {
    * interactif. Comme les autres réglages d'outil ci-dessous, valable avant
    * `init()` et gardé d'un `setData` à l'autre.
    */
-  public setTool(tool: GraphToolId, options?: { annotationKind?: AnnotationToolKind }): void {
+  public setTool(tool: GraphToolId, options?: AnnotationToolOptions): void {
     this.toolset.setTool(tool, options);
   }
 

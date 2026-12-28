@@ -2,6 +2,7 @@
  * Lecture, écriture et modification des annotations. Voir `types.ts`.
  */
 import { isRecord } from '../utils/is-record';
+import { ANNOTATION_COLORS, ANNOTATION_SHAPES, type AnnotationColor, type AnnotationShape } from './style';
 import {
   ANNOTATION_KINDS,
   ANNOTATION_TEXT_MAX_LENGTH,
@@ -12,6 +13,7 @@ import {
   type AnnotationKind,
   type AnnotationRow,
   type AnnotationShow,
+  type AnnotationsLegend,
   type AnnotationsResult,
   type AnnotationsState,
 } from './types';
@@ -27,11 +29,16 @@ export interface AnnotationDraft {
   text: string;
   show?: AnnotationShow;
   offset?: { dx: number; dy: number };
+  shape?: AnnotationShape;
+  color?: AnnotationColor;
+  hidden?: boolean;
   [extra: string]: unknown;
 }
 
 const ID_PREFIX = 'a_';
 const ID_LENGTH = 6;
+const KNOWN_SHAPES: readonly unknown[] = Object.values(ANNOTATION_SHAPES).flat();
+const KNOWN_COLORS: readonly unknown[] = ANNOTATION_COLORS;
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -84,7 +91,7 @@ function understandItem(value: unknown): AnnotationItem | null {
 
 /**
  * Valeurs saisies, avant écriture : texte coupé à la longueur permise, affichage
- * inconnu ramené à « toujours », hauteur et décalage invalides ignorés.
+ * inconnu ramené à « toujours », hauteur, décalage, forme et couleur invalides ignorés.
  */
 function sanitizeDraft<T extends Partial<AnnotationDraft>>(draft: T): T {
   const clean = { ...draft };
@@ -92,6 +99,8 @@ function sanitizeDraft<T extends Partial<AnnotationDraft>>(draft: T): T {
   if (clean.show !== undefined) clean.show = resolveAnnotationShow(clean.show);
   if (clean.y !== undefined && !isFiniteNumber(clean.y)) delete clean.y;
   if (clean.offset !== undefined && !isAnnotationOffset(clean.offset)) delete clean.offset;
+  if (clean.shape !== undefined && !KNOWN_SHAPES.includes(clean.shape)) delete clean.shape;
+  if (clean.color !== undefined && !KNOWN_COLORS.includes(clean.color)) delete clean.color;
   return clean;
 }
 
@@ -102,6 +111,21 @@ function uniqueId(id: string, taken: ReadonlySet<string>): string {
   return `${id}-${index}`;
 }
 
+/** Noms lisibles d'une partie de la légende ; le reste est ignoré. */
+function readNames(value: unknown): Record<string, string> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(Object.entries(value)
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''));
+}
+
+function readLegend(value: unknown): AnnotationsLegend {
+  const legend = isRecord(value) ? value : {};
+  return { ...legend, shapes: readNames(legend.shapes), colors: readNames(legend.colors) };
+}
+
+const hasNames = ({ shapes, colors }: AnnotationsLegend): boolean =>
+  Object.keys(shapes).length > 0 || Object.keys(colors).length > 0;
+
 /**
  * Ne lève jamais d'exception : une valeur absente ou invalide donne l'état vide.
  * Une annotation dont l'identifiant est déjà pris en reçoit un autre, stable d'une
@@ -110,7 +134,7 @@ function uniqueId(id: string, taken: ReadonlySet<string>): string {
 export function readAnnotations(meta: unknown): AnnotationsState {
   const stored = isRecord(meta) ? meta[ANNOTATIONS_META_KEY] : undefined;
   const container = isRecord(stored) ? stored : {};
-  const { v, visible, items: list, ...extra } = container;
+  const { v, visible, items: list, summary, legend, ...extra } = container;
   const version = isFiniteNumber(v) ? v : ANNOTATIONS_VERSION;
   const elements: unknown[] = Array.isArray(list) ? list : [];
 
@@ -137,19 +161,23 @@ export function readAnnotations(meta: unknown): AnnotationsState {
     v: version,
     visible: typeof visible === 'boolean' ? visible : true,
     items,
+    summary: typeof summary === 'string' ? summary : '',
+    legend: readLegend(legend),
     opaque,
     extra,
     readOnly: version > ANNOTATIONS_VERSION,
   };
 }
 
-/** Valeur à écrire dans `meta.annotations`. */
+/** Valeur à écrire dans `meta.annotations`. Synthèse et légende vides ne sont pas écrites. */
 export function writeAnnotations(state: AnnotationsState): Record<string, unknown> {
   return {
     ...state.extra,
     v: state.v,
     visible: state.visible,
     items: [...state.items, ...state.opaque],
+    ...(state.summary ? { summary: state.summary } : {}),
+    ...(hasNames(state.legend) ? { legend: state.legend } : {}),
   };
 }
 
@@ -223,7 +251,8 @@ export function removeAnnotation(state: AnnotationsState, id: string): Annotatio
  * du plafond d'ajout. `itemIds` donne, pour les catégories et les observables de
  * la source, leur identifiant dans le protocole fusionné ; un identifiant sans
  * correspondance est retiré, et `reconcileAnnotationRows` retrouve la ligne par
- * son nom.
+ * son nom. Les synthèses se suivent ; deux noms différents pour une même forme
+ * ou couleur : le premier l'emporte.
  */
 export function mergeAnnotations(
   sources: ReadonlyArray<{ state: AnnotationsState; itemIds?: ReadonlyMap<string, string> }>,
@@ -251,6 +280,11 @@ export function mergeAnnotations(
     v: version,
     visible: !annotated.length || annotated.some((state) => state.visible),
     items,
+    summary: [...new Set(states.map((state) => state.summary).filter(Boolean))].join('\n\n'),
+    legend: {
+      shapes: Object.assign({}, ...states.map((state) => state.legend.shapes).reverse()),
+      colors: Object.assign({}, ...states.map((state) => state.legend.colors).reverse()),
+    },
     opaque: states.flatMap((state) => state.opaque),
     // En cas de clé commune, la première source l'emporte.
     extra: Object.assign({}, ...states.map((state) => state.extra).reverse()),

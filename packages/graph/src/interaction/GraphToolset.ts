@@ -1,5 +1,5 @@
 import { Container } from 'pixi.js';
-import type { IReading, ResolvedAnnotation } from '@actograph/core';
+import type { AnnotationStyle, IReading, ResolvedAnnotation } from '@actograph/core';
 import { AdjustTool } from '../adjust/AdjustTool';
 import { AnnotateTool } from '../annotations/AnnotateTool';
 import { AnnotationOverlay } from '../annotations/AnnotationOverlay';
@@ -13,6 +13,7 @@ import type {
   AdjustScreenTarget,
   AdjustTargets,
   AnnotationToolKind,
+  AnnotationToolOptions,
   GraphToolId,
 } from './types';
 
@@ -57,6 +58,7 @@ interface GraphToolParts {
 interface GraphToolRequests {
   tool: GraphToolId;
   annotationKind: AnnotationToolKind;
+  annotationStyle: Partial<AnnotationStyle>;
   adjustTargets: AdjustTargets | null;
   adjustOptions: AdjustOptions;
   annotations: ResolvedAnnotation[];
@@ -76,6 +78,7 @@ export class GraphToolset {
   private readonly requests: GraphToolRequests = {
     tool: 'view',
     annotationKind: 'note',
+    annotationStyle: {},
     adjustTargets: null,
     adjustOptions: {},
     annotations: [],
@@ -106,7 +109,7 @@ export class GraphToolset {
       visible: requests.annotationsVisible,
       interactive: this.scene.isInteractive() && requests.annotationsInteractive,
     });
-    parts.annotate.setKind(requests.annotationKind);
+    parts.annotate.setKind(requests.annotationKind, requests.annotationStyle);
     // Sans interaction, aucun geste n'arrive : le graphe reste en consultation.
     if (this.scene.isInteractive()) parts.controller.setTool(requests.tool);
     return { ghost: parts.ghostSlot, annotations: parts.annotationSlot, tools: parts.layer };
@@ -123,12 +126,13 @@ export class GraphToolset {
 
   // --- Réglages demandés par l'écran (voir les méthodes de même nom de `PixiApp`) ---
 
-  public setTool(tool: GraphToolId, options?: { annotationKind?: AnnotationToolKind }): void {
+  public setTool(tool: GraphToolId, options?: AnnotationToolOptions): void {
     const { requests, parts } = this;
     requests.tool = tool;
     requests.annotationKind = options?.annotationKind ?? requests.annotationKind;
+    requests.annotationStyle = options?.annotationStyle ?? requests.annotationStyle;
     if (!parts) return;
-    parts.annotate.setKind(requests.annotationKind);
+    parts.annotate.setKind(requests.annotationKind, requests.annotationStyle);
     if (!this.scene.isInteractive() || parts.controller.getTool() === tool) return;
     this.toolCursor = null;
     parts.tooltips.close();

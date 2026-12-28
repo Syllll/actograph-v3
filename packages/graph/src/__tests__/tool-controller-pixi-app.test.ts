@@ -319,7 +319,7 @@ describe('PixiApp : outils du graphe', () => {
     const targets = { marks: [], segments: [], categories: [] };
     const item = {
       id: 'a', kind: 'note' as const, atMs: T0 + 10 * MINUTE, categoryId: 'traits', text: 'Note',
-      show: 'always' as const, offset: { dx: 0, dy: -40 },
+      show: 'always' as const, offset: { dx: 0, dy: -40 }, shape: 'frame' as const, color: 'yellow' as const,
     };
     kit.engine.setTool('annotate', { annotationKind: 'zone' });
     kit.engine.setAdjustTargets(targets);

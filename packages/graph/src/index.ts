@@ -95,6 +95,7 @@ export type { GraphRowLayout, GraphRowExtent } from './types/row-layout';
 export type {
   GraphToolId,
   AnnotationToolKind,
+  AnnotationToolOptions,
   AdjustTargets,
   AdjustOptions,
   AdjustScreenTarget,

@@ -1,4 +1,4 @@
-import type { ResolvedAnnotation } from '@actograph/core';
+import type { AnnotationStyle, ResolvedAnnotation } from '@actograph/core';
 import {
   ANNOTATION_HIT_RADIUS_MOUSE_PX,
   ANNOTATION_HIT_RADIUS_TOUCH_PX,
@@ -31,7 +31,7 @@ interface PartDrag {
   last: ToolPointer;
   /** Pointe d'une note. */
   tip?: Point;
-  /** Décalage de la bulle telle qu'elle est affichée. */
+  /** Décalage de la bulle ou de la flèche telle qu'elle est affichée. */
   offset?: { dx: number; dy: number };
   /** Ce que donnerait un relâchement, `null` si rien n'a changé. */
   patch: AnnotationChangeEvent['patch'] | null;
@@ -42,6 +42,8 @@ interface ZoneDrag {
   kind: 'zone';
   startX: number;
   categoryId?: string;
+  /** Hauteur du tracé, pour les formes qui n'occupent pas toute la ligne. */
+  height: Pick<AnnotationCreateEvent, 'yRatio' | 'offset'>;
   last: ToolPointer;
   span: { atMs: number; toMs: number } | null;
 }
@@ -55,6 +57,8 @@ export class AnnotateTool implements GraphTool {
   readonly id = 'annotate' as const;
 
   private kind: AnnotationToolKind = 'note';
+  /** Aspect des prochaines annotations. */
+  private style: Partial<AnnotationStyle> = {};
   private dragging: PartDrag | ZoneDrag | null = null;
   /** Infobulle ouverte par le survol. */
   private openedId: string | null = null;
@@ -77,9 +81,10 @@ export class AnnotateTool implements GraphTool {
     }, options);
   }
 
-  public setKind(kind: AnnotationToolKind): void {
+  public setKind(kind: AnnotationToolKind, style: Partial<AnnotationStyle> = {}): void {
     this.onPointerCancel();
     this.kind = kind;
+    this.style = style;
   }
 
   /**
@@ -194,10 +199,12 @@ export class AnnotateTool implements GraphTool {
     if (!hit) {
       const plot = this.host.getPlotRect();
       if (!plot) return false;
+      const categoryId = this.host.hitTestPlot(origin.x, origin.y)?.categoryId;
       this.dragging = {
         kind: 'zone',
         startX: clamp(origin.x, plot.left, plot.right),
-        categoryId: this.host.hitTestPlot(origin.x, origin.y)?.categoryId,
+        categoryId,
+        height: this.zoneHeight(plot, origin.y, categoryId),
         last: origin,
         span: null,
       };
@@ -215,6 +222,9 @@ export class AnnotateTool implements GraphTool {
           dy: (layout.bubble.top + layout.bubble.bottom) / 2 - layout.tip.y,
         };
       }
+    }
+    if (layout.kind === 'episode') {
+      drag.offset = { dx: 0, dy: (layout.rect.top + layout.rect.bottom) / 2 - layout.rowY };
     }
     this.dragging = drag;
     this.overlay.setHighlighted(item.id);
@@ -242,7 +252,9 @@ export class AnnotateTool implements GraphTool {
     zone.span = Math.abs(x - zone.startX) >= ZONE_MIN_WIDTH_PX && atMs !== null && toMs !== null && atMs < toMs
       ? { atMs, toMs }
       : null;
-    this.overlay.setDraft(zone.span && { ...zone.span, categoryId: zone.categoryId });
+    this.overlay.setDraft(zone.span && {
+      ...this.style, ...zone.span, ...zone.height, categoryId: zone.categoryId,
+    });
   }
 
   /** `null` : rien ne change. */
@@ -270,6 +282,10 @@ export class AnnotateTool implements GraphTool {
       return { atMs, categoryId: null, observableName: null, yRatio: this.yRatio(plot, y) };
     }
 
+    if (part === 'zone-label' && drag.offset && Math.abs(dy) > tolerance) {
+      const height = { offset: { dx: 0, dy: Math.round(drag.offset.dy + dy) } };
+      return { ...(stillX ? null : this.patchFor(drag, dx, 0)), ...height };
+    }
     if (stillX || item.toMs === undefined) return null;
     const startX = this.host.timeToX(item.atMs);
     const endX = this.host.timeToX(item.toMs);
@@ -318,6 +334,7 @@ export class AnnotateTool implements GraphTool {
       this.emitCreate(pointer, {
         kind: 'zone',
         ...drag.span,
+        ...drag.height,
         ...(drag.categoryId ? { categoryId: drag.categoryId } : {}),
       });
     } else if (drag?.patch) {
@@ -353,6 +370,13 @@ export class AnnotateTool implements GraphTool {
 
   private emitCreate(pointer: ToolPointer, event: Omit<AnnotationCreateEvent, 'client'>): void {
     this.host.emit('annotationCreate', { ...event, client: { x: pointer.clientX, y: pointer.clientY } });
+  }
+
+  /** Une bande couvre toute sa ligne ; les autres formes se posent là où le geste commence. */
+  private zoneHeight(plot: ScreenRect, y: number, categoryId?: string): ZoneDrag['height'] {
+    if (!this.style.shape || this.style.shape === 'band') return {};
+    const anchor = categoryId ? this.host.getRowAnchor(categoryId) : null;
+    return anchor ? { offset: { dx: 0, dy: Math.round(y - anchor.y) } } : { yRatio: this.yRatio(plot, y) };
   }
 
   private timeAt(x: number): number | null {

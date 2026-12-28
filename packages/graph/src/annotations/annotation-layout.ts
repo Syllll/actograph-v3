@@ -3,16 +3,29 @@
  *
  * Toutes les longueurs sont en pixels écran, dans le repère d'`overlayRoot`.
  */
-import type { ResolvedAnnotation } from '@actograph/core';
+import {
+  resolveAnnotationShape,
+  type AnnotationColor,
+  type NoteShape,
+  type ResolvedAnnotation,
+} from '@actograph/core';
 import { clamp, isInRect } from '../interaction/screen-geometry';
 import type { AnnotationChangeEvent, RowAnchor, ScreenRect } from '../interaction/types';
+import { BLOCK_ARROW_FLARE_PX, BLOCK_ARROW_HEAD_PX, NOTE_SHAPES, type EpisodeShape } from './annotation-shapes';
 import type { AnnotationTextCache } from './annotation-text';
 
 export const BUBBLE_MAX_TEXT_WIDTH_PX = 220;
 export const BUBBLE_MAX_LINES = 8;
-export const BUBBLE_PADDING_PX = 8;
 export const ZONE_LABEL_PADDING_PX = 4;
 export const PIN_RADIUS_PX = 7;
+const EPISODE_PADDING_PX = 5;
+/** Largeur libre à partir de laquelle le texte tient dans la flèche ; sinon il est écrit à côté. */
+const EPISODE_INSIDE_MIN_PX = 90;
+const EPISODE_SIDE_TEXT_WIDTH_PX = 170;
+const EPISODE_MAX_LINES = 6;
+/** Une durée très courte se voit et se touche encore. */
+const EPISODE_MIN_WIDTH_PX = 12;
+const SPAN_HEIGHT_PX = 14;
 const LINE_HEIGHT_RATIO = 1.25;
 
 export interface Point {
@@ -23,6 +36,8 @@ export interface Point {
 export interface NoteLayout {
   id: string;
   kind: 'note';
+  shape: NoteShape;
+  color: AnnotationColor;
   tip: Point;
   /** Pastille à la pointe (infobulle sur un graphe interactif). */
   pin: boolean;
@@ -36,6 +51,7 @@ export interface NoteLayout {
 export interface ZoneLayout {
   id: string;
   kind: 'zone';
+  color: AnnotationColor;
   /** Partie visible de la zone. */
   rect: ScreenRect;
   /** Abscisse du vrai début, `null` s'il est hors du tracé. */
@@ -48,7 +64,26 @@ export interface ZoneLayout {
   labelRect: ScreenRect | null;
 }
 
-export type AnnotationLayout = NoteLayout | ZoneLayout;
+/** Durée dessinée à une hauteur choisie : flèche épaisse ou double flèche. */
+export interface EpisodeLayout {
+  id: string;
+  kind: 'episode';
+  shape: EpisodeShape;
+  color: AnnotationColor;
+  /** Emprise de la partie visible de la forme. */
+  rect: ScreenRect;
+  /** Ordonnée de la ligne visée : `offset.dy` s'y ajoute. */
+  rowY: number;
+  startX: number | null;
+  endX: number | null;
+  lines: string[];
+  /** Emplacement du texte, `null` s'il est vide. */
+  textRect: ScreenRect | null;
+  /** Vrai : le texte est hors de la forme, sur un fond clair. */
+  textAside: boolean;
+}
+
+export type AnnotationLayout = NoteLayout | ZoneLayout | EpisodeLayout;
 
 export type AnnotationPart = 'bubble' | 'tip' | 'pin' | 'zone-label' | 'zone-start' | 'zone-end';
 
@@ -80,32 +115,34 @@ export function applyAnnotationPatch(
   return next;
 }
 
+/** Ordonnée visée par l'annotation, `null` si sa ligne n'est pas affichée. */
+function anchorY(item: ResolvedAnnotation, env: LayoutEnvironment): number | null {
+  const y = item.categoryId
+    ? env.getRowAnchor(item.categoryId, item.observableName)?.y
+    : env.plot.top + (item.yRatio ?? 0.5) * (env.plot.bottom - env.plot.top);
+  return y !== undefined && Number.isFinite(y) ? y : null;
+}
+
 function layoutNote(item: ResolvedAnnotation, env: LayoutEnvironment): NoteLayout | null {
   const x = env.timeToX(item.atMs);
   if (x === null || !Number.isFinite(x)) return null;
   if (x < env.plot.left - 0.5 || x > env.plot.right + 0.5) return null;
+  const y = anchorY(item, env);
+  if (y === null) return null;
 
-  let y: number;
-  if (item.categoryId) {
-    const anchor = env.getRowAnchor(item.categoryId, item.observableName);
-    if (!anchor) return null;
-    y = anchor.y;
-  } else {
-    y = env.plot.top + (item.yRatio ?? 0.5) * (env.plot.bottom - env.plot.top);
-  }
-  if (!Number.isFinite(y)) return null;
-
+  const shape = resolveAnnotationShape('note', item.shape);
+  const { padding } = NOTE_SHAPES[shape];
   const tip = { x, y };
   const collapsed = item.show === 'hover' && env.collapsible;
   const note: NoteLayout = {
-    id: item.id, kind: 'note', tip, pin: collapsed, bubble: null, lines: [], arrow: null,
+    id: item.id, kind: 'note', shape, color: item.color, tip, pin: collapsed, bubble: null, lines: [], arrow: null,
   };
   if (collapsed && env.openedId !== item.id) return note;
 
   const text = env.texts.wrap(item.id, item.text, env.fontSize, BUBBLE_MAX_TEXT_WIDTH_PX, BUBBLE_MAX_LINES);
   note.lines = text.lines;
-  const width = Math.ceil(text.width) + 2 * BUBBLE_PADDING_PX;
-  const height = Math.max(1, note.lines.length) * lineHeightOf(env.fontSize) + 2 * BUBBLE_PADDING_PX;
+  const width = Math.ceil(text.width) + 2 * padding;
+  const height = Math.max(1, note.lines.length) * lineHeightOf(env.fontSize) + 2 * padding;
   // `offset` place le centre de la bulle par rapport à la pointe.
   const left = clamp(x + item.offset.dx - width / 2, 0, Math.max(0, env.frame.width - width));
   const top = clamp(y + item.offset.dy - height / 2, 0, Math.max(0, env.frame.height - height));
@@ -145,6 +182,7 @@ function layoutZone(item: ResolvedAnnotation, env: LayoutEnvironment): ZoneLayou
   return {
     id: item.id,
     kind: 'zone',
+    color: item.color,
     rect: { left, top, right, bottom },
     startX: start >= plot.left && start <= plot.right ? start : null,
     endX: end >= plot.left && end <= plot.right ? end : null,
@@ -155,8 +193,67 @@ function layoutZone(item: ResolvedAnnotation, env: LayoutEnvironment): ZoneLayou
   };
 }
 
+/** Partie visible d'une durée ; `startX` et `endX` : ses vrais bouts, `null` hors du tracé. */
+function visibleSpan(item: ResolvedAnnotation, env: LayoutEnvironment): {
+  left: number; right: number; startX: number | null; endX: number | null;
+} | null {
+  const start = env.timeToX(item.atMs);
+  const end = env.timeToX(item.toMs ?? item.atMs);
+  if (start === null || end === null || !Number.isFinite(start) || !Number.isFinite(end)) return null;
+  const { plot } = env;
+  const left = Math.max(start, plot.left);
+  const right = Math.min(end, plot.right);
+  if (right <= left) return null;
+  return { left, right, startX: start === left ? start : null, endX: end === right ? end : null };
+}
+
+const boxAt = (left: number, top: number, width: number, height: number): ScreenRect =>
+  ({ left, top, right: left + width, bottom: top + height });
+
+function layoutEpisode(shape: EpisodeShape, item: ResolvedAnnotation, env: LayoutEnvironment): EpisodeLayout | null {
+  const span = visibleSpan(item, env);
+  const rowY = anchorY(item, env);
+  if (!span || rowY === null) return null;
+  const { frame, fontSize } = env;
+  const { left, startX, endX } = span;
+  const right = Math.max(span.right, left + EPISODE_MIN_WIDTH_PX);
+  const room = right - left - 2 * EPISODE_PADDING_PX - BLOCK_ARROW_HEAD_PX / 2;
+  const inside = shape === 'arrow' && room >= EPISODE_INSIDE_MIN_PX;
+
+  const text = env.texts.wrap(
+    item.id, item.text, fontSize, inside ? room : EPISODE_SIDE_TEXT_WIDTH_PX, EPISODE_MAX_LINES,
+  );
+  const lines = item.text.trim() ? text.lines : [];
+  const textWidth = Math.ceil(text.width);
+  const textHeight = lines.length * lineHeightOf(fontSize);
+  const bodyHeight = (inside ? Math.max(textHeight, lineHeightOf(fontSize)) : lineHeightOf(fontSize))
+    + 2 * EPISODE_PADDING_PX;
+  const height = shape === 'arrow' ? bodyHeight + 2 * BLOCK_ARROW_FLARE_PX : SPAN_HEIGHT_PX;
+  const middle = clamp(rowY + item.offset.dy, height / 2, Math.max(height / 2, frame.height - height / 2));
+  const rect = { left, right, top: middle - height / 2, bottom: middle + height / 2 };
+
+  let textRect: ScreenRect | null = null;
+  if (lines.length && inside) {
+    textRect = boxAt(left + EPISODE_PADDING_PX, middle - textHeight / 2, textWidth, textHeight);
+  } else if (lines.length && shape === 'arrow') {
+    // À droite de la flèche, à gauche si la place manque.
+    const after = right + EPISODE_PADDING_PX;
+    const before = left - EPISODE_PADDING_PX - textWidth;
+    const x = after + textWidth <= frame.width || before < 0 ? after : before;
+    textRect = boxAt(x, clamp(middle - textHeight / 2, 0, Math.max(0, frame.height - textHeight)), textWidth, textHeight);
+  } else if (lines.length) {
+    // Sous la double flèche, au-dessus si la place manque.
+    const x = clamp((left + right - textWidth) / 2, 0, Math.max(0, frame.width - textWidth));
+    const y = rect.bottom + textHeight <= frame.height ? rect.bottom : rect.top - textHeight;
+    textRect = boxAt(x, y, textWidth, textHeight);
+  }
+  return {
+    id: item.id, kind: 'episode', shape, color: item.color, rect, rowY, startX, endX, lines, textRect, textAside: !inside,
+  };
+}
+
 /**
- * Annotations visibles, de dessous en dessus : les zones puis les notes, dans
+ * Annotations visibles, de dessous en dessus : les zones, les flèches puis les notes, dans
  * l'ordre des données. Une annotation sans ligne affichée ou hors du tracé est
  * absente.
  */
@@ -165,21 +262,23 @@ export function layoutAnnotations(
   env: LayoutEnvironment,
 ): AnnotationLayout[] {
   const zones: AnnotationLayout[] = [];
+  const episodes: AnnotationLayout[] = [];
   const notes: AnnotationLayout[] = [];
   for (const item of items) {
-    if (item.kind === 'zone') {
-      const zone = layoutZone(item, env);
-      if (zone) zones.push(zone);
-    } else {
+    if (item.kind === 'note') {
       const note = layoutNote(item, env);
       if (note) notes.push(note);
+      continue;
     }
+    const shape = resolveAnnotationShape('zone', item.shape);
+    const layout = shape === 'band' ? layoutZone(item, env) : layoutEpisode(shape, item, env);
+    if (layout) (layout.kind === 'zone' ? zones : episodes).push(layout);
   }
-  return [...zones, ...notes];
+  return [...zones, ...episodes, ...notes];
 }
 
 /** Bord de zone à portée. Dans une zone étroite, le milieu reste du vide. */
-function zoneEdge(zone: ZoneLayout, x: number, y: number, radius: number): 'zone-start' | 'zone-end' | null {
+function zoneEdge(zone: ZoneLayout | EpisodeLayout, x: number, y: number, radius: number): 'zone-start' | 'zone-end' | null {
   const { rect } = zone;
   if (y < rect.top || y > rect.bottom) return null;
   const within = x >= rect.left && x <= rect.right;
@@ -207,6 +306,12 @@ function partAt(
   y: number,
   radius: number,
 ): AnnotationPart | null {
+  if (layout.kind === 'episode') {
+    // Les bouts d'abord : le texte et le corps couvrent toute la forme.
+    if (part !== 'label') return null;
+    return zoneEdge(layout, x, y, radius)
+      ?? (isInRect(layout.rect, x, y) || (layout.textRect && isInRect(layout.textRect, x, y)) ? 'zone-label' : null);
+  }
   if (layout.kind === 'zone') {
     if (part === 'label') return isOnLabel(layout, x, y, radius) ? 'zone-label' : null;
     return part === 'edge' ? zoneEdge(layout, x, y, radius) : null;

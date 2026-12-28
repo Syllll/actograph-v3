@@ -49,13 +49,13 @@ export function fakeHost(overrides: Partial<GraphToolHost> = {}) {
 export function note(extra: Partial<ResolvedAnnotation> = {}): ResolvedAnnotation {
   return {
     id: 'n', kind: 'note', atMs: 1000, categoryId: 'cat', observableName: 'On',
-    text: 'Bonjour', show: 'always', offset: { dx: 80, dy: 60 }, ...extra,
+    text: 'Bonjour', show: 'always', offset: { dx: 80, dy: 60 }, shape: 'frame', color: 'yellow', ...extra,
   };
 }
 
 export function zone(extra: Partial<ResolvedAnnotation> = {}): ResolvedAnnotation {
   return {
     id: 'z', kind: 'zone', atMs: 1500, toMs: 2500, text: 'Pause', show: 'always',
-    offset: { dx: 0, dy: 0 }, ...extra,
+    offset: { dx: 0, dy: 0 }, shape: 'band', color: 'yellow', ...extra,
   };
 }
