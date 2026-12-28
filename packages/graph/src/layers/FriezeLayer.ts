@@ -224,6 +224,9 @@ export class FriezeLayer extends BaseLayer {
           friezeHeight,
         );
         if (tilingSprite) {
+          // Un motif garde son dessin quand un hôte réduit la hauteur.
+          const { hostScale } = ctx.axisStretch;
+          if (hostScale) tilingSprite.tileScale.y /= hostScale;
           this.graphicsStore.addTilingSpriteBehindGraphics(category, tilingSprite, pattern, color);
         }
         safeRect(graphic, segmentStartX, friezeTopY, segmentWidth, friezeHeight, {

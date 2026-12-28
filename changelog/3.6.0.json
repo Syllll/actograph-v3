@@ -1,0 +1,59 @@
+{
+  "version": "3.6.0",
+  "date": "2026-12-28",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "Voir plusieurs chroniques ensemble",
+    "summary": [
+      "Vous avez observé plusieurs journées de travail ? Vous pouvez maintenant les voir l’une sous l’autre, pour repérer ce qui change et ce qui revient, sans qu’aucun chiffre les compare.",
+      "Vous pouvez réduire la hauteur des graphes d’un projet pour en voir davantage à l’écran, et leur donner toute la fenêtre.",
+      "Vous choisissez l’ordre des chroniques : par exemple par date de début, par nom, ou en les montant et les descendant une à une."
+    ],
+    "details": {
+      "added": [
+        "À la création d’un projet, « Voir ensemble, sans comparer » est proposé à part de « Comparer, avec des chiffres ». Aucune réponse n’est cochée d’avance.",
+        "Le bouton « Hauteur » réduit les graphes d’un projet jusqu’à 30 %. « Hauteur d’origine » les remet comme avant. Le graphe de chaque chronique, dans sa propre page, ne change pas.",
+        "« Tout voir à l’écran » cherche la hauteur qui fait tenir vos chroniques. Sur un petit écran ou avec de longues journées, elles ne tiennent pas toujours toutes : ActoGraph vous le dit.",
+        "Le bouton « Ordre » permet de monter, descendre ou trier les chroniques. Rien ne change avant « Enregistrer l’ordre ».",
+        "Le bouton « Agrandir » donne toute la fenêtre aux graphes. « Réduire » ou la touche Échap vous ramène à la page.",
+        "Quand un observable n’a pas la même couleur dans toutes les chroniques, ActoGraph vous le signale et vous propose d’en choisir une commune. Il ne change aucune couleur sans vous."
+      ],
+      "improved": [
+        "Dans un projet fait pour voir ensemble, les pages s’appellent « Vue d’ensemble » et « Chroniques ». Vous pouvez à tout moment « Comparer des groupes », sans rien perdre.",
+        "La hauteur et l’ordre choisis sont enregistrés avec le projet, repris dans l’image exportée et dans le fichier du projet.",
+        "L’image exportée d’un projet sans groupes n’a plus le bandeau « Toutes les chroniques ».",
+        "Dans un nouveau projet, les chroniques sont d’abord rangées par nom.",
+        "Quand vos chroniques n’ont pas le même protocole, la première chronique du projet donne aux statistiques l’ordre et la couleur de ses observables. Changer l’ordre des chroniques peut donc les changer. Vos chroniques ne sont pas modifiées.",
+        "Un projet dont vous avez réduit la hauteur, et son fichier, ne s’ouvrent pas avec une version d’ActoGraph antérieure à la 3.6.0.",
+        "MCP ActoGraph : l’ordre et la hauteur des graphes d’un projet peuvent aussi être réglés."
+      ]
+    }
+  },
+  "en": {
+    "title": "See several chronicles together",
+    "summary": [
+      "Did you observe several working days? You can now see them one below the other, to spot what changes and what comes back, without any figure comparing them.",
+      "You can reduce the height of the graphs of a project to see more of them on screen, and give them the whole window.",
+      "You choose the order of the chronicles: for example by start date, by name, or by moving them up and down one at a time."
+    ],
+    "details": {
+      "added": [
+        "When you create a project, “See together, without comparing” is offered apart from “Compare, with figures”. No answer is ticked in advance.",
+        "The “Height” button reduces the graphs of a project down to 30%. “Original height” puts them back. The graph of each chronicle, on its own page, does not change.",
+        "“Fit all on screen” looks for the height at which your chronicles fit. On a small screen or with long days, they do not always all fit: ActoGraph tells you.",
+        "The “Order” button lets you move chronicles up or down, or sort them. Nothing changes until you choose “Save the order”.",
+        "The “Enlarge” button gives the graphs the whole window. “Reduce” or the Escape key takes you back to the page.",
+        "When an observable does not have the same color in every chronicle, ActoGraph tells you and offers to choose a common one. It changes no color without you."
+      ],
+      "improved": [
+        "In a project made to see chronicles together, the pages are called “Overview” and “Chronicles”. You can “Compare groups” at any time without losing anything.",
+        "The height and order you choose are saved with the project, and kept in the exported image and the project file.",
+        "The exported image of a project without groups no longer has the “All chronicles” banner.",
+        "In a new project, the chronicles are first ordered by name.",
+        "When your chronicles do not have the same protocol, the first chronicle of the project gives the statistics the order and color of its observables. Changing the order of the chronicles can therefore change them. Your chronicles are not modified.",
+        "A project whose graph height you have reduced, and its file, do not open with a version of ActoGraph earlier than 3.6.0.",
+        "ActoGraph MCP: the order and height of the graphs of a project can also be set."
+      ]
+    }
+  }
+}

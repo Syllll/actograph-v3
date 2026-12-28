@@ -163,7 +163,7 @@ L’assistant présente les six situations de l’application, sans en proposer 
 | `lieux` | J’ai observé le même travail dans plusieurs lieux ou à plusieurs postes | Idem |
 | `moment` | J’ai observé le même travail à différents moments | Idem |
 | `duo` | Nous étions deux à noter la même séance | `groupBy` nul et `ungrouped: "duo"`, `session` désigne la chronique qui compte |
-| `none` | Aucun de ces cas : voir plusieurs chroniques ensemble | `groupBy` nul et `ungrouped: "none"` |
+| `none` | Je veux voir plusieurs chroniques l’une sous l’autre | `groupBy` nul et `ungrouped: "none"` |
 | `other` | Comparaison d’un projet plus ancien, ou nommée par l’utilisateur | `groupBy` sur un critère d’un autre identifiant |
 
 Tout ce que fait l’interface passe par `edit_project` :
@@ -179,6 +179,8 @@ Tout ce que fait l’interface passe par `edit_project` :
 | Dire que ce sont deux situations différentes | `separate` |
 | Compter deux noms ensemble, ou les garder séparés | `link` |
 | Ajouter ou retirer des chroniques | `add`, `remove` |
+| Changer l’ordre des chroniques | `order` : toutes les chroniques du projet, chacune une fois |
+| Régler la hauteur des graphes | `display`, champ `scale` (30 à 100) |
 
 ### Lire et comparer
 

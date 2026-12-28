@@ -36,7 +36,8 @@ export interface GraphContext {
   readonly protocol: IProtocol | null;
   readonly patternStore: PatternTextureStore;
   readonly graphRenderOptions: IGraphRenderOptions;
-  readonly axisStretch: { x: number; y: number };
+  /** `hostScale` : hauteur réduite par un hôte, comprise dans `y`. Les épaisseurs et les motifs ne la suivent pas. */
+  readonly axisStretch: { x: number; y: number; hostScale?: number };
   readonly pausePeriods: readonly IPeriod[];
   /** Temps entre deux séances (d'une Fin au Début suivant). */
   readonly sessionGaps: readonly IPeriod[];

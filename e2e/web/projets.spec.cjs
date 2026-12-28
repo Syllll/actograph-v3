@@ -320,7 +320,9 @@ test('réessayer après la fermeture d’un autre onglet ouvre bien la chronique
 
 test('une même séance se déclare à la main, change de référence et se compte de nouveau à part', async ({ page }) => {
   await openPair(page, 966);
-  await nav(page, 'Groupes').click();
+  // Without groups, the menu lists the chronicles: it does not speak of groups.
+  await expect(nav(page, 'Groupes')).toHaveCount(0);
+  await nav(page, 'Chroniques').click();
   const act = async (name, label) => {
     await page.locator('.groups').getByRole('button', { name: new RegExp('^' + name + ' ') }).click();
     await menu(page, label).click();
@@ -348,9 +350,9 @@ test('les flèches du projet passent du graphe à l’Atelier pour un membre con
   await expect(page).toHaveURL(/userspace\/atelier$/);
   await page.getByRole('button', { name: 'Revenir au projet Horaires' }).click();
   await expect(page.locator('.answer')).toContainText('est un Parcours, en dates et en années. Il n’est pas compté.');
-  await nav(page, 'Groupes').click();
+  await nav(page, 'Chroniques').click();
   await expect(page.locator('.groups')).toContainText('C’est un Parcours, en dates et en années : pas compté dans les statistiques');
-  await nav(page, 'Comparaison').click();
+  await nav(page, 'Vue d’ensemble').click();
   await openChronicle(page, 'Matin').click();
   await expect(page).toHaveURL(/userspace\/analyse$/);
   const chronicleNav = page.locator('.chronicle-subitems');
@@ -407,8 +409,14 @@ test('un projet ancien garde ses groupes, et le choix de comparaison reste réve
   await cards.click();
   await option('Toutes ensemble, sans groupes').click();
   await expect(cards).toContainText('Toutes ensemble, sans groupes');
+  // Without groups, neither the menu nor the button speaks of a comparison to change.
+  await expect(nav(page, 'Vue d’ensemble')).toBeVisible();
+  await expect(nav(page, 'Chroniques')).toBeVisible();
+  await expect(nav(page, 'Comparaison')).toHaveCount(0);
+  await expect(nav(page, 'Groupes')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: change, exact: true })).toHaveCount(0);
   // Looking at another situation changes nothing until the groups are made.
-  await page.getByRole('button', { name: change, exact: true }).click();
+  await page.getByRole('button', { name: 'Comparer des groupes', exact: true }).click();
   await expect(dialog.getByRole('heading', { name: 'Laquelle de ces situations est la vôtre ?' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -416,6 +424,8 @@ test('un projet ancien garde ses groupes, et le choix de comparaison reste réve
   await cards.click();
   await option('Équipe').click();
   await expect(cards).toContainText('Équipe');
+  await expect(nav(page, 'Comparaison')).toBeVisible();
+  await expect(nav(page, 'Groupes')).toBeVisible();
 
   // A new comparison: the groups of the old one stay among those already prepared.
   await page.getByRole('button', { name: change, exact: true }).click();
@@ -609,4 +619,224 @@ test('en anglais : la création en deux étapes et la phrase chiffrée', async (
   await expect(page.locator('.pick__code[aria-pressed=true]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Lire', exact: true }).click();
   await expect(page.locator('.answer')).toContainText('After the change, “Lire” takes up 50% of the time, compared with 25% before.');
+});
+
+/** The names of the graphs, from top to bottom. */
+const graphNames = page => page.locator('.graphs .name__open');
+const orderDialog = page => page.getByRole('dialog', { name: 'Ordre des chroniques' });
+const orderLines = page => orderDialog(page).locator('.order__list li b');
+/** Height of the whole sheet of graphs, those out of sight included. */
+const sheetHeight = page => page.locator('svg.project-svg[role=group]')
+  .evaluate(svg => svg.getBoundingClientRect().height);
+const stored = async (page, id) =>
+  (await (await page.request.get(origin + '/api/projects/' + id, { headers: await auth(page) })).json()).project;
+
+/** Loads the application again, then opens the project from the list. */
+async function reopen(page, name) {
+  await page.goto(origin + '/#/userspace/home');
+  await page.reload();
+  await page.locator('.observation-item').getByText(name, { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Vos chroniques, l’une sous l’autre' })).toBeVisible();
+}
+
+test('projet « voir ensemble » : sans comparaison, ordre, hauteur, agrandissement et export', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  page.setDefaultTimeout(10000);
+  const unexpected = collectPageErrors(page);
+  // Tall enough for the three graphs at their own height.
+  await page.setViewportSize({ width: 1440, height: 1800 });
+  await login(page, 974);
+  // Identifiers, names and start dates each give a different order.
+  await seed(page, 'Comptoir', 'Lire', 15, 60, 2);
+  await seed(page, 'Atelier', 'Lire', 30, 60, 3);
+  await seed(page, 'Bureau', 'Lire', 12, 60, 1);
+  const byName = ['Atelier', 'Bureau', 'Comptoir'];
+  const chosen = ['Bureau', 'Atelier', 'Comptoir'];
+  const byStart = ['Bureau', 'Comptoir', 'Atelier'];
+  const dialog = page.getByRole('dialog');
+
+  // The first card, apart from the comparisons. Nothing is ticked for the user.
+  await page.locator('.q-drawer').getByText('Nouveau projet', { exact: true }).click();
+  const together = dialog.getByRole('region', { name: 'Voir ensemble, sans comparer' });
+  await expect(together.locator('button.choice')).toHaveCount(1);
+  await expect(dialog.getByRole('region', { name: 'Comparer, avec des chiffres' }).locator('button.choice')).toHaveCount(5);
+  await expect(dialog.locator('button.choice').first()).toContainText('Je veux voir plusieurs chroniques l’une sous l’autre.');
+  await expect(dialog.locator('[aria-current], [aria-pressed=true], [role=checkbox], [role=radio]')).toHaveCount(0);
+  await together.locator('button.choice').click();
+  await expect(dialog.getByRole('heading', { name: 'Quelles chroniques voulez-vous voir ensemble ?' })).toBeVisible();
+  await expect(dialog.locator('[data-chronicle]')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Ajouter des chroniques', exact: true }).click();
+  await pickChronicles(page, ['Comptoir', 'Atelier', 'Bureau']);
+  await dialog.getByLabel('Nom du projet').fill('Journées');
+  const created = response(page, 'POST', '');
+  await dialog.getByRole('button', { name: 'Voir les graphes', exact: true }).click();
+  const { id } = await (await created).json();
+
+  // No word and no figure of a comparison.
+  await expect(page.getByRole('heading', { name: 'Vos chroniques, l’une sous l’autre' })).toBeVisible();
+  await expect(nav(page, 'Vue d’ensemble')).toBeVisible();
+  await expect(nav(page, 'Chroniques')).toBeVisible();
+  await expect(nav(page, 'Comparaison')).toHaveCount(0);
+  await expect(nav(page, 'Groupes')).toHaveCount(0);
+  await expect(page.locator('.answer')).toContainText('3 chroniques');
+  await expect(page.locator('.answer')).not.toContainText(/%|par heure|Différences|Quel observable|Pour comparer/);
+  await expect(page.locator('.pick__code, .group-bars__value')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Comparer des groupes', exact: true })).toBeVisible();
+  await expect(graphNames(page)).toHaveText(byName);
+
+  // The order window: nothing changes before it is saved.
+  const openOrder = () => page.getByRole('button', { name: 'Ordre des chroniques', exact: true }).click();
+  await openOrder();
+  await expect(orderLines(page)).toHaveText(byName);
+  await orderDialog(page).getByRole('button', { name: 'Descendre « Atelier »' }).click();
+  await expect(orderLines(page)).toHaveText(chosen);
+  await expect(graphNames(page)).toHaveText(byName);
+  const ordered = response(page, 'PATCH', '/' + id);
+  await orderDialog(page).getByRole('button', { name: 'Enregistrer l’ordre', exact: true }).click();
+  expect((await ordered).status()).toBe(200);
+  await expect(orderDialog(page)).toHaveCount(0);
+  await expect(graphNames(page)).toHaveText(chosen);
+  await reopen(page, 'Journées');
+  await expect(graphNames(page)).toHaveText(chosen);
+
+  // The list of chronicles follows the same order, and opens the same window.
+  await nav(page, 'Chroniques').click();
+  const items = page.locator('.groups .item');
+  await expect(items).toContainText(chosen);
+  const { revision } = await stored(page, id);
+  await page.getByRole('button', { name: 'Changer l’ordre', exact: true }).click();
+  await orderDialog(page).getByRole('button', { name: 'Trier par date de début', exact: true }).click();
+  await expect(orderLines(page)).toHaveText(byStart);
+  await orderDialog(page).getByRole('button', { name: 'Trier par nom', exact: true }).click();
+  await expect(orderLines(page)).toHaveText(byName);
+  await orderDialog(page).getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(orderDialog(page)).toHaveCount(0);
+  await expect(items).toContainText(chosen);
+  expect((await stored(page, id)).revision).toBe(revision);
+  await nav(page, 'Vue d’ensemble').click();
+  await expect(graphNames(page)).toHaveText(chosen);
+
+  // The exported image has the same order, and no title for an absent group.
+  await page.getByRole('button', { name: 'Affichage', exact: true }).click();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exporter SVG', exact: true }).click();
+  const path = testInfo.outputPath('journees.svg');
+  await (await pending).saveAs(path);
+  const svg = await fs.readFile(path, 'utf8');
+  const places = chosen.map(name => svg.indexOf(name));
+  expect(places.every(at => at >= 0), 'every chronicle is named in the image').toBe(true);
+  expect(places).toEqual([...places].sort((a, b) => a - b));
+  expect(svg).not.toContain('Toutes les chroniques');
+
+  // Height, in a window which cannot show the three graphs at once.
+  await page.setViewportSize({ width: 1440, height: 640 });
+  await expect(graphNames(page).first()).toBeVisible();
+  const original = await sheetHeight(page);
+  const openHeight = () => page.getByRole('button', { name: 'Hauteur des graphes', exact: true }).click();
+  const heightMenu = page.locator('.height__menu');
+  await openHeight();
+  await expect(heightMenu).toContainText('Hauteur des graphes · 100 %');
+  await expect(heightMenu.getByRole('button', { name: 'Hauteur d’origine' })).toHaveCount(0);
+  const slider = heightMenu.getByRole('slider', { name: 'Hauteur des graphes' });
+  const box = await slider.boundingBox();
+  // The slider goes from 30 to 100: two sevenths of it is 50.
+  let saved = response(page, 'PATCH', '/' + id);
+  await slider.click({ position: { x: box.width * 2 / 7, y: box.height / 2 } });
+  expect((await saved).status()).toBe(200);
+  await expect(heightMenu).toContainText('Hauteur des graphes · 50 %');
+  expect((await stored(page, id)).display.scale).toBe(50);
+  await expect.poll(() => sheetHeight(page)).toBeLessThan(original * 0.75);
+  const half = await sheetHeight(page);
+  await reopen(page, 'Journées');
+  await expect.poll(() => sheetHeight(page)).toBeCloseTo(half, 0);
+  await openHeight();
+  saved = response(page, 'PATCH', '/' + id);
+  await heightMenu.getByRole('button', { name: 'Hauteur d’origine' }).click();
+  expect((await saved).status()).toBe(200);
+  await expect.poll(() => sheetHeight(page)).toBeCloseTo(original, 0);
+  expect((await stored(page, id)).display.scale).toBeUndefined();
+  saved = response(page, 'PATCH', '/' + id);
+  await heightMenu.getByRole('button', { name: 'Tout voir à l’écran' }).click();
+  expect((await saved).status()).toBe(200);
+  await expect.poll(() => sheetHeight(page)).toBeLessThan(original);
+  await expect(heightMenu.getByRole('status')).toHaveText('');
+  await page.keyboard.press('Escape');
+  await expect(heightMenu).toHaveCount(0);
+  await expect(graphNames(page)).toHaveText(chosen);
+  for (const name of await graphNames(page).all()) await expect(name).toBeInViewport();
+
+  // Enlarged over the whole window, then back with Escape.
+  const graphs = page.locator('section.graphs');
+  const enlarge = page.getByRole('button', { name: 'Agrandir les graphes', exact: true });
+  await enlarge.click();
+  await expect.poll(() => graphs.boundingBox()).toEqual({ x: 0, y: 0, width: 1440, height: 640 });
+  await expect(graphs.locator('.graphs__project')).toHaveText('Journées');
+  await page.keyboard.press('Escape');
+  await expect(graphs).not.toHaveClass(/graphs--large/);
+  await expect.poll(async () => (await graphs.boundingBox()).height).toBeLessThan(640);
+  await expect(enlarge).toBeFocused();
+
+  // Comparing stays possible: a project with groups speaks of comparison again.
+  await page.getByRole('button', { name: 'Comparer des groupes', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'Laquelle de ces situations est la vôtre ?' })).toBeVisible();
+  await expect(dialog.locator('button.choice')).toHaveCount(6);
+  await expect(dialog.locator('button.choice').first()).toContainText('Affichée en ce moment');
+  await dialog.getByRole('button', { name: /avant et après un changement/ }).click();
+  for (const [name, group] of [['Atelier', 'Avant'], ['Bureau', 'Avant'], ['Comptoir', 'Après']]) {
+    await dialog.locator('.item').filter({ hasText: name })
+      .getByRole('button', { name: 'Mettre dans « ' + group + ' le changement »' }).click();
+  }
+  await dialog.getByRole('button', { name: 'Voir la comparaison', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Comparer « Avant le changement » et « Après le changement »' })).toBeVisible();
+  await expect(nav(page, 'Comparaison')).toBeVisible();
+  await expect(nav(page, 'Groupes')).toBeVisible();
+  await expect(nav(page, 'Vue d’ensemble')).toHaveCount(0);
+  await expect(nav(page, 'Chroniques')).toHaveCount(0);
+  expect(unexpected).toEqual([]);
+});
+
+test('projet « voir ensemble » sur un téléphone : ordre, hauteur et agrandissement restent accessibles', async ({ page }) => {
+  const unexpected = collectPageErrors(page);
+  await openPair(page, 975);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobile = page.locator('.mobile-nav');
+  await expect(mobile.getByRole('button', { name: 'Ensemble' })).toBeVisible();
+  await expect(mobile.getByRole('button', { name: 'Chroniques', exact: true })).toBeVisible();
+  await expect.poll(() => noScroll(page)).toBe(true);
+  const order = page.getByRole('button', { name: 'Ordre des chroniques', exact: true });
+  const height = page.getByRole('button', { name: 'Hauteur des graphes', exact: true });
+  const enlarge = page.getByRole('button', { name: 'Agrandir les graphes', exact: true });
+  for (const button of [order, height, enlarge]) {
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const size = await button.boundingBox();
+    expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(40);
+  }
+
+  await order.click();
+  await expect(orderLines(page)).toHaveText(['Matin', 'Soir']);
+  const down = orderDialog(page).getByRole('button', { name: 'Descendre « Matin »' });
+  await expect(down).toBeInViewport({ ratio: 1 });
+  await down.click();
+  await expect(orderLines(page)).toHaveText(['Soir', 'Matin']);
+  await orderDialog(page).getByRole('button', { name: 'Enregistrer l’ordre', exact: true }).click();
+  await expect(orderDialog(page)).toHaveCount(0);
+  await order.click();
+  await expect(orderLines(page)).toHaveText(['Soir', 'Matin']);
+  await orderDialog(page).getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(orderDialog(page)).toHaveCount(0);
+
+  await height.click();
+  await expect(page.locator('.height__menu').getByRole('button', { name: 'Tout voir à l’écran' })).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.height__menu')).toHaveCount(0);
+
+  await enlarge.click();
+  const graphs = page.locator('section.graphs');
+  await expect.poll(() => graphs.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  await expect(graphNames(page)).toHaveText(['Soir', 'Matin']);
+  await page.getByRole('button', { name: 'Réduire les graphes et revenir à la page', exact: true }).click();
+  await expect(graphs).not.toHaveClass(/graphs--large/);
+  await expect.poll(() => noScroll(page)).toBe(true);
+  expect(unexpected).toEqual([]);
 });

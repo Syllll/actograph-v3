@@ -8,7 +8,7 @@ import {
   type ProjectChronicle,
   type ProjectDisplay,
 } from '@actograph/core';
-import { chronicleDisplay, hasOwnDisplay } from './chronicle';
+import { chronicleDisplay, differentColors, hasOwnDisplay, withGraphScale } from './chronicle';
 
 function chronicle(id: number, preferences: IGraphPreferences, color: string): ProjectChronicle {
   return {
@@ -105,4 +105,22 @@ it('shows one category alone, even one the user hid, without changing the projec
   expect(shown(key)).toEqual([true, true]);
   expect(shown('another')).toEqual([false, false]);
   expect(shown('')).toEqual([false, false]);
+});
+it('keeps a height only when it is not the one of the chronicles', () => {
+  const { display } = setup().view.protocol.data;
+  const small = withGraphScale(display, 45);
+  expect(small).toEqual({ ...display, scale: 45 });
+  expect(hasOwnDisplay(small)).toBe(true);
+  expect(withGraphScale(small, 100)).toEqual(display);
+  expect(withGraphScale(small, 100)).not.toHaveProperty('scale');
+});
+it('finds the observables drawn in several colours, until the project gives them one', () => {
+  const found = ({ own, view }: ReturnType<typeof setup>) => {
+    const colors = own.colors(view.rows);
+    const codes = view.protocol.categories[0].codes.map((n) => ({ ...n, colors: colors.get(n.key) ?? [] }));
+    return differentColors([{ codes }]).map((n) => n.name);
+  };
+  expect(found(setup())).toEqual(['X']);
+  expect(found(setup({ colors: { [code]: '#123456' } }))).toEqual([]);
+  expect(differentColors([{ codes: [{ key: 'a', name: 'A', colors: ['#ABCDEF', '#abcdef'] }] }])).toEqual([]);
 });

@@ -66,13 +66,13 @@ export class DataArea extends BaseGroup {
   private pausePeriods: IPeriod[] = [];
   private sessionGaps: IPeriod[] = [];
   private graphRenderOptions: IGraphRenderOptions = { ...DEFAULT_GRAPH_RENDER_OPTIONS };
-  private axisStretch = { x: 1, y: 1 };
+  private axisStretch: { x: number; y: number; hostScale?: number } = { x: 1, y: 1 };
 
-  public setAxisStretch(stretch: { x: number; y: number }): void {
+  public setAxisStretch(stretch: { x: number; y: number; hostScale?: number }): void {
     this.axisStretch = stretch;
   }
 
-  public getAxisStretch(): { x: number; y: number } {
+  public getAxisStretch(): { x: number; y: number; hostScale?: number } {
     return { ...this.axisStretch };
   }
 

@@ -99,6 +99,7 @@ import { computed, defineComponent, reactive, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   projectDuplicateGroups,
+  projectKind,
   projectNameQuestions,
   type ProjectNameQuestion,
 } from '@actograph/core';
@@ -223,7 +224,9 @@ export default defineComponent({
           code: nodeTitle(q.nodes[0]),
           codes: quotedList(q.nodes.map((x) => x.name)),
         };
-        return t(q.split ? 'compare.wordSplit' : 'compare.wordOne', params, n);
+        const split =
+          projectKind(project.value) === 'none' ? 'wordSplitNone' : 'wordSplit';
+        return t('compare.' + (q.split ? split : 'wordOne'), params, n);
       },
     };
   },

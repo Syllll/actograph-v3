@@ -39,7 +39,14 @@ export interface ProjectDisplay {
   friezeHeight?: number;
   colors: Record<string, string>;
   categories: Record<string, ProjectCategoryDisplay>;
+  /** Height of every graph, in percent of the height it has in its own chronicle
+   * (PROJECT_GRAPH_SCALE_MIN to 100). Absent: 100, the graphs as they are. */
+  scale?: number;
 }
+/** Smallest height the user can give to the graphs of a project, in percent. */
+export const PROJECT_GRAPH_SCALE_MIN = 30;
+/** Height of the graphs of a project, in percent of their own. */
+export const projectGraphScale = (display: Pick<ProjectDisplay, 'scale'>) => display.scale ?? 100;
 /** Mode chosen for the whole project, or undefined when each chronicle keeps its own. */
 export function projectImposedMode(display?: ProjectCategoryDisplay) {
   return display && (display.imposed || display.mode === 'normal') ? display.mode : undefined;
@@ -90,6 +97,9 @@ export interface ProjectEdit {
   separate?: number[] | number[][];
   /** Null: back to what the sessions show. */
   ungrouped?: 'duo' | 'none' | null;
+  /** Every chronicle of the project, in the order the user wants to see them: the
+   * members once `add` and `remove` are applied, each one once. */
+  order?: number[];
   settings?: ProjectSettings;
   display?: ProjectDisplay;
   link?: { from: string; to: string | null };
