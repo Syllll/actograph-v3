@@ -15,7 +15,7 @@ export const projectMessages = {
       'Un autre import de projet est en cours. Réessayez dans quelques instants.',
     PROJECT_NOT_FOUND: 'Ce projet ou l’une de ses chroniques est introuvable.',
     PROJECT_CONFLICT:
-      'Le projet ou un protocole a changé. Rouvrez le projet avant de reprendre vos modifications.',
+      'Le projet a changé entre-temps, ici ou sur un autre appareil. Votre dernière modification n’a pas été enregistrée : vérifiez le projet, puis refaites-la.',
     PROJECT_PARCOURS:
       'Un Parcours se lit en dates et en années. Il ne peut pas être comparé aux durées observées dans un projet.',
     PROJECT_DUPLICATE:
@@ -24,7 +24,6 @@ export const projectMessages = {
       'Il y a peu de chroniques par groupe. Les écarts décrivent vos observations, ils ne suffisent pas pour conclure au-delà.',
     PROJECT_OWN:
       'Le protocole d’une partie des chroniques ne contient pas ces observables. Regardez ces chiffres séparément, sans les comparer d’un groupe à l’autre.',
-    PROJECT_CRITERIA: ['Moment', 'Lieu', 'Personne observée', 'Créneau'],
   },
   en: {
     PROJECT_INVALID:
@@ -39,7 +38,7 @@ export const projectMessages = {
     PROJECT_IMPORT_BUSY: 'Another project import is in progress. Try again in a moment.',
     PROJECT_NOT_FOUND: 'The project or one of its chronicles could not be found.',
     PROJECT_CONFLICT:
-      'The project or a protocol has changed. Reopen the project before editing it again.',
+      'The project has changed in the meantime, here or on another device. Your last change was not saved: check the project, then make it again.',
     PROJECT_PARCOURS:
       'A life course uses dates and years. It cannot be compared with the durations observed in a project.',
     PROJECT_DUPLICATE:
@@ -48,7 +47,6 @@ export const projectMessages = {
       'There are few chronicles per group. The differences describe your observations, they are not enough to conclude beyond them.',
     PROJECT_OWN:
       'The protocol of some chronicles does not contain these observables. Look at these figures separately, without comparing them between groups.',
-    PROJECT_CRITERIA: ['Time', 'Place', 'Person observed', 'Time slot'],
   },
 } as const;
 

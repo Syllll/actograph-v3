@@ -22,7 +22,9 @@ export const hasOwnDisplay = (d: ProjectDisplay) =>
  */
 export function chronicleDisplay(
   view: { rows: ProjectRow[]; protocol: Pick<ProjectProtocol, 'nodes' | 'categories'> },
-  display: ProjectDisplay
+  display: ProjectDisplay,
+  /** Show this category alone, for a moment. */
+  only = ''
 ) {
   // A matched line follows the choices made for the line it is counted with.
   const links = new Map(
@@ -39,6 +41,7 @@ export function chronicleDisplay(
   }
 
   function categoryVisible(key: string) {
+    if (only) return key === only;
     return display.categories[key]?.visible ?? !hidden.has(key);
   }
 
@@ -49,7 +52,8 @@ export function chronicleDisplay(
       const key = keys.get(item.id) ?? '';
       const choice = display.categories[key];
       const patch: IGraphPreferences = {};
-      if (choice && !choice.visible) patch.visible = false;
+      if (only) patch.visible = key === only;
+      else if (choice && !choice.visible) patch.visible = false;
       else if (choice && hidden.has(key)) patch.visible = true;
       const mode = key.startsWith('cc') ? projectImposedMode(choice) : undefined;
       if (mode) patch.displayMode = mode as IGraphPreferences['displayMode'];

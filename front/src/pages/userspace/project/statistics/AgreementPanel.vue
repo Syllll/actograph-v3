@@ -64,9 +64,9 @@
       <thead>
         <tr>
           <th
-            v-for="k in ['reference', 'other', 'duration', 'times']"
+            v-for="k in ['reference', 'other', 'diffDuration', 'diffTimes']"
             :key="k"
-            :class="k === 'duration' || k === 'times' ? 'text-right' : 'text-left'"
+            :class="k === 'diffDuration' || k === 'diffTimes' ? 'text-right' : 'text-left'"
           >
             {{ $t('projects.' + k) }}
           </th>

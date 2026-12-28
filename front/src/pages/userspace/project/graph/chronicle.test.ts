@@ -94,3 +94,15 @@ it('leaves a category hidden where its chronicle hides it, and shows one hidden 
   expect(setup({}, [1, 2]).own.categoryVisible(key)).toBe(false);
   expect(setup(chosen, [1, 2]).drawn.map((x) => x[1])).toEqual([true, true]);
 });
+it('shows one category alone, even one the user hid, without changing the project', () => {
+  const { view } = setup();
+  const display = { ...view.protocol.data.display, categories: { [key]: { visible: false, mode: 'frieze' as const } } };
+  const shown = (only: string) => {
+    const own = chronicleDisplay(view, display, only);
+    const o = own.graph(view.rows[0]) as unknown as { protocol: { items: ProjectChronicle['items'] } };
+    return [own.categoryVisible(key), o.protocol.items[0].graphPreferences?.visible];
+  };
+  expect(shown(key)).toEqual([true, true]);
+  expect(shown('another')).toEqual([false, false]);
+  expect(shown('')).toEqual([false, false]);
+});

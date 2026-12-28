@@ -70,7 +70,8 @@ export async function exportGraph(
   svg.appendChild(legend);
   const fullHeight = y + 14;
   svg.setAttribute('height', String(fullHeight));
-  let data = new XMLSerializer().serializeToString(svg);
+  // Comments of the page can make the file unreadable.
+  let data = new XMLSerializer().serializeToString(svg).replace(/<!--[\s\S]*?-->/g, '');
   if (format === 'png') {
     const image = new Image();
     const url = URL.createObjectURL(new Blob([data], { type: 'image/svg+xml' }));

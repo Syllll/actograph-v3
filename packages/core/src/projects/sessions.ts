@@ -1,4 +1,4 @@
-import { ProjectEdit, ProjectData, ProjectMember, check, required } from './model';
+import { ProjectEdit, ProjectData, ProjectMember, check, required, separateSets } from './model';
 
 type Coding = Pick<ProjectMember, 'observationId' | 'secondOf'>;
 
@@ -62,7 +62,7 @@ export function projectEditedSessions(edits: ProjectEdit[]) {
     edits.flatMap((e) => [
       ...(e.assignments ?? []).map((a) => a.observationId),
       ...(e.session ? [e.session.reference, ...e.session.others] : []),
-      ...(e.separate ?? []),
+      ...separateSets(e).flatMap((ids) => ids),
     ]),
   );
 }

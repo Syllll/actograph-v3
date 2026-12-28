@@ -16,6 +16,8 @@ export async function exportStatistics(
   locale: string
 ) {
   const tables = projectTables(a);
+  // A sheet name holds 31 characters at most, so the tables have names of their own.
+  const sheetName = (k: string) => serviceT('projects.sheet_' + k);
   const title = (k: string) =>
     serviceT('projects.' + (k === 'category' ? 'cat' : k)) + (k === 'duration' ? ' (ms)' : '');
   const workbook = new ExcelJS.Workbook();
@@ -35,7 +37,7 @@ export async function exportStatistics(
   };
   const left = a.rows.filter((o) => o.status !== 'ready');
   for (const [key, rows] of Object.entries(tables)) {
-    const sheet = workbook.addWorksheet(title(key));
+    const sheet = workbook.addWorksheet(sheetName(key));
     const keys =
       key === 'chronicles'
         ? [
@@ -53,7 +55,7 @@ export async function exportStatistics(
           ]
         : ['group', 'category', 'observable', 'n', 'size', 'percentage', 'perHour', 'gap'];
     const header = keys.map(title);
-    csv.push([title(key)], header);
+    csv.push([sheetName(key)], header);
     sheet.addRow(header).font = { bold: true };
     sheet.columns.forEach((column) => (column.width = 24));
     sheet.views = [{ state: 'frozen', ySplit: 1 }];
@@ -82,7 +84,7 @@ export async function exportStatistics(
       const note = [
         serviceT('projects.leftOut'),
         left
-          .map((o) => protectSpreadsheetText(o.source.name) + ' (' + serviceT('projects.' + o.status) + ')')
+          .map((o) => protectSpreadsheetText(o.source.name) + ' (' + serviceT('projects.left_' + o.status) + ')')
           .join('; '),
       ];
       if (format === 'xlsx') sheet.addRow([]), sheet.addRow(note);

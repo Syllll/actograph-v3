@@ -30,7 +30,32 @@ async function seed(page, name, first, change, duration, on = ++day) {
   return (await response.json()).id;
 }
 
-test('projet étudiant, rapprochement, statistiques, fichiers et séparation des comptes', async ({ page, browser }, testInfo) => {
+const nav = (page, name) => page.locator('.project-nav-steps').getByText(name, { exact: true });
+const menu = (page, name) => page.locator('.q-menu').getByText(name, { exact: true });
+/** The newest dialog: the group picker and the help open over the project window. */
+const top = page => page.getByRole('dialog').last();
+const response = (page, method, suffix) =>
+  page.waitForResponse(r => r.request().method() === method && r.url().endsWith('/api/projects' + suffix));
+const noScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+/** Opens the creation window and chooses a situation: step 2 follows. */
+async function startProject(page, situation) {
+  await page.locator('.q-drawer').getByText('Nouveau projet', { exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: situation }).click();
+}
+
+/** Ticks chronicles in the picker which is open over the window, then adds them. */
+async function pickChronicles(page, names) {
+  const picker = top(page);
+  await expect(picker.getByRole('status')).toHaveText('0 choisies (300 au plus)');
+  await expect(picker.locator('[role=checkbox][aria-checked=true]')).toHaveCount(0);
+  for (const name of names) await picker.getByRole('checkbox', { name, exact: true }).click();
+  await picker.getByRole('button', { name: /^Ajouter \d+ chroniques?$/ }).click();
+  // Only the project window stays.
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+}
+
+test('projet « avant et après » : création en deux étapes, observable choisi, statistiques, fichiers et séparation des comptes', async ({ page, browser }, testInfo) => {
   page.setDefaultTimeout(7500);
   await login(page, 961);
   const id = await seed(page, 'Matin', 'Lire', 15, 60);
@@ -39,45 +64,83 @@ test('projet étudiant, rapprochement, statistiques, fichiers et séparation des
   const text = name => page.getByText(name, { exact: true });
   const button = name => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
-  const menu = name => page.locator('.q-menu').getByText(name, { exact: true });
-  const nav = name => page.locator('.project-nav-steps').getByText(name, { exact: true });
-  const row = name => page.locator('.chronicles-table tbody tr').filter({ hasText: name });
-  const response = (method, suffix) => page.waitForResponse(r => r.request().method() === method && r.url().endsWith('/api/projects' + suffix));
+  const row = name => page.locator('.groups .item').filter({ hasText: name });
 
+  // Step 1: six equal choices, none ticked, nothing said about the chronicles.
   await page.locator('.q-drawer').getByText('Nouveau projet', { exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'Laquelle de ces situations est la vôtre ?' })).toBeVisible();
+  await expect(dialog.locator('button.choice')).toHaveCount(6);
+  await expect(dialog.locator('[aria-current], [aria-pressed=true], [role=checkbox], [role=radio]')).toHaveCount(0);
+  await expect(dialog).not.toContainText(/de vos chroniques|ont avant/);
+  await dialog.getByRole('button', { name: /avant et après un changement/ }).click();
+
+  // Step 2: empty groups. Nothing is placed, the project has no name, the button says why it waits.
+  await expect(dialog.getByRole('heading', { name: 'Avant ou après le changement ?' })).toBeVisible();
+  await expect.poll(() => dialog.locator('input.box__name').evaluateAll(l => l.map(input => input.value)))
+    .toEqual(['Avant le changement', 'Après le changement']);
+  await expect(dialog.locator('[data-chronicle]')).toHaveCount(0);
+  await expect(dialog.locator('.loose')).toHaveCount(0);
+  await expect(dialog.getByRole('textbox', { name: 'Nom du projet' })).toHaveValue('');
+  const before = dialog.getByRole('region', { name: 'Avant le changement' });
+  const after = dialog.getByRole('region', { name: 'Après le changement' });
+  await expect(before).toContainText('aucune chronique');
+  await expect(after).toContainText('aucune chronique');
+  const go = dialog.getByRole('button', { name: 'Voir la comparaison', exact: true });
+  const why = dialog.locator('#wizard-why');
+  await expect(go).toBeDisabled();
+  await expect(why).toHaveText('Il faut au moins deux groupes contenant chacun une chronique.');
+  // The user places the chronicles: two in a group, then one among those without a group.
+  await before.getByRole('button', { name: 'Ajouter une chronique : Avant le changement' }).click();
+  await pickChronicles(page, ['Matin', 'Midi']);
+  await expect(before).toContainText('2 chroniques');
+  await dialog.getByRole('button', { name: 'Ajouter des chroniques', exact: true }).click();
+  await pickChronicles(page, ['Soir']);
+  await expect(dialog.locator('.loose')).toContainText('1 chronique sans groupe');
+  await dialog.locator('.loose').getByRole('button', { name: 'Mettre dans « Après le changement »' }).click();
+  await expect(after).toContainText('1 chronique');
+  await expect(dialog.locator('.loose')).toHaveCount(0);
+  await expect(go).toBeDisabled();
+  await expect(why).toHaveText('Donnez un nom au projet.');
   await dialog.getByLabel('Nom du projet').fill('Lecture');
-  for (const name of ['Matin', 'Midi', 'Soir']) await dialog.getByRole('checkbox', { name }).click();
-  const created = response('POST', '');
-  await dialog.getByRole('button', { name: 'Créer', exact: true }).click();
+  await expect(why).toHaveText('');
+  await expect(go).toBeEnabled();
+  const created = response(page, 'POST', '');
+  await go.click();
   const project = await (await created).json();
   const patch = async trigger => {
-    const saved = response('PATCH', '/' + project.id);
+    const saved = response(page, 'PATCH', '/' + project.id);
     await trigger.click();
     expect((await saved).status()).toBe(200);
   };
-  await button('Ajouter un critère').click();
-  await button('Moment').click();
-  for (const [i, name] of ['Avant', 'Après'].entries()) {
-    await dialog.getByLabel('Valeur ' + (i + 1)).fill(name);
-  }
-  await patch(button('Enregistrer'));
-  for (const name of ['Matin', 'Midi', 'Soir']) {
-    await row(name).locator('.project-value').click();
-    await patch(menu(name === 'Soir' ? 'Après' : 'Avant'));
-  }
-  // The first criterion is already the one the project compares by.
-  await expect(page.locator('.compare-by')).toContainText('Moment');
-  await nav('Protocole').click();
+
+  // The comparison page chooses nothing: no observable, no sentence, the protocol order.
+  await expect(page.getByRole('heading', { name: 'Comparer « Avant le changement » et « Après le changement »' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Quel observable voulez-vous comparer ?' })).toBeVisible();
+  const answer = page.locator('.answer');
+  await expect(page.locator('.pick__code')).toHaveText(['Lire', 'Classer']);
+  await expect(page.locator('.pick__code[aria-pressed=true]')).toHaveCount(0);
+  await expect(answer).not.toContainText('occupe');
+  await expect(answer).not.toContainText('Différences claires');
+  // « Déchiffrer » is named in one chronicle only: the user says what it is, nothing is merged for them.
+  await nav(page, 'Observables').click();
   await page.locator('.protocol-ask').filter({ hasText: 'Déchiffrer' }).getByText('Oui, sous le nom…').click();
-  await patch(menu('Lire'));
+  await patch(menu(page, 'Lire'));
   await expect(page.locator('.protocol-ask')).toHaveCount(0);
+
+  await nav(page, 'Comparaison').click();
+  await button('Lire').click();
+  await expect(page.locator('.pick__code[aria-pressed=true]')).toHaveText('Lire');
+  await expect(answer).toContainText('Après le changement, « Lire » occupe 20 % du temps, contre 25 à 75 % avant.');
 
   const download = async (label, ext) => {
     const pending = page.waitForEvent('download');
-    if (ext === 'jproject') await nav(label).click();
-    else {
+    if (ext === 'jproject') await nav(page, label).click();
+    else if (ext === 'svg' || ext === 'png') {
+      await button('Affichage').click();
+      await button('Exporter ' + label).click();
+    } else {
       await button('Exporter').click();
-      await menu(label).click();
+      await menu(page, label).click();
     }
     const file = await pending;
     expect(file.suggestedFilename()).toMatch(new RegExp('\\.' + ext + '$'));
@@ -85,26 +148,26 @@ test('projet étudiant, rapprochement, statistiques, fichiers et séparation des
     await file.saveAs(path);
     return fs.readFile(path);
   };
-  await nav('Graphe').click();
   await expect(page.locator('.project-svg rect[role=button]')).toHaveCount(3);
-  await expect(page.locator('.student-watermark')).toBeVisible();
+  await expect(page.locator('.student-watermark').first()).toBeVisible();
   await expect(page.getByTestId('project-axis')).toBeVisible();
   expect((await download('SVG', 'svg')).toString()).toContain('Accès étudiant');
   expect((await download('PNG', 'png')).toString('hex', 0, 8)).toBe('89504e470d0a1a0a');
 
   const reading = page.locator('.group-bars__row').filter({ hasText: 'Lire' });
   async function checkStats() {
-    await nav('Statistiques').click();
+    await nav(page, 'Statistiques').click();
     await expect(page.locator('.student-stats-notice')).toBeVisible();
     // (15/60 + 90/120)/2 = 50 %, pas 105/180. Après rapprochement, 12/60 = 20 %.
     await expect(reading.locator('.group-bars__value')).toHaveText(['50,0 %', '20,0 %']);
     await expect(reading.locator('.group-bars__dot')).toHaveCount(3);
   }
   await checkStats();
+  await expect(page.locator('.compare-by')).toContainText('Avant et après un changement');
   const csv = (await download('CSV', 'csv')).toString();
-  const numbers = csv.replaceAll('"', '').split(/\r?\n/).find(line => line.includes(';Matin;Activité;Lire;'))
-    .split(';').slice(4).map(Number);
-  expect(numbers).toEqual([60000, 15000, 1, 25, 60]);
+  const line = csv.replaceAll('"', '').split(/\r?\n/).find(l => l.includes(';Matin;Activité;Lire;'));
+  expect(line).toMatch(/^Avant le changement;Matin;/);
+  expect(line.split(';').slice(4).map(Number)).toEqual([60000, 15000, 1, 25, 60]);
   expect((await download('Excel', 'xlsx')).toString('ascii', 0, 2)).toBe('PK');
   await reading.getByRole('button', { name: /Matin.*25/ }).click();
   await button('Ouvrir').click();
@@ -117,8 +180,8 @@ test('projet étudiant, rapprochement, statistiques, fichiers et séparation des
   const single = page.waitForEvent('download');
   await page.locator('.q-menu').getByRole('button', { name: 'Exporter' }).click();
   const individual = await fs.readFile(await (await single).path(), 'utf8');
-  const singleNumbers = individual.split(/\r?\n/).find(line => line.startsWith('Lire,')).split(',').slice(-3).map(Number);
-  expect(singleNumbers).toEqual([numbers[2], numbers[1] / 1000, numbers[3]]);
+  const singleNumbers = individual.split(/\r?\n/).find(l => l.startsWith('Lire,')).split(',').slice(-3).map(Number);
+  expect(singleNumbers).toEqual([1, 15, 25]);
   await button('Revenir au projet Lecture').click();
   const buffer = await download('Exporter le projet', 'jproject');
   expect(JSON.parse(buffer).chronicles).toHaveLength(3);
@@ -137,23 +200,29 @@ test('projet étudiant, rapprochement, statistiques, fichiers et séparation des
   }
   const chooser = page.waitForEvent('filechooser');
   await text('Importer depuis un fichier').click();
-  const imported = response('POST', '/import');
+  const imported = response(page, 'POST', '/import');
   await (await chooser).setFiles({ name: 'lecture.jproject', mimeType: 'application/json', buffer });
   const copy = await (await imported).json();
   expect(copy.id).not.toBe(project.id);
   expect(copy.members.map(m => m.observationId)).not.toContain(id);
+  await nav(page, 'Groupes').click();
   await expect(row('Matin (2)')).toBeVisible();
   await checkStats();
   await page.setViewportSize({ width: 390, height: 844 });
   const mobile = page.locator('.mobile-nav');
-  await mobile.getByRole('button', { name: 'Graphe' }).click();
-  await expect(page.locator('.project-svg')).toBeInViewport();
-  await mobile.getByRole('button', { name: 'Chroniques', exact: true }).click();
+  await mobile.getByRole('button', { name: 'Comparaison' }).click();
+  await expect(page.locator('.project-svg').first()).toBeInViewport();
+  // A chronicle of a project is deleted from the list of chronicles, which says where it is used.
+  await mobile.getByRole('button', { name: 'Mes chroniques', exact: true }).click();
+  await text('Voir toutes les chroniques').click();
   await button('Actions de la chronique « Matin (2) »').click();
-  await menu('Supprimer la chronique…').click();
-  await expect(dialog).toContainText(copy.name);
-  await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click();
-  await expect(page.locator('.chronicles-table tbody tr')).toHaveCount(2);
+  await menu(page, 'Supprimer la chronique…').click();
+  const sure = dialog.filter({ hasText: 'Elle sera aussi retirée du projet' });
+  await expect(sure).toContainText(copy.name);
+  await sure.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(sure).toHaveCount(0);
+  const rest = await (await page.request.get(origin + '/api/projects/' + copy.id, { headers: await auth(page) })).json();
+  expect(rest.project.members).toHaveLength(2);
 });
 
 async function openPair(page, student) {
@@ -166,13 +235,15 @@ async function openPair(page, student) {
   expect(response.status(), await response.text()).toBe(201);
   await page.reload();
   await page.locator('.observation-item').getByText('Horaires', { exact: true }).click();
-  await page.locator('.project-nav-steps').getByText('Chroniques', { exact: true }).click();
-  await expect(page.locator('.chronicle-link')).toHaveCount(2);
+  await expect(page.getByRole('heading', { name: 'Vos chroniques, l’une sous l’autre' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Ouvrir /, exact: false })).toHaveCount(2);
 }
+/** A chronicle of the graphs, opened from the project. */
+const openChronicle = (page, name) => page.getByRole('button', { name: 'Ouvrir ' + name, exact: true });
 
 test('changer de chronique dans un projet remplace aussi le protocole en cours d’édition', async ({ page }) => {
   await openPair(page, 963);
-  await page.getByRole('button', { name: 'Matin', exact: true }).click();
+  await openChronicle(page, 'Matin').click();
   const nav = page.locator('.chronicle-nav-block');
   await nav.getByText('Protocole', { exact: true }).click();
   const tree = page.locator('.q-tree');
@@ -190,7 +261,8 @@ test('la réglette du graphe de projet suit la place disponible sans erreur de r
   const unexpected = [];
   page.on('pageerror', error => unexpected.push(error.message));
   await openPair(page, 968);
-  await page.locator('.project-nav-steps').getByText('Graphe', { exact: true }).click();
+  // The track goes above the fields when its container is narrower than 1100 px.
+  await page.setViewportSize({ width: 1200, height: 900 });
   const slider = page.locator('.time-range-slider');
   await expect(slider).toBeVisible();
   const trackAboveFields = () => slider.evaluate(el => {
@@ -201,7 +273,7 @@ test('la réglette du graphe de projet suit la place disponible sans erreur de r
   await expect.poll(trackAboveFields).toBe(true);
   await page.setViewportSize({ width: 1920, height: 900 });
   await expect.poll(trackAboveFields).toBe(false);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1200, height: 900 });
   await expect.poll(trackAboveFields).toBe(true);
   expect(unexpected).toEqual([]);
 });
@@ -212,7 +284,6 @@ test('depuis le projet, un nouveau Parcours arrive à l’Atelier et la liste su
   await openPair(page, 964);
   const drawer = page.locator('.q-drawer');
   const dialog = page.getByRole('dialog');
-  await drawer.locator('.project-nav-steps').getByText('Graphe', { exact: true }).click();
   await expect(page.getByTestId('project-axis')).toBeVisible();
   await drawer.getByText('Nouvelle chronique', { exact: true }).click();
   await chooseChronicleType(page, 'Parcours');
@@ -236,11 +307,10 @@ test('réessayer après la fermeture d’un autre onglet ouvre bien la chronique
   const other = await context.newPage();
   await other.goto(origin + '/#/userspace/home');
   await other.locator('.observation-item').getByText('Horaires', { exact: true }).click();
-  await other.locator('.project-nav-steps').getByText('Chroniques', { exact: true }).click();
-  await other.getByRole('button', { name: 'Matin', exact: true }).click();
+  await openChronicle(other, 'Matin').click();
   await expect(other.locator('.project-return')).toBeVisible();
   await page.bringToFront();
-  await page.getByRole('button', { name: 'Matin', exact: true }).click();
+  await openChronicle(page, 'Matin').click();
   const retry = page.getByRole('dialog').getByRole('button', { name: 'Réessayer' });
   await expect(retry).toBeVisible();
   await other.close();
@@ -252,88 +322,136 @@ test('réessayer après la fermeture d’un autre onglet ouvre bien la chronique
 
 test('une même séance se déclare à la main, change de référence et se compte de nouveau à part', async ({ page }) => {
   await openPair(page, 966);
+  await nav(page, 'Groupes').click();
   const act = async (name, label) => {
-    await page.getByRole('button', { name: `Actions de la chronique « ${name} »` }).click();
-    await page.locator('.q-menu').getByText(label, { exact: true }).click();
+    await page.locator('.groups').getByRole('button', { name: new RegExp('^' + name + ' ') }).click();
+    await menu(page, label).click();
     await expect(page.locator('.q-menu')).toHaveCount(0);
   };
-  const seconds = page.locator('.chronicles-table tr.is-second');
-  await act('Soir', 'Même observation qu’une autre chronique…');
+  const seconds = page.locator('.groups .item--second');
+  await act('Soir', 'Même séance qu’une autre chronique…');
   await page.getByRole('dialog').getByRole('radio', { name: /^Matin/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'OK', exact: true }).click();
   await expect(seconds).toHaveCount(1);
-  await expect(seconds).toContainText('Même observation que « Matin »');
-  await act('Soir', 'Compter celle-ci plutôt que « Matin »');
-  await expect(seconds).toContainText('Même observation que « Soir »');
-  await act('Matin', 'Ce n’est pas la même observation : la compter aussi');
+  await expect(seconds).toContainText('Soir');
+  await expect(seconds).toContainText('ne compte pas dans les statistiques');
+  await act('Soir', 'Compter cette chronique à la place de « Matin » dans les statistiques');
+  await expect(seconds).toContainText('Matin');
+  await act('Matin', 'Ce n’est pas la même séance que « Soir »');
   await expect(seconds).toHaveCount(0);
-  await expect(page.locator('.chronicle-link')).toHaveCount(2);
+  await expect(page.locator('.groups .item')).toHaveCount(2);
 });
 
 test('les flèches du projet passent du graphe à l’Atelier pour un membre converti en Parcours', async ({ page }) => {
   const unexpected = [];
   page.on('pageerror', error => unexpected.push(error.message));
   await openPair(page, 967);
-  await page.getByRole('button', { name: 'Soir', exact: true }).click();
+  await openChronicle(page, 'Soir').click();
   await convertChronicleType(page, 'parcours');
   await expect(page).toHaveURL(/userspace\/atelier$/);
   await page.getByRole('button', { name: 'Revenir au projet Horaires' }).click();
-  await expect(page.locator('.chronicles-table')).toContainText('C’est un Parcours, en dates et en années : pas compté dans les statistiques');
-  await page.getByRole('button', { name: 'Matin', exact: true }).click();
+  await expect(page.locator('.answer')).toContainText('est un Parcours, en dates et en années. Il n’est pas compté.');
+  await nav(page, 'Groupes').click();
+  await expect(page.locator('.groups')).toContainText('C’est un Parcours, en dates et en années : pas compté dans les statistiques');
+  await nav(page, 'Comparaison').click();
+  await openChronicle(page, 'Matin').click();
   await expect(page).toHaveURL(/userspace\/analyse$/);
-  const nav = page.locator('.chronicle-subitems');
-  await expect(nav).toContainText('Protocole');
+  const chronicleNav = page.locator('.chronicle-subitems');
+  await expect(chronicleNav).toContainText('Protocole');
   await page.getByRole('button', { name: 'Chronique suivante' }).click();
   await expect(page).toHaveURL(/userspace\/atelier$/);
-  await expect(nav).toContainText('Atelier');
-  await expect(nav).not.toContainText('Protocole');
+  await expect(chronicleNav).toContainText('Atelier');
+  await expect(chronicleNav).not.toContainText('Protocole');
   await page.getByRole('button', { name: 'Chronique précédente' }).click();
   await expect(page).toHaveURL(/userspace\/analyse$/);
-  await expect(nav).toContainText('Protocole');
-  await expect(nav).not.toContainText('Atelier');
+  await expect(chronicleNav).toContainText('Protocole');
+  await expect(chronicleNav).not.toContainText('Atelier');
   expect(unexpected).toEqual([]);
 });
 
-test('sans critère, « Comparer par » propose d’en créer un, et le choix reste réversible', async ({ page }) => {
+test('un projet ancien garde ses groupes, et le choix de comparaison reste réversible', async ({ page }) => {
   const unexpected = [];
   page.on('pageerror', error => unexpected.push(error.message));
-  await openPair(page, 969);
-  const nav = name => page.locator('.project-nav-steps').getByText(name, { exact: true }).click();
-  const option = name => page.getByRole('option', { name, exact: true });
+  await login(page, 969);
+  const ids = [
+    await seed(page, 'Matin', 'Lire', 15, 60),
+    await seed(page, 'Midi', 'Lire', 30, 60),
+    await seed(page, 'Soir', 'Lire', 12, 60),
+  ];
+  // A project made before the choice of situations: its own criterion, its own groups.
+  const headers = await auth(page);
+  const url = origin + '/api/projects';
+  const made = await page.request.post(url, { headers, data: { name: 'Équipes', add: ids } });
+  expect(made.status(), await made.text()).toBe(201);
+  const old = await made.json();
+  const criteria = [{ id: 'equipe', name: 'Équipe', values: [{ id: 'jour', name: 'Équipe du jour' }, { id: 'nuit', name: 'Équipe de nuit' }] }];
+  const saved = await page.request.patch(url + '/' + old.id, { headers, data: { revision: old.revision, edit: {
+    criteria, groupBy: 'equipe',
+    assignments: ids.map((observationId, i) => ({ observationId, values: { equipe: i < 2 ? 'jour' : 'nuit' }, secondOf: null })),
+  } } });
+  expect(saved.status(), await saved.text()).toBe(200);
+  await page.reload();
   const dialog = page.getByRole('dialog');
-  const create = 'Créer un critère pour comparer…';
+  const option = name => page.getByRole('option', { name, exact: true });
   const cards = page.locator('.compare-by');
+  const change = 'Changer de comparaison';
 
-  await nav('Statistiques');
-  await cards.click();
-  await option('Toutes ensemble, sans les comparer').click();
-  await cards.click();
-  await option(create).click();
-  await dialog.getByRole('button', { name: 'Annuler', exact: true }).click();
-  await expect(cards).toContainText('Toutes ensemble, sans les comparer');
+  await page.locator('.observation-item').getByText('Équipes', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Comparer « Équipe du jour » et « Équipe de nuit »' })).toBeVisible();
+  await nav(page, 'Groupes').click();
+  const day = page.getByRole('region', { name: 'Équipe du jour' });
+  await expect(day).toContainText('2 chroniques');
+  await expect(day).toContainText('Matin');
+  await expect(day).toContainText('Midi');
+  await expect(page.getByRole('region', { name: 'Équipe de nuit' })).toContainText('Soir');
+  await expect(page.locator('.groups [data-chronicle]')).toHaveCount(3);
 
-  await nav('Graphe');
-  await page.getByRole('button', { name: 'Affichage', exact: true }).click();
+  await nav(page, 'Statistiques').click();
+  await expect(cards).toContainText('Équipe');
   await cards.click();
-  await option(create).click();
-  await dialog.locator('input').first().fill('Moment');
-  for (const [i, name] of ['Avant', 'Après'].entries()) await dialog.getByLabel('Valeur ' + (i + 1)).fill(name);
-  await dialog.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-  await expect(page).toHaveURL(/userspace\/project\/chronicles$/);
-  await expect(page.getByText('Donnez maintenant une valeur à chaque chronique')).toBeVisible();
-  await expect(cards).toContainText('Moment');
-  for (const name of ['Toutes ensemble, sans les comparer', 'Moment']) {
+  await option('Toutes ensemble, sans groupes').click();
+  await expect(cards).toContainText('Toutes ensemble, sans groupes');
+  // Looking at another situation changes nothing until the groups are made.
+  await page.getByRole('button', { name: change, exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'Laquelle de ces situations est la vôtre ?' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(cards).toContainText('Toutes ensemble, sans groupes');
+  await cards.click();
+  await option('Équipe').click();
+  await expect(cards).toContainText('Équipe');
+
+  // A new comparison: the groups of the old one stay among those already prepared.
+  await page.getByRole('button', { name: change, exact: true }).click();
+  await expect(dialog).toContainText('Vos comparaisons déjà préparées');
+  await expect(dialog).toContainText('Équipe du jour, Équipe de nuit');
+  await dialog.getByRole('button', { name: /avant et après un changement/ }).click();
+  await expect(dialog.locator('.loose')).toContainText('3 chroniques sans groupe');
+  await expect(dialog.getByRole('button', { name: 'Voir la comparaison', exact: true })).toBeDisabled();
+  for (const name of ['Matin', 'Midi']) {
+    await dialog.locator('.item').filter({ hasText: name }).getByRole('button', { name: 'Mettre dans « Avant le changement »' }).click();
+  }
+  await dialog.locator('.item').filter({ hasText: 'Soir' }).getByRole('button', { name: 'Mettre dans « Après le changement »' }).click();
+  await dialog.getByRole('button', { name: 'Voir la comparaison', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Comparer « Avant le changement » et « Après le changement »' })).toBeVisible();
+
+  await nav(page, 'Statistiques').click();
+  for (const name of ['Toutes ensemble, sans groupes', 'Équipe', 'Avant et après un changement']) {
     await cards.click();
     await option(name).click();
     await expect(cards).toContainText(name);
   }
+  // Nothing was lost on the way.
+  const after = await (await page.request.get(url + '/' + old.id, { headers })).json();
+  expect(after.project.criteria.find(c => c.id === 'equipe')).toEqual(criteria[0]);
+  expect(after.project.members.map(m => m.values.equipe).sort()).toEqual(['jour', 'jour', 'nuit']);
   expect(unexpected).toEqual([]);
 });
 
 async function openCopies(page, student) {
   await login(page, student);
   const ids = [];
-  for (const name of ['Matin', 'Copie de Matin']) ids.push(await seed(page, name, 'Lire', 15, 60, 20));
+  for (const name of ['Matin', 'Copie de Matin']) ids.push(await seed(page, name, 'Lire', 15, 60, 60));
   ids.push(await seed(page, 'Soir', 'Déchiffrer', 12, 60));
   const response = await page.request.post(origin + '/api/projects', {
     headers: await auth(page), data: { name: 'Copies', add: ids },
@@ -341,42 +459,158 @@ async function openCopies(page, student) {
   expect(response.status(), await response.text()).toBe(201);
   await page.reload();
   await page.locator('.observation-item').getByText('Copies', { exact: true }).click();
-  await page.locator('.project-nav-steps').getByText('Chroniques', { exact: true }).click();
-  const alert = page.locator('.dup');
-  await expect(alert).toContainText('« Matin » et « Copie de Matin »');
-  await alert.getByRole('button', { name: 'Indiquer ce qu’elles montrent' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.locator('li')).toHaveCount(2);
-  await expect(dialog).not.toContainText('Soir');
-  return { ids, alert, dialog };
+  // ActoGraph asks, it does not decide: both chronicles count until the user answers.
+  const bar = page.locator('.questions__bar');
+  await expect(bar).toBeVisible();
+  await bar.click();
+  const question = page.locator('.questions__one');
+  await expect(question.getByRole('region', { name: '« Matin » et « Copie de Matin »' })).toBeVisible();
+  await expect(question.locator('li')).toHaveCount(2);
+  await expect(question).not.toContainText('Soir');
+  await expect(question).toContainText('En attendant votre réponse, les deux comptent.');
+  await expect(question.getByRole('radio')).toHaveCount(3);
+  await expect(question.locator('[role=radio][aria-checked=true]')).toHaveCount(0);
+  return { ids, bar, question };
 }
 
 test('même période : une copie en trop quitte le projet sans être supprimée', async ({ page }) => {
-  const { ids, alert, dialog } = await openCopies(page, 970);
-  await dialog.getByRole('radio', { name: 'L’une est une copie, ajoutée au projet par erreur' }).click();
-  await dialog.getByRole('button', { name: /^Retirer.*Copie de Matin/ }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(alert).toHaveCount(0);
-  await expect(page.locator('.chronicle-link')).toHaveText(['Matin', 'Soir']);
+  const { ids, question } = await openCopies(page, 970);
+  await question.getByRole('radio', { name: 'Une copie, ajoutée au projet par erreur' }).click();
+  await question.getByRole('button', { name: /^Retirer.*Copie de Matin/ }).click();
+  await expect(page.locator('.questions__one li')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Ouvrir /, exact: false })).toHaveText(['Matin', 'Soir']);
   const kept = await page.request.get(origin + '/api/observations/' + ids[1], { headers: await auth(page) });
   expect(kept.status()).toBe(200);
 });
 
 test('même période : deux observateurs, une seule référence comptée et l’accord mesuré', async ({ page }) => {
-  const { alert, dialog } = await openCopies(page, 971);
-  await dialog.getByRole('radio', { name: 'Plusieurs observateurs ont suivi la même personne ou le même poste' }).click();
-  await dialog.getByRole('radio', { name: 'Copie de Matin', exact: true }).click();
-  await dialog.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(alert).toHaveCount(0);
-  await expect(page.locator('.chronicles-table tr.is-second')).toContainText('Même observation que « Copie de Matin »');
-  const nav = name => page.locator('.project-nav-steps').getByText(name, { exact: true }).click();
-  await nav('Graphe');
-  await expect(page.locator('.project-graph svg text').filter({ hasText: 'pas comptée' })).toHaveCount(1);
-  await nav('Statistiques');
-  await page.getByRole('button', { name: 'Voir si les observateurs ont relevé la même chose' }).click();
+  const { question } = await openCopies(page, 971);
+  await question.getByRole('radio', { name: 'La même séance, notée par plusieurs observateurs' }).click();
+  // No reference is ticked for the user: the button waits for the choice and says why.
+  const save = question.getByRole('button', { name: 'Enregistrer', exact: true });
+  await expect(question.getByRole('radiogroup', { name: 'Quelle chronique faut-il compter dans les statistiques ?' })).toBeVisible();
+  await expect(question.locator('[role=radio][aria-checked=true]')).toHaveCount(1);
+  await expect(save).toBeDisabled();
+  await expect(question).toContainText('Dites quelle chronique compte dans les statistiques.');
+  await question.getByRole('radio', { name: 'Copie de Matin', exact: true }).click();
+  await save.click();
+  await expect(page.locator('.questions__one li')).toHaveCount(0);
+  await nav(page, 'Groupes').click();
+  // Two observers in turn: each session is a group, one chronicle counts.
+  const second = page.locator('.groups .item').filter({ hasText: 'Notée par le deuxième observateur, ne compte pas dans les statistiques' });
+  await expect(second).toHaveCount(1);
+  await expect(second).toContainText('Matin');
+  await nav(page, 'Comparaison').click();
+  await expect(page.locator('.name--second')).toContainText('pas comptée dans les statistiques');
+  await nav(page, 'Statistiques').click();
+  await page.getByRole('button', { name: 'Voir si les deux observateurs ont noté la même chose' }).click();
   await expect(page.getByTestId('agreement-facts')).toBeVisible();
   await expect(page.locator('.big').first()).toContainText('100');
   await page.reload();
-  await expect(alert).toHaveCount(0);
+  // The answer is kept: the list says which chronicle is not counted.
+  await expect(page.locator('.observation-item').filter({ hasText: 'Copies' })).toContainText('dont 1 qui ne compte pas dans les statistiques');
+});
+
+test('l’aide au rangement d’après le nom propose, se refuse sans rien changer, puis s’accepte ; six groupes tiennent sur un téléphone', async ({ page }) => {
+  page.setDefaultTimeout(7500);
+  await login(page, 972);
+  const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+  for (const name of days) {
+    await seed(page, 'Accueil, ' + name, 'Lire', 15, 60);
+    await seed(page, 'Accueil, ' + name + ', bis', 'Lire', 30, 60);
+  }
+  const dialog = page.getByRole('dialog');
+  const names = () => dialog.locator('input.box__name').evaluateAll(inputs => inputs.map(input => input.value));
+  await startProject(page, /à différents moments/);
+  await expect.poll(names).toEqual(['Moment 1', 'Moment 2']);
+  const help = () => top(page);
+  const ask = async () => {
+    await dialog.first().getByRole('button', { name: 'Besoin d’aide pour ranger ?' }).click();
+    await help().getByRole('button', { name: 'Ranger d’après le nom des chroniques' }).click();
+    // The user says which chronicles, none is ticked for them.
+    await expect(help().getByRole('status')).toHaveText('0 choisies (300 au plus)');
+    await help().getByRole('button', { name: 'Tout cocher' }).click();
+    await expect(help().getByRole('status')).toHaveText('12 choisies (300 au plus)');
+    await help().getByRole('button', { name: 'Continuer' }).click();
+    // Then which part of the name gives the group: no part is chosen for them.
+    await expect(help().locator('[role=radio][aria-checked=true]')).toHaveCount(0);
+    await expect(help().getByRole('button', { name: 'Continuer' })).toBeDisabled();
+    await help().getByRole('radio', { name: /^« Lundi »/ }).click();
+    await help().getByRole('button', { name: 'Continuer' }).click();
+    await expect(help()).toContainText('Voici ce que cela donnerait. Rien n’est encore changé.');
+    await expect(help().locator('details.help__box')).toHaveCount(6);
+    await expect(help()).toContainText('Lundi2 chroniques');
+  };
+  await ask();
+  await help().getByRole('button', { name: 'Ne pas les utiliser' }).click();
+  await expect(dialog).toHaveCount(1);
+  await expect.poll(names).toEqual(['Moment 1', 'Moment 2']);
+  await expect(dialog.locator('[data-chronicle]')).toHaveCount(0);
+  await expect(dialog.locator('.loose')).toHaveCount(0);
+  await ask();
+  await help().getByRole('button', { name: 'Utiliser ces groupes' }).click();
+  await expect(dialog).toHaveCount(1);
+  await expect.poll(names).toEqual(days);
+  // Six groups: a compact list, each group opens to show its chronicles.
+  const boxes = dialog.locator('.boxes');
+  await expect(boxes).toHaveClass(/boxes--list/);
+  await expect(dialog.locator('.box__count')).toHaveText(Array(6).fill('2 chroniques'));
+  await expect(dialog.locator('[data-chronicle]')).toHaveCount(0);
+  await dialog.locator('[data-open]').first().click();
+  await expect(dialog.locator('[data-chronicle]')).toHaveCount(2);
+  await dialog.locator('[data-open]').first().click();
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect.poll(() => noScroll(page)).toBe(true);
+  const body = dialog.locator('.wizard__body');
+  expect(await body.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  for (const toggle of await dialog.locator('[data-open]').all()) {
+    expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(40);
+  }
+  await dialog.getByLabel('Nom du projet').fill('Semaine');
+  const created = response(page, 'POST', '');
+  await dialog.getByRole('button', { name: 'Voir la comparaison', exact: true }).click();
+  await created;
+  await expect(page.getByRole('heading', { name: 'Comparer 6 groupes' })).toBeVisible();
+  await page.locator('.mobile-nav').getByRole('button', { name: 'Groupes', exact: true }).click();
+  await expect(page.locator('.boxes')).toHaveClass(/boxes--list/);
+  await expect(page.locator('.groups .box__count')).toHaveText(Array(6).fill('2 chroniques'));
+  await expect.poll(() => noScroll(page)).toBe(true);
+  expect(await page.locator('.groups').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('en anglais : la création en deux étapes et la phrase chiffrée', async ({ page }) => {
+  page.setDefaultTimeout(7500);
+  await login(page, 973);
+  // The language is a preference of the application, kept in the browser.
+  await page.evaluate(() => localStorage.setItem('actograph_preferences', JSON.stringify({ locale: 'en-US', darkMode: false })));
+  await page.reload();
+  await seed(page, 'Matin', 'Lire', 15, 60);
+  await seed(page, 'Midi', 'Lire', 60, 120);
+  const dialog = page.getByRole('dialog');
+  await page.locator('.q-drawer').getByText('New project', { exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: 'Which of these situations is yours?' })).toBeVisible();
+  await expect(dialog.locator('button.choice')).toHaveCount(6);
+  await dialog.getByRole('button', { name: /before and after a change/ }).click();
+  await expect(dialog.getByRole('heading', { name: 'Before or after the change?' })).toBeVisible();
+  await expect.poll(() => dialog.locator('input.box__name').evaluateAll(l => l.map(input => input.value)))
+    .toEqual(['Before the change', 'After the change']);
+  const go = dialog.getByRole('button', { name: 'See the comparison', exact: true });
+  await expect(dialog.locator('#wizard-why')).toHaveText('You need at least two groups with a chronicle in each.');
+  await expect(go).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Add chronicles', exact: true }).click();
+  const picker = top(page);
+  await expect(picker.locator('[role=checkbox][aria-checked=true]')).toHaveCount(0);
+  for (const name of ['Matin', 'Midi']) await picker.getByRole('checkbox', { name, exact: true }).click();
+  await picker.getByRole('button', { name: 'Add 2 chronicles' }).click();
+  await dialog.getByRole('button', { name: 'Move to “Before the change”' }).first().click();
+  await dialog.getByRole('button', { name: 'Move to “After the change”' }).click();
+  await expect(dialog.locator('#wizard-why')).toHaveText('Give the project a name.');
+  await dialog.getByLabel('Project name').fill('Reading');
+  await go.click();
+  await expect(page.getByRole('heading', { name: 'Compare “Before the change” and “After the change”' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Which observable do you want to compare?' })).toBeVisible();
+  await expect(page.locator('.pick__code[aria-pressed=true]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Lire', exact: true }).click();
+  await expect(page.locator('.answer')).toContainText('After the change, “Lire” takes up 50% of the time, compared with 25% before.');
 });

@@ -1,7 +1,14 @@
 import type { AxiosInstance } from 'axios';
 import { api } from '@lib-improba/boot/axios';
 import httpUtils from '@services/utils/http.utils';
-import type { Project, ProjectChronicle, ProjectDuplicate, ProjectEdit, ProjectSource } from '@actograph/core';
+import type {
+  Project,
+  ProjectCandidate,
+  ProjectChronicle,
+  ProjectDuplicate,
+  ProjectEdit,
+  ProjectSource,
+} from '@actograph/core';
 import { ProjectError, projectFileMaxBytes } from '@actograph/core';
 import { isWeb } from 'src/platform/runtime';
 import { observationService } from '@services/observations/index.service';
@@ -29,6 +36,10 @@ export const projectService = {
   },
   async analysis(id: number) {
     return (await (api() as AxiosInstance).get<Snapshot>(url('/' + id + '/analysis'), slow)).data;
+  },
+  /** Every chronicle of the account, without its readings. */
+  async candidates() {
+    return (await (api() as AxiosInstance).get<ProjectCandidate[]>(url('/candidates'), slow)).data;
   },
   async create(edit: ProjectEdit) {
     return (await (api() as AxiosInstance).post<Project>(url(), edit)).data;

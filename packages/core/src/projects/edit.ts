@@ -6,6 +6,7 @@ import {
   ProjectError,
   check,
   projectName,
+  separateSets,
 } from './model';
 import { projectColor, reconcileProject } from './protocol';
 import { joinSession, resolveSessions, separateSessions } from './sessions';
@@ -55,7 +56,10 @@ function record(value: unknown) {
   check(value && typeof value === 'object' && !Array.isArray(value));
 }
 export function validateData(p: ProjectData, maxMembers = 300) {
-  fields(p, 'name description criteria groupBy members links separate settings display nextKey');
+  fields(
+    p,
+    'name description criteria groupBy members links separate ungrouped settings display nextKey',
+  );
   label(p.name);
   check(
     typeof p.description === 'string' &&
@@ -65,6 +69,7 @@ export function validateData(p: ProjectData, maxMembers = 300) {
   check(validId(p.nextKey));
   const criteria = criteriaMap(p);
   check(p.groupBy === null || criteria.has(p.groupBy));
+  check(p.ungrouped === undefined || p.ungrouped === 'duo' || p.ungrouped === 'none');
   check(Array.isArray(p.members) && p.members.length <= maxMembers);
   const byId = new Map(p.members.map((m) => [m.observationId, m]));
   check(byId.size === p.members.length);
@@ -140,7 +145,7 @@ export function validateData(p: ProjectData, maxMembers = 300) {
 export function projectEditIds(edit: ProjectEdit) {
   fields(
     edit,
-    'name description add remove criteria groupBy assignments session separate settings display link split',
+    'name description add remove criteria groupBy assignments session separate ungrouped settings display link split',
   );
   if (edit.session !== undefined) {
     fields(edit.session, 'reference others');
@@ -148,13 +153,14 @@ export function projectEditIds(edit: ProjectEdit) {
     check(validId(reference) && Array.isArray(others) && others.length);
     check(!others.includes(reference));
   }
-  if (edit.separate !== undefined) check(Array.isArray(edit.separate) && edit.separate.length > 1);
+  const sets = separateSets(edit);
+  for (const set of sets) check(Array.isArray(set) && set.length > 1);
   for (const list of [
     edit.add,
     edit.remove,
     edit.split?.observationIds,
     edit.session?.others,
-    edit.separate,
+    ...sets,
   ]) {
     if (list !== undefined)
       check(
@@ -202,6 +208,7 @@ export function editProject(
     display,
     links,
     ...separate(input.separate, removed),
+    ...(input.ungrouped && { ungrouped: input.ungrouped }),
     nextKey,
     criteria: input.criteria,
     members,
@@ -213,9 +220,11 @@ export function editProject(
     'settings',
     'display',
     'groupBy',
+    'ungrouped',
   ] as const) {
     if (key in edit) Object.assign(p, { [key]: edit[key] });
   }
+  if (edit.ungrouped === null) delete p.ungrouped;
   const criteria = criteriaMap(p);
   if (edit.groupBy === undefined && p.groupBy && !criteria.has(p.groupBy)) p.groupBy = null;
   for (const m of members)
@@ -238,8 +247,8 @@ export function editProject(
     const separate = joinSession(members, p.separate, edit.session);
     if (separate) Object.assign(p, { separate });
   }
-  if (edit.separate)
-    Object.assign(p, { separate: separateSessions(members, p.separate, edit.separate) });
+  for (const set of separateSets(edit))
+    Object.assign(p, { separate: separateSessions(members, p.separate, set) });
   // A trash restore on desktop can take a full project above the creation
   // limit. It must remain readable and allow members to be removed.
   validateData(p, add.length ? 300 : Math.max(300, input.members.length));

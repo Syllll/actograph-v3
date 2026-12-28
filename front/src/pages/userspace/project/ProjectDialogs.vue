@@ -1,23 +1,25 @@
 <template>
+  <project-wizard />
   <q-dialog
-    :model-value="!!editor"
+    :model-value="editor?.mode === 'add' || editor?.mode === 'edit'"
     class="actograph-dialog"
     :persistent="saving"
     @update:model-value="editor = undefined"
   >
     <DDialogCard
       v-if="editor"
+      class="project-window"
       :title="$t('projects.' + (editor.mode === 'add' ? 'toProject' : editor.mode))"
       size="md"
       :cancel-label="$t('dialogs.cancel')"
-      :submit-label="$t('projects.' + (editor.mode === 'edit' ? 'save' : editor.mode + 'Submit'))"
+      :submit-label="$t(editor.mode === 'edit' ? 'projects.save' : 'projects.addSubmit')"
       :submit-disable="loading || saving || invalid"
       @cancel="!saving && (editor = undefined)"
       @submit="submit"
     >
       <q-spinner v-if="loading" />
       <template v-else>
-        <template v-if="editor.mode !== 'add'">
+        <template v-if="editor.mode === 'edit'">
           <q-input
             v-model="form.name"
             maxlength="256"
@@ -37,8 +39,8 @@
             class="q-mb-md"
           />
         </template>
-        <template v-if="editor.mode !== 'edit'">
-          <div class="field-label">{{ target?.name || $t('projects.choices') }}</div>
+        <template v-else>
+          <div class="field-label">{{ target?.name }}</div>
           <div class="field-hint">{{ $t('projects.hint') }}</div>
           <q-input
             v-if="available.length > 10"
@@ -92,15 +94,16 @@
 <script lang="ts">
 import { computed, defineComponent, reactive, ref, shallowRef, watch } from 'vue';
 import { DDialogCard } from '@lib-improba/components/app/modals';
-import type { Project } from '@actograph/core';
+import { projectKind, type Project } from '@actograph/core';
 import { OverlapTally, projectChoice, type ProjectChoice } from './overlap';
 import { useI18n } from 'vue-i18n';
 import { observationService } from '@services/observations/index.service';
 import { projectService } from '@services/projects/index.service';
 import { editor, useProjects } from 'src/composables/use-projects';
-import { current, notice, projectsOf, sameTimeOpen, snapshot } from 'src/composables/use-projects/data';
+import { current, notice, projectsOf } from 'src/composables/use-projects/data';
+import ProjectWizard from './arrange/ProjectWizard.vue';
 export default defineComponent({
-  components: { DDialogCard },
+  components: { DDialogCard, ProjectWizard },
   setup() {
     const p = useProjects(),
       { t, locale } = useI18n();
@@ -123,7 +126,7 @@ export default defineComponent({
         (editor.value?.mode === 'add' ? !form.ids.length : !form.name.trim())
     );
     watch(editor, async (request) => {
-      if (!request) return;
+      if (request?.mode !== 'add' && request?.mode !== 'edit') return;
       loading.value = true;
       try {
         const project = request.id ? await projectService.read(request.id) : undefined;
@@ -200,23 +203,17 @@ export default defineComponent({
       if (invalid.value || saving.value) return;
       saving.value = true;
       try {
-        const fields = { name: form.name.trim(), description: form.description.trim() };
-        if (!target.value) {
-          if (!(await p.leave())) return;
-          const created = await projectService.create({ ...fields, add: form.ids });
-          await p.refresh();
-          await p.open(created.id, 'project_chronicles');
-        } else if (
-          !(await p.save(editor.value?.mode === 'edit' ? fields : { add: form.ids }, target.value))
-        )
-          return;
-        else if (editor.value?.mode === 'add') notice(t('projects.addedTo', form.ids.length));
-        // Added chronicles observed at the same time as others: ask right away.
-        if (
-          current.value?.id === (target.value?.id ?? current.value?.id) &&
-          snapshot.value?.duplicates.some((d) => form.ids.includes(d.sourceId) || form.ids.includes(d.mergedId))
-        )
-          sameTimeOpen.value = true;
+        const adding = editor.value?.mode === 'add';
+        const edit = adding
+          ? { add: form.ids }
+          : { name: form.name.trim(), description: form.description.trim() };
+        if (!(await p.save(edit, target.value))) return;
+        if (adding) {
+          notice(t('projects.addedTo', form.ids.length));
+          // They wait for their group, and for an answer when they share a period.
+          if (current.value?.id === target.value?.id && projectKind(current.value!) !== 'none')
+            void p.goTo('groups');
+        }
         editor.value = undefined;
       } catch (e) {
         p.report(e);
@@ -245,6 +242,9 @@ export default defineComponent({
 });
 </script>
 <style lang="scss" scoped>
+.project-window :deep(.text-uppercase) {
+  text-transform: none !important;
+}
 .field-label {
   font-weight: 500;
   margin-bottom: 4px;

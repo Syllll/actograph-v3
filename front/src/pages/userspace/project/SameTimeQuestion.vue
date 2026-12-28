@@ -2,19 +2,11 @@
   <section class="same-time" :aria-label="nameList(ids)">
     <ul>
       <li v-for="o in rows" :key="o.observationId" class="same-time__row">
-        <q-checkbox
-          v-if="ids.length > 2 && answer && answer !== 'copy'"
-          v-model="chosen"
-          dense
-          color="accent"
-          :val="o.observationId"
-          :aria-label="o.source.name"
-        />
         <span class="col">
           <button type="button" class="same-time__name" @click="p.openChronicle(o.observationId)">
             {{ o.source.name }}
           </button>
-          <span class="same-time__note">{{ date(o.source) }}, {{ fd(o.duration) }}</span>
+          <span class="same-time__note same-time__when">{{ date(o.source) }}, {{ fd(o.duration, false) }}</span>
         </span>
       </li>
     </ul>
@@ -22,8 +14,9 @@
       {{ $t('projects.readings_' + readings) }}
       <template v-if="left">{{ $t('projects.stillToSay', { pairs: left }) }}</template>
     </p>
-    <p v-if="ids.length > 2 && answer && answer !== 'copy'" class="same-time__note">
-      {{ $t('projects.whichOnes') }}
+    <p>
+      <b>{{ $t('projects.sameTimeTitle') }}</b>
+      <template v-if="ids.length === 2">{{ ' ' + $t('compare.sameTimeWait') }}</template>
     </p>
     <div role="radiogroup" :aria-label="$t('projects.sameTimeTitle')">
       <template v-for="key in answers" :key="key">
@@ -35,7 +28,24 @@
           </span>
         </label>
         <div
-          v-if="key === answer && key === 'session'"
+          v-if="key === answer && key !== 'copy' && ids.length > 2"
+          class="same-time__detail"
+          role="group"
+          :aria-label="$t('projects.whichOnes')"
+        >
+          {{ $t('projects.whichOnes') }}
+          <q-checkbox
+            v-for="o in rows"
+            :key="o.observationId"
+            v-model="chosen"
+            dense
+            color="accent"
+            :val="o.observationId"
+            :label="o.source.name"
+          />
+        </div>
+        <div
+          v-if="key === answer && key === 'session' && kept.length > 1"
           class="same-time__detail"
           role="radiogroup"
           :aria-label="$t('projects.whichReference')"
@@ -68,16 +78,18 @@
         </div>
       </template>
     </div>
-    <q-btn
-      v-if="answer && answer !== 'copy'"
-      unelevated
-      dense
-      no-caps
-      class="bg-accent-strong text-white q-px-md q-mt-sm"
-      :label="$t('projects.save')"
-      :disable="p.busy.value || chosen.length < 2"
-      @click="submit"
-    />
+    <div v-if="answer && answer !== 'copy'" class="same-time__send">
+      <q-btn
+        unelevated
+        no-caps
+        class="bg-accent-strong text-white q-px-md"
+        :label="$t('projects.save')"
+        :disable="p.busy.value || !!why"
+        :aria-describedby="'same-time-why-' + ids[0]"
+        @click="submit"
+      />
+      <span :id="'same-time-why-' + ids[0]" class="same-time__note" role="status">{{ why }}</span>
+    </div>
   </section>
 </template>
 <script lang="ts">
@@ -109,21 +121,32 @@ export default defineComponent({
     });
     const kept = computed(() => rows.value.filter((o) => chosen.value.includes(o.observationId)));
     const answer = ref<(typeof answers)[number]>();
-    const chosen = ref([...props.ids]);
-    const reference = ref(props.ids[0]);
+    // Two chronicles: the answer is about both. More: the user says which ones.
+    const all = () => (props.ids.length > 2 ? [] : [...props.ids]);
+    const chosen = ref(all());
+    // Never chosen in place of the user.
+    const reference = ref<number>();
     watch(chosen, (ids) => {
-      if (!ids.includes(reference.value)) reference.value = ids[0];
+      if (reference.value && !ids.includes(reference.value)) reference.value = undefined;
+    });
+    const why = computed(() => {
+      if (chosen.value.length < 2) return t('projects.whyChosen');
+      return answer.value === 'session' && !reference.value ? t('projects.whyReference') : '';
     });
     async function submit() {
+      if (why.value) return;
       const others = chosen.value.filter((id) => id !== reference.value);
       const session = answer.value === 'session';
-      const name = format.name(reference.value) ?? '';
+      const kept = reference.value;
+      if (session && !kept) return;
+      const name = (kept && format.name(kept)) || '';
       if (
-        await p.save(session ? { session: { reference: reference.value, others } } : { separate: chosen.value })
+        await p.save(session && kept ? { session: { reference: kept, others } } : { separate: chosen.value })
       ) {
         // With three chronicles or more, there may be another answer to give.
         answer.value = undefined;
-        chosen.value = [...props.ids];
+        reference.value = undefined;
+        chosen.value = all();
         notice(t(session ? 'projects.sessionSaved' : 'projects.separateSaved', { name }));
       }
     }
@@ -131,7 +154,7 @@ export default defineComponent({
       if (await p.save({ remove: [o.observationId] }))
         notice(t('projects.detached', { name: o.source.name }));
     }
-    return { ...format, p, rows, left, kept, answer, answers, chosen, reference, submit, remove };
+    return { ...format, p, rows, left, kept, answer, answers, chosen, reference, why, submit, remove };
   },
 });
 </script>
@@ -161,7 +184,7 @@ export default defineComponent({
 .same-time__name {
   border: 0;
   background: none;
-  padding: 6px 8px 6px 0;
+  padding: 6px 8px 0 0;
   font: inherit;
   font-weight: 500;
   text-align: left;
@@ -188,7 +211,21 @@ export default defineComponent({
   padding: 2px 0 10px 28px;
   overflow-wrap: anywhere;
 }
-.same-time__hint {
+.same-time__send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 8px;
+  .q-btn {
+    min-height: 40px;
+  }
+}
+.same-time__hint,
+.same-time__when {
   display: block;
+}
+.same-time__when {
+  padding-bottom: 6px;
 }
 </style>

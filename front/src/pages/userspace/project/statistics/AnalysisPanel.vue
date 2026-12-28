@@ -22,7 +22,7 @@
           emit-value
           map-options
           :options="options"
-          :aria-label="$t('projects.interrupts')"
+          :label="$t('projects.interrupts')"
         />
         <span>{{ $t('projects.interruptsVerb') }}</span>
         <q-select
@@ -33,7 +33,7 @@
           map-options
           multiple
           :options="peers"
-          :aria-label="$t('projects.tracked')"
+          :label="$t('projects.tracked')"
         />
       </div>
       <p v-if="cuts" class="note q-mt-sm q-mb-none" data-testid="cuts-scope">
@@ -43,6 +43,7 @@
     <stat-card v-if="cuts?.details.length">
       <div v-for="key in keys" :key="key">
         <div class="text-subtitle2">{{ $t('projects.' + key) }}</div>
+        <p class="note">{{ $t('projects.' + key + 'Hint') }}</p>
         <group-bars
           bare
           :rows="[{ code: cutBy, groups: cuts[key] }]"
@@ -53,7 +54,7 @@
       </div>
       <p v-if="cuts.lost" class="note">{{ $t('projects.lost', { count: cuts.lost }) }}</p>
     </stat-card>
-    <p v-else>{{ $t('projects.noData') }}</p>
+    <p v-else>{{ $t(cuts ? 'projects.noData' : 'projects.chooseCuts') }}</p>
     <stat-card>
       <q-select
         v-model="after"
@@ -65,7 +66,7 @@
         :label="$t('projects.after')"
       />
       <group-bars v-if="next.length" :rows="next" :format="pct" />
-      <p v-else>{{ $t('projects.noData') }}</p>
+      <p v-else>{{ $t(after ? 'projects.noData' : 'projects.chooseAfter') }}</p>
     </stat-card>
   </template>
   <stat-card v-if="tab === 'advanced'" :title="$t('projects.conditional')">
@@ -80,7 +81,7 @@
       :label="$t('projects.condition')"
     />
     <group-bars v-if="conditional.length" :rows="conditional" :format="pct" />
-    <p v-else>{{ $t('projects.noData') }}</p>
+    <p v-else>{{ $t(condition ? 'projects.noData' : 'projects.chooseCondition') }}</p>
     <p v-if="conditional.length" class="note q-mt-sm q-mb-none" data-testid="conditional-note">
       {{ $t('projects.condNote') }}
     </p>
@@ -107,50 +108,27 @@ export default defineComponent({
     );
     const options = computed(() => props.cat.codes.map((c) => ({ value: c.key, label: c.name })));
     const counted = computed(() => view.value.groups.reduce((n, g) => n + g.items.length, 0));
-    // Open on the pair with the most interruptions followed by a resumption.
-    function bestPair() {
-      const time = (key: string) =>
-        view.value.rows.reduce((sum, o) => sum + (o.metrics[key]?.onDuration ?? 0), 0);
-      const codes = options.value
-        .map((o) => o.value)
-        .sort((a, b) => time(b) - time(a))
-        .slice(0, 8);
-      let best: { cutBy: string; tracked: string } | null = null,
-        most = 0;
-      for (const cut of codes)
-        for (const follow of codes) {
-          if (cut === follow) continue;
-          const found = projectInterruptions(view.value, props.cat.key, cut, [follow]).details.reduce(
-            (n, d) => n + d.cuts.filter((c) => c.back !== null).length,
-            0
-          );
-          if (found > most) {
-            most = found;
-            best = { cutBy: cut, tracked: follow };
-          }
-        }
-      return best;
-    }
-    const start = props.tab === 'cuts' ? bestPair() : null;
-    const cutBy = ref(start?.cutBy ?? options.value[0].value),
-      after = ref(cutBy.value),
-      tracked = ref<string[]>(start ? [start.tracked] : []);
+    // Nothing is chosen for the user, unless there is only one possible answer.
+    const only = (list: { value: string }[]) => (list.length === 1 ? list[0].value : '');
+    const cutBy = ref(only(options.value)),
+      after = ref(only(options.value)),
+      tracked = ref<string[]>([]);
     const peers = computed(() => options.value.filter((o) => o.value !== cutBy.value));
     watch(
       peers,
       (list) => {
         tracked.value = tracked.value.filter((k) => list.some((o) => o.value === k));
-        if (!tracked.value.length) tracked.value = list.slice(0, 1).map((o) => o.value);
+        if (!tracked.value.length && cutBy.value && list.length === 1) tracked.value = [list[0].value];
       },
       { immediate: true }
     );
     const cuts = computed(() =>
-      tracked.value.length
+      cutBy.value && tracked.value.length
         ? projectInterruptions(view.value, props.cat.key, cutBy.value, tracked.value)
         : null
     );
     const next = computed(() =>
-      projectAfter(view.value, props.cat.key, after.value).map((l) => ({
+      (after.value ? projectAfter(view.value, props.cat.key, after.value) : []).map((l) => ({
         code: l.code,
         groups: l.groups.map((g) => ({
           ...g,
@@ -177,7 +155,7 @@ export default defineComponent({
     watch(
       conditions,
       (list) => {
-        if (!list.some((item) => item.value === condition.value)) condition.value = list[0]?.value;
+        if (!list.some((item) => item.value === condition.value)) condition.value = only(list) || undefined;
       },
       { immediate: true }
     );

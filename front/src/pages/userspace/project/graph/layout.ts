@@ -1,5 +1,6 @@
 import {
   projectClock,
+  shortProjectNames,
   type ProjectAnalysis,
   type ProjectDisplay,
   type ProjectRow,
@@ -62,45 +63,24 @@ export function bounds(rows: ProjectRow[], base: ProjectDisplay['base']): Range 
   return { startMs, endMs: Math.max(startMs + 1, endMs) };
 }
 
-/** Names shortened for the screen: what every chronicle shares at the start
- * and the value of the group (already in the group title) are left out. */
-export function shortNames(groups: { name: string | null; rows: ProjectRow[] }[]) {
-  const all = groups.flatMap((g) => g.rows.map((row) => ({ row, group: g.name })));
-  const names = all.map((o) => o.row.source.name);
-  const result = new Map(all.map((o) => [o.row.observationId, o.row.source.name]));
-  if (all.length < 2) return result;
-  let common = names[0];
-  for (const name of names) {
-    let i = 0;
-    while (i < common.length && i < name.length && common[i] === name[i]) i++;
-    common = common.slice(0, i);
-  }
-  const cut = common.lastIndexOf(', ') + 2;
-  const prefix = cut > 1 ? cut : 0;
-  const escape = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const short = all.map(({ row, group }) => {
-    let name = row.source.name.slice(prefix);
-    if (group) {
-      const value = new RegExp('(^|, )' + escape(group.trim()) + '(?=,|$)', 'iu');
-      const without = name.replace(value, '').replace(/^, /, '');
-      if (without) name = without;
-    }
-    return name === row.source.name ? name : name.charAt(0).toUpperCase() + name.slice(1);
-  });
-  // Two chronicles of one group must never end up with the same label.
-  const seen = new Set<string>();
-  const clash = all.some(({ group }, i) => {
-    const key = group + '|' + short[i];
-    return seen.size === seen.add(key).size;
-  });
-  if (!clash) all.forEach((o, i) => result.set(o.row.observationId, short[i]));
-  return result;
+/** Names shortened for the screen. Two chronicles of one group never share a label. */
+export function shortLabels(groups: { name: string | null; rows: ProjectRow[] }[]) {
+  const short = shortProjectNames(groups.flatMap((g) => g.rows.map((row) => row.source.name)));
+  return new Map(
+    groups.flatMap(({ name, rows }) => {
+      const labels = rows.map((row) => short(row.source.name, name ?? ''));
+      return rows.map((row, i) => {
+        const clash = labels.some((label, j) => i !== j && label === labels[i]);
+        return [row.observationId, clash ? row.source.name : labels[i]] as const;
+      });
+    })
+  );
 }
 
 /** Height of the time axis drawn under the graphs. */
 export const AXIS_HEIGHT = 72;
-/** Room of the chronicle name above its graph. */
-export const NAME_HEIGHT = 24;
+/** Room of the title of a group, and of a chronicle name above its graph. */
+export const EXPORT_HEADS = { group: 26, name: 24 };
 
 export function axis(width: number, { startMs, endMs }: Range, left: number) {
   const right = Math.max(left + 1, width - 24);
@@ -133,28 +113,43 @@ export function layout(
   closed: Set<string | null>,
   names: { unset: string; left: string },
   heightOf: (row: ProjectRow) => number,
-  labels?: Map<number, string>
+  labels?: Map<number, string>,
+  heads = EXPORT_HEADS
 ) {
-  let y = 10;
-  const shown = new Map(view.rows.map((o) => [o.observationId, labels?.get(o.observationId) ?? o.source.name]));
+  const printed = heads === EXPORT_HEADS;
+  let y = printed ? 10 : 0;
+  const shown = new Map(
+    view.rows.map((o) => [o.observationId, labels?.get(o.observationId) ?? o.source.name])
+  );
   const blocks = graphGroups(view, base, names.unset, names.left).map((g) => {
-      const top = y;
-      y += 30;
-      const rows = closed.has(g.key)
-        ? []
-        : g.rows.map((row) => {
-            const start = y;
-            y += NAME_HEIGHT + heightOf(row) + 14;
-            return {
-              row,
-              y: start,
-              height: y - start,
-              label: shown.get(row.observationId) ?? row.source.name,
-              reference: row.secondOf ? shown.get(row.secondOf) : undefined,
-            };
-          });
-      return { key: g.key, name: g.name, count: g.count, y: top, rows };
-    });
+    const top = y;
+    // On screen, the only group of a project without groups needs no title.
+    const head = !printed && g.name === null ? 0 : heads.group;
+    y += head + 4;
+    const rows = closed.has(g.key)
+      ? []
+      : g.rows.map((row) => {
+          const start = y;
+          y += heads.name + heightOf(row) + 14;
+          return {
+            row,
+            y: start,
+            graphY: start + heads.name,
+            height: y - start,
+            label: shown.get(row.observationId) ?? row.source.name,
+            reference: row.secondOf ? shown.get(row.secondOf) : undefined,
+          };
+        });
+    return {
+      key: g.key,
+      name: g.name,
+      count: g.count,
+      y: top,
+      head,
+      height: y - top,
+      rows,
+    };
+  });
   return { blocks, height: y };
 }
 export type GraphRowPlace = ReturnType<typeof layout>['blocks'][number]['rows'][number];
@@ -179,4 +174,54 @@ export function segmentAt(
     }
   });
   return index;
+}
+
+/** Where the arrow of the vertical axis ends, as the graph engine draws it. */
+const ARROW = { width: 11, bottom: 31 };
+/** Moments of one category to point out, in milliseconds of the chronicle. */
+export interface Marks {
+  category: string;
+  color: string;
+  spans: { start: number; end: number }[];
+}
+/** Outlines of these moments over the line of their category, and of the rest of the
+ * time. They are laid over the drawing, which stays as it is. */
+export function markPaths(
+  row: ProjectRow,
+  marks: Marks,
+  base: ProjectDisplay['base'],
+  scale: ReturnType<typeof axis>,
+  { top, height }: { top: number; height: number }
+) {
+  const inside = (x: number) => Math.min(scale.right, Math.max(scale.left, x));
+  const x = (t: number) => scale.x(position(row, base, t) ?? 0);
+  const merged: [number, number][] = [];
+  for (const { start, end } of marks.spans) {
+    let [a, b] = [x(start), x(end)];
+    // An event without a duration still has to be seen, as well as a very short one.
+    const least = start === end ? 10 : 3;
+    if (b - a < least) [a, b] = [(a + b - least) / 2, (a + b + least) / 2];
+    if (b <= scale.left || a >= scale.right) continue;
+    [a, b] = [inside(a), inside(b)];
+    const last = merged[merged.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  const box = ([a, b]: [number, number]) => `M${a} ${top}H${b}V${top + height}H${a}Z`;
+  // The vertical axis and its arrow stay clear.
+  const { left, right } = scale;
+  const clear = Math.max(top, ARROW.bottom);
+  let rest = '',
+    from = left;
+  for (const [a, b] of [...merged, [right, right]]) {
+    if (a > from)
+      rest +=
+        from > left
+          ? box([from, a])
+          : a > left + ARROW.width
+          ? `M${left + ARROW.width} ${top}H${a}V${top + height}H${left + 1}V${clear}H${left + ARROW.width}Z`
+          : `M${left + 1} ${clear}H${a}V${top + height}H${left + 1}Z`;
+    from = b;
+  }
+  return { moments: merged.map(box).join(''), rest };
 }

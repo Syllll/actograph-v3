@@ -2,10 +2,11 @@
   <DPage>
     <template #header><project-header /></template>
     <div class="protocol-workspace full-width q-px-md q-py-sm">
-      <h2 class="text-h6 q-my-xs">{{ $t('projects.protocol') }}</h2>
+      <h2 class="text-h6 q-my-xs">{{ $t('compare.words') }}</h2>
       <div v-if="!protocol.categories.length" class="column items-center q-pa-lg text-center">
         <q-icon name="mdi-flask-outline" size="64px" />
         <div class="text-h6">{{ $t('projects.noProtocol') }}</div>
+        <p class="protocol-hint q-mt-sm">{{ $t('projects.noProtocolHint') }}</p>
         <q-btn
           outline
           no-caps
@@ -15,7 +16,8 @@
         />
       </div>
       <template v-else>
-        <p class="protocol-hint">{{ $t('projects.merged') }}</p>
+        <p class="protocol-hint q-mb-xs">{{ $t('projects.merged') }}</p>
+        <p class="protocol-hint">{{ $t('projects.kindsHint') }}</p>
         <q-banner v-if="question" rounded class="protocol-ask q-mb-md" role="group">
           <template #avatar><q-icon name="mdi-link-variant" size="24px" /></template>
           <i18n-t :keypath="question.key" tag="span" scope="global">
@@ -58,7 +60,7 @@
             <template v-if="protocol.pending.length > 1">
               <q-space />
               <span class="protocol-ask__count">{{
-                $t('projects.outOf', { n: position + 1, total: protocol.pending.length })
+                $t('projects.questionOf', { n: position + 1, total: protocol.pending.length })
               }}</span>
               <q-btn flat dense no-caps color="accent" :label="$t('projects.nextQuestion')" @click="asked++" />
             </template>
@@ -82,7 +84,9 @@
                 class="text-weight-bold"
                 @click="folded.has(cat.key) ? folded.delete(cat.key) : folded.add(cat.key)"
               />
-              <q-badge class="protocol-kind">{{ $t('projects.' + cat.kind) }}</q-badge>
+              <q-badge class="protocol-kind" :title="$t('projects.' + cat.kind + 'Hint')">{{
+                $t('projects.' + cat.kind)
+              }}</q-badge>
               <q-space /><count-menu :node="cat" :ids="cat.ids" />
             </div>
             <div v-if="!folded.has(cat.key)" class="branch">
@@ -98,6 +102,16 @@
                   }}
                   <small v-if="n.link && n.link !== 'apart'">→ {{ label(n.link) }}</small></span
                 >
+                <q-btn
+                  v-if="n.link && n.link !== 'apart'"
+                  flat
+                  dense
+                  no-caps
+                  color="accent"
+                  :label="$t('projects.cancelLink')"
+                  :disable="busy"
+                  @click="unlink(n)"
+                />
                 <count-menu :node="n" :ids="n.ids" :parent-ids="n.category ? cat.ids : undefined" />
               </div>
             </div>
@@ -120,9 +134,9 @@ export default defineComponent({
   name: 'ProjectProtocolPage',
   components: { ProjectHeader, CountMenu },
   setup() {
-    const { save } = useProjectData(),
+    const { save, busy } = useProjectData(),
       { t } = useI18n(),
-      { label, name } = useProjectFormat();
+      { label, name, quotedList } = useProjectFormat();
     const asked = ref(0);
     // One question at a time. The sources include second codings, which are not asked about.
     const position = computed(() => asked.value % Math.max(1, protocol.value.pending.length));
@@ -134,10 +148,11 @@ export default defineComponent({
       const ids = all.filter((id) => main.has(id));
       const from = ids.length ? ids : all;
       if (from.length === 1) return { node, key: 'projects.ask', name: name(from[0]) ?? '' };
-      const groups = view.value.groups
-        .filter((g) => g.name && g.items.some((o) => from.includes(o.observationId)))
-        .map((g) => g.name)
-        .join(', ');
+      const groups = quotedList(
+        view.value.groups
+          .filter((g) => g.items.some((o) => from.includes(o.observationId)))
+          .flatMap((g) => (g.name ? [g.name] : []))
+      );
       return groups
         ? { node, key: 'projects.askMany', count: from.length, groups }
         : { node, key: 'projects.askCount', count: from.length };
@@ -172,6 +187,8 @@ export default defineComponent({
       targets: (n: ProjectNode) =>
         protocol.value.categories.find((c) => c.key === n.category)?.codes.filter((c) => c.key !== n.key) ??
         [],
+      busy,
+      unlink: (node: ProjectNode) => save({ link: { from: node.key, to: null } }),
       asked,
       position,
       question,

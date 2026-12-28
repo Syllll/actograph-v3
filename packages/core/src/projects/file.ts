@@ -13,6 +13,7 @@ import { ProjectData, ProjectError, ProjectSource, check } from './model';
 import { fields, label, validateData } from './edit';
 import { reconcileProject } from './protocol';
 import { projectSource } from './periods';
+import { projectKind } from './arrange';
 
 export const PROJECT_FILE_BYTES = 100 * 1024 * 1024;
 export const PROJECT_WEB_FILE_BYTES = 25 * 1024 * 1024;
@@ -241,7 +242,7 @@ export function writeProjectFile(
   sources: ProjectSource[],
   chronicles: IJchronicImport[],
 ): string {
-  const { name, description, criteria, groupBy, settings, nextKey } = p;
+  const { name, description, criteria, groupBy, ungrouped, settings, nextKey } = p;
   // Only items that exist now are exported, not the decisions kept for absent ones.
   const live = new Set(p.members.flatMap((m) => m.bindings.map(([, key]) => key)));
   const keep = <T>(record: Record<string, T>) =>
@@ -273,6 +274,9 @@ export function writeProjectFile(
   const separate = (p.separate ?? [])
     .map((ids) => ids.flatMap((id) => position.get(id) ?? []))
     .filter((ids) => ids.length > 1);
+  // Versions before this choice refuse the field: write it only when they would show
+  // something else.
+  const inferred = projectKind({ groupBy: null, members: p.members });
   const file: ProjectFile = {
     format: 'actograph-project',
     version: 1,
@@ -281,6 +285,7 @@ export function writeProjectFile(
       description,
       criteria,
       groupBy,
+      ...(ungrouped && ungrouped !== inferred && { ungrouped }),
       settings,
       display,
       links,

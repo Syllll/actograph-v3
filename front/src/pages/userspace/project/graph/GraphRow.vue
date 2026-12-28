@@ -1,27 +1,22 @@
 <template>
   <g>
-    <g
-      class="chron-label"
-      role="button"
-      tabindex="0"
-      :aria-label="$t('projects.open') + ' ' + r.row.source.name"
-      @click="p.openChronicle(r.row.observationId)"
-      @keydown.enter.prevent="p.openChronicle(r.row.observationId)"
-      @keydown.space.prevent="p.openChronicle(r.row.observationId)"
-    >
-      <title>{{ r.row.source.name }}</title>
-      <text x="8" :y="r.y + 17" font-size="13" font-weight="bold" stroke="#fff" stroke-width="4" paint-order="stroke">{{ r.label
-        }}<tspan v-if="r.row.secondOf" dx="8" font-size="12" font-weight="normal" font-style="italic" fill="#586474">{{
-          $t('projects.notCounted', { name: r.reference })
-        }}</tspan></text>
-    </g>
-    <g v-if="visible && drawn" :transform="`translate(0 ${r.y + NAME_HEIGHT})`">
-      <text v-if="!drawn.graph" :x="scale.left + 6" y="16" fill="#566275">
-        {{ $t(drawn.failed ? 'projects.notDrawn' : 'projects.noData') }}
+    <text v-if="named" x="8" :y="r.y + 17" font-size="13" font-weight="bold" stroke="#fff" stroke-width="4" paint-order="stroke">{{ r.label
+      }}<tspan v-if="r.row.secondOf" dx="8" font-size="12" font-weight="normal" font-style="italic" fill="#586474">{{
+        $t('projects.notCounted', { name: r.reference })
+      }}</tspan></text>
+    <g v-if="visible && drawn" :transform="`translate(0 ${r.graphY})`">
+      <!-- A graph that failed: the page offers to try again. -->
+      <text v-if="!drawn.failed && (!drawn.graph || (missing && !lines.length))" :x="scale.left + 6" y="16" fill="#566275">
+        {{ drawn.graph ? missing : $t('projects.noData') }}
       </text>
-      <template v-else>
+      <template v-else-if="drawn.graph">
         <!-- eslint-disable-next-line vue/no-v-html, vue/no-v-text-v-html-on-component -- drawn by our graph engine, texts escaped -->
         <g class="chron-graph" v-html="drawn.graph.body" />
+        <!-- Laid over the drawing, which stays as it is. -->
+        <g v-if="marks && veil" pointer-events="none" class="chron-marks">
+          <path :d="veil.rest" fill="#fff" fill-opacity="0.78" />
+          <path :d="veil.moments" :fill="marks.color" fill-opacity="0.2" />
+        </g>
         <rect
           v-for="line in lines"
           :key="line.key"
@@ -44,10 +39,9 @@
 <script lang="ts">
 import { computed, defineComponent, type PropType } from 'vue';
 import type { ProjectDisplay } from '@actograph/core';
-import { NAME_HEIGHT, segmentAt, type axis, type GraphRowPlace } from './layout';
+import { markPaths, segmentAt, type axis, type GraphRowPlace, type Marks } from './layout';
 import type { ChronicleDisplay } from './chronicle';
 import type { DrawnChronicle } from './use-chronicle-graphs';
-import { useProjects } from 'src/composables/use-projects';
 export default defineComponent({
   props: {
     r: { type: Object as PropType<GraphRowPlace>, required: true },
@@ -56,6 +50,11 @@ export default defineComponent({
     base: { type: String as PropType<ProjectDisplay['base']>, required: true },
     scale: { type: Object as PropType<ReturnType<typeof axis>>, required: true },
     visible: Boolean,
+    /** Its name is drawn too: an exported image. */
+    named: Boolean,
+    /** Said when the category shown alone is not in this chronicle. */
+    missing: { type: String, default: '' },
+    marks: { type: Object as PropType<Marks>, default: undefined },
   },
   emits: ['inspect'],
   setup(props, { emit }) {
@@ -66,6 +65,11 @@ export default defineComponent({
         return key && item && props.r.row.segments[key] ? [{ key, name: item.name, top, height }] : [];
       })
     );
+    const veil = computed(() => {
+      const { marks, r, base, scale } = props;
+      const line = marks && lines.value.find((l) => l.key === marks.category);
+      return line && markPaths(r.row, marks, base, scale, line);
+    });
     function show(e: MouseEvent | KeyboardEvent, category: string) {
       const { r, base, scale } = props;
       const x =
@@ -74,14 +78,7 @@ export default defineComponent({
           : scale.left;
       emit('inspect', { row: r.row, index: segmentAt(r.row, category, base, scale, x), category });
     }
-    return { lines, show, NAME_HEIGHT, p: useProjects() };
+    return { lines, veil, show };
   },
 });
 </script>
-<style scoped>
-.chron-label:hover text,
-.chron-label:focus-visible text {
-  fill: #b93b0a;
-  text-decoration: underline;
-}
-</style>

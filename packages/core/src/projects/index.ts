@@ -19,6 +19,10 @@ export * from './advanced';
 export * from './agreement';
 export * from './file';
 export * from './duplicates';
+export * from './gaps';
+export * from './names';
+export * from './arrange';
+export * from './questions';
 export {
   projectEditedSessions,
   resolveSessions,
