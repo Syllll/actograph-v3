@@ -33,7 +33,7 @@
     Composant canvas personnalisé qui sera utilisé par PixiJS pour le rendu.
     Le canvas est référencé pour être passé à PixiApp lors de l'initialisation.
   -->
-  <div class="canvas-container relative-position">
+  <div class="canvas-container relative-position" @pointerdown.capture="closeMenusOnPress">
     <d-canvas class="fit" ref="canvasRef" @resize="graph.onCanvasResize" />
     <StudentWatermark />
 
@@ -75,6 +75,7 @@ import type { PixiApp } from '@actograph/graph';
 import { useGraph } from './use-graph';
 import { useGraphToolsAttachment } from 'src/composables/graph-tools/use-graph-tools-attachment';
 import type { GraphSettings } from './use-graph-settings';
+import { closeMenusOnPress } from 'src/utils/close-menus-on-press';
 import { useObservation } from 'src/composables/use-observation';
 import { hasReadingsAfterLastStop as detectReadingsAfterLastStop } from '@actograph/core';
 import StudentWatermark from '@components/student-watermark/Index.vue';
@@ -209,6 +210,7 @@ export default defineComponent({
       hasReadingsAfterLastStop,
       viewMoved,
       fitView,
+      closeMenusOnPress,
     };
   },
 });

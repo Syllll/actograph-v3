@@ -332,6 +332,62 @@ test('Annoter : forme et couleur choisies, annotation masquée puis retrouvée d
   expect(unexpected).toEqual([]);
 });
 
+for (const { screen, kind, menus } of [
+  { screen: 'Graphe', kind: DIRECT, menus: ['[data-testid=graph-display-menu]', '[data-testid=graph-history]', '[data-testid=graph-export-menu]'] },
+  { screen: 'Atelier', kind: PARCOURS, menus: ['[data-testid=graph-display-menu]', '[data-testid=graph-history]'] },
+]) {
+  test(`${screen} : un clic sur le graphe ferme le menu ouvert, sans rien ajouter ni déplacer`, async ({ page }) => {
+    // Fenêtre large : le menu le plus grand laisse voir le début du tracé.
+    await page.setViewportSize({ width: 1900, height: 900 });
+    const { name, unexpected } = await openChronicle(page, kind === DIRECT ? 738 : 739, kind);
+    await page.getByTestId('graph-tool-annotate').click();
+    const canvas = await page.locator('.canvas-container canvas').first().boundingBox();
+    // Sur le tracé, là où l'outil pose une bulle, et hors des menus ouverts. L'Atelier range ses lignes en haut.
+    const press = () => (kind === PARCOURS
+      ? page.mouse.click(canvas.x + 140, canvas.y + 65)
+      : page.mouse.click(canvas.x + 200, canvas.y + canvas.height / 2));
+    const menu = page.locator('.q-menu');
+    for (const button of menus) {
+      await page.locator(button).click();
+      await expect(menu).toBeVisible();
+      await press();
+      await expect(menu).toHaveCount(0);
+    }
+
+    // Une liste ouverte depuis la fenêtre ne la ferme pas ; un clic sur le graphe ferme les deux.
+    const panel = page.locator('.graph-display-menu');
+    if (kind === DIRECT) {
+      await page.getByTestId('graph-display-menu').click();
+      await panel.locator('.q-select').first().click();
+      await expect(menu).toHaveCount(2);
+      await page.getByRole('option').first().click();
+      await expect(menu).toHaveCount(1);
+      await expect(panel).toBeVisible();
+      await panel.locator('.q-select').first().click();
+      await expect(menu).toHaveCount(2);
+      await press();
+      await expect(menu).toHaveCount(0);
+    }
+
+    // Glisser une poignée de la réglette de temps ferme aussi le menu, sans la déplacer.
+    await page.getByTestId('graph-display-menu').click();
+    await expect(panel).toBeVisible();
+    const thumb = page.locator('[data-test=time-range-thumb-start]');
+    const before = await thumb.getAttribute('aria-valuenow');
+    const box = await thumb.boundingBox();
+    await page.mouse.click(box.x + box.width / 2 + 200, box.y + box.height / 2);
+    await expect(menu).toHaveCount(0);
+    expect(await thumb.getAttribute('aria-valuenow')).toBe(before);
+
+    // Rien n'a été écrit ; le clic suivant sert de nouveau à l'outil.
+    await expect(page.getByTestId('annotation-editor')).toHaveCount(0);
+    expect(JSON.stringify((await observationNamed(page, name)).meta)).not.toContain('"annotations"');
+    await press();
+    await expect(page.getByTestId('annotation-editor')).toBeVisible();
+    expect(unexpected).toEqual([]);
+  });
+}
+
 /** La barre tient sur une rangée dans la largeur de l'écran, export compris, et rien ne défile de côté. */
 async function expectBarFits(page, exportButton) {
   const overflow = () => page.evaluate(selector => {

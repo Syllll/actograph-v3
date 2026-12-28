@@ -96,6 +96,7 @@ import {
   type TrackGrab,
   type TrackPositions,
 } from 'src/utils/time-range-track';
+import { closeMenusOnPress } from 'src/utils/close-menus-on-press';
 
 type Grab = Exclude<TrackGrab, 'undecided'>;
 
@@ -227,6 +228,7 @@ export default defineComponent({
       }),
       onPointerDown: (event: PointerEvent) => {
         if (props.disable || drag || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        if (closeMenusOnPress(event)) return;
         const pointer = pointerPx(event);
         const root = rootRef.value;
         if (!pointer || !root) return;

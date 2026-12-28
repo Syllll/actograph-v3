@@ -2,7 +2,7 @@
 
 Ce guide décrit le code de `main`. Ce qui n’est pas encore dans la version officielle est signalé dans la [page produit](product.md#ce-qui-est-disponible-ce-qui-est-en-test).
 
-Une pause suspend l'enregistrement de la session en cours. Les états continus traversent les pauses. Le graphe représente l'intervalle de pause par une couche grise superposée aux tracés.
+Une pause suspend l'enregistrement de la session en cours. Les états continus traversent les pauses. Le graphe représente l'intervalle de pause par une couche gris très clair superposée aux tracés.
 
 ## Mettre en pause, reprendre ou terminer
 
@@ -35,7 +35,7 @@ La [correction automatique](reading.md#correction-automatique) peut retirer des 
 
 ## Graphe
 
-Les marqueurs `PAUSE_START` et `PAUSE_END` laissent les tracés continus et ne dessinent pas de points. `STOP` ferme la série de la session. Une paire de pause de durée positive dessine un rectangle gris opaque sur toute la hauteur de la zone de données. Le moteur calcule la géométrie dans `computePauseOverlayRects()` et l'applique via `PauseOverlayLayer`, au-dessus des segments.
+Les marqueurs `PAUSE_START` et `PAUSE_END` laissent les tracés continus et ne dessinent pas de points. `STOP` ferme la série de la session. Une paire de pause de durée positive dessine un rectangle gris très clair, opaque, sur toute la hauteur de la zone de données. Le moteur calcule la géométrie dans `computePauseOverlayRects()` et l'applique via `PauseOverlayLayer`, au-dessus des segments.
 
 Le temps entre deux séances (d'une Fin au Début suivant, quand on clique sur **Terminer** puis de nouveau sur **Démarrer**) est dessiné avec le même gris : rien n'y a été observé. Cette bande vient de `getGraphSessionGaps()` et passe sous toutes les autres couches, pour ne cacher aucun relevé isolé. Jusqu'à la version de test 3.1.19, cette zone restait blanche.
 
