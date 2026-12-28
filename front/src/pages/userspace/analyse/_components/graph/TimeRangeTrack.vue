@@ -4,7 +4,6 @@
     class="time-range-track"
     :class="{ 'time-range-track--active': active, 'time-range-track--disabled': disable }"
     data-test="time-range-track"
-    @pointerdown.capture="closeMenusOnPress"
     @pointerdown="methods.onPointerDown"
     @pointermove="methods.onPointerMove"
     @pointerup="methods.onPointerEnd"
@@ -229,6 +228,7 @@ export default defineComponent({
       }),
       onPointerDown: (event: PointerEvent) => {
         if (props.disable || drag || (event.pointerType === 'mouse' && event.button !== 0)) return;
+        if (closeMenusOnPress(event)) return;
         const pointer = pointerPx(event);
         const root = rootRef.value;
         if (!pointer || !root) return;
@@ -355,7 +355,7 @@ export default defineComponent({
       window.removeEventListener('blur', onWindowBlur);
     });
 
-    return { rootRef, hovering, focused, held, active, percent, thumbs, showLabels, mergedText, methods, closeMenusOnPress };
+    return { rootRef, hovering, focused, held, active, percent, thumbs, showLabels, mergedText, methods };
   },
 });
 </script>
