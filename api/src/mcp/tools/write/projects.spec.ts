@@ -629,4 +629,58 @@ describe('projects through MCP', () => {
     });
     expect(stats.warnings.join(' ')).toContain(few);
   });
+
+  it('says why a change to a project is refused', async () => {
+    const p = await call('edit_project', create());
+    const read = await get(p);
+    const refused = async (operation: object) => {
+      const x = await call(
+        'edit_project',
+        { action: 'edit', ...ref(p), operations: [operation] },
+        true,
+      );
+      expect(x.error.details.problems).toHaveLength(1);
+      return x.error.details.problems[0].message;
+    };
+    const reasons: [object, string][] = [
+      [{}, 'needs at least one field'],
+      [{ hauteur: 50 }, 'Unknown field "hauteur". An operation takes: name,'],
+      [{ display: { scale: 50 } }, 'display replaces the whole display'],
+      [
+        { display: { ...read.display, scale: 20 } },
+        'display.scale is a whole number from 30 to 100',
+      ],
+      [
+        { display: { ...read.display, zoom: 2 } },
+        'Unknown field "zoom" in display',
+      ],
+      [{ order: [a] }, `exactly once, after add and remove: ${a}, ${b}.`],
+      [{ add: [a] }, `${a} is already in the project.`],
+      [{ groupBy: 'who' }, 'the id of a criterion of this project ("m")'],
+      [
+        { assignments: [{ observationId: a, values: { m: 'z' } }] },
+        '"z" is not a group of "m". Its groups: "x", "y".',
+      ],
+      [
+        { assignments: [{ observationId: a, values: { who: 'x' } }] },
+        '"who" must be the id of a criterion of this project ("m")',
+      ],
+      [
+        {
+          criteria: [{ id: 'm', name: 'Moment', values: [{ name: 'Before' }] }],
+        },
+        'criteria[0]: a criterion is {"id", "name", "values"',
+      ],
+      [{ settings: { includePauses: false } }, 'settings replaces both values'],
+      [{ ungrouped: 'solo' }, 'ungrouped is "duo", "none" or null.'],
+      // Cause non retrouvée : renvoi au guide, pas le message d'un formulaire.
+      [{ link: { from: 'oc999', to: 'apart' } }, 'actograph_guide'],
+    ];
+    for (const [operation, reason] of reasons)
+      expect(await refused(operation)).toContain(reason);
+    expect((await get(p)).revision).toBe(p.revision);
+    // Le conseil donné marche.
+    const after = await edit(p, { display: { ...read.display, scale: 50 } });
+    expect((await get(after)).display.scale).toBe(50);
+  });
 });

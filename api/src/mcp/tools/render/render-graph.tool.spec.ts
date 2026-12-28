@@ -519,6 +519,19 @@ if (!built && process.env.ACTOGRAPH_REQUIRE_GRAPH === '1') {
       }
     });
 
+    it('says that no file can be saved, rather than that the graph is too large', async () => {
+      const kept = await draw({ id, deliver: 'file' });
+      expect(kept.structuredContent.png).toEqual({
+        delivery: 'none',
+        reason: expect.stringContaining('could not save a file'),
+      });
+      expect(kept.structuredContent.png.reason).not.toContain('too large');
+      pngSize(image(kept));
+      expect(
+        await failure(draw({ id, format: 'svg', deliver: 'file' })),
+      ).toMatchObject({ code: 'FILE_UNAVAILABLE' });
+    });
+
     it('explains when no file can be given, and keeps the image', async () => {
       const big = await add(long(3000));
       const both = await draw({ id: big, format: 'both' });
