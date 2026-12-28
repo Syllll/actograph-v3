@@ -1,3 +1,9 @@
+import {
+  ANNOTATION_COLORS,
+  ANNOTATION_LEGEND_NAME_MAX_LENGTH,
+  ANNOTATION_SHAPES,
+  ANNOTATIONS_SUMMARY_MAX_LENGTH,
+} from '@actograph/core';
 import type { McpToolDefinition } from '../../contracts/tool';
 import { CREATABLE_TYPES } from '../../domain/write/create-chronicle';
 import {
@@ -7,6 +13,9 @@ import {
 import { closedObject, DRY_RUN, REQUEST_ID } from './reading-schema';
 
 const TIME = { type: 'string', maxLength: 40 };
+const SHAPES = Object.values(ANNOTATION_SHAPES).flat();
+const names = (ids: readonly string[]) =>
+  closedObject(Object.fromEntries(ids.map((id) => [id, { type: 'string' }])));
 const annotation = {
   at: { ...TIME, description: 'Time of a note, or start of a zone.' },
   to: { ...TIME, description: 'End of a zone.' },
@@ -19,6 +28,22 @@ const annotation = {
     type: 'string',
     enum: ['always', 'hover'],
     description: 'Note only: always visible, or on hover.',
+  },
+  shape: {
+    type: 'string',
+    enum: SHAPES,
+    description: `Note: ${ANNOTATION_SHAPES.note.join(
+      ', ',
+    )}. Zone: ${ANNOTATION_SHAPES.zone.join(', ')}. The first is the default.`,
+  },
+  color: {
+    type: 'string',
+    enum: [...ANNOTATION_COLORS],
+    description: `Default: ${ANNOTATION_COLORS[0]}.`,
+  },
+  hidden: {
+    type: 'boolean',
+    description: 'true: kept in the list, left out of the graph and images.',
   },
 };
 const CATEGORY =
@@ -85,9 +110,20 @@ export const editChronicleTool: McpToolDefinition<EditChronicleInput> = {
             items: { type: 'string' },
             description: 'Annotation ids, from get_chronicle.',
           },
+          summary: {
+            type: 'string',
+            description: `The user's own summary of the annotations, at most ${ANNOTATIONS_SUMMARY_MAX_LENGTH} characters. It replaces the whole text; "" clears it.`,
+          },
+          legend: {
+            ...closedObject({
+              shapes: names(SHAPES),
+              colors: names(ANNOTATION_COLORS),
+            }),
+            description: `Names the user gives to shapes and colours, at most ${ANNOTATION_LEGEND_NAME_MAX_LENGTH} characters each. Only the names sent change; "" restores the default name.`,
+          },
         }),
         description:
-          'Annotations of the graph: a "note" at one time, a "zone" over a period. They change neither the readings nor the statistics.',
+          'Annotations of the graph: a "note" at one time, a "zone" over a period. They change neither the readings nor the statistics. Shapes and colours have no built-in meaning: the user may name them in the legend; never invent a meaning.',
       },
       closeRecording: {
         ...closedObject({

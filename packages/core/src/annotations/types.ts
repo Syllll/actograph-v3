@@ -4,6 +4,8 @@
  * Voir `docs/features/ajuster-annoter-graphe.md`.
  * Lecture tolérante : ce qui n'est pas compris est conservé et réécrit tel quel.
  */
+import type { AnnotationColor, AnnotationShape } from './style';
+
 export const ANNOTATIONS_META_KEY = 'annotations';
 export const ANNOTATIONS_VERSION = 1;
 export const ANNOTATIONS_MAX_ITEMS = 500;
@@ -28,7 +30,7 @@ export interface AnnotationRow {
 }
 
 /**
- * Annotation enregistrée. `text`, `y`, `show` et `offset` peuvent porter une
+ * Annotation enregistrée. `text`, `y`, `show`, `offset`, `shape`, `color` et `hidden` peuvent porter une
  * valeur non comprise, gardée telle quelle : `resolveAnnotationsForGraph` donne
  * les valeurs à afficher.
  */
@@ -44,8 +46,25 @@ export interface AnnotationItem {
   y?: number;
   text: string;
   show?: AnnotationShow;
-  /** Décalage de la bulle par rapport à la pointe, en pixels écran. */
+  /**
+   * Décalage de la bulle par rapport à la pointe, en pixels écran. Pour une
+   * flèche ou une double flèche, `dy` est l'écart à sa ligne.
+   */
   offset?: { dx: number; dy: number };
+  /** Forme, propre à la sorte (`ANNOTATION_SHAPES`). Absente : celle par défaut. */
+  shape?: AnnotationShape;
+  /** Absente : la couleur par défaut. */
+  color?: AnnotationColor;
+  /** Vrai : gardée dans la liste, absente du graphe et des images. */
+  hidden?: boolean;
+  /** Champs d'une version plus récente : conservés. */
+  [extra: string]: unknown;
+}
+
+/** Noms que l'utilisateur donne aux formes et aux couleurs, par identifiant. */
+export interface AnnotationsLegend {
+  shapes: Record<string, string>;
+  colors: Record<string, string>;
   /** Champs d'une version plus récente : conservés. */
   [extra: string]: unknown;
 }
@@ -54,6 +73,9 @@ export interface AnnotationsState {
   v: number;
   visible: boolean;
   items: AnnotationItem[];
+  /** Synthèse écrite par l'utilisateur, éventuellement vide. */
+  summary: string;
+  legend: AnnotationsLegend;
   /** Éléments non compris (sorte inconnue, forme invalide), réécrits tels quels. */
   opaque: unknown[];
   /** Clés inconnues du conteneur, réécrites telles quelles. */
@@ -81,6 +103,8 @@ export interface ResolvedAnnotation {
   text: string;
   show: AnnotationShow;
   offset: { dx: number; dy: number };
+  shape: AnnotationShape;
+  color: AnnotationColor;
 }
 
 /** Un relevé déplacé : les annotations posées exactement dessus le suivent. */

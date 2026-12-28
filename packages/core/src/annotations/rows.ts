@@ -5,6 +5,8 @@
 import { ProtocolItemTypeEnum } from '../enums';
 import type { IProtocolItem } from '../types/protocol.types';
 import { isAnnotationOffset, resolveAnnotationShow, truncateAnnotationText } from './read-write';
+import { isAnnotationHidden } from './review';
+import { resolveAnnotationStyle } from './style';
 import type { AnnotationItem, AnnotationRow, AnnotationsState, ResolvedAnnotation } from './types';
 
 const DEFAULT_Y_RATIO = 0.5;
@@ -68,8 +70,8 @@ export function reconcileAnnotationRows(
 }
 
 /**
- * Annotations affichables. Celles dont la catégorie n'existe plus sont
- * omises ; un observable disparu laisse l'annotation sur sa catégorie. Une valeur
+ * Annotations affichables. Celles qui sont masquées ou dont la catégorie n'existe
+ * plus sont omises ; un observable disparu laisse l'annotation sur sa catégorie. Une valeur
  * absente ou non comprise (affichage, hauteur, décalage, texte trop long) est
  * remplacée ici par sa valeur de repli, jamais dans l'annotation enregistrée.
  */
@@ -79,6 +81,7 @@ export function resolveAnnotationsForGraph(
 ): ResolvedAnnotation[] {
   const categories = listCategories(protocol);
   return state.items.flatMap((item) => {
+    if (isAnnotationHidden(item)) return [];
     const resolved: ResolvedAnnotation = {
       id: item.id,
       kind: item.kind,
@@ -86,6 +89,7 @@ export function resolveAnnotationsForGraph(
       text: truncateAnnotationText(item.text),
       show: resolveAnnotationShow(item.show),
       offset: isAnnotationOffset(item.offset) ? { dx: item.offset.dx, dy: item.offset.dy } : { dx: 0, dy: 0 },
+      ...resolveAnnotationStyle(item),
     };
     if (item.kind === 'zone') resolved.toMs = item.to;
     if (item.row) {

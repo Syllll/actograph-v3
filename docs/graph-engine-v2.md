@@ -225,7 +225,7 @@ Dans `overlayRoot`, de bas en haut : tracé d'origine (`ghost/`), libellés de f
 
 ### API et événements de `PixiApp`
 
-`setTool(tool, { annotationKind })`, `getTool()`, `setAdjustTargets`, `setAdjustOptions`, `clearAdjustPreview`, `setAnnotations(items, { visible, interactive })`, `setAnnotationsVisible`, `setGhostReadings`, et l'option `annotations` de `exportAsImage` et `exportAsSvg`. Les réglages valent avant `init()` et survivent à `setData`.
+`setTool(tool, { annotationKind, annotationStyle })`, `getTool()`, `setAdjustTargets`, `setAdjustOptions`, `clearAdjustPreview`, `setAnnotations(items, { visible, interactive })`, `setAnnotationsVisible`, `highlightAnnotation(id)`, `setGhostReadings`, et l'option `annotations` de `exportAsImage` et `exportAsSvg`. Les réglages valent avant `init()` et survivent à `setData`.
 
 | Événement | Contenu |
 |---|---|
@@ -233,7 +233,7 @@ Dans `overlayRoot`, de bas en haut : tracé d'origine (`ghost/`), libellés de f
 | `adjustDrop` | `move-mark`, `move-segment` ou `change-observable` |
 | `adjustDensity` | nombre de cibles désactivées et offertes |
 | `annotationTap` | `id`, position |
-| `annotationCreate` | sorte, instant(s), ligne ou hauteur relative, position |
+| `annotationCreate` | sorte, instant(s), ligne ou hauteur relative, décalage vertical d'une flèche, position |
 | `annotationChange` | `id`, champs déplacés |
 
 Le moteur importe les types de `@actograph/core`, pas les règles d'édition.

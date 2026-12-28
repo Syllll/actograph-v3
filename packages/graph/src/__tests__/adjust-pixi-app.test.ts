@@ -228,7 +228,7 @@ describe('PixiApp : Ajuster et infobulles', () => {
       const kit = await setup(tool);
       kit.engine.setAnnotations([{
         id: 'a', kind: 'note', atMs: T0 + 10 * MINUTE, categoryId: 'traits', observableName: 't1',
-        text: 'Bonjour', show: 'hover', offset: { dx: 0, dy: 60 },
+        text: 'Bonjour', show: 'hover', offset: { dx: 0, dy: 60 }, shape: 'frame', color: 'yellow',
       }]);
       return { ...kit, pin: kit.at(10), opened: () => kit.internals.toolset.parts.annotations.getOpened() };
     };

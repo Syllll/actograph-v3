@@ -2,7 +2,7 @@
 
 ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
 
-Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.6.0** du 28 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
+Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.7.0** du 28 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
 
 - [Les mots du produit](#les-mots-du-produit)
 - [Les types de chronique](#les-types-de-chronique)
@@ -150,6 +150,9 @@ Trois outils, sur la page Graphe et dans l'Atelier : **Consulter** ne modifie ri
 
 **Annoter**
 - Poser une bulle avec une flèche, une infobulle qui s'ouvre au survol, ou une zone colorée avec un titre.
+- Choisir la forme (cadre, bulle de parole, nuage, éclat, texte seul, zone, flèche d'épisode) et la couleur. Elles n'ont pas de sens imposé : chacun peut leur donner un nom, par exemple « Verbatims ».
+- Masquer une annotation sans la supprimer, pour garder un graphe de travail complet et en sortir une image allégée.
+- Ouvrir la liste des annotations à côté du graphe : les relire par heure, forme ou couleur, les corriger, écrire sa synthèse, tout copier dans un document.
 - Afficher ou masquer les annotations, avec le bouton « Affichage ».
 - Les retrouver dans le fichier `.jchronic`, dans les images exportées et dans une feuille « Annotations » de l'export Excel.
 
@@ -232,9 +235,9 @@ Détails : [historique des versions](features/historique-des-versions.md).
 
 | Application | Pour qui, pour quoi | État au 28 décembre 2026 |
 |---|---|---|
-| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.6.0** |
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.7.0** |
 | **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
-| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.6.0** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
+| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.7.0** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
 
 Le site [actograph.io](https://actograph.io/fr/), l'espace client et le cloud sont développés dans un autre dépôt.
@@ -257,7 +260,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 
 ## Ce qui est disponible, ce qui est en test
 
-La version **3.6.0** du 28 décembre 2026 apporte, au bureau et sur le web, la vue d’ensemble de plusieurs chroniques l’une sous l’autre et le réglage de la hauteur et de l’ordre des graphes d’un projet. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
+La version **3.7.0** du 28 décembre 2026 apporte, au bureau et sur le web, les formes et les couleurs des annotations du graphe, leur masquage une par une et leur liste avec une synthèse. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
 Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 
@@ -266,6 +269,7 @@ Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la
 - **La vidéo n'est pas dans le fichier exporté** : seul son emplacement l'est. Sur un autre poste, il faut la fournir à part.
 - **Les graphes d’un projet** réduits à la hauteur minimale ne tiennent pas forcément tous à l’écran, par exemple six longues journées sur un petit écran.
 - **Un projet dont la hauteur a été réglée**, et son fichier `.jproject`, ne s’ouvrent pas dans une version antérieure à la 3.6.0.
+- **Une annotation masquée** réapparaît, avec l'aspect d'origine, si la chronique est ouverte dans une version antérieure à la 3.7.0.
 - **La fusion** ne reprend pas les relevés d'origine, ni les réglages qui diffèrent entre les deux chroniques. Elle refuse de mélanger dates et chronomètre. Jusqu'à la version 3.1.3, elle perdait le début et la fin de la seconde séance : le graphe et les statistiques s'arrêtaient à la première. Une chronique fusionnée ainsi est à refaire depuis les originales.
 - **Ajuster** ne déplace ni le début, ni la fin, ni les pauses, et ne s'applique pas aux catégories en arrière-plan. Deux événements placés au même instant se corrigent dans la liste des relevés.
 - **L'Atelier** est à l'étroit sur un écran de téléphone.

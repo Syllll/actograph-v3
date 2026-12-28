@@ -1,5 +1,6 @@
 import {
   isCategoryVisible,
+  isAnnotationHidden,
   readAnnotations,
   ReadingTypeEnum,
 } from '@actograph/core';
@@ -120,6 +121,7 @@ export function describeGraph(
     return !period || (ms >= period.startMs && ms <= period.endMs);
   });
   const annotations = readAnnotations(chronicle.meta);
+  const masked = annotations.items.filter(isAnnotationHidden).length;
   const named = (visible: boolean) =>
     categories
       .filter(({ item }) => isCategoryVisible(item) === visible)
@@ -153,6 +155,7 @@ export function describeGraph(
       annotations: {
         count: annotations.items.length,
         shown: annotations.visible,
+        ...(masked && { hidden: masked }),
       },
     }),
     legend,

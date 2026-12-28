@@ -524,11 +524,15 @@ describe('outils', () => {
     const setTool = jest.fn();
     const { attach, selectTool, annotationKind } = useGraphTools();
     const detach = attach({ setTool } as never);
-    expect(setTool).toHaveBeenLastCalledWith('view', { annotationKind: 'note' });
+    expect(setTool).toHaveBeenLastCalledWith('view', {
+      annotationKind: 'note', annotationStyle: { shape: 'frame', color: 'yellow' },
+    });
     await selectTool('annotate');
     annotationKind.value = 'zone';
     await nextTick();
-    expect(setTool).toHaveBeenLastCalledWith('annotate', { annotationKind: 'zone' });
+    expect(setTool).toHaveBeenLastCalledWith('annotate', {
+      annotationKind: 'zone', annotationStyle: { shape: 'band', color: 'yellow' },
+    });
     detach();
     setTool.mockClear();
     await selectTool('view');

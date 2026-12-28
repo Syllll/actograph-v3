@@ -102,6 +102,7 @@ Here too, "excludedFromAnalysis" counts only the readings that this call renamed
 - {"chronicleId": "desk-12", "set": {"name": "Poste 3, matin"}}
 - {"chronicleId": "desk-12", "set": {"timeZone": "America/Montreal"}} changes the hours shown, not the instants. If the hours shown were right and only the zone was wrong, shift the readings as well.
 - {"chronicleId": "desk-12", "annotations": {"add": [{"kind": "note", "at": "2026-12-14 09:30", "text": "Livraison", "category": "Posture"}]}}
+- {"chronicleId": "desk-12", "annotations": {"update": [{"id": "a_1", "shape": "cloud", "color": "blue"}], "legend": {"colors": {"blue": "À revoir"}}}}. Shapes and colours have no built-in meaning: use the user's legend, never invent one.
 - A recording that was never stopped: {"chronicleId": "desk-12", "closeRecording": {"end": "2026-12-14 12:00"}}
 
 Say what you changed, with the numbers of the answer. If something went wrong, undo and send the call again corrected.`,

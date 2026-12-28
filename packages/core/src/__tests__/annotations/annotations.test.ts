@@ -51,7 +51,10 @@ function protocol(categoryName = 'Lieu', categoryId = 'c1', observableName = 'Sa
   ];
 }
 
-const EMPTY = { v: 1, visible: true, items: [], opaque: [], extra: {}, readOnly: false };
+const EMPTY = {
+  v: 1, visible: true, items: [], summary: '', legend: { shapes: {}, colors: {} },
+  opaque: [], extra: {}, readOnly: false,
+};
 
 describe('readAnnotations / writeAnnotations', () => {
   it.each([
@@ -247,9 +250,9 @@ describe('rows', () => {
   it('resolves rows, heights and defaults', () => {
     const items = [note({ row }), zone(), note({ id: 'a_2', y: 4, show: 'hover', offset: { dx: 3, dy: 4 } })];
     expect(resolveAnnotationsForGraph(state(items), protocol())).toEqual([
-      { id: 'a_1', kind: 'note', atMs: 1000, text: 'Note', show: 'always', offset: { dx: 0, dy: 0 }, categoryId: 'c1', observableName: 'Salon' },
-      { id: 'a_z', kind: 'zone', atMs: 1000, toMs: 2000, text: 'Note', show: 'always', offset: { dx: 0, dy: 0 }, yRatio: 0.5 },
-      { id: 'a_2', kind: 'note', atMs: 1000, text: 'Note', show: 'hover', offset: { dx: 3, dy: 4 }, yRatio: 1 },
+      { id: 'a_1', kind: 'note', atMs: 1000, text: 'Note', show: 'always', offset: { dx: 0, dy: 0 }, shape: 'frame', color: 'yellow', categoryId: 'c1', observableName: 'Salon' },
+      { id: 'a_z', kind: 'zone', atMs: 1000, toMs: 2000, text: 'Note', show: 'always', offset: { dx: 0, dy: 0 }, shape: 'band', color: 'yellow', yRatio: 0.5 },
+      { id: 'a_2', kind: 'note', atMs: 1000, text: 'Note', show: 'hover', offset: { dx: 3, dy: 4 }, shape: 'frame', color: 'yellow', yRatio: 1 },
     ]);
   });
 });
@@ -350,9 +353,9 @@ describe('annotationsToTable', () => {
   it('lists column codes then the annotations in time order', () => {
     const source = state([zone({ row: { category: 'Lieu' } }), note({ at: 10, row })]);
     expect(annotationsToTable(source, { formatTime: (ms) => `t${ms}` })).toEqual([
-      ['at', 'to', 'kind', 'category', 'observable', 'text', 'show'],
-      ['t10', '', 'note', 'Lieu', 'Salon', 'Note', 'always'],
-      ['t1000', 't2000', 'zone', 'Lieu', '', 'Note', ''],
+      ['at', 'to', 'kind', 'category', 'observable', 'text', 'show', 'shape', 'color', 'visible'],
+      ['t10', '', 'note', 'Lieu', 'Salon', 'Note', 'always', 'frame', 'yellow', 'yes'],
+      ['t1000', 't2000', 'zone', 'Lieu', '', 'Note', '', 'band', 'yellow', 'yes'],
     ]);
   });
 });

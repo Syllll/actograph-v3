@@ -1,9 +1,12 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import type { ResolvedAnnotation } from '@actograph/core';
+import {
+  ANNOTATION_COLORS,
+  type AnnotationStyle,
+  type ResolvedAnnotation,
+} from '@actograph/core';
 import type { AnnotationChangeEvent, GraphToolHost } from '../interaction/types';
 import { measureAxisTextWidth } from '../utils/text-metrics.utils';
 import {
-  BUBBLE_PADDING_PX,
   PIN_RADIUS_PX,
   applyAnnotationPatch,
   hitTestAnnotations,
@@ -11,23 +14,31 @@ import {
   lineHeightOf,
   type AnnotationLayout,
   type AnnotationPart,
+  type EpisodeLayout,
   type NoteLayout,
   type ZoneLayout,
 } from './annotation-layout';
+import { EPISODE_SHAPES, HIGHLIGHT_WIDTH_PX, LABEL_FILL_ALPHA, NOTE_SHAPES, paintOf, type Pen } from './annotation-shapes';
 import { AnnotationTextCache } from './annotation-text';
 
 const FONT_FAMILY = 'Arial';
-export const ANNOTATION_BUBBLE_FILL = '#FFF6D6';
-export const ANNOTATION_BUBBLE_BORDER = '#D9B44A';
+
+/** Textes mesurés dans la police des annotations. */
+export const createAnnotationTexts = (): AnnotationTextCache =>
+  new AnnotationTextCache((text, fontSize) => measureAxisTextWidth(text, fontSize, FONT_FAMILY));
 export const ANNOTATION_TEXT_COLOR = '#3B3B3B';
-export const ANNOTATION_ARROW_COLOR = '#A86A00';
 const ZONE_FILL_ALPHA = 0.18;
 const LABEL_MARGIN_PX = 3;
-const LABEL_FILL_ALPHA = 0.85;
-const BUBBLE_RADIUS_PX = 6;
-const ARROW_HEAD_PX = 7;
-const HIGHLIGHT_WIDTH_PX = 2.5;
 const DRAFT_ID = '__draft__';
+
+/** Durée en cours de tracé, dans la forme et la couleur choisies. */
+export interface AnnotationDraftZone extends Partial<AnnotationStyle> {
+  atMs: number;
+  toMs: number;
+  categoryId?: string;
+  yRatio?: number;
+  offset?: { dx: number; dy: number };
+}
 
 /** Partie d'une annotation sous le pointeur. */
 export interface AnnotationHit {
@@ -58,13 +69,12 @@ export class AnnotationOverlay {
   private openedId: string | null = null;
   private highlightedId: string | null = null;
   private preview: { id: string; patch: AnnotationChangeEvent['patch'] } | null = null;
-  private draft: { atMs: number; toMs: number; categoryId?: string } | null = null;
+  private draft: AnnotationDraftZone | null = null;
   private layouts: AnnotationLayout[] = [];
   /** `GraphToolHost.getRevision` à la dernière disposition. */
   private laidOutRevision: number | null = null;
   private readonly views = new Map<string, AnnotationView>();
-  private readonly texts = new AnnotationTextCache((text, fontSize) =>
-    measureAxisTextWidth(text, fontSize, FONT_FAMILY));
+  private readonly texts = createAnnotationTexts();
 
   constructor(private readonly host: GraphToolHost) {
     this.container = new Container();
@@ -123,7 +133,7 @@ export class AnnotationOverlay {
   }
 
   /** Ébauche d'une zone en cours de tracé. */
-  public setDraft(draft: { atMs: number; toMs: number; categoryId?: string } | null): void {
+  public setDraft(draft: AnnotationDraftZone | null): void {
     if (!draft && !this.draft) return;
     this.draft = draft;
     this.redraw();
@@ -186,7 +196,8 @@ export class AnnotationOverlay {
     }
     if (this.draft && !this.exporting) {
       items = [...items, {
-        ...this.draft, id: DRAFT_ID, kind: 'zone', text: '', show: 'always', offset: { dx: 0, dy: 0 },
+        shape: 'band', color: ANNOTATION_COLORS[0], offset: { dx: 0, dy: 0 },
+        ...this.draft, id: DRAFT_ID, kind: 'zone', text: '', show: 'always',
       }];
     }
     return layoutAnnotations(items, {
@@ -228,8 +239,10 @@ export class AnnotationOverlay {
       view.signature = signature;
       changed = true;
       view.graphics.clear();
-      if (layout.kind === 'zone') this.drawZone(view, layout, highlighted, fontSize);
-      else this.drawNote(view, layout, highlighted, fontSize);
+      const pen: Pen = { paint: paintOf(layout), highlighted };
+      if (layout.kind === 'zone') this.drawZone(view, layout, pen, fontSize);
+      else if (layout.kind === 'episode') this.drawEpisode(view, layout, pen, fontSize);
+      else this.drawNote(view, layout, pen, fontSize);
     }
     return changed;
   }
@@ -257,8 +270,11 @@ export class AnnotationOverlay {
     this.views.clear();
   }
 
-  private setText(view: AnnotationView, content: string, x: number, y: number, fontSize: number): void {
+  private setText(
+    view: AnnotationView, content: string, x: number, y: number, fontSize: number, color = ANNOTATION_TEXT_COLOR,
+  ): void {
     const { text } = view;
+    if (text.style.fill !== color) text.style.fill = color;
     text.visible = content !== '';
     if (text.style.fontSize !== fontSize) {
       text.style.fontSize = fontSize;
@@ -268,20 +284,20 @@ export class AnnotationOverlay {
     text.position.set(x, y);
   }
 
-  private drawZone(view: AnnotationView, zone: ZoneLayout, highlighted: boolean, fontSize: number): void {
+  private drawZone(view: AnnotationView, zone: ZoneLayout, { paint, highlighted }: Pen, fontSize: number): void {
     const { graphics } = view;
     const { left, top, right, bottom } = zone.rect;
     graphics.rect(left, top, right - left, bottom - top)
-      .fill({ color: ANNOTATION_BUBBLE_BORDER, alpha: ZONE_FILL_ALPHA });
+      .fill({ color: paint.border, alpha: ZONE_FILL_ALPHA });
     if (highlighted) {
       graphics.rect(left, top, right - left, bottom - top)
-        .stroke({ color: ANNOTATION_ARROW_COLOR, width: HIGHLIGHT_WIDTH_PX });
+        .stroke({ color: paint.ink, width: HIGHLIGHT_WIDTH_PX });
     } else {
       for (const x of [zone.startX, zone.endX]) {
         if (x !== null) graphics.moveTo(x, top).lineTo(x, bottom);
       }
       if (zone.startX !== null || zone.endX !== null) {
-        graphics.stroke({ color: ANNOTATION_BUBBLE_BORDER, width: 1 });
+        graphics.stroke({ color: paint.border, width: 1 });
       }
     }
     // Le nom reste lisible sur un arrière-plan de n'importe quelle couleur.
@@ -289,41 +305,34 @@ export class AnnotationOverlay {
       const label = zone.labelRect;
       graphics.rect(label.left - LABEL_MARGIN_PX, label.top,
         label.right - label.left + 2 * LABEL_MARGIN_PX, label.bottom - label.top)
-        .fill({ color: ANNOTATION_BUBBLE_FILL, alpha: LABEL_FILL_ALPHA });
+        .fill({ color: paint.fill, alpha: LABEL_FILL_ALPHA });
     }
     this.setText(view, zone.label, zone.labelRect?.left ?? 0, zone.labelRect?.top ?? 0, fontSize);
   }
 
-  private drawNote(view: AnnotationView, note: NoteLayout, highlighted: boolean, fontSize: number): void {
+  private drawEpisode(view: AnnotationView, episode: EpisodeLayout, pen: Pen, fontSize: number): void {
     const { graphics } = view;
-    const { tip, bubble, arrow } = note;
-    const border = {
-      color: highlighted ? ANNOTATION_ARROW_COLOR : ANNOTATION_BUBBLE_BORDER,
-      width: highlighted ? HIGHLIGHT_WIDTH_PX : 1,
-    };
-    if (arrow) {
-      const { from, to } = arrow;
-      const angle = Math.atan2(to.y - from.y, to.x - from.x);
-      graphics.moveTo(from.x, from.y).lineTo(to.x, to.y);
-      for (const side of [-1, 1]) {
-        const a = angle + Math.PI + side * Math.PI / 7;
-        graphics.moveTo(to.x, to.y)
-          .lineTo(to.x + Math.cos(a) * ARROW_HEAD_PX, to.y + Math.sin(a) * ARROW_HEAD_PX);
-      }
-      graphics.stroke({ color: ANNOTATION_ARROW_COLOR, width: 1.5 });
+    const { textRect } = episode;
+    if (textRect && episode.textAside) {
+      graphics.rect(textRect.left - LABEL_MARGIN_PX, textRect.top,
+        textRect.right - textRect.left + 2 * LABEL_MARGIN_PX, textRect.bottom - textRect.top)
+        .fill({ color: pen.paint.fill, alpha: LABEL_FILL_ALPHA });
     }
-    if (bubble) {
-      graphics.roundRect(bubble.left, bubble.top, bubble.right - bubble.left,
-        bubble.bottom - bubble.top, BUBBLE_RADIUS_PX)
-        .fill({ color: ANNOTATION_BUBBLE_FILL })
-        .stroke(border);
-    }
+    EPISODE_SHAPES[episode.shape](graphics, episode, pen);
+    this.setText(view, episode.lines.join('\n'), textRect?.left ?? 0, textRect?.top ?? 0, fontSize);
+  }
+
+  private drawNote(view: AnnotationView, note: NoteLayout, pen: Pen, fontSize: number): void {
+    const { graphics } = view;
+    const { tip, bubble } = note;
+    const { padding, inkText, draw } = NOTE_SHAPES[note.shape];
+    if (bubble) draw(graphics, { ...note, bubble }, pen);
     if (note.pin) {
       graphics.circle(tip.x, tip.y, PIN_RADIUS_PX)
-        .fill({ color: ANNOTATION_BUBBLE_FILL })
-        .stroke({ color: ANNOTATION_ARROW_COLOR, width: highlighted ? HIGHLIGHT_WIDTH_PX : 1.5 });
+        .fill({ color: pen.paint.fill })
+        .stroke({ color: pen.paint.ink, width: pen.highlighted ? HIGHLIGHT_WIDTH_PX : 1.5 });
     }
-    this.setText(view, bubble ? note.lines.join('\n') : '',
-      (bubble?.left ?? 0) + BUBBLE_PADDING_PX, (bubble?.top ?? 0) + BUBBLE_PADDING_PX, fontSize);
+    this.setText(view, bubble ? note.lines.join('\n') : '', (bubble?.left ?? 0) + padding,
+      (bubble?.top ?? 0) + padding, fontSize, inkText ? pen.paint.ink : ANNOTATION_TEXT_COLOR);
   }
 }

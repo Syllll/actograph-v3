@@ -11,6 +11,7 @@ import type {
   AdjustCategory,
   AdjustMark,
   AdjustSegment,
+  AnnotationStyle,
   DisplayModeEnum,
 } from '@actograph/core';
 import type { GraphContext } from '../engine/GraphContext';
@@ -18,6 +19,11 @@ import type { PlotHit } from '../utils/plot-hit-test.utils';
 
 export type GraphToolId = 'view' | 'adjust' | 'annotate';
 export type AnnotationToolKind = 'note' | 'zone';
+/** Sorte et aspect des prochaines annotations ; une option absente garde sa valeur. */
+export interface AnnotationToolOptions {
+  annotationKind?: AnnotationToolKind;
+  annotationStyle?: Partial<AnnotationStyle>;
+}
 
 /** Cibles de l'outil Ajuster, calculées par `buildAdjustModel` (`@actograph/core`). */
 export interface AdjustTargets {
@@ -214,6 +220,8 @@ export interface AnnotationCreateEvent {
   categoryId?: string;
   observableName?: string;
   yRatio?: number;
+  /** Hauteur choisie d'une durée qui n'est pas une bande. */
+  offset?: { dx: number; dy: number };
   client: { x: number; y: number };
 }
 

@@ -7,6 +7,7 @@ if (typeof navigator === 'undefined') {
 jest.mock(require.resolve('earcut', { paths: [require.resolve('pixi.js')] }), () => ({ __esModule: true, default: () => [] }));
 
 import { CanvasTextMetrics, Container, Graphics, Text } from 'pixi.js';
+import { ANNOTATION_PAINTS, ANNOTATION_SHAPES } from '@actograph/core';
 import { exportSvgScene } from '../engine/svg-scene-exporter';
 import { AnnotationOverlay } from '../annotations/AnnotationOverlay';
 import { fakeHost, note, zone } from './annotation-test.helpers';
@@ -142,7 +143,75 @@ describe('AnnotationOverlay', () => {
   });
 });
 
+describe('AnnotationOverlay : formes et couleurs', () => {
+  it('dessine la forme et la couleur par défaut comme avant', () => {
+    const names = ['roundRect', 'fill', 'stroke'] as const;
+    const calls: unknown[][] = [];
+    const spies = names.map((name) => {
+      const original = Graphics.prototype[name] as (...args: unknown[]) => Graphics;
+      return jest.spyOn(Graphics.prototype, name).mockImplementation(function (this: Graphics, ...args: unknown[]) {
+        calls.push([name, ...args]);
+        return original.apply(this, args);
+      });
+    });
+    try {
+      const { overlay } = setup();
+      overlay.update({ items: [zone(), note()] });
+      const { bubble } = overlay.getLayout('n') as { bubble: { left: number; top: number; right: number; bottom: number } };
+      expect(calls).toEqual([
+        ['fill', { color: '#D9B44A', alpha: 0.18 }],
+        ['stroke', { color: '#D9B44A', width: 1 }],
+        ['fill', { color: '#FFF6D6', alpha: 0.85 }],
+        ['stroke', { color: '#A86A00', width: 1.5 }],
+        ['roundRect', bubble.left, bubble.top, bubble.right - bubble.left, bubble.bottom - bubble.top, 6],
+        ['fill', { color: '#FFF6D6' }],
+        ['stroke', { color: '#D9B44A', width: 1 }],
+      ]);
+      const text = overlay.container.children[1]!.children[1] as Text;
+      expect([text.style.fill, text.x, text.y]).toEqual(['#3B3B3B', bubble.left + 8, bubble.top + 8]);
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it('redessine au changement de forme ou de couleur ; « text » colore le texte', () => {
+    const { overlay } = setup();
+    overlay.update({ items: [note()] });
+    const text = () => overlay.container.children[0]!.children[1] as Text;
+    overlay.update({ items: [note({ shape: 'text', color: 'blue' })] });
+    expect(text().style.fill).toBe(ANNOTATION_PAINTS.blue.ink);
+    overlay.update({ items: [note()] });
+    expect(text().style.fill).toBe('#3B3B3B');
+  });
+});
+
 describe('AnnotationOverlay et export SVG', () => {
+  it.each([
+    ...ANNOTATION_SHAPES.note.map((shape) => note({ shape, color: 'red' })),
+    ...ANNOTATION_SHAPES.zone.map((shape) => zone({ shape, color: 'red' })),
+  ])('écrit la forme $shape avec son texte et sa couleur', (item) => {
+    const measure = jest.spyOn(CanvasTextMetrics, 'measureText').mockImplementation(((text: string) => ({
+      lines: text.split('\n'), lineWidths: [42], maxLineWidth: 42, lineHeight: 13,
+      fontProperties: { ascent: 9, descent: 3, fontSize: 10 },
+    })) as never);
+    try {
+      const overlay = new AnnotationOverlay(fakeHost());
+      overlay.update({ items: [item] });
+      overlay.setExportMode(true);
+      const stage = new Container();
+      stage.addChild(overlay.container);
+      const markup = exportSvgScene(stage, 600, 400).markup.toLowerCase();
+      expect(markup).toContain(item.text.toLowerCase());
+      expect(markup).toMatch(/<(path|rect|polygon)/);
+      const { fill, border, ink } = ANNOTATION_PAINTS.red;
+      expect([fill, border, ink].some((color) => markup.includes(color.toLowerCase()))).toBe(true);
+      expect(markup).not.toContain('#fff6d6');
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
+
   it('écrit les bulles, les zones et la flèche', () => {
     const measure = jest.spyOn(CanvasTextMetrics, 'measureText').mockReturnValue({
       lines: ['Bonjour'], lineWidths: [42], maxLineWidth: 42, lineHeight: 13,

@@ -7,6 +7,8 @@ import { computed, h, nextTick, reactive, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import frGraphTools from 'src/i18n/fr/graph-tools';
 import enGraphTools from 'src/i18n/en-US/graph-tools';
+import frGraphAnnotations from 'src/i18n/fr/graph-annotations';
+import enGraphAnnotations from 'src/i18n/en-US/graph-annotations';
 
 /** Vrais composants Quasar dans leur version navigateur (voir chronicle-type-chip.test.ts). */
 Object.assign(window, { Vue: jest.requireActual('vue') });
@@ -18,6 +20,9 @@ const mockTool = ref('view');
 const mockKind = ref('note');
 const mockBlock = ref<string | null>(null);
 const mockSelectTool = jest.fn();
+const mockStyle = ref({ shape: 'frame', color: 'yellow' });
+const mockTogglePanel = jest.fn();
+const mockOpenPanel = jest.fn();
 const mockHistory = {
   entries: ref<unknown[]>([]), cursor: ref(0), canUndo: ref(false), canRedo: ref(false),
   undo: jest.fn(), redo: jest.fn(), undoTo: jest.fn(), undoAll: jest.fn(),
@@ -31,12 +36,16 @@ const mockOriginal = reactive({ exists: false, readable: true, missing: [] as un
 jest.mock('src/composables/graph-tools/use-graph-tools', () => ({
   useGraphTools: () => ({
     tool: mockTool, annotationKind: mockKind, disabledTargetCount: ref(0), asking: ref(false), selectTool: mockSelectTool,
+    annotationStyle: mockStyle, setAnnotationStyle: jest.fn(),
     availability: {
       block: mockBlock,
       canAdjust: computed(() => mockBlock.value === null || mockBlock.value === 'consent'),
       canAnnotate: computed(() => mockBlock.value !== 'locked'),
     },
   }),
+}));
+jest.mock('src/composables/graph-tools/use-annotations-panel', () => ({
+  toggleAnnotationsPanel: () => mockTogglePanel(), openAnnotationsPanel: () => mockOpenPanel(),
 }));
 jest.mock('src/composables/use-observation', () => ({
   useObservation: () => ({ sharedState: { currentObservation: { mode: 'calendar', meta: {} } } }),
@@ -99,7 +108,7 @@ const mountIt = (component: unknown, props: Record<string, unknown> = {}) => {
     [Quasar, { components, directives: { ClosePopup: Quasar.ClosePopup } }],
     createI18n({
       legacy: false, locale: 'fr',
-      messages: { fr: { graphTools: frGraphTools, dialogs: { cancel: 'Annuler' }, readingsUi: { readingTypeData: 'Donnée' } } },
+      messages: { fr: { graphTools: frGraphTools, graphAnnotations: frGraphAnnotations, dialogs: { cancel: 'Annuler' }, readingsUi: { readingTypeData: 'Donnée' } } },
     }),
   ] },
   });
@@ -136,7 +145,8 @@ const keysOf = (value: unknown, path = ''): string[] => (typeof value === 'objec
 
 it('textes : mêmes clés en français et en anglais, sans tiret cadratin', () => {
   expect(keysOf(enGraphTools)).toEqual(keysOf(frGraphTools));
-  expect(JSON.stringify([frGraphTools, enGraphTools])).not.toContain('\u2014');
+  expect(keysOf(enGraphAnnotations)).toEqual(keysOf(frGraphAnnotations));
+  expect(JSON.stringify([frGraphTools, enGraphTools, frGraphAnnotations, enGraphAnnotations])).not.toContain('\u2014');
 });
 
 describe('GraphToolsBar', () => {
@@ -183,7 +193,9 @@ describe('GraphToolStrip', () => {
     find('graph-annotation-zone')?.click();
     await nextTick();
     expect(mockKind.value).toBe('zone');
-    expect(find('annotate-hint')?.textContent?.trim()).toBe('Faites glisser pour tracer la zone.');
+    expect(find('annotate-hint')?.textContent?.trim()).toBe('Faites glisser du début à la fin de la période.');
+    find('graph-annotations-list')?.click();
+    expect(mockTogglePanel).toHaveBeenCalledTimes(1);
   });
 
   it('« Relevés d’origine » avec Ajuster ; avant la copie, sa place est réservée si elle viendra', async () => {

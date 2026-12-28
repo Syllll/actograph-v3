@@ -13,7 +13,7 @@ import {
   resolveGraphColor,
 } from '@actograph/core';
 import { describeGroups, GROUPS_KEY } from '../category-groups';
-import { describeAnnotations } from './annotations';
+import { describeAnnotations, describeAnnotationTexts } from './annotations';
 import {
   CategoryView,
   chronicleContentHash,
@@ -60,7 +60,9 @@ export function describeChronicle(
     },
   };
   const annotations = describeAnnotations(chronicle.meta, clock);
-  const empty = { total: annotations.length, items: [] };
+  // La synthèse et la légende sont comptées avant la liste.
+  const texts = describeAnnotationTexts(chronicle.meta);
+  const empty = { total: annotations.length, ...texts, items: [] };
   // Le protocole passe avant les textes : sans lui, l'IA ne peut rien écrire.
   if (
     view.protocolReadable &&
@@ -88,6 +90,7 @@ export function describeChronicle(
     ...result,
     annotations: {
       total: annotations.length,
+      ...texts,
       items,
       ...(items.length < annotations.length && {
         note: 'Only the first annotations are listed: the answer would be too large otherwise.',

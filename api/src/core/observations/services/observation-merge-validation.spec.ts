@@ -276,6 +276,29 @@ describe('chronicle merge in SQLite', () => {
     ]);
   });
 
+  it('keeps a summary and a legend written without annotations', async () => {
+    await db.manager.save(Observation, {
+      id: sourceLeft.id,
+      meta: {
+        annotations: {
+          v: 1,
+          items: [],
+          summary: 'Matin calme.',
+          legend: { colors: { blue: 'Calme' } },
+        },
+      },
+    });
+    const result = await merge();
+    const stored = await db.manager.findOneByOrFail(Observation, {
+      id: result.id,
+    });
+    expect(stored.meta?.annotations).toMatchObject({
+      items: [],
+      summary: 'Matin calme.',
+      legend: { colors: { blue: 'Calme' } },
+    });
+  });
+
   it('writes no meta when the sources have no annotation', async () => {
     await db.manager.save(Observation, {
       id: sourceLeft.id,

@@ -1,8 +1,8 @@
 import { api } from 'src/../lib-improba/boot/axios';
 import httpUtils from '@services/utils/http.utils';
 import ExcelJS from 'exceljs';
-import { exchangeDocumentToTable, parseExchangeTable, parseDelimitedText, serializeDelimitedText, isLegacyReadingsText, parseLegacyReadingsText, ObservationModeEnum, annotationsToTable, ANNOTATION_TABLE_COLUMNS, EXCHANGE_CHRONOMETER_ZERO_MS } from '@actograph/core';
-import type { TabularExchangeDocument, ExchangeDiagnostic, AnnotationsState, AnnotationKind, AnnotationShow } from '@actograph/core';
+import { exchangeDocumentToTable, parseExchangeTable, parseDelimitedText, serializeDelimitedText, isLegacyReadingsText, parseLegacyReadingsText, ObservationModeEnum, annotationsToTable, ANNOTATION_TABLE_BASE_COLUMNS, ANNOTATION_TABLE_COLUMNS, EXCHANGE_CHRONOMETER_ZERO_MS } from '@actograph/core';
+import type { TabularExchangeDocument, ExchangeDiagnostic, AnnotationsState } from '@actograph/core';
 import frAnnotations from 'src/i18n/fr/graph-annotations';
 import enAnnotations from 'src/i18n/en-US/graph-annotations';
 
@@ -21,8 +21,8 @@ const ANNOTATION_SHEET_NAME = 'Annotations';
 export interface AnnotationSheet {
   state: AnnotationsState;
   columns: Record<(typeof ANNOTATION_TABLE_COLUMNS)[number], string>;
-  kinds: Record<AnnotationKind, string>;
-  shows: Record<AnnotationShow, string>;
+  /** Libellé d'une valeur codée, par colonne ; une valeur sans libellé est écrite telle quelle. */
+  labels: Partial<Record<(typeof ANNOTATION_TABLE_COLUMNS)[number], Record<string, string>>>;
 }
 
 /** Instants écrits comme ceux des relevés : millisecondes en durées, date ISO sinon. */
@@ -32,20 +32,17 @@ function annotationRows(annotations: AnnotationSheet, mode: ObservationModeEnum)
       ? String(ms - EXCHANGE_CHRONOMETER_ZERO_MS)
       : new Date(ms).toISOString(),
   });
-  const column = (name: (typeof ANNOTATION_TABLE_COLUMNS)[number]) => ANNOTATION_TABLE_COLUMNS.indexOf(name);
-  for (const row of rows) {
-    row[column('kind')] = annotations.kinds[row[column('kind')] as AnnotationKind];
-    const show = row[column('show')] as AnnotationShow | '';
-    if (show) row[column('show')] = annotations.shows[show];
-  }
-  return [ANNOTATION_TABLE_COLUMNS.map((name) => annotations.columns[name]), ...rows];
+  return [
+    ANNOTATION_TABLE_COLUMNS.map((name) => annotations.columns[name]),
+    ...rows.map((row) => row.map((value, index) => annotations.labels[ANNOTATION_TABLE_COLUMNS[index]]?.[value] ?? value)),
+  ];
 }
 
-/** Feuille ajoutée par l'export (nom et en-têtes) : ignorée à l'import. */
+/** Feuille ajoutée par l'export (nom et premiers en-têtes, d'une version à l'autre) : ignorée à l'import. */
 function isAuxiliarySheet(sheet: ExcelJS.Worksheet): boolean {
   if (sheet.name !== ANNOTATION_SHEET_NAME) return false;
   return [frAnnotations, enAnnotations].some(({ table }) =>
-    ANNOTATION_TABLE_COLUMNS.every((name, index) => sheet.getRow(1).getCell(index + 1).value === table.columns[name]));
+    ANNOTATION_TABLE_BASE_COLUMNS.every((name, index) => sheet.getRow(1).getCell(index + 1).value === table.columns[name]));
 }
 
 const url = (id: number) => `${httpUtils.apiUrl()}/observations/${id}/exchange`;

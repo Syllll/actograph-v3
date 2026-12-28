@@ -10,10 +10,12 @@ import {
   applyAnnotationPatch,
   hitTestAnnotations,
   layoutAnnotations,
+  type EpisodeLayout,
   type LayoutEnvironment,
   type NoteLayout,
   type ZoneLayout,
 } from '../annotations/annotation-layout';
+import { EPISODE_SHAPES, paintOf } from '../annotations/annotation-shapes';
 import { AnnotationTextCache, truncateText, wrapText } from '../annotations/annotation-text';
 import { ROWS, note, zone } from './annotation-test.helpers';
 
@@ -96,6 +98,77 @@ describe('disposition des zones', () => {
 
   it('passe sous les notes', () => {
     expect(layoutAnnotations([note(), zone()], env()).map((l) => l.id)).toEqual(['z', 'n']);
+  });
+});
+
+describe('disposition des flèches et doubles flèches', () => {
+  const LONG = 'Une explication assez longue';
+  const episode = (extra: Parameters<typeof zone>[0] = {}) =>
+    layoutAnnotations([zone({ shape: 'arrow', ...extra })], env())[0] as EpisodeLayout;
+  /** Nombre de points du contour, ou de traits de la double flèche. */
+  const drawn = (layout: EpisodeLayout) => {
+    let count = 0;
+    const graphics = {
+      poly: (points: number[]) => { count = points.length / 2; return graphics; },
+      moveTo: () => graphics,
+      lineTo: () => { count += 1; return graphics; },
+      fill: () => graphics,
+      stroke: () => graphics,
+    };
+    EPISODE_SHAPES[layout.shape](graphics as never, layout, { paint: paintOf(layout), highlighted: false });
+    return count;
+  };
+
+  it('écrit le texte dans une flèche assez large', () => {
+    const layout = episode({ toMs: 3500, text: LONG });
+    const { rect, textRect } = layout;
+    expect(layout.textAside).toBe(false);
+    expect(textRect!.left).toBeGreaterThanOrEqual(rect.left);
+    expect(textRect!.right).toBeLessThanOrEqual(rect.right - 14);
+    expect(textRect!.top).toBeGreaterThanOrEqual(rect.top);
+    expect(textRect!.bottom).toBeLessThanOrEqual(rect.bottom);
+  });
+
+  it('l’écrit à droite d’une flèche étroite, à gauche près du bord du cadre', () => {
+    const after = episode();
+    expect([after.textAside, after.textRect!.left > after.rect.right]).toEqual([true, true]);
+    const before = episode({ atMs: 3800, toMs: 4000, text: LONG });
+    expect(before.textRect!.right).toBeLessThan(before.rect.left);
+  });
+
+  it('écrit le texte sous la double flèche, au-dessus en bas du cadre', () => {
+    const below = episode({ shape: 'span', yRatio: 0.5 });
+    expect(below.textRect!.top).toBe(below.rect.bottom);
+    const above = episode({ shape: 'span', yRatio: 1, offset: { dx: 0, dy: 100 } });
+    expect(above.rect.bottom).toBe(400);
+    expect(above.textRect!.bottom).toBe(above.rect.top);
+  });
+
+  it('n’a pas de pointe du côté qui sort du tracé', () => {
+    expect([drawn(episode()), drawn(episode({ toMs: 9000 }))]).toEqual([7, 4]);
+    expect([drawn(episode({ shape: 'span' })), drawn(episode({ shape: 'span', toMs: 9000 })),
+      drawn(episode({ shape: 'span', atMs: -500, toMs: 9000 }))]).toEqual([5, 3, 1]);
+  });
+
+  it('suit la ligne avec le décalage vertical, sans texte si vide', () => {
+    const layout = episode({ categoryId: 'cat', offset: { dx: 0, dy: -40 }, text: ' ' });
+    expect([layout.rowY, (layout.rect.top + layout.rect.bottom) / 2]).toEqual([110, 70]);
+    expect(layout.textRect).toBeNull();
+  });
+
+  it('se range entre les bandes et les notes', () => {
+    const items = [note(), zone({ id: 'a', shape: 'arrow' }), zone()];
+    expect(layoutAnnotations(items, env()).map((l) => l.id)).toEqual(['z', 'a', 'n']);
+  });
+
+  it.each(['arrow', 'span'] as const)('%s : les bouts passent avant le corps et le texte', (shape) => {
+    const layout = episode({ shape, atMs: 1000, toMs: 3000, yRatio: 0.5 });
+    const y = (layout.rect.top + layout.rect.bottom) / 2;
+    const part = (x: number, at = y) => hitTestAnnotations([layout], x, at, 10)?.part ?? null;
+    expect([part(202), part(398), part(300)]).toEqual(['zone-start', 'zone-end', 'zone-label']);
+    const text = layout.textRect!;
+    expect(part((text.left + text.right) / 2, text.bottom - 1)).toBe('zone-label');
+    expect(part(300, 60)).toBeNull();
   });
 });
 

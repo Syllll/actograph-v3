@@ -272,7 +272,7 @@ async function writeNote(page, name, text) {
   const editor = page.getByTestId('annotation-editor');
   await expect(editor).toBeVisible();
   await editor.locator('textarea').fill(text);
-  await page.getByTestId('annotation-close').click();
+  await page.getByTestId('annotation-validate').click();
   await expect(editor).toHaveCount(0);
   await expect.poll(async () => JSON.stringify((await observationNamed(page, name)).meta)).toContain(text);
 }
@@ -296,6 +296,39 @@ test('Annoter : une bulle est retrouvée après rechargement, et l’interrupteu
   await expect.poll(() => shownAnnotations(page)).toEqual([]);
   await toggle.click();
   await expect.poll(() => shownAnnotations(page)).toEqual(['Reprise du calme']);
+  expect(unexpected).toEqual([]);
+});
+
+test('Annoter : forme et couleur choisies, annotation masquée puis retrouvée dans la liste, synthèse gardée', async ({ page }) => {
+  const { name, unexpected } = await openChronicle(page, 740);
+  const saved = async () => (await observationNamed(page, name)).meta.annotations;
+  await writeNote(page, name, 'Reprise du calme');
+
+  await page.getByTestId('graph-annotations-list').click();
+  const panel = page.getByTestId('annotations-panel');
+  await panel.getByTestId('annotations-item-style').click();
+  await page.getByTestId('annotation-shape-cloud').click();
+  await page.getByTestId('annotation-color-blue').click();
+  await expect.poll(async () => (await saved()).items[0]).toMatchObject({ shape: 'cloud', color: 'blue' });
+  await page.keyboard.press('Escape');
+
+  await panel.getByTestId('annotations-by-color').click();
+  await panel.getByTestId('annotations-group-name').fill('Moments calmes');
+  await panel.getByTestId('annotations-summary').fill('Une séance plutôt calme.');
+  await panel.getByTestId('annotations-item-toggle').click();
+  await expect.poll(() => shownAnnotations(page)).toEqual([]);
+  await expect.poll(saved).toMatchObject({
+    summary: 'Une séance plutôt calme.', legend: { colors: { blue: 'Moments calmes' } }, items: [{ hidden: true }],
+  });
+
+  await page.reload();
+  await expect(page.getByTestId('graph-tools-bar')).toBeVisible();
+  await page.getByTestId('graph-tool-annotate').click();
+  await page.getByTestId('graph-annotations-list').click();
+  await expect(panel.getByTestId('annotations-summary')).toHaveValue('Une séance plutôt calme.');
+  await panel.getByTestId('annotations-item-toggle').click();
+  await expect.poll(() => shownAnnotations(page)).toEqual(['Reprise du calme']);
+  expect(await savedReadings(page, name)).toEqual(ORIGINAL);
   expect(unexpected).toEqual([]);
 });
 

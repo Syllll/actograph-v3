@@ -81,7 +81,7 @@ import type {
   AdjustOptions,
   AdjustScreenTarget,
   AdjustTargets,
-  AnnotationToolKind,
+  AnnotationToolOptions,
   GraphToolId,
 } from '../interaction/types';
 
@@ -2121,7 +2121,10 @@ export class PixiApp {
       getRowExtents: () => this.yAxis.getRowExtents(),
       getViewport: () => this.viewport,
       getZoomScale: () => this.zoomState.scale,
-      getCanvasSize: () => this.getCanvasSize(),
+      // Dans l'image d'un hôte, la hauteur du canevas ne borne pas les annotations : l'hôte leur fait place.
+      getCanvasSize: () => (this.hostFrame
+        ? { width: this.getCanvasSize().width, height: Infinity }
+        : this.getCanvasSize()),
       getPlotBounds: () => this.getPlotBoundsInOverlay(),
       getVisibleBounds: () => this.getFriezeLabelBounds(),
       getDataTimeBounds: () => this.xAxis.getDataTimeBounds(),
@@ -2159,7 +2162,7 @@ export class PixiApp {
    * interactif. Comme les autres réglages d'outil ci-dessous, valable avant
    * `init()` et gardé d'un `setData` à l'autre.
    */
-  public setTool(tool: GraphToolId, options?: { annotationKind?: AnnotationToolKind }): void {
+  public setTool(tool: GraphToolId, options?: AnnotationToolOptions): void {
     this.toolset.setTool(tool, options);
   }
 
@@ -2201,6 +2204,11 @@ export class PixiApp {
 
   public setAnnotationsVisible(visible: boolean): void {
     this.toolset.setAnnotationsVisible(visible);
+  }
+
+  /** Met une annotation affichée en évidence (survol d'une liste), `null` : aucune. */
+  public highlightAnnotation(id: string | null): void {
+    this.toolset.highlightAnnotation(id);
   }
 
   /** Tracé « Avant ajustement » : relevés d'origine superposés, `null` pour le retirer. */

@@ -9,8 +9,8 @@ import {
 } from '@actograph/core';
 
 /**
- * `meta` de la chronique fusionnée : les annotations des sources, ou `undefined`
- * s'il n'y en a aucune. Elles suivent les relevés de leur source quand la fusion
+ * `meta` de la chronique fusionnée : les annotations des sources, leur synthèse
+ * et leur légende, ou `undefined` s'il n'y a rien. Elles suivent les relevés de leur source quand la fusion
  * les décale (`offsetMs`). Une ligne est retrouvée par la correspondance des
  * identifiants, à défaut par son nom.
  */
@@ -35,9 +35,12 @@ export function mergeAnnotationsMeta(
       itemIds,
     })),
   );
-  if (!merged.items.length && !merged.opaque.length) return undefined;
   const { state } = reconcileAnnotationRows(merged, mergedItems);
-  return { [ANNOTATIONS_META_KEY]: writeAnnotations(state) };
+  const written = writeAnnotations(state);
+  // Une synthèse ou une légende sans annotation est gardée elle aussi.
+  const empty = !merged.items.length && !merged.opaque.length;
+  if (empty && !written.summary && !written.legend) return undefined;
+  return { [ANNOTATIONS_META_KEY]: written };
 }
 
 function shiftAnnotations(

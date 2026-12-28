@@ -119,6 +119,21 @@ describe('examples of the guide', () => {
                 ),
               }
             : example;
+        // L'exemple modifie une annotation déjà posée : on la pose, et on prend son identifiant.
+        if (example.annotations?.update) {
+          await call('edit_chronicle', {
+            chronicleId,
+            annotations: {
+              add: [
+                { kind: 'note', at: '2026-12-14 09:30', text: 'Livraison' },
+              ],
+            },
+          });
+          const { annotations } = await call('get_chronicle', {
+            id: chronicleId,
+          });
+          example.annotations.update[0].id = annotations.items[0].id;
+        }
         await accepted(
           tool,
           example.op
