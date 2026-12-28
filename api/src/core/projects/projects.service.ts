@@ -96,8 +96,10 @@ function snapshot(
   observations: Observation[],
 ): Project {
   // Also invalidate a stale editor on trash/restore or a changed protocol.
+  // In the order of the project, which may differ from the one they were read in.
   const hash = createHash('sha256').update(entity.revision);
-  for (const o of observations)
+  const byId = new Map(observations.map((o) => [o.id, o]));
+  for (const o of data.members.flatMap((x) => byId.get(x.observationId) ?? []))
     hash.update(
       JSON.stringify([o.id, o.name, source(o).parcours, o.protocol?.items]),
     );
@@ -454,9 +456,11 @@ export class ProjectsService {
         ...new Set(group.map((x) => x.secondOf ?? x.observationId)),
       ];
       // Nobody changed this session: restoring the reference brings it all back.
+      // Without it the first coding counts: a new order must not elect another one.
       const untouched =
         hiddenIds.has(root) &&
         leads.length === 1 &&
+        !group[0].secondOf &&
         group.every(
           (x) =>
             !editedSeconds.has(x.observationId) &&
@@ -503,13 +507,17 @@ export class ProjectsService {
             },
           );
     }
+    // Same places as before, given to the members in their order: the ones in the
+    // trash keep theirs, and nothing moves unless the order changed.
+    const places = members
+      .map((x, i) => old.get(x.observationId)?.position ?? maxPosition + 1 + i)
+      .sort((a, b) => a - b);
     const rows = members.map(
       ({ observationId, values, secondOf, bindings, dormant }, i) => {
-        const prior = old.get(observationId);
         return {
           projectId,
           observationId,
-          position: prior?.position ?? maxPosition + 1 + i,
+          position: places[i],
           configuration: JSON.stringify({
             values,
             secondOf: dormantReference.get(observationId) ?? secondOf,
@@ -519,9 +527,13 @@ export class ProjectsService {
         };
       },
     );
-    const changed = rows.filter(
-      (r) => old.get(r.observationId)?.configuration !== r.configuration,
-    );
+    const changed = rows.filter((r) => {
+      const prior = old.get(r.observationId);
+      return (
+        prior?.configuration !== r.configuration ||
+        prior.position !== r.position
+      );
+    });
     const remove = [...active].filter((id) => !retained.has(id));
     for (const row of changed)
       if (old.has(row.observationId)) remove.push(row.observationId);

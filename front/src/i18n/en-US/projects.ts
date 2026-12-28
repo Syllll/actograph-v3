@@ -19,7 +19,7 @@ export default {
   one: 'Project',
   many: 'Projects',
   opened: 'Open project',
-  intro: 'Bring chronicles together and compare them',
+  intro: 'See chronicles together, or compare them',
   add: 'Add chronicles',
   export: 'Export project',
   close: 'Close project',
@@ -73,7 +73,7 @@ export default {
   modifiedOn: 'Modified on {date}',
   different: 'Nothing in common. You will see it next to the others, without comparison.',
   emptyTitle: 'This project is empty',
-  emptyHint: 'Add the chronicles you want to compare.',
+  emptyHint: 'Add the chronicles you want to see together or compare.',
   empty: 'No readings',
   unfinished: 'Not finished, so not counted in the statistics yet',
   parcours: 'This is a Pathway, in dates and years: not counted in the statistics',
@@ -91,6 +91,7 @@ export default {
   duration: 'Duration',
   compare: 'Compare by',
   compareHint: 'This choice also applies to the Comparison page.',
+  compareHintNone: 'This choice also applies to the Overview page.',
   notCounted: 'same session as “{name}”, not counted in the statistics',
   secondOfHint: 'Which chronicle records the same session as “{name}”? That one will count in the statistics. “{name}” will stay visible in the project.',
   newReference: 'The chronicle you removed was the one being counted. “{name}” is now counted in the statistics.',
@@ -231,6 +232,8 @@ export default {
   tolerance: 'Tolerance, in seconds',
   noSecond:
     'In this project, no chronicle was recorded by two observers. If that is the case, tap “Change the comparison” on the Comparison page, then choose “Two of us recorded the same session.”',
+  noSecondNone:
+    'In this project, no chronicle was recorded by two observers. If that is the case, tap “Compare groups” on the Overview page, then choose “Two of us recorded the same session.”',
   sameTime: 'of the time, the two observers recorded the same thing',
   kappa:
     'Agreement measure that allows for chance: 1 if the observers always agree, 0 if they agree no more than by chance (Cohen’s kappa).',

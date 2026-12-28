@@ -8,8 +8,8 @@
     :aria-label="$t('projects.display')"
   >
     <q-tooltip>{{ $t('projects.display') }}</q-tooltip>
-    <q-menu max-height="78vh">
-      <div class="options__menu">
+    <q-menu ref="menu" max-height="78vh" @show="reach" @hide="wanted = ''">
+      <div ref="content" class="options__menu">
         <section class="row items-center">
           <span class="col">{{ $t('projects.zoom') }}</span>
           <q-btn
@@ -85,6 +85,7 @@
             <span class="col">{{ n.name }}</span>
             <input
               type="color"
+              :data-color="n.key"
               :value="
                 display.colors[n.key] ?? colors.get(n.key)?.[0] ?? n.color
               "
@@ -177,9 +178,28 @@ export default defineComponent({
           categories: {},
         },
       }));
+    const menu = ref<{ show: () => void }>(),
+      content = ref<HTMLElement>(),
+      wanted = ref('');
     const height = ref(display.value.friezeHeight);
     watch(display, (d) => (height.value = d.friezeHeight));
     return {
+      menu,
+      content,
+      wanted,
+      /** Called by the page: opens the menu on the colour of one observable. */
+      open(key: string) {
+        wanted.value = key;
+        menu.value?.show();
+      },
+      reach() {
+        const input = [
+          ...(content.value?.querySelectorAll<HTMLElement>('[data-color]') ??
+            []),
+        ].find((el) => el.dataset.color === wanted.value);
+        input?.scrollIntoView({ block: 'center' });
+        input?.focus();
+      },
       view,
       display,
       own,

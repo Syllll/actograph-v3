@@ -341,6 +341,8 @@ export default defineComponent({
     existing: Boolean,
     loading: Boolean,
     canUndo: Boolean,
+    /** Chronicles in the order of the project, followed by a list without groups. */
+    order: { type: Array as PropType<number[]>, default: undefined },
   },
   emits: ['change', 'undo', 'need', 'open', 'copy'],
   setup(props, { emit }) {
@@ -365,6 +367,16 @@ export default defineComponent({
       list.sort((x, y) =>
         x.name.localeCompare(y.name, locale.value, { numeric: true })
       );
+    const rank = computed(() => {
+      const order = props.a.kind === 'none' ? props.order ?? [] : [];
+      return new Map(order.map((id, i) => [id, i]));
+    });
+    /** By name, unless the project has its own order. The new ones come last. */
+    const inOrder = (list: ProjectCandidate[]) => {
+      const at = (o: ProjectCandidate) =>
+        rank.value.get(o.id) ?? rank.value.size;
+      return sort(list).sort((x, y) => at(x) - at(y));
+    };
     const chronicles = (ids: number[]) =>
       ids.flatMap((id) => byId.value.get(id) ?? []);
     /** The other observers come right after the counted chronicle. */
@@ -375,8 +387,11 @@ export default defineComponent({
         const counted = inBox(props.a, box).filter((id) => !props.a.second[id]);
         groups.set(
           box,
-          sort(chronicles(counted))
-            .flatMap((o) => [o, ...sort(chronicles(followers(props.a, o.id)))])
+          inOrder(chronicles(counted))
+            .flatMap((o) => [
+              o,
+              ...inOrder(chronicles(followers(props.a, o.id))),
+            ])
             .filter((o) => projectName(o.name).includes(text))
         );
       }

@@ -92,6 +92,8 @@ export interface PixiAppOptions {
   createPatternTexture?: (canvas: HTMLCanvasElement) => Texture;
 }
 
+const MIN_AXIS_STRETCH = 0.25;
+
 /** Zone du tracé imposée par un hôte qui dessine lui-même l'axe du temps (px et ms). */
 export interface GraphHostFrame {
   left: number;
@@ -283,6 +285,8 @@ export class PixiApp {
 
   /** Zone imposée par l'hôte : l'axe du temps n'est alors pas exporté (voir `exportHostRow`). */
   private hostFrame: GraphHostFrame | null = null;
+  /** Hauteur voulue par l'hôte, de 0,3 à 1 (1 hors hôte). Déjà comprise dans `axisStretch.y`. */
+  private hostScale = 1;
 
   /** Outils du graphe et leurs calques, créés par `init()`. */
   private readonly toolset = new GraphToolset(this.createToolScene());
@@ -319,7 +323,7 @@ export class PixiApp {
   private axisStretch = {
     x: 1,
     y: 1,
-    minStretch: 0.25,
+    minStretch: MIN_AXIS_STRETCH,
     maxStretch: 4,
   };
 
@@ -1469,7 +1473,8 @@ export class PixiApp {
     ];
     this.friezeLabelOverlay.sync(candidates, {
       mode,
-      fontSize: normalizeAxisFontSize(this.graphRenderOptions.yAxisFontSize),
+      fontSize: this.hostFrame
+        ? this.yAxis.getLabelFontSize() : normalizeAxisFontSize(this.graphRenderOptions.yAxisFontSize),
       recreate,
     });
   }
@@ -2606,10 +2611,7 @@ export class PixiApp {
       return Promise.resolve();
     }
 
-    const stretch = { x: this.axisStretch.x, y: this.axisStretch.y };
-    this.yAxis.setAxisStretch(stretch);
-    this.xAxis.setAxisStretch(stretch);
-    this.dataArea.setAxisStretch(stretch);
+    this.shareAxisStretch();
 
     if (!this.isInteractive) {
       return Promise.resolve();
@@ -2618,6 +2620,17 @@ export class PixiApp {
       return Promise.resolve();
     }
     return this.draw();
+  }
+
+  private shareAxisStretch(): void {
+    const stretch = {
+      x: this.axisStretch.x,
+      y: this.axisStretch.y,
+      ...(this.hostScale !== 1 && { hostScale: this.hostScale }),
+    };
+    this.yAxis.setAxisStretch(stretch);
+    this.xAxis.setAxisStretch(stretch);
+    this.dataArea.setAxisStretch(stretch);
   }
 
   public getAxisStretch(): { x: number; y: number } {
@@ -2679,9 +2692,15 @@ export class PixiApp {
    * Place le tracé entre deux abscisses et sur une échelle de temps communes à
    * plusieurs chroniques, chacune gardant ses lignes, ses modes, ses couleurs
    * et ses hauteurs. Pour un moteur non interactif. Ne dessine pas.
+   * `scale` (0,3 à 1) réduit la hauteur de tout le tracé : l'hôte le compte
+   * aussi dans l'étirement vertical qu'il donne ensuite.
    */
-  public setHostFrame(frame: GraphHostFrame): void {
+  public setHostFrame(frame: GraphHostFrame, scale = 1): void {
     this.hostFrame = frame;
+    this.hostScale = scale;
+    this.axisStretch.minStretch = MIN_AXIS_STRETCH * scale;
+    this.yAxis.setHostScale(scale);
+    this.shareAxisStretch();
     this.yAxis.setMinOffsetX(frame.left);
     this.xAxis.setHostRange({ startMs: frame.startMs, endMs: frame.endMs });
     // L'axe X s'arrête à 90 % de la largeur, 20 px avant sa flèche.

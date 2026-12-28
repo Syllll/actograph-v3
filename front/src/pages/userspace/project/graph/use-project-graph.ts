@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, ref, watch, nextTick, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { ProjectRow } from '@actograph/core';
+import { PROJECT_GRAPH_SCALE_MIN, projectGraphScale, type ProjectRow } from '@actograph/core';
 import { useLicense } from 'src/composables/use-license';
 import { CHRONOMETER_T0 } from 'src/utils/chronometer.constants';
 import { useProjects } from 'src/composables/use-projects';
@@ -8,10 +8,11 @@ import { view, project } from 'src/composables/use-projects/data';
 import { chronicleDisplay } from './chronicle';
 import {
   AXIS_HEIGHT,
-  EXPORT_HEADS,
   axis,
   bounds,
+  fitScale,
   graphGroups,
+  headsFor,
   layout,
   position,
   shortLabels,
@@ -60,25 +61,30 @@ export function useProjectGraph({ only, outer }: Options) {
   // An exported image always holds the whole graphs.
   const alone = computed(() => (exporting.value ? '' : only.value));
   const own = computed(() => chronicleDisplay(view.value, display.value, alone.value));
+  /** Height of the graphs, in percent of their own. */
+  const percent = computed(() => projectGraphScale(display.value));
   // Everything a drawing depends on, apart from the time scale.
   const settings = computed(() => {
     const { friezeHeight, colors, categories } = display.value;
+    const height = percent.value;
     const ids = view.value.rows.map((r) => r.observationId);
-    return JSON.stringify([friezeHeight, colors, categories, view.value.protocol.data.links, ids, alone.value]);
+    return JSON.stringify([height, friezeHeight, colors, categories, view.value.protocol.data.links, ids, alone.value]);
   });
-  const sizeOf = (row: ProjectRow) => graphs.size(row, own.value, settings.value);
+  const sizeOf = (row: ProjectRow) => graphs.size(row, own.value, settings.value, percent.value / 100);
   /** A chronicle name and its figures no longer fit on one line. */
   const narrow = computed(() => width.value < 520);
-  const chart = computed(() =>
+  const place = (percent: number, heightOf: (row: ProjectRow) => number) =>
     layout(
       view.value,
       display.value.base,
       exporting.value ? new Set() : closed.value,
       { unset: t('compare.unsorted'), left: t('projects.leftOut') },
-      (row) => (graphs.engine.value ? sizeOf(row).bottom : 0),
+      heightOf,
       exporting.value ? undefined : labels.value,
-      exporting.value ? EXPORT_HEADS : { group: 36, name: narrow.value ? 48 : 30 }
-    )
+      headsFor(percent, { narrow: narrow.value, printed: exporting.value })
+    );
+  const chart = computed(() =>
+    place(percent.value, (row) => (graphs.engine.value ? sizeOf(row).bottom : 0))
   );
   const placed = computed(() => chart.value.blocks.flatMap((g) => g.rows));
   // One vertical axis for all: the widest names decide.
@@ -91,6 +97,9 @@ export function useProjectGraph({ only, outer }: Options) {
   );
   const scale = computed(() => axis(drawWidth.value, range.value ?? all.value, left.value));
   const scroller = ref<HTMLElement>(),
+    /** The white sheet, and the legend at its bottom. */
+    sheet = ref<HTMLElement>(),
+    key = ref<HTMLElement>(),
     svg = ref<SVGSVGElement>(),
     top = ref(0),
     bottom = ref(700);
@@ -107,7 +116,39 @@ export function useProjectGraph({ only, outer }: Options) {
     width.value = Math.max(s.width, 225);
     seen();
   };
+  /** Scroll position of the top of the graphs. */
+  const start = (el: HTMLElement, drawing: Element) =>
+    el.scrollTop + drawing.getBoundingClientRect().top - el.getBoundingClientRect().top;
+  // Another height keeps the same chronicle at the top of the screen.
+  watch(
+    [percent, chart],
+    ([now, { blocks }], [before, old]) => {
+      const el = outer.value ?? scroller.value;
+      if (now === before || !el || !svg.value || top.value <= 0) return;
+      const first = old.blocks.flatMap((g) => g.rows).find((r) => r.y + r.height > top.value);
+      const row = blocks
+        .flatMap((g) => g.rows)
+        .find((r) => r.row.observationId === first?.row.observationId);
+      if (!first || !row) return;
+      const part = Math.max(0, (top.value - first.y) / first.height);
+      el.scrollTop = start(el, svg.value) + row.y + part * row.height;
+    },
+    { flush: 'post' }
+  );
   watch(chart, seen, { flush: 'post' });
+  /** Height at which every chronicle can be seen without scrolling. */
+  function fitHeight() {
+    const el = outer.value ?? sheet.value;
+    if (!graphs.engine.value || !el) return;
+    // Below the graphs: the time axis, then the legend when it does not scroll with them.
+    const bar = (scroller.value?.offsetHeight ?? 0) - (scroller.value?.clientHeight ?? 0);
+    const under = AXIS_HEIGHT + 6 + bar + (outer.value ? 0 : key.value?.offsetHeight ?? 0);
+    return fitScale(
+      el.clientHeight - under,
+      (n) => place(n, (row) => graphs.bottomAt(row, own.value, n / 100)).height,
+      PROJECT_GRAPH_SCALE_MIN
+    );
+  }
   const follow = (el: HTMLElement | undefined, on: boolean) =>
     el?.[on ? 'addEventListener' : 'removeEventListener']('scroll', seen, { passive: true });
   watch(
@@ -130,15 +171,20 @@ export function useProjectGraph({ only, outer }: Options) {
     const el = outer.value ?? scroller.value,
       row = placed.value.find((r) => r.row.observationId === id);
     if (!el || !svg.value) return;
-    const start = el.scrollTop + svg.value.getBoundingClientRect().top - el.getBoundingClientRect().top;
-    el.scrollTo({ top: start + (row ? row.y - 44 : 0), behavior: 'smooth' });
+    el.scrollTo({ top: start(el, svg.value) + (row ? row.y - 44 : 0), behavior: 'smooth' });
   }
   const below = computed(() => placed.value.filter((r) => r.y > bottom.value).length);
   const near = computed(() =>
     placed.value.filter((r) => r.y + r.height >= top.value - 200 && r.y < bottom.value + 200)
   );
   const drawRows = (list: ProjectRow[]) =>
-    graphs.draw(list, { base: display.value.base, scale: scale.value, display: own.value, settings: settings.value });
+    graphs.draw(list, {
+      base: display.value.base,
+      scale: scale.value,
+      display: own.value,
+      settings: settings.value,
+      height: percent.value / 100,
+    });
   watch(
     [() => near.value.map((r) => r.row.observationId).join(), scale, own, graphs.engine],
     () => {
@@ -229,7 +275,11 @@ export function useProjectGraph({ only, outer }: Options) {
     toggle,
     foldAll,
     reveal,
+    percent,
+    fitHeight,
     scroller,
+    sheet,
+    key,
     top,
     bottom,
     seen,

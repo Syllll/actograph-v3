@@ -99,6 +99,36 @@ it('lists the pages in the order of the menu', () => {
   ]);
 });
 
+it('names the pages after what the project does', () => {
+  const menu = (change: object) => {
+    // What an earlier test loaded.
+    useProjects().forget();
+    snapshot.value = {
+      project: { ...project, ...change },
+      chronicles: [],
+      duplicates: [],
+    } as never;
+    return useProjects().steps.value.map((s) => s.label);
+  };
+  const others = ['projects.statistics', 'compare.words'];
+  expect(menu({ ungrouped: 'none' })).toEqual([
+    'compare.navNone',
+    'projects.chronicles',
+    ...others,
+  ]);
+  expect(useProjects().steps.value[0].short).toBe('compare.navNoneShort');
+  for (const change of [
+    { ungrouped: 'duo' },
+    {
+      groupBy: 'avant',
+      criteria: [{ id: 'avant', name: 'A', values: [] }],
+    },
+  ]) {
+    expect(menu(change)).toEqual(['compare.nav', 'compare.arrange', ...others]);
+    expect(useProjects().steps.value[0].short).toBe('compare.nav');
+  }
+});
+
 it.each([
   ['project_compare', 'user_analyse'],
   ['project_statistics', 'user_statistics'],

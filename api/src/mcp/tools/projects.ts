@@ -60,7 +60,7 @@ const edit: McpToolDefinition<EditRequest> = {
         items: {
           type: 'object',
           description:
-            'Partial project edit: name, description, add/remove (chronicle ids), criteria (comparisons with their groups), groupBy, assignments (group of each chronicle), session (several observers, the reference counts), separate (different situations), ungrouped (duo or none, when there are no groups), settings, display, link or split. See guide for shapes and replacement rules.',
+            'Partial project edit: name, description, add/remove (chronicle ids), criteria (comparisons with their groups), groupBy, assignments (group of each chronicle), session (several observers, the reference counts), separate (different situations), ungrouped (duo or none, when there are no groups), order (all chronicle ids, top to bottom), settings, display (scale: graph height, 30 to 100%), link or split. See guide for shapes and replacement rules.',
         },
       },
       requestId: text,

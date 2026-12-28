@@ -271,6 +271,163 @@ describe('projects service', () => {
     ]);
   });
 
+  it('keeps the order chosen by the user everywhere, around chronicles in the trash', async () => {
+    const all: number[] = [];
+    for (const name of ['A', 'B', 'C', 'D', 'E'])
+      all.push(await chronicle(name));
+    const [a, b, c, d, e] = all;
+    const p = await service.run((m) =>
+      service.create(m, user.id, {
+        name: 'P',
+        add: [a, b, c, d],
+        order: [b, a, c, d],
+        session: { reference: a, others: [b] },
+      }),
+    );
+    const ids = (x: { members: { observationId: number }[] }) =>
+      x.members.map((r) => r.observationId);
+    const read = () => service.run((m) => service.read(m, user.id, p.id));
+    /** The order as each way of reading the project gives it. */
+    const order = async () => {
+      const { project, sources } = await read();
+      expect(sources.map((o) => o.id)).toEqual(ids(project));
+      const analysis = await service.run((m) =>
+        service.analysis(m, user.id, p.id, true),
+      );
+      expect(ids(analysis.project)).toEqual(ids(project));
+      expect(analysis.chronicles.map((o) => o.id)).toEqual(ids(project));
+      const listed = await service.list(db.manager, user.id);
+      expect(listed.find((x) => x.id === p.id)?.observationIds).toEqual(
+        ids(project),
+      );
+      return ids(project);
+    };
+    const edit = async (change: object) => {
+      const { project } = await read();
+      const saved = await service.run((m) =>
+        service.update(m, user.id, p.id, project.revision, change),
+      );
+      // The answer can be edited again without reading the project first.
+      expect((await read()).project.revision).toBe(saved.revision);
+      return ids(saved);
+    };
+    expect((await read()).project.revision).toBe(p.revision);
+    expect(await order()).toEqual([b, a, c, d]);
+    expect(await edit({ order: [d, a, b, c] })).toEqual([d, a, b, c]);
+    expect(await order()).toEqual([d, a, b, c]);
+    await edit({ name: 'Q' });
+    expect(await order()).toEqual([d, a, b, c]);
+
+    await db.manager.softDelete(Observation, a);
+    expect(await edit({ order: [c, b, d] })).toEqual([c, b, d]);
+    expect(await order()).toEqual([c, b, d]);
+    expect(await edit({ add: [e], order: [e, d, c, b] })).toEqual([e, d, c, b]);
+    expect(await order()).toEqual([e, d, c, b]);
+    await db.manager.restore(Observation, a);
+    // Second place, as before.
+    expect(await order()).toEqual([e, a, d, c, b]);
+    const { project } = await read();
+    expect(project.members.map((x) => x.secondOf)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      a,
+    ]);
+
+    const copy = await service.run((m) =>
+      service.copy(m, user.id, p.id, project.revision, 'Copie'),
+    );
+    expect(ids(copy)).toEqual([e, a, d, c, b]);
+    const copied = await service.run((m) => service.read(m, user.id, copy.id));
+    expect(ids(copied.project)).toEqual([e, a, d, c, b]);
+
+    const text = await service.run((m) => service.exportFile(m, user.id, p.id));
+    const names = ['E', 'A', 'D', 'C', 'B'];
+    const file = projectFiles.readProjectFile(text);
+    expect(file.project.members.map((x) => x.name)).toEqual(names);
+    const imported = await service.run((m) =>
+      service.importFile(m, user.id, file),
+    );
+    const back = await service.run((m) =>
+      service.read(m, user.id, imported.id),
+    );
+    expect(back.sources.map((o) => o.name)).toEqual(
+      names.map((name) => name + ' (2)'),
+    );
+    await expect(edit({ order: [a, b] })).rejects.toThrow('PROJECT_INVALID');
+    expect(await order()).toEqual([e, a, d, c, b]);
+  });
+
+  it('never changes which chronicle counts when the order changes', async () => {
+    const ids: number[] = [];
+    for (const name of ['A', 'B', 'C']) ids.push(await chronicle(name));
+    const [a, b, c] = ids;
+    const p = await service.run((m) =>
+      service.create(m, user.id, {
+        name: 'P',
+        add: ids,
+        session: { reference: a, others: [b, c] },
+      }),
+    );
+    const members = async () => {
+      const { project } = await service.run((m) =>
+        service.read(m, user.id, p.id),
+      );
+      return project.members.map((x) => [x.observationId, x.secondOf]);
+    };
+    const edit = async (change: object) => {
+      const { project } = await service.run((m) =>
+        service.read(m, user.id, p.id),
+      );
+      await service.run((m) =>
+        service.update(m, user.id, p.id, project.revision, change),
+      );
+    };
+    await edit({ order: [b, a, c] });
+    expect(await members()).toEqual([
+      [b, a],
+      [a, null],
+      [c, a],
+    ]);
+    await db.manager.softDelete(Observation, a);
+    // The replacement stays first: the reference comes back as before.
+    await edit({ order: [b, c] });
+    await db.manager.restore(Observation, a);
+    expect((await members()).map((x) => x[1])).toEqual([a, null, a]);
+    // Another coding is placed before it: the replacement keeps counting.
+    await db.manager.softDelete(Observation, a);
+    await edit({ order: [c, b] });
+    expect(await members()).toEqual([
+      [c, b],
+      [b, null],
+    ]);
+    await db.manager.restore(Observation, a);
+    expect(await members()).toEqual([
+      [c, b],
+      [a, b],
+      [b, null],
+    ]);
+  });
+
+  it('stores the height of the graphs only when it is not the full one', async () => {
+    const a = await chronicle('A');
+    const p = await service.run((m) =>
+      service.create(m, user.id, { name: 'P', add: [a] }),
+    );
+    const save = async (scale: number) => {
+      const read = () => service.run((m) => service.read(m, user.id, p.id));
+      const { project } = await read();
+      const display = { ...project.display, scale };
+      await service.run((m) =>
+        service.update(m, user.id, p.id, project.revision, { display }),
+      );
+      return (await read()).project.display;
+    };
+    expect((await save(60)).scale).toBe(60);
+    expect(await save(100)).toEqual(p.display);
+  });
+
   it('checks the web export size including project settings and bindings', async () => {
     const a = await chronicle('A');
     const p = await service.run((m) =>

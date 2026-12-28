@@ -4,9 +4,12 @@ import {
   ProjectSource,
   ProjectLabel,
   ProjectError,
+  ProjectMember,
   check,
+  required,
   projectName,
   separateSets,
+  PROJECT_GRAPH_SCALE_MIN,
 } from './model';
 import { projectColor, reconcileProject } from './protocol';
 import { joinSession, resolveSessions, separateSessions } from './sessions';
@@ -118,7 +121,7 @@ export function validateData(p: ProjectData, maxMembers = 300) {
       typeof p.settings.includeSessionGaps === 'boolean',
   );
   const d = p.display;
-  fields(d, 'base height friezeHeight colors categories');
+  fields(d, 'base height friezeHeight colors categories scale');
   check(
     (d.base === 'start' || d.base === 'clock') &&
       Number.isInteger(d.height) &&
@@ -131,6 +134,8 @@ export function validateData(p: ProjectData, maxMembers = 300) {
         d.friezeHeight >= MIN_GRAPH_FRIEZE_HEIGHT &&
         d.friezeHeight <= MAX_GRAPH_FRIEZE_HEIGHT,
     );
+  if (d.scale !== undefined)
+    check(Number.isInteger(d.scale) && d.scale >= PROJECT_GRAPH_SCALE_MIN && d.scale <= 100);
   record(d.colors);
   record(d.categories);
   for (const color of Object.values(d.colors))
@@ -145,7 +150,7 @@ export function validateData(p: ProjectData, maxMembers = 300) {
 export function projectEditIds(edit: ProjectEdit) {
   fields(
     edit,
-    'name description add remove criteria groupBy assignments session separate ungrouped settings display link split',
+    'name description add remove criteria groupBy assignments session separate ungrouped order settings display link split',
   );
   if (edit.session !== undefined) {
     fields(edit.session, 'reference others');
@@ -160,6 +165,7 @@ export function projectEditIds(edit: ProjectEdit) {
     edit.remove,
     edit.split?.observationIds,
     edit.session?.others,
+    edit.order,
     ...sets,
   ]) {
     if (list !== undefined)
@@ -181,6 +187,13 @@ function separate(sets: ProjectData['separate'], removed: Set<number>) {
   return left.length ? { separate: left } : {};
 }
 
+/** The members in the order of the user, who lists each of them once. */
+function ordered(members: ProjectMember[], order: number[]) {
+  const byId = new Map(members.map((m) => [m.observationId, m]));
+  check(order.length === members.length);
+  return order.map((id) => required(byId.get(id)));
+}
+
 /** Return a new snapshot. Never accept bindings, nextKey or links from a PATCH. */
 export function editProject(
   input: ProjectData,
@@ -196,9 +209,10 @@ export function editProject(
     check(!ids.has(id) && sourceMap.has(id));
     if (sourceMap.get(id)?.parcours) throw new ProjectError('PROJECT_PARCOURS');
   }
-  const members = resolveSessions(input.members, (id) => ids.has(id) && !removed.has(id));
+  let members = resolveSessions(input.members, (id) => ids.has(id) && !removed.has(id));
   for (const observationId of add)
     members.push({ observationId, values: {}, secondOf: null, bindings: [] });
+  if (edit.order) members = ordered(members, edit.order);
   const { name, description, groupBy, settings, display, links, nextKey } = input;
   const p = {
     name,
@@ -225,6 +239,11 @@ export function editProject(
     if (key in edit) Object.assign(p, { [key]: edit[key] });
   }
   if (edit.ungrouped === null) delete p.ungrouped;
+  // The full height is the absence of a choice, which earlier versions can read.
+  if (edit.display?.scale === 100) {
+    p.display = { ...edit.display };
+    delete p.display.scale;
+  }
   const criteria = criteriaMap(p);
   if (edit.groupBy === undefined && p.groupBy && !criteria.has(p.groupBy)) p.groupBy = null;
   for (const m of members)

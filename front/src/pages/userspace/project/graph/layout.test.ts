@@ -1,4 +1,16 @@
-import { axis, bounds, layout, markPaths, position, recordedName, segmentAt, shortLabels } from './layout';
+import {
+  axis,
+  bounds,
+  fitScale,
+  headsFor,
+  layout,
+  markPaths,
+  position,
+  recordedName,
+  segmentAt,
+  shortLabels,
+  type Heads,
+} from './layout';
 import {
   emptyProject,
   analyzeProject,
@@ -149,20 +161,44 @@ it('shortens names, never into duplicates inside a group', () => {
   ).toEqual(['Poste 1, avant', 'Poste 1, avant']);
   expect(names([{ name: null, rows: [row(1, 'Seule')] }])).toEqual(['Seule']);
 });
-it('has no title for a project without groups on screen, always one in an exported image', () => {
+it('has no title for a project without groups, on screen as in an exported image', () => {
   const view = fixture(2);
-  const of = (heads?: { group: number; name: number }) =>
+  const of = (heads?: Heads) =>
     layout(view, 'start', new Set(), titles, () => 100, undefined, heads).blocks[0];
-  expect(of({ group: 36, name: 30 })).toMatchObject({
-    y: 0,
-    head: 0,
-    rows: [{ y: 4, graphY: 34 }, {}],
-  });
-  expect(of()).toMatchObject({
-    y: 10,
+  expect(of(headsFor(100))).toMatchObject({ y: 0, head: 0, rows: [{ y: 4, graphY: 34, height: 144 }, {}] });
+  expect(of()).toMatchObject({ y: 10, head: 0, rows: [{ y: 14, graphY: 38, height: 138 }, {}] });
+});
+it('keeps the title of the groups in an exported image', () => {
+  const view = fixture(2);
+  const [group] = view.groups;
+  const grouped = { ...view, groups: [{ ...group, key: 'b1', name: 'Matin' }] };
+  expect(layout(grouped, 'start', new Set(), titles, () => 100).blocks[0]).toMatchObject({
+    name: 'Matin',
     head: 26,
-    rows: [{ y: 40, graphY: 64 }, {}],
+    rows: [{ y: 40 }, {}],
   });
+});
+it('tightens what surrounds the graphs only when they are small', () => {
+  for (const printed of [false, true]) {
+    expect(headsFor(60, { printed })).toEqual(headsFor(100, { printed }));
+    const [small, own] = [headsFor(55, { printed }), headsFor(100, { printed })];
+    expect(small.name + small.gap).toBeLessThan(own.name + own.gap);
+  }
+  // A name and its date stay on two lines of 18 px.
+  expect(headsFor(30, { narrow: true }).name).toBeGreaterThanOrEqual(36);
+});
+it('finds the largest height that shows everything', () => {
+  const sixDays = (n: number) => 6 * (n * 4 + 20);
+  // As a search one by one would.
+  for (let room = 700; room < 2700; room += 37) {
+    const all = Array.from({ length: 15 }, (_, i) => 30 + 5 * i).filter((n) => sixDays(n) <= room);
+    expect(fitScale(room, sixDays, 30)).toEqual(
+      all.length ? { percent: Math.max(...all), fits: true } : { percent: 30, fits: false }
+    );
+  }
+  const measured = jest.fn(sixDays);
+  fitScale(1500, measured, 30);
+  expect(measured.mock.calls.length).toBeLessThan(6);
 });
 it('points out moments without covering the axis, and hides the rest of the time', () => {
   const [row] = fixture(1).rows;

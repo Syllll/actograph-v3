@@ -1,6 +1,7 @@
 import {
   isCategoryVisible,
   mergeGraphPreferences,
+  projectGraphScale,
   projectImposedMode,
   resolveGraphColor,
   type IGraphPreferences,
@@ -12,9 +13,21 @@ import {
 
 /** Something of the display was chosen for the whole project. */
 export const hasOwnDisplay = (d: ProjectDisplay) =>
+  projectGraphScale(d) !== 100 ||
   d.friezeHeight !== undefined ||
   Object.keys(d.colors).length > 0 ||
   Object.values(d.categories).some((c) => !c.visible || projectImposedMode(c) !== undefined);
+
+/** At 100 %, nothing is kept: the graphs have their own height. */
+export function withGraphScale({ scale: _, ...display }: ProjectDisplay, percent: number): ProjectDisplay {
+  return percent === 100 ? display : { ...display, scale: percent };
+}
+
+/** Observables drawn in several colours, as in their chronicles. */
+export const differentColors = (legend: { codes: { key: string; name: string; colors: string[] }[] }[]) =>
+  legend
+    .flatMap((c) => c.codes)
+    .filter((n) => new Set(n.colors.map((color) => color.toLowerCase())).size > 1);
 
 /**
  * Each chronicle is drawn as in its own graph: its lines, friezes, colours and

@@ -586,4 +586,26 @@ describe('projects through MCP', () => {
     ).toBe('UNDO_EXPIRED');
     expect(history[0].canUndo).toBe(true);
   });
+  it('orders the chronicles and reduces the graphs, then undoes it', async () => {
+    let p = await call('edit_project', create());
+    const order = async () =>
+      (await get(p)).chronicles.map((x: { id: string }) => x.id);
+    const { display } = await get(p);
+    expect(await order()).toEqual([a, b]);
+    p = await edit(
+      p,
+      { order: [b, a] },
+      { display: { ...display, scale: 50 } },
+    );
+    expect(await order()).toEqual([b, a]);
+    expect((await get(p)).display.scale).toBe(50);
+    for (const wrong of [[b], [b, b], [b, 'web-1'], [b, 7]])
+      await call(
+        'edit_project',
+        { action: 'edit', ...ref(p), operations: [{ order: wrong }] },
+        true,
+      );
+    await call('undo', { projectId: p.projectId });
+    expect(await order()).toEqual([a, b]);
+  });
 });

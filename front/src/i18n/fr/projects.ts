@@ -19,7 +19,7 @@ export default {
   one: 'Projet',
   many: 'Projets',
   opened: 'Projet ouvert',
-  intro: 'Réunir et comparer des chroniques',
+  intro: 'Voir des chroniques ensemble, ou les comparer',
   add: 'Ajouter des chroniques',
   export: 'Exporter le projet',
   close: 'Fermer le projet',
@@ -73,7 +73,7 @@ export default {
   modifiedOn: 'Modifiée le {date}',
   different: 'Rien en commun. Vous la verrez à côté des autres, sans comparaison.',
   emptyTitle: 'Ce projet est vide',
-  emptyHint: 'Ajoutez les chroniques que vous voulez comparer.',
+  emptyHint: 'Ajoutez les chroniques que vous voulez voir ensemble ou comparer.',
   empty: 'Aucun relevé',
   unfinished: 'Pas terminée, donc pas encore comptée dans les statistiques',
   parcours: 'C’est un Parcours, en dates et en années : pas compté dans les statistiques',
@@ -91,6 +91,7 @@ export default {
   duration: 'Durée',
   compare: 'Comparer selon',
   compareHint: 'Ce choix vaut aussi pour la page Comparaison.',
+  compareHintNone: 'Ce choix vaut aussi pour la page Vue d’ensemble.',
   notCounted: 'même séance que « {name} », pas comptée dans les statistiques',
   secondOfHint: 'Quelle chronique note la même séance que « {name} » ? C’est elle qui comptera dans les statistiques. « {name} » restera visible dans le projet.',
   newReference: 'La chronique retirée était celle qui était comptée. C’est maintenant « {name} » qui est comptée dans les statistiques.',
@@ -231,6 +232,8 @@ export default {
   tolerance: 'Écart toléré, en secondes',
   noSecond:
     'Dans ce projet, aucune chronique n’a été notée par deux observateurs. Si c’est le cas, touchez « Changer de comparaison » dans la page Comparaison, puis choisissez « Nous étions deux à noter la même séance. »',
+  noSecondNone:
+    'Dans ce projet, aucune chronique n’a été notée par deux observateurs. Si c’est le cas, touchez « Comparer des groupes » dans la page Vue d’ensemble, puis choisissez « Nous étions deux à noter la même séance. »',
   sameTime: 'du temps, les deux observateurs ont noté la même chose',
   kappa:
     'Mesure d’accord qui tient compte du hasard : 1 si les observateurs sont toujours d’accord, 0 s’ils ne le sont pas plus que par hasard (kappa de Cohen).',
