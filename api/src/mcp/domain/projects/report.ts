@@ -69,13 +69,16 @@ export function paged(
   }
 }
 
+/** `grouped` : le projet compare des groupes (`groupBy` non nul). */
 export function projectWarnings(
   view: ProjectAnalysis,
   duplicates: ProjectDuplicate[],
+  grouped: boolean,
 ) {
   const { smallSample, uneven, own, lines, rows, protocol } = view;
   const warnings = [];
-  if (smallSample) warnings.push(messages.PROJECT_SMALL_SAMPLE);
+  // Sans groupes, rien n'est comparé : la remarque sur les groupes n'a pas lieu.
+  if (smallSample && grouped) warnings.push(messages.PROJECT_SMALL_SAMPLE);
   if (
     uneven ||
     lines.some(
@@ -248,7 +251,7 @@ export function report(
     comparison: projectKind({ ...project, groupBy }),
     groupBy,
     warnings: [
-      ...projectWarnings(view, duplicates),
+      ...projectWarnings(view, duplicates, groupBy !== null),
       ...(unreadable.length
         ? [
             `${unreadable.length} chronicle(s) have an unreadable protocol and are treated as having none. Tell the user to fix or remove them in ActoGraph.`,

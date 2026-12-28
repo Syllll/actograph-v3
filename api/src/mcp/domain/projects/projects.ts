@@ -224,6 +224,7 @@ export class McpProjects {
               warnings = projectWarnings(
                 analyzeProject(data, chronicles),
                 projectDuplicates(data, chronicles),
+                data.groupBy !== null,
               );
             } else {
               if (action === 'create')
@@ -262,6 +263,7 @@ export class McpProjects {
               warnings = projectWarnings(
                 analyzeProject(analysis.project, analysis.chronicles),
                 analysis.duplicates,
+                analysis.project.groupBy !== null,
               );
             }
           }

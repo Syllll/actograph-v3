@@ -608,4 +608,25 @@ describe('projects through MCP', () => {
     await call('undo', { projectId: p.projectId });
     expect(await order()).toEqual([a, b]);
   });
+  it('does not speak of groups in a project that only shows chronicles together', async () => {
+    const few = 'few chronicles per group';
+    const compared = await call('edit_project', create());
+    expect(compared.warnings.join(' ')).toContain(few);
+    const together = {
+      action: 'create',
+      name: 'Days',
+      operations: [{ add: [a, b], groupBy: null, ungrouped: 'none' }],
+    };
+    const trial = await call('edit_project', { ...together, dryRun: true });
+    const p = await call('edit_project', together);
+    const read = await get(p);
+    expect(read.comparison).toBe('none');
+    for (const { warnings } of [trial, p, read])
+      expect(warnings.join(' ')).not.toContain(few);
+    // Demander une comparaison la ramène.
+    const stats = await call('get_project_statistics', {
+      projectId: compared.projectId,
+    });
+    expect(stats.warnings.join(' ')).toContain(few);
+  });
 });

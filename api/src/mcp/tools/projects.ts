@@ -35,9 +35,9 @@ function read<T>(
 
 const edit: McpToolDefinition<EditRequest> = {
   name: 'edit_project',
-  title: 'Change a comparison project',
+  title: 'Change a project',
   description:
-    'Create, edit, copy or delete a project (projet). Never changes chronicles. Send name for create/copy, projectId and current revision from get_project except for create. Operations on create/edit run in order, all or none. Read actograph_guide topic projects first. Ask the user what they compare, which chronicle goes in which group, which one counts when two observers recorded one session, and whether two names mean the same thing. Never guess. Only deletion needs confirmation: show sayToUser and wait for a new explicit yes before retrying with confirmationTicket.',
+    'Create, edit, copy or delete a project (projet). Never changes chronicles. Send name for create/copy, projectId and current revision from get_project except for create. Operations on create/edit run in order, all or none. Read actograph_guide topic projects first. Ask the user whether they only want to see chronicles together or compare them, what they compare, which chronicle goes in which group, which one counts when two observers recorded one session, and whether two names mean the same thing. Never guess. Only deletion needs confirmation: show sayToUser and wait for a new explicit yes before retrying with confirmationTicket.',
   kind: 'write',
   annotations: {
     readOnlyHint: false,
@@ -77,7 +77,7 @@ export const PROJECT_TOOLS = [
   read<Page & { chronicleId?: string }>(
     'list_projects',
     'List projects',
-    'List comparison projects (projets), optionally containing one chronicle. Continue with offset=nextOffset.',
+    'List projects (projets), which show chronicles together, compared in groups or not, optionally containing one chronicle. Continue with offset=nextOffset.',
     { chronicleId: text, ...page },
     async (ctx, input, { write }) => ({
       structured: await write.projects.list(ctx, input),
@@ -86,7 +86,7 @@ export const PROJECT_TOOLS = [
   read<Report>(
     'get_project',
     'Read a project',
-    'Read the comparison, its groups, chronicles with their status, combined protocol, matches and the questions to ask the user (duplicates, nameQuestions). Continue all lists with offset=nextOffset.',
+    'Read a project: what it shows (in "comparison": a situation compared in groups, or "none" for chronicles seen together without comparing), its groups, chronicles with their status, combined protocol, matches and the questions to ask the user (duplicates, nameQuestions). Continue all lists with offset=nextOffset.',
     { projectId, ...page },
     async (ctx, input, { write }) => ({
       structured: await write.projects.read(ctx, input),
