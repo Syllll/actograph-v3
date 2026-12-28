@@ -213,7 +213,7 @@ export class McpProjects {
                 if (!Object.keys(op).length) throw new ProjectError();
                 data = editProject(data, sources, op);
               } catch (e) {
-                editProblem(problems, i, e);
+                editProblem(problems, i, e, { door, op, project: data });
               }
               // Une opération sur 300 chroniques prend quelques dizaines de ms.
               await new Promise((resolve) => setImmediate(resolve));

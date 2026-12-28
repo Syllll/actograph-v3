@@ -1,4 +1,5 @@
 import type { McpContext } from '../../contracts/context';
+import { McpToolError } from '../../contracts/errors';
 import type { McpDeliveredFile } from '../../contracts/files-api';
 import {
   fileNameOf,
@@ -28,6 +29,9 @@ export type DeliveredDocument =
       content: string;
     }
   | (McpDeliveredFile & { instruction: string });
+
+const NO_FILE =
+  'ActoGraph could not save a file for the user. Another size, period or format will not change that: tell the user to export it from ActoGraph itself.';
 
 const INSTRUCTIONS = {
   file: 'The file is saved on the computer of the user. Give them "path" in full. You cannot read the file through ActoGraph.',
@@ -66,6 +70,11 @@ export async function deliver(
     document,
     typeof content === 'string' ? Buffer.from(content) : content,
   );
-  if (!delivered) throw tooLarge(advice);
+  if (!delivered) {
+    // Demandé comme fichier : « trop volumineux » enverrait l'IA réduire un
+    // document qui tient, sans jamais obtenir de fichier.
+    if (asFile) throw new McpToolError('FILE_UNAVAILABLE', NO_FILE);
+    throw tooLarge(advice);
+  }
   return { ...delivered, instruction: INSTRUCTIONS[delivered.delivery] };
 }

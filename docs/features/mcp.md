@@ -51,6 +51,8 @@ Le niveau est relu à chaque appel : une licence qui expire sur le bureau, ou un
 - cesse de marcher dès que l'utilisateur éteint la fonction ou coupe la connexion de l'application qui l'a produit ;
 - **peut être utilisé par toute personne qui l'a** : ne pas le publier ni le transférer.
 
+Si le dossier du bureau ne peut pas être écrit et qu'un fichier était demandé, l'IA reçoit `FILE_UNAVAILABLE` : elle dit à l'utilisateur d'exporter depuis ActoGraph. Elle ne reçoit plus « trop volumineux », qui la faisait réessayer en plus petit.
+
 ## Les trois actions à confirmer
 
 L'IA n'est pas interrompue à chaque action. Trois actions demandent l'accord de l'utilisateur :
@@ -224,6 +226,8 @@ Pour une catégorie continue, envoyer sa clé dans `category` et choisir une ana
   ]
 }
 ```
+
+**Une opération refusée dit pourquoi.** Le modèle des projets répond seulement « invalide ». Pour l’assistant, `api/src/mcp/domain/projects/refusal.ts` retrouve la cause la plus probable et l’écrit dans `details.problems` : champ inconnu, `display` incomplet (il se remplace en entier), hauteur hors de 30 à 100, `order` qui ne cite pas toutes les chroniques, critère ou groupe inconnu, avec les valeurs attendues. Une cause non retrouvée renvoie au guide. Les règles d’acceptation ne changent pas.
 
 **L’observateur décide si deux observables de noms différents désignent la même chose.** Les consignes de connexion et le guide demandent à l’assistant de proposer le rapprochement et d’attendre son accord avant d’appliquer `link`. Cet échange se fait dans la discussion, sans carte de confirmation. Les associations automatiques, les séparations avec `split` et les clés suivent les [règles du projet](projets.md#protocole-et-clés).
 
