@@ -1,3 +1,4 @@
+import { PROJECT_KINDS } from '@actograph/core';
 import { GUIDE_TOPICS, SERVER_INSTRUCTIONS } from '../../domain/guide';
 import { parseTime } from '../../domain/read/times';
 import { ERAS, McpHarness, startMcpHarness } from '../../test/mcp-harness';
@@ -67,6 +68,20 @@ describe('actograph_guide', () => {
     expect(protocol).toContain('never group silently');
     const { guide: limits } = await guide({ topic: 'limits' });
     expect(limits).not.toContain('groups of categories');
+  });
+
+  it('leaves the groups, the counted chronicle and the names to the user', async () => {
+    const { guide } = await caller(h, 'actograph_guide')({ topic: 'projects' });
+    for (const kind of PROJECT_KINDS) expect(guide).toContain(`| ${kind} |`);
+    for (const words of [
+      'Ask, never guess',
+      'None is a default',
+      'which one counts',
+      'explicit agreement',
+      'not a statistical test',
+    ])
+      expect(guide).toContain(words);
+    expect(SERVER_INSTRUCTIONS).toContain('ask, never guess');
   });
 
   it('teaches how to build a protocol with the user', async () => {

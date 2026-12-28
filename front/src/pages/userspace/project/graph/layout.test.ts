@@ -1,4 +1,4 @@
-import { axis, bounds, layout, position, recordedName, segmentAt, shortNames } from './layout';
+import { axis, bounds, layout, markPaths, position, recordedName, segmentAt, shortLabels } from './layout';
 import {
   emptyProject,
   analyzeProject,
@@ -22,15 +22,25 @@ function fixture(n: number) {
     itemIds: ['x'],
     periods: [[0, 0, 60000, 0]],
     items: [
-      { id: 'a', name: 'A', action: ProtocolItemActionEnum.Continuous, children: [{ id: 'x', name: 'X' }] },
+      {
+        id: 'a',
+        name: 'A',
+        action: ProtocolItemActionEnum.Continuous,
+        children: [{ id: 'x', name: 'X' }],
+      },
     ] as ProjectChronicle['items'],
   }));
-  const data = editProject(emptyProject('Test'), rows, { add: rows.map((o) => o.id) });
+  const data = editProject(emptyProject('Test'), rows, {
+    add: rows.map((o) => o.id),
+  });
   return analyzeProject(data, rows);
 }
 it('keeps the civil day beyond midnight and skips stopwatch rows', () => {
   const view = fixture(2);
-  expect(bounds(view.rows, 'clock')).toEqual({ startMs: 86370000, endMs: 86430000 });
+  expect(bounds(view.rows, 'clock')).toEqual({
+    startMs: 86370000,
+    endMs: 86430000,
+  });
   const result = layout(view, 'clock', new Set(), titles, () => 100);
   expect(result.blocks[0].rows.map((r) => r.row.observationId)).toEqual([1]);
   expect(result.blocks[0].count).toBe(1);
@@ -46,7 +56,9 @@ it('identifies the recorded observable of each simultaneous category', () => {
   });
   source.itemIds.push('y');
   source.periods.push([1, 0, 60000, 0]);
-  const data = editProject(emptyProject('Test'), [source], { add: [source.id] });
+  const data = editProject(emptyProject('Test'), [source], {
+    add: [source.id],
+  });
   const view = analyzeProject(data, [source]);
   const [row] = view.rows;
   expect(view.protocol.categories.map((cat) => recordedName(row, row.segments[cat.key][0]))).toEqual([
@@ -56,7 +68,6 @@ it('identifies the recorded observable of each simultaneous category', () => {
 });
 it('gives each chronicle the height of its own graph, and nothing to a closed group', () => {
   const view = fixture(300);
-  expect(view.collapse).toBe(true);
   expect(layout(view, 'start', new Set([null]), titles, () => 100).blocks[0].rows).toHaveLength(0);
   const { rows } = layout(view, 'start', new Set(), titles, (row) => row.observationId * 10).blocks[0];
   expect(rows).toHaveLength(300);
@@ -65,7 +76,10 @@ it('gives each chronicle the height of its own graph, and nothing to a closed gr
   expect(axis(360, { startMs: 500, endMs: 800 }, 94).ticks.length).toBeLessThan(6);
 });
 it('draws the other codings of a session under their reference, on the same clock', () => {
-  const sources = fixture(4).rows.map((r) => ({ ...r.source, timeZone: 'UTC' as string | null }));
+  const sources = fixture(4).rows.map((r) => ({
+    ...r.source,
+    timeZone: 'UTC' as string | null,
+  }));
   sources[3].startMs! += 5000;
   const data = editProject(emptyProject('Test'), sources, {
     add: sources.map((o) => o.id),
@@ -94,7 +108,15 @@ it('finds the segment under the pointer, or the nearest one', () => {
   const scale = axis(324, { startMs: 0, endMs: 1000 }, 100);
   const at = (x: number) =>
     segmentAt(
-      { ...row, segments: { k: [{ start: 0, end: 200 }, { start: 600, end: 1000 }] } } as never,
+      {
+        ...row,
+        segments: {
+          k: [
+            { start: 0, end: 200 },
+            { start: 600, end: 1000 },
+          ],
+        },
+      } as never,
       'k',
       'start',
       scale,
@@ -102,17 +124,66 @@ it('finds the segment under the pointer, or the nearest one', () => {
     );
   expect([at(110), at(150), at(190), at(299)]).toEqual([0, 0, 1, 1]);
 });
-it('shortens names without the shared start or the value of the group, never into duplicates', () => {
-  const row = (id: number, name: string) => ({ observationId: id, source: { name } }) as never;
-  const names = (groups: Parameters<typeof shortNames>[0]) => [...shortNames(groups).values()];
+it('shortens names, never into duplicates inside a group', () => {
+  const row = (id: number, name: string) => ({ observationId: id, source: { name } } as never);
+  const names = (groups: Parameters<typeof shortLabels>[0]) => [...shortLabels(groups).values()];
   expect(
     names([
-      { name: 'Avant', rows: [row(1, 'Préparation, soignant A, avant'), row(2, 'Préparation, soignant B, avant')] },
-      { name: 'Après', rows: [row(3, 'Préparation, soignant A, après')] },
+      {
+        name: 'Avant le changement',
+        rows: [row(1, 'Préparation, soignant A, avant'), row(2, 'Préparation, soignant B, avant')],
+      },
+      {
+        name: 'Après le changement',
+        rows: [row(3, 'Préparation, soignant A, après')],
+      },
     ])
   ).toEqual(['Soignant A', 'Soignant B', 'Soignant A']);
   expect(
-    names([{ name: 'Avant', rows: [row(1, 'Poste 1, avant'), row(2, 'Poste 1, avant')] }])
+    names([
+      {
+        name: 'Avant',
+        rows: [row(1, 'Poste 1, avant'), row(2, 'Poste 1, avant')],
+      },
+    ])
   ).toEqual(['Poste 1, avant', 'Poste 1, avant']);
   expect(names([{ name: null, rows: [row(1, 'Seule')] }])).toEqual(['Seule']);
+});
+it('has no title for a project without groups on screen, always one in an exported image', () => {
+  const view = fixture(2);
+  const of = (heads?: { group: number; name: number }) =>
+    layout(view, 'start', new Set(), titles, () => 100, undefined, heads).blocks[0];
+  expect(of({ group: 36, name: 30 })).toMatchObject({
+    y: 0,
+    head: 0,
+    rows: [{ y: 4, graphY: 34 }, {}],
+  });
+  expect(of()).toMatchObject({
+    y: 10,
+    head: 26,
+    rows: [{ y: 40, graphY: 64 }, {}],
+  });
+});
+it('points out moments without covering the axis, and hides the rest of the time', () => {
+  const [row] = fixture(1).rows;
+  const scale = axis(324, { startMs: 0, endMs: 1000 }, 100);
+  const paths = (spans: { start: number; end: number }[], top = 20) =>
+    markPaths(row, { category: 'k', color: '#123456', spans }, 'start', scale, {
+      top,
+      height: 50,
+    });
+  // Neighbours make one shape, what is outside the time shown is left out.
+  expect(
+    paths([
+      { start: 500, end: 600 },
+      { start: 600, end: 700 },
+      { start: 2000, end: 3000 },
+    ]).moments
+  ).toBe('M200 20H240V70H200Z');
+  expect(paths([{ start: 500, end: 500 }]).moments).toBe('M195 20H205V70H195Z');
+  expect(paths([{ start: 500, end: 700 }]).rest).toBe('M111 20H200V70H101V31H111ZM240 20H300V70H240Z');
+  expect(paths([{ start: 20, end: 1000 }]).rest).toBe('M101 31H104V70H101Z');
+  expect(paths([])).toEqual({ moments: '', rest: 'M111 20H300V70H101V31H111Z' });
+  // A frieze starts below the arrow.
+  expect(paths([], 35).rest).toBe('M111 35H300V85H101V35H111Z');
 });

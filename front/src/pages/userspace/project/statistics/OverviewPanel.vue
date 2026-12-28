@@ -2,8 +2,27 @@
   <p v-if="single" class="note" data-testid="one-only">{{ $t('projects.oneOnly') }}</p>
   <stat-card :title="title">
     <template v-if="overview.length">
-      <p class="note">{{ note }}</p>
-      <group-bars :rows="overview" :format="view.overview.length ? pct : dec" :no-legend="single" />
+      <p v-if="note" class="note">{{ note }}</p>
+      <q-btn
+        v-if="compared && lines.length > 1"
+        flat
+        dense
+        no-caps
+        color="accent"
+        class="q-mb-sm"
+        :label="$t(sorted ? 'compare.sortProtocol' : 'compare.sortGap')"
+        @click="sorted = !sorted"
+      />
+      <group-bars :rows="overview" :format="hasShares ? pct : dec" :no-legend="single" />
+      <q-btn
+        v-if="lines.length > LIMIT"
+        flat
+        dense
+        no-caps
+        color="accent"
+        :label="all ? $t('projects.showFewer') : $t('projects.showAll', { n: lines.length })"
+        @click="all = !all"
+      />
       <p v-if="partial" class="note q-mt-sm" data-testid="partial-note">
         {{ $t('projects.partial', { names: partial }) }}
       </p>
@@ -15,17 +34,30 @@
     <own-bands @open="$emit('open', $event)" />
   </stat-card>
   <stat-card :title="$t('projects.overall')">
-    <q-markup-table flat bordered>
-      <thead>
+    <!-- With many groups, one line per group reads better than one column per group. -->
+    <q-markup-table flat bordered class="overview-table">
+      <thead v-if="!byGroup">
         <tr>
           <th class="text-left">{{ $t('projects.metric') }}</th>
           <th v-for="g in view.groups" :key="g.key ?? 0" class="text-right">{{ group(g.key) }}</th>
         </tr>
       </thead>
-      <tbody>
+      <thead v-else>
+        <tr>
+          <th class="text-left">{{ $t('projects.group') }}</th>
+          <th v-for="m in metrics" :key="m.label" class="text-right">{{ m.label }}</th>
+        </tr>
+      </thead>
+      <tbody v-if="!byGroup">
         <tr v-for="m in metrics" :key="m.label">
           <td>{{ m.label }}</td>
           <td v-for="(v, i) in m.values" :key="i" class="text-right">{{ v }}</td>
+        </tr>
+      </tbody>
+      <tbody v-else>
+        <tr v-for="(g, i) in view.groups" :key="g.key ?? 0">
+          <td class="overview-table__group">{{ group(g.key) }}</td>
+          <td v-for="m in metrics" :key="m.label" class="text-right">{{ m.values[i] }}</td>
         </tr>
       </tbody>
     </q-markup-table>
@@ -33,35 +65,41 @@
   </stat-card>
 </template>
 <script lang="ts">
-import { computed, defineComponent } from 'vue';
+import { computed, defineComponent, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { view, useProjectData } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 import GroupBars from '../GroupBars.vue';
 import OwnBands from '../OwnBands.vue';
 import StatCard from './StatCard.vue';
+const LIMIT = 8;
 export default defineComponent({
   components: { GroupBars, OwnBands, StatCard },
   emits: ['open'],
   setup() {
     const { t } = useI18n(),
       fmt = useProjectFormat();
+    const compared = computed(() => view.value.groups.length > 1);
+    const hasShares = computed(() => view.value.shared.some((l) => l.shares.length));
+    // Every observable, in the order of the protocol. Sorting by gap is the user's choice.
+    const sorted = ref(false),
+      all = ref(false);
+    const lines = computed(() => {
+      const list = hasShares.value
+        ? view.value.shared.filter((l) => l.shares.some((g) => g.mean !== null))
+        : view.value.shared;
+      return sorted.value ? [...list].sort((a, b) => (b.gap ?? -1) - (a.gap ?? -1)) : list;
+    });
     const overview = computed(() =>
-      view.value.overview.length
-        ? view.value.overview.map((l) => ({ ...l, groups: l.shares }))
-        : view.value.shared.slice(0, 5).map((l) => ({ ...l, groups: l.rates }))
+      (all.value ? lines.value : lines.value.slice(0, LIMIT)).map((l) => ({
+        ...l,
+        groups: hasShares.value ? l.shares : l.rates,
+      }))
     );
     const counted = computed(() => view.value.groups.reduce((n, g) => n + g.items.length, 0));
-    const compared = computed(() => view.value.groups.length > 1);
-    const title = computed(() =>
-      !compared.value
-        ? t('projects.timeShare')
-        : t(view.value.own.length || !view.value.biggest.length ? 'projects.shared' : 'projects.biggest')
-    );
+    const title = computed(() => t(hasShares.value ? 'projects.timeShare' : 'projects.rates'));
     const note = computed(() =>
-      !view.value.overview.length
-        ? t('projects.rates')
-        : t(compared.value ? 'projects.compareNote' : 'projects.soloNote')
+      !hasShares.value ? '' : t(compared.value ? 'projects.compareNote' : 'projects.soloNote')
     );
     // Observables that some of the protocols of their category do not have.
     const partial = computed(() => {
@@ -86,7 +124,7 @@ export default defineComponent({
         ...(uneven ? [] : [row(t('projects.readingsPerHour'), (g) => fmt.dec(g.readingsPerHour))]),
         ...protocol.categories
           .filter((c) => c.kind === 'discrete')
-          .map((c) => row(c.name + ' · ' + t('projects.perHour'), (g) => fmt.dec(g.eventsPerHour[c.key]))),
+          .map((c) => row(t('projects.perHourOf', { name: c.name }), (g) => fmt.dec(g.eventsPerHour[c.key]))),
       ];
     });
     return {
@@ -94,12 +132,40 @@ export default defineComponent({
       view,
       metrics,
       overview,
+      lines,
+      compared,
+      hasShares,
+      sorted,
+      all,
+      LIMIT,
       title,
       note,
       partial,
       single: computed(() => counted.value === 1),
+      byGroup: computed(() => view.value.groups.length > 4),
       messages: useProjectData().messages,
     };
   },
 });
 </script>
+<style lang="scss" scoped>
+.overview-table {
+  max-width: 100%;
+}
+// More specific than the rule of the compact layout, which lets cells wrap.
+.overview-table.q-markup-table :deep(.q-table th),
+.overview-table.q-markup-table :deep(.q-table td) {
+  white-space: nowrap;
+}
+.overview-table__group {
+  position: sticky;
+  left: 0;
+  min-width: 140px;
+  max-width: 200px;
+  background: var(--surface);
+  font-weight: 500;
+}
+.overview-table.q-markup-table :deep(.q-table td.overview-table__group) {
+  white-space: normal;
+}
+</style>

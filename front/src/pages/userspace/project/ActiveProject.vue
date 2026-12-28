@@ -35,26 +35,27 @@
           }}</span
         >
         <button
-          type="button"
           v-if="pending.length"
+          type="button"
           class="cursor-pointer project-todo"
-          @click="p.steps.value[0].go()"
+          @click="p.goTo('protocol')"
         >
           <q-icon name="mdi-link-variant" size="xs" class="q-mr-xs" />{{
             $t('projects.pending', pending.length)
           }}
         </button>
-        <span><project-chip /></span>
       </div>
       <div class="row q-gutter-sm q-mt-md" :class="{ 'project-cta--compact': compactWorkspace }">
+        <!-- The comparison is where a project opens: it comes first. -->
         <q-btn
-          v-for="step in p.steps.value"
+          v-for="(step, i) in p.steps.value"
           :key="step.key"
           :icon="step.icon"
           :label="step.cta"
           class="cta-btn"
-          :class="compactWorkspace ? '' : 'col'"
-          outline
+          :class="[compactWorkspace ? '' : 'col', i === 0 ? 'bg-accent-strong text-white' : '']"
+          :outline="i > 0"
+          :unelevated="i === 0"
           color="accent"
           no-caps
           @click="step.go()"
@@ -67,13 +68,11 @@
 <script lang="ts">
 import { computed, defineComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
-import ProjectChip from './ProjectChip.vue';
 import { current, view, pending, chronicleCount } from 'src/composables/use-projects/data';
 import { editor, useProjects } from 'src/composables/use-projects';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 import { compactWorkspace } from 'src/composables/use-drawer';
 export default defineComponent({
-  components: { ProjectChip },
   setup: () => {
     const { t } = useI18n();
     return {
@@ -104,9 +103,11 @@ export default defineComponent({
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
 }
 .cta-btn {
-  background: var(--surface);
   border-radius: 0.5rem;
   font-weight: 500;
+}
+.cta-btn.q-btn--outline {
+  background: var(--surface);
 }
 .project-todo {
   border: 0;

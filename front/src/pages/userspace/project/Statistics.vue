@@ -54,6 +54,10 @@
       <div class="col scroll q-pa-md">
         <div class="column statistics-cards">
           <template v-if="tab !== 'agree'">
+            <div v-if="sameTime" class="unset" role="status">
+              <span class="col">{{ $t('projects.sameTimeStats') }}</span>
+              <q-btn flat dense no-caps :label="$t('projects.specify')" @click="sameTimeOpen = true" />
+            </div>
             <div v-for="c in causes" :key="c.status" class="unset" role="status">
               <span class="col">{{ c.text }}</span>
               <q-btn
@@ -63,7 +67,7 @@
                 :label="
                   $t(
                     c.status === 'unset'
-                      ? 'projects.setValue'
+                      ? 'compare.sortNow'
                       : c.status.startsWith('second')
                       ? 'projects.seeAgreement'
                       : 'projects.open'
@@ -90,7 +94,7 @@
                 :options="categories.map((c) => ({ value: c.key, label: c.name }))"
               />
             </stat-card>
-            <p v-if="!cat">{{ $t('projects.noData') }}</p>
+            <p v-if="!cat">{{ $t(categories.length ? 'projects.chooseHint_' + tab : 'projects.noData') }}</p>
             <agreement-panel v-else-if="tab === 'agree'" :category="cat.key" />
             <analysis-panel
               v-else
@@ -119,7 +123,7 @@ import { useRouter } from 'vue-router';
 import { useProjects } from 'src/composables/use-projects';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 import { compactWorkspace } from 'src/composables/use-drawer';
-import { view, project, useProjectData } from 'src/composables/use-projects/data';
+import { view, project, snapshot, sameTimeOpen, useProjectData } from 'src/composables/use-projects/data';
 import { useLicense } from 'src/composables/use-license';
 import { exportStatistics } from './statistics/export';
 import ProjectEmpty from './ProjectEmpty.vue';
@@ -146,7 +150,10 @@ export default defineComponent({
         (c) => c.codes.length && (tab.value === 'category' || c.kind === 'continuous')
       )
     );
-    const cat = computed(() => categories.value.find((c) => c.key === key.value) ?? categories.value[0]);
+    // Nothing is chosen for the user, unless there is only one category to look at.
+    const cat = computed(
+      () => categories.value.find((c) => c.key === key.value) ?? (categories.value.length === 1 ? categories.value[0] : undefined)
+    );
     const help: Record<string, string> = {
       category: 'why',
       cuts: 'whyCuts',
@@ -168,6 +175,8 @@ export default defineComponent({
       categories,
       cat,
       isStudentAccess,
+      sameTimeOpen,
+      sameTime: computed(() => !!snapshot.value?.duplicates.length),
       download,
       formats: ['xlsx', 'csv'] as const,
       settings: ['includePauses', 'includeSessionGaps'] as const,
@@ -181,7 +190,6 @@ export default defineComponent({
       // One line per cause, with the names that matter and a way to act on them.
       causes: computed(() => {
         const rows = view.value.rows.filter((o) => o.status !== 'ready');
-        const criterion = project.value.criteria.find((c) => c.id === project.value.groupBy)?.name ?? '';
         const causeOf = (o: ProjectRow) =>
           o.status === 'second' && rows.some((r) => r.observationId === o.secondOf) ? 'secondWaiting' : o.status;
         const order = ['second', 'secondWaiting', 'unset', 'unfinished', 'empty', 'parcours'] as const;
@@ -192,12 +200,12 @@ export default defineComponent({
           return [
             {
               status,
-              text: t('projects.cause_' + status, { names: format.nameList(ids), criterion }, list.length),
+              text: t('projects.cause_' + status, { names: format.nameList(ids) }, list.length),
               go: () =>
                 status.startsWith('second')
                   ? (tab.value = 'agree')
                   : status === 'unset'
-                  ? router.push({ name: 'project_chronicles' })
+                  ? projects.goTo('groups')
                   : projects.openChronicle(ids[0]),
             },
           ];
@@ -224,9 +232,14 @@ export default defineComponent({
     max-width: 100%;
   }
   .statistics-side {
+    flex: 1 1 auto;
+    justify-content: flex-end;
     gap: 8px;
-    margin-left: auto;
-    padding: 2px 0;
+    padding: 2px 0 2px 16px;
+    // On its own line, the choice starts on the left like the rest of the page.
+    .compare-by {
+      margin-right: auto;
+    }
   }
   .statistics-export-btn {
     background-color: var(--surface);
@@ -236,8 +249,9 @@ export default defineComponent({
 
   .unset {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 4px 10px;
     flex-shrink: 0;
     padding: 6px 12px 6px 16px;
     background: var(--notice-bg);
@@ -245,6 +259,21 @@ export default defineComponent({
     border-bottom: 1px solid var(--notice-line);
     font-size: 0.875rem;
     line-height: 1.4;
+    // The sentence keeps its width; the link goes below it when there is no room.
+    > span {
+      flex: 1 1 260px;
+      min-width: 0;
+    }
+    .q-btn {
+      max-width: 100%;
+      margin-left: -8px;
+      text-align: left;
+      .q-btn__content {
+        text-align: left;
+        white-space: normal;
+        text-decoration: underline;
+      }
+    }
   }
   .statistics-cards {
     gap: 16px;

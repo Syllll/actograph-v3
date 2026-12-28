@@ -22,8 +22,6 @@ export const snapshot = shallowRef<Snapshot>();
 export const current = computed(() => snapshot.value?.project);
 export const projectsOf = (id: number) => summaries.value.filter((p) => p.observationIds.includes(id));
 export const busy = ref(false);
-/** Criterion being edited: '' for a new one, `compare` when it is meant to compare by it. */
-export const criterionEditor = shallowRef<{ id: string; compare?: boolean }>();
 /** The question about chronicles observed at the same time. */
 export const sameTimeOpen = ref(false);
 let loadId = 0,
@@ -34,7 +32,6 @@ export function reset() {
   snapshot.value = undefined;
   prepared.value = undefined;
   summaries.value = [];
-  criterionEditor.value = undefined;
   sameTimeOpen.value = false;
 }
 
@@ -81,11 +78,11 @@ export function nodeTitle(n: ProjectNode) {
   return shown ? `${n.name} (${shown})` : n.name;
 }
 
-/** "12 chronicles, 2 second codings": second codings are not chronicles of their own. */
+/** "10 chronicles, 1 of which is not counted in the statistics": the total includes the second codings. */
 export function chronicleCount(t: (key: string, n: number) => string, item: Pick<Summary, 'id' | 'observationIds' | 'secondCodings'>) {
   const seconds =
     current.value?.id === item.id ? current.value.members.filter((m) => m.secondOf).length : item.secondCodings;
-  const count = t('projects.count', item.observationIds.length - seconds);
+  const count = t('projects.count', item.observationIds.length);
   return seconds ? count + ', ' + t('projects.secondCodings', seconds) : count;
 }
 
@@ -196,8 +193,9 @@ export function useProjectData() {
           );
         }
       }
-      // A removed reference leaves its place to another coding of its session.
-      for (const id of edit.remove ?? []) {
+      // A removed reference leaves its place to another coding of its session. The page
+      // of the groups sends the assignments too, and says it itself.
+      for (const id of (!edit.assignments && edit.remove) || []) {
         const heir = next.members.find(
           (m) =>
             !m.secondOf &&
@@ -216,7 +214,7 @@ export function useProjectData() {
         void refresh();
         if (
           await confirmDialog({
-            title: messages.value.PROJECT_CONFLICT,
+            title: t('projects.conflictTitle'),
             message: t('projects.retryEdit', { name: latest.project.name }),
             cancel: t('dialogs.cancel'),
             ok: t('projects.apply'),

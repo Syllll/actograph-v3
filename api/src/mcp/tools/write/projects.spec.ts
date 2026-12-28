@@ -1,8 +1,14 @@
-import { analyzeProject, readProjectFile } from '@actograph/core';
+import {
+  analyzeProject,
+  projectGaps,
+  readProjectFile,
+  ReadingTypeEnum as R,
+} from '@actograph/core';
 import { ProjectsService } from '@core/projects/projects.service';
 import { McpActivityService } from '../../settings/activity.service';
 import { McpHarness, startMcpHarness } from '../../test/mcp-harness';
 import { category, TYPICAL } from '../read/fixtures';
+import { guideText } from '../../domain/guide';
 import { MCP_TOOLS } from '..';
 
 describe('projects through MCP', () => {
@@ -377,6 +383,179 @@ describe('projects through MCP', () => {
       true,
     );
     expect(refused.error).toBeDefined();
+  });
+  /** One hour, sitting for a share of it, with the other names of a protocol. */
+  const seated = async (share: number, names = ['Assis', 'Debout']) => {
+    const at = (s: number) => new Date(Date.UTC(2026, 11, 14, 8, 0, s));
+    return (
+      'desk-' +
+      (await h.addChronicle('alice', {
+        name: 'Accueil ' + share,
+        items: [category('Posture', 'continuous', names)],
+        readings: [
+          { type: R.START, dateTime: at(0).toISOString() },
+          { name: names[0], dateTime: at(0).toISOString() },
+          { name: names[1], dateTime: at(share * 36).toISOString() },
+          { type: R.STOP, dateTime: at(3600).toISOString() },
+        ],
+      }))
+    );
+  };
+  it('runs the examples of the guide, changes the comparison and keeps the former one', async () => {
+    const guide = guideText('projects');
+    const example = (start: string) => {
+      const line = guide.split('\n').find((x) => x.includes(start)) ?? '';
+      const text = line.slice(line.indexOf(start));
+      for (let end = text.length; end; end--)
+        try {
+          return JSON.parse(
+            text
+              .slice(0, end)
+              .replace(/desk-3/g, a)
+              .replace(/desk-7/g, b),
+          );
+        } catch {
+          // Shorter: the sentence goes on after the example.
+        }
+      throw Error(start);
+    };
+    let p = await call('edit_project', example('{"action":"create"'));
+    let read = await get(p);
+    expect(read).toMatchObject({ comparison: 'avant', groupBy: 'avant' });
+    const places = () => read.chronicles.map((x: any) => x.values);
+    expect(places()).toEqual([{ avant: 'b1' }, { avant: 'b2' }]);
+
+    // Another comparison, renamed and moved. The first one is still there.
+    p = await edit(p, {
+      criteria: [
+        ...read.criteria,
+        { id: 'gens', name: 'Personne', values: [{ id: 'g1', name: 'Ana' }] },
+      ],
+      groupBy: 'gens',
+      assignments: [{ observationId: a, values: { avant: 'b1', gens: 'g1' } }],
+    });
+    read = await get(p);
+    expect(read.comparison).toBe('gens');
+    expect(places()).toEqual([{ avant: 'b1', gens: 'g1' }, { avant: 'b2' }]);
+    expect(p.warnings.join(' ')).toContain('1 without a group');
+    p = await edit(p, example('{"groupBy":"avant"}'));
+    p = await edit(p, example('{"assignments"'));
+    read = await get(p);
+    expect(places()[1]).toEqual({ avant: 'b1' });
+    const [before, after] = read.criteria[0].values;
+    p = await edit(p, {
+      criteria: [
+        { ...read.criteria[0], values: [{ ...before, name: 'Ancien' }, after] },
+      ],
+    });
+    read = await get(p);
+    expect(read.criteria).toHaveLength(1);
+    expect(read.criteria[0].values[0]).toEqual({ id: 'b1', name: 'Ancien' });
+    expect(places()).toEqual([{ avant: 'b1' }, { avant: 'b1' }]);
+
+    // Two observers: no groups, and the user said which one counts.
+    p = await edit(p, { groupBy: null }, example('{"session"'));
+    read = await get(p);
+    expect(read.comparison).toBe('duo');
+    expect(read.chronicles.map((x: any) => x.secondOf)).toEqual([null, a]);
+    p = await edit(p, example('{"separate"'));
+    expect((await get(p)).comparison).toBe('none');
+  });
+  it('gives the values of each group and the landmark of the application, in protocol order', async () => {
+    const low = [await seated(4), await seated(5), await seated(6)];
+    const high = [await seated(55), await seated(56), await seated(57)];
+    const other = await seated(50, ['Assis au guichet', 'Debout']);
+    const place = (ids: string[], g: string) =>
+      ids.map((observationId) => ({ observationId, values: { avant: g } }));
+    const p = await call('edit_project', {
+      action: 'create',
+      name: 'Landmarks',
+      operations: [
+        {
+          add: [...low, ...high, other],
+          criteria: [
+            {
+              id: 'avant',
+              name: 'Change',
+              values: [
+                { id: 'b1', name: 'Before' },
+                { id: 'b2', name: 'After' },
+                { id: 'b3', name: 'Later' },
+              ],
+            },
+          ],
+          groupBy: 'avant',
+          assignments: [
+            ...place(low, 'b1'),
+            ...place(high, 'b2'),
+            ...place([other], 'b3'),
+          ],
+        },
+      ],
+    });
+    const { projectId } = p;
+    const stats = await call('get_project_statistics', { projectId });
+    const service = h.module.get(ProjectsService);
+    const raw = await service.run((m) =>
+      service.analysis(m, h.users.alice, Number(projectId.slice(6))),
+    );
+    const gaps = projectGaps(analyzeProject(raw.project, raw.chronicles));
+    expect(stats.lines.map((l: any) => l.code)).toEqual(
+      gaps.map((g) => g.code),
+    );
+    expect(stats.lines.map((l: any) => l.landmark.status)).toEqual(
+      gaps.map((g) => g.status),
+    );
+    const [seat] = stats.lines;
+    expect(seat).toMatchObject({
+      name: 'Assis',
+      absentFrom: ['Later'],
+      landmark: {
+        status: 'clear',
+        crossing: false,
+        pairs: [
+          {
+            higher: 'After',
+            lower: 'Before',
+            distance: expect.closeTo(49, 6),
+            exceptions: [],
+          },
+        ],
+      },
+    });
+    expect(seat.shares).toMatchObject([
+      { name: 'Before', min: 4, max: 6, n: 3 },
+      { name: 'After', n: 3 },
+    ]);
+    expect(seat.shares[0].values[0]).toEqual({
+      observationId: low[0],
+      value: 4,
+    });
+    // Nothing says which observable matters most.
+    expect(Object.keys(stats)).not.toEqual(
+      expect.arrayContaining(['biggest', 'overview']),
+    );
+
+    // The names are asked about, never matched by ActoGraph.
+    const read = await get(p);
+    expect(read.links).toEqual({});
+    const key = (name: string) =>
+      read.nodes.find((n: any) => n.name === name).key;
+    expect(read.nameQuestions).toEqual([
+      {
+        from: [key('Assis au guichet')],
+        to: key('Assis'),
+        finer: true,
+        chronicleIds: [other],
+      },
+    ]);
+    // All together: no groups, no landmark.
+    const together = await call('get_project_statistics', {
+      projectId,
+      groupBy: null,
+    });
+    expect(together.comparison).toBe('none');
+    expect(together.lines[0].landmark).toBeNull();
   });
   it('trims project snapshots like chronicle ones and says what can no longer be undone', async () => {
     let p = await call('edit_project', create());

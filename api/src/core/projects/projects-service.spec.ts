@@ -1,5 +1,10 @@
 import 'reflect-metadata';
-import { ProjectError } from '@actograph/core';
+import {
+  ObservationModeEnum,
+  prepareProjectChronicle,
+  ProjectError,
+  ReadingTypeEnum as R,
+} from '@actograph/core';
 import * as projectFiles from '@actograph/core/projects/file';
 import { DataSource } from 'typeorm';
 import { AllEntities } from '../../database/all-entities';
@@ -189,7 +194,7 @@ describe('projects service', () => {
 
     // A choice made while the reference was away wins over its return.
     await db.manager.softDelete(Observation, a);
-    await edit({ separate: [c, d] });
+    await edit({ separate: [c, d], ungrouped: 'none' });
     await db.manager.restore(Observation, a);
     const { project: last } = await analysis();
     expect(last.members.map((x) => x.secondOf)).toEqual([c, null, null]);
@@ -197,6 +202,7 @@ describe('projects service', () => {
       service.copy(m, user.id, p.id, last.revision, 'Copie'),
     );
     expect(copy.separate).toEqual(last.separate);
+    expect(copy.ungrouped).toBe('none');
   });
 
   it('never counts a session twice after its chronicles come back from the trash', async () => {
@@ -349,6 +355,146 @@ describe('projects service', () => {
     expect(first.project.updatedAt).toBe(p.updatedAt);
     const stored = await service.list(db.manager, user.id);
     expect(stored[0].updatedAt).toBe(p.updatedAt);
+  });
+
+  it('lists every chronicle of the account with the same period as in a project', async () => {
+    const add = async (
+      name: string,
+      rows: [R, number, string?, number?][],
+      change: Partial<Observation> = {},
+    ) => {
+      const id = await chronicle(name, BASE, 0);
+      await db.manager.update(Observation, id, change as never);
+      if (rows.length)
+        await db.manager.insert(
+          Reading,
+          rows.map(([type, t, label = '', sortOrder]) => ({
+            observation: { id },
+            type,
+            name: label,
+            sortOrder,
+            dateTime: new Date(START + t),
+          })) as never,
+        );
+      return id;
+    };
+    const { START: go, STOP: end, DATA: data } = R;
+    const once: [R, number, string?][] = [
+      [go, 0],
+      [data, 1, 'Lire'],
+      [end, 9000],
+    ];
+    const ids = [
+      await add('Ordinaire', once, { meta: { timeZone: 'America/Montreal' } }),
+      await add('Pauses', [
+        [go, 0],
+        [R.PAUSE_START, 500],
+        [R.PAUSE_END, 900],
+        [data, 1000, 'Lire'],
+        [end, 2000],
+      ]),
+      await add('Sans début', [
+        [data, 250, 'Lire'],
+        [data, 750, 'Écrire'],
+      ]),
+      await add('Hors séance', [
+        [data, -500, 'Lire'],
+        [go, 0],
+        [data, 10, 'Lire'],
+        [end, 800],
+        [data, 5000, 'Écrire'],
+      ]),
+      await add('Séances', [
+        [go, 0],
+        [data, 10, 'Lire'],
+        [end, 800],
+        [go, 86400000],
+        [end, 86400123],
+      ]),
+      await add('Reprise ouverte', [
+        [go, 0],
+        [end, 800],
+        [go, 900],
+        [data, 4000, 'Lire'],
+      ]),
+      // Same instant: only the position says that the recording goes on.
+      await add('Reprise au même instant', [
+        [go, 800, '', 3],
+        [data, 4000, 'Lire', 4],
+        [end, 800, '', 2],
+        [go, 0, '', 1],
+      ]),
+      await add('Chronomètre', once, { mode: ObservationModeEnum.Chronometer }),
+      await add('Parcours', once, {
+        meta: { chronicleType: 'parcours', entryMode: 'manual' },
+      }),
+    ];
+    const empty = [
+      await add('Aucun relevé', []),
+      await add('Commentaires', [
+        [go, 0],
+        [data, 10, '# Pluie'],
+        [end, 20],
+      ]),
+      await add('Tout après la fin', [
+        [go, 0],
+        [end, 20],
+        [data, 30, 'Lire'],
+      ]),
+    ];
+    const broken = await chronicle('Cassée', '{');
+    const erased = await add('Relevé effacé', once);
+    await db.manager.softDelete(Reading, {
+      observation: { id: erased },
+      type: end,
+    });
+    await db.manager.softDelete(Observation, await add('Corbeille', once));
+    const other = await db.manager.save(new User({ firstname: 'Bob' }));
+    const foreign = await add('Autre compte', once);
+    await db.manager.update(Observation, foreign, { user: other } as never);
+    const borrowed = await add('Protocole d’un autre compte', once);
+    await db.manager.update(
+      Protocol,
+      { observation: { id: borrowed } } as never,
+      { user: other } as never,
+    );
+
+    const found = await service.run((m) => service.candidates(m, user.id));
+    expect(found.map((o) => o.id)).toEqual([...ids, ...empty, broken, erased]);
+    for (const o of found) {
+      const row = await db.manager.findOneOrFail(Observation, {
+        where: { id: o.id },
+        relations: { protocol: true, readings: true },
+      });
+      const items = o.unreadable ? [] : JSON.parse(row.protocol?.items ?? '[]');
+      const full = prepareProjectChronicle(
+        { ...row, items },
+        row.readings ?? [],
+      );
+      const { id, name, parcours, startMs, timeZone, elapsed } = full;
+      expect(o).toEqual({
+        id,
+        name,
+        parcours,
+        startMs,
+        timeZone,
+        elapsed,
+        items: full.items,
+        empty: empty.includes(id),
+        unreadable: id === broken,
+      });
+    }
+    const named = (name: string) => found.find((o) => o.name === name);
+    expect(named('Reprise au même instant')?.elapsed).toBe(4000);
+    expect(named('Chronomètre')?.timeZone).toBeNull();
+    expect(named('Parcours')?.parcours).toBe(true);
+    expect(
+      (await service.run((m) => service.candidates(m, other.id))).map(
+        (o) => o.id,
+      ),
+    ).toEqual([foreign]);
+    // Choosing never loads the readings themselves.
+    expect(JSON.stringify(found)).not.toContain('readings');
   });
 
   it('refuses a project over the web reading cap, whichever way it is read', async () => {

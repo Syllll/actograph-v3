@@ -8,8 +8,11 @@ import {
   ProjectChronicle,
   projectConditional,
   ProjectDuplicate,
+  projectGaps,
   projectInterruptions,
+  projectKind,
   projectMessages,
+  projectNameQuestions,
   projectRows,
 } from '@actograph/core';
 import type { Door } from '../../contracts/context';
@@ -109,9 +112,35 @@ export function projectWarnings(
     'second',
   ] as const) {
     const n = rows.filter((x) => x.status === status).length;
-    if (n) warnings.push(`${n} ${status} excluded from group means.`);
+    if (n)
+      warnings.push(
+        `${n} ${
+          status === 'unset' ? 'without a group' : status
+        } excluded from group means.`,
+      );
   }
   return warnings;
+}
+
+/** What separates the groups for each observable, as on the comparison page. */
+function landmarks(door: Door, view: ProjectAnalysis) {
+  if (view.groups.length < 2) return new Map<string, object>();
+  const id = (x: number) => formatChronicleId(door, x);
+  return new Map(
+    projectGaps(view).map(({ code, status, crossing, pairs }) => [
+      code,
+      {
+        status,
+        crossing,
+        pairs: pairs.map((p) => ({
+          higher: p.high.name,
+          lower: p.low.name,
+          distance: p.distance,
+          exceptions: p.exceptions.map(id),
+        })),
+      },
+    ]),
+  );
 }
 
 function extra(door: Door, view: ProjectAnalysis, r: Report) {
@@ -209,12 +238,15 @@ export function report(
   const separate = project.separate?.map((ids) =>
     ids.filter((x) => rows.some((r) => r.observationId === x)).map(cid),
   );
+  const groupBy =
+    stats && request.groupBy !== undefined ? request.groupBy : project.groupBy;
   const base = {
     projectId: formatProjectId(door, id),
     name,
     revision,
     settings,
-    groupBy: request.groupBy === undefined ? project.groupBy : request.groupBy,
+    comparison: projectKind({ ...project, groupBy }),
+    groupBy,
     warnings: [
       ...projectWarnings(view, duplicates),
       ...(unreadable.length
@@ -259,6 +291,12 @@ export function report(
         criteria,
         nodes: protocolRows,
         pending: protocol.pending.map((n) => n.key),
+        nameQuestions: projectNameQuestions(view).map((q) => ({
+          from: q.nodes.map((n) => n.key),
+          to: q.target.key,
+          finer: q.split,
+          chronicleIds: q.observationIds.map(cid),
+        })),
         categories: protocol.categories.map((c) => ({
           key: c.key,
           name: c.name,
@@ -282,14 +320,31 @@ export function report(
       'Use a category key from get_project.',
     );
   const names = new Map(protocol.nodes.map((n) => [n.key, n.name]));
+  const marks = landmarks(door, view);
+  const groupNames = new Map(view.groups.map((g) => [g.key, g.name]));
+  const side = (s: ProjectAnalysis['lines'][number]['rates'][number]) => {
+    const values = s.values.flatMap((v) => (v.value === null ? [] : [v.value]));
+    return {
+      ...s,
+      name: groupNames.get(s.key) ?? null,
+      min: values.length ? Math.min(...values) : null,
+      max: values.length ? Math.max(...values) : null,
+    };
+  };
   const lines = view.lines
     .filter(
       (l) => request.category === undefined || l.category === request.category,
     )
     .map((l) => ({
       ...l,
+      rates: l.rates.map(side),
+      shares: l.shares.map(side),
       name: names.get(l.code),
       categoryName: names.get(l.category),
+      absentFrom: view.groups
+        .filter((g) => !l.rates.some((r) => r.key === g.key))
+        .map((g) => g.name),
+      landmark: marks.get(l.code) ?? null,
     }));
   const shown = new Set(lines.map((l) => l.code));
   const measurements = view.groups.flatMap((g) =>

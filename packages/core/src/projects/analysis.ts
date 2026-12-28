@@ -199,14 +199,6 @@ export function compareProject(
   );
   const own = lines.filter((l) => l.own);
   const shared = lines.filter((l) => !l.own);
-  const biggest = shared
-    .filter((l) => l.gap !== null)
-    .sort((a, b) => required(b.gap) - required(a.gap))
-    .slice(0, 5);
-  const overview =
-    groups.length > 1
-      ? biggest
-      : shared.filter((l) => l.shares.length && l.shares[0].mean !== null).slice(0, 5);
   const profiles = groups.flatMap((g) => {
     const bands = new Map<
       string,
@@ -260,13 +252,10 @@ export function compareProject(
     lines,
     own,
     shared,
-    biggest,
-    overview,
     profiles,
     general,
     uneven,
     smallSample: groups.some((g) => g.items.length < 6),
-    collapse: rows.length > 20,
   };
 }
 export function analyzeProject(data: ProjectData, sources: ProjectChronicle[]) {

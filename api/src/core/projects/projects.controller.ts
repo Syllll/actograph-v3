@@ -51,16 +51,13 @@ export class ProjectsController {
   containing(@Req() r: Auth, @Param('id', ParseIntPipe) id: number) {
     return this.service.run((m) => this.service.list(m, r.user.id, id));
   }
+  @Get('candidates')
+  candidates(@Req() r: Auth) {
+    return this.service.run((m) => this.service.candidates(m, r.user.id));
+  }
   @Post()
   create(@Req() r: Auth, @Body() edit: ProjectEdit) {
     return this.service.run((m) => this.service.create(m, r.user.id, edit));
-  }
-  @Post('preview')
-  preview(@Req() r: Auth, @Body() body: { observationIds: number[] }) {
-    bodyKeys(body, ['observationIds']);
-    return this.service.run((m) =>
-      this.service.preview(m, r.user.id, body.observationIds),
-    );
   }
   @Post('import')
   @UseGuards(ProjectImportGuard)

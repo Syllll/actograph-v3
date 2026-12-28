@@ -206,7 +206,7 @@ it('never fills an absent observable, averages chronicles, keeps unset and priva
   const prepared = projectRows(p, sources);
   const a = compareProject(prepared);
   expect(a.unset.map((o) => o.observationId)).toEqual([4]);
-  expect(a.biggest.map((l) => l.gap)).toEqual([50]);
+  expect(a.shared.flatMap((l) => l.gap ?? [])).toEqual([50]);
   expect(a.own).toHaveLength(3);
   expect(a.own[0].shares[0].mean).toBe(50);
   expect(a.own[1].shares[0].mean).toBe(0);
@@ -217,9 +217,9 @@ it('never fills an absent observable, averages chronicles, keeps unset and priva
     onCount: 1,
   });
   const disjoint = [source(1), source(2, [cat('Posture', ['Debout'])])];
-  expect(
-    analyzeProject(editProject(project(disjoint), disjoint, groups), disjoint).biggest,
-  ).toEqual([]);
+  expect(analyzeProject(editProject(project(disjoint), disjoint, groups), disjoint).shared).toEqual(
+    [],
+  );
 });
 
 it('computes interruptions, transitions and a conditional distribution by hand', () => {
@@ -343,7 +343,7 @@ it('rejects malformed edits, clears deleted criteria and keeps missing denominat
   const view = analyzeProject(p, sources);
   expect(view.lines[0].rates[0].mean).toBeNull();
   expect(view.lines[0].shares[0].mean).toBeNull();
-  expect(view.biggest).toEqual([]);
+  expect(view.shared.flatMap((l) => l.gap ?? [])).toEqual([]);
   const cleared = editProject(p, sources, { criteria: [] });
   expect(cleared.groupBy).toBeNull();
   expect(cleared.members.map((m) => m.values)).toEqual([{}, {}]);

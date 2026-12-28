@@ -14,9 +14,6 @@
     </q-btn>
     <q-space />
     <template v-if="index >= 0">
-      <span class="project-return__count">{{
-        $t('projects.outOf', { n: index + 1, total: list.length })
-      }}</span>
       <q-btn
         flat
         dense
@@ -96,12 +93,6 @@ export default defineComponent({
       flex-wrap: nowrap;
     }
   }
-}
-.project-return__count {
-  font-size: 0.8125rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-  margin-right: 4px;
 }
 @media (max-width: 1023px) {
   .project-return {

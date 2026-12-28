@@ -20,19 +20,26 @@ import { projectService, type Summary } from '@services/projects/index.service';
 import { current, summaries, pending, reset, notice, useProjectData } from './data';
 import { saveFile } from '@services/projects/save';
 
-export const editor = shallowRef<{ mode: 'create' | 'edit' | 'add'; id?: number; preset?: number }>();
+export const editor = shallowRef<{ mode: 'create' | 'edit' | 'add' | 'compare'; id?: number; preset?: number }>();
 const pages: Record<string, string> = {
   user_protocol: 'project_protocol',
-  user_observation: 'project_chronicles',
-  user_analyse: 'project_graph',
+  user_observation: 'project_groups',
+  user_analyse: 'project_compare',
   user_statistics: 'project_statistics',
-  user_atelier: 'project_chronicles',
+  user_atelier: 'project_compare',
 };
+/** What a chronicle shows when it is opened from a page of the project (Groups: its usual screen). */
+const chronicleOf: Record<string, string> = {
+  project_compare: 'user_analyse',
+  project_statistics: 'user_statistics',
+  project_protocol: 'user_protocol',
+};
+const pageNames = ['compare', 'groups', 'statistics', 'protocol'] as const;
 const icons = {
-  protocol: 'mdi-flask-outline',
-  chronicles: 'mdi-bookshelf',
-  graph: 'mdi-chart-line',
+  compare: 'mdi-compare-horizontal',
+  groups: 'mdi-view-column-outline',
   statistics: 'mdi-chart-box',
+  protocol: 'mdi-tag-text-outline',
 };
 
 /** A spinner for an opening that lasts, so a click never seems ignored. */
@@ -68,16 +75,25 @@ function createNavigation(nav = useChronicleNavigation()) {
     () => !!opened.value && !!current.value?.members.some((m) => m.observationId === opened.value?.id)
   );
   const route = () => String(router.currentRoute.value.name);
+  /** The page of the project the user left to open a chronicle: the way back leads there. */
+  let origin: string | undefined;
+  const labels = {
+    compare: 'compare.nav',
+    groups: 'compare.arrange',
+    statistics: 'projects.statistics',
+    protocol: 'compare.words',
+  };
   const steps = computed(() =>
-    Object.entries(icons).map(([id, icon]) => {
+    pageNames.map((id) => {
       const key = 'project_' + id;
-      const label = t('projects.' + id);
+      const icon = icons[id];
+      const label = t(labels[id]);
       return {
         key,
         icon,
         label,
         short: id === 'statistics' ? t('web.mobile.stats') : label,
-        cta: t('projects.go_' + id),
+        cta: label,
         isActive: () => route() === key,
         go: () => router.push({ name: key }),
         badge: id === 'protocol' ? pending.value.length : 0,
@@ -102,8 +118,9 @@ function createNavigation(nav = useChronicleNavigation()) {
       return false;
     }
   }
-  async function open(id: number, name = 'user_home') {
+  async function open(id: number, name = 'project_compare') {
     if (!(await leave())) return;
+    origin = undefined;
     const stillOpening = () => !sharedState.loading && !opened.value && !sharedState.readOnlyObservation;
     const loaded = await withProgress(t('projects.opening'), () => data.load(id, stillOpening));
     if (!stillOpening()) return;
@@ -112,6 +129,7 @@ function createNavigation(nav = useChronicleNavigation()) {
   }
   async function close() {
     if (!(await leave())) return;
+    origin = undefined;
     await router.push({ name: 'user_home' });
     data.forget();
   }
@@ -123,14 +141,16 @@ function createNavigation(nav = useChronicleNavigation()) {
       await methods.loadObservation(id);
       if (sharedState.readOnlyObservation?.id === id) retryPages.set(sharedState.readOnlyObservation, name);
       if (opened.value?.id === id) await nav.openFromProject(name);
-      else if (pages[route()]) await router.replace({ name: 'project_chronicles' });
+      else if (pages[route()]) await router.replace({ name: 'project_compare' });
     } catch (e) {
       data.report(e);
-      await router.replace({ name: 'project_chronicles' });
+      await router.replace({ name: 'project_compare' });
     }
   }
   async function openChronicle(id: number, name?: string) {
-    if (await leave()) await loadMember(id, name);
+    const here = route();
+    if (here.startsWith('project_')) origin = here;
+    if (await leave()) await loadMember(id, name ?? chronicleOf[here]);
   }
   async function retryChronicle() {
     const locked = sharedState.readOnlyObservation;
@@ -146,7 +166,7 @@ function createNavigation(nav = useChronicleNavigation()) {
     try {
       const imported = await withProgress(t('projects.importing'), () => projectService.importFile(path));
       await data.refresh();
-      await open(imported.id, 'project_chronicles');
+      await open(imported.id);
       notice(t('projects.imported', imported.chroniclesCreated ?? 0));
     } catch (e) {
       data.report(e);
@@ -165,6 +185,7 @@ function createNavigation(nav = useChronicleNavigation()) {
     opened,
     inProject,
     steps,
+    goTo: (page: (typeof pageNames)[number]) => router.push({ name: 'project_' + page }),
     leave,
     open,
     close,
@@ -172,7 +193,7 @@ function createNavigation(nav = useChronicleNavigation()) {
     retryChronicle,
     importProject,
     exportProject,
-    back: () => current.value && open(current.value.id, pages[route()] || 'project_chronicles'),
+    back: () => current.value && open(current.value.id, origin ?? pages[route()] ?? 'project_compare'),
   };
 }
 

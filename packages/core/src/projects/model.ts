@@ -54,6 +54,9 @@ export interface ProjectData {
   /** Sets of chronicles declared to be different situations, though observed at
    * the same time. Absent when nobody answered that question. */
   separate?: number[][];
+  /** What the user asked to see when there are no groups: two observers of one
+   * session, or only the graphs. Absent in projects made before this choice. */
+  ungrouped?: 'duo' | 'none';
   settings: ProjectSettings;
   display: ProjectDisplay;
   nextKey: number;
@@ -83,12 +86,21 @@ export interface ProjectEdit {
   }[];
   /** One session coded several times: only the reference counts. */
   session?: { reference: number; others: number[] };
-  /** Different situations at the same time: all of them count. */
-  separate?: number[];
+  /** Different situations at the same time: all of them count. One set, or several. */
+  separate?: number[] | number[][];
+  /** Null: back to what the sessions show. */
+  ungrouped?: 'duo' | 'none' | null;
   settings?: ProjectSettings;
   display?: ProjectDisplay;
   link?: { from: string; to: string | null };
   split?: { key: string; observationIds: number[] };
+}
+
+/** The sets of an edit, whichever way they are written. */
+export function separateSets({ separate }: Pick<ProjectEdit, 'separate'>) {
+  if (separate === undefined) return [];
+  check(Array.isArray(separate) && separate.length <= 1000);
+  return (separate.some(Array.isArray) ? separate : [separate]) as number[][];
 }
 
 export function emptyProject(name: string): ProjectData {

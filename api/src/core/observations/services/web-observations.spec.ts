@@ -294,16 +294,13 @@ describe(`web observations with two accounts (${
     }).expect(400);
     await patch({ links: {} }).expect(400);
     await patch({ criteria: [null] }).expect(400);
-    await http
-      .post('/projects/preview')
-      .set('x-test-account', 'alice')
-      .send({ observationIds: [foreign.id] })
-      .expect(404);
-    await http
-      .post('/projects/preview')
-      .set('x-test-account', 'alice')
-      .send({ observationIds: [a.id, b.id] })
-      .expect(201);
+    await http.get('/projects/candidates').expect(403);
+    const candidates = async (account: string) =>
+      (await get('/projects/candidates', account).expect(200)).body.map(
+        (o: { id: number }) => o.id,
+      );
+    expect(await candidates('alice')).toEqual([a.id, b.id]);
+    expect(await candidates('bob')).toEqual([foreign.id]);
     const edit = { assignments: [{ observationId: b.id, secondOf: a.id }] };
     const results = await Promise.all([patch(edit), patch(edit)]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
@@ -379,12 +376,31 @@ describe(`web observations with two accounts (${
       expect(await service.run((m) => service.list(m, alice.id, id))).toEqual(
         [],
       );
-    const preview = await service.run((m) =>
-      service.preview(m, alice.id, [first.id, merged.id]),
+    const twice = await service.run((m) =>
+      service.create(m, alice.id, { name: 'X', add: [first.id, merged.id] }),
     );
-    expect(preview.duplicates).toEqual([
+    const analysis = await service.run((m) =>
+      service.analysis(m, alice.id, twice.id),
+    );
+    expect(analysis.duplicates).toEqual([
       { sourceId: first.id, mergedId: merged.id, kind: 'inside' },
     ]);
+    // Same figures without reading everything, on this database too.
+    const candidates = await service.run((m) =>
+      service.candidates(m, alice.id),
+    );
+    for (const o of analysis.chronicles)
+      expect(candidates.find((c) => c.id === o.id)).toMatchObject({
+        startMs: o.startMs,
+        elapsed: o.elapsed,
+        timeZone: o.timeZone,
+        items: o.items,
+        empty: false,
+        unreadable: false,
+      });
+    await service.run((m) =>
+      service.remove(m, alice.id, twice.id, twice.revision),
+    );
 
     const observation = { id: first.id };
     const protocol = await db.manager.findOneByOrFail(Protocol, {

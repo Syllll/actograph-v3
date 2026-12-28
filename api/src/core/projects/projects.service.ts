@@ -8,19 +8,21 @@ import {
 import { isWebMode } from 'config/mode';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { DataSource, EntityManager, In } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere, In } from 'typeorm';
 import {
   editProject,
   emptyProject,
   IProtocolItem,
   prepareProjectChronicle,
   Project,
+  ProjectCandidate,
   ProjectData,
   ProjectEdit,
   ProjectError,
   ProjectFile,
   projectFileMaxBytes,
   PROJECT_WEB_MAX_READINGS,
+  ReadingTypeEnum,
   resolveSessions,
   sessionReferences,
   sessionRoots,
@@ -206,6 +208,40 @@ export class ProjectsService {
       );
   }
 
+  /** Active chronicles of the account with a protocol of the same account, without
+   * their readings. */
+  private async described(
+    m: EntityManager,
+    userId: number,
+    where: FindOptionsWhere<Observation> = {},
+  ) {
+    const observations = await m.find(Observation, {
+      where: { ...where, user: { id: userId } },
+      relations: { protocol: { user: true } },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        videoPath: true,
+        mode: true,
+        meta: true,
+        createdAt: true,
+        updatedAt: true,
+        protocol: {
+          id: true,
+          name: true,
+          description: true,
+          items: true,
+          user: { id: true },
+        },
+      },
+      order: { id: 'ASC' },
+    });
+    return observations.filter(
+      (o) => !o.protocol?.user || o.protocol.user.id === userId,
+    );
+  }
+
   /** Lock only owned rows, in the same order as account deletion. */
   private async owned(
     m: EntityManager,
@@ -246,34 +282,8 @@ export class ProjectsService {
     if (locked.length !== unique.length) missing();
     const active = locked.filter((x) => !x.deletedAt).map((x) => x.id);
     if (!active.length) return [];
-    const observations = await m.find(Observation, {
-      where: { id: In(active), user: { id: userId } },
-      relations: { protocol: { user: true } },
-      select: {
-        id: true,
-        name: true,
-        description: true,
-        videoPath: true,
-        mode: true,
-        meta: true,
-        createdAt: true,
-        updatedAt: true,
-        protocol: {
-          id: true,
-          name: true,
-          description: true,
-          items: true,
-          user: { id: true },
-        },
-      },
-    });
-    if (
-      observations.length !== active.length ||
-      observations.some(
-        (o) => o.protocol?.user && o.protocol.user.id !== userId,
-      )
-    )
-      missing();
+    const observations = await this.described(m, userId, { id: In(active) });
+    if (observations.length !== active.length) missing();
     const map = new Map(observations.map((o) => [o.id, o]));
     return unique.flatMap((id) => map.get(id) ?? []);
   }
@@ -355,7 +365,7 @@ export class ProjectsService {
     size(data);
     const { name, description, members, criteria, groupBy, nextKey, settings } =
       data;
-    const { separate } = data;
+    const { separate, ungrouped } = data;
     const links = { ...data.links };
     const display = {
       ...data.display,
@@ -387,6 +397,7 @@ export class ProjectsService {
       settings,
       links,
       ...(separate && { separate }),
+      ...(ungrouped && { ungrouped }),
       display,
     });
     const values = {
@@ -526,7 +537,7 @@ export class ProjectsService {
   async create(m: EntityManager, userId: number, edit: ProjectEdit) {
     idCheck(userId);
     size(edit);
-    const observations = await this.candidates(m, userId, projectEditIds(edit));
+    const observations = await this.chosen(m, userId, projectEditIds(edit));
     const data = editProject(emptyProject(''), observations.map(source), edit);
     return snapshot(await this.store(m, userId, data), data, observations);
   }
@@ -723,8 +734,78 @@ export class ProjectsService {
     };
   }
 
-  /** Resolve the same protocol projection for MCP edits and HTTP previews. */
-  private async candidates(
+  /** Every chronicle of the account, to choose from. Its period comes from the same
+   * function as in a project, given only the readings that set it: the sessions, and
+   * the first and the last reading. */
+  async candidates(
+    m: EntityManager,
+    userId: number,
+  ): Promise<ProjectCandidate[]> {
+    idCheck(userId);
+    const observations = await this.described(m, userId);
+    const query = () =>
+      m
+        .createQueryBuilder(Reading, 'r')
+        .innerJoin('r.observation', 'o', 'o.userId = :userId', { userId });
+    const { raw, entities } = await query()
+      .select(['r.id', 'r.sortOrder', 'r.dateTime', 'r.type'])
+      .addSelect('r.observationId', 'parent')
+      .where('r.type IN (:...types)', {
+        types: [ReadingTypeEnum.START, ReadingTypeEnum.STOP],
+      })
+      .getRawAndEntities();
+    const sessions = new Map<number, Reading[]>();
+    entities.forEach((r, i) => {
+      const id = Number(raw[i].parent);
+      sessions.set(id, [...(sessions.get(id) ?? []), r]);
+    });
+    const data = `CASE WHEN r.type = '${ReadingTypeEnum.DATA}' AND (r.name IS NULL OR r.name NOT LIKE '#%') THEN r.dateTime END`;
+    const rows = await query()
+      .select('r.observationId', 'parent')
+      .addSelect('MIN(r.dateTime)', 'first')
+      .addSelect('MAX(r.dateTime)', 'last')
+      .addSelect(`MIN(${data})`, 'firstData')
+      .addSelect(`MAX(${data})`, 'lastData')
+      .groupBy('r.observationId')
+      .getRawMany<Record<string, Date | string | number | null>>();
+    const bounds = new Map(rows.map((r) => [Number(r.parent), r]));
+    // Each database writes a raw date in its own way.
+    const { driver } = m.connection;
+    const column = m.connection
+      .getMetadata(Reading)
+      .findColumnWithPropertyName('dateTime');
+    const instant = (id: number, key: string): Date[] => {
+      const value = bounds.get(id)?.[key];
+      return value == null || !column
+        ? []
+        : [driver.prepareHydratedValue(value, column)];
+    };
+    return observations.map((o) => {
+      const { name, items, parcours, startMs, timeZone, elapsed } =
+        prepareProjectChronicle({ ...o, items: itemsOf(o) }, [
+          ...(sessions.get(o.id) ?? []),
+          ...[...instant(o.id, 'first'), ...instant(o.id, 'last')].map(
+            (dateTime) => ({ dateTime, name: '', type: ReadingTypeEnum.DATA }),
+          ),
+        ]);
+      const from = instant(o.id, 'firstData')[0]?.getTime() ?? Infinity;
+      const to = instant(o.id, 'lastData')[0]?.getTime() ?? -Infinity;
+      return {
+        id: o.id,
+        name,
+        items,
+        parcours,
+        startMs,
+        timeZone,
+        elapsed,
+        empty: startMs === null || to < startMs || from > startMs + elapsed,
+        unreadable: !parsedItems(o),
+      };
+    });
+  }
+
+  /** Resolve the same protocol projection for MCP edits and new projects. */
+  private async chosen(
     m: EntityManager,
     userId: number,
     observationIds: number[],
@@ -739,7 +820,7 @@ export class ProjectsService {
   }
 
   async candidateSources(m: EntityManager, userId: number, ids: number[]) {
-    return (await this.candidates(m, userId, ids)).map(source);
+    return (await this.chosen(m, userId, ids)).map(source);
   }
 
   /** MCP dry runs use the same batches, limits and periods as a saved project. */
@@ -750,21 +831,6 @@ export class ProjectsService {
     const observations = await this.owned(m, userId, ids);
     if (observations.length !== ids.length) missing();
     return this.prepare(m, userId, observations);
-  }
-
-  async preview(m: EntityManager, userId: number, observationIds: number[]) {
-    const observations = await this.candidates(m, userId, observationIds);
-    const sources = observations.map(source);
-    const data = editProject(emptyProject('preview'), sources, {
-      add: sources.filter((o) => !o.parcours).map((o) => o.id),
-    });
-    return {
-      sources,
-      duplicates: projectDuplicates(
-        data,
-        await this.prepare(m, userId, observations),
-      ),
-    };
   }
 
   async exportFile(m: EntityManager, userId: number, id: number) {

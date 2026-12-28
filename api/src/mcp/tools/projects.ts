@@ -37,7 +37,7 @@ const edit: McpToolDefinition<EditRequest> = {
   name: 'edit_project',
   title: 'Change a comparison project',
   description:
-    'Create, edit, copy or delete a project (projet). Never changes chronicles. Send name for create/copy, projectId and current revision from get_project except for create. Operations on create/edit run in order, all or none. Read actograph_guide topic projects first. Propose matches between differently named observables and wait for the observer to agree. Only deletion needs confirmation: show sayToUser and wait for a new explicit yes before retrying with confirmationTicket.',
+    'Create, edit, copy or delete a project (projet). Never changes chronicles. Send name for create/copy, projectId and current revision from get_project except for create. Operations on create/edit run in order, all or none. Read actograph_guide topic projects first. Ask the user what they compare, which chronicle goes in which group, which one counts when two observers recorded one session, and whether two names mean the same thing. Never guess. Only deletion needs confirmation: show sayToUser and wait for a new explicit yes before retrying with confirmationTicket.',
   kind: 'write',
   annotations: {
     readOnlyHint: false,
@@ -60,7 +60,7 @@ const edit: McpToolDefinition<EditRequest> = {
         items: {
           type: 'object',
           description:
-            'Partial project edit: name, description, add/remove (chronicle ids), criteria, groupBy, assignments, session (same session, several observers), separate, settings, display, link or split. See guide for shapes and replacement rules.',
+            'Partial project edit: name, description, add/remove (chronicle ids), criteria (comparisons with their groups), groupBy, assignments (group of each chronicle), session (several observers, the reference counts), separate (different situations), ungrouped (duo or none, when there are no groups), settings, display, link or split. See guide for shapes and replacement rules.',
         },
       },
       requestId: text,
@@ -86,7 +86,7 @@ export const PROJECT_TOOLS = [
   read<Report>(
     'get_project',
     'Read a project',
-    'Read members, status, criteria, combined protocol, matches and pending questions. Continue all lists with offset=nextOffset.',
+    'Read the comparison, its groups, chronicles with their status, combined protocol, matches and the questions to ask the user (duplicates, nameQuestions). Continue all lists with offset=nextOffset.',
     { projectId, ...page },
     async (ctx, input, { write }) => ({
       structured: await write.projects.read(ctx, input),
@@ -95,7 +95,7 @@ export const PROJECT_TOOLS = [
   read<Report>(
     'get_project_statistics',
     'Compare chronicles in a project',
-    'Group means and individual points. Read warnings. Optional category key and one of after, condition, cutBy with tracked, or second (chronicle id) with tolerance in seconds. Use keys from get_project. Continue all lists with offset=nextOffset.',
+    'For each observable, in protocol order: values of each group, one per chronicle, and a landmark saying whether they mix. It is no verdict and no ranking: let the user choose what to look at. Read warnings. Optional category key and one of after, condition, cutBy with tracked, or second (chronicle id) with tolerance in seconds. Use keys from get_project. Continue all lists with offset=nextOffset.',
     {
       projectId,
       ...page,

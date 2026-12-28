@@ -1,6 +1,10 @@
 <template>
   <!-- Une barre par groupe (la moyenne), un point par chronique. -->
-  <div class="group-bars" :class="{ 'group-bars--bare': bare }" role="list">
+  <div class="group-bars" :class="{ 'group-bars--bare': bare, 'group-bars--dense': dense }" role="list">
+    <!-- Read before the figures it explains. -->
+    <p v-if="firstPartial && !noLegend" class="group-bars__legend group-bars__legend--fraction" data-testid="fraction-legend">
+      {{ fractionText(firstPartial) }}
+    </p>
     <div v-for="row in rows" :key="row.code" class="group-bars__row" role="listitem">
       <div v-if="!bare" class="group-bars__name">
         {{ label(row.code) }}
@@ -13,8 +17,8 @@
       </div>
       <div class="group-bars__lines">
         <div v-for="g in row.groups" :key="g.key ?? 0" class="group-bars__line">
-          <span v-if="many" class="group-bars__group"
-            >{{ group(g.key) }}
+          <span v-if="many" class="group-bars__group" :title="group(g.key)"
+            ><span class="group-bars__label">{{ group(g.key) }}</span>
             <small v-if="partial(g)" class="group-bars__fraction" :title="fractionText(g)"
               >{{ g.n }}/{{ g.size }}</small
             ></span
@@ -72,9 +76,6 @@
         </div>
       </div>
     </div>
-    <p v-if="firstPartial && !noLegend" class="group-bars__legend group-bars__legend--fraction" data-testid="fraction-legend">
-      {{ fractionText(firstPartial) }}
-    </p>
     <div v-if="!noLegend" class="group-bars__legend">
       <span><i class="bar" />{{ $t('projects.mean') }}</span
       ><span><i class="dot" />{{ $t('projects.dot') }}</span>
@@ -136,6 +137,8 @@ export default defineComponent({
       ...useProjectFormat(),
       UNDEFINED_VALUE,
       many: computed(() => props.rows.some((r) => r.groups.some((g) => g.key !== null))),
+      // With many groups a line must stay short: ten and twenty of them are read at a glance.
+      dense: computed(() => props.rows.some((r) => r.groups.length > 6)),
       firstPartial: computed(() => props.rows.flatMap((r) => r.groups).find(partial)),
       pos: (v: number) => (v / max.value) * 100 + '%',
       points,
@@ -198,7 +201,8 @@ export default defineComponent({
   margin-left: 0;
 }
 .group-bars__legend--fraction {
-  margin: 0;
+  margin: 0 0 6px;
+  padding-top: 0;
 }
 .group-bars__track {
   position: relative;
@@ -267,13 +271,56 @@ export default defineComponent({
     vertical-align: -1px;
   }
 }
+// Many groups: shorter lines, names on one line (the full name is in the tooltip).
+.group-bars--dense {
+  .group-bars__row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .group-bars__line {
+    min-height: 22px;
+    margin-block: 2px;
+  }
+  .group-bars__group {
+    display: flex;
+    align-items: baseline;
+    width: 180px;
+    white-space: nowrap;
+  }
+  .group-bars__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .group-bars__track {
+    height: 12px;
+  }
+}
 @media (max-width: 699px) {
   .group-bars__row {
     grid-template-columns: 1fr;
     gap: 2px;
   }
+  // The name of a group has the whole width above its bar: it is never cut in the middle of a word.
+  .group-bars__line {
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
   .group-bars__group {
-    width: 62px;
+    flex: 1 0 100%;
+    width: auto;
+  }
+  .group-bars--dense .group-bars__group {
+    flex: none;
+    width: 110px;
+    white-space: normal;
+  }
+  .group-bars--dense .group-bars__label {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
   }
   .group-bars__value {
     width: 82px;

@@ -54,15 +54,15 @@ export const userRoutes: RouteRecordRaw[] = [
         beforeEnter: requireProject,
       },
       {
-        path: 'project/chronicles',
-        name: 'project_chronicles',
-        component: () => import('src/pages/userspace/project/Chronicles.vue'),
+        path: 'project/groups',
+        name: 'project_groups',
+        component: () => import('src/pages/userspace/project/arrange/Groups.vue'),
         beforeEnter: requireProject,
       },
       {
-        path: 'project/graph',
-        name: 'project_graph',
-        component: () => import('src/pages/userspace/project/Graph.vue'),
+        path: 'project/compare',
+        name: 'project_compare',
+        component: () => import('src/pages/userspace/project/compare/Compare.vue'),
         beforeEnter: requireProject,
       },
       {
@@ -70,6 +70,14 @@ export const userRoutes: RouteRecordRaw[] = [
         name: 'project_statistics',
         component: () => import('src/pages/userspace/project/Statistics.vue'),
         beforeEnter: requireProject,
+      },
+      {
+        path: 'project/graph',
+        redirect: { name: 'project_compare' },
+      },
+      {
+        path: 'project/chronicles',
+        redirect: { name: 'project_groups' },
       },
       {
         path: 'license',

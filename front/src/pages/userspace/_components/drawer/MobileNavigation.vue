@@ -231,7 +231,8 @@ export default defineComponent({
 .mobile-nav {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  // A label never overflows its cell: columns grow from their text.
+  grid-auto-columns: minmax(max-content, 1fr);
 
   button {
     display: flex;
