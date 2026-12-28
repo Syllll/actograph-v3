@@ -174,9 +174,8 @@ test('projet « avant et après » : création en deux étapes, observable chois
   await expect(page.locator('.project-return')).toBeVisible();
   await expect(page.getByRole('row', { name: /Activité 2 1min 0s/ })).toBeVisible();
   await page.getByRole('tab', { name: 'Par catégorie' }).click();
-  // Les deux onglets se croisent le temps du glissement : attendre qu'il n'en reste qu'un.
-  await expect(page.locator('.statistics-cards')).toHaveCount(1);
-  await expect(page.locator('.statistics-cards')).toContainText('Activité');
+  // Les deux onglets se croisent le temps du glissement : viser le titre propre à celui-ci.
+  await expect(page.getByText('Statistiques : Activité', { exact: true })).toBeVisible();
   await button('Exporter').click();
   await button('CSV').click();
   const single = page.waitForEvent('download');
