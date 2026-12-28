@@ -246,6 +246,70 @@ describe('AnnotateTool : tracer une zone', () => {
   });
 });
 
+describe('AnnotateTool : flèches et doubles flèches', () => {
+  /** De x 200 à 400, au milieu du tracé. */
+  const BODY: [number, number] = [300, 200];
+  const changes = (item: ResolvedAnnotation, from: [number, number], to: [number, number]) => {
+    const { tool, host } = setup([item]);
+    gesture(tool, pointer(...from), pointer(...to));
+    return host.emit.mock.calls.map((call) => (call[1] as { patch: unknown }).patch);
+  };
+
+  it.each(['arrow', 'span'] as const)('%s : le corps se déplace dans le temps, en hauteur ou les deux', (shape) => {
+    const item = zone({ shape, atMs: 1000, toMs: 3000, yRatio: 0.5 });
+    expect(changes(item, BODY, [300, 240])).toEqual([{ offset: { dx: 0, dy: 40 } }]);
+    expect(changes(item, BODY, [330, 200])).toEqual([{ atMs: 1300, toMs: 3300 }]);
+    expect(changes(item, BODY, [330, 240]))
+      .toEqual([{ atMs: 1300, toMs: 3300, offset: { dx: 0, dy: 40 } }]);
+    expect(changes(item, [398, 200], [430, 240])).toEqual([{ toMs: 3320 }]);
+  });
+
+  it('une bande ne change jamais de hauteur', () => {
+    expect(changes(zone(), LABEL, [LABEL[0], 200])).toEqual([]);
+    expect(changes(zone(), LABEL, [LABEL[0] + 30, 200])).toEqual([{ atMs: 1800, toMs: 2800 }]);
+  });
+
+  it('crée avec l’écart à la ligne, sinon une hauteur relative, et l’ébauche prend le style', () => {
+    const { tool, host, overlay } = setup();
+    tool.setKind('zone', { shape: 'arrow', color: 'red' });
+    tool.onPointerDown(pointer(300, 100));
+    tool.onPointerMove(pointer(400, 100));
+    expect(overlay.getLayout('__draft__')).toMatchObject({ kind: 'episode', shape: 'arrow', color: 'red' });
+    tool.onPointerUp(pointer(400, 100));
+    // La ligne « cat » est à y = 110.
+    expect(host.emit.mock.calls[0]![1]).toStrictEqual({
+      kind: 'zone', atMs: 2000, toMs: 3000, categoryId: 'cat', offset: { dx: 0, dy: -10 },
+      client: { x: 405, y: 107 },
+    });
+    gesture(tool, pointer(300, 200), pointer(400, 200));
+    expect(host.emit.mock.calls[1]![1]).toStrictEqual({
+      kind: 'zone', atMs: 2000, toMs: 3000, yRatio: 0.5, client: { x: 405, y: 207 },
+    });
+  });
+
+  it('une flèche peut partir sous le tracé, pas une bande', () => {
+    const { tool, host } = setup();
+    // Le tracé finit à y = 350.
+    tool.setKind('zone', { shape: 'band', color: 'yellow' });
+    expect(gesture(tool, pointer(300, 380), pointer(400, 380))).toBe(false);
+    expect(host.emit).not.toHaveBeenCalled();
+    tool.setKind('zone', { shape: 'arrow', color: 'yellow' });
+    expect(gesture(tool, pointer(300, 380), pointer(400, 380))).toBe(true);
+    expect(host.emit.mock.calls[0]![1]).toStrictEqual({
+      kind: 'zone', atMs: 2000, toMs: 3000, yRatio: 1, offset: { dx: 0, dy: 30 }, client: { x: 405, y: 387 },
+    });
+  });
+
+  it('une bande créée n’a ni écart ni hauteur, même hors ligne', () => {
+    const { tool, host } = setup();
+    tool.setKind('zone', { shape: 'band', color: 'blue' });
+    gesture(tool, pointer(300, 200), pointer(400, 200));
+    expect(host.emit.mock.calls[0]![1]).toStrictEqual({
+      kind: 'zone', atMs: 2000, toMs: 3000, client: { x: 405, y: 207 },
+    });
+  });
+});
+
 describe('AnnotateTool : interruption et survol', () => {
   it.each(['onPointerCancel', 'deactivate'] as const)('%s retire aperçu, ébauche et anneau', (method) => {
     const { tool, host, overlay, ring, hold } = setup([note()]);

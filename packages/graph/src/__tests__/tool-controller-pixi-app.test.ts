@@ -343,7 +343,7 @@ describe('PixiApp : outils du graphe', () => {
     };
     await kit.ready();
     expect(kit.engine.getTool()).toBe('annotate');
-    expect(calls.kind).toHaveBeenLastCalledWith('zone');
+    expect(calls.kind).toHaveBeenLastCalledWith('zone', {});
     expect(calls.targets).toHaveBeenLastCalledWith(targets);
     expect(calls.annotations.mock.calls).toEqual([[{ items: [item], visible: true, interactive: true }]]);
     expect(calls.ghost).toHaveBeenLastCalledWith([]);

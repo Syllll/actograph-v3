@@ -3,7 +3,7 @@
  * écrite par l'utilisateur, annotations masquées, liste rangée.
  */
 import { resolveAnnotationStyle } from './style';
-import type { AnnotationItem, AnnotationsLegend, AnnotationsResult, AnnotationsState } from './types';
+import type { AnnotationItem, AnnotationsResult, AnnotationsState } from './types';
 
 /** Longueur de la synthèse et d'un nom de la légende. */
 export const ANNOTATIONS_SUMMARY_MAX_LENGTH = 5000;
@@ -13,20 +13,29 @@ const written = (state: AnnotationsState, change: Partial<AnnotationsState>): An
   state.readOnly ? { ok: false, error: 'read-only' } : { ok: true, state: { ...state, ...change } }
 );
 
-/** Synthèse de l'utilisateur, coupée à la longueur permise. */
+/** Coupe un texte sans séparer une paire de substitution (emoji). */
+const cut = (text: string, max: number): string => (
+  text.length <= max ? text : text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')
+);
+
+/**
+ * Synthèse de l'utilisateur, coupée à la longueur permise. Une synthèse déjà
+ * plus longue (chroniques fusionnées) se corrige sans perdre sa fin.
+ */
 export function setAnnotationsSummary(state: AnnotationsState, summary: string): AnnotationsResult {
-  return written(state, { summary: summary.trim().slice(0, ANNOTATIONS_SUMMARY_MAX_LENGTH) });
+  const max = Math.max(ANNOTATIONS_SUMMARY_MAX_LENGTH, state.summary.length);
+  return written(state, { summary: cut(summary.trim(), max) });
 }
 
 /** Nomme une forme ou une couleur ; un nom vide rend le nom d'origine. */
 export function setAnnotationLegendName(
   state: AnnotationsState,
-  part: keyof AnnotationsLegend,
+  part: 'shapes' | 'colors',
   id: string,
   name: string,
 ): AnnotationsResult {
   const names = { ...state.legend[part] };
-  const clean = name.trim().slice(0, ANNOTATION_LEGEND_NAME_MAX_LENGTH);
+  const clean = cut(name.trim(), ANNOTATION_LEGEND_NAME_MAX_LENGTH);
   if (clean) names[id] = clean;
   else delete names[id];
   return written(state, { legend: { ...state.legend, [part]: names } });

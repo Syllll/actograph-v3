@@ -64,7 +64,13 @@ describe('get_chronicle', () => {
       annotations: {
         total: 2,
         items: [
-          { id: 'a_2', kind: 'zone', to: { local: '2026-12-14 09:20:00' } },
+          {
+            id: 'a_2',
+            kind: 'zone',
+            to: { local: '2026-12-14 09:20:00' },
+            shape: 'band',
+            color: 'yellow',
+          },
           { id: 'a_1', category: 'Posture', observable: 'Debout' },
         ],
       },
@@ -229,6 +235,21 @@ describe('get_chronicle', () => {
     expect(annotated.annotations.items.length).toBeGreaterThan(20);
     expect(annotated.annotations.items.length).toBeLessThan(400);
     expect(annotated.annotations.note).toBeDefined();
+
+    // La synthèse compte dans la taille : moins d'annotations tiennent.
+    const summed = await get({
+      id: await add({
+        ...TYPICAL,
+        meta: {
+          ...TYPICAL.meta,
+          annotations: { v: 1, items, summary: 'é'.repeat(5_000) },
+        },
+      }),
+    });
+    expect(summed.annotations.summary).toHaveLength(5_000);
+    expect(summed.annotations.items.length).toBeLessThan(
+      annotated.annotations.items.length,
+    );
 
     const names = Array.from({ length: 300 }, (_, index) => `Obs ${index}`);
     const wide = category('Large', 'continuous', names);

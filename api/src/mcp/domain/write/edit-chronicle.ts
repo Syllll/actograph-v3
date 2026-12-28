@@ -416,16 +416,21 @@ class ChronicleEdit {
     });
     if (!done) return;
     const { addedIds, updated, removed } = done;
+    const texts = annotations.changedTexts();
     this.report.annotations = {
       added: addedIds.length,
       updated,
       removed,
       total: annotations.state.items.length,
+      ...Object.fromEntries(texts.map((key) => [`${key}Changed`, true])),
       // Tirés au sort : ceux d'un essai ne seront pas ceux de l'écriture.
       ...(!this.input.dryRun && addedIds.length && { addedIds }),
     };
     this.sentences.push(
-      `Annotations: ${addedIds.length} added, ${updated} changed, ${removed} removed`,
+      [
+        `Annotations: ${addedIds.length} added, ${updated} changed, ${removed} removed`,
+        ...texts.map((key) => `${key} changed`),
+      ].join(', '),
     );
   }
 }

@@ -39,6 +39,7 @@
           @keydown.ctrl.enter.prevent="close"
           @keydown.meta.enter.prevent="close"
         />
+        <annotation-style-picker class="q-mt-sm" :kind="kind" :shape="draft.shape" :color="draft.color" @change="(style) => Object.assign(draft, style)" />
         <template v-if="kind === 'note'">
           <div class="text-caption q-mt-sm">{{ $t('graphAnnotations.showLabel') }}</div>
           <div class="row q-gutter-sm">
@@ -73,6 +74,17 @@
           @click="remove"
         />
         <q-btn
+          v-if="posed"
+          flat
+          no-caps
+          icon="mdi-eye-off-outline"
+          :label="$t('graphAnnotations.hide')"
+          data-testid="annotation-hide"
+          @click="hide"
+        >
+          <q-tooltip>{{ $t('graphAnnotations.hideHint') }}</q-tooltip>
+        </q-btn>
+        <q-btn
           flat
           no-caps
           color="primary"
@@ -86,42 +98,59 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, reactive, ref, type PropType } from 'vue';
+import { computed, defineComponent, reactive, ref, watch, type PropType } from 'vue';
 import { useDialogPluginComponent, useQuasar, type QInput } from 'quasar';
 import {
   ANNOTATION_TEXT_MAX_LENGTH,
+  type AnnotationColor,
   type AnnotationKind,
+  type AnnotationShape,
   type AnnotationShow,
 } from '@actograph/core';
 import { anchoredPosition, NARROW_WINDOW_PX } from 'src/utils/anchored-position';
+import AnnotationStylePicker from './AnnotationStylePicker.vue';
 
-export interface AnnotationEditorResult {
+/** Saisie en cours, montrée sur le graphe avant d'être enregistrée. */
+export interface AnnotationEditorDraft {
   text: string;
+  shape: AnnotationShape;
+  color: AnnotationColor;
+}
+
+export interface AnnotationEditorResult extends AnnotationEditorDraft {
   show: AnnotationShow;
   deleted: boolean;
+  hidden: boolean;
 }
 
 const CARD_WIDTH = 340;
 /** Hauteur supposée de la carte, pour qu'elle reste dans la fenêtre. */
-const CARD_HEIGHT = 330;
+const CARD_HEIGHT = 430;
 
 export default defineComponent({
   name: 'AnnotationEditor',
+  components: { AnnotationStylePicker },
   props: {
     kind: { type: String as PropType<AnnotationKind>, required: true },
     text: { type: String, default: '' },
     /** Pas `show` : le plugin de dialogue pose une méthode de ce nom. */
     display: { type: String as PropType<AnnotationShow>, default: 'always' },
+    shape: { type: String as PropType<AnnotationShape>, required: true },
+    color: { type: String as PropType<AnnotationColor>, required: true },
+    /** Annotation déjà posée : elle peut être masquée. */
+    posed: { type: Boolean, default: false },
     /** Point touché, en coordonnées de la fenêtre. */
     client: { type: Object as PropType<{ x: number; y: number }>, required: true },
   },
-  emits: [...useDialogPluginComponent.emits],
+  emits: [...useDialogPluginComponent.emits, 'draft'],
   setup(props, { emit }) {
     const $q = useQuasar();
     const { dialogRef, onDialogHide } = useDialogPluginComponent();
     const textRef = ref<QInput | null>(null);
-    const draft = reactive({ text: props.text, show: props.display });
+    const draft = reactive({ text: props.text, show: props.display, shape: props.shape, color: props.color });
+    watch(() => ({ text: draft.text ?? '', shape: draft.shape, color: draft.color }), (value) => emit('draft', value));
     let deleted = false;
+    let hidden = false;
     let submitted = false;
 
     const narrow = computed(() => $q.screen.width < NARROW_WINDOW_PX);
@@ -135,12 +164,18 @@ export default defineComponent({
     const submit = () => {
       if (submitted) return;
       submitted = true;
-      const result: AnnotationEditorResult = { text: draft.text ?? '', show: draft.show, deleted };
+      const result: AnnotationEditorResult = {
+        text: draft.text ?? '', show: draft.show, shape: draft.shape, color: draft.color, deleted, hidden,
+      };
       emit('ok', result);
     };
     const close = () => dialogRef.value?.hide();
     const remove = () => {
       deleted = true;
+      close();
+    };
+    const hide = () => {
+      hidden = true;
       close();
     };
     const focusText = () => textRef.value?.focus();
@@ -155,6 +190,7 @@ export default defineComponent({
       submit,
       close,
       remove,
+      hide,
       focusText,
       maxLength: ANNOTATION_TEXT_MAX_LENGTH,
     };

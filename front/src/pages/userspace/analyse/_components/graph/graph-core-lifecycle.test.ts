@@ -142,7 +142,9 @@ it('page Graphe puis cœur seul sur un autre écran : un moteur à la fois, nett
   expect(shared.ready).toBe(true);
   expect(first.listeners.get('zoom')?.size).toBe(1);
   // Outils branchés une fois le moteur prêt.
-  expect(first.setTool).toHaveBeenCalledWith('view', { annotationKind: 'note' });
+  expect(first.setTool).toHaveBeenCalledWith('view', {
+    annotationKind: 'note', annotationStyle: { shape: 'frame', color: 'yellow' },
+  });
   expect(first.setAnnotations).toHaveBeenCalled();
   expect(first.setGhostReadings).toHaveBeenCalledWith(null);
   // Hors de l'outil Ajuster, aucune cible.

@@ -22,8 +22,12 @@ jest.mock('vue-i18n', () => ({
 }));
 jest.mock('src/composables/use-observation', () => ({ useObservation: () => mockObservation }));
 jest.mock('src/composables/graph-tools/use-graph-tools', () => ({
-  useGraphTools: () => ({ tool: mockTool, annotationKind: ref('note'), disabledTargetCount: mockDisabled }),
+  useGraphTools: () => ({
+    tool: mockTool, annotationKind: ref('note'), disabledTargetCount: mockDisabled,
+    annotationStyle: ref({ shape: 'frame', color: 'yellow' }), setAnnotationStyle: jest.fn(),
+  }),
 }));
+jest.mock('src/composables/graph-tools/use-annotations-panel', () => ({ toggleAnnotationsPanel: jest.fn() }));
 jest.mock('src/composables/graph-tools/use-original-readings', () => ({
   useOriginalReadings: () => ({ hasOriginal: ref(false), keepsOriginal: ref(false) }),
 }));

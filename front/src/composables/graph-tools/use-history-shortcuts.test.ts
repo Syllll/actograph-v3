@@ -15,6 +15,7 @@ const screen = () => mount(defineComponent({
     useHistoryShortcuts();
     return () => h('div', [
       h('input'), h('div', { contenteditable: 'true' }, [h('b')]), h('div', { class: 'q-dialog' }, [h('button')]),
+      h('div', { class: 'q-dialog' }, [h('div', { 'data-graph-companion': '' }, [h('button', { id: 'liste' }), h('textarea')])]),
     ]);
   },
 }), { attachTo: document.body });
@@ -52,6 +53,12 @@ it('rien à annuler : rien n’est demandé', () => {
 it.each(['input', 'b', '.q-dialog button'])('touche venue de « %s » : laissée à l’élément', (selector) => {
   expect(press('z', undefined, wrapper.get(selector).element)).toBe(false);
   expect(mockHistory.undo).not.toHaveBeenCalled();
+});
+
+it('dans la liste des annotations : les boutons laissent annuler, les champs gardent la touche', () => {
+  expect(press('z', undefined, wrapper.get('textarea').element)).toBe(false);
+  expect(press('z', undefined, wrapper.get('#liste').element)).toBe(true);
+  expect(mockHistory.undo).toHaveBeenCalledTimes(1);
 });
 
 it('éditeur ouvert : sans effet, même si la touche vient de la page', () => {

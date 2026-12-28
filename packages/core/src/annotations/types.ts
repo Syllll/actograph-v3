@@ -65,6 +65,8 @@ export interface AnnotationItem {
 export interface AnnotationsLegend {
   shapes: Record<string, string>;
   colors: Record<string, string>;
+  /** Champs d'une version plus récente : conservés. */
+  [extra: string]: unknown;
 }
 
 export interface AnnotationsState {

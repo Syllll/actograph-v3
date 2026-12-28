@@ -12,10 +12,17 @@ const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditabl
 
 /** Dialogue d'une autre partie de l'app : la touche vient de l'intérieur. */
 const DIALOG = '.q-dialog';
+/** Sauf la liste des annotations : ses boutons agissent sur le graphe, à côté d'elle. */
+const GRAPH_COMPANION = '[data-graph-companion]';
 
 function isElsewhere(event: KeyboardEvent): boolean {
   const elements = [event.target, document.activeElement];
-  return elements.some((element) => element instanceof Element && element.closest(`${EDITABLE}, ${DIALOG}`) !== null);
+  return elements.some((element) => {
+    if (!(element instanceof Element)) return false;
+    if (element.closest(EDITABLE)) return true;
+    const dialog = element.closest(DIALOG);
+    return dialog !== null && dialog.querySelector(GRAPH_COMPANION) === null;
+  });
 }
 
 export function useHistoryShortcuts(): void {

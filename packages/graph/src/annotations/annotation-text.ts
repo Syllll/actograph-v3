@@ -77,6 +77,12 @@ export interface WrappedText {
   width: number;
 }
 
+/** Place proposée à un texte. */
+export interface TextRoom {
+  maxWidth: number;
+  maxLines: number;
+}
+
 /** Libellé sur une ligne et sa largeur. */
 export interface TruncatedText {
   label: string;
@@ -94,11 +100,22 @@ export class AnnotationTextCache {
   constructor(private readonly measure: (text: string, fontSize: number) => number) {}
 
   public wrap(id: string, text: string, fontSize: number, maxWidth: number, maxLines: number): WrappedText {
-    const key = `${fontSize}|${maxWidth}|${maxLines}|${text}`;
+    return this.wrapToFit(id, text, fontSize, [{ maxWidth, maxLines }]);
+  }
+
+  /** Dans la première place où le texte tient en entier ; coupé à la dernière. */
+  public wrapToFit(id: string, text: string, fontSize: number, rooms: readonly TextRoom[]): WrappedText {
+    const key = `${fontSize}|${rooms.map(({ maxWidth, maxLines }) => `${maxWidth}x${maxLines}`).join()}|${text}`;
     let entry = this.wrapped.get(id);
     if (entry?.key !== key) {
       const measure = (part: string) => this.measure(part, fontSize);
-      const lines = wrapText(text, maxWidth, maxLines, measure);
+      let lines: string[] = [];
+      for (const { maxWidth, maxLines } of rooms) {
+        // Une ligne de plus que permis : le texte ne tient pas.
+        lines = wrapText(text, maxWidth, maxLines + 1, measure);
+        if (lines.length <= maxLines) break;
+        lines = wrapText(text, maxWidth, maxLines, measure);
+      }
       entry = { key, lines, width: Math.max(0, ...lines.map(measure)) };
       this.wrapped.set(id, entry);
     }

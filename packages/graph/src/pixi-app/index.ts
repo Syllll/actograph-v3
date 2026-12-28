@@ -2198,6 +2198,11 @@ export class PixiApp {
     this.toolset.setAnnotationsVisible(visible);
   }
 
+  /** Met une annotation affichée en évidence (survol d'une liste), `null` : aucune. */
+  public highlightAnnotation(id: string | null): void {
+    this.toolset.highlightAnnotation(id);
+  }
+
   /** Tracé « Avant ajustement » : relevés d'origine superposés, `null` pour le retirer. */
   public setGhostReadings(readings: IReading[] | null): void {
     this.toolset.setGhostReadings(readings);

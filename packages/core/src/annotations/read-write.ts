@@ -123,8 +123,9 @@ function readLegend(value: unknown): AnnotationsLegend {
   return { ...legend, shapes: readNames(legend.shapes), colors: readNames(legend.colors) };
 }
 
-const hasNames = ({ shapes, colors }: AnnotationsLegend): boolean =>
-  Object.keys(shapes).length > 0 || Object.keys(colors).length > 0;
+/** Vrai s'il y a un nom, ou un champ non compris à garder. */
+const hasLegend = ({ shapes, colors, ...extra }: AnnotationsLegend): boolean =>
+  [shapes, colors, extra].some((part) => Object.keys(part).length > 0);
 
 /**
  * Ne lève jamais d'exception : une valeur absente ou invalide donne l'état vide.
@@ -177,7 +178,7 @@ export function writeAnnotations(state: AnnotationsState): Record<string, unknow
     visible: state.visible,
     items: [...state.items, ...state.opaque],
     ...(state.summary ? { summary: state.summary } : {}),
-    ...(hasNames(state.legend) ? { legend: state.legend } : {}),
+    ...(hasLegend(state.legend) ? { legend: state.legend } : {}),
   };
 }
 
@@ -282,6 +283,7 @@ export function mergeAnnotations(
     items,
     summary: [...new Set(states.map((state) => state.summary).filter(Boolean))].join('\n\n'),
     legend: {
+      ...Object.assign({}, ...states.map((state) => state.legend).reverse()),
       shapes: Object.assign({}, ...states.map((state) => state.legend.shapes).reverse()),
       colors: Object.assign({}, ...states.map((state) => state.legend.colors).reverse()),
     },

@@ -16,6 +16,9 @@ import type { AnnotationTextCache } from './annotation-text';
 
 export const BUBBLE_MAX_TEXT_WIDTH_PX = 220;
 export const BUBBLE_MAX_LINES = 8;
+/** Bulle d'un texte trop long pour la précédente : un verbatim se lit en entier. */
+const LONG_BUBBLE_MAX_TEXT_WIDTH_PX = 340;
+const LONG_BUBBLE_MAX_LINES = 14;
 export const ZONE_LABEL_PADDING_PX = 4;
 export const PIN_RADIUS_PX = 7;
 const EPISODE_PADDING_PX = 5;
@@ -139,7 +142,13 @@ function layoutNote(item: ResolvedAnnotation, env: LayoutEnvironment): NoteLayou
   };
   if (collapsed && env.openedId !== item.id) return note;
 
-  const text = env.texts.wrap(item.id, item.text, env.fontSize, BUBBLE_MAX_TEXT_WIDTH_PX, BUBBLE_MAX_LINES);
+  const text = env.texts.wrapToFit(item.id, item.text, env.fontSize, [
+    { maxWidth: BUBBLE_MAX_TEXT_WIDTH_PX, maxLines: BUBBLE_MAX_LINES },
+    {
+      maxWidth: clamp(env.frame.width - 2 * padding, BUBBLE_MAX_TEXT_WIDTH_PX, LONG_BUBBLE_MAX_TEXT_WIDTH_PX),
+      maxLines: LONG_BUBBLE_MAX_LINES,
+    },
+  ]);
   note.lines = text.lines;
   const width = Math.ceil(text.width) + 2 * padding;
   const height = Math.max(1, note.lines.length) * lineHeightOf(env.fontSize) + 2 * padding;

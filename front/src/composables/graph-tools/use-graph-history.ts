@@ -180,9 +180,9 @@ export function useGraphHistory() {
 
   /** Contenu comparable des annotations : ni l'affichage, ni un simple renommage ne comptent. */
   const annotationsContent = (value: unknown) => {
-    const { items, opaque } = reconcileAnnotationRows(
+    const { items, opaque, summary, legend } = reconcileAnnotationRows(
       readAnnotations({ [ANNOTATIONS_META_KEY]: value }), protocol()).state;
-    return { items, opaque };
+    return { items, opaque, summary, legend };
   };
 
   /** Vrai si une clé de `meta` n'a plus la valeur laissée par l'historique. */

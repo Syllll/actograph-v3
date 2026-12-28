@@ -219,6 +219,37 @@ if (!built && process.env.ACTOGRAPH_REQUIRE_GRAPH === '1') {
       expect(size.width).toBeLessThan(1500);
     });
 
+    it('says how many annotations the user hid', async () => {
+      const id = await h.addChronicle('alice', {
+        ...TYPICAL,
+        meta: {
+          timeZone: 'Europe/Paris',
+          annotations: {
+            v: 1,
+            items: [
+              {
+                id: 'a_1',
+                kind: 'note',
+                at: Date.parse('2026-12-14T08:30:00Z'),
+                text: 'Masquée',
+                hidden: true,
+              },
+            ],
+          },
+        },
+      });
+      const { structuredContent } = await draw({
+        id: `desk-${id}`,
+        format: 'svg',
+      });
+      expect(structuredContent.annotations).toEqual({
+        count: 1,
+        shown: true,
+        hidden: 1,
+      });
+      expect(structuredContent.svg.content).not.toContain('Masquée');
+    });
+
     const student = (args: Record<string, unknown>) =>
       h.callTool(
         h.context('alice', { access: 'student' }),

@@ -20,6 +20,9 @@ const mockPatch = jest.fn(async (patch: Record<string, unknown>) => {
 });
 const mockSettle = jest.fn(async () => true);
 const mockNotify = jest.fn();
+const mockStyle = ref({ shape: 'frame', color: 'yellow' });
+const mockSetStyle = jest.fn();
+const mockOpenPanel = jest.fn();
 /** Éditeur ouvert : `close` rejoue sa fermeture. */
 let mockEditor: { props: Record<string, any>; close: (result: Record<string, unknown>) => void } | null = null;
 
@@ -30,8 +33,9 @@ jest.mock('src/composables/graph-tools/meta-patch', () => ({
   bindObservationMeta: () => undefined,
 }));
 jest.mock('src/composables/graph-tools/use-graph-tools', () => ({
-  useGraphTools: () => ({ tool: mockTool }),
+  useGraphTools: () => ({ tool: mockTool, annotationStyle: mockStyle, setAnnotationStyle: mockSetStyle }),
 }));
+jest.mock('src/composables/graph-tools/use-annotations-panel', () => ({ openAnnotationsPanel: () => mockOpenPanel() }));
 jest.mock('src/composables/graph-tools/use-graph-history', () => ({
   runGraphWrite: (task: () => Promise<void>) => Promise.resolve().then(task),
   settlePendingMeta: () => mockSettle(),
@@ -52,7 +56,11 @@ jest.mock('quasar', () => ({
       };
       mockEditor = {
         props: options.componentProps,
-        close: (result) => { ok({ text: '', show: 'always', deleted: false, ...result }); dismiss(); },
+        close: (result) => {
+          const { shape, color } = options.componentProps;
+          ok({ text: '', show: 'always', shape, color, deleted: false, hidden: false, ...result });
+          dismiss();
+        },
       };
       return chain;
     },
@@ -271,5 +279,79 @@ describe('annotations du graphe', () => {
     expect(mockPatch).not.toHaveBeenCalled();
     mockEditable.value = true;
     await annotations.setVisible(true);
+  });
+
+  it('une création prend l’aspect choisi ; celui de l’éditeur sert aux suivantes', async () => {
+    mockStyle.value = { shape: 'cloud', color: 'blue' };
+    const { events } = attach();
+    events.emit('annotationCreate', { kind: 'note', atMs: 500, client });
+    mockStyle.value = { shape: 'frame', color: 'yellow' };
+    expect(mockEditor?.props).toMatchObject({ shape: 'cloud', color: 'blue', posed: false });
+    mockEditor?.close({ text: 'Idée', color: 'red' });
+    await flush();
+    expect(items()[0]).toMatchObject({ shape: 'cloud', color: 'red' });
+    expect(mockSetStyle).toHaveBeenCalledWith('note', { shape: 'cloud', color: 'red' });
+  });
+
+  it('« Masquer » dans l’éditeur masque et dit où retrouver l’annotation', async () => {
+    mockState.sharedState.currentObservation = { id: 7, meta: stored() };
+    const { events, shown } = attach();
+    await flush();
+    events.emit('annotationTap', { id: 'a_1', client });
+    expect(mockEditor?.props.posed).toBe(true);
+    mockEditor?.close({ text: 'Avant', hidden: true });
+    await flush();
+    expect(items()[0]).toMatchObject({ text: 'Avant', hidden: true });
+    expect(shown()[0]).toEqual([]);
+    expect(mockRecord.mock.calls[0][0].label.code).toBe('annotation-hide');
+    expect(mockNotify).toHaveBeenCalledWith({
+      message: 'graphAnnotations.hiddenNotice',
+      actions: [expect.objectContaining({ label: 'graphAnnotations.openList' })],
+    });
+    mockNotify.mock.calls[0][0].actions[0].handler();
+    expect(mockOpenPanel).toHaveBeenCalledTimes(1);
+  });
+
+  it('« Masquer » après avoir effacé le texte : masquée, pas supprimée, avec son texte', async () => {
+    mockState.sharedState.currentObservation = { id: 7, meta: stored() };
+    const { events } = attach();
+    await flush();
+    events.emit('annotationTap', { id: 'a_1', client });
+    mockEditor?.close({ text: ' ', hidden: true });
+    await flush();
+    expect(items()[0]).toMatchObject({ text: 'Avant', hidden: true });
+  });
+
+  it('depuis la liste : aspect, masquage et suppression, chacun dans l’historique', async () => {
+    mockState.sharedState.currentObservation = { id: 7, meta: stored() };
+    const { annotations } = attach();
+    await flush();
+    await annotations.restyle('a_1', { shape: 'burst', color: 'teal' });
+    // Déjà cette couleur : rien à annuler de plus.
+    await annotations.restyle('a_1', { color: 'teal' });
+    expect(items()[0]).toMatchObject({ shape: 'burst', color: 'teal' });
+    await annotations.setHidden(['a_1'], true);
+    expect(items()[0].hidden).toBe(true);
+    await annotations.setHidden(['a_1'], false);
+    expect(items()[0]).not.toHaveProperty('hidden');
+    annotations.remove('a_1');
+    await flush();
+    expect(items()).toEqual([]);
+    expect(mockRecord.mock.calls.map(([entry]) => entry.label.code))
+      .toEqual(['annotation-style', 'annotation-hide', 'annotation-show', 'annotation-delete']);
+  });
+
+  it('synthèse et noms de la légende : écrits dans la chronique, sans écriture inutile', async () => {
+    const written = () => mockState.sharedState.currentObservation?.meta.annotations;
+    const { annotations } = attach();
+    await annotations.setSummary('  Bilan  ');
+    await annotations.setLegendName('colors', 'red', ' Stress ');
+    await annotations.setLegendName('shapes', 'cloud', 'Idée');
+    expect(written()).toMatchObject({ summary: 'Bilan', legend: { colors: { red: 'Stress' }, shapes: { cloud: 'Idée' } } });
+    await annotations.setSummary('Bilan');
+    await annotations.setLegendName('colors', 'red', 'Stress');
+    expect(mockPatch).toHaveBeenCalledTimes(3);
+    expect(mockRecord.mock.calls.map(([entry]) => entry.label.code))
+      .toEqual(['annotation-summary', 'annotation-legend', 'annotation-legend']);
   });
 });

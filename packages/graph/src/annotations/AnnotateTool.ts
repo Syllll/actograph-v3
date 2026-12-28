@@ -1,4 +1,4 @@
-import type { AnnotationStyle, ResolvedAnnotation } from '@actograph/core';
+import { resolveAnnotationShape, type AnnotationStyle, type ResolvedAnnotation } from '@actograph/core';
 import {
   ANNOTATION_HIT_RADIUS_MOUSE_PX,
   ANNOTATION_HIT_RADIUS_TOUCH_PX,
@@ -118,7 +118,7 @@ export class AnnotateTool implements GraphTool {
 
     const radius = needsHold(pointer) ? ANNOTATION_HIT_RADIUS_TOUCH_PX : ANNOTATION_HIT_RADIUS_MOUSE_PX;
     const hit = this.overlay.hitTest(pointer.x, pointer.y, radius);
-    if (!hit && !this.isOnPlot(pointer)) return false;
+    if (!hit && !this.canCreateAt(pointer)) return false;
     // Sur le vide, seul le sous-outil « zone » prend la main.
     return this.gesture.start(pointer, hit, hit !== null || this.kind === 'zone');
   }
@@ -153,7 +153,7 @@ export class AnnotateTool implements GraphTool {
       return;
     }
     this.closeOpenedIfAway(pointer);
-    this.host.setCursor(this.isOnPlot(pointer) ? 'crosshair' : null);
+    this.host.setCursor(this.canCreateAt(pointer) ? 'crosshair' : null);
   }
 
   // Le calque est synchronisé par `GraphToolset`, l'anneau est en pixels écran.
@@ -165,9 +165,16 @@ export class AnnotateTool implements GraphTool {
     this.gesture.destroy();
   }
 
-  private isOnPlot({ x, y }: ToolPointer): boolean {
+  /** Dans le tracé ; une flèche se pose aussi au-dessus ou au-dessous, là où rien ne la gêne. */
+  private canCreateAt({ x, y }: ToolPointer): boolean {
     const plot = this.host.getPlotRect();
-    return plot !== null && isInRect(plot, x, y);
+    if (!plot) return false;
+    return isInRect(this.isFreeHeight() ? { ...plot, top: -Infinity, bottom: Infinity } : plot, x, y);
+  }
+
+  /** La forme choisie a sa propre hauteur, au lieu de couvrir toute une ligne. */
+  private isFreeHeight(): boolean {
+    return this.kind === 'zone' && resolveAnnotationShape('zone', this.style.shape) !== 'band';
   }
 
   private clearDrag(): void {
@@ -372,11 +379,13 @@ export class AnnotateTool implements GraphTool {
     this.host.emit('annotationCreate', { ...event, client: { x: pointer.clientX, y: pointer.clientY } });
   }
 
-  /** Une bande couvre toute sa ligne ; les autres formes se posent là où le geste commence. */
+  /** Hauteur où le geste commence, pour une forme qui a la sienne : par rapport à la ligne, sinon au tracé. */
   private zoneHeight(plot: ScreenRect, y: number, categoryId?: string): ZoneDrag['height'] {
-    if (!this.style.shape || this.style.shape === 'band') return {};
+    if (!this.isFreeHeight()) return {};
     const anchor = categoryId ? this.host.getRowAnchor(categoryId) : null;
-    return anchor ? { offset: { dx: 0, dy: Math.round(y - anchor.y) } } : { yRatio: this.yRatio(plot, y) };
+    if (anchor) return { offset: { dx: 0, dy: Math.round(y - anchor.y) } };
+    const beyond = Math.round(y - clamp(y, plot.top, plot.bottom));
+    return { yRatio: this.yRatio(plot, y), ...(beyond ? { offset: { dx: 0, dy: beyond } } : {}) };
   }
 
   private timeAt(x: number): number | null {

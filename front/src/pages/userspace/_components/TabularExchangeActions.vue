@@ -36,8 +36,9 @@ import { useObservation } from 'src/composables/use-observation';
 import { useChronicleStart } from 'src/composables/use-chronicle-start';
 import { waitForPendingReadingSynchronization } from 'src/composables/use-observation/use-readings';
 import { tabularExchangeService, type ExchangePreview } from '@services/observations/tabular-exchange.service';
-import { isManualEntry, ObservationModeEnum, readAnnotations, type TabularExchangeDocument } from '@actograph/core';
+import { ANNOTATION_COLORS, ANNOTATION_SHAPES, isManualEntry, ObservationModeEnum, readAnnotations, type TabularExchangeDocument } from '@actograph/core';
 import { createChronicleGeneration } from 'src/utils/chronicle-generation';
+import { useAnnotationNames } from 'src/composables/graph-tools/use-annotation-names';
 import { isWeb } from 'src/platform/runtime';
 
 export default defineComponent({
@@ -51,6 +52,7 @@ export default defineComponent({
     const observation = useObservation();
     const { proposeStartMoveAfterImport, countBeforeStart } = useChronicleStart();
     const { t } = useI18n();
+    const annotationNames = useAnnotationNames();
     /** Annotations de la chronique ouverte, pour la feuille Excel du même nom. */
     const annotationSheet = () => ({
       state: readAnnotations(observation.sharedState.currentObservation?.meta),
@@ -62,9 +64,18 @@ export default defineComponent({
         observable: t('graphAnnotations.table.columns.observable'),
         text: t('graphAnnotations.table.columns.text'),
         show: t('graphAnnotations.table.columns.show'),
+        shape: t('graphAnnotations.table.columns.shape'),
+        color: t('graphAnnotations.table.columns.color'),
+        visible: t('graphAnnotations.table.columns.visible'),
       },
-      kinds: { note: t('graphAnnotations.table.kinds.note'), zone: t('graphAnnotations.table.kinds.zone') },
-      shows: { always: t('graphAnnotations.table.shows.always'), hover: t('graphAnnotations.table.shows.hover') },
+      labels: {
+        kind: { note: t('graphAnnotations.table.kinds.note'), zone: t('graphAnnotations.table.kinds.zone') },
+        show: { always: t('graphAnnotations.table.shows.always'), hover: t('graphAnnotations.table.shows.hover') },
+        // Les noms donnés par l'utilisateur, s'il y en a.
+        shape: Object.fromEntries(Object.values(ANNOTATION_SHAPES).flat().map((id) => [id, annotationNames.shapeName(id)])),
+        color: Object.fromEntries(ANNOTATION_COLORS.map((id) => [id, annotationNames.colorName(id)])),
+        visible: { yes: t('graphAnnotations.table.visibles.yes'), no: t('graphAnnotations.table.visibles.no') },
+      },
     });
     const $q = useQuasar();
     const opened = ref(false);

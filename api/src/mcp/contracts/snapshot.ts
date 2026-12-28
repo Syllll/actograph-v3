@@ -1,5 +1,7 @@
 import {
   ANNOTATIONS_META_KEY,
+  readAnnotations,
+  writeAnnotations,
   CHRONICLE_INTERFACE_META_KEY,
   CHRONICLE_TYPE_META_KEY,
   getCategoryGroup,
@@ -134,12 +136,14 @@ function observationMeta(meta: Record<string, unknown> | null | undefined) {
   ) {
     content[CHRONICLE_TYPE_META_KEY] = 'parcours';
   }
-  // Une liste d'annotations vidée équivaut à une chronique jamais annotée.
+  // Une liste d'annotations vidée équivaut à une chronique jamais annotée,
+  // sauf si l'utilisateur y a écrit une synthèse ou une légende.
   const annotations = content[ANNOTATIONS_META_KEY] as
     | { items?: unknown }
     | undefined;
   if (Array.isArray(annotations?.items) && !annotations?.items.length) {
-    delete content[ANNOTATIONS_META_KEY];
+    const { summary, legend } = writeAnnotations(readAnnotations(content));
+    if (!summary && !legend) delete content[ANNOTATIONS_META_KEY];
   }
   return content;
 }

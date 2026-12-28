@@ -29,6 +29,10 @@
                 />
               </q-item-section>
             </q-item>
+            <q-item v-close-popup clickable data-testid="graph-display-annotations-list" @click="openAnnotationsPanel">
+              <q-item-section>{{ t('graphAnnotations.list.button') }}</q-item-section>
+              <q-item-section side><q-icon name="mdi-format-list-bulleted" size="20px" /></q-item-section>
+            </q-item>
           </q-list>
           <slot name="start" />
           <template v-if="original.hasOriginal.value">
@@ -46,6 +50,7 @@
 import { defineComponent, reactive, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { GraphBarDensity } from 'src/composables/graph-tools/use-bar-density';
+import { openAnnotationsPanel } from 'src/composables/graph-tools/use-annotations-panel';
 import { useGraphAnnotations } from 'src/composables/graph-tools/use-graph-annotations';
 import { useOriginalReadings } from 'src/composables/graph-tools/use-original-readings';
 import { trackOpenEditor } from 'src/utils/open-editors';
@@ -73,6 +78,7 @@ export default defineComponent({
       t,
       state,
       original,
+      openAnnotationsPanel,
       annotationsVisible: annotations.visible,
       setAnnotationsVisible: (visible: boolean) => { void annotations.setVisible(visible); },
     };

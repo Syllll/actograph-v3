@@ -190,6 +190,11 @@ export class GraphToolset {
     this.parts?.annotations.update({ visible });
   }
 
+  /** Met une annotation en évidence, `null` : aucune. */
+  public highlightAnnotation(id: string | null): void {
+    this.parts?.annotations.setHighlighted(id);
+  }
+
   public setGhostReadings(readings: IReading[] | null): void {
     this.requests.ghostReadings = readings;
     this.parts?.ghost.setReadings(readings);

@@ -6,6 +6,7 @@
  */
 import { onBeforeUnmount, watch } from 'vue';
 import type { PixiApp } from '@actograph/graph';
+import { closeAnnotationsPanel } from './use-annotations-panel';
 import { useGraphAdjusting, type GraphAdjustingOptions } from './use-graph-adjusting';
 import { useGraphAnnotations } from './use-graph-annotations';
 import { useGraphTools } from './use-graph-tools';
@@ -30,6 +31,7 @@ export function useGraphToolsAttachment(getReadyPixiApp: () => PixiApp | null, o
   onBeforeUnmount(() => {
     stopWatching();
     detachAll();
+    closeAnnotationsPanel();
   });
 
   return {

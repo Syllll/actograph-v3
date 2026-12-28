@@ -180,9 +180,17 @@ export class AnnotationsDraft {
     return Math.max(this.state.items.length, before.size) - kept;
   }
 
-  /** Clé de `meta` à écrire, ou rien si aucune annotation n'a changé. */
+  /** Parties du conteneur, hors liste, qui ont changé. */
+  changedTexts(): Array<'summary' | 'legend'> {
+    return (['summary', 'legend'] as const).filter(
+      (key) =>
+        JSON.stringify(this.initial[key]) !== JSON.stringify(this.state[key]),
+    );
+  }
+
+  /** Clé de `meta` à écrire, ou rien si les annotations n'ont pas changé. */
   metaChange(): Record<string, unknown> {
-    return this.changed()
+    return this.changed() || this.changedTexts().length
       ? { [ANNOTATIONS_META_KEY]: writeAnnotations(this.state) }
       : {};
   }

@@ -4,7 +4,7 @@
  * de chronique.
  */
 import { computed, effectScope, ref, watch } from 'vue';
-import { resolveGraphEditingPolicy } from '@actograph/core';
+import { resolveAnnotationStyle, resolveGraphEditingPolicy, type AnnotationStyle } from '@actograph/core';
 import type { AnnotationToolKind, GraphToolId, PixiApp } from '@actograph/graph';
 import { useObservation } from 'src/composables/use-observation';
 import { usePlotEditingAvailability } from 'src/composables/use-plot-editing-availability';
@@ -13,6 +13,12 @@ import { useAdjustConsent } from './use-adjust-consent';
 /** Outil choisi ; `null` : celui du type de la chronique. */
 const chosen = ref<GraphToolId | null>(null);
 const annotationKind = ref<AnnotationToolKind>('note');
+const defaultStyles = (): Record<AnnotationToolKind, AnnotationStyle> => ({
+  note: resolveAnnotationStyle({ kind: 'note' }),
+  zone: resolveAnnotationStyle({ kind: 'zone' }),
+});
+/** Forme et couleur des prochaines annotations de chaque sorte. */
+const annotationStyles = ref(defaultStyles());
 /** Points trop rapprochés pour être ajustés sur le graphe monté. */
 const disabledTargetCount = ref(0);
 
@@ -24,6 +30,7 @@ function resetOnChronicleChange(observation: ReturnType<typeof useObservation>):
     watch(() => observation.sharedState.currentObservation?.id, () => {
       chosen.value = null;
       annotationKind.value = 'note';
+      annotationStyles.value = defaultStyles();
     }, { flush: 'sync' });
   });
 }
@@ -63,12 +70,18 @@ export function useGraphTools() {
     chosen.value = next;
   };
 
+  /** Forme et couleur de la sorte choisie. */
+  const annotationStyle = computed(() => annotationStyles.value[annotationKind.value]);
+  const setAnnotationStyle = (kind: AnnotationToolKind, style: Partial<AnnotationStyle>): void => {
+    annotationStyles.value = { ...annotationStyles.value, [kind]: { ...annotationStyles.value[kind], ...style } };
+  };
+
   /** Pousse l'outil et le sous-outil vers un moteur prêt ; rend le débranchement. */
   const attach = (pixiApp: PixiApp): (() => void) => {
     const scope = effectScope(true);
     scope.run(() => {
-      watch([tool, annotationKind], ([current, kind]) => {
-        pixiApp.setTool(current, { annotationKind: kind });
+      watch([tool, annotationKind, annotationStyle], ([current, kind, style]) => {
+        pixiApp.setTool(current, { annotationKind: kind, annotationStyle: { ...style } });
       }, { immediate: true });
     });
     return () => scope.stop();
@@ -77,6 +90,8 @@ export function useGraphTools() {
   return {
     tool,
     annotationKind,
+    annotationStyle,
+    setAnnotationStyle,
     disabledTargetCount,
     availability: {
       /** Ce qui empêche d'ajuster (`usePlotEditingAvailability`). */

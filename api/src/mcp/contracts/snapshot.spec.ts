@@ -127,6 +127,24 @@ describe('contentHash', () => {
           items: [{ id: 'a' }],
         }),
     ],
+    [
+      'summary without annotations',
+      (s) =>
+        (s.observation.meta[ANNOTATIONS_META_KEY] = {
+          v: 1,
+          items: [],
+          summary: 'Matin calme',
+        }),
+    ],
+    [
+      'legend without annotations',
+      (s) =>
+        (s.observation.meta[ANNOTATIONS_META_KEY] = {
+          v: 1,
+          items: [],
+          legend: { colors: { blue: 'Calme' } },
+        }),
+    ],
     ['unknown meta key', (s) => (s.observation.meta.futureKey = 1)],
   ])('sees a content change: %s', (_name, edit) => {
     expect(changes(edit)).toBe(true);

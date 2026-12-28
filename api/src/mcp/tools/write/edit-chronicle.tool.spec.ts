@@ -370,6 +370,125 @@ describe('edit_chronicle', () => {
       ]);
     });
 
+    it('sets the shape and colour, hides and shows again', async () => {
+      const { edit: apply, call, stored } = tools();
+      const items = async () => (await stored(id)).meta?.annotations.items;
+      const { annotations } = await apply('edit_chronicle', id, {
+        annotations: {
+          add: [
+            { ...NOTE, shape: 'cloud', color: 'blue', hidden: false },
+            { ...ZONE, shape: 'arrow', hidden: true },
+          ],
+        },
+      });
+      const [note, zone] = annotations.addedIds;
+      expect(await items()).toMatchObject([
+        { shape: 'cloud', color: 'blue' },
+        { shape: 'arrow', hidden: true },
+      ]);
+      expect((await items())[0]).not.toHaveProperty('hidden');
+      const read = await call('get_chronicle', { id: `desk-${id}` });
+      expect(read.annotations.items).toMatchObject([
+        { id: note, shape: 'cloud', color: 'blue' },
+        { id: zone, shape: 'arrow', color: 'yellow', hidden: true },
+      ]);
+      expect(read.annotations.items[0]).not.toHaveProperty('hidden');
+      expect(read.annotations).not.toHaveProperty('summary');
+      expect(read.annotations).not.toHaveProperty('legend');
+
+      const { before, after } = await edit({
+        annotations: {
+          update: [
+            { id: note, hidden: true, shape: 'burst', color: 'red' },
+            { id: zone, hidden: false },
+          ],
+        },
+      });
+      expect(before.meta?.annotations.items[1].hidden).toBe(true);
+      expect(after.meta?.annotations.items[0]).toMatchObject({
+        shape: 'burst',
+        color: 'red',
+        hidden: true,
+      });
+      expect(after.meta?.annotations.items[1]).not.toHaveProperty('hidden');
+    });
+
+    it('refuses a shape of the other kind', async () => {
+      const { edit: apply } = tools();
+      const { annotations } = await apply('edit_chronicle', id, {
+        annotations: { add: [NOTE] },
+      });
+      const problems = await refusals({
+        annotations: {
+          add: [
+            { ...NOTE, shape: 'arrow' },
+            { ...ZONE, shape: 'cloud' },
+          ],
+          update: [{ id: annotations.addedIds[0], shape: 'span' }],
+        },
+      });
+      expect(problems.map(({ field, code }) => `${field} ${code}`)).toEqual([
+        'annotations.update[0].shape INVALID_SHAPE',
+        'annotations.add[0].shape INVALID_SHAPE',
+        'annotations.add[1].shape INVALID_SHAPE',
+      ]);
+      expect(problems[1].message).toContain(
+        'frame, speech, cloud, burst, text',
+      );
+    });
+
+    it('writes the summary and the legend, alone, and undo restores them', async () => {
+      const texts = {
+        annotations: {
+          summary: 'Deux pics le matin.\nÀ revoir.',
+          legend: { shapes: { cloud: 'Idée' }, colors: { blue: 'Calme' } },
+        },
+      };
+      // `edit` annule puis vérifie que l'état d'avant revient.
+      const { answer, after } = await edit(texts);
+      expect(answer.annotations).toMatchObject({
+        total: 0,
+        summaryChanged: true,
+        legendChanged: true,
+      });
+      expect(after.meta?.annotations).toMatchObject({
+        items: [],
+        summary: texts.annotations.summary,
+        legend: texts.annotations.legend,
+      });
+
+      const { edit: apply, call, stored } = tools();
+      await apply('edit_chronicle', id, texts);
+      const read = await call('get_chronicle', { id: `desk-${id}` });
+      expect(read.annotations).toMatchObject({
+        total: 0,
+        summary: texts.annotations.summary,
+        legend: texts.annotations.legend,
+      });
+      await apply('edit_chronicle', id, {
+        annotations: {
+          summary: '',
+          legend: { shapes: { cloud: '' }, colors: { red: 'Alerte' } },
+        },
+      });
+      const { annotations } = (await stored(id)).meta ?? {};
+      expect(annotations).not.toHaveProperty('summary');
+      expect(annotations.legend).toEqual({
+        shapes: {},
+        colors: { blue: 'Calme', red: 'Alerte' },
+      });
+      const problems = await refusals({
+        annotations: {
+          summary: 'x'.repeat(5_001),
+          legend: { colors: { red: 'x'.repeat(41) } },
+        },
+      });
+      expect(problems.map(({ field }) => field)).toEqual([
+        'annotations.summary',
+        'annotations.legend.colors.red',
+      ]);
+    });
+
     it('leaves annotations of a newer version alone', async () => {
       const newer = await h.addChronicle('alice', {
         ...DAY,

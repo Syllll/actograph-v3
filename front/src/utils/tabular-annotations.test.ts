@@ -17,14 +17,13 @@ const annotations = {
   state: readAnnotations({
     annotations: {
       items: [
-        { id: 'a_2', kind: 'zone', at: ZERO + 5000, to: ZERO + 9000, text: '=Préparation' },
+        { id: 'a_2', kind: 'zone', at: ZERO + 5000, to: ZERO + 9000, text: '=Préparation', shape: 'arrow', color: 'orange', hidden: true },
         { id: 'a_1', kind: 'note', at: ZERO + 1500, text: 'Pause', row: { category: 'Lieu', observable: 'Salon' } },
       ],
     },
   }),
   columns: fr.table.columns,
-  kinds: fr.table.kinds,
-  shows: fr.table.shows,
+  labels: { kind: fr.table.kinds, show: fr.table.shows, shape: { ...fr.shapes, frame: 'Verbatim' }, color: fr.colors, visible: fr.table.visibles },
 };
 
 let written = '';
@@ -58,9 +57,9 @@ test('le classeur reçoit la feuille « Annotations », instants au format des r
   const rows: unknown[][] = [];
   sheet?.eachRow((row) => rows.push((row.values as unknown[]).slice(1)));
   expect(rows).toEqual([
-    ['Instant', 'Fin', 'Sorte', 'Catégorie', 'Observable', 'Texte', 'Affichage'],
-    ['1500', '', 'Note', 'Lieu', 'Salon', 'Pause', 'Bulle'],
-    ['5000', '9000', 'Zone', '', '', '=Préparation', ''],
+    ['Instant', 'Fin', 'Sorte', 'Catégorie', 'Observable', 'Texte', 'Affichage', 'Forme', 'Couleur', 'Sur le graphe'],
+    ['1500', '', 'Note', 'Lieu', 'Salon', 'Pause', 'Bulle', 'Verbatim', 'Jaune', 'Oui'],
+    ['5000', '9000', 'Zone', '', '', '=Préparation', '', 'Flèche', 'Orange', 'Non'],
   ]);
 });
 
@@ -77,6 +76,16 @@ test('à l’import, la feuille des annotations est ignorée sans question', asy
   const result = await importWritten(chooseSheet);
   expect(chooseSheet).not.toHaveBeenCalled();
   expect(result?.document).toEqual(readings);
+});
+
+test('la feuille d’une version sans forme ni couleur est ignorée aussi', async () => {
+  const workbook = new ExcelJS.Workbook();
+  exchangeDocumentToTable(readings).forEach((row, index) => (index ? workbook.worksheets[0] : workbook.addWorksheet('readings')).addRow(row));
+  workbook.addWorksheet('Annotations').addRow(['Instant', 'Fin', 'Sorte', 'Catégorie', 'Observable', 'Texte', 'Affichage']);
+  written = Buffer.from(await workbook.xlsx.writeBuffer()).toString('base64');
+  const chooseSheet = jest.fn(async () => null);
+  await importWritten(chooseSheet);
+  expect(chooseSheet).not.toHaveBeenCalled();
 });
 
 test('une feuille « Annotations » d’un autre contenu reste proposée', async () => {

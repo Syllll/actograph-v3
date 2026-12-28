@@ -9,13 +9,39 @@
       v-if="tool === 'annotate'"
       v-model="annotationKind"
       small
+      :density="narrow ? 'small' : 'large'"
       :options="kindOptions"
       :aria-label="t('graphTools.annotationKind')"
     />
+    <q-btn
+      v-if="tool === 'annotate'"
+      class="graph-bar-btn graph-tool-strip__style"
+      flat
+      dense
+      no-caps
+      no-wrap
+      :aria-label="t('graphAnnotations.styleButton')"
+      data-testid="graph-annotation-style"
+    >
+      <span class="graph-tool-strip__swatch" :style="swatch(annotationStyle.color)"><q-icon :name="shapeIcons[annotationStyle.shape]" size="17px" /></span>
+      <span v-if="!narrow" class="q-ml-sm">{{ t('graphAnnotations.styleButton') }}</span>
+      <q-icon name="mdi-chevron-down" size="18px" />
+      <q-menu v-model="menus.style" anchor="bottom left" self="top left" :offset="[0, 4]">
+        <div class="q-pa-md">
+          <annotation-style-picker
+            :kind="annotationKind"
+            :shape="annotationStyle.shape"
+            :color="annotationStyle.color"
+            @change="(style) => setAnnotationStyle(annotationKind, style)"
+          />
+        </div>
+      </q-menu>
+    </q-btn>
     <!-- Fenêtre étroite : une seule phrase, les points trop rapprochés d'abord. -->
     <span
       v-if="!feedback && (tool === 'annotate' || !narrow || denseCount === 0)"
-      class="graph-tool-strip__hint ellipsis"
+      class="graph-tool-strip__hint"
+      :class="narrow && tool === 'annotate' ? 'graph-tool-strip__hint--two-lines' : 'ellipsis'"
       :data-testid="tool === 'adjust' ? 'adjust-hint' : 'annotate-hint'"
     >
       <q-icon
@@ -27,6 +53,22 @@
       {{ hint.text }}
       <q-tooltip v-if="hint.full" max-width="360px">{{ hint.full }}</q-tooltip>
     </span>
+
+    <q-btn
+      v-if="tool === 'annotate'"
+      class="graph-bar-btn graph-tool-strip__end"
+      flat
+      dense
+      no-caps
+      no-wrap
+      icon="mdi-format-list-bulleted"
+      :label="narrow ? undefined : t('graphAnnotations.list.button')"
+      :aria-label="t('graphAnnotations.list.button')"
+      data-testid="graph-annotations-list"
+      @click="toggleAnnotationsPanel"
+    >
+      <q-tooltip>{{ t('graphAnnotations.list.hint') }}</q-tooltip>
+    </q-btn>
 
     <template v-if="tool === 'adjust'">
       <!-- À la place des conseils, le temps de lire : rien n'est couvert, rien ne bouge. -->
@@ -93,6 +135,9 @@ import { useGraphTools } from 'src/composables/graph-tools/use-graph-tools';
 import { useOriginalReadings } from 'src/composables/graph-tools/use-original-readings';
 import { NARROW_WINDOW_PX } from 'src/utils/anchored-position';
 import { trackOpenEditor } from 'src/utils/open-editors';
+import { ANNOTATION_SHAPE_ICONS, annotationSwatch } from 'src/composables/graph-tools/use-annotation-names';
+import { toggleAnnotationsPanel } from 'src/composables/graph-tools/use-annotations-panel';
+import AnnotationStylePicker from './AnnotationStylePicker.vue';
 import GraphSegmented from './GraphSegmented.vue';
 import OriginalReadingsItems from './OriginalReadingsItems.vue';
 
@@ -107,17 +152,17 @@ const KIND_ICONS: Record<AnnotationToolKind, string> = {
  */
 export default defineComponent({
   name: 'GraphToolStrip',
-  components: { GraphSegmented, OriginalReadingsItems },
+  components: { AnnotationStylePicker, GraphSegmented, OriginalReadingsItems },
   setup() {
     const { t } = useI18n();
     const $q = useQuasar();
-    const { tool, annotationKind, disabledTargetCount } = useGraphTools();
+    const { tool, annotationKind, annotationStyle, setAnnotationStyle, disabledTargetCount } = useGraphTools();
     const original = useOriginalReadings();
     const observation = useObservation();
     const pointer = usePointerKind();
     const feedback = useAdjustFeedbackHost(computed(() => tool.value === 'adjust'));
-    const menus = reactive({ original: false });
-    trackOpenEditor(() => menus.original);
+    const menus = reactive({ original: false, style: false });
+    trackOpenEditor(() => menus.original || menus.style);
 
     const narrow = computed(() => $q.screen.width < NARROW_WINDOW_PX);
     const kindOptions = computed(() => (['note', 'zone'] as const).map((id) => ({
@@ -136,7 +181,24 @@ export default defineComponent({
       };
     });
 
-    return { t, menus, tool, annotationKind, kindOptions, pointer, narrow, hint, original, feedback, denseCount: disabledTargetCount };
+    return {
+      t,
+      menus,
+      tool,
+      annotationKind,
+      annotationStyle,
+      setAnnotationStyle,
+      shapeIcons: ANNOTATION_SHAPE_ICONS,
+      swatch: annotationSwatch,
+      toggleAnnotationsPanel,
+      kindOptions,
+      pointer,
+      narrow,
+      hint,
+      original,
+      feedback,
+      denseCount: disabledTargetCount,
+    };
   },
 });
 </script>
@@ -158,6 +220,11 @@ export default defineComponent({
 .graph-tool-strip__hint {
   flex: 0 1 auto;
   min-width: 0;
+}
+
+// Avec les commandes d'Annoter, une phrase entière ne tient pas sur une ligne de téléphone.
+.graph-tool-strip__hint--two-lines {
+  line-height: 1.25;
 }
 
 .graph-tool-strip__dense {
@@ -190,6 +257,16 @@ export default defineComponent({
 
 .graph-tool-strip .q-btn.graph-tool-strip__undo {
   color: var(--accent-text);
+}
+
+.graph-tool-strip__swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  border: 1.5px solid;
+  border-radius: 6px;
 }
 
 .graph-tool-strip__end {
