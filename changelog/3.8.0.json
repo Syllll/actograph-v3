@@ -1,0 +1,47 @@
+{
+  "version": "3.8.0",
+  "date": "2026-12-29",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "Des zones sur plusieurs catégories",
+    "summary": [
+      "Sur le graphe, une zone ou une flèche peut maintenant couvrir plusieurs catégories, et plus seulement une.",
+      "« Tout afficher » montre de nouveau toute la chronique, même quand l’axe du temps est étiré."
+    ],
+    "details": {
+      "added": [
+        "En mode « Annoter », tracez une zone, une flèche ou une double flèche sur autant de catégories que vous voulez. Tirez ensuite son bord du haut ou du bas pour l’étendre ou la réduire, jusqu’à une seule ligne d’une catégorie."
+      ],
+      "improved": [
+        "Une flèche pleine prend la hauteur des catégories qu’elle couvre, comme les autres zones. Son texte se place dedans dès qu’il est assez court.",
+        "Quand vous ouvrez ou fermez le panneau de droite, ou passez à « Consulter », un graphe affiché en entier le reste.",
+        "MCP ActoGraph : améliorations et corrections."
+      ],
+      "fixed": [
+        "« Tout afficher » ne montrait qu’une partie de la chronique quand l’axe du temps était étiré.",
+        "Une flèche qui se termine au bord du graphe garde sa pointe."
+      ]
+    }
+  },
+  "en": {
+    "title": "Zones across several categories",
+    "summary": [
+      "On the graph, a zone or an arrow can now cover several categories, not just one.",
+      "“Show all” shows the whole chronicle again, even when the time axis is stretched."
+    ],
+    "details": {
+      "added": [
+        "In “Annotate” mode, draw a zone, an arrow or a double arrow over as many categories as you want. Then drag its top or bottom edge to extend or reduce it, down to a single row of a category."
+      ],
+      "improved": [
+        "A solid arrow takes the height of the categories it covers, like the other zones. Its text goes inside as soon as it is short enough.",
+        "When you open or close the right panel, or switch to “View”, a graph shown in full stays that way.",
+        "ActoGraph MCP: improvements and fixes."
+      ],
+      "fixed": [
+        "“Show all” showed only part of the chronicle when the time axis was stretched.",
+        "An arrow that ends at the edge of the graph keeps its head."
+      ]
+    }
+  }
+}

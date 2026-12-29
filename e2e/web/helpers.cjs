@@ -51,11 +51,16 @@ async function convertChronicleType(page, typeId, {
 // Exception : sur l'accueil, pendant le chargement des listes, WebKit reporte
 // parfois d'une image les zones de défilement de Quasar et le signale ainsi.
 // Rien ne se voit, et la même erreur ailleurs fait échouer l'essai.
+// Autre exception : recharger la page coupe la lecture périodique du journal des
+// assistants IA, et WebKit présente cette coupure comme un refus d'accès. L'API
+// est à la même adresse que la page : ce ne peut pas être un vrai refus.
+const CUT_BY_RELOAD = /\/api\/mcp-admin\/activity\?since=\d+ due to access control checks\.$/;
 function collectPageErrors(page) {
   const errors = [];
   page.on('pageerror', ({ message }) => {
     const atHome = page.url().includes('/userspace/home');
     if (atHome && message.startsWith('ResizeObserver loop')) return;
+    if (CUT_BY_RELOAD.test(message)) return;
     errors.push(message);
   });
   return errors;
