@@ -133,12 +133,13 @@ export function parsePeriodBound(
   value: string,
   clock: Clock,
   side: 'from' | 'to',
+  field: string = side,
 ): Date {
   const text = value.trim();
   if (clock.mode === 'chronometer' || !DATE.test(text)) {
-    return parseTime(text, clock, side);
+    return parseTime(text, clock, field);
   }
-  parseCalendar(`${text} 12:00`, clock, side);
+  parseCalendar(`${text} 12:00`, clock, field);
   if (side === 'from') return startOfDay(text, clock.timeZone);
   const next = new Date(`${text}T00:00:00Z`);
   next.setUTCDate(next.getUTCDate() + 1);
@@ -147,7 +148,7 @@ export function parsePeriodBound(
 }
 
 /** Dans certains fuseaux, le changement d'heure supprime minuit. */
-function startOfDay(day: string, timeZone: string): Date {
+export function startOfDay(day: string, timeZone: string): Date {
   for (let minutes = 0; minutes <= 180; minutes += 30) {
     const time = `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
     const date = parseCalendarDateTimeInTimeZone(`${day} ${time}`, timeZone);
@@ -207,7 +208,8 @@ function parseCalendar(
   return first;
 }
 
-function withOffset(date: Date, timeZone: string): string {
+/** Heure locale suivie de son décalage : `2026-12-14T09:05:00+01:00`. */
+export function withOffset(date: Date, timeZone: string): string {
   const local = formatLocal(date.getTime(), timeZone).replace(' ', 'T');
   const wallMs = Date.parse(`${local}Z`);
   const minutes = (wallMs - date.getTime()) / MINUTE_MS;

@@ -38,7 +38,7 @@ const WRITING = {
 - Add readings, and observables they need: add_readings
 - Correct, shift, rename or remove existing readings: edit_readings
 - Change categories, their groups, observables, colours and display: edit_protocol
-- Change the name, description, type, time zone or annotations, or close an open recording: edit_chronicle
+- Change the name, description, type, time zone, annotations or graph display, or close an open recording: edit_chronicle
 - Move chronicles to the trash (corbeille): delete_chronicles (asks for a confirmation)
 - What the AI did, and undo it: history, undo`,
 
@@ -103,6 +103,10 @@ Here too, "excludedFromAnalysis" counts only the readings that this call renamed
 - {"chronicleId": "desk-12", "set": {"timeZone": "America/Montreal"}} changes the hours shown, not the instants. If the hours shown were right and only the zone was wrong, shift the readings as well.
 - {"chronicleId": "desk-12", "annotations": {"add": [{"kind": "note", "at": "2026-12-14 09:30", "text": "Livraison", "category": "Posture"}]}}
 - {"chronicleId": "desk-12", "annotations": {"update": [{"id": "a_1", "shape": "cloud", "color": "blue"}], "legend": {"colors": {"blue": "À revoir"}}}}. Shapes and colours have no built-in meaning: use the user's legend, never invent one.
+- A zone or an arrow over several rows, from the highest to the lowest: {"chronicleId": "desk-12", "annotations": {"add": [{"kind": "zone", "at": "2026-12-14 09:30", "to": "2026-12-14 10:00", "text": "Coup de feu", "rows": [{"category": "Posture", "observable": "Debout"}, {"category": "Événements"}]}]}}
+- {"chronicleId": "desk-12", "annotations": {"visible": false}} hides all the annotations from the graph and keeps them; "hidden" in "update" hides one.
+- Display of the graph, saved with the chronicle: {"chronicleId": "desk-12", "graph": {"friezeHeight": 26, "friezeLabels": "auto", "period": {"from": "2026-12-14 09:30", "to": "2026-12-14 11:00"}}}. "period": null shows everything again. With dates also "axisUnit" and "axisOrigin". To look at one period without saving it, use "from" and "to" in render_graph.
+Annotate or change the display only when the user asks: how their graph looks is their choice.
 - A recording that was never stopped: {"chronicleId": "desk-12", "closeRecording": {"end": "2026-12-14 12:00"}}
 
 Say what you changed, with the numbers of the answer. If something went wrong, undo and send the call again corrected.`,
@@ -165,7 +169,7 @@ Categories can be put in groups ("groupes"; called "grandes catégories" in the 
 You may SUGGEST groups when there are many categories or natural themes, but the user decides, as for the rest of the protocol. Show the groups in the table they accept, and never group silently. Then send "group" with each new category, or "setGroup" in edit_protocol for a category that exists.
 
 ## Drawing
-How the graph draws a category is a separate choice, made afterwards with "setDisplay" in edit_protocol: a state as lines, a frieze ("frise") or a background ("arrière-plan"); an event on its own row or as vertical lines ("trait vertical"). A "parcours" chronicle (life or career course) draws its states as friezes and gives each an end marker. In the other types, the user turns on an explicit end ("fin explicite") in ActoGraph.
+How the graph draws a category is a separate choice, made afterwards with "setDisplay" in edit_protocol: a state as lines, a frieze ("frise") or a background ("arrière-plan"); an event on its own row or as vertical lines ("trait vertical"). A "parcours" chronicle (life or career course) draws its states as friezes and gives each an end marker. In the other types, the user turns on an explicit end ("fin explicite") in ActoGraph. The height and names of all friezes, the time axis and the saved zoom are set with "graph" in edit_chronicle.
 
 ## Before creating
 1. Show the protocol as a small table: group if there are any, category, kind, observables with their definitions. Say which hypothesis each category serves.

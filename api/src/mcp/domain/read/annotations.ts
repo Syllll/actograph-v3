@@ -3,8 +3,10 @@ import {
   ANNOTATION_LEGEND_NAME_MAX_LENGTH,
   ANNOTATION_SHAPES,
   ANNOTATIONS_SUMMARY_MAX_LENGTH,
+  coveredRows,
   isAnnotationHidden,
   readAnnotations,
+  resolveAnnotationShow,
   resolveAnnotationStyle,
 } from '@actograph/core';
 import type { Clock } from './times';
@@ -27,7 +29,17 @@ export function describeAnnotations(
         category: item.row.category,
         ...(item.row.observable && { observable: item.row.observable }),
       }),
+      // `category` reste la première ligne, comme pour une version antérieure.
+      ...(item.kind === 'zone' &&
+        Array.isArray(item.rows) &&
+        item.rows.length > 0 && {
+          rows: coveredRows(item).map(({ category, observable }) => ({
+            category,
+            ...(observable && { observable }),
+          })),
+        }),
       text: item.text,
+      ...(item.kind === 'note' && { show: resolveAnnotationShow(item.show) }),
       ...resolveAnnotationStyle(item),
       ...(isAnnotationHidden(item) && { hidden: true }),
     }));
@@ -40,15 +52,17 @@ const LEGEND_IDS = {
 };
 
 /**
- * Synthèse de l'utilisateur et noms de sa légende, seulement s'il en a écrit.
+ * Annotations toutes masquées par l'utilisateur, sa synthèse et les noms de sa
+ * légende, seulement s'il y a lieu.
  * Bornés : une valeur venue d'un fichier ne doit pas évincer le reste.
  */
 export function describeAnnotationTexts(meta: unknown): {
+  visible?: false;
   summary?: string;
   summaryTruncated?: true;
   legend?: Record<string, Record<string, string>>;
 } {
-  const { summary, legend } = readAnnotations(meta);
+  const { visible, summary, legend } = readAnnotations(meta);
   const parts = Object.entries(LEGEND_IDS).flatMap(([part, ids]) => {
     const names = Object.entries(legend[part as keyof typeof LEGEND_IDS])
       .filter(([id]) => ids.includes(id))
@@ -59,6 +73,7 @@ export function describeAnnotationTexts(meta: unknown): {
     return names.length ? [[part, Object.fromEntries(names)]] : [];
   });
   return {
+    ...(!visible && { visible: false as const }),
     ...(summary && {
       summary: summary.slice(0, ANNOTATIONS_SUMMARY_MAX_LENGTH),
     }),

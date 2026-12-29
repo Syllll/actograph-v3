@@ -137,6 +137,51 @@ describe('get_chronicle', () => {
     ]);
   });
 
+  it('gives the drawing settings that setDisplay writes', async () => {
+    const plain = await get({ id: await add(TYPICAL) });
+    expect(plain).not.toHaveProperty('graph');
+    expect(plain.protocol.categories[0]).not.toHaveProperty('strokeWidth');
+    const drawn = (name: string, graphPreferences: object) =>
+      category(name, 'continuous', [`${name} 1`], { graphPreferences });
+    const post = drawn('Poste', {
+      strokeWidth: 3,
+      backgroundPattern: 'horizontal',
+      showLabel: false,
+      supportCategoryId: 'cat-Tri',
+    });
+    Object.assign(post.children[0], {
+      graphPreferences: { strokeWidth: 6, showLabel: true },
+    });
+    const seed = {
+      ...TYPICAL,
+      readings: [],
+      meta: { graphFriezeHeight: 500, graphFriezeLabels: 'x' },
+      items: [
+        post,
+        drawn('Tri', {}),
+        drawn('Scan', {
+          displayMode: 'background',
+          supportCategoryId: 'cat-Tri',
+        }),
+        drawn('Pause', { displayMode: 'background', supportGroupName: 'G' }),
+      ],
+    };
+    const { protocol, graph } = await get({ id: await add(seed) });
+    // Une valeur impossible est rendue comme le graphe la dessine.
+    expect(graph).toEqual({ friezeHeight: 80 });
+    const [first, , behind, group] = protocol.categories;
+    expect(first).toMatchObject({
+      strokeWidth: 3,
+      backgroundPattern: 'horizontal',
+      showLabel: false,
+      observables: [{ strokeWidth: 6, showLabel: true }],
+    });
+    expect(first).not.toHaveProperty('targetCategory');
+    expect(first.observables[0]).not.toHaveProperty('backgroundPattern');
+    expect(behind).toMatchObject({ targetCategory: 'Tri' });
+    expect(group).toMatchObject({ targetGroup: 'G' });
+  });
+
   it('says where an unstored time zone comes from', async () => {
     const number = await h.addChronicle('alice', { name: 'Sans fuseau' });
     expect(await get({ id: `desk-${number}` })).toMatchObject({

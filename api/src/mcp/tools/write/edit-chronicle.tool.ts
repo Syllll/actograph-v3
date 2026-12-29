@@ -3,8 +3,14 @@ import {
   ANNOTATION_LEGEND_NAME_MAX_LENGTH,
   ANNOTATION_SHAPES,
   ANNOTATIONS_SUMMARY_MAX_LENGTH,
+  DEFAULT_GRAPH_FRIEZE_HEIGHT,
+  GRAPH_AXIS_UNITS,
+  GRAPH_FRIEZE_LABEL_MODES,
+  MAX_GRAPH_FRIEZE_HEIGHT,
+  MIN_GRAPH_FRIEZE_HEIGHT,
 } from '@actograph/core';
 import type { McpToolDefinition } from '../../contracts/tool';
+import { MAX_ZONE_ROWS } from '../../domain/write/annotation-edits';
 import { CREATABLE_TYPES } from '../../domain/write/create-chronicle';
 import {
   editChronicle,
@@ -22,7 +28,19 @@ const annotation = {
   text: { type: 'string', description: '1 to 500 characters.' },
   observable: {
     type: 'string',
-    description: 'Observable whose row it points at.',
+    description:
+      'Observable whose row it points at. A zone still covers the whole category: for one observable, use "rows".',
+  },
+  rows: {
+    type: 'array',
+    description: `Zone only, instead of "category" and "observable": the rows it covers, 1 to ${MAX_ZONE_ROWS}, each a whole category or one observable of it. It is drawn from the highest to the lowest of them on the graph; a hidden or deleted category is ignored. "arrow" and "span" take the same height.`,
+    items: closedObject(
+      {
+        category: { type: 'string', minLength: 1 },
+        observable: { type: 'string' },
+      },
+      ['category'],
+    ),
   },
   show: {
     type: 'string',
@@ -53,7 +71,7 @@ export const editChronicleTool: McpToolDefinition<EditChronicleInput> = {
   name: 'edit_chronicle',
   title: 'Edit a chronicle',
   description:
-    'Changes a chronicle ("chronique") itself: its name, description, type or time zone, the annotations on its graph, and the missing end of a recording. Everything sent is applied together or not at all, and undone together with undo. Times are read like in add_readings, in the time zone the chronicle has after this call. If the call is refused, nothing changed and "details.problems" lists every error. Read "warnings" afterwards. Readings are changed with edit_readings, categories and observables with edit_protocol.',
+    'Changes a chronicle ("chronique") itself: its name, description, type or time zone, the annotations on its graph, the display settings of the graph, and the missing end of a recording. Everything sent is applied together or not at all, and undone together with undo. Times are read like in add_readings, in the time zone the chronicle has after this call. If the call is refused, nothing changed and "details.problems" lists every error. Read "warnings" afterwards. Readings are changed with edit_readings, categories and observables, with their colours and drawing, with edit_protocol. Change the display or add annotations only when the user asks.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -92,7 +110,8 @@ export const editChronicleTool: McpToolDefinition<EditChronicleInput> = {
           },
           update: {
             type: 'array',
-            description: 'Only the fields sent change.',
+            description:
+              'Only the fields sent change. "rows" replaces the rows covered; "category" or "observable" alone goes back to one row.',
             items: closedObject(
               {
                 id: { type: 'string' },
@@ -110,6 +129,11 @@ export const editChronicleTool: McpToolDefinition<EditChronicleInput> = {
             items: { type: 'string' },
             description: 'Annotation ids, from get_chronicle.',
           },
+          visible: {
+            type: 'boolean',
+            description:
+              'false: none is shown on the graph and images, all are kept. true: shown, except those with "hidden".',
+          },
           summary: {
             type: 'string',
             description: `The user's own summary of the annotations, at most ${ANNOTATIONS_SUMMARY_MAX_LENGTH} characters. It replaces the whole text; "" clears it.`,
@@ -124,6 +148,40 @@ export const editChronicleTool: McpToolDefinition<EditChronicleInput> = {
         }),
         description:
           'Annotations of the graph: a "note" at one time, a "zone" over a period. They change neither the readings nor the statistics. Shapes and colours have no built-in meaning: the user may name them in the legend; never invent a meaning.',
+      },
+      graph: {
+        ...closedObject({
+          friezeHeight: {
+            type: 'integer',
+            description: `Height of the friezes ("frises") in pixels, ${MIN_GRAPH_FRIEZE_HEIGHT} to ${MAX_GRAPH_FRIEZE_HEIGHT}. Default: ${DEFAULT_GRAPH_FRIEZE_HEIGHT}.`,
+          },
+          friezeLabels: {
+            type: 'string',
+            enum: [...GRAPH_FRIEZE_LABEL_MODES],
+            description:
+              'Names of the observables on friezes. "off" (default): none. "auto": inside, or above or below when there is no room. "inside": only where they fit.',
+          },
+          axisUnit: {
+            type: 'string',
+            enum: [...GRAPH_AXIS_UNITS],
+            description:
+              'Unit of the time axis; "auto" by default. Dates only, not elapsed times.',
+          },
+          axisOrigin: {
+            type: ['string', 'null'],
+            maxLength: 40,
+            description:
+              'Start the axis earlier than the session: a date alone (that day at midnight) or a time. null: at the start of the session. Dates only, not elapsed times.',
+          },
+          period: {
+            ...closedObject({ from: TIME, to: TIME }, ['from', 'to']),
+            type: ['object', 'null'],
+            description:
+              'Zoom saved with the chronicle: the period the graph shows. A date alone means the whole day. null: everything.',
+          },
+        }),
+        description:
+          'Display settings of the graph, as in the "Affichage" menu of ActoGraph. They change neither the readings nor the statistics. Only the fields sent change.',
       },
       closeRecording: {
         ...closedObject({

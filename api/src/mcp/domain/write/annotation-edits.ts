@@ -33,6 +33,8 @@ interface AnnotationInput {
   /** Null : l'annotation ne vise plus aucune ligne. */
   category?: string | null;
   observable?: string;
+  /** Lignes que couvre une zone, à la place de `category` et `observable`. */
+  rows?: Array<{ category: string; observable?: string }>;
   show?: AnnotationShow;
   shape?: AnnotationShape;
   color?: AnnotationColor;
@@ -43,9 +45,14 @@ export interface AnnotationsInput {
   add?: Array<AnnotationInput & { kind: AnnotationKind }>;
   update?: Array<AnnotationInput & { id: string }>;
   remove?: string[];
+  /** Faux : aucune annotation n'est montrée. */
+  visible?: boolean;
   summary?: string;
   legend?: Partial<AnnotationsLegend>;
 }
+
+/** Assez pour un protocole lisible. `@actograph/core` en garde plus, puis coupe. */
+export const MAX_ZONE_ROWS = 50;
 
 /** Place de la bulle au-dessus de sa pointe, celle de l'application. */
 const NOTE_OFFSET = { dx: 0, dy: -56 };
@@ -62,7 +69,14 @@ export interface AnnotationEditing {
 }
 
 export function editAnnotations(
-  { add = [], update = [], remove = [], summary, legend }: AnnotationsInput,
+  {
+    add = [],
+    update = [],
+    remove = [],
+    visible,
+    summary,
+    legend,
+  }: AnnotationsInput,
   { annotations, protocol, bounds, clock, read, problems }: AnnotationEditing,
 ) {
   if (annotations.state.readOnly) {
@@ -136,7 +150,7 @@ export function editAnnotations(
     return undefined;
   };
   const rowOf = (
-    { category, observable }: AnnotationInput,
+    { category, observable }: Pick<AnnotationInput, 'category' | 'observable'>,
     at: string,
   ): AnnotationRow | undefined => {
     const home = category
@@ -178,6 +192,53 @@ export function editAnnotations(
       observable: target.name,
       observableId: target.item.id,
     };
+  };
+  /** `kind` absent : l'annotation est inconnue, ce défaut est déjà noté. */
+  const rowsOf = (
+    { rows, category, observable }: AnnotationInput,
+    kind: AnnotationKind | undefined,
+    at: string,
+  ): AnnotationRow[] | undefined => {
+    if (rows === undefined) return undefined;
+    const field = `${at}.rows`;
+    const refuse = (message: string, where = field) => {
+      problems.add({
+        field: where,
+        code: 'INVALID_ROWS',
+        message: `${where}: ${message}`,
+      });
+      return undefined;
+    };
+    if (kind === 'note') {
+      return refuse(
+        'a note points at one row. Send "category" and "observable" instead.',
+      );
+    }
+    if (category !== undefined || observable !== undefined) {
+      return refuse(
+        'send either "rows", or "category" with "observable", not both.',
+      );
+    }
+    if (!rows.length || rows.length > MAX_ZONE_ROWS) {
+      return refuse(
+        `send 1 to ${MAX_ZONE_ROWS} rows, not ${rows.length}. A zone goes from its highest row to its lowest.`,
+      );
+    }
+    const covered = new Map<string, number>();
+    const found = rows.flatMap((sent, index) => {
+      const where = `${field}[${index}]`;
+      const row = rowOf(sent, where);
+      if (!row) return [];
+      const key = JSON.stringify([row.categoryId, row.observableId]);
+      const first = covered.get(key);
+      if (first !== undefined) {
+        refuse(`it is the same row as rows[${first}]. Keep one.`, where);
+        return [];
+      }
+      covered.set(key, index);
+      return [row];
+    });
+    return found.length === rows.length ? found : undefined;
   };
   const checkZone = (
     { kind, at, to }: Pick<AnnotationItem, 'kind'> & Partial<AnnotationItem>,
@@ -234,7 +295,8 @@ export function editAnnotations(
     const to = instant(input.to, `${field}.to`);
     const text = textOf(input.text, `${field}.text`);
     const { category, observable, show, shape, color, hidden } = input;
-    const row = rowOf(input, field);
+    const rows = rowsOf(input, item?.kind, field);
+    const row = input.rows ? undefined : rowOf(input, field);
     if (!item) return;
     const patch = {
       ...(at !== undefined && { at }),
@@ -245,7 +307,11 @@ export function editAnnotations(
       ...(color !== undefined && { color }),
       // Une clé à undefined est retirée : rien n'est écrit pour « visible ».
       ...(hidden !== undefined && { hidden: hidden || undefined }),
-      ...((row || (category === null && observable === undefined)) && { row }),
+      ...((row ||
+        (category === null && observable === undefined && !input.rows)) && {
+        row,
+      }),
+      ...(rows && { rows }),
     };
     if (Object.keys(input).length === 1) {
       problems.add({
@@ -271,7 +337,8 @@ export function editAnnotations(
     const at = instant(input.at, `${field}.at`);
     const to = instant(input.to, `${field}.to`);
     const text = textOf(input.text, `${field}.text`);
-    const row = rowOf(input, field);
+    const rows = rowsOf(input, kind, field);
+    const row = input.rows ? undefined : rowOf(input, field);
     const shapeFits = checkShape(kind, shape, field);
     // Une fin refusée est déjà signalée : ne pas la dire aussi manquante.
     const missing = input.to !== undefined && to === undefined;
@@ -283,6 +350,7 @@ export function editAnnotations(
       at,
       ...(to !== undefined && { to }),
       ...(row && { row }),
+      ...(rows && { rows }),
       text,
       ...(shape !== undefined && { shape }),
       ...(color !== undefined && { color }),
@@ -300,6 +368,9 @@ export function editAnnotations(
       message: `${field}: a chronicle can hold at most ${ANNOTATIONS_MAX_ITEMS} annotations. Remove some first.`,
     });
   });
+  if (visible !== undefined) {
+    annotations.state = { ...annotations.state, visible };
+  }
   if (summary !== undefined) {
     const text = writtenText(
       cleanText(summary) ?? '',

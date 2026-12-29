@@ -117,7 +117,7 @@ export interface McpInterventionView {
   canUndo: boolean;
 }
 
-/** `POST interventions/:id/undo` : le clic de l'utilisateur vaut accord. */
+/** `POST interventions/:entry/undo` : le clic de l'utilisateur vaut accord. */
 export interface McpUndoRequest {
   projectConfirmation?: string;
   /** Défaire aussi les interventions plus récentes de la même chronique. */

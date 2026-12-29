@@ -432,6 +432,72 @@ if (!built && process.env.ACTOGRAPH_REQUIRE_GRAPH === '1') {
       expect(content).not.toContain('Regarder ici');
     });
 
+    it('draws the saved friezes, and a zone from its first to its last row', async () => {
+      const frieze = (friezeHeight?: number) =>
+        add({
+          ...TYPICAL,
+          items: [
+            category('Posture', 'continuous', ['Debout', 'Assis', 'Penché'], {
+              graphPreferences: { displayMode: 'frieze' },
+            }),
+          ],
+          meta: {
+            timeZone: 'Europe/Paris',
+            ...(friezeHeight && {
+              graphFriezeHeight: friezeHeight,
+              graphFriezeLabels: 'inside',
+            }),
+          },
+        });
+      const names = async (id: string) =>
+        (
+          await draw({ id, format: 'svg', legend: false })
+        ).structuredContent.svg.content.match(/>Assis</g)?.length ?? 0;
+      expect(await names(await frieze())).toBe(0);
+      const low = await frieze(12);
+      const high = await frieze(80);
+      expect(await names(high)).toBeGreaterThan(0);
+      const [short, tall] = [
+        await draw({ id: low, format: 'svg' }),
+        await draw({ id: high, format: 'svg' }),
+      ].map(({ structuredContent }) => structuredContent.svg.content);
+      expect(short).not.toBe(tall);
+
+      // La zone couvre deux catégories : plus haute que sur une seule.
+      const zone = (rows: object[]) =>
+        add({
+          ...TYPICAL,
+          meta: {
+            timeZone: 'Europe/Paris',
+            annotations: {
+              v: 1,
+              visible: true,
+              items: [
+                {
+                  id: 'a_1',
+                  kind: 'zone',
+                  at: Date.parse('2026-12-14T08:10:00Z'),
+                  to: Date.parse('2026-12-14T08:40:00Z'),
+                  row: rows[0],
+                  rows,
+                  text: 'Tri',
+                },
+              ],
+            },
+          },
+        });
+      const svg = async (rows: object[]) =>
+        (await draw({ id: await zone(rows), format: 'svg' })).structuredContent
+          .svg.content as string;
+      const one = await svg([{ category: 'Posture' }]);
+      const two = await svg([
+        { category: 'Posture' },
+        { category: 'Événements' },
+      ]);
+      expect(two).toContain('Tri');
+      expect(two).not.toBe(one);
+    });
+
     it('keeps hostile names as text', async () => {
       const names = [
         '</svg><script>alert(1)</script>',

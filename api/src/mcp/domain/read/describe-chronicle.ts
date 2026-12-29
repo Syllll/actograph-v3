@@ -11,6 +11,7 @@ import {
   ORIGINAL_READINGS_META_KEY,
   ReadingTypeEnum,
   resolveGraphColor,
+  type IProtocolItem,
 } from '@actograph/core';
 import { describeGroups, GROUPS_KEY } from '../category-groups';
 import { describeAnnotations, describeAnnotationTexts } from './annotations';
@@ -20,6 +21,11 @@ import {
   ChronicleView,
   isComment,
 } from './chronicle-view';
+import {
+  describeDrawing,
+  describeGraphSettings,
+  describeTarget,
+} from './graph-settings';
 import { assertFits, jsonSize, MAX_RESULT_BYTES } from './limits';
 import { describeClock, formatDuration, timeFields } from './times';
 
@@ -59,6 +65,8 @@ export function describeChronicle(
       }),
     },
   };
+  const graph = describeGraphSettings(chronicle.meta, clock);
+  if (Object.keys(graph).length) result.graph = graph;
   const annotations = describeAnnotations(chronicle.meta, clock);
   // La synthèse et la légende sont comptées avant la liste.
   const texts = describeAnnotationTexts(chronicle.meta);
@@ -71,6 +79,7 @@ export function describeChronicle(
     result.protocol = {
       ...describeProtocol(view, counts, false),
       descriptionsOmitted: true,
+      drawingOmitted: true,
     };
   }
   assertFits(
@@ -118,10 +127,12 @@ function countByName({ readings }: ChronicleView): Map<string, number> {
 function describeProtocol(
   view: ChronicleView,
   counts: ReadonlyMap<string, number>,
-  descriptions: boolean,
+  /** Faux : ni descriptions ni réglages de tracé, pour tenir dans la réponse. */
+  whole: boolean,
 ) {
   const text = (value: string | null | undefined) =>
-    descriptions ? cutText('description', value) : {};
+    whole ? cutText('description', value) : {};
+  const drawing = (item: IProtocolItem) => (whole ? describeDrawing(item) : {});
   // L'ordre du tableau est celui de l'écran ; le champ `order` enregistré peut
   // être périmé.
   const observables = ({ item: category, observables }: CategoryView) =>
@@ -132,6 +143,7 @@ function describeProtocol(
       color: resolveGraphColor(
         mergeGraphPreferences(category.graphPreferences, item.graphPreferences),
       ),
+      ...drawing(item),
       ...text(item.description),
       readingCount: counts.get(name) ?? 0,
       ...(stateEnd && { marksStateEnd: true }),
@@ -156,6 +168,8 @@ function describeProtocol(
         ...(item.graphPreferences?.displayMode && {
           displayMode: item.graphPreferences.displayMode,
         }),
+        ...drawing(item),
+        ...(whole && describeTarget(item, view.items)),
         ...(item.graphPreferences?.visible === false && { hidden: true }),
         observables: observables(category),
       };

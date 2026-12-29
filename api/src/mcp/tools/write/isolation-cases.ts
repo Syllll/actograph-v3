@@ -306,6 +306,8 @@ export const WRITE_ISOLATION_CASES: Record<string, IsolationCase> = {
     calls: (bob, { alice = 'desk-1', ...extra }) => [
       { chronicleId: bob.chronicleId, set: { name: 'Alice' } },
       { chronicleId: bob.chronicleId, closeRecording: {}, dryRun: true },
+      { chronicleId: bob.chronicleId, graph: { friezeHeight: 26 } },
+      { chronicleId: bob.chronicleId, annotations: { visible: false } },
       {
         chronicleId: alice,
         annotations: {
@@ -324,6 +326,16 @@ export const WRITE_ISOLATION_CASES: Record<string, IsolationCase> = {
         return [
           { add: [{ ...note, category: from.category }] },
           { add: [note, { ...note, observable: from.observable }] },
+          {
+            add: [
+              {
+                ...note,
+                kind: 'zone',
+                to: '2026-12-01 11:30',
+                rows: [{ category: from.category }],
+              },
+            ],
+          },
           { update: [{ id: from.annotation, text: 'x' }] },
           { update: [{ id: 'own-note', observable: from.observable }] },
           { remove: ['own-note', from.annotation] },

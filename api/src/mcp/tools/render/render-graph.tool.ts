@@ -27,7 +27,7 @@ export const renderGraphTool: McpToolDefinition<GraphRequest & { id: string }> =
     name: 'render_graph',
     title: 'Draw the activity graph',
     description:
-      'Draws the activity graph ("graphe d\'activité") of one chronicle as an image: time across, one row per observable, with the colours, hidden categories, zoom and annotations saved by the user, as the image export of ActoGraph does. Also returns the period shown, the categories and the number of readings. "width" and "height" set the drawing area: margins are trimmed, the height grows when there are many rows, and the legend is added on the right. The image is for looking at: for durations and percentages use get_statistics, never measure the picture. Draw one graph at a time. To show several chronicles one under the other, make a project with edit_project instead: the user sees it in ActoGraph.',
+      'Draws the activity graph ("graphe d\'activité") of one chronicle as an image: time across, one row per observable, with the display saved in the chronicle (colours, hidden categories, height and names of friezes, time axis, annotations), as the image export of ActoGraph does. Without "from" and "to", it shows the period saved in the chronicle, if any. Also returns the period shown, the categories and the number of readings. "width" and "height" set the drawing area: margins are trimmed, the height grows when there are many rows, and the legend is added on the right. The image is for looking at: for durations and percentages use get_statistics, never measure the picture. Draw one graph at a time. To show several chronicles one under the other, make a project with edit_project instead: the user sees it in ActoGraph.',
     inputSchema: {
       type: 'object',
       properties: {
