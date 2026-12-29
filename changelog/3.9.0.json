@@ -1,0 +1,47 @@
+{
+  "version": "3.9.0",
+  "date": "2026-12-29",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "Des écrans plus simples",
+    "summary": [
+      "Projets, menu « Affichage » du graphe, bulles et préférences : l’essentiel se voit d’abord, le reste est rangé juste à côté.",
+      "Tous vos réglages sont toujours là, et vos chroniques ne changent pas."
+    ],
+    "details": {
+      "improved": [
+        "Nouveau projet : « Que voulez-vous faire ? » montre six choix courts d’un seul coup d’œil. Ensuite, chaque groupe a son bouton pour ajouter des chroniques.",
+        "Graphes d’un projet : la barre tient sur une rangée. La hauteur, l’ordre des chroniques, l’heure réelle, le zoom et les couleurs sont réunis dans « Affichage ».",
+        "Statistiques d’un projet : une seule liste, « Comparer selon », pour changer de comparaison ou en préparer une autre. Les catégories se choisissent avec des boutons, ou dans une liste au-delà de six.",
+        "Menu « Affichage » du graphe : les réglages les plus utiles d’abord, les autres sous « Réglages fins ».",
+        "Bulles : la forme et la couleur choisies sont écrites en toutes lettres. Cochez « Réduire à une pastille » pour que le texte s’ouvre au survol. C’est l’ancienne « Infobulle », appelée « Pastille » dans l’export Excel.",
+        "Liste des annotations : masquer ou supprimer se trouve dans le menu à trois points de chaque ligne.",
+        "Préférences : une ligne par réglage."
+      ],
+      "fixed": [
+        "Dans les statistiques d’un projet, le nom d’un groupe pouvait être coupé au milieu d’un mot."
+      ]
+    }
+  },
+  "en": {
+    "title": "Simpler screens",
+    "summary": [
+      "Projects, the graph’s “Display” menu, bubbles and preferences: you see the essentials first, and the rest is close at hand.",
+      "All your settings are still there, and your chronicles do not change."
+    ],
+    "details": {
+      "improved": [
+        "New project: “What do you want to do?” shows six short choices at a glance. Then each group has its own button to add chronicles.",
+        "Graphs of a project: the bar fits on one row. Height, order of the chronicles, real time, zoom and colors are all in “Display”.",
+        "Statistics of a project: a single list, “Compare by”, to change the comparison or prepare another one. Categories are chosen with buttons, or in a list when there are more than six.",
+        "“Display” menu of the graph: the most useful settings first, the others under “Fine settings”.",
+        "Bubbles: the chosen shape and color are written out. Tick “Reduce to a pin” so that the text opens on hover. This was called “Tooltip”; the Excel export now says “Pin”.",
+        "List of annotations: hide and delete are in the three-dot menu of each line.",
+        "Preferences: one line per setting."
+      ],
+      "fixed": [
+        "In the statistics of a project, the name of a group could be cut in the middle of a word."
+      ]
+    }
+  }
+}
