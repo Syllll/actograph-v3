@@ -13,21 +13,15 @@
       :options="options"
       :disable="busy"
       @update:model-value="pick"
-    />
-    <q-btn
-      flat
-      dense
-      no-caps
-      color="accent"
-      icon="mdi-compare-horizontal"
-      class="compare-by__change"
-      :label="$q.screen.lt.md ? undefined : $t(change)"
-      :aria-label="$t(change)"
-      @click="editor = { mode: 'compare', id: project.id }"
     >
-      <q-tooltip v-if="$q.screen.lt.md">{{ $t(change) }}</q-tooltip>
-    </q-btn>
-    <p class="compare-by__hint">{{ $t(together ? 'projects.compareHintNone' : 'projects.compareHint') }}</p>
+      <template #option="{ opt, itemProps }">
+        <q-separator v-if="opt.value === OTHER" />
+        <q-item v-bind="itemProps" :class="{ 'compare-by__other': opt.value === OTHER }">
+          <q-item-section v-if="opt.value === OTHER" side><q-icon name="mdi-plus" size="20px" /></q-item-section>
+          <q-item-section>{{ opt.label }}</q-item-section>
+        </q-item>
+      </template>
+    </q-select>
   </div>
 </template>
 <script lang="ts">
@@ -36,6 +30,8 @@ import { useI18n } from 'vue-i18n';
 import { projectKind } from '@actograph/core';
 import { editor } from 'src/composables/use-projects';
 import { project, useProjectData } from 'src/composables/use-projects/data';
+/** Not a comparison of the project: opens the window that prepares one. */
+const OTHER = '+';
 export default defineComponent({
   setup() {
     const { t } = useI18n();
@@ -43,38 +39,38 @@ export default defineComponent({
     const options = computed(() => [
       { label: t('projects.noGroup'), value: null },
       ...project.value.criteria.map((c) => ({ label: c.name, value: c.id })),
+      // Nothing is compared yet: there is no "other" comparison.
+      {
+        label: t(projectKind(project.value) === 'none' ? 'compare.compareGroups' : 'compare.prepareOther'),
+        value: OTHER,
+      },
     ]);
     // Without groups, the project keeps what the user wants to see in that case (two observers or nothing).
-    const pick = (value: string | null) =>
-      void data.save(
-        value === null
-          ? { groupBy: null, ungrouped: project.value.ungrouped ?? 'none' }
-          : { groupBy: value }
-      );
+    const pick = (value: string | null) => {
+      if (value === OTHER) editor.value = { mode: 'compare', id: project.value.id };
+      else
+        void data.save(
+          value === null
+            ? { groupBy: null, ungrouped: project.value.ungrouped ?? 'none' }
+            : { groupBy: value }
+        );
+    };
     const current = computed(
       () => project.value.criteria.find((c) => c.id === project.value.groupBy)?.name || t('projects.noGroup')
     );
-    /** Nothing is compared: the page of the graphs has another name. */
-    const together = computed(() => projectKind(project.value) === 'none');
-    const change = computed(() => (together.value ? 'compare.compareGroups' : 'compare.changeQuestion'));
-    return { together, change, project, options, pick, current, editor, ...data };
+    return { OTHER, project, options, pick, current, ...data };
   },
 });
 </script>
 <style scoped>
 .compare-by {
-  min-width: 160px;
   max-width: 100%;
-  gap: 4px;
 }
 .compare-by__select {
-  min-width: 160px;
+  min-width: min(300px, 60vw);
 }
-.compare-by__hint {
-  flex: 1 0 100%;
-  margin: 0;
-  font-size: 0.75rem;
-  line-height: 1.3;
-  color: var(--text-muted);
+.compare-by__other,
+.compare-by__other .q-icon {
+  color: var(--accent-text);
 }
 </style>

@@ -1,7 +1,7 @@
 export default {
   openIn: 'Ouvrir les panneaux dans',
-  tab: 'Un onglet',
-  window: 'Une fenêtre séparée',
+  tab: 'Onglet',
+  window: 'Fenêtre',
   detachVideo: 'Détacher la vidéo',
   videoDetached: 'Panneau vidéo détaché',
   buttonsDetached: 'Panneau de boutons détaché',

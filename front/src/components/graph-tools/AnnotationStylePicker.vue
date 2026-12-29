@@ -1,5 +1,8 @@
 <template>
   <div class="annotation-style-picker">
+    <div v-if="labelled" class="annotation-style-picker__title" aria-hidden="true">
+      {{ t('graphAnnotations.shapeLabel') }}<span>{{ names.shapeName(shape) }}</span>
+    </div>
     <div class="annotation-style-picker__row" role="radiogroup" :aria-label="t('graphAnnotations.shapeLabel')">
       <button
         v-for="id in shapes"
@@ -16,6 +19,9 @@
         <q-icon :name="icons[id]" size="20px" />
         <q-tooltip>{{ names.shapeName(id) }}</q-tooltip>
       </button>
+    </div>
+    <div v-if="labelled" class="annotation-style-picker__title" aria-hidden="true">
+      {{ t('graphAnnotations.colorLabel') }}<span>{{ names.colorName(color) }}</span>
     </div>
     <div class="annotation-style-picker__row" role="radiogroup" :aria-label="t('graphAnnotations.colorLabel')">
       <button
@@ -59,6 +65,8 @@ import {
 export default defineComponent({
   name: 'AnnotationStylePicker',
   props: {
+    /** Écrit au-dessus de chaque rangée ce qu'elle règle et le choix en cours. */
+    labelled: { type: Boolean, default: false },
     kind: { type: String as PropType<AnnotationKind>, required: true },
     shape: { type: String as PropType<AnnotationShape>, required: true },
     color: { type: String as PropType<AnnotationColor>, required: true },
@@ -85,6 +93,18 @@ export default defineComponent({
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.annotation-style-picker__title {
+  margin-bottom: -4px;
+  font-size: 13px;
+  font-weight: 600;
+
+  span {
+    margin-left: 8px;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
 }
 
 .annotation-style-picker__row {

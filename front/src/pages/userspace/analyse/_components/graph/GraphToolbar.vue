@@ -21,7 +21,7 @@
       <q-separator vertical class="graph-bar-separator" />
     </div>
 
-    <graph-display-menu :density="density" wide>
+    <graph-display-menu :density="density">
       <template #start>
         <template v-if="density === 'small'">
           <h3>{{ $t('graphTools.display.zoom') }}</h3>
@@ -41,99 +41,19 @@
             </q-btn>
           </div>
         </template>
-        <h3>{{ $t('graphTools.display.time') }}</h3>
-        <q-select
+        <div class="graph-display-menu__value q-mt-sm">
+          <span>{{ timeSlider.label }}</span><span>{{ timeSlider.value }} {{ timeSlider.unit }}</span>
+        </div>
+        <q-slider
           dense
-          outlined
-          emit-value
-          map-options
-          options-dense
-          :model-value="timeDisplayFormat"
-          :options="timeFormatOptions"
-          :label="$t('graphUi.timeFormatLabel')"
-          @update:model-value="methods.setTimeDisplayFormat"
+          color="primary"
+          :aria-label="timeSlider.label"
+          :model-value="timeSlider.value"
+          :min="timeSlider.min"
+          :max="timeSlider.max"
+          :step="timeSlider.step"
+          @update:model-value="timeSlider.update"
         />
-        <q-select
-          v-if="isCalendarMode"
-          dense
-          outlined
-          emit-value
-          map-options
-          options-dense
-          data-test="graph-axis-unit"
-          :model-value="axisOptions.graphAxisUnit"
-          :options="axisUnitOptions"
-          :label="$t('graphUi.axisUnitLabel')"
-          @update:model-value="methods.setAxisUnit"
-        />
-        <template v-if="isCalendarMode">
-          <div class="text-caption q-mt-sm">{{ $t('graphUi.axisOriginLabel') }}</div>
-          <div class="row items-center no-wrap q-gutter-x-sm q-mb-md">
-            <q-input
-              class="col"
-              dense
-              outlined
-              mask="##/##/####"
-              fill-mask="_"
-              data-test="graph-axis-origin"
-              :model-value="axisOriginField.text"
-              :placeholder="$t('graphUi.timeRange.placeholder.date')"
-              :error="axisOriginField.invalid"
-              :error-message="$t('graphUi.axisOriginInvalid')"
-              :hint="axisOptions.graphAxisOrigin ? $t('graphUi.axisOriginHint') : $t('graphUi.axisOriginAutoHint')"
-              :aria-label="$t('graphUi.axisOriginLabel')"
-              @update:model-value="methods.onAxisOriginInput"
-            >
-              <template #prepend>
-                <q-icon name="event" class="cursor-pointer">
-                  <q-popup-proxy cover transition-show="scale" transition-hide="scale">
-                    <q-date
-                      :model-value="axisOriginField.text"
-                      mask="DD/MM/YYYY"
-                      @update:model-value="methods.onAxisOriginInput"
-                    >
-                      <div class="row items-center justify-end">
-                        <q-btn v-close-popup :label="$t('common.ok')" color="primary" flat />
-                      </div>
-                    </q-date>
-                  </q-popup-proxy>
-                </q-icon>
-              </template>
-            </q-input>
-            <q-btn
-              flat
-              dense
-              no-caps
-              color="primary"
-              :label="$t('graphUi.axisOriginAuto')"
-              :disable="!axisOptions.graphAxisOrigin"
-              @click="methods.setAxisOrigin(null)"
-            />
-          </div>
-        </template>
-      </template>
-      <template #end>
-        <h3>{{ $t('graphTools.display.axes') }}</h3>
-        <template v-for="slider in axisSliders" :key="slider.label">
-          <div class="graph-display-menu__value"><span>{{ slider.label }}</span><span>{{ slider.value }} {{ slider.unit }}</span></div>
-          <q-slider
-            dense
-            color="primary"
-            :aria-label="slider.label"
-            :model-value="slider.value"
-            :min="slider.min"
-            :max="slider.max"
-            :step="slider.step"
-            @update:model-value="slider.update"
-          />
-        </template>
-        <q-select
-          class="q-mt-sm" dense outlined emit-value map-options options-dense
-          :model-value="axisLabels.xAxisLabelOrientation" :options="axisOrientationOptions"
-          :label="$t('graphUi.xAxisOrientation')"
-          @update:model-value="methods.setAxisLabels({ xAxisLabelOrientation: $event })"
-        />
-        <h3>{{ $t('graphTools.display.friezes') }}</h3>
         <div class="graph-display-menu__value">
           <span>{{ $t('graphUi.friezeHeight') }}</span><span>{{ axisOptions.graphFriezeHeight }} px</span>
         </div>
@@ -156,15 +76,112 @@
           :label="$t('graphUi.friezeLabels')"
           @update:model-value="methods.setFriezeLabels"
         />
-        <q-btn
-          flat
+        <q-select
           dense
-          no-caps
-          color="primary"
-          :label="$t('graphUi.axesReset')"
-          class="full-width q-mt-md"
-          @click="methods.resetAxes"
+          outlined
+          emit-value
+          map-options
+          options-dense
+          :model-value="timeDisplayFormat"
+          :options="timeFormatOptions"
+          :label="$t('graphUi.timeFormatLabel')"
+          @update:model-value="methods.setTimeDisplayFormat"
         />
+        <q-expansion-item
+          class="graph-display-menu__fine"
+          :label="$t('graphTools.display.fine')"
+          :caption="$t(isCalendarMode ? 'graphTools.display.fineHint' : 'graphTools.display.fineHintText')"
+          data-testid="graph-display-fine"
+        >
+          <div class="q-pt-sm">
+            <q-select
+              v-if="isCalendarMode"
+              dense
+              outlined
+              emit-value
+              map-options
+              options-dense
+              data-test="graph-axis-unit"
+              :model-value="axisOptions.graphAxisUnit"
+              :options="axisUnitOptions"
+              :label="$t('graphUi.axisUnitLabel')"
+              @update:model-value="methods.setAxisUnit"
+            />
+            <template v-if="isCalendarMode">
+              <div class="text-caption q-mt-sm">{{ $t('graphUi.axisOriginLabel') }}</div>
+              <div class="row items-center no-wrap q-gutter-x-sm q-mb-md">
+                <q-input
+                  class="col"
+                  dense
+                  outlined
+                  mask="##/##/####"
+                  fill-mask="_"
+                  data-test="graph-axis-origin"
+                  :model-value="axisOriginField.text"
+                  :placeholder="$t('graphUi.timeRange.placeholder.date')"
+                  :error="axisOriginField.invalid"
+                  :error-message="$t('graphUi.axisOriginInvalid')"
+                  :hint="axisOptions.graphAxisOrigin ? $t('graphUi.axisOriginHint') : $t('graphUi.axisOriginAutoHint')"
+                  :aria-label="$t('graphUi.axisOriginLabel')"
+                  @update:model-value="methods.onAxisOriginInput"
+                >
+                  <template #prepend>
+                    <q-icon name="event" class="cursor-pointer">
+                      <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                        <q-date
+                          :model-value="axisOriginField.text"
+                          mask="DD/MM/YYYY"
+                          @update:model-value="methods.onAxisOriginInput"
+                        >
+                          <div class="row items-center justify-end">
+                            <q-btn v-close-popup :label="$t('common.ok')" color="primary" flat />
+                          </div>
+                        </q-date>
+                      </q-popup-proxy>
+                    </q-icon>
+                  </template>
+                </q-input>
+                <q-btn
+                  flat
+                  dense
+                  no-caps
+                  color="primary"
+                  :label="$t('graphUi.axisOriginAuto')"
+                  :disable="!axisOptions.graphAxisOrigin"
+                  @click="methods.setAxisOrigin(null)"
+                />
+              </div>
+            </template>
+            <template v-for="slider in fineSliders" :key="slider.label">
+              <div class="graph-display-menu__value"><span>{{ slider.label }}</span><span>{{ slider.value }} {{ slider.unit }}</span></div>
+              <q-slider
+                dense
+                color="primary"
+                :aria-label="slider.label"
+                :model-value="slider.value"
+                :min="slider.min"
+                :max="slider.max"
+                :step="slider.step"
+                @update:model-value="slider.update"
+              />
+            </template>
+            <q-select
+              class="q-mt-sm" dense outlined emit-value map-options options-dense
+              :model-value="axisLabels.xAxisLabelOrientation" :options="axisOrientationOptions"
+              :label="$t('graphUi.xAxisOrientation')"
+              @update:model-value="methods.setAxisLabels({ xAxisLabelOrientation: $event })"
+            />
+            <q-btn
+              flat
+              dense
+              no-caps
+              color="primary"
+              :label="$t('graphUi.axesReset')"
+              class="full-width q-mt-md"
+              @click="methods.resetAxes"
+            />
+          </div>
+        </q-expansion-item>
       </template>
     </graph-display-menu>
 
@@ -288,9 +305,12 @@ export default defineComponent({
       { icon: 'mdi-fit-to-screen-outline', label: t('graphUi.tooltipResetView'), run: methods.resetView,
         disabled: graphControlsDisabled.value },
     ]);
-    const axisSliders = computed(() => [
+    /** Réglage courant ; les autres sont dans « Réglages fins ». */
+    const timeSlider = computed(() => (
       { label: t('graphUi.axisScaleXLabel'), value: shownStretchX.value, unit: '×', min: 0.5, max: 3, step: 0.25,
-        update: methods.onAxisStretchXChange },
+        update: methods.onAxisStretchXChange }
+    ));
+    const fineSliders = computed(() => [
       { label: t('graphUi.axisScaleYLabel'), value: axisStretch.y, unit: '×', min: 0.4, max: 1, step: 0.1,
         update: methods.onAxisStretchYChange },
       { label: t('graphUi.xAxisFontSize'), value: axisLabels.xAxisFontSize, unit: 'px', min: 10, max: 24, step: 1,
@@ -302,7 +322,8 @@ export default defineComponent({
       ...props.settings,
       ...useBarDensity(LARGE_FROM, MEDIUM_FROM),
       zoomActions,
-      axisSliders,
+      timeSlider,
+      fineSliders,
     };
   },
 });

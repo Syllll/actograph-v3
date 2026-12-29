@@ -11,15 +11,6 @@
         :label="$t('observationsList.searchChronicle')"
       />
       <q-btn
-        v-if="!live && a.kind !== 'none'"
-        outline
-        no-caps
-        color="accent"
-        icon="mdi-playlist-plus"
-        :label="$t('compare.addChronicles')"
-        @click="pick('')"
-      />
-      <q-btn
         v-if="helped"
         flat
         no-caps
@@ -205,17 +196,11 @@
               no-caps
               color="accent"
               icon="mdi-plus"
-              :label="
-                $t(
-                  a.kind === 'none'
-                    ? 'compare.addChronicles'
-                    : 'compare.addHere'
-                )
-              "
+              :label="$t('compare.addChronicles')"
               :aria-label="
                 a.kind === 'none'
                   ? undefined
-                  : $t('compare.addHere') + ' : ' + b.name
+                  : $t('compare.addChronicles') + ' : ' + b.name
               "
               @click="pick(b.id)"
             />
@@ -509,6 +494,12 @@ export default defineComponent({
         search.value = heir.value = '';
       }
     );
+    const helped = computed(
+      () =>
+        props.a.kind !== 'none' &&
+        props.a.kind !== 'duo' &&
+        (!props.live || members.value.length > 0)
+    );
     return {
       root,
       said,
@@ -547,18 +538,9 @@ export default defineComponent({
       helping,
       over,
       tools: computed(
-        () =>
-          props.canUndo ||
-          members.value.length > 12 ||
-          !props.live ||
-          props.a.kind !== 'none'
+        () => props.canUndo || members.value.length > 12 || helped.value
       ),
-      helped: computed(
-        () =>
-          props.a.kind !== 'none' &&
-          props.a.kind !== 'duo' &&
-          (!props.live || members.value.length > 0)
-      ),
+      helped,
       loose: computed(() => rows('')),
       shown: computed(() =>
         search.value.trim()

@@ -68,11 +68,11 @@ test('projet « avant et après » : création en deux étapes, observable chois
 
   // Step 1: six equal choices, none ticked, nothing said about the chronicles.
   await page.locator('.q-drawer').getByText('Nouveau projet', { exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'Laquelle de ces situations est la vôtre ?' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Que voulez-vous faire ?' })).toBeVisible();
   await expect(dialog.locator('button.choice')).toHaveCount(6);
   await expect(dialog.locator('[aria-current], [aria-pressed=true], [role=checkbox], [role=radio]')).toHaveCount(0);
   await expect(dialog).not.toContainText(/de vos chroniques|ont avant/);
-  await dialog.getByRole('button', { name: /avant et après un changement/ }).click();
+  await dialog.getByRole('button', { name: /Avant et après un changement/ }).click();
 
   // Step 2: empty groups. Nothing is placed, the project has no name, the button says why it waits.
   await expect(dialog.getByRole('heading', { name: 'Avant ou après le changement ?' })).toBeVisible();
@@ -89,14 +89,13 @@ test('projet « avant et après » : création en deux étapes, observable chois
   const why = dialog.locator('#wizard-why');
   await expect(go).toBeDisabled();
   await expect(why).toHaveText('Il faut au moins deux groupes contenant chacun une chronique.');
-  // The user places the chronicles: two in a group, then one among those without a group.
-  await before.getByRole('button', { name: 'Ajouter une chronique : Avant le changement' }).click();
+  // The user places the chronicles, from each group.
+  await before.getByRole('button', { name: 'Ajouter des chroniques : Avant le changement' }).click();
   await pickChronicles(page, ['Matin', 'Midi']);
   await expect(before).toContainText('2 chroniques');
-  await dialog.getByRole('button', { name: 'Ajouter des chroniques', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Ajouter des chroniques', exact: true })).toHaveCount(0);
+  await after.getByRole('button', { name: 'Ajouter des chroniques : Après le changement' }).click();
   await pickChronicles(page, ['Soir']);
-  await expect(dialog.locator('.loose')).toContainText('1 chronique sans groupe');
-  await dialog.locator('.loose').getByRole('button', { name: 'Mettre dans « Après le changement »' }).click();
   await expect(after).toContainText('1 chronique');
   await expect(dialog.locator('.loose')).toHaveCount(0);
   await expect(go).toBeDisabled();
@@ -136,8 +135,8 @@ test('projet « avant et après » : création en deux étapes, observable chois
     const pending = page.waitForEvent('download');
     if (ext === 'jproject') await nav(page, label).click();
     else if (ext === 'svg' || ext === 'png') {
-      await button('Affichage').click();
-      await button('Exporter ' + label).click();
+      await button('Exporter').click();
+      await menu(page, 'Image ' + label).click();
     } else {
       await button('Exporter').click();
       await menu(page, label).click();
@@ -393,7 +392,7 @@ test('un projet ancien garde ses groupes, et le choix de comparaison reste réve
   const dialog = page.getByRole('dialog');
   const option = name => page.getByRole('option', { name, exact: true });
   const cards = page.locator('.compare-by');
-  const change = 'Changer de comparaison';
+  const change = 'Préparer une autre comparaison…';
 
   await page.locator('.observation-item').getByText('Équipes', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Comparer « Équipe du jour » et « Équipe de nuit »' })).toBeVisible();
@@ -410,15 +409,16 @@ test('un projet ancien garde ses groupes, et le choix de comparaison reste réve
   await cards.click();
   await option('Toutes ensemble, sans groupes').click();
   await expect(cards).toContainText('Toutes ensemble, sans groupes');
-  // Without groups, neither the menu nor the button speaks of a comparison to change.
+  // Without groups, neither the menu nor the list speaks of a comparison to change.
   await expect(nav(page, 'Vue d’ensemble')).toBeVisible();
   await expect(nav(page, 'Chroniques')).toBeVisible();
   await expect(nav(page, 'Comparaison')).toHaveCount(0);
   await expect(nav(page, 'Groupes')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: change, exact: true })).toHaveCount(0);
+  await cards.click();
+  await expect(option(change)).toHaveCount(0);
   // Looking at another situation changes nothing until the groups are made.
-  await page.getByRole('button', { name: 'Comparer des groupes', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'Laquelle de ces situations est la vôtre ?' })).toBeVisible();
+  await option('Comparer des groupes').click();
+  await expect(dialog.getByRole('heading', { name: 'Que voulez-vous faire ?' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(cards).toContainText('Toutes ensemble, sans groupes');
@@ -429,10 +429,11 @@ test('un projet ancien garde ses groupes, et le choix de comparaison reste réve
   await expect(nav(page, 'Groupes')).toBeVisible();
 
   // A new comparison: the groups of the old one stay among those already prepared.
-  await page.getByRole('button', { name: change, exact: true }).click();
+  await cards.click();
+  await option(change).click();
   await expect(dialog).toContainText('Vos comparaisons déjà préparées');
   await expect(dialog).toContainText('Équipe du jour, Équipe de nuit');
-  await dialog.getByRole('button', { name: /avant et après un changement/ }).click();
+  await dialog.getByRole('button', { name: /Avant et après un changement/ }).click();
   await expect(dialog.locator('.loose')).toContainText('3 chroniques sans groupe');
   await expect(dialog.getByRole('button', { name: 'Voir la comparaison', exact: true })).toBeDisabled();
   for (const name of ['Matin', 'Midi']) {
@@ -528,7 +529,7 @@ test('l’aide au rangement d’après le nom propose, se refuse sans rien chang
   }
   const dialog = page.getByRole('dialog');
   const names = () => dialog.locator('input.box__name').evaluateAll(inputs => inputs.map(input => input.value));
-  await startProject(page, /à différents moments/);
+  await startProject(page, /Plusieurs moments/);
   await expect.poll(names).toEqual(['Moment 1', 'Moment 2']);
   const help = () => top(page);
   const ask = async () => {
@@ -596,22 +597,23 @@ test('en anglais : la création en deux étapes et la phrase chiffrée', async (
   await seed(page, 'Midi', 'Lire', 60, 120);
   const dialog = page.getByRole('dialog');
   await page.locator('.q-drawer').getByText('New project', { exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'Which of these situations is yours?' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'What do you want to do?' })).toBeVisible();
   await expect(dialog.locator('button.choice')).toHaveCount(6);
-  await dialog.getByRole('button', { name: /before and after a change/ }).click();
+  await dialog.getByRole('button', { name: /Before and after a change/ }).click();
   await expect(dialog.getByRole('heading', { name: 'Before or after the change?' })).toBeVisible();
   await expect.poll(() => dialog.locator('input.box__name').evaluateAll(l => l.map(input => input.value)))
     .toEqual(['Before the change', 'After the change']);
   const go = dialog.getByRole('button', { name: 'See the comparison', exact: true });
   await expect(dialog.locator('#wizard-why')).toHaveText('You need at least two groups with a chronicle in each.');
   await expect(go).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Add chronicles', exact: true }).click();
-  const picker = top(page);
-  await expect(picker.locator('[role=checkbox][aria-checked=true]')).toHaveCount(0);
-  for (const name of ['Matin', 'Midi']) await picker.getByRole('checkbox', { name, exact: true }).click();
-  await picker.getByRole('button', { name: 'Add 2 chronicles' }).click();
-  await dialog.getByRole('button', { name: 'Move to “Before the change”' }).first().click();
-  await dialog.getByRole('button', { name: 'Move to “After the change”' }).click();
+  for (const [name, group] of [['Matin', 'Before the change'], ['Midi', 'After the change']]) {
+    await dialog.getByRole('button', { name: 'Add chronicles : ' + group }).click();
+    const picker = top(page);
+    await expect(picker.locator('[role=checkbox][aria-checked=true]')).toHaveCount(0);
+    await picker.getByRole('checkbox', { name, exact: true }).click();
+    await picker.getByRole('button', { name: 'Add 1 chronicle' }).click();
+    await expect(dialog).toHaveCount(1);
+  }
   await expect(dialog.locator('#wizard-why')).toHaveText('Give the project a name.');
   await dialog.getByLabel('Project name').fill('Reading');
   await go.click();
@@ -626,6 +628,9 @@ test('en anglais : la création en deux étapes et la phrase chiffrée', async (
 const graphNames = page => page.locator('.graphs .name__open');
 const orderDialog = page => page.getByRole('dialog', { name: 'Ordre des chroniques' });
 const orderLines = page => orderDialog(page).locator('.order__list li b');
+const displayMenu = page => page.locator('.options__menu');
+/** « Affichage »: every setting of the graphs of the project. */
+const openDisplay = page => page.locator('.graphs__bar').getByRole('button', { name: 'Affichage', exact: true }).click();
 /** Height of the whole sheet of graphs, those out of sight included. */
 const sheetHeight = page => page.locator('svg.project-svg[role=group]')
   .evaluate(svg => svg.getBoundingClientRect().height);
@@ -658,10 +663,10 @@ test('projet « voir ensemble » : sans comparaison, ordre, hauteur, agrandissem
 
   // The first card, apart from the comparisons. Nothing is ticked for the user.
   await page.locator('.q-drawer').getByText('Nouveau projet', { exact: true }).click();
-  const together = dialog.getByRole('region', { name: 'Voir ensemble, sans comparer' });
+  const together = dialog.getByRole('region', { name: 'Voir', exact: true });
   await expect(together.locator('button.choice')).toHaveCount(1);
   await expect(dialog.getByRole('region', { name: 'Comparer, avec des chiffres' }).locator('button.choice')).toHaveCount(5);
-  await expect(dialog.locator('button.choice').first()).toContainText('Je veux voir plusieurs chroniques l’une sous l’autre.');
+  await expect(dialog.locator('button.choice').first()).toContainText('Plusieurs chroniques l’une sous l’autre');
   await expect(dialog.locator('[aria-current], [aria-pressed=true], [role=checkbox], [role=radio]')).toHaveCount(0);
   await together.locator('button.choice').click();
   await expect(dialog.getByRole('heading', { name: 'Quelles chroniques voulez-vous voir ensemble ?' })).toBeVisible();
@@ -686,7 +691,10 @@ test('projet « voir ensemble » : sans comparaison, ordre, hauteur, agrandissem
   await expect(graphNames(page)).toHaveText(byName);
 
   // The order window: nothing changes before it is saved.
-  const openOrder = () => page.getByRole('button', { name: 'Ordre des chroniques', exact: true }).click();
+  const openOrder = async () => {
+    await openDisplay(page);
+    await menu(page, 'Ordre des chroniques').click();
+  };
   await openOrder();
   await expect(orderLines(page)).toHaveText(byName);
   await orderDialog(page).getByRole('button', { name: 'Descendre « Atelier »' }).click();
@@ -718,9 +726,9 @@ test('projet « voir ensemble » : sans comparaison, ordre, hauteur, agrandissem
   await expect(graphNames(page)).toHaveText(chosen);
 
   // The exported image has the same order, and no title for an absent group.
-  await page.getByRole('button', { name: 'Affichage', exact: true }).click();
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Exporter SVG', exact: true }).click();
+  await page.getByRole('button', { name: 'Exporter', exact: true }).click();
+  await menu(page, 'Image SVG').click();
   const path = testInfo.outputPath('journees.svg');
   await (await pending).saveAs(path);
   const svg = await fs.readFile(path, 'utf8');
@@ -733,10 +741,10 @@ test('projet « voir ensemble » : sans comparaison, ordre, hauteur, agrandissem
   await page.setViewportSize({ width: 1440, height: 640 });
   await expect(graphNames(page).first()).toBeVisible();
   const original = await sheetHeight(page);
-  const openHeight = () => page.getByRole('button', { name: 'Hauteur des graphes', exact: true }).click();
-  const heightMenu = page.locator('.height__menu');
+  const openHeight = () => openDisplay(page);
+  const heightMenu = displayMenu(page);
   await openHeight();
-  await expect(heightMenu).toContainText('Hauteur des graphes · 100 %');
+  await expect(heightMenu).toContainText('Hauteur des graphes100 %');
   await expect(heightMenu.getByRole('button', { name: 'Hauteur d’origine' })).toHaveCount(0);
   const slider = heightMenu.getByRole('slider', { name: 'Hauteur des graphes' });
   const box = await slider.boundingBox();
@@ -744,7 +752,7 @@ test('projet « voir ensemble » : sans comparaison, ordre, hauteur, agrandissem
   let saved = response(page, 'PATCH', '/' + id);
   await slider.click({ position: { x: box.width * 2 / 7, y: box.height / 2 } });
   expect((await saved).status()).toBe(200);
-  await expect(heightMenu).toContainText('Hauteur des graphes · 50 %');
+  await expect(heightMenu).toContainText('Hauteur des graphes50 %');
   expect((await stored(page, id)).display.scale).toBe(50);
   await expect.poll(() => sheetHeight(page)).toBeLessThan(original * 0.75);
   const half = await sheetHeight(page);
@@ -779,10 +787,10 @@ test('projet « voir ensemble » : sans comparaison, ordre, hauteur, agrandissem
 
   // Comparing stays possible: a project with groups speaks of comparison again.
   await page.getByRole('button', { name: 'Comparer des groupes', exact: true }).click();
-  await expect(dialog.getByRole('heading', { name: 'Laquelle de ces situations est la vôtre ?' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Que voulez-vous faire ?' })).toBeVisible();
   await expect(dialog.locator('button.choice')).toHaveCount(6);
   await expect(dialog.locator('button.choice').first()).toContainText('Affichée en ce moment');
-  await dialog.getByRole('button', { name: /avant et après un changement/ }).click();
+  await dialog.getByRole('button', { name: /Avant et après un changement/ }).click();
   for (const [name, group] of [['Atelier', 'Avant'], ['Bureau', 'Avant'], ['Comptoir', 'Après']]) {
     await dialog.locator('.item').filter({ hasText: name })
       .getByRole('button', { name: 'Mettre dans « ' + group + ' le changement »' }).click();
@@ -804,17 +812,24 @@ test('projet « voir ensemble » sur un téléphone : ordre, hauteur et agrandis
   await expect(mobile.getByRole('button', { name: 'Ensemble' })).toBeVisible();
   await expect(mobile.getByRole('button', { name: 'Chroniques', exact: true })).toBeVisible();
   await expect.poll(() => noScroll(page)).toBe(true);
-  const order = page.getByRole('button', { name: 'Ordre des chroniques', exact: true });
-  const height = page.getByRole('button', { name: 'Hauteur des graphes', exact: true });
-  const enlarge = page.getByRole('button', { name: 'Agrandir les graphes', exact: true });
-  for (const button of [order, height, enlarge]) {
+  const bar = name => page.locator('.graphs__bar').getByRole('button', { name, exact: true });
+  const enlarge = bar('Agrandir les graphes');
+  for (const button of [bar('Affichage'), bar('Exporter'), enlarge]) {
     await button.scrollIntoViewIfNeeded();
     await expect(button).toBeInViewport({ ratio: 1 });
     const size = await button.boundingBox();
     expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(40);
   }
 
-  await order.click();
+  const openOrder = async () => {
+    await openDisplay(page);
+    // The whole menu fits in the width of the phone.
+    const { x, width } = await displayMenu(page).boundingBox();
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x + width).toBeLessThanOrEqual(390);
+    await menu(page, 'Ordre des chroniques').click();
+  };
+  await openOrder();
   await expect(orderLines(page)).toHaveText(['Matin', 'Soir']);
   const down = orderDialog(page).getByRole('button', { name: 'Descendre « Matin »' });
   await expect(down).toBeInViewport({ ratio: 1 });
@@ -822,15 +837,15 @@ test('projet « voir ensemble » sur un téléphone : ordre, hauteur et agrandis
   await expect(orderLines(page)).toHaveText(['Soir', 'Matin']);
   await orderDialog(page).getByRole('button', { name: 'Enregistrer l’ordre', exact: true }).click();
   await expect(orderDialog(page)).toHaveCount(0);
-  await order.click();
+  await openOrder();
   await expect(orderLines(page)).toHaveText(['Soir', 'Matin']);
   await orderDialog(page).getByRole('button', { name: 'Annuler', exact: true }).click();
   await expect(orderDialog(page)).toHaveCount(0);
 
-  await height.click();
-  await expect(page.locator('.height__menu').getByRole('button', { name: 'Tout voir à l’écran' })).toBeInViewport();
+  await openDisplay(page);
+  await expect(displayMenu(page).getByRole('button', { name: 'Tout voir à l’écran' })).toBeInViewport();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.height__menu')).toHaveCount(0);
+  await expect(displayMenu(page)).toHaveCount(0);
 
   await enlarge.click();
   const graphs = page.locator('section.graphs');

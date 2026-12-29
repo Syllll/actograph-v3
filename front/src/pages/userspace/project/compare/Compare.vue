@@ -139,13 +139,15 @@
               {
                 id: 'all',
                 icon: 'mdi-chart-timeline',
-                label: $t('compare.optAll'),
+                label: $t(inline ? 'compare.optAllShort' : 'compare.optAll'),
                 testid: 'graphs-all',
               },
               {
                 id: 'only',
                 icon: 'mdi-magnify',
-                label: $t('compare.optOnly', { name: label(shown) }),
+                label: inline
+                  ? label(shown) ?? shown
+                  : $t('compare.optOnly', { name: label(shown) }),
                 testid: 'graphs-only',
               },
             ]"

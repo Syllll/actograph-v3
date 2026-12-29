@@ -90,8 +90,6 @@ export default {
   chronicle: 'Chronique',
   duration: 'Durée',
   compare: 'Comparer selon',
-  compareHint: 'Ce choix vaut aussi pour la page Comparaison.',
-  compareHintNone: 'Ce choix vaut aussi pour la page Vue d’ensemble.',
   notCounted: 'même séance que « {name} », pas comptée dans les statistiques',
   secondOfHint: 'Quelle chronique note la même séance que « {name} » ? C’est elle qui comptera dans les statistiques. « {name} » restera visible dans le projet.',
   newReference: 'La chronique retirée était celle qui était comptée. C’est maintenant « {name} » qui est comptée dans les statistiques.',
@@ -180,6 +178,7 @@ export default {
   advanced: 'Pendant un observable',
   emptyStats: 'Aucune chronique n’est comptée pour l’instant.',
   exportData: 'Exporter',
+  exportImage: 'Image {format}',
   share: 'Part moyenne du temps observé',
   rates: 'Nombre d’occurrences par heure',
   overall: 'Statistiques générales',
@@ -192,6 +191,7 @@ export default {
   perHour: 'Par heure',
   perHourOf: '{name} par heure',
   choose: 'Sélectionner une catégorie',
+  chooseShort: 'Catégorie',
   chooseHint_category:
     'Choisissez une catégorie : vous verrez combien de temps chacun de ses observables occupe dans chaque groupe, et combien de fois par heure il arrive.',
   chooseHint_cuts:
@@ -209,6 +209,9 @@ export default {
   why: 'Pour chaque chronique, ActoGraph divise le temps passé dans l’observable par la durée observée. La barre est la moyenne de ces résultats : une chronique longue ne pèse pas plus qu’une courte. Une chronique dont le protocole ne contient pas l’observable est laissée de côté. Elle ne compte pas pour zéro.',
   mean: 'Moyenne du groupe',
   dot: 'Une chronique',
+  sortBy: 'Ordre des observables',
+  byProtocol: 'Ordre du protocole',
+  byGap: 'Plus grand écart d’abord',
   open: 'Ouvrir',
   noData: 'Aucune donnée pour cette sélection.',
   track: 'Quelle activité voulez-vous suivre ?',
@@ -231,9 +234,9 @@ export default {
   other: 'L’autre chronique',
   tolerance: 'Écart toléré, en secondes',
   noSecond:
-    'Dans ce projet, aucune chronique n’a été notée par deux observateurs. Si c’est le cas, touchez « Changer de comparaison » dans la page Comparaison, puis choisissez « Nous étions deux à noter la même séance. »',
+    'Dans ce projet, aucune chronique n’a été notée par deux observateurs. Si c’est le cas, touchez « Changer de comparaison » dans la page Comparaison, puis choisissez « Deux observateurs ».',
   noSecondNone:
-    'Dans ce projet, aucune chronique n’a été notée par deux observateurs. Si c’est le cas, touchez « Comparer des groupes » dans la page Vue d’ensemble, puis choisissez « Nous étions deux à noter la même séance. »',
+    'Dans ce projet, aucune chronique n’a été notée par deux observateurs. Si c’est le cas, touchez « Comparer des groupes » dans la page Vue d’ensemble, puis choisissez « Deux observateurs ».',
   sameTime: 'du temps, les deux observateurs ont noté la même chose',
   kappa:
     'Mesure d’accord qui tient compte du hasard : 1 si les observateurs sont toujours d’accord, 0 s’ils ne le sont pas plus que par hasard (kappa de Cohen).',
@@ -258,7 +261,6 @@ export default {
   onDuration: 'Temps actif (ms)',
   start: 'À partir de zéro',
   clock: 'Heure réelle',
-  scale: 'Échelle de temps',
   height: 'Hauteur des frises',
   display: 'Affichage',
   frieze: 'Frise',
@@ -297,11 +299,8 @@ export default {
   partial:
     '{names} : seulement dans le protocole d’une partie des chroniques. Les autres ont peut-être employé un autre nom : vous pouvez le préciser dans la page Observables. Lisez ces écarts avec prudence.',
   timeShare: 'Part du temps observé',
-  compareNote:
-    'Part du temps observé, en moyenne dans chaque groupe. Les observables sont dans l’ordre du protocole.',
   showAll: 'Voir les {n} observables',
   showFewer: 'Voir moins',
-  soloNote: 'Moyenne des chroniques, chacune comptant pour une.',
   oneOnly: 'Une seule chronique : il en faut au moins deux pour comparer.',
   ownLink: '{names}. Est-ce la même chose que dans les autres chroniques, sous un autre nom ? Vous pouvez l’indiquer dans {link}.',
   cause_unset:

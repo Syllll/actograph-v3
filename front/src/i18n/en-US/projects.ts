@@ -90,8 +90,6 @@ export default {
   chronicle: 'Chronicle',
   duration: 'Duration',
   compare: 'Compare by',
-  compareHint: 'This choice also applies to the Comparison page.',
-  compareHintNone: 'This choice also applies to the Overview page.',
   notCounted: 'same session as “{name}”, not counted in the statistics',
   secondOfHint: 'Which chronicle records the same session as “{name}”? That one will count in the statistics. “{name}” will stay visible in the project.',
   newReference: 'The chronicle you removed was the one being counted. “{name}” is now counted in the statistics.',
@@ -180,6 +178,7 @@ export default {
   advanced: 'During an observable',
   emptyStats: 'No chronicle is counted yet.',
   exportData: 'Export',
+  exportImage: '{format} image',
   share: 'Mean share of observed time',
   rates: 'Occurrences per hour',
   overall: 'General statistics',
@@ -192,6 +191,7 @@ export default {
   perHour: 'Per hour',
   perHourOf: '{name} per hour',
   choose: 'Select a category',
+  chooseShort: 'Category',
   chooseHint_category:
     'Choose a category: you will see how much time each of its observables takes up in each group, and how many times per hour it happens.',
   chooseHint_cuts:
@@ -209,6 +209,9 @@ export default {
   why: 'For each chronicle, ActoGraph divides the time spent in the observable by the observed duration. The bar is the average of these results: a long chronicle weighs no more than a short one. A chronicle whose protocol does not contain the observable is left aside. It does not count as zero.',
   mean: 'Group mean',
   dot: 'One chronicle',
+  sortBy: 'Order of the observables',
+  byProtocol: 'Order of the protocol',
+  byGap: 'Largest gap first',
   open: 'Open',
   noData: 'No data for this selection.',
   track: 'Which activity do you want to follow?',
@@ -231,9 +234,9 @@ export default {
   other: 'The other chronicle',
   tolerance: 'Tolerance, in seconds',
   noSecond:
-    'In this project, no chronicle was recorded by two observers. If that is the case, tap “Change the comparison” on the Comparison page, then choose “Two of us recorded the same session.”',
+    'In this project, no chronicle was recorded by two observers. If that is the case, tap “Change the comparison” on the Comparison page, then choose “Two observers”.',
   noSecondNone:
-    'In this project, no chronicle was recorded by two observers. If that is the case, tap “Compare groups” on the Overview page, then choose “Two of us recorded the same session.”',
+    'In this project, no chronicle was recorded by two observers. If that is the case, tap “Compare groups” on the Overview page, then choose “Two observers”.',
   sameTime: 'of the time, the two observers recorded the same thing',
   kappa:
     'Agreement measure that allows for chance: 1 if the observers always agree, 0 if they agree no more than by chance (Cohen’s kappa).',
@@ -258,7 +261,6 @@ export default {
   onDuration: 'Active time (ms)',
   start: 'From zero',
   clock: 'Clock time',
-  scale: 'Time scale',
   height: 'Timeline height',
   display: 'Display',
   frieze: 'Timeline',
@@ -296,11 +298,8 @@ export default {
   partial:
     '{names}: only in the protocol of some chronicles. The others may have used another name: you can say so on the Observables page. Read these differences with care.',
   timeShare: 'Share of observed time',
-  compareNote:
-    'Share of the observed time, on average in each group. The observables follow the order of the protocol.',
   showAll: 'Show all {n} observables',
   showFewer: 'Show fewer',
-  soloNote: 'Mean of the chronicles, each counting as one.',
   oneOnly: 'Only one chronicle: you need at least two to compare.',
   ownLink: '{names}. Is it the same thing as in the other chronicles, under another name? You can say so in {link}.',
   cause_unset:

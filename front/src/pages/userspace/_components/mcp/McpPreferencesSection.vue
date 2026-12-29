@@ -1,14 +1,11 @@
 <template>
   <div v-if="state.settings || state.failed" ref="root" data-testid="mcp-section">
-    <q-separator class="q-mb-sm" />
     <q-expansion-item
-      dense
       :default-opened="initiallyOpen"
-      header-class="q-pl-sm q-pr-none text-weight-medium"
       :label="$t('mcp.title')"
       @before-show="methods.onOpen"
     >
-      <div class="column q-pt-sm q-pl-sm mcp-section">
+      <div class="column q-pb-md mcp-section">
         <div v-if="!state.settings" role="alert">
           <p>{{ $t('mcp.loadFailed') }}</p>
           <q-btn outline no-caps :label="$t('mcp.retry')" @click="methods.load" />

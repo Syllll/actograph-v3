@@ -20,11 +20,11 @@ export default {
   display: {
     button: 'Affichage',
     hint: 'Ce que montre le graphe, sans toucher aux relevés',
-    onGraph: 'Sur le graphe',
     zoom: 'Zoom',
-    time: 'Temps',
-    axes: 'Axes',
     friezes: 'Frises',
+    fine: 'Réglages fins',
+    fineHint: 'Graduations, origine, texte des axes',
+    fineHintText: 'Texte des axes',
   },
   blocked: {
     none: 'Aucun relevé à ajuster dans cette chronique.',

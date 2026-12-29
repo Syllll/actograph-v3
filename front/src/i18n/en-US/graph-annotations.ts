@@ -1,14 +1,12 @@
 /** Annotations du graphe : outil Annoter, éditeur, exports (clé `graphAnnotations`). */
 export default {
-  editorTitleNote: 'Note',
+  editorTitleNote: 'Bubble',
   editorTitleZone: 'Zone',
   textLabel: 'Text',
-  textPlaceholderNote: 'Your note',
+  textPlaceholderNote: 'Your text',
   textPlaceholderZone: 'Zone label',
-  showLabel: 'Note display',
-  showAlways: 'Bubble',
-  showHover: 'Tooltip',
-  showHoverHint: 'A pin on the graph; the text appears on hover or tap.',
+  asPin: 'Reduce to a pin',
+  asPinHint: 'The text appears on hover or tap.',
   delete: 'Delete',
   close: 'Close',
   validate: 'Done',
@@ -66,6 +64,9 @@ export default {
     showAll: 'Show all',
     show: 'Show on the graph',
     hidden: 'hidden',
+    hide: 'Hide on the graph',
+    actions: 'Actions on the annotation “{text}”',
+    actionsEmpty: 'Actions on the annotation',
   },
   table: {
     columns: {
@@ -81,7 +82,7 @@ export default {
       visible: 'On the graph',
     },
     kinds: { note: 'Note', zone: 'Zone' },
-    shows: { always: 'Bubble', hover: 'Tooltip' },
+    shows: { always: 'Bubble', hover: 'Pin' },
     visibles: { yes: 'Yes', no: 'No' },
   },
 };

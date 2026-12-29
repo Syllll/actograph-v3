@@ -4,6 +4,7 @@
  */
 import { mount } from '@vue/test-utils';
 import { shallowRef } from 'vue';
+import { editor } from 'src/composables/use-projects';
 import CompareBy from './CompareBy.vue';
 
 const mockProject = shallowRef<Record<string, unknown>>({});
@@ -19,16 +20,17 @@ jest.mock('src/composables/use-projects', () => ({
 }));
 jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
-const pick = (value: string | null) => {
-  const wrapper = mount(CompareBy, {
+const mountIt = () =>
+  mount(CompareBy, {
     global: {
       mocks: {
         $t: (key: string) => key,
-        $q: { screen: { lt: { md: false } } },
       },
-      stubs: { QSelect: true, QBtn: true, QTooltip: true },
+      stubs: { QSelect: true },
     },
   });
+const pick = (value: string | null) => {
+  const wrapper = mountIt();
   (wrapper.vm as unknown as { pick: (v: string | null) => void }).pick(value);
   wrapper.unmount();
 };
@@ -58,4 +60,20 @@ it('all together: the project keeps what the user wants to see without groups', 
 it('another comparison only changes the comparison', () => {
   pick('avant');
   expect(save).toHaveBeenLastCalledWith({ groupBy: 'avant' });
+});
+
+it('the last entry opens the window that prepares a comparison, and saves nothing', () => {
+  const last = () => {
+    const wrapper = mountIt();
+    const { options } = wrapper.vm as unknown as { options: { label: string }[] };
+    wrapper.unmount();
+    return options[options.length - 1].label;
+  };
+  expect(last()).toBe('compare.prepareOther');
+  pick('+');
+  expect(save).not.toHaveBeenCalled();
+  expect(editor.value).toEqual({ mode: 'compare', id: 1 });
+  // Without groups, nothing speaks of another comparison.
+  mockProject.value = { ...mockProject.value, groupBy: null, ungrouped: 'none' };
+  expect(last()).toBe('compare.compareGroups');
 });

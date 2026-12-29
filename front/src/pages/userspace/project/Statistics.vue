@@ -7,6 +7,7 @@
         <q-tabs
           v-model="tab"
           dense
+          no-caps
           outside-arrows
           mobile-arrows
           class="project-tabs"
@@ -38,7 +39,7 @@
             icon="mdi-download"
             :label="compact ? undefined : $t('projects.exportData')"
             :aria-label="$t('projects.exportData')"
-            class="q-mr-sm statistics-export-btn"
+            class="q-mr-sm"
           >
             <q-menu
               ><q-list
@@ -82,7 +83,26 @@
           </div>
           <overview-panel v-else-if="tab === 'general'" @open="open" />
           <template v-else>
-            <stat-card v-if="categories.length">
+            <div
+              v-if="categories.length > 1 && categories.length <= FEW"
+              class="cat-pick"
+              role="group"
+              :aria-label="$t(chooseLabel)"
+            >
+              <span aria-hidden="true">{{ $t(chooseLabel) }}</span>
+              <q-btn
+                v-for="c in categories"
+                :key="c.key"
+                no-caps
+                outline
+                rounded
+                :label="c.name"
+                :class="{ 'cat-pick__on': c.key === key }"
+                :aria-pressed="c.key === key"
+                @click="key = c.key"
+              />
+            </div>
+            <stat-card v-else-if="categories.length">
               <q-select
                 v-model="key"
                 :display-value="cat?.name"
@@ -133,6 +153,8 @@ import StatCard from './statistics/StatCard.vue';
 import OverviewPanel from './statistics/OverviewPanel.vue';
 import AgreementPanel from './statistics/AgreementPanel.vue';
 import AnalysisPanel from './statistics/AnalysisPanel.vue';
+/** Up to this many categories, all of them are shown as buttons. */
+const FEW = 6;
 export default defineComponent({
   name: 'ProjectStatisticsPage',
   components: { ProjectHeader, ProjectEmpty, CompareBy, StatCard, OverviewPanel, AgreementPanel, AnalysisPanel },
@@ -173,6 +195,8 @@ export default defineComponent({
       tab,
       key,
       categories,
+      FEW,
+      chooseLabel: computed(() => (tab.value === 'advanced' ? 'projects.target' : 'projects.chooseShort')),
       cat,
       isStudentAccess,
       sameTimeOpen,
@@ -241,10 +265,31 @@ export default defineComponent({
       margin-right: auto;
     }
   }
-  .statistics-export-btn {
-    background-color: var(--surface);
-    border-radius: 4px;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  .cat-pick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    > span {
+      margin-right: 4px;
+      font-weight: 600;
+    }
+    .q-btn {
+      min-height: 40px;
+      padding: 0 16px;
+      color: var(--text-strong);
+      overflow-wrap: anywhere;
+      &::before {
+        border-color: var(--control);
+      }
+    }
+    .cat-pick__on {
+      color: var(--accent-text);
+      font-weight: 600;
+      &::before {
+        border: 2px solid var(--accent-text);
+      }
+    }
   }
 
   .unset {

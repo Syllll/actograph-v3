@@ -55,14 +55,14 @@ Le nom complet de la chronique ouverte, son type et « Faire une copie » resten
 
 ### Projets de comparaison
 
-**Nouveau projet** réunit des chroniques du bureau ou d’un même compte web, y compris en accès étudiant. Les choix du projet ne changent ni les relevés ni les protocoles d’origine. La création pose d’abord la question « Laquelle de ces situations est la vôtre ? », sans réponse cochée d’avance : **Voir ensemble, sans comparer** (plusieurs chroniques l’une sous l’autre, par exemple plusieurs journées de travail) ou **Comparer, avec des chiffres** (avant et après un changement, plusieurs personnes, plusieurs lieux, plusieurs moments, deux observateurs). Elle demande ensuite les chroniques ou les groupes. ActoGraph ne range rien sans vous.
+**Nouveau projet** réunit des chroniques du bureau ou d’un même compte web, y compris en accès étudiant. Les choix du projet ne changent ni les relevés ni les protocoles d’origine. La création demande d’abord « Que voulez-vous faire ? » et montre six choix courts d’un coup, sans réponse cochée d’avance : voir plusieurs chroniques l’une sous l’autre, sans chiffre qui les compare, ou comparer (avant et après un changement, plusieurs personnes, plusieurs lieux, plusieurs moments, deux observateurs). Elle demande ensuite les chroniques ou les groupes, avec un bouton d’ajout dans chaque groupe. ActoGraph ne range rien sans vous.
 
 Pour voir ensemble, le menu du projet dit **Vue d’ensemble** et **Chroniques** à la place de **Comparaison** et **Groupes**, et aucun chiffre ne compare les chroniques. **Comparer des groupes** reste proposé, sans rien perdre.
 
 - **Comparaison** est la page d’arrivée. Vous choisissez l’observable qui vous intéresse, puis ActoGraph écrit ce que vous avez noté dans chaque groupe (par exemple : « Assis » occupe 5 % du temps avant le changement, contre 56 % après), place un point par chronique et explique comment lire ces chiffres, sans verdict. Les graphes de chaque chronique sont à côté, chacune avec l’apparence de son propre graphe. **Changer de comparaison** rouvre les situations proposées sans perdre les rangements déjà faits.
 - **Groupes** montre les groupes du projet. Au départ ils sont vides : vous y ajoutez des chroniques, ou vous demandez de l’aide pour ranger d’après le nom, l’heure, le jour ou la date d’un changement, en voyant un aperçu avant d’accepter. Seules les chroniques que vous cochez changent de groupe. Quand des chroniques couvrent la même période, ActoGraph demande de quoi il s’agit : la même séance notée par deux observateurs, des situations différentes, ou une copie ajoutée par erreur. Dans le premier cas, vous choisissez la chronique comptée dans les statistiques. Les autres restent visibles et servent à voir si les observateurs ont noté la même chose.
 - **Observables** réunit les observables qui portent le même nom. Si les noms diffèrent, c’est vous qui décidez : ActoGraph pose une question, ne rapproche rien tout seul, et vous pouvez séparer des homonymes ou garder un observable à part.
-- **Statistiques** donne le même poids à chaque chronique. Un observable prévu mais jamais relevé vaut zéro. Si le protocole ne le prévoit pas, la chronique reste hors de cette moyenne. Les observables suivent l’ordre du protocole, avec un bouton pour les classer par écart, et les groupes restent lisibles à dix ou vingt. On peut examiner les interruptions, les enchaînements, les activités simultanées et l’accord entre deux observateurs, puis exporter les tableaux en CSV ou Excel.
+- **Statistiques** donne le même poids à chaque chronique. Un observable prévu mais jamais relevé vaut zéro. Si le protocole ne le prévoit pas, la chronique reste hors de cette moyenne. Une seule liste, **Comparer selon**, change la comparaison ou en prépare une autre. Les observables suivent l’ordre du protocole ou, au choix, le plus grand écart d’abord, et les groupes restent lisibles à dix ou vingt. On peut examiner les interruptions, les enchaînements, les activités simultanées et l’accord entre deux observateurs, puis exporter les tableaux en CSV ou Excel.
 
 Les chroniques vides ou sans fin sont signalées et écartées des moyennes. Les Parcours ne peuvent pas être ajoutés. Une chronique convertie en Parcours reste signalée dans la liste et sort des calculs. Si elle redevient une saisie manuelle, ses rapprochements reprennent effet, sauf si vous les avez remplacés entre-temps.
 
@@ -70,7 +70,7 @@ Depuis une chronique du projet, les flèches du bandeau passent à la précéden
 
 Copier le projet conserve ses liens et ses réglages. Le supprimer conserve ses chroniques. Avant de supprimer une chronique, la confirmation cite les projets concernés. Les changements apportés à la chronique sont pris en compte à la prochaine ouverture du projet.
 
-Au-dessus des graphes d’un projet, **Hauteur** les réduit (jusqu’à 30 %, ou **Tout voir à l’écran**, dans la limite de ce minimum), **Ordre** choisit quelle chronique vient avant l’autre et **Agrandir** leur donne toute la fenêtre. La hauteur et l’ordre sont enregistrés dans le projet et suivis par l’image exportée ; le graphe de chaque chronique, dans sa propre page, ne change pas. Quand les chroniques n’ont pas les mêmes observables, changer l’ordre peut changer l’ordre, l’orthographe et la couleur commune des observables dans les statistiques. Quand un observable n’a pas la même couleur partout, ActoGraph le signale et propose d’en choisir une commune.
+Au-dessus des graphes d’un projet, une seule rangée porte **Affichage**, **Exporter** et **Agrandir**, qui leur donne toute la fenêtre. **Affichage** réunit tous les réglages : la hauteur (jusqu’à 30 %, ou **Tout voir à l’écran**, dans la limite de ce minimum), l’ordre des chroniques, les couleurs et les catégories. La hauteur et l’ordre sont enregistrés dans le projet et suivis par l’image exportée ; le graphe de chaque chronique, dans sa propre page, ne change pas. Quand les chroniques n’ont pas les mêmes observables, changer l’ordre peut changer l’ordre, l’orthographe et la couleur commune des observables dans les statistiques. Quand un observable n’a pas la même couleur partout, ActoGraph le signale et propose d’en choisir une commune.
 
 Le fichier [`.jproject`](features/projets.md#fichier-et-transactions) rassemble le projet et ses chroniques, sans les vidéos. L’import crée un nouveau projet et de nouvelles chroniques. Sur le web, il faut assez de places pour toutes, dans la limite de 300 chroniques actives par défaut. Un [assistant externe connecté par MCP](features/mcp.md#projets-de-comparaison) peut aussi lire, comparer, exporter et modifier les projets avec historique et annulation.
 
@@ -126,7 +126,7 @@ Détails : [relevés](reading.md), [pauses](pauses.md).
 - Le temps entre deux séances (Terminer, puis Démarrer) est grisé comme une pause, dans un gris très clair.
 - Écrire le nom des états dans les frises et régler leur hauteur.
 - Appliquer une palette de couleurs en une fois ; la fenêtre s'ouvre sur la palette en place.
-- Retrouver le format du temps, les graduations, les axes, les frises et les annotations sous un seul bouton, « Affichage ».
+- Retrouver le format du temps, les graduations, les axes, les frises et les annotations sous un seul bouton, « Affichage » : l'essentiel d'abord, le reste sous « Réglages fins ».
 
 **Exporter**
 - Exporter le graphe, la légende ou les deux, en PNG (fond transparent possible), JPEG ou SVG.
@@ -149,7 +149,7 @@ Trois outils, sur la page Graphe et dans l'Atelier : **Consulter** ne modifie ri
 - Les relevés d'origine de ces observations sont gardés : on peut les revoir, les superposer au graphe en pointillé et les rétablir.
 
 **Annoter**
-- Poser une bulle avec une flèche, une infobulle qui s'ouvre au survol, ou une zone colorée avec un titre.
+- Poser une bulle avec une flèche, réduite si l'on veut à une pastille dont le texte s'ouvre au survol, ou une zone colorée avec un titre.
 - Étendre une zone ou une flèche sur une ou plusieurs catégories, ou sur quelques observables, en tirant ses bords.
 - Choisir la forme (cadre, bulle de parole, nuage, éclat, texte seul, zone, flèche d'épisode) et la couleur. Elles n'ont pas de sens imposé : chacun peut leur donner un nom, par exemple « Verbatims ».
 - Masquer une annotation sans la supprimer, pour garder un graphe de travail complet et en sortir une image allégée.
@@ -197,7 +197,7 @@ Détails : [statistiques](statistics.md).
 
 ### Préférences
 
-Français ou anglais, thème clair ou sombre. Un clic sur le profil, en bas à gauche, les ouvre directement ; on y trouve aussi le changement de licence sur le bureau, et la page de confidentialité sur le web. Le bureau vérifie les mises à jour et propose de les installer.
+Une ligne par réglage : français ou anglais, thème clair ou sombre, et les autres choix de l'application. Un clic sur le profil, en bas à gauche, les ouvre directement ; on y trouve aussi le changement de licence sur le bureau, et la page de confidentialité sur le web. Le bureau vérifie les mises à jour et propose de les installer.
 
 Le thème sombre couvre toutes les pages et les fenêtres détachées. Le graphe et les diagrammes y restent sur fond blanc, identiques à l'image exportée. Le logo affiché dans l'application porte un petit détail à Noël, au Nouvel An, à Pâques et à Halloween.
 

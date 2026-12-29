@@ -30,7 +30,8 @@
           outlined
           autogrow
           autofocus
-          counter
+          :counter="draft.text.length >= counterFrom"
+          hide-bottom-space
           :maxlength="maxLength"
           :label="$t('graphAnnotations.textLabel')"
           :placeholder="$t(kind === 'zone' ? 'graphAnnotations.textPlaceholderZone' : 'graphAnnotations.textPlaceholderNote')"
@@ -39,28 +40,20 @@
           @keydown.ctrl.enter.prevent="close"
           @keydown.meta.enter.prevent="close"
         />
-        <annotation-style-picker class="q-mt-sm" :kind="kind" :shape="draft.shape" :color="draft.color" @change="(style) => Object.assign(draft, style)" />
+        <annotation-style-picker class="q-mt-md" labelled :kind="kind" :shape="draft.shape" :color="draft.color" @change="(style) => Object.assign(draft, style)" />
         <template v-if="kind === 'note'">
-          <div class="text-caption q-mt-sm">{{ $t('graphAnnotations.showLabel') }}</div>
-          <div class="row q-gutter-sm">
-            <q-radio
-              v-model="draft.show"
-              val="always"
-              dense
-              :label="$t('graphAnnotations.showAlways')"
-              data-testid="annotation-show-always"
-            />
-            <q-radio
-              v-model="draft.show"
-              val="hover"
-              dense
-              :label="$t('graphAnnotations.showHover')"
-              data-testid="annotation-show-hover"
-            />
-          </div>
-          <div v-if="draft.show === 'hover'" class="text-caption text-grey-7 q-mt-xs">
-            {{ $t('graphAnnotations.showHoverHint') }}
-          </div>
+          <q-checkbox
+            v-model="draft.show"
+            true-value="hover"
+            false-value="always"
+            dense
+            color="accent"
+            class="q-mt-md"
+            :label="$t('graphAnnotations.asPin')"
+            aria-describedby="annotation-as-pin-hint"
+            data-testid="annotation-as-pin"
+          />
+          <div id="annotation-as-pin-hint" class="annotation-editor__hint">{{ $t('graphAnnotations.asPinHint') }}</div>
         </template>
       </q-card-section>
       <q-card-actions align="between">
@@ -69,12 +62,13 @@
           no-caps
           dense
           padding="xs sm"
-          color="negative"
           icon="mdi-delete-outline"
-          :label="$t('graphAnnotations.delete')"
+          :aria-label="$t('graphAnnotations.delete')"
           data-testid="annotation-delete"
           @click="remove"
-        />
+        >
+          <q-tooltip>{{ $t('graphAnnotations.delete') }}</q-tooltip>
+        </q-btn>
         <q-btn
           v-if="posed"
           flat
@@ -94,7 +88,6 @@
           no-caps
           color="accent"
           text-color="white"
-          icon="mdi-check"
           :label="$t('graphAnnotations.validate')"
           data-testid="annotation-validate"
           @click="close"
@@ -200,6 +193,8 @@ export default defineComponent({
       hide,
       focusText,
       maxLength: ANNOTATION_TEXT_MAX_LENGTH,
+      /** Le compteur ne se montre qu'à l'approche de la limite. */
+      counterFrom: ANNOTATION_TEXT_MAX_LENGTH * 0.8,
     };
   },
 });
@@ -215,6 +210,12 @@ export default defineComponent({
 /* À droite, même quand la fenêtre trop étroite l'envoie sur une seconde rangée. */
 .annotation-editor .annotation-editor__validate {
   margin-left: auto;
+}
+
+.annotation-editor__hint {
+  padding-left: 28px;
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 .annotation-editor--bottom {

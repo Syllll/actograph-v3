@@ -12,9 +12,8 @@
   >
     <q-tooltip v-if="!state.open">{{ t('graphTools.display.hint') }}</q-tooltip>
     <q-menu v-model="state.open" anchor="bottom right" self="top right" :offset="[0, 8]" max-height="80vh" max-width="96vw">
-      <div class="graph-display-menu" :class="{ 'graph-display-menu--wide': wide }">
+      <div class="graph-display-menu">
         <section>
-          <h3>{{ t('graphTools.display.onGraph') }}</h3>
           <q-list class="graph-display-menu__list">
             <q-item tag="label" clickable>
               <q-item-section>{{ t('graphTools.annotations') }}</q-item-section>
@@ -40,7 +39,6 @@
             <q-list class="graph-display-menu__list"><original-readings-items /></q-list>
           </template>
         </section>
-        <section v-if="$slots.end"><slot name="end" /></section>
       </div>
     </q-menu>
   </q-btn>
@@ -58,15 +56,13 @@ import OriginalReadingsItems from './OriginalReadingsItems.vue';
 
 /**
  * Bouton « Affichage » : tout ce qui change l'aspect du graphe sans toucher
- * aux relevés. Le début est commun ; chaque écran ajoute ses réglages (`start`, `end`).
+ * aux relevés. Le début est commun ; chaque écran ajoute ses réglages (`start`).
  */
 export default defineComponent({
   name: 'GraphDisplayMenu',
   components: { OriginalReadingsItems },
   props: {
     density: { type: String as PropType<GraphBarDensity>, default: 'large' },
-    /** Deux colonnes quand la fenêtre le permet. */
-    wide: { type: Boolean, default: false },
   },
   setup() {
     const { t } = useI18n();
@@ -89,10 +85,8 @@ export default defineComponent({
 <style lang="scss">
 /* Contenu téléporté et emplacements : styles non limités au composant. */
 .graph-display-menu {
-  display: grid;
-  gap: 4px 28px;
-  width: min(300px, 92vw);
-  padding: 16px;
+  width: min(320px, 92vw);
+  padding: 12px 16px 16px;
 
   h3 {
     margin: 0 0 8px;
@@ -112,10 +106,13 @@ export default defineComponent({
   }
 }
 
-@media (min-width: 700px) {
-  .graph-display-menu--wide {
-    grid-template-columns: 1fr 1fr;
-    width: 620px;
+/* Réglages rares, repliés au bas du menu. */
+.graph-display-menu__fine {
+  margin: 14px -16px -16px;
+  border-top: 1px solid var(--line);
+
+  .q-expansion-item__content {
+    padding: 0 16px 16px;
   }
 }
 

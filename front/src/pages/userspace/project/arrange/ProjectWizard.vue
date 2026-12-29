@@ -8,7 +8,7 @@
   >
     <q-card
       class="wizard column no-wrap"
-      :class="{ 'wizard--wide': step === 2 }"
+      :class="{ 'wizard--wide': step === 2, 'wizard--ask': step === 1 }"
       role="document"
       :aria-label="
         $t(
@@ -100,7 +100,6 @@
             />
           </div>
         </section>
-        <p>{{ $t('compare.askHint') }}</p>
         <section
           v-for="part in parts"
           :key="part.title"
@@ -124,9 +123,9 @@
                 $t('compare.currentOne')
               }}</span>
             </span>
-            <q-icon name="mdi-chevron-right" size="22px" />
           </button>
         </section>
+        <p class="wizard__later">{{ $t('compare.askHint') }}</p>
       </div>
 
       <div v-else class="wizard__body col scroll">
@@ -542,7 +541,7 @@ export default defineComponent({
 }
 .wizard--wide {
   width: min(1100px, 96vw);
-  height: 92vh;
+  min-height: min(520px, 92vh);
 }
 .q-dialog__inner--maximized > .wizard {
   width: 100%;
@@ -584,7 +583,7 @@ export default defineComponent({
   line-height: 1.3;
   letter-spacing: normal;
 }
-.wizard__prepared + p,
+.wizard__prepared + .wizard__part,
 .wizard__part + .wizard__part {
   margin-top: 18px;
 }
@@ -664,6 +663,42 @@ export default defineComponent({
   font-weight: 600;
   color: var(--accent-text);
 }
+// The six situations are seen at a glance, without scrolling.
+.wizard--ask {
+  width: min(760px, 96vw);
+  .wizard__part {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    h3 {
+      grid-column: 1 / -1;
+      margin: 4px 0 0;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    .choice {
+      min-height: 64px;
+      margin: 0;
+      padding: 10px 14px;
+    }
+    // Alone in its part: over the whole width.
+    .choice:only-of-type {
+      grid-column: 1 / -1;
+    }
+  }
+  .choice__text b {
+    font-size: 1rem;
+  }
+  .choice__text span {
+    font-size: 0.8125rem;
+  }
+}
+.wizard .wizard__later {
+  margin: 14px 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
 .wizard__foot {
   display: flex;
   align-items: center;
@@ -690,6 +725,10 @@ export default defineComponent({
   }
   .wizard__body {
     padding: 4px 14px 14px;
+  }
+  .wizard--ask .wizard__part {
+    grid-template-columns: 1fr;
+    gap: 8px;
   }
   .wizard__foot {
     flex-wrap: wrap;

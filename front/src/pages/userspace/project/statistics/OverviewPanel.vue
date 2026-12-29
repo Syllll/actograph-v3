@@ -1,19 +1,19 @@
 <template>
   <p v-if="single" class="note" data-testid="one-only">{{ $t('projects.oneOnly') }}</p>
-  <stat-card :title="title">
-    <template v-if="overview.length">
-      <p v-if="note" class="note">{{ note }}</p>
-      <q-btn
-        v-if="compared && lines.length > 1"
-        flat
-        dense
-        no-caps
-        color="accent"
-        class="q-mb-sm"
-        :label="$t(sorted ? 'compare.sortProtocol' : 'compare.sortGap')"
-        @click="sorted = !sorted"
+  <stat-card>
+    <div class="overview-head">
+      <div class="text-h6">{{ title }}</div>
+      <graph-segmented
+        v-if="overview.length && compared && lines.length > 1"
+        v-model="sorted"
+        small
+        density="medium"
+        :options="sorts"
+        :aria-label="$t('projects.sortBy')"
       />
-      <group-bars :rows="overview" :format="hasShares ? pct : dec" :no-legend="single" />
+    </div>
+    <template v-if="overview.length">
+      <group-bars :rows="overview" :format="hasShares ? pct : dec" :no-legend="single" legend-first />
       <q-btn
         v-if="lines.length > LIMIT"
         flat
@@ -69,12 +69,13 @@ import { computed, defineComponent, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { view, useProjectData } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
+import GraphSegmented from 'src/components/graph-tools/GraphSegmented.vue';
 import GroupBars from '../GroupBars.vue';
 import OwnBands from '../OwnBands.vue';
 import StatCard from './StatCard.vue';
 const LIMIT = 8;
 export default defineComponent({
-  components: { GroupBars, OwnBands, StatCard },
+  components: { GraphSegmented, GroupBars, OwnBands, StatCard },
   emits: ['open'],
   setup() {
     const { t } = useI18n(),
@@ -82,13 +83,13 @@ export default defineComponent({
     const compared = computed(() => view.value.groups.length > 1);
     const hasShares = computed(() => view.value.shared.some((l) => l.shares.length));
     // Every observable, in the order of the protocol. Sorting by gap is the user's choice.
-    const sorted = ref(false),
+    const sorted = ref<'protocol' | 'gap'>('protocol'),
       all = ref(false);
     const lines = computed(() => {
       const list = hasShares.value
         ? view.value.shared.filter((l) => l.shares.some((g) => g.mean !== null))
         : view.value.shared;
-      return sorted.value ? [...list].sort((a, b) => (b.gap ?? -1) - (a.gap ?? -1)) : list;
+      return sorted.value === 'gap' ? [...list].sort((a, b) => (b.gap ?? -1) - (a.gap ?? -1)) : list;
     });
     const overview = computed(() =>
       (all.value ? lines.value : lines.value.slice(0, LIMIT)).map((l) => ({
@@ -98,9 +99,10 @@ export default defineComponent({
     );
     const counted = computed(() => view.value.groups.reduce((n, g) => n + g.items.length, 0));
     const title = computed(() => t(hasShares.value ? 'projects.timeShare' : 'projects.rates'));
-    const note = computed(() =>
-      !hasShares.value ? '' : t(compared.value ? 'projects.compareNote' : 'projects.soloNote')
-    );
+    const sorts = computed(() => [
+      { id: 'protocol', icon: '', label: t('projects.byProtocol'), testid: 'overview-by-protocol' },
+      { id: 'gap', icon: '', label: t('projects.byGap'), testid: 'overview-by-gap' },
+    ]);
     // Observables that some of the protocols of their category do not have.
     const partial = computed(() => {
       const names = new Set<string>();
@@ -136,10 +138,10 @@ export default defineComponent({
       compared,
       hasShares,
       sorted,
+      sorts,
       all,
       LIMIT,
       title,
-      note,
       partial,
       single: computed(() => counted.value === 1),
       byGroup: computed(() => view.value.groups.length > 4),
@@ -149,6 +151,13 @@ export default defineComponent({
 });
 </script>
 <style lang="scss" scoped>
+.overview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
 .overview-table {
   max-width: 100%;
 }

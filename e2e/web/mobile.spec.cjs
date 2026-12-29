@@ -46,7 +46,8 @@ test('barre basse, panneaux et retour au bureau sans perdre la chronique', async
   await expect(sheet).toContainText(title.trim());
   await expect(sheet).toContainText('Se déconnecter');
   await sheet.getByText('Préférences', { exact: true }).tap();
-  await expect(sheet.getByText('Supprimer mes données', { exact: true })).toBeVisible();
+  await sheet.getByTestId('preferences-data').getByText('Données et confidentialité', { exact: true }).tap();
+  await expect(button(sheet, 'Supprimer mes données…')).toBeVisible();
   await button(sheet, 'Fermer').last().tap();
   await expect(sheet).toHaveCount(0);
 

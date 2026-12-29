@@ -11,66 +11,52 @@
       }}</b>
       <slot name="bar" />
       <q-space />
-      <graph-segmented
-        :model-value="display.base"
-        density="medium"
-        :options="bases"
-        :aria-label="$t('projects.scale')"
-        @update:model-value="setBase"
+      <graph-options
+        ref="options"
+        :zoomed="zoomed"
+        :labelled="labelled"
+        :empty="!rows.length"
+        :can-order="canOrder"
+        :can-fold="chart.blocks.length > 1"
+        :folded="!!closed.size"
+        :fit="fit"
+        @order="ordering = true"
+        @fold="foldAll"
+        @zoom="zoom"
+        @fitted="flow && reveal()"
       />
       <q-btn
-        v-if="chart.blocks.length > 1"
-        flat
-        dense
-        class="graphs__btn"
-        :icon="
-          closed.size
-            ? 'mdi-unfold-more-horizontal'
-            : 'mdi-unfold-less-horizontal'
-        "
-        :aria-label="$t(closed.size ? 'compare.unfoldAll' : 'compare.foldAll')"
-        @click="foldAll"
-        ><q-tooltip>{{
-          $t(closed.size ? 'compare.unfoldAll' : 'compare.foldAll')
-        }}</q-tooltip></q-btn
-      >
-      <q-btn
-        v-if="canOrder"
         flat
         dense
         no-caps
         class="graphs__btn"
-        icon="mdi-swap-vertical"
-        :label="labelled ? $t('compare.order') : undefined"
-        :aria-label="$t('compare.orderTitle')"
-        @click="ordering = true"
-        ><q-tooltip>{{ $t('compare.orderTitle') }}</q-tooltip></q-btn
+        icon="mdi-download"
+        :disable="exporting || !rows.length"
+        :label="labelled ? $t('projects.exportData') : undefined"
+        :aria-label="$t('projects.exportData')"
       >
-      <graph-height
-        v-if="rows.length"
-        :labelled="labelled"
-        :fit="fit"
-        @fitted="flow && reveal()"
-      />
-      <graph-options
-        ref="options"
-        :zoomed="zoomed"
-        :exporting="exporting || !rows.length"
-        @zoom="zoom"
-        @download="download"
-      />
+        <q-menu anchor="bottom right" self="top right">
+          <q-list class="graphs__formats">
+            <q-item
+              v-for="f in formats"
+              :key="f"
+              v-close-popup
+              clickable
+              @click="download(f)"
+            >
+              <q-item-section>{{
+                $t('projects.exportImage', { format: f.toUpperCase() })
+              }}</q-item-section>
+            </q-item>
+          </q-list>
+        </q-menu>
+      </q-btn>
       <q-btn
         ref="enlarge"
         flat
         dense
-        no-caps
         class="graphs__btn"
         :icon="large ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'"
-        :label="
-          labelled
-            ? $t(large ? 'compare.reduce' : 'compare.enlarge')
-            : undefined
-        "
         :aria-label="$t(large ? 'compare.reduceLabel' : 'compare.enlargeLabel')"
         @click="setLarge(!large)"
         ><q-tooltip>{{
@@ -364,13 +350,8 @@ import {
   type PropType,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-  projectKind,
-  type ProjectDisplay,
-  type ProjectRow,
-} from '@actograph/core';
+import { projectKind, type ProjectRow } from '@actograph/core';
 import TimeRangeSlider from '../../analyse/_components/graph/TimeRangeSlider.vue';
-import GraphSegmented from 'src/components/graph-tools/GraphSegmented.vue';
 import StudentWatermark from '@components/student-watermark/Index.vue';
 import { useProjects } from 'src/composables/use-projects';
 import { useProjectFormat } from 'src/composables/use-projects/format';
@@ -381,7 +362,6 @@ import GraphAxis from '../graph/GraphAxis.vue';
 import GraphRow from '../graph/GraphRow.vue';
 import { AXIS_HEIGHT, COMPACT_UNDER, type Marks } from '../graph/layout';
 import { useProjectGraph } from '../graph/use-project-graph';
-import GraphHeight from './GraphHeight.vue';
 import GraphOptions from './GraphOptions.vue';
 import { useLarge } from './use-large';
 import SegmentCard, { type PickedSegment } from './SegmentCard.vue';
@@ -390,11 +370,9 @@ import SegmentCard, { type PickedSegment } from './SegmentCard.vue';
 export default defineComponent({
   components: {
     TimeRangeSlider,
-    GraphSegmented,
     StudentWatermark,
     GraphAxis,
     GraphRow,
-    GraphHeight,
     GraphOptions,
     OrderDialog,
     SegmentCard,
@@ -463,8 +441,7 @@ export default defineComponent({
       /** The buttons have their name when the bar has room for it. */
       labelled: computed(
         () =>
-          graph.width.value >=
-          (projectKind(project.value) === 'none' ? 720 : 1040)
+          graph.width.value >= (projectKind(project.value) === 'none' ? 340 : 560)
       ),
       COMPACT_UNDER,
       colorNoteHidden,
@@ -492,26 +469,7 @@ export default defineComponent({
       inspect: (data: PickedSegment) => (picked.value = data),
       AXIS_HEIGHT,
       display: computed(() => project.value.display),
-      setBase: (base: string) =>
-        p.save(({ display }) => ({
-          display: { ...display, base: base as ProjectDisplay['base'] },
-        })),
-      bases: computed(() => [
-        {
-          id: 'start',
-          icon: 'mdi-align-horizontal-left',
-          label: t('projects.start'),
-          hint: t('compare.startHint'),
-          testid: 'base-start',
-        },
-        {
-          id: 'clock',
-          icon: 'mdi-clock-outline',
-          label: t('projects.clock'),
-          hint: t('compare.clockHint'),
-          testid: 'base-clock',
-        },
-      ]),
+      formats: ['svg', 'png'] as const,
       shows: (r: { y: number; height: number }) =>
         r.y + r.height >= top.value - 120 && r.y < bottom.value + 120,
       flash: computed(() =>
@@ -553,6 +511,9 @@ export default defineComponent({
 .graphs__btn {
   min-width: 40px;
   min-height: 40px;
+}
+.graphs__formats {
+  min-width: 180px;
 }
 .graphs__project {
   flex: 0 1 auto;
