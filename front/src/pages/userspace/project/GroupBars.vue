@@ -1,6 +1,10 @@
 <template>
   <!-- Une barre par groupe (la moyenne), un point par chronique. -->
   <div class="group-bars" :class="{ 'group-bars--bare': bare, 'group-bars--dense': dense }" role="list">
+    <div v-if="legendFirst && !noLegend" class="group-bars__legend group-bars__legend--first">
+      <span><i class="bar" />{{ $t('projects.mean') }}</span
+      ><span><i class="dot" />{{ $t('projects.dot') }}</span>
+    </div>
     <!-- Read before the figures it explains. -->
     <p v-if="firstPartial && !noLegend" class="group-bars__legend group-bars__legend--fraction" data-testid="fraction-legend">
       {{ fractionText(firstPartial) }}
@@ -76,7 +80,7 @@
         </div>
       </div>
     </div>
-    <div v-if="!noLegend" class="group-bars__legend">
+    <div v-if="!legendFirst && !noLegend" class="group-bars__legend">
       <span><i class="bar" />{{ $t('projects.mean') }}</span
       ><span><i class="dot" />{{ $t('projects.dot') }}</span>
     </div>
@@ -97,6 +101,8 @@ export default defineComponent({
     format: { type: Function as PropType<(v: number) => string>, required: true },
     bare: Boolean,
     noLegend: Boolean,
+    /** The legend above the bars, when nothing else introduces them. */
+    legendFirst: Boolean,
   },
   setup(props) {
     const { t } = useI18n();
@@ -156,7 +162,7 @@ export default defineComponent({
 <style lang="scss" scoped>
 .group-bars__row {
   display: grid;
-  grid-template-columns: 170px minmax(0, 1fr);
+  grid-template-columns: 150px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
   padding: 10px 0;
@@ -182,10 +188,19 @@ export default defineComponent({
   min-height: 24px;
 }
 .group-bars__group {
-  width: 76px;
+  width: 150px;
   flex: none;
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
   font-size: 0.8125rem;
   color: var(--text-muted);
+}
+// On one line: the full name is in the tooltip.
+.group-bars__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .group-bars__fraction {
   display: inline-block;
@@ -203,6 +218,9 @@ export default defineComponent({
 .group-bars__legend--fraction {
   margin: 0 0 6px;
   padding-top: 0;
+}
+.group-bars__legend--first {
+  padding: 2px 0 6px;
 }
 .group-bars__track {
   position: relative;
@@ -282,15 +300,7 @@ export default defineComponent({
     margin-block: 2px;
   }
   .group-bars__group {
-    display: flex;
-    align-items: baseline;
     width: 180px;
-    white-space: nowrap;
-  }
-  .group-bars__label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .group-bars__track {
     height: 12px;
@@ -309,6 +319,8 @@ export default defineComponent({
   .group-bars__group {
     flex: 1 0 100%;
     width: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .group-bars--dense .group-bars__group {
     flex: none;
@@ -333,9 +345,5 @@ export default defineComponent({
 }
 .group-bars__line {
   margin-block: 4px;
-}
-.group-bars__group {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 </style>

@@ -102,12 +102,33 @@ it('renomme un groupe et le masque ou le montre en entier', async () => {
   expect(mockAnnotations.setHidden).toHaveBeenLastCalledWith(['a', 'c'], true);
 });
 
+it('le menu d’une annotation la masque', async () => {
+  await open();
+  expect(find('annotations-item-more').getAttribute('aria-label')).toBe('graphAnnotations.list.actions');
+  find('annotations-item-more').click();
+  await flushPromises();
+  expect(find('annotations-item-toggle').textContent).toContain('graphAnnotations.list.hide');
+  find('annotations-item-toggle').click();
+  expect(mockAnnotations.setHidden).toHaveBeenLastCalledWith(['a'], true);
+});
+
+it('une annotation masquée se montre à nouveau depuis son menu, une autre se supprime', async () => {
+  await open();
+  all('annotations-item-more')[2].click();
+  await flushPromises();
+  expect(find('annotations-item-toggle').textContent).toContain('graphAnnotations.list.show');
+  find('annotations-item-toggle').click();
+  expect(mockAnnotations.setHidden).toHaveBeenLastCalledWith(['c'], false);
+  find('annotations-item-delete').click();
+  expect(mockAnnotations.remove).toHaveBeenCalledWith('c');
+});
+
 it('en lecture seule : on range et on copie, sans rien modifier', async () => {
   mockReadOnly.value = true;
   await open();
   await groupByColor();
   expect((all('annotations-group-name')[0] as HTMLInputElement).readOnly).toBe(true);
-  for (const testId of ['annotations-group-toggle', 'annotations-item-toggle', 'annotations-item-delete']) {
+  for (const testId of ['annotations-group-toggle', 'annotations-item-more']) {
     expect(find(testId)).toBeUndefined();
   }
   expect((find('annotations-item-style') as HTMLButtonElement).disabled).toBe(true);

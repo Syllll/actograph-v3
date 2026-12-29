@@ -143,33 +143,30 @@
                   :write="(text) => editText(item.id, text)"
                 />
               </div>
-              <div v-if="!readOnly" class="column no-wrap">
-                <q-btn
-                  flat
-                  dense
-                  round
-                  size="12px"
-                  :icon="item.hidden ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
-                  :aria-label="t(item.hidden ? 'graphAnnotations.list.show' : 'graphAnnotations.hide')"
-                  :aria-pressed="item.hidden ? 'false' : 'true'"
-                  data-testid="annotations-item-toggle"
-                  @click="setHidden([item.id], !item.hidden)"
-                >
-                  <q-tooltip>{{ t(item.hidden ? 'graphAnnotations.list.show' : 'graphAnnotations.hideHint') }}</q-tooltip>
-                </q-btn>
-                <q-btn
-                  flat
-                  dense
-                  round
-                  size="12px"
-                  icon="mdi-delete-outline"
-                  :aria-label="t('graphAnnotations.delete')"
-                  data-testid="annotations-item-delete"
-                  @click="remove(item.id)"
-                >
-                  <q-tooltip>{{ t('graphAnnotations.delete') }}</q-tooltip>
-                </q-btn>
-              </div>
+              <q-btn
+                v-if="!readOnly"
+                flat
+                dense
+                round
+                size="12px"
+                icon="mdi-dots-vertical"
+                class="self-start"
+                :aria-label="item.text ? t('graphAnnotations.list.actions', { text: item.text }) : t('graphAnnotations.list.actionsEmpty')"
+                data-testid="annotations-item-more"
+              >
+                <q-menu anchor="bottom right" self="top right">
+                  <q-list class="annotations-panel__actions">
+                    <q-item v-close-popup clickable data-testid="annotations-item-toggle" @click="setHidden([item.id], !item.hidden)">
+                      <q-item-section side><q-icon :name="item.hidden ? 'mdi-eye-outline' : 'mdi-eye-off-outline'" size="20px" /></q-item-section>
+                      <q-item-section>{{ t(item.hidden ? 'graphAnnotations.list.show' : 'graphAnnotations.list.hide') }}</q-item-section>
+                    </q-item>
+                    <q-item v-close-popup clickable class="text-negative" data-testid="annotations-item-delete" @click="remove(item.id)">
+                      <q-item-section side><q-icon name="mdi-delete-outline" size="20px" color="negative" /></q-item-section>
+                      <q-item-section>{{ t('graphAnnotations.delete') }}</q-item-section>
+                    </q-item>
+                  </q-list>
+                </q-menu>
+              </q-btn>
             </article>
           </section>
         </template>
@@ -439,6 +436,10 @@ export default defineComponent({
 .annotations-panel__item--hidden .annotations-panel__main,
 .annotations-panel__item--hidden .annotations-panel__badge {
   opacity: 0.6;
+}
+
+.annotations-panel__actions {
+  min-width: 210px;
 }
 
 .annotations-panel__main {

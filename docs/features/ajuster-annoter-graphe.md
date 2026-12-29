@@ -47,7 +47,7 @@ Les constantes sont dans `packages/graph/src/interaction/constants.ts`.
 La même sur la page Graphe (`GraphToolbar.vue`) et dans l'Atelier (`AtelierDisplayBar.vue`), sur une seule rangée, dans cet ordre :
 
 1. **Ce que je fais** (`GraphToolsBar.vue`) : Consulter, Ajuster, Annoter, puis annuler, rétablir et la liste des actions (`HistoryMenu.vue`).
-2. **Ce que je vois** : zoom (page Graphe) ou couleurs (Atelier), puis « Affichage » (`GraphDisplayMenu.vue`) : annotations, réglages propres à l'écran (temps, axes et frises ; ou hauteur, étiquettes et « Tous les réglages »), relevés d'origine s'il y en a une copie.
+2. **Ce que je vois** : zoom (page Graphe) ou couleurs (Atelier), puis « Affichage » (`GraphDisplayMenu.vue`), sur une colonne : annotations, réglages propres à l'écran (sur la page Graphe, l'essentiel puis « Réglages fins », replié ; dans l'Atelier, hauteur, étiquettes et « Tous les réglages »), relevés d'origine s'il y en a une copie.
 3. **Ce que je sors** : exporter.
 
 Ce qui ne sert qu'à un outil va dans le bandeau de l'outil, ce qui change l'aspect du graphe sans toucher aux relevés va dans « Affichage ». La barre ne passe jamais à la ligne : `useBarDensity` mesure sa largeur (pas celle de la fenêtre, que le menu et le panneau de droite réduisent aussi) et rend `large` (icônes et libellés), `medium` (outils sans icône) ou `small` (icônes seules ; le zoom, ou les couleurs de l'Atelier, passent dans « Affichage »).
@@ -85,7 +85,7 @@ Après chaque action, un message dit pendant six secondes ce qui a été écrit,
 ## Annoter
 
 - Deux sortes : **note** (bulle reliée à un point par une flèche) et **zone** (intervalle teinté avec un libellé). Texte brut, 500 caractères (`ANNOTATION_TEXT_MAX_LENGTH`), 500 annotations par chronique (`ANNOTATIONS_MAX_ITEMS`).
-- Note en **bulle** (par défaut) ou en **infobulle** : une pastille, le texte au survol ou au toucher, dans les trois outils. À l'export et sur mobile, elle est dessinée comme une bulle.
+- Note en **bulle** (par défaut) ou, avec la case « Réduire à une pastille », en **infobulle** (`display: 'hover'`) : une pastille, le texte au survol ou au toucher, dans les trois outils. L'interface et l'export Excel disent « Pastille ». À l'export et sur mobile, elle est dessinée comme une bulle.
 - Sous-outil « Bulle » : toucher un point vide pose la note. « Zone » : prendre la main puis glisser (largeur minimale `ZONE_MIN_WIDTH_PX`, 6 px). L'éditeur (`AnnotationEditor.vue`) s'ouvre près du point, en bas d'écran en fenêtre étroite. Le bouton principal est « Valider ». Toute autre fermeture (Échap, clic à côté, Ctrl+Entrée) valide aussi, pour ne jamais perdre un texte. Si l'enregistrement échoue, l'éditeur se rouvre avec le texte saisi.
 - **Sans texte, pas d'annotation** : une création fermée vide n'est pas écrite ; vider le texte d'une annotation existante la supprime (annulable).
 - On déplace la bulle (décalage), la pointe (nouvel ancrage), les bords et les coins d'une zone avec la même prise en main que dans Ajuster.
@@ -130,7 +130,7 @@ Une zone, quelle que soit sa forme, **couvre des lignes** : une catégorie, plus
 
 **Masquer** retire une annotation du graphe et des images exportées sans la supprimer : la même chronique sert au travail, où l'on garde tout, et à la publication, où l'on n'en montre que quelques-unes. L'interrupteur « Affichage » montre ou cache l'ensemble, il ne change pas ce choix.
 
-La **liste** (`AnnotationsPanel.vue`), ouverte depuis le bandeau d'Annoter ou le menu « Affichage », se place à droite du graphe, qui reste utilisable ; elle prend tout l'écran sous 600 px. Elle range les annotations par heure, forme ou couleur, permet de nommer chaque forme et couleur, de corriger un texte, de changer l'aspect, de masquer ou montrer une annotation ou tout un groupe. Survoler une ligne met l'annotation en évidence sur le graphe.
+La **liste** (`AnnotationsPanel.vue`), ouverte depuis le bandeau d'Annoter ou le menu « Affichage », se place à droite du graphe, qui reste utilisable ; elle prend tout l'écran sous 600 px. Elle range les annotations par heure, forme ou couleur, permet de nommer chaque forme et couleur, de corriger un texte, de changer l'aspect, de masquer ou montrer une annotation (menu à trois points de la ligne, avec la suppression) ou tout un groupe. Survoler une ligne met l'annotation en évidence sur le graphe.
 
 En haut, **« Votre synthèse »** est un texte libre de 5 000 caractères, écrit par l'utilisateur : ActoGraph n'en rédige aucune partie. « Copier » met la synthèse et la liste, dans le rangement affiché, dans le presse-papiers (texte simple et mise en forme pour un traitement de texte). Les annotations masquées sont copiées aussi, avec la mention.
 

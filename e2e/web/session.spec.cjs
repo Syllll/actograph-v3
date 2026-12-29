@@ -82,6 +82,8 @@ test('la suppression exige le mot de confirmation et préserve le compte du site
   await creation.getByRole('button', { name: 'Créer', exact: true }).click();
   await expect(page).toHaveURL(/#\/userspace\/observation/);
   await profile(page).click();
+  // Folded under its own title: nothing to delete by mistake.
+  await page.getByRole('dialog').getByText('Données et confidentialité', { exact: true }).click();
   await page.getByRole('button', { name: 'Supprimer mes données' }).click();
   const prompt = page.getByRole('dialog').filter({ hasText: 'Saisissez SUPPRIMER' });
   const button = prompt.getByRole('button', { name: 'Supprimer mes données' });

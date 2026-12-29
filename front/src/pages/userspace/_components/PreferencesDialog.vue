@@ -6,84 +6,74 @@
       :cancelLabel="$t('preferences.close')"
       @cancel="onCancelClick"
     >
-      <div class="column q-gutter-md">
-        <div class="column q-gutter-sm">
-          <div class="text-subtitle2 text-weight-medium">{{ $t('preferences.language') }}</div>
-          <q-btn-toggle
+      <div class="prefs">
+        <div class="prefs__row">
+          <span>{{ $t('preferences.language') }}</span>
+          <graph-segmented
             v-model="state.locale"
+            small
+            density="medium"
             :options="localeOptions"
-            spread
-            no-caps
-            toggle-color="accent"
-            toggle-text-color="white"
-            :color="$q.dark.isActive ? 'grey-8' : 'grey-3'"
-            :text-color="$q.dark.isActive ? 'white' : 'grey-8'"
+            :aria-label="$t('preferences.language')"
             @update:model-value="methods.onLocaleChange"
           />
         </div>
-
-        <q-separator />
-
-        <div class="column q-gutter-sm">
-          <div class="text-subtitle2 text-weight-medium">{{ $t('preferences.theme') }}</div>
+        <label class="prefs__row">
+          <span>{{ $t('preferences.darkMode') }}</span>
           <q-toggle
             v-model="state.darkMode"
-            :label="$t('preferences.darkMode')"
+            dense
             color="accent"
+            :aria-label="$t('preferences.darkMode')"
             @update:model-value="methods.onThemeChange"
           />
+        </label>
+        <div v-if="isWeb" class="prefs__row">
+          <span>{{ $t('observationTabs.openIn') }}</span>
+          <graph-segmented
+            v-model="state.panelTarget"
+            small
+            density="medium"
+            :options="panelOptions"
+            :aria-label="$t('observationTabs.openIn')"
+            @update:model-value="methods.savePanelTarget"
+          />
         </div>
-        <template v-if="isWeb">
-          <q-separator />
-          <div class="column q-gutter-sm">
-            <div class="text-subtitle2">{{ $t('observationTabs.openIn') }}</div>
-            <q-btn-toggle
-              v-model="state.panelTarget" no-caps spread toggle-color="accent-strong"
-              :options="[
-                { label: $t('observationTabs.tab'), value: 'tab' },
-                { label: $t('observationTabs.window'), value: 'window' },
-              ]"
-              @update:model-value="methods.savePanelTarget"
-            />
-          </div>
-          <q-separator />
-          <div class="column q-gutter-sm">
-            <div class="text-subtitle2">{{ $t('web.privacy') }}</div>
-            <p class="text-body2 q-mb-none">{{ $t('web.export') }}</p>
+        <button
+          v-if="showLicense"
+          type="button"
+          class="prefs__row prefs__row--link"
+          data-testid="preferences-license"
+          @click="methods.leaveFor('change-license')"
+        >
+          <span>{{ $t('drawer.changeLicense') }}</span>
+          <q-icon name="mdi-chevron-right" size="20px" />
+        </button>
+        <McpPreferencesSection :initially-open="mcpOpen" />
+        <q-expansion-item v-if="isWeb" :label="$t('web.privacy')" data-testid="preferences-data">
+          <div class="prefs__detail">
+            <p>{{ $t('web.export') }}</p>
             <router-link
               :to="{ name: 'web_privacy' }" target="_blank" rel="noopener"
-              class="self-start q-mt-sm text-text-link" data-testid="preferences-privacy"
+              class="text-text-link" data-testid="preferences-privacy"
             >{{ $t('preferences.privacyPage') }}</router-link>
             <q-btn
-              outline no-caps color="negative" icon="delete_forever" :loading="state.deleting"
-              :label="$t('web.delete')" @click="methods.confirmDelete"
+              flat dense no-caps color="negative" class="self-start" :loading="state.deleting"
+              :label="`${$t('web.delete')}…`" data-testid="preferences-delete" @click="methods.confirmDelete"
             />
           </div>
-        </template>
-        <template v-if="showLicense || showDevLogout">
-          <q-separator />
-          <div class="column q-gutter-sm">
-            <div class="text-subtitle2 text-weight-medium">{{ $t('preferences.license') }}</div>
-            <q-btn
-              v-if="showLicense" outline no-caps class="self-start"
-              icon="mdi-card-account-details-outline" :label="$t('drawer.changeLicense')"
-              data-testid="preferences-license" @click="methods.leaveFor('change-license')"
-            />
-            <q-btn
-              v-if="showDevLogout" outline no-caps class="self-start"
-              icon="logout" :label="$t('layout.closeDevSession')"
-              @click="methods.leaveFor('logout')"
-            />
-          </div>
-        </template>
-        <McpPreferencesSection :initially-open="mcpOpen" />
+        </q-expansion-item>
+        <q-btn
+          v-if="showDevLogout" flat no-caps icon="logout"
+          :label="$t('layout.closeDevSession')" @click="methods.leaveFor('logout')"
+        />
       </div>
     </DDialogCard>
   </q-dialog>
 </template>
 
 <script lang="ts">
-import { defineComponent, reactive, onMounted } from 'vue';
+import { computed, defineComponent, reactive, onMounted } from 'vue';
 import { useDialogPluginComponent, useQuasar } from 'quasar';
 import { useRouter } from 'vue-router';
 import { useAuth } from '@lib-improba/composables/use-auth';
@@ -91,6 +81,7 @@ import { UserService } from '@services/users/user.service';
 import { isDesktop, isDesktopTest, isWeb } from 'src/platform/runtime';
 import { useI18n } from 'vue-i18n';
 import { DDialogCard } from '@lib-improba/components';
+import GraphSegmented from 'src/components/graph-tools/GraphSegmented.vue';
 import McpPreferencesSection from './mcp/McpPreferencesSection.vue';
 import type { PreferencesNext } from './preferences-next';
 import {
@@ -100,7 +91,7 @@ import {
 
 export default defineComponent({
   name: 'PreferencesDialog',
-  components: { DDialogCard, McpPreferencesSection },
+  components: { DDialogCard, GraphSegmented, McpPreferencesSection },
   props: {
     /** Ouvre la section des assistants IA, au retour d'une reconnexion. */
     mcpOpen: { type: Boolean, default: false },
@@ -120,9 +111,13 @@ export default defineComponent({
     });
 
     const localeOptions = [
-      { label: 'FR', value: 'fr' },
-      { label: 'EN', value: 'en-US' },
+      { id: 'fr', icon: '', label: 'Français', testid: 'preferences-fr' },
+      { id: 'en-US', icon: '', label: 'English', testid: 'preferences-en' },
     ];
+    const panelOptions = computed(() => [
+      { id: 'tab', icon: '', label: i18n.t('observationTabs.tab'), testid: 'preferences-tab' },
+      { id: 'window', icon: '', label: i18n.t('observationTabs.window'), testid: 'preferences-window' },
+    ]);
 
     onMounted(() => {
       try {
@@ -196,8 +191,60 @@ export default defineComponent({
       onCancelClick: onDialogCancel,
       state,
       localeOptions,
+      panelOptions,
       methods,
     };
   },
 });
 </script>
+
+<style lang="scss">
+/* Une ligne par réglage, y compris celles de la section des assistants : styles non limités au composant. */
+.prefs {
+  > * + * {
+    border-top: 1px solid var(--line);
+  }
+
+  .q-expansion-item > .q-expansion-item__container > .q-item {
+    min-height: 52px;
+    padding: 6px 0;
+  }
+}
+
+.prefs__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 0;
+}
+
+.prefs__row--link {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--accent-text);
+  }
+}
+
+.prefs__detail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 2px 0 12px;
+  font-size: 0.875rem;
+
+  p {
+    margin: 0;
+    color: var(--text-muted);
+  }
+}
+</style>

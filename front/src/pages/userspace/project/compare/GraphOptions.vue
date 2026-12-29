@@ -1,100 +1,168 @@
 <template>
   <q-btn
+    ref="button"
     flat
     dense
     no-caps
     class="options"
     icon="mdi-tune"
+    :label="labelled ? $t('projects.display') : undefined"
     :aria-label="$t('projects.display')"
   >
-    <q-tooltip>{{ $t('projects.display') }}</q-tooltip>
-    <q-menu ref="menu" max-height="78vh" @show="reach" @hide="wanted = ''">
+    <q-menu
+      ref="menu"
+      anchor="bottom right"
+      self="top right"
+      :offset="offset"
+      max-height="78vh"
+      @before-show="place"
+      @show="reach"
+      @hide="hidden"
+    >
       <div ref="content" class="options__menu">
-        <section class="row items-center">
-          <span class="col">{{ $t('projects.zoom') }}</span>
-          <q-btn
-            v-for="z in zooms"
-            :key="z.icon"
-            flat
-            round
-            :icon="z.icon"
-            :aria-label="$t('projects.' + z.label)"
-            :disable="z.factor !== 1 / 1.5 && !zoomed"
-            @click="$emit('zoom', z.factor)"
-            ><q-tooltip>{{ $t('projects.' + z.label) }}</q-tooltip></q-btn
-          >
-        </section>
-        <section class="row items-center q-gutter-x-sm">
-          <span class="col">{{ $t('projects.exportData') }}</span>
-          <q-btn
-            v-for="f in formats"
-            :key="f"
-            v-close-popup
-            outline
-            no-caps
-            icon="mdi-download"
-            class="q-px-md"
-            :label="f.toUpperCase()"
-            :aria-label="$t('projects.exportData') + ' ' + f.toUpperCase()"
-            :disable="exporting"
-            @click="$emit('download', f)"
-          />
-        </section>
         <section>
-          {{ $t('projects.height') }} ·
-          {{ height ? height + ' px' : $t('projects.asOriginal') }}
-          <q-slider
-            :model-value="height ?? DEFAULT_GRAPH_FRIEZE_HEIGHT"
-            :min="MIN_GRAPH_FRIEZE_HEIGHT"
-            :max="MAX_GRAPH_FRIEZE_HEIGHT"
-            :aria-label="$t('projects.height')"
-            @update:model-value="height = $event ?? undefined"
-            @change="update({ friezeHeight: $event })"
+          <h3>{{ $t('compare.startTitle') }}</h3>
+          <graph-segmented
+            :model-value="display.base"
+            density="medium"
+            :options="bases"
+            :aria-label="$t('compare.startTitle')"
+            @update:model-value="setBase"
           />
         </section>
-        <section v-for="cat in view.protocol.categories" :key="cat.key">
-          <div class="options__row">
-            <q-checkbox
-              dense
-              class="col"
-              color="accent"
-              :model-value="own.categoryVisible(cat.key)"
-              :label="cat.name"
-              @update:model-value="setCat(cat.key, { visible: $event })"
-            />
-            <q-select
-              v-if="cat.kind === 'continuous'"
-              :model-value="
-                projectImposedMode(display.categories[cat.key]) ?? 'original'
-              "
-              outlined
-              dense
-              emit-value
-              map-options
-              options-dense
-              :options="modes"
-              :aria-label="$t('projects.display') + ' ' + cat.name"
-              @update:model-value="setMode(cat.key, $event)"
-            />
+        <section v-if="!empty">
+          <div class="options__line">
+            <h3>{{ $t('compare.heightLabel') }}</h3>
+            <span>{{ $t('compare.heightNow', { n: scale }) }}</span>
           </div>
-          <label
-            v-for="n in cat.codes"
-            :key="n.key"
-            class="options__row options__code"
-          >
-            <span class="col">{{ n.name }}</span>
-            <input
-              type="color"
-              :data-color="n.key"
-              :value="
-                display.colors[n.key] ?? colors.get(n.key)?.[0] ?? n.color
-              "
-              :aria-label="$t('projects.color', { name: n.name })"
-              @change="changeColor(n.key, $event)"
+          <q-slider
+            v-model="scale"
+            :min="PROJECT_GRAPH_SCALE_MIN"
+            :max="100"
+            :step="5"
+            color="accent"
+            :aria-label="$t('compare.heightLabel')"
+            @change="setScale"
+          />
+          <div class="options__line">
+            <q-btn
+              flat
+              dense
+              no-caps
+              class="options__fit"
+              :label="$t('compare.fitAll')"
+              @click="fitAll"
             />
-          </label>
+            <div class="row no-wrap">
+              <q-btn
+                v-for="z in zooms"
+                :key="z.icon"
+                flat
+                round
+                class="options__zoom"
+                :icon="z.icon"
+                :aria-label="$t('projects.' + z.label)"
+                :disable="z.factor !== 1 / 1.5 && !zoomed"
+                @click="$emit('zoom', z.factor)"
+                ><q-tooltip>{{ $t('projects.' + z.label) }}</q-tooltip></q-btn
+              >
+            </div>
+          </div>
+          <q-btn
+            v-if="percent !== 100"
+            flat
+            dense
+            no-caps
+            class="options__fit"
+            :label="$t('compare.heightReset')"
+            @click="setScale(100)"
+          />
+          <p class="options__tight" role="status">
+            {{ tight ? $t('compare.fitTight') : '' }}
+          </p>
         </section>
-        <p>{{ $t('projects.displayNote') }}</p>
+        <q-list class="options__acts">
+          <q-item v-if="canOrder" v-close-popup clickable @click="$emit('order')">
+            <q-item-section>{{ $t('compare.orderTitle') }}</q-item-section>
+            <q-item-section side
+              ><q-icon name="mdi-chevron-right" size="20px"
+            /></q-item-section>
+          </q-item>
+          <q-item v-if="canFold" clickable @click="$emit('fold')">
+            <q-item-section>{{
+              $t(folded ? 'compare.unfoldAll' : 'compare.foldAll')
+            }}</q-item-section>
+          </q-item>
+          <q-expansion-item
+            ref="looksItem"
+            v-model="looks"
+            :label="$t('compare.looks')"
+            @after-show="showLooks"
+          >
+            <div class="options__looks">
+              <section v-for="cat in view.protocol.categories" :key="cat.key">
+                <div class="options__row">
+                  <q-checkbox
+                    dense
+                    class="col"
+                    color="accent"
+                    :model-value="own.categoryVisible(cat.key)"
+                    :label="cat.name"
+                    @update:model-value="setCat(cat.key, { visible: $event })"
+                  />
+                  <q-select
+                    v-if="cat.kind === 'continuous'"
+                    :model-value="
+                      projectImposedMode(display.categories[cat.key]) ?? 'original'
+                    "
+                    outlined
+                    dense
+                    emit-value
+                    map-options
+                    options-dense
+                    :options="modes"
+                    :aria-label="$t('projects.display') + ' ' + cat.name"
+                    @update:model-value="setMode(cat.key, $event)"
+                  />
+                </div>
+                <label
+                  v-for="n in cat.codes"
+                  :key="n.key"
+                  class="options__row options__code"
+                >
+                  <span class="col">{{ n.name }}</span>
+                  <input
+                    type="color"
+                    :data-color="n.key"
+                    :value="
+                      display.colors[n.key] ?? colors.get(n.key)?.[0] ?? n.color
+                    "
+                    :aria-label="$t('projects.color', { name: n.name })"
+                    @change="changeColor(n.key, $event)"
+                  />
+                </label>
+              </section>
+              <section>
+                <div class="options__line">
+                  <span>{{ $t('projects.height') }}</span>
+                  <span>{{
+                    height ? height + ' px' : $t('projects.asOriginal')
+                  }}</span>
+                </div>
+                <q-slider
+                  :model-value="height ?? DEFAULT_GRAPH_FRIEZE_HEIGHT"
+                  :min="MIN_GRAPH_FRIEZE_HEIGHT"
+                  :max="MAX_GRAPH_FRIEZE_HEIGHT"
+                  color="accent"
+                  :aria-label="$t('projects.height')"
+                  @update:model-value="height = $event ?? undefined"
+                  @change="update({ friezeHeight: $event })"
+                />
+              </section>
+              <p>{{ $t('projects.displayNote') }}</p>
+            </div>
+          </q-expansion-item>
+        </q-list>
         <q-btn
           v-if="ownDisplay"
           flat
@@ -108,12 +176,14 @@
   </q-btn>
 </template>
 <script lang="ts">
-import { computed, defineComponent, ref, watch } from 'vue';
+import { computed, defineComponent, ref, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   DEFAULT_GRAPH_FRIEZE_HEIGHT,
   MAX_GRAPH_FRIEZE_HEIGHT,
   MIN_GRAPH_FRIEZE_HEIGHT,
+  PROJECT_GRAPH_SCALE_MIN,
+  projectGraphScale,
   projectImposedMode,
   type ProjectDisplay,
 } from '@actograph/core';
@@ -122,13 +192,31 @@ import {
   useProjectData,
   view,
 } from 'src/composables/use-projects/data';
-import { chronicleDisplay, hasOwnDisplay } from '../graph/chronicle';
+import GraphSegmented from 'src/components/graph-tools/GraphSegmented.vue';
+import {
+  chronicleDisplay,
+  hasOwnDisplay,
+  withGraphScale,
+} from '../graph/chronicle';
 
-/** How the graphs of the project are drawn, and their export. */
+/** Everything that changes how the graphs of the project are shown, in one menu. */
 export default defineComponent({
-  props: { zoomed: Boolean, exporting: Boolean },
-  emits: ['zoom', 'download'],
-  setup() {
+  components: { GraphSegmented },
+  props: {
+    zoomed: Boolean,
+    labelled: Boolean,
+    /** No graph to show: nothing to resize. */
+    empty: Boolean,
+    canOrder: Boolean,
+    canFold: Boolean,
+    /** Some groups are folded: the command unfolds them. */
+    folded: Boolean,
+    /** Shows every chronicle on the screen. False: they do not all fit. */
+    fit: { type: Function as PropType<() => Promise<boolean>>, required: true },
+  },
+  /** `fitted`: the menu is closed; on a narrow screen, the graphs are further down in the page. */
+  emits: ['zoom', 'order', 'fold', 'fitted'],
+  setup(props, { emit }) {
     const { t } = useI18n(),
       { save } = useProjectData();
     const display = computed(() => project.value.display);
@@ -178,18 +266,94 @@ export default defineComponent({
           categories: {},
         },
       }));
-    const menu = ref<{ show: () => void }>(),
+    const setBase = (base: string) =>
+      update({ base: base as ProjectDisplay['base'] });
+    // Height of the graphs: at 100 %, the one of each chronicle. Saved when the slider is released.
+    const percent = computed(() => projectGraphScale(display.value));
+    const scale = ref(percent.value),
+      tight = ref(false);
+    let asked = false;
+    watch(percent, (n) => (scale.value = n));
+    async function setScale(n: number | null) {
+      if (n === null) return;
+      tight.value = false;
+      const saved = await save(({ display }) => ({
+        display: withGraphScale(display, n),
+      }));
+      if (!saved) scale.value = percent.value;
+    }
+    async function fitAll() {
+      tight.value = false;
+      asked = true;
+      tight.value = !(await props.fit());
+    }
+    const button = ref<{ $el: HTMLElement }>(),
+      menu = ref<{ show: () => void }>(),
       content = ref<HTMLElement>(),
+      looks = ref(false),
+      looksItem = ref<{ $el: HTMLElement }>(),
+      offset = ref([0, 4]),
       wanted = ref('');
     const height = ref(display.value.friezeHeight);
     watch(display, (d) => (height.value = d.friezeHeight));
     return {
+      button,
       menu,
       content,
-      wanted,
+      looks,
+      looksItem,
+      /** In a low window, what was just unfolded is below the menu. */
+      showLooks() {
+        if (!wanted.value)
+          looksItem.value?.$el.scrollIntoView({
+            block: 'start',
+            behavior: 'smooth',
+          });
+      },
+      offset,
+      PROJECT_GRAPH_SCALE_MIN,
+      percent,
+      scale,
+      tight,
+      setScale,
+      fitAll,
+      setBase,
+      bases: computed(() => [
+        {
+          id: 'start',
+          icon: 'mdi-align-horizontal-left',
+          label: t('projects.start'),
+          hint: t('compare.startHint'),
+          testid: 'base-start',
+        },
+        {
+          id: 'clock',
+          icon: 'mdi-clock-outline',
+          label: t('projects.clock'),
+          hint: t('compare.clockHint'),
+          testid: 'base-clock',
+        },
+      ]),
+      /** Ends with the bar, not with the button: on a phone, the menu needs the whole width. */
+      place() {
+        const el = button.value?.$el,
+          bar = el?.parentElement;
+        if (el && bar)
+          offset.value = [
+            bar.getBoundingClientRect().right - el.getBoundingClientRect().right - 8,
+            4,
+          ];
+      },
+      hidden() {
+        wanted.value = '';
+        tight.value = false;
+        if (asked) emit('fitted');
+        asked = false;
+      },
       /** Called by the page: opens the menu on the colour of one observable. */
       open(key: string) {
         wanted.value = key;
+        looks.value = true;
         menu.value?.show();
       },
       reach() {
@@ -215,7 +379,6 @@ export default defineComponent({
       DEFAULT_GRAPH_FRIEZE_HEIGHT,
       MIN_GRAPH_FRIEZE_HEIGHT,
       MAX_GRAPH_FRIEZE_HEIGHT,
-      formats: ['svg', 'png'] as const,
       zooms: [
         { icon: 'mdi-minus', label: 'zoomOut', factor: 1.5 },
         { icon: 'mdi-plus', label: 'zoomIn', factor: 1 / 1.5 },
@@ -241,13 +404,60 @@ export default defineComponent({
   padding: 4px 14px 14px;
   font-size: 0.875rem;
   section {
-    padding: 8px 0;
+    padding: 12px 0;
     border-bottom: 1px solid var(--line);
+  }
+  h3 {
+    margin: 0 0 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0;
   }
   p {
     margin: 10px 0;
     font-size: 0.75rem;
     color: var(--text-muted);
+  }
+}
+.options__line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  h3 {
+    margin: 0;
+  }
+  > span:last-child {
+    color: var(--text-muted);
+  }
+}
+.options__fit {
+  min-height: 40px;
+  color: var(--accent-text);
+}
+.options__zoom {
+  width: 40px;
+  min-height: 40px;
+}
+.options__menu .options__tight {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-strong);
+  &:empty {
+    margin: 0;
+  }
+}
+.options__acts {
+  margin: 4px -14px 0;
+  .q-item {
+    min-height: 44px;
+  }
+}
+.options__looks {
+  padding: 0 14px;
+  section:last-of-type {
+    border-bottom: 0;
   }
 }
 .options__row {

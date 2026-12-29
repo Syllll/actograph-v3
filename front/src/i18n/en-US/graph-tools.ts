@@ -20,11 +20,11 @@ export default {
   display: {
     button: 'Display',
     hint: 'What the graph shows, without changing the readings',
-    onGraph: 'On the graph',
     zoom: 'Zoom',
-    time: 'Time',
-    axes: 'Axes',
     friezes: 'Friezes',
+    fine: 'Fine settings',
+    fineHint: 'Ticks, origin, axis text',
+    fineHintText: 'Axis text',
   },
   blocked: {
     none: 'This chronicle has no reading to adjust.',

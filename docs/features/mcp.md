@@ -23,7 +23,7 @@ Le niveau est relu à chaque appel : une licence qui expire sur le bureau, ou un
 
 ## Ce que voit l'utilisateur
 
-**Préférences › Assistants IA**, section repliée en bas de la fenêtre (un clic sur le profil, en bas à gauche, ouvre les préférences) :
+**Préférences › Assistants IA**, section repliée (un clic sur le profil, en bas à gauche, ouvre les préférences) :
 
 - à quoi sert la fonction, avec trois exemples, et ce qui protège l'utilisateur ;
 - un interrupteur « Autoriser mon assistant IA ». L'allumer ouvre **un seul avertissement** : l'assistant pourra lire, créer, modifier et supprimer les chroniques sans demander à chaque fois ; il a pour consigne de demander l'accord avant trois actions (voir plus bas) ; ce qu'il lit part chez son fournisseur ; les 30 derniers changements de chaque chronique et toutes les grosses suppressions s'annulent pendant 30 jours ; l'accès se coupe à tout moment ;

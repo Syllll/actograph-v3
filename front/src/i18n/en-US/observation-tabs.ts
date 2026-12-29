@@ -1,7 +1,7 @@
 export default {
   openIn: 'Open panels in',
-  tab: 'A tab',
-  window: 'A separate window',
+  tab: 'Tab',
+  window: 'Window',
   detachVideo: 'Detach video',
   videoDetached: 'Video panel detached',
   buttonsDetached: 'Button panel detached',

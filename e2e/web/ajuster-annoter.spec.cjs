@@ -353,7 +353,8 @@ test('Annoter : forme et couleur choisies, annotation masquée puis retrouvée d
   await panel.getByTestId('annotations-by-color').click();
   await panel.getByTestId('annotations-group-name').fill('Moments calmes');
   await panel.getByTestId('annotations-summary').fill('Une séance plutôt calme.');
-  await panel.getByTestId('annotations-item-toggle').click();
+  await panel.getByTestId('annotations-item-more').click();
+  await page.getByTestId('annotations-item-toggle').click();
   await expect.poll(() => shownAnnotations(page)).toEqual([]);
   await expect.poll(saved).toMatchObject({
     summary: 'Une séance plutôt calme.', legend: { colors: { blue: 'Moments calmes' } }, items: [{ hidden: true }],
@@ -364,7 +365,8 @@ test('Annoter : forme et couleur choisies, annotation masquée puis retrouvée d
   await page.getByTestId('graph-tool-annotate').click();
   await page.getByTestId('graph-annotations-list').click();
   await expect(panel.getByTestId('annotations-summary')).toHaveValue('Une séance plutôt calme.');
-  await panel.getByTestId('annotations-item-toggle').click();
+  await panel.getByTestId('annotations-item-more').click();
+  await page.getByTestId('annotations-item-toggle').click();
   await expect.poll(() => shownAnnotations(page)).toEqual(['Reprise du calme']);
   expect(await savedReadings(page, name)).toEqual(ORIGINAL);
   expect(unexpected).toEqual([]);

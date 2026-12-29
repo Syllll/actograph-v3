@@ -13,7 +13,7 @@ jest.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('src/composables/use-observation', () => ({
   useObservation: () => ({ sharedState: { currentObservation: { meta: {} } } }),
 }));
-const { QDialog, QCard, QCardSection, QCardActions, QInput, QRadio, QBtn, QIcon, QTooltip } = Quasar;
+const { QDialog, QCard, QCardSection, QCardActions, QInput, QCheckbox, QBtn, QIcon, QTooltip } = Quasar;
 // Chargé après Quasar : un `import` passerait avant.
 const { default: AnnotationEditor } = jest.requireActual('./AnnotationEditor.vue');
 
@@ -23,7 +23,7 @@ const open = async (props: Record<string, unknown> = {}) => {
   const wrapper = mount(AnnotationEditor, {
     props: { kind: 'note', text: 'Avant', shape: 'frame', color: 'yellow', client: { x: 10, y: 10 }, ...props },
     global: {
-      plugins: [[Quasar, { components: { QDialog, QCard, QCardSection, QCardActions, QInput, QRadio, QBtn, QIcon, QTooltip } }]],
+      plugins: [[Quasar, { components: { QDialog, QCard, QCardSection, QCardActions, QInput, QCheckbox, QBtn, QIcon, QTooltip } }]],
       mocks: { $t: (key: string) => key },
     },
     attachTo: document.body,
@@ -60,7 +60,7 @@ it('Ctrl+Entrée valide, « Supprimer » le signale', async () => {
   document.body.innerHTML = '';
 
   const second = await open({ kind: 'zone' });
-  expect(find('annotation-show-hover')).toBeNull();
+  expect(find('annotation-as-pin')).toBeNull();
   find<HTMLButtonElement>('annotation-delete').click();
   await flushPromises();
   expect(second.emitted('ok')).toEqual([[result({ deleted: true })]]);
@@ -76,6 +76,31 @@ it('forme et couleur choisies sont montrées au fil de la saisie et rendues', as
   find<HTMLButtonElement>('annotation-validate').click();
   await flushPromises();
   expect(wrapper.emitted('ok')).toEqual([[result({ shape: 'cloud', color: 'red' })]]);
+});
+
+it('« Réduire à une pastille » : coché pour une bulle déjà réduite, et rendu', async () => {
+  const wrapper = await open();
+  expect(find('annotation-as-pin').getAttribute('aria-checked')).toBe('false');
+  find<HTMLElement & Element>('annotation-as-pin').click();
+  await flushPromises();
+  dialog(wrapper).hide();
+  await flushPromises();
+  expect(wrapper.emitted('ok')).toEqual([[result({ show: 'hover' })]]);
+  document.body.innerHTML = '';
+
+  const reduced = await open({ display: 'hover' });
+  expect(find('annotation-as-pin').getAttribute('aria-checked')).toBe('true');
+  dialog(reduced).hide();
+  await flushPromises();
+  expect(reduced.emitted('ok')).toEqual([[result({ show: 'hover' })]]);
+});
+
+it('le compteur ne se montre qu’à l’approche de la limite', async () => {
+  await open({ text: 'a'.repeat(399) });
+  expect(document.body.querySelector('.q-field__counter')).toBeNull();
+  document.body.innerHTML = '';
+  await open({ text: 'a'.repeat(400) });
+  expect(document.body.querySelector('.q-field__counter')?.textContent).toBe('400 / 500');
 });
 
 it('« Masquer », proposé pour une annotation posée seulement', async () => {

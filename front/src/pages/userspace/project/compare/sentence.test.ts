@@ -2,6 +2,8 @@ import type { ProjectGap, ProjectGapSide } from '@actograph/core';
 import { createI18n } from 'vue-i18n';
 import en from 'src/i18n/en-US/compare';
 import fr from 'src/i18n/fr/compare';
+import enProjects from 'src/i18n/en-US/projects';
+import frProjects from 'src/i18n/fr/projects';
 import { comparisonWriter } from './sentence';
 
 const i18n = createI18n({
@@ -309,4 +311,13 @@ it('has the same texts in both languages, with French spacing', () => {
   expect(Object.values(en).join()).not.toMatch(/\bnoted\b|landmark|\bmix\b/);
   const wrong = Object.values(fr).filter((x) => /(« | »| [:?!;%])/.test(x));
   expect(wrong).toEqual([]);
+});
+
+it('names the choice of the creation window as it is written there', () => {
+  for (const [compare, projects] of [
+    [fr, frProjects],
+    [en, enProjects],
+  ])
+    for (const key of ['noSecond', 'noSecondNone'] as const)
+      expect((projects as typeof frProjects)[key]).toContain((compare as typeof fr).duo);
 });

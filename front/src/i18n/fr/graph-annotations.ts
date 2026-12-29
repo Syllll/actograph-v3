@@ -1,14 +1,12 @@
 /** Annotations du graphe : outil Annoter, éditeur, exports (clé `graphAnnotations`). */
 export default {
-  editorTitleNote: 'Note',
+  editorTitleNote: 'Bulle',
   editorTitleZone: 'Zone',
   textLabel: 'Texte',
-  textPlaceholderNote: 'Votre note',
+  textPlaceholderNote: 'Votre texte',
   textPlaceholderZone: 'Libellé de la zone',
-  showLabel: 'Affichage de la note',
-  showAlways: 'Bulle',
-  showHover: 'Infobulle',
-  showHoverHint: 'Une pastille sur le graphe ; le texte apparaît au survol ou au toucher.',
+  asPin: 'Réduire à une pastille',
+  asPinHint: 'Le texte apparaît au survol ou au toucher.',
   delete: 'Supprimer',
   close: 'Fermer',
   validate: 'Valider',
@@ -66,6 +64,9 @@ export default {
     showAll: 'Tout afficher',
     show: 'Afficher sur le graphe',
     hidden: 'masquée',
+    hide: 'Masquer sur le graphe',
+    actions: 'Actions sur l’annotation « {text} »',
+    actionsEmpty: 'Actions sur l’annotation',
   },
   table: {
     columns: {
@@ -81,7 +82,7 @@ export default {
       visible: 'Sur le graphe',
     },
     kinds: { note: 'Note', zone: 'Zone' },
-    shows: { always: 'Bulle', hover: 'Infobulle' },
+    shows: { always: 'Bulle', hover: 'Pastille' },
     visibles: { yes: 'Oui', no: 'Non' },
   },
 };

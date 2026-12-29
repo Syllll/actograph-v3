@@ -1071,9 +1071,7 @@ export default {
   preferences: {
     title: 'Preferences',
     language: 'Language',
-    theme: 'Theme',
     darkMode: 'Dark mode',
-    license: 'License',
     privacyPage: 'Read the “Data and privacy” page',
     close: 'Close',
     saveFailed: 'Could not save preferences',
