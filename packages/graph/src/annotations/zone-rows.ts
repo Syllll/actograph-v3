@@ -24,23 +24,57 @@ export interface VerticalExtent {
   bottom: number;
 }
 
-const slotsOf = (rows: readonly PlotRow[]): Slot[] => rows.flatMap(({ lines, top, bottom }, row) =>
-  (lines.length ? lines.map((line) => ({ row, ...line })) : [{ row, top, bottom }]));
+/** Emplacements de haut en bas, avec la place de chaque catégorie et de chaque observable. */
+interface SlotIndex {
+  slots: Slot[];
+  categories: Map<string, SlotRange & { observables: Map<string, number> }>;
+}
+
+/** Gardé tant que les lignes affichées sont les mêmes : toutes les zones s'y placent à chaque image. */
+const indexes = new WeakMap<readonly PlotRow[], SlotIndex>();
+
+function indexOf(rows: readonly PlotRow[]): SlotIndex {
+  let index = indexes.get(rows);
+  if (!index) {
+    index = { slots: [], categories: new Map() };
+    for (const [row, { categoryId, lines, top, bottom }] of rows.entries()) {
+      const first = index.slots.length;
+      index.slots.push(...(lines.length ? lines.map((line) => ({ row, ...line })) : [{ row, top, bottom }]));
+      index.categories.set(categoryId, {
+        first, last: index.slots.length - 1,
+        observables: new Map(lines.map(({ observableName }, line) => [observableName, first + line])),
+      });
+    }
+    indexes.set(rows, index);
+  }
+  return index;
+}
 
 /** De la plus haute à la plus basse des lignes couvertes qui sont affichées, `null` s'il n'y en a pas. */
-function rangeOf(rows: readonly PlotRow[], slots: readonly Slot[], covered: readonly CoveredRow[]): SlotRange | null {
-  const indexes = slots.flatMap((slot, index) => (covered.some(({ categoryId, observableName }) =>
-    rows[slot.row]!.categoryId === categoryId
+function rangeOf({ categories }: SlotIndex, covered: readonly CoveredRow[]): SlotRange | null {
+  let range: SlotRange | null = null;
+  for (const { categoryId, observableName } of covered) {
+    const category = categories.get(categoryId);
+    if (!category) continue;
     // Une frise n'a pas de ligne par observable : son bandeau les vaut tous.
-    && (!observableName || !slot.observableName || slot.observableName === observableName)) ? [index] : []));
-  return indexes.length ? { first: indexes[0]!, last: indexes[indexes.length - 1]! } : null;
+    const line = observableName && category.observables.size ? category.observables.get(observableName) : null;
+    if (line === undefined) continue;
+    const [first, last] = line === null ? [category.first, category.last] : [line, line];
+    range = range ? { first: Math.min(range.first, first), last: Math.max(range.last, last) } : { first, last };
+  }
+  return range;
 }
 
 /** Lignes d'un intervalle : une catégorie couverte en entier est nommée sans ses observables. */
-function coveredIn(rows: readonly PlotRow[], slots: readonly Slot[], { first, last }: SlotRange): CoveredRow[] {
+function coveredIn(
+  rows: readonly PlotRow[], { slots }: SlotIndex, { first, last }: SlotRange, before: readonly CoveredRow[],
+): CoveredRow[] {
   const inside = slots.slice(first, last + 1);
   return rows.flatMap(({ categoryId, lines }, row): CoveredRow[] => {
     const own = inside.filter((slot) => slot.row === row);
+    // En frise, les observables déjà choisis restent choisis : elle peut redevenir des lignes.
+    const chosen = own.length && !lines.length ? before.filter((other) => other.categoryId === categoryId) : [];
+    if (chosen.length) return chosen;
     if (own.length === Math.max(1, lines.length)) return [{ categoryId }];
     return own.map(({ observableName }) => ({ categoryId, observableName }));
   });
@@ -49,6 +83,8 @@ function coveredIn(rows: readonly PlotRow[], slots: readonly Slot[], { first, la
 /** Lignes couvertes que le graphe ne montre pas (catégorie masquée) : gardées quand la hauteur change. */
 const notShown = (rows: readonly PlotRow[], covered: readonly CoveredRow[]): CoveredRow[] =>
   covered.filter(({ categoryId }) => !rows.some((row) => row.categoryId === categoryId));
+
+const isSameRange = (a: SlotRange, b: SlotRange): boolean => a.first === b.first && a.last === b.last;
 
 /** Indice de la valeur la plus proche. */
 function nearest(values: readonly number[], wanted: number): number {
@@ -62,8 +98,9 @@ export const sameRows = (a: readonly CoveredRow[] | undefined, b: readonly Cover
 
 /** Étendue verticale des lignes couvertes, `null` si aucune n'est affichée. */
 export function extentOfRows(rows: readonly PlotRow[], covered: readonly CoveredRow[]): VerticalExtent | null {
-  const slots = slotsOf(rows);
-  const range = rangeOf(rows, slots, covered);
+  const index = indexOf(rows);
+  const { slots } = index;
+  const range = rangeOf(index, covered);
   return range && { top: slots[range.first]!.top, bottom: slots[range.last]!.bottom };
 }
 
@@ -85,15 +122,18 @@ export function resizeRows(
   edge: 'top' | 'bottom',
   y: number,
 ): CoveredRow[] | null {
-  const slots = slotsOf(rows);
+  const index = indexOf(rows);
+  const { slots } = index;
   if (!slots.length) return null;
   const tops = slots.map(({ top }) => top);
   const bottoms = slots.map(({ bottom }) => bottom);
-  const range = rangeOf(rows, slots, covered)
-    ?? { first: nearest(tops, extent.top), last: nearest(bottoms, extent.bottom) };
+  const current = rangeOf(index, covered);
+  const range = current
+    ? { ...current } : { first: nearest(tops, extent.top), last: nearest(bottoms, extent.bottom) };
   if (edge === 'top') range.first = Math.min(nearest(tops, y), range.last);
   else range.last = Math.max(nearest(bottoms, y), range.first);
-  return [...coveredIn(rows, slots, range), ...notShown(rows, covered)];
+  if (current && isSameRange(current, range)) return [...covered];
+  return [...coveredIn(rows, index, range, covered), ...notShown(rows, covered)];
 }
 
 /**
@@ -101,8 +141,9 @@ export function resizeRows(
  * elles sont couvertes en entier, sinon autant de lignes.
  */
 export function moveRows(rows: readonly PlotRow[], covered: readonly CoveredRow[], dy: number): CoveredRow[] | null {
-  const slots = slotsOf(rows);
-  const range = rangeOf(rows, slots, covered);
+  const index = indexOf(rows);
+  const { slots } = index;
+  const range = rangeOf(index, covered);
   if (!range) return null;
   const wanted = slots[range.first]!.top + dy;
   const shifted = (steps: readonly VerticalExtent[], { first, last }: SlotRange): SlotRange => {
@@ -110,9 +151,12 @@ export function moveRows(rows: readonly PlotRow[], covered: readonly CoveredRow[
     const next = nearest(steps.slice(0, room).map(({ top }) => top), wanted);
     return { first: next, last: next + last - first };
   };
-  if (coveredIn(rows, slots, range).some(({ observableName }) => observableName)) {
-    return coveredIn(rows, slots, shifted(slots, range));
-  }
-  const { first, last } = shifted(rows, { first: slots[range.first]!.row, last: slots[range.last]!.row });
-  return rows.slice(first, last + 1).map(({ categoryId }) => ({ categoryId }));
+  const byLine = coveredIn(rows, index, range, []).some(({ observableName }) => observableName);
+  const from = byLine ? range : { first: slots[range.first]!.row, last: slots[range.last]!.row };
+  const to = shifted(byLine ? slots : rows, from);
+  // Déplacée dans le temps seulement : la zone garde ses lignes telles qu'elles ont été choisies.
+  if (isSameRange(from, to)) return [...covered];
+  const next = byLine
+    ? coveredIn(rows, index, to, []) : rows.slice(to.first, to.last + 1).map(({ categoryId }) => ({ categoryId }));
+  return [...next, ...notShown(rows, covered)];
 }

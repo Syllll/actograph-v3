@@ -244,7 +244,11 @@ describe('graphe : réglages pilotés par la barre', () => {
     vm().methods.setTimeDisplayFormat('full');
     expect(mockGraph.setTimeDisplayFormat).toHaveBeenLastCalledWith('full');
     vm().methods.onAxisStretchXChange(1.5);
-    expect(mockGraph.setAxisStretch).toHaveBeenLastCalledWith({ x: 1.5 });
+    expect(mockGraph.setAxisStretch).toHaveBeenLastCalledWith({ x: 1.5 }, { chosen: true });
+    // Un cadrage réduit le temps à l'écran : le réglage enregistré reste celui choisi.
+    vm().methods.showTimeStretch(1.06);
+    vm().methods.onAxisStretchYChange(0.5);
+    expect(vm().axisStretch).toEqual({ x: 1.5, y: 0.5 });
     await flushPromises();
     expect(mockUpdate).toHaveBeenCalledWith(3, { meta: { timeDisplayFormat: 'full', graphXStretch: 1.5, graphYCompact: 0.5 } });
     vm().methods.resetAxes();

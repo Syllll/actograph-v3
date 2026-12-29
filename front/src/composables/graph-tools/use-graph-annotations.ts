@@ -27,6 +27,7 @@ import {
   type AnnotationItem,
   type AnnotationRow,
   type AnnotationsError,
+  missingCoveredRows,
   type AnnotationsResult,
   type AnnotationsState,
   type AnnotationStyle,
@@ -417,7 +418,7 @@ export function useGraphAnnotations() {
     if (patch.offset) next.offset = patch.offset;
     if (patch.rows) {
       const rows = rowsFor(protocol(), patch.rows);
-      if (rows.length) next.rows = rows;
+      if (rows.length) next.rows = [...rows, ...missingCoveredRows(item, protocol())];
     } else if (patch.categoryId) {
       const row = rowFor(protocol(), patch.categoryId, patch.observableName);
       if (row) {

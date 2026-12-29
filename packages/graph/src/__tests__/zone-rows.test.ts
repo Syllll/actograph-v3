@@ -65,6 +65,17 @@ describe('lignes couvertes', () => {
     expect(resizeRows(ROWS, [], { top: 142, bottom: 165 }, 'bottom', 229)).toEqual([OUTIL, POSTURE]);
   });
 
+  it('sans changer de lignes à l’écran, la zone garde les siennes telles quelles', () => {
+    const extent = { top: 60, bottom: 230 };
+    const covered = [LIEU, { categoryId: 'masquee' }, POSTURE];
+    expect(moveRows(ROWS, covered, 4)).toEqual(covered);
+    expect(resizeRows(ROWS, covered, extent, 'bottom', 226)).toEqual(covered);
+    expect(moveRows(ROWS, [LIEU, { categoryId: 'masquee' }], 70)).toEqual([OUTIL, { categoryId: 'masquee' }]);
+    const pince = { categoryId: 'outil', observableName: 'Pince' };
+    expect(moveRows(ROWS, [pince], 5)).toEqual([pince]);
+    expect(resizeRows(ROWS, [pince], { top: 140, bottom: 170 }, 'bottom', 210)).toEqual([pince, ASSIS]);
+  });
+
   it('se déplace par catégories entières, sinon par lignes, sans sortir', () => {
     expect(moveRows(ROWS, [LIEU], 20)).toEqual([LIEU]);
     expect(moveRows(ROWS, [LIEU], 70)).toEqual([OUTIL]);
@@ -190,6 +201,20 @@ describe('zone à la hauteur de ses lignes', () => {
       rows: null, categoryId: null, observableName: null, yRatio: 1, offset: { dx: 0, dy: 40 },
     });
     expect(at('band')(0, 300)).toEqual({ rows: [POSTURE] });
+  });
+
+  it('une flèche à hauteur libre se déplace et s’ouvre par tout son corps', () => {
+    const free = long({ shape: 'span', categoryId: 'lieu', offset: { dx: 0, dy: 0 }, text: 'Pause' });
+    const { overlay, drag } = setup([free]);
+    const { top } = (overlay.getLayout('z') as ZoneLayout).rect;
+    expect(drag([300, top + 3])).toMatchObject({ event: 'annotationTap', id: 'z' });
+    expect(drag([300, top + 3], [340, top + 5]).patch).toEqual({ atMs: 1400, toMs: 3400, offset: { dx: 0, dy: 2 } });
+  });
+
+  it('prise par un texte écrit sous le tracé, une zone garde ses lignes', () => {
+    const { overlay, drag } = setup([long({ shape: 'span', rows: [POSTURE], text: 'Pause' })]);
+    const text = (overlay.getLayout('z') as ZoneLayout).textRect!;
+    expect(drag([300, text.bottom - 1], [340, text.bottom + 1]).patch).toEqual({ atMs: 1400, toMs: 3400 });
   });
 
   it('un toucher sur le bord haut ou bas pose une bulle ; un coin ouvre la zone', () => {

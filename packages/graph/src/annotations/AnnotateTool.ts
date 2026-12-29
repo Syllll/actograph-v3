@@ -341,7 +341,7 @@ export class AnnotateTool implements GraphTool {
    * du tracé quitte ses lignes ; une bande en a toujours.
    */
   private zoneHeightPatch(
-    { item, part, edges, extent, offset, origin }: PartDrag, plot: ScreenRect, dy: number,
+    { item, part, edges, extent, offset }: PartDrag, plot: ScreenRect, dy: number,
   ): AnnotationChangeEvent['patch'] | null {
     if (!extent) return null;
     const plotRows = this.host.getPlotRows();
@@ -351,7 +351,7 @@ export class AnnotateTool implements GraphTool {
     } else if (part === 'zone-label' && offset) {
       return { offset: { dx: 0, dy: Math.round(offset.dy + dy) } };
     } else if (part === 'zone-label' && item.rows) {
-      const y = origin.y + dy;
+      const y = (extent.top + extent.bottom) / 2 + dy;
       if (resolveAnnotationShape('zone', item.shape) !== 'band' && (y < plot.top || y > plot.bottom)) {
         return { rows: null, categoryId: null, observableName: null, ...this.freeHeight(plot, y) };
       }
@@ -395,7 +395,8 @@ export class AnnotateTool implements GraphTool {
 
   private tap(hit: AnnotationHit | null, down: ToolPointer, pointer: ToolPointer): void {
     // Le bord haut ou bas d'une zone suit une ligne du graphe : un toucher y pose une bulle.
-    const onRowLimit = this.kind === 'note' && hit?.edges?.y !== undefined && !hit.edges.x && this.canCreateAt(down);
+    const onRowLimit = this.kind === 'note' && hit?.edges?.y !== undefined && !hit.edges.x
+      && this.overlay.getLayout(hit.id)?.kind === 'zone' && this.canCreateAt(down);
     if (hit && !onRowLimit) {
       this.host.emit('annotationTap', {
         id: hit.id,

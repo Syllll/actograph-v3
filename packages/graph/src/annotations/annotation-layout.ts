@@ -333,8 +333,11 @@ function layoutEpisode(shape: EpisodeShape, item: ResolvedAnnotation, env: Layou
  */
 export function layoutAnnotations(
   items: readonly ResolvedAnnotation[],
-  env: LayoutEnvironment,
+  source: LayoutEnvironment,
 ): AnnotationLayout[] {
+  // Lues une fois : toutes les zones se placent sur les mêmes lignes.
+  const plotRows = source.getPlotRows();
+  const env = { ...source, getPlotRows: () => plotRows };
   const zones: AnnotationLayout[] = [];
   const episodes: AnnotationLayout[] = [];
   const notes: AnnotationLayout[] = [];
@@ -364,13 +367,17 @@ function nearestEdge<T extends string>(
 /**
  * Bords de zone à portée, deux à un coin. Dans une zone étroite ou basse, le
  * milieu reste libre. En haut et en bas la portée est moindre : les lignes du
- * graphe y sont proches, et on doit pouvoir les annoter.
+ * graphe y sont proches, et on doit pouvoir les annoter. Une flèche à hauteur
+ * libre est trop basse pour partager son corps : il la déplace, sa hauteur se
+ * prend sur le trait et au-dehors.
  */
 function zoneEdges(zone: ZoneLayout | EpisodeLayout, x: number, y: number, radius: number): ZoneEdges | null {
   const { left, top, right, bottom } = zone.rect;
   const reach = (inside: boolean, wanted: number, size: number) => (inside ? Math.min(wanted, size / 3) : wanted);
   const reachX = reach(x >= left && x <= right, radius, right - left);
-  const reachY = zone.resizableY ? reach(y >= top && y <= bottom, radius / 2, bottom - top) : 0;
+  const insideY = y >= top && y <= bottom;
+  const wantedY = insideY && zone.kind === 'episode' ? 2 : radius / 2;
+  const reachY = zone.resizableY ? reach(insideY, wantedY, bottom - top) : 0;
   if (x < left - reachX || x > right + reachX || y < top - reachY || y > bottom + reachY) return null;
   const edges: ZoneEdges = {};
   const edgeX = nearestEdge(x, zone.startX, zone.endX, reachX, ['start', 'end']);

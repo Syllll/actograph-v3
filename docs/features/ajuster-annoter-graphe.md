@@ -120,9 +120,9 @@ Une zone, quelle que soit sa forme, **couvre des lignes** : une catégorie, plus
 | Glisser la zone par son texte | Elle change de lignes : par catégories si elle en couvre d'entières, par observables sinon |
 | Emmener une flèche hors du tracé | Elle quitte ses lignes et prend une hauteur libre |
 
-- **Hauteur libre** : flèche commencée au-dessus ou au-dessous du tracé, double flèche tracée sur une seule catégorie (un simple trait) et toute flèche posée avant la 3.8.0. Tirer son bord haut ou bas lui fait couvrir des lignes.
+- **Hauteur libre** : flèche commencée au-dessus ou au-dessous du tracé, double flèche tracée sur une seule catégorie (un simple trait) et flèche tracée avant la 3.8.0. Une bande de la 3.7 changée ensuite en flèche prend, elle, la hauteur de sa catégorie. Tirer son bord haut ou bas lui fait couvrir des lignes.
 - Une bande tracée hors des lignes prend tout le tracé.
-- Une ligne masquée ou supprimée est ignorée et gardée : la zone la retrouve si elle revient. Si plus aucune n'est affichée, la zone ne l'est pas non plus.
+- Une ligne masquée ou supprimée est ignorée et gardée, même si la zone change ensuite de hauteur : la zone la retrouve si elle revient. Si plus aucune n'est affichée, la zone ne l'est pas non plus.
 - Avec le sous-outil « Bulle », toucher le bord haut ou bas d'une zone y pose une bulle : ce bord suit une ligne du graphe.
 - Règles pures : `zone-rows.ts` ; lignes à l'écran : `plot-rows.ts` (`getPlotRows`).
 

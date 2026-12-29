@@ -119,8 +119,10 @@ function sanitizeDraft<T extends Partial<AnnotationDraft>>(draft: T): T {
   if (clean.shape !== undefined && !KNOWN_SHAPES.includes(clean.shape)) delete clean.shape;
   if (clean.color !== undefined && !KNOWN_COLORS.includes(clean.color)) delete clean.color;
   if (clean.rows !== undefined) {
-    const rows: AnnotationRow[] = Array.isArray(clean.rows)
-      ? (clean.rows as unknown[]).filter(isAnnotationRow).slice(0, ANNOTATION_ROWS_MAX) : [];
+    const given: AnnotationRow[] = Array.isArray(clean.rows) ? (clean.rows as unknown[]).filter(isAnnotationRow) : [];
+    // La première et la dernière donnent la hauteur : une liste trop longue perd son milieu.
+    const rows = given.length > ANNOTATION_ROWS_MAX
+      ? [...given.slice(0, ANNOTATION_ROWS_MAX - 1), given[given.length - 1]!] : given;
     if (rows.length) Object.assign(clean, { rows, row: rows[0] });
     else delete clean.rows;
   }
