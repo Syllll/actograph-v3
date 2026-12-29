@@ -9,10 +9,11 @@ import {
 import { QuietErrorsFilter } from './quiet-errors.filter';
 import { PublicWebRoute } from '@users/guards/web-route.guard';
 import type { Request, Response } from 'express';
-import type { GrantContext } from '../db/mcp-db';
+import { McpToolError } from '../contracts/errors';
+import { GrantContext, McpDb } from '../db/mcp-db';
 import { McpServerFactory } from '../server/mcp-server';
 import { secondsToNextMinute } from './limits';
-import { McpRequest, McpTokenGuard } from './mcp-token.guard';
+import { McpRequest, McpTokenGuard, unauthorized } from './mcp-token.guard';
 import { ReadingsBudget } from './readings-budget';
 import { AccountTurns, Place } from './turns';
 
@@ -27,6 +28,7 @@ export class McpWebController {
   constructor(
     private readonly server: McpServerFactory,
     private readonly budget: ReadingsBudget,
+    private readonly db: McpDb,
   ) {}
 
   @All('mcp')
@@ -97,7 +99,27 @@ export class McpWebController {
       return;
     }
     if (res.destroyed) return;
+    // La garde a vérifié l'accès à l'arrivée, avant la lecture du corps et
+    // l'attente du tour. Une écriture le revérifie sous verrou ; une lecture
+    // ne doit pas non plus partir après une coupure.
+    if (await this.cut(ctx)) {
+      const refusal = unauthorized(res, true);
+      res.status(refusal.getStatus()).json(refusal.getResponse());
+      return;
+    }
     await this.server.handle(req, unattended(res), ctx, body);
+  }
+
+  private async cut(ctx: GrantContext): Promise<boolean> {
+    try {
+      await this.db.read((manager) => this.db.assertEnabled(manager, ctx));
+      return false;
+    } catch (error) {
+      if (error instanceof McpToolError && error.code === 'MCP_DISABLED') {
+        return true;
+      }
+      throw error;
+    }
   }
 }
 

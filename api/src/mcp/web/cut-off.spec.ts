@@ -9,6 +9,7 @@ import { McpDb } from '../db/mcp-db';
 import { ChronicleWriter } from '../domain/write/chronicle-writer';
 import { WebGrants } from './grants.service';
 import { WebDoorPurge } from './purge';
+import { AccountTurns } from './turns';
 import { Session, startWebDoor, Tokens, WebDoorHarness } from './web-harness';
 
 const DAY = 86_400_000;
@@ -289,6 +290,40 @@ describe('MCP web door: cutting the access', () => {
       await write;
       expect(order).toEqual(['write', 'deleted']);
     });
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['the feature is turned off', () => s.disable(user)],
+    [
+      'the connection is deleted',
+      async () => {
+        const [{ id }] = await connections();
+        await s.asUser(user, 'DELETE', `/mcp-admin/connections/${id}`);
+      },
+    ],
+  ])('stops a read that was waiting for its turn once %s', async (_, cut) => {
+    const { enter } = AccountTurns.prototype;
+    const waited = jest
+      .spyOn(AccountTurns.prototype, 'enter')
+      .mockImplementation(function (this: AccountTurns, account) {
+        const place = enter.call(this, account);
+        return (
+          place && {
+            ...place,
+            // Contrôlée à l'entrée, la lecture attend encore son tour.
+            turn: async () => {
+              const mine = await place.turn();
+              await cut();
+              return mine;
+            },
+          }
+        );
+      });
+    try {
+      expect(await status()).toBe(401);
+    } finally {
+      waited.mockRestore();
+    }
   });
 
   it('gives no access when the approval races with the switch', async () => {

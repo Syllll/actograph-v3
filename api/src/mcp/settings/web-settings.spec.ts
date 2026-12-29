@@ -288,9 +288,11 @@ describe('MCP settings (web)', () => {
       [],
     );
     await expect(
-      controller.undo(bob, interventionId, {}),
+      controller.undo(bob, String(interventionId), {}),
     ).rejects.toMatchObject({ status: 404 });
-    expect(await controller.undo(session(), interventionId, {})).toMatchObject({
+    expect(
+      await controller.undo(session(), String(interventionId), {}),
+    ).toMatchObject({
       observationId: id,
       observationName: 'Marche',
     });
