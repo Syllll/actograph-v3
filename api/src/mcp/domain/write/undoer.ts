@@ -340,7 +340,10 @@ export class Undoer {
   }
 }
 
-/** Outils qui ne changent que le contenu, sauf un changement de type. */
+/**
+ * Outils qui ne changent que le contenu, sauf un changement de type ou les
+ * réglages du graphe (`touchedDisplay`).
+ */
 const CONTENT_TOOLS: ReadonlySet<string> = new Set([
   'add_readings',
   'edit_readings',
@@ -351,7 +354,9 @@ const CONTENT_TOOLS: ReadonlySet<string> = new Set([
 const leavesDisplay = (row: InterventionRow): boolean =>
   row.kind === 'undo'
     ? row.keptDisplay
-    : row.kind === 'modify' && CONTENT_TOOLS.has(row.tool);
+    : row.kind === 'modify' &&
+      CONTENT_TOOLS.has(row.tool) &&
+      !row.touchedDisplay;
 
 /** Un type a ses propres réglages d'affichage : ils vont avec lui. */
 function sameType(

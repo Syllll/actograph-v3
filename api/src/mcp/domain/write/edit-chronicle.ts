@@ -1,6 +1,6 @@
 /**
  * Modifie la chronique elle-même : nom, description, type, fuseau, annotations,
- * et Fin d'un enregistrement laissé ouvert. Tout tient en une intervention.
+ * réglages du graphe, et Fin d'un enregistrement laissé ouvert. Tout tient en une intervention.
  */
 import {
   CHRONICLE_TIME_BASIS_MODES,
@@ -23,6 +23,7 @@ import {
   toCoreReadings,
   toView,
 } from '../read/chronicle-view';
+import { describeGraphSettings } from '../read/graph-settings';
 import { quote } from '../read/names';
 import {
   Clock,
@@ -36,6 +37,11 @@ import { AnnotationsDraft } from './annotations-draft';
 import { clockFor } from './chronicle-clock';
 import { quoteName } from './confirmations';
 import type { CREATABLE_TYPES } from './create-chronicle';
+import {
+  editGraphSettings,
+  GraphInput,
+  graphUsesTimes,
+} from './graph-settings';
 import { instantReader, InstantReader } from './instants';
 import { Problems } from './problems';
 import { checkDescription, ProtocolDraft } from './protocol-draft';
@@ -56,6 +62,7 @@ export interface EditChronicleInput {
     type?: typeof CREATABLE_TYPES[number];
   };
   annotations?: AnnotationsInput;
+  graph?: GraphInput;
   closeRecording?: { end?: string };
   requestId?: string;
   dryRun?: boolean;
@@ -76,6 +83,7 @@ export async function editChronicle(
       requestId,
       input,
       dryRun,
+      touchesDisplay: input.graph !== undefined,
       summary: () => summary,
     },
     async (manager, before) => {
@@ -115,7 +123,7 @@ class ChronicleEdit {
 
   run() {
     const { input, target, problems, view, draft } = this;
-    const { set = {}, annotations, closeRecording } = input;
+    const { set = {}, annotations, graph, closeRecording } = input;
     this.setTexts(set);
     // Le type d'abord : il décide si la chronique a des dates ou des durées.
     if (set.type !== undefined) this.setType(set.type);
@@ -125,6 +133,7 @@ class ChronicleEdit {
       assertProtocolReadable(view);
       this.editAnnotations(annotations, clock, read);
     }
+    if (graph) this.editGraph(graph, clock, read);
     problems.throwIfAny();
 
     if (closeRecording) {
@@ -295,11 +304,12 @@ class ChronicleEdit {
       this.describeZone(current, clock);
       return { clock, read: instantReader(clock) };
     }
-    const { closeRecording, annotations } = input;
+    const { closeRecording, annotations, graph } = input;
     const usesTimes =
       closeRecording?.end !== undefined ||
       annotations?.add?.length ||
-      annotations?.update?.some(({ at, to }) => at ?? to);
+      annotations?.update?.some(({ at, to }) => at ?? to) ||
+      (graph && graphUsesTimes(graph));
     if (!usesTimes) return { clock: current, read: null };
     const { clock, stored } = clockFor(
       ctx,
@@ -400,6 +410,28 @@ class ChronicleEdit {
     this.sentences.push(`Set the end at ${formatTime(endMs, clock)}`);
   }
 
+  private editGraph(
+    input: GraphInput,
+    clock: Clock,
+    read: InstantReader | null,
+  ): void {
+    const { before, draft, target, problems, warnings } = this;
+    const current = { ...before.meta, ...target.meta };
+    const { meta, changed } = editGraphSettings(input, {
+      meta: current,
+      bounds: draft.session().bounds,
+      clock,
+      read,
+      problems,
+      warnings,
+    });
+    Object.assign(target.meta, meta);
+    this.report.graph = describeGraphSettings({ ...current, ...meta }, clock);
+    if (changed.length) {
+      this.sentences.push(`Changed the graph display: ${changed.join(', ')}`);
+    }
+  }
+
   private editAnnotations(
     input: AnnotationsInput,
     clock: Clock,
@@ -417,11 +449,19 @@ class ChronicleEdit {
     if (!done) return;
     const { addedIds, updated, removed } = done;
     const texts = annotations.changedTexts();
+    const { visible } = annotations.state;
+    const shown = annotations.visibleChanged() ? { visible } : {};
+    if (addedIds.length && !visible) {
+      this.warnings.push(
+        'All the annotations of this chronicle are hidden, so the graph does not show the new ones. "visible": true in "annotations" shows them: ask the user.',
+      );
+    }
     this.report.annotations = {
       added: addedIds.length,
       updated,
       removed,
       total: annotations.state.items.length,
+      ...shown,
       ...Object.fromEntries(texts.map((key) => [`${key}Changed`, true])),
       // Tirés au sort : ceux d'un essai ne seront pas ceux de l'écriture.
       ...(!this.input.dryRun && addedIds.length && { addedIds }),
@@ -430,6 +470,7 @@ class ChronicleEdit {
       [
         `Annotations: ${addedIds.length} added, ${updated} changed, ${removed} removed`,
         ...texts.map((key) => `${key} changed`),
+        ...('visible' in shown ? [visible ? 'all shown' : 'all hidden'] : []),
       ].join(', '),
     );
   }

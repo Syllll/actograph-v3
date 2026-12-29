@@ -6,9 +6,12 @@
 import {
   ANNOTATIONS_META_KEY,
   AnnotationItem,
+  AnnotationRow,
   AnnotationsState,
+  coveredRows,
   followObservableChange,
   followReadingMove,
+  isAnnotationRow,
   isContinuousCategory,
   readAnnotations,
   readingsToRanges,
@@ -46,7 +49,7 @@ export class AnnotationsDraft {
   }
 
   private get anchored(): boolean {
-    return this.state.items.some(({ row }) => row);
+    return this.state.items.some((item) => coveredRows(item).length > 0);
   }
 
   private each(update: (state: AnnotationsState) => AnnotationsState): void {
@@ -67,15 +70,22 @@ export class AnnotationsDraft {
       if (category && !targets.has(key)) targets.set(key, toMs);
     }
     this.each((state) => {
-      const [{ at, to, row }] = state.items;
-      const categoryId = row?.categoryId;
-      if (!categoryId) return state;
+      const [item] = state.items;
+      const { at, to } = item;
+      const covered = coveredRows(item).flatMap(
+        ({ categoryId }) => categoryId ?? [],
+      );
       const own = [at, ...(to === undefined ? [] : [to])]
-        .map((fromMs) => ({
-          categoryId,
-          fromMs,
-          toMs: targets.get(`${categoryId} ${fromMs}`) ?? fromMs,
-        }))
+        .flatMap((fromMs) => {
+          // Plusieurs catégories couvertes : la première dont un relevé bouge.
+          const categoryId = covered.find((id) =>
+            targets.has(`${id} ${fromMs}`),
+          );
+          const toMs = targets.get(`${categoryId} ${fromMs}`);
+          return categoryId === undefined || toMs === undefined
+            ? []
+            : [{ categoryId, fromMs, toMs }];
+        })
         // Vers l'avant, la fin d'une zone part d'abord : jamais inversée.
         .sort((a, b) =>
           a.toMs > a.fromMs ? b.fromMs - a.fromMs : a.fromMs - b.fromMs,
@@ -145,9 +155,11 @@ export class AnnotationsDraft {
     this.state = {
       ...this.state,
       items: this.state.items.map((item) =>
-        item.row?.observableId && fromIds.has(item.row.observableId)
-          ? { ...item, row: { ...item.row, observableId: to.id } }
-          : item,
+        withRows(item, (row) =>
+          row.observableId && fromIds.has(row.observableId)
+            ? { ...row, observableId: to.id }
+            : row,
+        ),
       ),
     };
   }
@@ -158,12 +170,14 @@ export class AnnotationsDraft {
     const homes = new Map(
       protocol.observables().map(({ item, category }) => [item.id, category]),
     );
-    const items = this.state.items.map((item): AnnotationItem => {
-      const home = homes.get(item.row?.observableId ?? '');
-      return item.row && home && home.id !== item.row.categoryId
-        ? { ...item, row: { ...item.row, categoryId: home.id } }
-        : item;
-    });
+    const items = this.state.items.map((item) =>
+      withRows(item, (row) => {
+        const home = homes.get(row.observableId ?? '');
+        return home && home.id !== row.categoryId
+          ? { ...row, categoryId: home.id }
+          : row;
+      }),
+    );
     this.state = reconcileAnnotationRows(
       { ...this.state, items },
       protocol.items,
@@ -188,12 +202,41 @@ export class AnnotationsDraft {
     );
   }
 
+  /** Annotations montrées ou masquées toutes ensemble. */
+  visibleChanged(): boolean {
+    return this.initial.visible !== this.state.visible;
+  }
+
   /** Clé de `meta` à écrire, ou rien si les annotations n'ont pas changé. */
   metaChange(): Record<string, unknown> {
-    return this.changed() || this.changedTexts().length
+    return this.changed() || this.changedTexts().length || this.visibleChanged()
       ? { [ANNOTATIONS_META_KEY]: writeAnnotations(this.state) }
       : {};
   }
+}
+
+/**
+ * Change la ligne visée et celles que couvre une zone. Deux lignes couvertes qui
+ * désignent alors le même observable n'en font plus qu'une.
+ */
+function withRows(
+  item: AnnotationItem,
+  change: (row: AnnotationRow) => AnnotationRow,
+): AnnotationItem {
+  const { row, rows } = item;
+  const next = { ...item, ...(row && { row: change(row) }) };
+  if (!Array.isArray(rows)) return next;
+  const seen = new Set<string>();
+  next.rows = rows.flatMap((other: unknown) => {
+    // Une ligne non comprise est gardée telle quelle.
+    if (!isAnnotationRow(other)) return [other as AnnotationRow];
+    const changed = change(other);
+    const { observableId } = changed;
+    if (observableId && seen.has(observableId)) return [];
+    if (observableId) seen.add(observableId);
+    return [changed];
+  });
+  return next;
 }
 
 const categoriesByName = (protocol: ProtocolDraft) =>
