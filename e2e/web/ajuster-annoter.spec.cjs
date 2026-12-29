@@ -299,6 +299,44 @@ test('Annoter : une bulle est retrouvée après rechargement, et l’interrupteu
   expect(unexpected).toEqual([]);
 });
 
+test('Annoter : une flèche couvre deux catégories ; « Tout afficher » ramène un temps étiré à la vue', async ({ page }) => {
+  const { name, unexpected } = await openChronicle(page, 745);
+  const zone = async () => (await observationNamed(page, name)).meta.annotations?.items[0];
+  const rows = async () => (await zone())?.rows?.map(row => [row.category, row.observable].filter(Boolean).join(' '));
+  await page.getByTestId('graph-tool-adjust').click();
+  await page.getByTestId('adjust-consent-accept').click();
+  const top = await markOf(page, 'Cuisine');
+  const bottom = await markOf(page, 'Appel');
+
+  await page.getByTestId('graph-tool-annotate').click();
+  await page.getByTestId('graph-annotation-zone').click();
+  await page.getByTestId('graph-annotation-style').click();
+  await page.getByTestId('annotation-shape-arrow').click();
+  await page.keyboard.press('Escape');
+  await page.mouse.move(top.x, top.y);
+  await page.mouse.down();
+  await page.mouse.move((top.x + bottom.x) / 2, bottom.y, { steps: 4 });
+  await page.mouse.move(bottom.x, bottom.y, { steps: 4 });
+  await page.mouse.up();
+  await page.getByTestId('annotation-editor').locator('textarea').fill('Service');
+  await page.getByTestId('annotation-validate').click();
+  await expect.poll(rows).toEqual(['Lieu', 'Signes']);
+
+  // Un temps très étiré sort de la vue ; « Tout afficher » le ramène à sa largeur.
+  const showAll = page.locator('[data-test=time-range-show-all]');
+  await expect(showAll).toBeDisabled();
+  await page.getByTestId('graph-display-menu').click();
+  const stretch = await page.locator('.graph-display-menu .q-slider[aria-label="Étirer l\'axe du temps"]').boundingBox();
+  await page.mouse.click(stretch.x + stretch.width - 2, stretch.y + stretch.height / 2);
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await observationNamed(page, name)).meta.graphXStretch).toBe(3);
+  await showAll.click();
+  await expect.poll(async () => (await observationNamed(page, name)).meta.graphXStretch).toBeLessThan(1.5);
+  await expect(showAll).toBeDisabled();
+  expect((await zone()).rows).toHaveLength(2);
+  expect(unexpected).toEqual([]);
+});
+
 test('Annoter : forme et couleur choisies, annotation masquée puis retrouvée dans la liste, synthèse gardée', async ({ page }) => {
   const { name, unexpected } = await openChronicle(page, 740);
   const saved = async () => (await observationNamed(page, name)).meta.annotations;

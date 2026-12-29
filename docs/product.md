@@ -150,6 +150,7 @@ Trois outils, sur la page Graphe et dans l'Atelier : **Consulter** ne modifie ri
 
 **Annoter**
 - Poser une bulle avec une flèche, une infobulle qui s'ouvre au survol, ou une zone colorée avec un titre.
+- Étendre une zone ou une flèche sur une ou plusieurs catégories, ou sur quelques observables, en tirant ses bords.
 - Choisir la forme (cadre, bulle de parole, nuage, éclat, texte seul, zone, flèche d'épisode) et la couleur. Elles n'ont pas de sens imposé : chacun peut leur donner un nom, par exemple « Verbatims ».
 - Masquer une annotation sans la supprimer, pour garder un graphe de travail complet et en sortir une image allégée.
 - Ouvrir la liste des annotations à côté du graphe : les relire par heure, forme ou couleur, les corriger, écrire sa synthèse, tout copier dans un document.

@@ -211,12 +211,12 @@ export const NOTE_SHAPES: Record<NoteShape, NoteShapeSpec> = {
   },
 };
 
-/** Avancée et débord de la pointe d'une flèche qui prend la hauteur de ses lignes : ils grandissent avec elle. */
+/** Pointe d'une flèche qui prend la hauteur de ses lignes : le débord reste court, pour que le corps les couvre. */
 export function tallArrowHead({ left, top, right, bottom }: ScreenRect): { head: number; flare: number } {
   const height = bottom - top;
   return {
     head: Math.min(clamp(height * 0.4, BLOCK_ARROW_HEAD_PX, 40), (right - left) * 0.6),
-    flare: Math.min(clamp(height * 0.14, BLOCK_ARROW_FLARE_PX, 18), height / 4),
+    flare: Math.min(clamp(height * 0.08, BLOCK_ARROW_FLARE_PX, 10), height / 4),
   };
 }
 

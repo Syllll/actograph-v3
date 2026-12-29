@@ -88,7 +88,7 @@ Après chaque action, un message dit pendant six secondes ce qui a été écrit,
 - Note en **bulle** (par défaut) ou en **infobulle** : une pastille, le texte au survol ou au toucher, dans les trois outils. À l'export et sur mobile, elle est dessinée comme une bulle.
 - Sous-outil « Bulle » : toucher un point vide pose la note. « Zone » : prendre la main puis glisser (largeur minimale `ZONE_MIN_WIDTH_PX`, 6 px). L'éditeur (`AnnotationEditor.vue`) s'ouvre près du point, en bas d'écran en fenêtre étroite. Le bouton principal est « Valider ». Toute autre fermeture (Échap, clic à côté, Ctrl+Entrée) valide aussi, pour ne jamais perdre un texte. Si l'enregistrement échoue, l'éditeur se rouvre avec le texte saisi.
 - **Sans texte, pas d'annotation** : une création fermée vide n'est pas écrite ; vider le texte d'une annotation existante la supprime (annulable).
-- On déplace la bulle (décalage), la pointe (nouvel ancrage) et les bords d'une zone avec la même prise en main que dans Ajuster.
+- On déplace la bulle (décalage), la pointe (nouvel ancrage), les bords et les coins d'une zone avec la même prise en main que dans Ajuster.
 - Une note neuve est décalée de 56 px au-dessus de sa pointe.
 - Dans Consulter et Ajuster, les annotations sont affichées et ne se modifient pas. L'interrupteur du menu « Affichage » les affiche ou les masque ; choisir Annoter les affiche. Sur une chronique en lecture seule, ce choix reste local à la session.
 
@@ -99,15 +99,32 @@ Une annotation a une forme et une couleur, choisies avant de la poser (menu du b
 | Sorte | Formes (la première est celle par défaut) |
 |---|---|
 | Note | `frame` cadre et flèche, `speech` bulle de parole, `cloud` nuage, `burst` éclat, `text` texte sans cadre |
-| Zone | `band` zone colorée sur toute la ligne, `arrow` flèche, `span` double flèche |
+| Zone | `band` zone colorée, `arrow` flèche, `span` double flèche |
 
 Huit couleurs (`ANNOTATION_COLORS`), `yellow` par défaut : une chronique d'avant garde le même aspect.
 
-- Une flèche ou une double flèche a sa propre hauteur : elle se pose et se déplace verticalement, y compris au-dessus et au-dessous du tracé. Son texte est dedans s'il y tient, à côté sinon.
+- Le texte d'une flèche est dedans s'il y tient, à côté sinon.
 - Dans le graphe d'un projet, une chronique réserve la place des bulles et des flèches posées sous son tracé (`annotation-extent.ts`) : elles ne couvrent pas la chronique suivante.
 - Une note au texte long s'élargit (340 px, 14 lignes) pour rester lisible en entier. C'est le seul changement d'aspect d'une chronique d'avant : une note qui se terminait par « … » montre désormais la suite.
 - Pendant la saisie, le graphe montre l'annotation telle qu'elle sera.
 - Ajouter une forme : `ANNOTATION_SHAPES` (core), son tracé dans `annotation-shapes.ts` (moteur), son icône dans `use-annotation-names.ts` et ses noms dans les deux langues.
+
+### Hauteur d'une zone
+
+Une zone, quelle que soit sa forme, **couvre des lignes** : une catégorie, plusieurs, ou une partie de leurs observables. Elle va de la plus haute à la plus basse et suit le graphe quand l'ordre, la hauteur ou le mode des catégories change.
+
+| Geste | Résultat |
+|---|---|
+| Tracer sur une ou plusieurs catégories | La zone couvre ces catégories en entier |
+| Glisser le bord haut ou bas, ou un coin | Il s'arrête aux limites des observables ; une catégorie en frise compte en entier |
+| Glisser la zone par son texte | Elle change de lignes : par catégories si elle en couvre d'entières, par observables sinon |
+| Emmener une flèche hors du tracé | Elle quitte ses lignes et prend une hauteur libre |
+
+- **Hauteur libre** : flèche commencée au-dessus ou au-dessous du tracé, double flèche tracée sur une seule catégorie (un simple trait) et toute flèche posée avant la 3.8.0. Tirer son bord haut ou bas lui fait couvrir des lignes.
+- Une bande tracée hors des lignes prend tout le tracé.
+- Une ligne masquée ou supprimée est ignorée et gardée : la zone la retrouve si elle revient. Si plus aucune n'est affichée, la zone ne l'est pas non plus.
+- Avec le sous-outil « Bulle », toucher le bord haut ou bas d'une zone y pose une bulle : ce bord suit une ligne du graphe.
+- Règles pures : `zone-rows.ts` ; lignes à l'écran : `plot-rows.ts` (`getPlotRows`).
 
 ### Masquer et liste des annotations
 
@@ -121,7 +138,7 @@ Un champ de la liste est enregistré quand on le quitte. Si l'enregistrement éc
 
 En lecture seule, la liste se range et se copie, rien ne s'y modifie.
 
-**Ancrage.** Un instant, plus une ligne (catégorie et, si possible, observable) ou, à défaut, une hauteur relative. La position verticale suit le mode d'affichage du moment : ligne de l'observable, bandeau, haut de la zone, haut du trait. Catégorie masquée ou supprimée : l'annotation n'est pas affichée et reste dans le fichier. La ligne est désignée par identifiant **et** par nom : `.jchronic` retire les identifiants, `reconcileAnnotationRows` les retrouve par le nom et met à jour les noms après un renommage.
+**Ancrage.** Un instant, plus une ligne (catégorie et, si possible, observable) ou, à défaut, une hauteur relative. La position verticale suit le mode d'affichage du moment : ligne de l'observable, bandeau, haut de la zone, haut du trait. Catégorie masquée ou supprimée : l'annotation n'est pas affichée et reste dans le fichier. La ligne est désignée par identifiant **et** par nom : `.jchronic` retire les identifiants, `reconcileAnnotationRows` les retrouve par le nom et met à jour les noms après un renommage, pour la ligne d'ancrage comme pour les lignes couvertes par une zone.
 
 ## Format de `meta`
 
@@ -138,6 +155,10 @@ L'API fusionne `meta` au premier niveau : chaque clé est toujours réécrite en
     { "id": "a_p0q1r7", "kind": "zone", "at": 1798120000000, "to": 1798120600000,
       "row": { "categoryId": "12", "category": "Lieu" }, "text": "Préparation",
       "shape": "arrow", "color": "green", "hidden": true, "offset": { "dx": 0, "dy": 40 } },
+    { "id": "a_r4", "kind": "zone", "at": 1798120000000, "to": 1798120600000,
+      "row": { "categoryId": "12", "category": "Lieu" },
+      "rows": [{ "categoryId": "12", "category": "Lieu" }, { "categoryId": "14", "category": "Posture" }],
+      "text": "Deux catégories" },
     { "id": "a_z8", "kind": "note", "at": 1798120000000, "y": 0.4, "text": "Sans ligne" }
   ],
   "summary": "Texte écrit par l'utilisateur",
@@ -150,7 +171,8 @@ L'API fusionne `meta` au premier niveau : chaque clé est toujours réécrite en
 }
 ```
 
-- `at`, `to` : millisecondes dans le repère des relevés. `offset` : décalage du centre de la bulle par rapport à la pointe, en pixels écran ; pour une flèche ou une double flèche, seul `dy` compte.
+- `at`, `to` : millisecondes dans le repère des relevés. `offset` : décalage du centre de la bulle par rapport à la pointe, en pixels écran ; pour une flèche ou une double flèche, seul `dy` compte : il donne sa hauteur libre, une flèche sans `offset` prend la hauteur de ses lignes.
+- `rows` : lignes couvertes par une zone, chacune une catégorie entière ou un observable (`coveredRows`). Absent : toute la catégorie de `row`. `row` est toujours la première de la liste, la seule que lit une version antérieure à la 3.8.0.
 - `shape`, `color`, `hidden`, `summary` et `legend` sont facultatifs et n'ont pas changé `v` : une version antérieure les ignore, les garde à l'écriture, et montre toutes les annotations avec l'aspect d'origine, masquées comprises.
 - Lecture tolérante : champs, sortes et valeurs facultatives non compris sont conservés à l'écriture, un identifiant en double en reçoit un autre ; `v` supérieur à 1 met les annotations en lecture seule. Les valeurs par défaut (`show`, `offset`) ne sont pas écrites à la lecture ; `resolveAnnotationsForGraph` les applique.
 - Les listes de chroniques de l'API retirent `meta.originalReadings` ; l'ouverture d'une chronique la renvoie. L'API refuse de remplacer une copie déjà enregistrée.

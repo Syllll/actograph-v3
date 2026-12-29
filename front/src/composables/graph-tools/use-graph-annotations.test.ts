@@ -220,6 +220,33 @@ describe('annotations du graphe', () => {
     expect(items()[0]).not.toHaveProperty('y');
   });
 
+  it('une zone garde les lignes couvertes, en change, puis quitte le tracé', async () => {
+    const lieu = { categoryId: 'c1', category: 'Lieu' };
+    const salon = { ...lieu, observableId: 'o1', observable: 'Salon' };
+    const { events, shown } = attach();
+    mockStyle.value = { shape: 'arrow', color: 'blue' };
+    events.emit('annotationCreate', {
+      kind: 'zone', atMs: 500, toMs: 900, rows: [{ categoryId: 'c1', observableName: 'Salon' }, { categoryId: 'c1' }], client,
+    });
+    await flush();
+    expect(shown()[0]).toHaveLength(1);
+    mockEditor?.close({ text: 'Service' });
+    await flush();
+    expect(items()[0]).toMatchObject({ kind: 'zone', shape: 'arrow', row: salon, rows: [salon, lieu] });
+    const { id } = items()[0];
+    events.emit('annotationChange', { id, patch: { rows: [{ categoryId: 'c1' }] } });
+    await flush();
+    expect(items()[0]).toMatchObject({ row: lieu });
+    expect(items()[0].row).not.toHaveProperty('observable');
+    events.emit('annotationChange', {
+      id, patch: { rows: null, categoryId: null, observableName: null, yRatio: 1, offset: { dx: 0, dy: 30 } },
+    });
+    await flush();
+    expect(items()[0]).toMatchObject({ y: 1, offset: { dx: 0, dy: 30 } });
+    expect(items()[0]).not.toHaveProperty('row');
+    expect(items()[0]).not.toHaveProperty('rows');
+  });
+
   it('hors de l’outil Annoter ou en lecture seule, rien n’est écrit et le graphe est resynchronisé', async () => {
     mockState.sharedState.currentObservation = { id: 7, meta: stored() };
     mockTool.value = 'view';

@@ -42,7 +42,7 @@ Quand l'Atelier a besoin d'une variante, la brique reçoit une **option généra
 | Brique | Option | Défaut | Rôle |
 |---|---|---|---|
 | Moteur (`PixiApp`), `GraphCore` | `setWheelZoomsTimeRange` / `wheel-zooms-time` | faux (zoom caméra) | La molette émet `wheelTimeRange` : plage de temps resserrée autour du pointeur, appliquée par `setTimeRange` |
-| Moteur, `GraphCore`, `TimeRangeSlider` | événement `viewMoved`, `fitView()`, prop `viewChanged`, événement `show-all` | | « Tout afficher » actif quand la vue a bougé à la main et la recadre (vaut aussi pour la page Graphe) |
+| Moteur, `GraphCore`, `TimeRangeSlider` | événements `viewMoved` et `timeFit`, `fitView()`, prop `viewChanged`, événement `show-all` | | « Tout afficher » actif quand la vue a bougé à la main ou ne montre pas tout, et la recadre (vaut aussi pour la page Graphe) |
 | Moteur, `GraphCore` | `setVerticalAlign('top')` / `align-top` | centré | Graphe moins haut que sa zone ancré en haut |
 | Moteur, `GraphCore` | `setVerticalLineLabelsAlways` / `event-labels-always` | faux | Noms des traits verticaux gardés sans étiquettes de frise |
 | Moteur | `hitTestEventAt` | | Événement sous un point : trait vertical ou son nom (utilisé par `adjust-tap`) |

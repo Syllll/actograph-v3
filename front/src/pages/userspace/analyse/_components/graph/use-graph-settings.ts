@@ -379,6 +379,8 @@ export const useGraphSettings = () => {
       } as typeof observation.sharedState.currentObservation;
       persistGraphMetaQueue.schedule(current.id, patch, persistObservationGraphMeta);
     },
+    /** Le réglage montre l'étirement dessiné, réduit par un cadrage ; rien n'est enregistré. */
+    showTimeStretch: (x: number) => { axisStretch.x = x; },
     setAxisStretch: (next: { x?: number; y?: number }) => {
       axisStretch.x = next.x ?? axisStretch.x;
       axisStretch.y = next.y ?? axisStretch.y;

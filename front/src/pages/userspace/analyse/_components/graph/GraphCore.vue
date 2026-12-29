@@ -60,7 +60,7 @@
     :time-zone="observationTimeZone"
     :date-only="timeDisplayFormat === TimeDisplayFormatEnum.DateOnly"
     :disable="graphControlsDisabled"
-    :view-changed="viewMoved || undefined"
+    :view-changed="viewChanged || undefined"
     @update:model-value="methods.previewTimeRange"
     @change="methods.setTimeRange"
     @show-all="fitView"
@@ -71,7 +71,7 @@
 
 <script lang="ts">
 import { computed, defineComponent, onUnmounted, ref, watch, type PropType } from 'vue';
-import type { PixiApp } from '@actograph/graph';
+import type { GraphTimeFit, PixiApp } from '@actograph/graph';
 import { useGraph } from './use-graph';
 import { useGraphToolsAttachment } from 'src/composables/graph-tools/use-graph-tools-attachment';
 import type { GraphSettings } from './use-graph-settings';
@@ -146,6 +146,13 @@ export default defineComponent({
     // Vue changée à la main (molette, déplacement) : « Tout afficher » la recadre.
     const viewMoved = ref(false);
     const onViewMoved = (moved: boolean) => { viewMoved.value = moved; };
+    // Temps trop étiré ou canevas rétréci : « Tout afficher » recadre aussi. Le réglage montre l'étirement dessiné.
+    const cutOff = ref(false);
+    const onTimeFit = (fit: GraphTimeFit) => {
+      cutOff.value = !fit.whole;
+      props.settings.methods.showTimeStretch(fit.stretchX);
+    };
+    const viewChanged = computed(() => viewMoved.value || cutOff.value);
     const onWheelTimeRange = (range: { start: Date; end: Date } | null) => {
       props.settings.methods.setTimeRange(range ? { startMs: range.start.getTime(), endMs: range.end.getTime() } : null);
     };
@@ -155,25 +162,39 @@ export default defineComponent({
       const previousApp = previous?.[0] ?? null;
       if (previousApp && previousApp !== app) {
         previousApp.events.off('viewMoved', onViewMoved);
+        previousApp.events.off('timeFit', onTimeFit);
         previousApp.events.off('wheelTimeRange', onWheelTimeRange);
       }
       if (!app) return;
       app.events.off('viewMoved', onViewMoved);
+      app.events.off('timeFit', onTimeFit);
       app.events.off('wheelTimeRange', onWheelTimeRange);
       app.events.on('viewMoved', onViewMoved);
+      app.events.on('timeFit', onTimeFit);
       app.events.on('wheelTimeRange', onWheelTimeRange);
       // Moteurs simulés des tests : méthodes facultatives.
       app.setWheelZoomsTimeRange?.(wheelZoomsTime);
       app.setVerticalAlign?.(alignTop ? 'top' : 'center');
       app.setVerticalLineLabelsAlways?.(eventLabelsAlways);
       viewMoved.value = app.isViewMoved?.() ?? false;
+      const fit = app.getTimeFit?.();
+      if (fit) onTimeFit(fit);
+      else cutOff.value = false;
     }, { immediate: true });
     onUnmounted(() => {
       pixiApp.value?.events.off('viewMoved', onViewMoved);
+      pixiApp.value?.events.off('timeFit', onTimeFit);
       pixiApp.value?.events.off('wheelTimeRange', onWheelTimeRange);
     });
-    const fitView = () => {
-      if (viewMoved.value) void pixiApp.value?.fitView?.();
+    const fitView = async () => {
+      const app = pixiApp.value;
+      if (!viewChanged.value || !app) return;
+      await app.fitView?.();
+      // Un étirement ramené à la largeur de la vue devient le réglage de la chronique.
+      const x = app.getTimeFit?.()?.stretchX;
+      if (app === pixiApp.value && x !== undefined && x !== graph.sharedState.axisStretch.x) {
+        props.settings.methods.setAxisStretch({ x });
+      }
     };
 
     // Outils (Consulter, Ajuster, Annoter), annotations et tracé d'origine.
@@ -208,7 +229,7 @@ export default defineComponent({
       canvasRef,
       eventPanel,
       hasReadingsAfterLastStop,
-      viewMoved,
+      viewChanged,
       fitView,
       closeMenusOnPress,
     };

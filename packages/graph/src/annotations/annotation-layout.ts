@@ -193,7 +193,9 @@ function visibleSpan(item: ResolvedAnnotation, env: LayoutEnvironment): {
   const left = Math.max(start, plot.left);
   const right = Math.min(end, plot.right);
   if (right <= left) return null;
-  return { left, right, startX: start === left ? start : null, endX: end === right ? end : null };
+  // Un instant posé au bord du tracé est arrondi à la milliseconde : il peut le dépasser d'une fraction de pixel.
+  const isShown = (x: number, edge: number) => Math.abs(x - edge) < 0.5;
+  return { left, right, startX: isShown(start, left) ? left : null, endX: isShown(end, right) ? right : null };
 }
 
 const boxAt = (left: number, top: number, width: number, height: number): ScreenRect =>
@@ -276,9 +278,12 @@ function zoneText(
     return { lines, textRect: underLine(line, Math.ceil(width), lines.length * lineHeight, env) };
   }
   const { head, flare } = tallArrowHead(rect);
-  const room = rect.right - rect.left - 2 * EPISODE_PADDING_PX - head / 2;
   const maxLines = Math.min(EPISODE_MAX_LINES, Math.floor((rect.bottom - rect.top - 2 * flare) / lineHeight));
-  const rooms = arrowTextRooms(room, maxLines);
+  // À mi-hauteur, le texte peut avancer dans la pointe : d'autant moins qu'il a de lignes.
+  const rooms = Array.from({ length: maxLines }, (_, index) => index + 1).flatMap((count) => {
+    const slope = head * Math.min(1, count * lineHeight / (rect.bottom - rect.top));
+    return arrowTextRooms(rect.right - rect.left - 2 * EPISODE_PADDING_PX - slope, count).slice(0, -1);
+  }).concat(arrowTextRooms(0, 0));
   const { lines, width, room: chosen } = texts.wrapToFit(item.id, item.text, fontSize, rooms);
   const height = lines.length * lineHeight;
   return {
