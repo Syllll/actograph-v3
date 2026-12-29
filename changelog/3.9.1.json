@@ -1,0 +1,33 @@
+{
+  "version": "3.9.1",
+  "date": "2026-12-29",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "Des annotations plus lisibles sur le graphe",
+    "summary": [
+      "Les titres des zones s’affichent sur plusieurs lignes et les flèches pleines couvrent toute la hauteur choisie.",
+      "Sous Windows, le connecteur de votre assistant IA peut rester ouvert pendant les mises à jour d’ActoGraph."
+    ],
+    "details": {
+      "fixed": [
+        "Dans une zone colorée, le titre garde vos retours à la ligne et s’adapte à la largeur visible, à l’écran comme à l’export. Les points de suspension n’apparaissent que si la hauteur manque.",
+        "Le corps d’une flèche pleine couvre toutes les lignes sélectionnées. Seule la pointe dépasse légèrement en haut et en bas.",
+        "Sous Windows, si votre assistant utilise encore ActoGraph-v3.exe ou ActoGraph Test.exe, ouvrez Préférences puis Assistants IA. Copiez la valeur de « command », remplacez uniquement cette valeur dans les réglages de l’assistant et relancez-le une fois. Gardez votre clé."
+      ]
+    }
+  },
+  "en": {
+    "title": "Easier-to-read graph annotations",
+    "summary": [
+      "Zone titles now span multiple lines and filled arrows cover the full height you select.",
+      "On Windows, your AI assistant’s connector can stay open while ActoGraph updates."
+    ],
+    "details": {
+      "fixed": [
+        "Titles in colored zones keep your line breaks and wrap to fit the visible width, both on screen and in exports. An ellipsis appears only when there is no room for another line.",
+        "The body of a filled arrow covers all selected rows. Only the arrowhead extends slightly above and below them.",
+        "On Windows, if your assistant still uses ActoGraph-v3.exe or ActoGraph Test.exe, open Preferences, then AI Assistants. Copy the “command” value, replace only that value in your assistant’s settings and restart the assistant once. Keep your existing key."
+      ]
+    }
+  }
+}
