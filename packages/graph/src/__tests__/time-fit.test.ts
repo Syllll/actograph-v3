@@ -104,6 +104,9 @@ describe('« Tout afficher » avec un temps étiré', () => {
     expect(engine.getTimeFit()).toEqual({ whole: true, stretchX: x });
     await run(() => engine.setAxisStretch({ x: 2 }));
     expect(engine.getTimeFit()).toEqual({ whole: false, stretchX: 2 });
+    await run(() => engine.fitView());
+    await run(() => engine.setAxisStretch({ x: 2 }, { chosen: true }));
+    expect(engine.getTimeFit()).toEqual({ whole: false, stretchX: 2 });
   });
 
   it('une vue zoomée à la main garde sa place quand le canevas change de taille', async () => {

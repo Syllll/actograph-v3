@@ -3,7 +3,7 @@ import { ProtocolItemTypeEnum } from '../../enums';
 import type { IProtocolItem } from '../../types';
 import {
   addAnnotation, annotationsToTable, coveredRows, followObservableChange, followReadingMove, mergeAnnotations,
-  readAnnotations, reconcileAnnotationRows, resolveAnnotationsForGraph, updateAnnotation, writeAnnotations,
+  missingCoveredRows, readAnnotations, reconcileAnnotationRows, resolveAnnotationsForGraph, updateAnnotation, writeAnnotations,
   type AnnotationRow, type AnnotationsState,
 } from '../../annotations';
 
@@ -53,6 +53,13 @@ describe('covered rows', () => {
     expect(rowsOf(zone({ rows }))).toEqual([{ categoryId: 'c2' }]);
   });
 
+  it('does not grow to the whole category when one of its observables is deleted', () => {
+    const covering = state(zone({ rows: [{ category: 'Posture', observable: 'Accroupi' }, DEBOUT, { category: 'Son' }] }));
+    expect(resolveAnnotationsForGraph(covering, PROTOCOL)[0]!.rows).toEqual([{ categoryId: 'c2', observableName: 'Debout' }]);
+    expect(missingCoveredRows(covering.items[0]!, PROTOCOL).map(({ category, observable }) => observable ?? category))
+      .toEqual(['Accroupi', 'Son']);
+  });
+
   it('ignores what it does not understand and writes it back', () => {
     const item = zone({ rows: [{ name: '?' }, DEBOUT, 3] });
     expect(rowsOf(item)).toEqual([{ categoryId: 'c2', observableName: 'Debout' }]);
@@ -80,6 +87,13 @@ describe('writing covered rows', () => {
   it('keeps `row` on the first covered row, for the versions that only read it', () => {
     const added = addAnnotation(state(), { kind: 'zone', at: 1, to: 2, text: 'a', rows: [DEBOUT, LIEU] });
     expect(added.ok && added.state.items[0]).toMatchObject({ row: DEBOUT, rows: [DEBOUT, LIEU] });
+  });
+
+  it('keeps both ends of a list that is too long', () => {
+    const rows = Array.from({ length: 250 }, (_, i) => ({ category: 'Lieu', observable: `o${i}` }));
+    const added = addAnnotation(state(), { kind: 'zone', at: 1, to: 2, text: 'a', rows });
+    const saved = (added.ok && added.state.items[0]!.rows) || [];
+    expect([saved.length, saved[0]!.observable, saved[199]!.observable]).toEqual([200, 'o0', 'o249']);
   });
 
   it('leaves its free height for the height of the rows', () => {

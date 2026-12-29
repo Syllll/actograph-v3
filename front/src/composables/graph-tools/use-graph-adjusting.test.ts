@@ -97,6 +97,8 @@ function fakePixiApp() {
     getMsPerPixel: () => 10,
     getZoomLevel: jest.fn(() => 1),
     isViewMoved: jest.fn(() => false),
+    getAxisStretch: jest.fn(() => ({ x: 1, y: 1 })),
+    getTimeFit: jest.fn(() => ({ whole: true, stretchX: 1 })),
     fitView: jest.fn(async () => undefined),
     hitTestAtClient: jest.fn((): Item | null => null),
     hitTestEventAt: jest.fn((): Item | null => null),
@@ -367,6 +369,15 @@ describe('toucher : points trop rapprochés', () => {
   it('avec la loupe : part de ce qui est visible, puis remet la vue à plat', async () => {
     app.getZoomLevel.mockReturnValue(2);
     app.isViewMoved.mockReturnValue(true);
+    choose({ kind: 'zoom' });
+    await tap({ kind: 'dense', id: 'id:4' });
+    expect(setRange).toHaveBeenCalledWith({ startMs: at(4.75), endMs: at(7.25) });
+    expect(app.fitView).toHaveBeenCalledTimes(1);
+  });
+
+  it('avec un temps étiré au-delà de la vue : part de ce qui est visible, puis recadre', async () => {
+    app.getAxisStretch.mockReturnValue({ x: 2, y: 1 });
+    app.getTimeFit.mockReturnValue({ whole: false, stretchX: 2 });
     choose({ kind: 'zoom' });
     await tap({ kind: 'dense', id: 'id:4' });
     expect(setRange).toHaveBeenCalledWith({ startMs: at(4.75), endMs: at(7.25) });

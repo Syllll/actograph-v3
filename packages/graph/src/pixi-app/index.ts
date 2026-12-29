@@ -1476,9 +1476,9 @@ export class PixiApp {
   /** Plus grand étirement du temps, au plus celui choisi, qui tient dans la vue sans réduire les lignes. */
   private wholeTimeStretch(): number {
     const wanted = this.wantedStretchX;
-    const least = Math.min(1, wanted);
-    let lower = least;
-    const scale = this.fitScaleAt(least) - 1e-6;
+    if (wanted <= 1) return wanted;
+    let lower = 1;
+    const scale = this.fitScaleAt(lower) - 1e-6;
     if (this.fitScaleAt(wanted) >= scale) return wanted;
     let upper = wanted;
     while (upper - lower > 0.005) {
@@ -1487,7 +1487,7 @@ export class PixiApp {
       else upper = middle;
     }
     // Au centième, valeur montrée dans les réglages.
-    return Math.max(least, Math.floor(lower * 100) / 100);
+    return Math.floor(lower * 100) / 100;
   }
 
   /** Avant un cadrage : étirement du temps à dessiner. Rend vrai s'il change. */
@@ -1504,8 +1504,12 @@ export class PixiApp {
   }
 
   private updateTimeFit(): void {
+    // Une vue d'export est provisoire.
+    if (this.exportInProgress) return;
+    // Avec les étiquettes, le cadrage qui vient d'être calculé compte déjà l'étirement.
+    const fitScale = this.usesAxisLabelBounds() ? this.fitViewport.scaleX : this.fitScaleAt(this.axisStretch.x);
     const next = {
-      whole: this.fitScaleAt(this.axisStretch.x) >= this.zoomState.scale - 1e-4,
+      whole: fitScale >= this.zoomState.scale - 1e-4,
       stretchX: this.axisStretch.x,
     };
     if (next.whole === this.timeFit?.whole && next.stretchX === this.timeFit.stretchX) return;
@@ -2687,20 +2691,21 @@ export class PixiApp {
    * par-dessus le zoom uniforme existant (pan/molette/+-, inchangé).
    * Redessine les axes/données pour appliquer axisStretch aux marques monde
    * (ticks, frises) ; les labels d'axe sont en screen-space (AxisLabelOverlay).
+   * `chosen` : geste de la personne, et non réglage relu.
    * Passer `{ redraw: false }` pour mettre à jour le stretch sans peindre
    * (redrawFromObservation appelle toujours draw() après setData).
    */
   public setAxisStretch(
     next: { x?: number; y?: number },
-    options?: { redraw?: boolean },
+    options?: { redraw?: boolean; chosen?: boolean },
   ): Promise<void> {
     const prevX = this.axisStretch.x;
     const prevY = this.axisStretch.y;
 
     if (typeof next.x === 'number' && Number.isFinite(next.x)) {
       const wanted = Math.max(this.axisStretch.minStretch, Math.min(this.axisStretch.maxStretch, next.x));
-      // Le même choix redit (nouvelle lecture des réglages) ne défait pas un cadrage.
-      if (wanted !== this.wantedStretchX) {
+      // Le même réglage relu ne défait pas un cadrage ; le même choisi de nouveau, si.
+      if (options?.chosen || wanted !== this.wantedStretchX) {
         this.wantedStretchX = wanted;
         if (wanted !== prevX) this.keepsWholeTime = null;
         this.axisStretch.x = wanted;

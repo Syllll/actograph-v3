@@ -90,16 +90,31 @@ function coversRows(item: AnnotationItem): boolean {
   return coveredRows(item).length > 0 && !freeHeight;
 }
 
-/** Lignes couvertes qui existent encore, sans doublon ; un observable disparu laisse sa catégorie. */
+const isObservableGone = (row: AnnotationRow, found: FoundRow): boolean =>
+  !found.observable && Boolean(row.observable ?? row.observableId);
+
+/** Lignes couvertes qui existent encore, sans doublon. Sans aucune, un observable disparu laisse sa catégorie. */
 function resolveCoveredRows(item: AnnotationItem, categories: readonly IProtocolItem[]): CoveredRow[] {
+  const rows = coveredRows(item).flatMap((row) => {
+    const match = findRow(row, categories);
+    return match ? [{ match, gone: isObservableGone(row, match) }] : [];
+  });
+  const present = rows.filter(({ gone }) => !gone);
   const found = new Map<string, CoveredRow>();
-  for (const row of coveredRows(item)) {
-    const { category, observable } = findRow(row, categories) ?? {};
-    if (!category) continue;
+  for (const { match: { category, observable } } of present.length ? present : rows) {
     const covered = { categoryId: category.id, ...(observable ? { observableName: observable.name } : {}) };
     found.set(JSON.stringify(covered), covered);
   }
   return [...found.values()];
+}
+
+/** Lignes couvertes introuvables dans le protocole : à garder quand la zone change de hauteur. */
+export function missingCoveredRows(item: AnnotationItem, protocol: readonly IProtocolItem[]): AnnotationRow[] {
+  const categories = listCategories(protocol);
+  return coveredRows(item).filter((row) => {
+    const found = findRow(row, categories);
+    return !found || isObservableGone(row, found);
+  });
 }
 
 /**
