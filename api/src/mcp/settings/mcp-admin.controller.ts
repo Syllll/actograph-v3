@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -7,7 +8,6 @@ import {
   HttpCode,
   NotFoundException,
   Param,
-  ParseIntPipe,
   Post,
   Query,
   Req,
@@ -52,6 +52,17 @@ export class EnableMcpDto implements McpEnableRequest {
 }
 
 const MAX_ID = 2 ** 31 - 1;
+
+/**
+ * Numéro signé du journal : positif pour une chronique, négatif pour un projet.
+ * Lu sur le texte reçu : une conversion préalable accepterait `-1e3` ou `+1`.
+ */
+export function journalEntry(value: string): number {
+  if (!/^-?[1-9][0-9]{0,9}$/.test(value) || Math.abs(Number(value)) > MAX_ID) {
+    throw new BadRequestException('Invalid integer parameter');
+  }
+  return Number(value);
+}
 
 export class McpActivityQuery {
   @IsOptional()
@@ -181,13 +192,20 @@ export class McpAdminController {
     });
   }
 
-  @Post('interventions/:id/undo')
+  /**
+   * `entry` et non `id` : sur le web, tout paramètre `id` doit être un
+   * identifiant de base, donc positif. Celui-ci est le numéro signé du journal,
+   * négatif pour un changement de projet.
+   */
+  @Post('interventions/:entry/undo')
   @HttpCode(200)
   async undo(
     @Req() req: SessionRequest,
-    @Param('id', ParseIntPipe) id: number,
+    // `string` : le texte d'origine arrive ici sans conversion.
+    @Param('entry') entry: string,
     @Body() body: UndoInterventionDto,
   ): Promise<McpUndoResponse> {
+    const id = journalEntry(entry);
     return this.journal.undo(await this.owner(req), id, body);
   }
 

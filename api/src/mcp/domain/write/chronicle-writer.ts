@@ -76,6 +76,8 @@ export interface WriteRequest<T> {
    * n'existent pas : ne pas les montrer.
    */
   dryRun?: boolean;
+  /** L'appel règle l'affichage : l'annuler le rend aussi. */
+  touchesDisplay?: boolean;
 }
 
 export interface WriteOutcome<T> {
@@ -138,6 +140,7 @@ export class ChronicleWriter {
         before,
         requestId,
         input: request.input,
+        touchesDisplay: request.touchesDisplay,
       });
       const result = await work(manager, before);
       return this.finish(

@@ -212,6 +212,7 @@ Le thème sombre couvre toutes les pages et les fenêtres détachées. Le graphe
 - Sur le web : l'application d'IA demande l'accès, et un écran d'accord montre où l'accès repart et si l'application est reconnue. Les applications connectées se coupent une à une.
 - L'IA peut lire les chroniques, calculer les statistiques, exporter, dessiner le graphe, créer une chronique complète avec des dizaines de relevés d'un coup, et corriger en masse.
 - Votre assistant peut ranger les catégories dans des groupes (les grandes catégories dans l'Atelier d'un Parcours) : créer un groupe, y placer une catégorie ou l'en sortir, le renommer, le réordonner, le dissoudre. Il propose, vous décidez, et tout s'annule.
+- 🧪 À votre demande, votre assistant IA pose une zone ou une flèche sur plusieurs lignes du graphe, montre ou masque les annotations, et règle les frises, l'axe du temps et la plage visible.
 - Un fichier trop gros pour la discussion est enregistré dans `Documents/Actograph/IA` sur le bureau. Sur le web, l'IA donne un lien de téléchargement direct, sans connexion, valable une heure pour toute personne qui l'a.
 - Trois actions demandent l'accord de l'utilisateur : supprimer des chroniques, vider une chronique, annuler par-dessus un travail fait à la main.
 - Dans les préférences, « Derniers changements de votre assistant » liste ses interventions, avec « Annuler » et « Restaurer la chronique ».

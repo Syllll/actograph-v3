@@ -37,6 +37,8 @@ export interface InterventionRow extends HistoryRow {
   undoneAt: number | null;
   /** Une annulation qui a laissé l'affichage tel que l'utilisateur l'avait. */
   keptDisplay: boolean;
+  /** Une modification qui a réglé l'affichage du graphe. */
+  touchedDisplay: boolean;
 }
 
 /** Qui écrit : l'IA (contexte d'un outil), ou l'utilisateur dans l'application. */
@@ -57,6 +59,8 @@ export interface NewIntervention {
   undoTarget?: number;
   /** Pour une annulation : l'affichage actuel a été gardé. */
   keptDisplay?: boolean;
+  /** L'appel règle l'affichage du graphe : l'annuler le rend aussi. */
+  touchesDisplay?: boolean;
   /** Photographie à garder toute la durée de rétention. */
   pinned?: boolean;
 }
@@ -73,6 +77,7 @@ export interface Replay {
 
 const SUMMARY_LENGTH = 300;
 const UNDO_REQUEST = /(?:^|:)undo:(\d+):\d+(:content)?$/;
+const DISPLAY_REQUEST = /(?:^|:)display:\d+:\d+$/;
 const REQUEST_ID = /^[\w.-]{8,100}$/;
 
 /**
@@ -84,7 +89,9 @@ const REQUEST_ID = /^[\w.-]{8,100}$/;
  * envoyer :
  * - pour un envoi muni d'un `requestId` : `<requestId>:<empreinte des arguments>` ;
  * - pour une annulation : `undo:<cible>:<instant>`, puis `:content` si elle a
- *   gardé l'affichage actuel.
+ *   gardé l'affichage actuel ;
+ * - pour une modification qui règle l'affichage du graphe :
+ *   `display:<chronique>:<instant>`.
  * `summary` porte une phrase, sur une ligne, et sur la suivante la déclaration
  * `protocolBasis` en JSON, quand il y en a une (`packSummary`).
  * La réponse d'un envoi muni d'un `requestId` suit la photographie dans la même
@@ -382,6 +389,9 @@ export class Interventions {
             : [requestId, requestHash(intervention.input)]),
           ...(undoTarget === undefined ? [] : ['undo', undoTarget, createdAt]),
           ...(intervention.keptDisplay ? ['content'] : []),
+          ...(intervention.touchesDisplay
+            ? ['display', chronicleId, createdAt]
+            : []),
         ].join(':') || null,
       snapshot: before && (await pack(toSnapshot(before))),
       contentHashBefore: before && chronicleHash(before),
@@ -842,6 +852,7 @@ export class Interventions {
         undoneAt: row.undoneAt === null ? null : Number(row.undoneAt),
         undoTarget: undo && Number(undo[1]),
         keptDisplay: undo?.[2] !== undefined,
+        touchedDisplay: DISPLAY_REQUEST.test(requestId ?? ''),
         // Sans « avant », la colonne ne porte que la réponse d'un envoi.
         hasSnapshot: Boolean(row.hasSnapshot) && row.contentHashBefore !== null,
       };

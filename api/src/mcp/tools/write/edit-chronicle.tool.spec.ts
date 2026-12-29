@@ -2,7 +2,9 @@ import {
   EXCHANGE_CHRONOMETER_ZERO_MS,
   ObservationModeEnum,
   ORIGINAL_READINGS_META_KEY,
+  readAnnotations,
   ReadingTypeEnum,
+  resolveAnnotationsForGraph,
 } from '@actograph/core';
 import type { McpContext } from '../../contracts/context';
 import {
@@ -11,6 +13,7 @@ import {
   McpHarness,
   startMcpHarness,
 } from '../../test/mcp-harness';
+import { category, CHRONOMETER } from '../read/fixtures';
 import { at, DAY, editing, utc } from './edit-fixtures';
 
 const { START } = ReadingTypeEnum;
@@ -489,6 +492,224 @@ describe('edit_chronicle', () => {
       ]);
     });
 
+    describe('zone over several rows', () => {
+      const ROWS = [
+        { category: 'posture', observable: 'assis' },
+        { category: 'Événements' },
+      ];
+      const OVER = {
+        kind: 'zone',
+        at: at('09:30'),
+        to: at('10:00'),
+        text: 'Tri',
+        rows: ROWS,
+      };
+      const NAMES = [
+        { category: 'Posture', observable: 'Assis' },
+        { category: 'Événements' },
+      ];
+      const STORED = [
+        {
+          category: 'Posture',
+          categoryId: 'cat-Posture',
+          observable: 'Assis',
+          observableId: 'obs-Assis',
+        },
+        { category: 'Événements', categoryId: 'cat-Événements' },
+      ];
+      const place = async (zone: object = OVER) => {
+        const { annotations } = await tools().edit('edit_chronicle', id, {
+          annotations: { add: [zone] },
+        });
+        return annotations.addedIds[0] as string;
+      };
+      const zoneOf = async () =>
+        (await tools().stored(id)).meta?.annotations.items[0];
+      const read = async () =>
+        (await tools().call('get_chronicle', { id: `desk-${id}` })).annotations
+          .items[0];
+
+      it('is added, read back and undone', async () => {
+        const { after } = await edit({ annotations: { add: [OVER] } });
+        expect(after.meta?.annotations.items[0]).toMatchObject({
+          rows: STORED,
+          row: STORED[0],
+        });
+        await place();
+        expect(await read()).toMatchObject({
+          category: 'Posture',
+          observable: 'Assis',
+          rows: NAMES,
+        });
+        expect(await read()).not.toHaveProperty('show');
+      });
+
+      it('changes its rows, then goes back to one row or the whole graph', async () => {
+        const zone = await place({ ...OVER, rows: undefined });
+        expect(await read()).not.toHaveProperty('rows');
+        const update = (patch: object) => ({
+          annotations: { update: [{ id: zone, ...patch }] },
+        });
+        const { after } = await edit(update({ rows: ROWS }));
+        expect(after.meta?.annotations.items[0].rows).toEqual(STORED);
+
+        const { edit: apply } = tools();
+        await apply('edit_chronicle', id, update({ rows: ROWS }));
+        await apply('edit_chronicle', id, update({ text: 'Scan' }));
+        expect((await zoneOf()).rows).toEqual(STORED);
+        await apply('edit_chronicle', id, update({ category: 'Tâche' }));
+        expect(await zoneOf()).toMatchObject({ row: { category: 'Tâche' } });
+        expect(await zoneOf()).not.toHaveProperty('rows');
+        await apply('edit_chronicle', id, update({ rows: ROWS }));
+        await apply('edit_chronicle', id, update({ category: null }));
+        expect(await zoneOf()).not.toHaveProperty('row');
+        expect(await zoneOf()).not.toHaveProperty('rows');
+      });
+
+      it('refuses what it cannot cover, all at once', async () => {
+        const zone = await place();
+        const { edit: apply } = tools();
+        const { annotations } = await apply('edit_chronicle', id, {
+          annotations: { add: [NOTE] },
+        });
+        const problems = await refusals({
+          annotations: {
+            update: [
+              { id: annotations.addedIds[0], rows: ROWS },
+              { id: zone, rows: ROWS, category: null },
+            ],
+            add: [
+              { ...NOTE, rows: ROWS },
+              { ...OVER, observable: 'Assis' },
+              { ...OVER, rows: [] },
+              { ...OVER, rows: Array(51).fill({ category: 'Posture' }) },
+              {
+                ...OVER,
+                rows: [
+                  { category: 'Lieu' },
+                  { category: 'Posture', observable: 'Appel' },
+                  { category: 'Posture' },
+                  { category: ' posture' },
+                ],
+              },
+            ],
+          },
+        });
+        expect(problems.map(({ field, code }) => `${field} ${code}`)).toEqual([
+          'annotations.update[0].rows INVALID_ROWS',
+          'annotations.update[1].rows INVALID_ROWS',
+          'annotations.add[0].rows INVALID_ROWS',
+          'annotations.add[1].rows INVALID_ROWS',
+          'annotations.add[2].rows INVALID_ROWS',
+          'annotations.add[3].rows INVALID_ROWS',
+          'annotations.add[4].rows[0].category UNKNOWN_CATEGORY',
+          'annotations.add[4].rows[1].observable UNKNOWN_OBSERVABLE',
+          'annotations.add[4].rows[3] INVALID_ROWS',
+        ]);
+      });
+
+      it('follows the protocol', async () => {
+        const protocol = (...operations: object[]) =>
+          tools().edit('edit_protocol', id, { operations });
+        await place({
+          ...OVER,
+          rows: [
+            { category: 'Tâche', observable: 'Contrôle' },
+            { category: 'Posture', observable: 'Assis' },
+            { category: 'Posture', observable: 'Debout' },
+            { category: 'Événements' },
+          ],
+        });
+        await protocol(
+          { op: 'rename', category: 'Posture', to: 'Corps' },
+          { op: 'rename', observable: 'Debout', to: 'Droit' },
+          { op: 'move', observable: 'Contrôle', toCategory: 'Corps' },
+        );
+        expect((await read()).rows).toEqual([
+          { category: 'Corps', observable: 'Contrôle' },
+          { category: 'Corps', observable: 'Assis' },
+          { category: 'Corps', observable: 'Droit' },
+          { category: 'Événements' },
+        ]);
+        // Remplacé par un observable déjà couvert : une seule ligne en reste.
+        const { annotationsChanged } = await protocol({
+          op: 'remove',
+          observable: 'Contrôle',
+          readings: 'reassign',
+          reassignTo: 'Droit',
+        });
+        expect(annotationsChanged).toBe(1);
+        expect((await read()).rows).toEqual([
+          { category: 'Corps', observable: 'Droit' },
+          { category: 'Corps', observable: 'Assis' },
+          { category: 'Événements' },
+        ]);
+        const { row, rows } = await zoneOf();
+        expect(row).toEqual(rows[0]);
+        // Catégorie supprimée : le graphe l'ignore, les autres restent.
+        await protocol({
+          op: 'remove',
+          category: 'Événements',
+          readings: 'delete',
+        });
+        const { meta, items } = await tools().stored(id);
+        const [drawn] = resolveAnnotationsForGraph(
+          readAnnotations(meta),
+          items,
+        );
+        expect(drawn.rows).toEqual([
+          { categoryId: 'cat-Posture', observableName: 'Droit' },
+          { categoryId: 'cat-Posture', observableName: 'Assis' },
+        ]);
+      });
+
+      it('follows a moved reading of any category it covers', async () => {
+        await place({
+          ...OVER,
+          at: at('09:10'),
+          to: at('09:30'),
+          rows: [{ category: 'Posture' }, { category: 'Événements' }],
+        });
+        await tools().edit('edit_readings', id, {
+          operations: [
+            {
+              op: 'shift',
+              select: { from: at('09:10'), to: at('09:30') },
+              by: '+5min',
+            },
+          ],
+        });
+        expect(await zoneOf()).toMatchObject({
+          at: Date.parse(utc('08:15')),
+          to: Date.parse(utc('08:35')),
+        });
+      });
+    });
+
+    it('hides and shows all the annotations', async () => {
+      const { edit: apply, call } = tools();
+      const read = async () =>
+        (await call('get_chronicle', { id: `desk-${id}` })).annotations;
+      await apply('edit_chronicle', id, {
+        annotations: { add: [{ ...NOTE, show: 'hover' }] },
+      });
+      expect(await read()).not.toHaveProperty('visible');
+      expect((await read()).items[0].show).toBe('hover');
+      const { answer, after } = await edit({ annotations: { visible: false } });
+      expect(answer.annotations).toMatchObject({ total: 1, visible: false });
+      expect(after.meta?.annotations).toMatchObject({ visible: false });
+      expect(after.meta?.annotations.items).toHaveLength(1);
+
+      await apply('edit_chronicle', id, { annotations: { visible: false } });
+      expect(await read()).toMatchObject({ total: 1, visible: false });
+      const added = await edit({ annotations: { add: [NOTE] } });
+      expect(added.answer.warnings.join()).toMatch(/hidden/);
+      const same = await tools().refuse('edit_chronicle', id, {
+        annotations: { visible: false },
+      });
+      expect(same.code).toBe('NOTHING_TO_CHANGE');
+    });
+
     it('leaves annotations of a newer version alone', async () => {
       const newer = await h.addChronicle('alice', {
         ...DAY,
@@ -496,6 +717,199 @@ describe('edit_chronicle', () => {
       });
       const [problem] = await refusals({ annotations: { add: [NOTE] } }, newer);
       expect(problem.code).toBe('ANNOTATIONS_READ_ONLY');
+    });
+  });
+
+  describe('display of the graph', () => {
+    const read = async (chronicle = id) =>
+      (await tools().call('get_chronicle', { id: `desk-${chronicle}` })).graph;
+
+    it.each([
+      [{ friezeHeight: 26 }, { graphFriezeHeight: 26 }, undefined],
+      [{ friezeLabels: 'auto' }, { graphFriezeLabels: 'auto' }, undefined],
+      [{ axisUnit: 'day' }, { graphAxisUnit: 'day' }, undefined],
+      [
+        { axisOrigin: '2026-12-01' },
+        { graphAxisOrigin: '2026-12-01' },
+        undefined,
+      ],
+      [
+        { axisOrigin: at('08:00') },
+        { graphAxisOrigin: '2026-12-14T08:00:00+01:00' },
+        {
+          axisOrigin: {
+            local: at('08:00:00'),
+            instant: '2026-12-14T07:00:00.000Z',
+          },
+        },
+      ],
+      [
+        { period: { from: at('09:30'), to: at('10:00') } },
+        {
+          graphTimeRange: {
+            start: '2026-12-14T08:30:00.000Z',
+            end: '2026-12-14T09:00:00.000Z',
+          },
+        },
+        {
+          period: {
+            from: {
+              local: at('09:30:00'),
+              instant: '2026-12-14T08:30:00.000Z',
+            },
+            to: {
+              local: at('10:00:00'),
+              instant: '2026-12-14T09:00:00.000Z',
+            },
+          },
+        },
+      ],
+    ])('%j is written, read back and undone', async (graph, meta, shown) => {
+      const { answer, before, after } = await edit({ graph });
+      expect(after).toEqual({ ...before, meta: { ...before.meta, ...meta } });
+      expect(answer.graph).toEqual(shown ?? graph);
+      expect(answer.warnings).toEqual([]);
+      expect(await read()).toBeUndefined();
+      const written = await tools().edit('edit_chronicle', id, { graph });
+      expect(await read()).toEqual(written.graph);
+    });
+
+    it('does not count as content, and default values remove the keys', async () => {
+      const { edit: apply, call, stored, refuse } = tools();
+      const { contentHash } = await call('get_chronicle', { id: `desk-${id}` });
+      const before = await stored(id);
+      const done = await apply('edit_chronicle', id, {
+        graph: {
+          friezeHeight: 60,
+          friezeLabels: 'inside',
+          axisUnit: 'isoWeek',
+          axisOrigin: '2026-12-01',
+          period: { from: '2026-12-14', to: at('10:00') },
+        },
+      });
+      expect(done.contentHash).toBe(contentHash);
+      const defaults = {
+        friezeHeight: 40,
+        friezeLabels: 'off',
+        axisUnit: 'auto',
+        axisOrigin: null,
+        period: null,
+      };
+      const reset = await apply('edit_chronicle', id, { graph: defaults });
+      expect(reset.graph).toEqual({});
+      expect(await stored(id)).toEqual(before);
+      const error = await refuse('edit_chronicle', id, { graph: defaults });
+      expect(error.code).toBe('NOTHING_TO_CHANGE');
+    });
+
+    it('is undone as the display, and stays when only content is undone', async () => {
+      const { edit: apply, call, stored } = tools();
+      const chronicleId = `desk-${id}`;
+      const args = { graph: { friezeHeight: 26 }, requestId: 'display-01' };
+      const first = await apply('edit_chronicle', id, args);
+      expect(
+        await call('edit_chronicle', { chronicleId, ...args }),
+      ).toMatchObject({ replayed: true, graph: first.graph });
+      await apply('edit_chronicle', id, { set: { name: 'Scan' } });
+      await call('undo', { chronicleId });
+      expect((await stored(id)).meta?.graphFriezeHeight).toBe(26);
+      const undone = await call('undo', { chronicleId });
+      expect(undone).toMatchObject({ displayChangesReverted: true });
+      expect((await stored(id)).meta).toEqual(DAY.meta);
+      await call('undo', {
+        chronicleId,
+        toInterventionId: undone.interventionId,
+      });
+      expect((await stored(id)).meta?.graphFriezeHeight).toBe(26);
+    });
+
+    it('refuses every wrong value at once', async () => {
+      const high = await refusals({
+        graph: {
+          friezeHeight: 81,
+          axisOrigin: '2026-02-30',
+          period: { from: at('10:00'), to: at('09:30') },
+        },
+      });
+      expect(high.map(({ field, code }) => `${field} ${code}`)).toEqual([
+        'graph.friezeHeight INVALID_VALUE',
+        'graph.axisOrigin INVALID_TIME',
+        'graph.period INVALID_PERIOD',
+      ]);
+      expect(high[0].message).toMatch(/12 to 80/);
+      const [low, from, to] = await refusals({
+        graph: { friezeHeight: 11, period: { from: 'midi', to: '2026-02-30' } },
+      });
+      expect(low.field).toBe('graph.friezeHeight');
+      expect(from.message).toMatch(/^graph\.period\.from: /);
+      expect(to.message).toMatch(/^graph\.period\.to: /);
+      const [outside] = await refusals({
+        graph: { period: { from: '2026-12-15', to: '2026-12-16' } },
+      });
+      expect(outside.code).toBe('PERIOD_OUTSIDE_SESSION');
+    });
+
+    it('warns about what the graph will not show', async () => {
+      const { answer } = await edit({
+        graph: {
+          axisOrigin: at('10:00'),
+          period: { from: '2026-12-14', to: '2026-12-14' },
+        },
+      });
+      expect(answer.warnings.join()).toMatch(/no effect/);
+      expect(answer.warnings.join()).toMatch(/hides nothing/);
+    });
+
+    it('has no dates with elapsed times', async () => {
+      const chrono = await h.addChronicle('alice', CHRONOMETER);
+      const problems = await refusals(
+        { graph: { axisUnit: 'day', axisOrigin: '2026-12-01' } },
+        chrono,
+      );
+      expect(problems.map(({ field, code }) => `${field} ${code}`)).toEqual([
+        'graph.axisUnit NO_DATES',
+        'graph.axisOrigin NO_DATES',
+      ]);
+      const { answer } = await edit(
+        { graph: { period: { from: '00:10:00', to: '1800s' } } },
+        chrono,
+      );
+      expect(answer.graph.period).toEqual({
+        from: { elapsed: '00:10:00', elapsedMs: 600_000 },
+        to: { elapsed: '00:30:00', elapsedMs: 1_800_000 },
+      });
+    });
+
+    it('asks for the time zone only to read a time', async () => {
+      const web = h.context('alice', { door: 'web' });
+      const plain = await h.addChronicle('alice', {
+        ...DAY,
+        meta: { entryMode: 'manual' },
+        items: [category('Posture', 'continuous', ['Debout'])],
+      });
+      const send = async (graph: object) =>
+        (
+          await h.callTool(web, 'edit_chronicle', {
+            chronicleId: `web-${plain}`,
+            graph,
+          })
+        ).structuredContent;
+      expect(
+        (await send({ friezeHeight: 26, axisOrigin: '2026-12-01' })).status,
+      ).toBe('done');
+      const { error } = await send({ period: { from: '09:00', to: '10:00' } });
+      expect(error.details.problems[0].code).toBe('TIME_ZONE_REQUIRED');
+    });
+
+    it('never reaches the chronicle of someone else', async () => {
+      const bob = await h.addChronicle('bob', DAY);
+      for (const args of [
+        { graph: { friezeHeight: 26 } },
+        { annotations: { visible: false } },
+      ]) {
+        const { code } = await tools().refuse('edit_chronicle', bob, args);
+        expect(code).toBe('NOT_FOUND');
+      }
     });
   });
 });

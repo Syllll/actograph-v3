@@ -74,7 +74,7 @@ function bearer(req: Request): string | null {
 }
 
 /** Le défi dit au client où commencer la connexion (RFC 9728, 5.1). */
-function unauthorized(res: Response, presented: boolean): HttpException {
+export function unauthorized(res: Response, presented: boolean): HttpException {
   const metadata = webDoorConfig()?.resourceMetadata ?? '';
   res.setHeader(
     'WWW-Authenticate',

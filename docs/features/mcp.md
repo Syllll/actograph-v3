@@ -29,7 +29,7 @@ Le niveau est relu à chaque appel : une licence qui expire sur le bureau, ou un
 - un interrupteur « Autoriser mon assistant IA ». L'allumer ouvre **un seul avertissement** : l'assistant pourra lire, créer, modifier et supprimer les chroniques sans demander à chaque fois ; il a pour consigne de demander l'accord avant trois actions (voir plus bas) ; ce qu'il lit part chez son fournisseur ; les 30 derniers changements de chaque chronique et toutes les grosses suppressions s'annulent pendant 30 jours ; l'accès se coupe à tout moment ;
 - sur le web, l'interrupteur est déjà allumé : c'est l'écran d'accord de chaque application qui porte cet avertissement, avec le rappel que ce qu'elle lit part chez son fournisseur ;
 - une fois l'interrupteur allumé, en accès étudiant, une ligne qui annonce les mentions sur les graphes et les statistiques ; elle est aussi dans l'avertissement ;
-- l'éteindre coupe l'accès tout de suite, y compris pour un appel en cours à sa prochaine écriture. Le rallumer ne ranime ni l'ancienne clé ni les anciennes connexions ;
+- l'éteindre coupe l'accès tout de suite, y compris pour un appel en cours à sa prochaine écriture, et pour un appel qui attendait son tour sur le web, lecture comprise. Le rallumer ne ranime ni l'ancienne clé ni les anciennes connexions ;
 - « Derniers changements de votre assistant », absent tant que l'IA n'a rien changé : la liste des interventions, avec « Annuler », « Restaurer la chronique » ou « Restaurer le projet » selon le changement.
 
 **Sur le bureau**, la section donne en plus :
@@ -109,6 +109,40 @@ L'assistant peut ranger les catégories dans des groupes (« groupe » sur la pa
 
 Un groupe qui n'a plus aucune catégorie disparaît, comme dans l'application. `position` compte à partir de 0, dans l'ordre de `groups`. Renommer un groupe vers le nom d'un autre fusionne les deux, comme dans l'application (`merged: true` et un avertissement). Un nom de groupe fait 200 caractères au plus. Quand un groupe disparaît, une catégorie dessinée en arrière-plan ou en trait vertical sur ce groupe est dessinée sur tout le graphe et l'assistant en est averti (l'application, elle, garde la cible disparue, avec le même dessin). Un changement qui déplace des catégories sur le graphe (sans groupe d'abord, puis chaque groupe) est signalé dans `warnings`. Ces opérations ne créent aucune catégorie : elles ne demandent pas `protocolBasis`. Elles ne suppriment rien : aucune confirmation n'est demandée. `dryRun` les essaie comme les autres opérations.
 
+## Annotations et affichage du graphe
+
+`edit_chronicle` écrit les annotations et les réglages du menu « Affichage ». Votre assistant IA n'y touche que si vous le demandez : les formes et les couleurs n'ont aucun sens par défaut, et l'aspect du graphe reste votre choix. Rien ici ne change les relevés ni les statistiques, ni ne demande de confirmation. `undo`, `dryRun` et `requestId` fonctionnent comme pour le reste.
+
+**Zone ou flèche sur plusieurs lignes.** Dans `annotations.add` et `annotations.update`, `rows` donne les lignes couvertes par une `zone` : 1 à 50, chacune une catégorie entière ou un seul de ses observables. La zone va de la plus haute à la plus basse des lignes affichées ; une catégorie masquée ou supprimée est ignorée.
+
+```json
+{"annotations": {"add": [{"kind": "zone", "at": "2026-12-14 09:30", "to": "2026-12-14 10:00", "text": "Tri",
+  "rows": [{"category": "Posture", "observable": "Debout"}, {"category": "Événements"}]}]}}
+```
+
+- Refusés (`INVALID_ROWS`) : `rows` sur une note, avec `category` ou `observable`, vide, trop long ou avec deux fois la même ligne. Un nom inconnu est refusé comme ailleurs.
+- En modification, `rows` remplace les lignes couvertes et retire la hauteur libre d'une flèche. `category` seule revient à une ligne, `category: null` à tout le graphe.
+- Les lignes suivent le protocole : renommage, déplacement, observable réattribué. Les bords d'une zone suivent un relevé déplacé dans n'importe quelle catégorie couverte.
+- `annotations.visible` montre ou masque toutes les annotations d'un coup, sans les supprimer.
+
+**Réglages du graphe.** L'objet `graph` ne change que les champs envoyés :
+
+| Champ | Valeurs | Par défaut |
+|---|---|---|
+| `friezeHeight` | Hauteur des frises, 12 à 80 pixels | 40 |
+| `friezeLabels` | Étiquettes des frises : `off`, `auto`, `inside` | `off` |
+| `axisUnit` | Unité de l'axe : `auto`, `year`, `month`, `isoWeek`, `day` | `auto` |
+| `axisOrigin` | Début de l'axe avant la séance : une date seule (minuit) ou une heure ; `null` l'enlève | Début de la séance |
+| `period` | Plage visible `{from, to}`, une date seule valant le jour entier ; `null` montre tout | Tout |
+
+Une valeur hors limites est refusée, jamais ramenée à la plus proche. `axisUnit` et `axisOrigin` sont refusés dans une chronique en durées écoulées (`NO_DATES`), où l'application ne les propose pas. Une plage sans rapport avec la séance est refusée (`PERIOD_OUTSIDE_SESSION`) ; une origine ou une plage sans effet est signalée dans `warnings`. Ces réglages ne comptent pas comme du contenu (`contentHash`) ; annuler l'appel qui les a changés remet tout l'affichage d'avant, y compris ce que vous avez réglé depuis, et la réponse le dit (`displayChangesReverted`).
+
+Le format des heures (« Format d'affichage du temps ») n'est pas proposé : « Date seule » change aussi la saisie des relevés et le calcul des durées affichées.
+
+**Relire.** `get_chronicle` donne `graph` (seulement ce qui diffère du réglage par défaut), `annotations.visible` quand il vaut `false`, et pour chaque annotation `rows` et `show`. Dans le protocole, il donne aussi ce que `setDisplay` écrit : `strokeWidth`, `backgroundPattern`, `showLabel`, et `targetCategory` ou `targetGroup` pour une catégorie en arrière-plan ou en trait vertical. Un observable ne porte que ses propres réglages ; sans eux, il suit sa catégorie. Si le protocole est trop long pour la réponse, ces réglages de tracé sont omis avec les descriptions (`drawingOmitted`).
+
+`render_graph` applique tous ces réglages. `from` et `to` y remplacent la plage enregistrée, sans la modifier.
+
 ## Les deux portes
 
 | | Bureau | Web |
@@ -138,11 +172,11 @@ Variables d'hébergement : [déploiement](../deployment.md).
 | `get_project_statistics`, `export_project` | Donner les valeurs de chaque groupe et exporter le projet avec ses chroniques |
 | `edit_project` | Créer, modifier, copier ou supprimer un projet |
 | `get_statistics` | Durées, pourcentages, nombres, comparaisons, par le moteur de l'application |
-| `render_graph` | Le graphe d'activité en PNG ou SVG, avec les réglages d'affichage enregistrés |
+| `render_graph` | Le graphe d'activité en PNG ou SVG, avec l'affichage enregistré : couleurs, frises, axe du temps, annotations et, sans `from` ni `to`, plage visible |
 | `export_chronicle` | `.jchronic` et tableaux |
 | `create_chronicle` | Une chronique complète en un appel : protocole [décidé avec l'utilisateur](#le-protocole-se-construit-avec-lutilisateur) et jusqu'à 5 000 relevés |
 | `add_readings` | Ajouter des relevés en lot |
-| `edit_readings`, `edit_protocol`, `edit_chronicle` | Corriger en masse, plusieurs opérations par appel ; `edit_protocol` gère aussi les [groupes de catégories](#groupes-de-catégories) |
+| `edit_readings`, `edit_protocol`, `edit_chronicle` | Corriger en masse, plusieurs opérations par appel ; `edit_protocol` gère aussi les [groupes de catégories](#groupes-de-catégories), `edit_chronicle` les [annotations et l'affichage du graphe](#annotations-et-affichage-du-graphe) |
 | `delete_chronicles` | Mettre à la corbeille (confirmation) |
 | `history`, `undo` | Voir et annuler les interventions de l'IA |
 
