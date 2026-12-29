@@ -10,8 +10,9 @@ import type { GraphRowExtent } from '../types/row-layout';
 import { buildOpenStateEndReading } from '../utils/continuous-segments.utils';
 import type { IPlotBounds } from '../utils/crosshair.utils';
 import type { PlotHit } from '../utils/plot-hit-test.utils';
+import { buildPlotRows } from './plot-rows';
 import { computeRowAnchor } from './row-anchor';
-import type { GraphToolHost, RowAnchor, SeriesStyle } from './types';
+import type { GraphToolHost, PlotRow, RowAnchor, SeriesStyle } from './types';
 
 /** Fond du graphe, repris par les calques d'outil qui masquent une partie du tracé. */
 export const GRAPH_BACKGROUND_COLOR = 'white';
@@ -73,6 +74,8 @@ export function createGraphToolHost(scene: GraphToolScene, actions: GraphToolAct
   let context: GraphContext | null = null;
   /** Lignes déjà demandées, en coordonnées monde, par catégorie puis observable. */
   const anchors = new Map<string, Map<string, RowAnchor | null>>();
+  /** Lignes de l'axe Y, en coordonnées monde. */
+  let plotRows: PlotRow[] | null = null;
 
   const readTime = (x: number, scaleX: number): View['time'] => {
     const bounds = scene.getDataTimeBounds();
@@ -165,6 +168,16 @@ export function createGraphToolHost(scene: GraphToolScene, actions: GraphToolAct
         ...anchor, y: toScreenY(anchor.y), top: toScreenY(anchor.top), bottom: toScreenY(anchor.bottom),
       };
     },
+    getPlotRows: () => {
+      const current = readView();
+      const ctx = current && getContext();
+      if (!current || !ctx) return [];
+      plotRows ??= buildPlotRows(ctx, scene.getRowExtents());
+      const toScreen = <T extends { top: number; bottom: number }>(extent: T): T => ({
+        ...extent, top: current.y + current.scaleY * extent.top, bottom: current.y + current.scaleY * extent.bottom,
+      });
+      return plotRows.map((row) => toScreen({ ...row, lines: row.lines.map(toScreen) }));
+    },
     hitTestPlot: (x, y) => {
       const current = readView();
       return current && scene.hitTestPlotPoint({
@@ -209,6 +222,7 @@ export function createGraphToolHost(scene: GraphToolScene, actions: GraphToolAct
       view = null;
       context = null;
       anchors.clear();
+      plotRows = null;
     },
   };
 }

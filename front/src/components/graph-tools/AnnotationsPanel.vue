@@ -183,6 +183,7 @@ import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue';
 import { Notify, useDialogPluginComponent, useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import {
+  annotationRowNames,
   ANNOTATIONS_SUMMARY_MAX_LENGTH,
   groupAnnotations,
   isAnnotationHidden,
@@ -247,7 +248,7 @@ export default defineComponent({
         kind: item.kind,
         text: item.text,
         time: timeOf(item),
-        row: item.row ? [item.row.category, item.row.observable].filter(Boolean).join(' · ') : '',
+        row: annotationRowNames(item).filter(Boolean).join(' · '),
         hidden: isAnnotationHidden(item),
         shape,
         color,
