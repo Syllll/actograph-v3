@@ -42,6 +42,7 @@ export function truncateText(text: string, maxWidth: number, measure: Measure): 
 
 /** Retour à la ligne par mots (un mot trop long est coupé), `maxLines` lignes au plus. */
 export function wrapText(text: string, maxWidth: number, maxLines: number, measure: Measure): string[] {
+  if (maxLines === 1 && !text.includes('\n')) return [truncateText(text, maxWidth, measure)];
   const lines: string[] = [];
   for (const paragraph of text.trim().split(/\r?\n/)) {
     let line = '';
@@ -87,19 +88,12 @@ export interface TextRoom {
   wholeWords?: boolean;
 }
 
-/** Libellé sur une ligne et sa largeur. */
-export interface TruncatedText {
-  label: string;
-  width: number;
-}
-
 /**
  * Textes déjà mis en forme, par annotation : une reprojection ne remesure un
  * texte que si la place disponible a changé.
  */
 export class AnnotationTextCache {
   private readonly wrapped = new Map<string, WrappedText & { key: string }>();
-  private readonly truncated = new Map<string, TruncatedText & { key: string }>();
 
   constructor(private readonly measure: (text: string, fontSize: number) => number) {}
 
@@ -125,24 +119,8 @@ export class AnnotationTextCache {
     return entry;
   }
 
-  public truncate(id: string, text: string, fontSize: number, maxWidth: number): TruncatedText {
-    // Au pixel : l'arrondi d'un déplacement ne refait pas la mesure.
-    const room = Math.floor(maxWidth);
-    const key = `${fontSize}|${room}|${text}`;
-    let entry = this.truncated.get(id);
-    if (entry?.key !== key) {
-      const measure = (part: string) => this.measure(part, fontSize);
-      const label = truncateText(text, room, measure);
-      entry = { key, label, width: label ? measure(label) : 0 };
-      this.truncated.set(id, entry);
-    }
-    return entry;
-  }
-
   /** Oublie les annotations disparues. */
   public keepOnly(ids: ReadonlySet<string>): void {
-    for (const cache of [this.wrapped, this.truncated]) {
-      for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
-    }
+    for (const id of this.wrapped.keys()) if (!ids.has(id)) this.wrapped.delete(id);
   }
 }

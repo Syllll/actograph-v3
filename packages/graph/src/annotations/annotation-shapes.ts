@@ -211,7 +211,7 @@ export const NOTE_SHAPES: Record<NoteShape, NoteShapeSpec> = {
   },
 };
 
-/** Pointe d'une flèche qui prend la hauteur de ses lignes : le débord reste court, pour que le corps les couvre. */
+/** Pointe d'une flèche qui prend la hauteur de ses lignes : seule la pointe dépasse les lignes. */
 export function tallArrowHead({ left, top, right, bottom }: ScreenRect): { head: number; flare: number } {
   const height = bottom - top;
   return {
@@ -222,19 +222,20 @@ export function tallArrowHead({ left, top, right, bottom }: ScreenRect): { head:
 
 /** Flèche épaisse. Sans vraie fin à l'écran, elle continue : pas de pointe. */
 function blockArrow(
-  { rect, endX }: Pick<EpisodeLayout, 'rect' | 'endX'>, { head, flare }: { head: number; flare: number },
+  { kind, rect, endX }: EpisodeLayout | ZoneLayout, { head, flare }: { head: number; flare: number },
 ): Point[] {
   const { left, top, right, bottom } = rect;
-  const bodyTop = top + flare;
-  const bodyBottom = bottom - flare;
+  // Pour une zone, les poignées délimitent le corps. À hauteur libre, le cadre inclut la pointe.
+  const bodyTop = kind === 'zone' ? top : top + flare;
+  const bodyBottom = kind === 'zone' ? bottom : bottom - flare;
   if (endX === null) {
     return [{ x: left, y: bodyTop }, { x: right, y: bodyTop }, { x: right, y: bodyBottom }, { x: left, y: bodyBottom }];
   }
   const neck = right - head;
   return [
-    { x: left, y: bodyTop }, { x: neck, y: bodyTop }, { x: neck, y: top },
+    { x: left, y: bodyTop }, { x: neck, y: bodyTop }, { x: neck, y: bodyTop - flare },
     { x: right, y: (top + bottom) / 2 },
-    { x: neck, y: bottom }, { x: neck, y: bodyBottom }, { x: left, y: bodyBottom },
+    { x: neck, y: bodyBottom + flare }, { x: neck, y: bodyBottom }, { x: left, y: bodyBottom },
   ];
 }
 

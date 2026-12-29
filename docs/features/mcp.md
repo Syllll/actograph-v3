@@ -295,12 +295,18 @@ Les photographies de projet restent 30 jours dans `mcp_project_interventions`, d
 
 L'API a besoin de `packages/graph` construit en CommonJS (`yarn build:cjs`) pour fabriquer le dossier de rendu `dist/mcp-render`.
 
+### Mises à jour du bureau Windows
+
+L'assistant garde la connexion avec le processus qu'il a lancé. Le nouvel exécutable `actograph-mcp-node.exe` et le script de liaison sont placés ensemble dans le dossier `mcp` du profil ActoGraph, hors du dossier remplacé par l'installateur. Pendant le redémarrage, seul `actograph_status` est disponible. La liaison retrouve le nouveau port et annonce le retour des outils. Vérifier le résultat d'une action interrompue avant de la répéter.
+
+Les deux éditions Windows embarquent Node compressé et sa licence. La publication utilise Node 24 signé, vérifie sa signature et teste une requête avec les fichiers du paquet. En construction locale, `ACTOGRAPH_MCP_NODE` peut indiquer le chemin absolu de `node.exe` avec son fichier `LICENSE` à côté. Par défaut, la construction utilise le Node qui lance Quasar. La copie locale est vérifiée avant remplacement. Si Windows la verrouille pendant une conversation, ActoGraph réessaie au prochain démarrage.
+
 ## Limites à connaître
 
 - Jamais essayé sur Windows ni macOS, ni avec les applications hébergées réelles (Claude, ChatGPT, Mistral) : elles demandent une adresse publique. Essayé pour de vrai sous Linux : application empaquetée avec Claude Code, et web dans un navigateur avec le client MCP officiel.
 - L'IA ne peut pas : enregistrer en direct, toucher aux vidéos, déplacer le début ou la fin d'une séance vers l'intérieur, modifier les pauses, fusionner des chroniques.
 - Sur macOS, déplacer l'application change le chemin écrit dans les blocs de configuration : il faut les recopier.
-- Sous Windows, installer une mise à jour d'ActoGraph ferme le programme de liaison : relancer l'assistant s'il ne retrouve pas ActoGraph.
+- Sous Windows, les anciennes configurations lancent `ActoGraph-v3.exe` ou `ActoGraph Test.exe`. L'installateur ferme ces processus. En cas de coupure, rouvrir ActoGraph et quitter complètement puis relancer l'assistant. Pour éviter les coupures suivantes, ouvrir Préférences > Assistants IA, copier la valeur de `command` et remplacer uniquement cette valeur dans le bloc JSON de l'assistant, guillemets compris. Conserver la clé et les arguments, puis relancer l'assistant une fois.
 - Sous Linux, l'AppImage demande FUSE pour que l'assistant puisse lancer le programme de liaison.
 - Web : toute personne qui a le lien d'un fichier peut le télécharger pendant une heure, sauf si l'accès est coupé avant. Le lien reste dans la discussion avec l'assistant, donc chez le fournisseur de l'application d'IA, et dans l'historique du navigateur.
 - Les limites de débit sont en mémoire : une seule instance de l'API web.

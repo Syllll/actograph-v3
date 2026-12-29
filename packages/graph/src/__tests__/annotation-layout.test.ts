@@ -15,7 +15,7 @@ import {
   type NoteLayout,
   type ZoneLayout,
 } from '../annotations/annotation-layout';
-import { EPISODE_SHAPES, paintOf } from '../annotations/annotation-shapes';
+import { EPISODE_SHAPES, ZONE_SHAPES, paintOf } from '../annotations/annotation-shapes';
 import { AnnotationTextCache, truncateText, wrapText } from '../annotations/annotation-text';
 import { PLOT_ROWS, ROWS, note, zone } from './annotation-test.helpers';
 
@@ -88,11 +88,37 @@ describe('disposition des zones', () => {
     expect([layout!.startX, layout!.endX]).toEqual([null, 350]);
   });
 
-  it('suit l’étendue de la catégorie et tronque le libellé', () => {
-    const item = zone({ rows: [{ categoryId: 'cat' }], atMs: 1000, toMs: 1300, text: 'Un libellé très long' });
+  it('respecte les retours saisis, renvoie par mots et adapte le titre au zoom', () => {
+    const item = zone({ text: 'zone verticale\r\nessai' });
+    const texts = new AnnotationTextCache(measure);
+    const at = (scale: number) => layoutAnnotations([item], env({ texts, timeToX: (ms) => 100 + ms * scale }))[0] as ZoneLayout;
+    const wide = at(0.1);
+    expect(wide.lines).toEqual(['zone verticale', 'essai']);
+    const narrow = at(0.07);
+    expect(narrow.lines).toEqual(['zone', 'verticale', 'essai']);
+    expect(narrow.textRect!.bottom - narrow.textRect!.top).toBe(39);
+    expect(hitTestAnnotations([narrow], narrow.textRect!.left + 5, narrow.textRect!.bottom - 2, 10)?.part)
+      .toBe('zone-label');
+    expect(at(0.01).textRect).toBeNull();
+  });
+
+  it('ne tronque qu’à la dernière ligne disponible dans la catégorie', () => {
+    const item = zone({ rows: [{ categoryId: 'cat' }], text: 'Un\nDeux\nTrois\nQuatre\nCinq' });
     const [layout] = layoutAnnotations([item], env()) as ZoneLayout[];
-    expect(layout!.rect).toEqual({ left: 200, top: 80, right: 230, bottom: 140 });
-    expect(layout!.lines).toEqual(['Un…']);
+    expect(layout!.lines).toEqual(['Un', 'Deux', 'Trois', 'Quatre…']);
+    expect(layout!.textRect!.bottom).toBeLessThanOrEqual(layout!.rect.bottom);
+  });
+
+  it.each([2500, 5000])('dessine le corps sur les lignes entières, même si la fin est hors champ (%i)', (toMs) => {
+    const item = zone({ shape: 'arrow', rows: [{ categoryId: 'cat' }], text: 'ess\népisode', toMs });
+    const layout = layoutAnnotations([item], env())[0] as ZoneLayout;
+    const graphics = { poly: jest.fn().mockReturnThis(), fill: jest.fn().mockReturnThis(), stroke: jest.fn() };
+    ZONE_SHAPES.arrow(graphics as never, layout, { paint: paintOf(layout), highlighted: false });
+    const outline: number[] = graphics.poly.mock.calls[0][0];
+    const ys = outline.filter((_, i) => i % 2 === 1);
+    expect(ys).toEqual(toMs === 2500 ? [80, 80, 74, 110, 146, 140, 140] : [80, 80, 140, 140]);
+    expect(layout.lines).toEqual(['ess', 'épisode']);
+    expect(layout.textRect!.right).toBeLessThan(layout.rect.right);
   });
 
   it('est absente hors champ ou sur une catégorie non affichée', () => {

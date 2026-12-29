@@ -4,7 +4,8 @@ export const MCP_SERVER_NAME = 'actograph-bureau';
 export const MCP_KEY_VARIABLE = 'ACTOGRAPH_MCP_KEY';
 
 export interface McpClientTarget {
-  /** Exécutable d'ActoGraph, lancé en mode Node. */
+  /** Sous Windows, le pont a son propre exécutable Node hors de l’installation. */
+  standalone?: boolean;
   command: string;
   bridgePath: string;
   endpointFile: string;
@@ -39,8 +40,8 @@ export type McpClientBlock =
     fields: { name: string; value: string }[];
   };
 
-const environment = ({ key, endpointFile }: McpClientTarget) => ({
-  ELECTRON_RUN_AS_NODE: '1',
+const environment = ({ key, endpointFile, standalone }: McpClientTarget) => ({
+  ...(!standalone && { ELECTRON_RUN_AS_NODE: '1' }),
   [MCP_KEY_VARIABLE]: key,
   ACTOGRAPH_MCP_ENDPOINT_FILE: endpointFile,
 });

@@ -86,6 +86,19 @@
         <p v-if="state.launch?.platform === 'darwin'" class="q-mb-none" data-testid="mcp-moved">
           {{ $t('mcp.desktop.moved') }}
         </p>
+        <div v-if="state.launch?.standalone && !state.key && block.language === 'json'">
+          <p class="q-mb-xs">{{ $t('mcp.desktop.windowsUpdate') }}</p>
+          <code>{{ jsonCommand }}</code>
+          <q-btn
+            flat
+            dense
+            no-caps
+            icon="content_copy"
+            :label="$t('mcp.desktop.copyCommand')"
+            data-testid="mcp-copy-command"
+            @click="methods.copy(jsonCommand)"
+          />
+        </div>
         <!-- Sans la clé, un bloc copié ne marcherait pas : rien à copier d'ici là. -->
         <template v-if="!state.key">
           <p role="alert" class="q-mb-none" data-testid="mcp-incomplete">
@@ -141,7 +154,7 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, onMounted, PropType, reactive } from 'vue';
+import { computed, defineComponent, PropType, reactive, watch } from 'vue';
 import { copyToClipboard, useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
 import { mcpService, type McpDesktopAccess, type McpLaunch } from '@services/mcp/index.service';
@@ -245,7 +258,10 @@ export default defineComponent({
       timeStyle: 'short',
     });
 
-    onMounted(methods.loadLaunch);
+    // A user who only opens Preferences does not need a local copy of Node.
+    watch(() => !!(props.access.key || state.key), (hasKey) => {
+      if (hasKey) void methods.loadLaunch();
+    }, { immediate: true });
 
     return {
       state,
@@ -253,6 +269,7 @@ export default defineComponent({
       issue,
       texts,
       clientOptions,
+      jsonCommand: computed(() => JSON.stringify(state.launch?.command ?? '')),
       fieldLabel,
       methods,
       formatDate,

@@ -68,7 +68,7 @@ export interface ZoneLayout {
   startX: number | null;
   /** Abscisse de la vraie fin, `null` si elle est hors du tracé. */
   endX: number | null;
-  /** Texte affiché ; celui d'une bande tient sur une ligne, tronqué à la largeur visible. */
+  /** Lignes affichées dans la place visible. */
   lines: string[];
   /** Emplacement du texte, `null` s'il est vide. */
   textRect: ScreenRect | null;
@@ -236,7 +236,7 @@ function layoutZone(shape: ZoneShape, item: ResolvedAnnotation, env: LayoutEnvir
   const { left, right, startX, endX } = span;
   const rect = { left, top, right, bottom };
   return {
-    id: item.id, kind: 'zone', shape, color: item.color, rect, startX, endX, ...zoneText(shape, item, rect, env),
+    id: item.id, kind: 'zone', shape, color: item.color, rect, startX, endX, ...zoneText(shape, item, rect, endX, env),
     resizableY: plotRows.length > 0 && (!item.rows || extentOfRows(plotRows, item.rows) !== null),
   };
 }
@@ -257,19 +257,26 @@ function zoneExtent(
 }
 
 function zoneText(
-  shape: ZoneShape, item: ResolvedAnnotation, rect: ScreenRect, env: LayoutEnvironment,
+  shape: ZoneShape, item: ResolvedAnnotation, rect: ScreenRect, endX: number | null, env: LayoutEnvironment,
 ): Pick<ZoneLayout, 'lines' | 'textRect'> {
   const { texts, fontSize } = env;
   const lineHeight = lineHeightOf(fontSize);
   if (!item.text.trim()) return { lines: [], textRect: null };
   if (shape === 'band') {
-    const { label, width } = texts.truncate(
-      item.id, item.text, fontSize, rect.right - rect.left - 2 * ZONE_LABEL_PADDING_PX,
-    );
-    return label ? {
-      lines: [label],
-      textRect: boxAt(rect.left + ZONE_LABEL_PADDING_PX, rect.top + ZONE_LABEL_PADDING_PX, width, lineHeight),
-    } : { lines: [], textRect: null };
+    const maxWidth = Math.floor(rect.right - rect.left - 2 * ZONE_LABEL_PADDING_PX);
+    const height = rect.bottom - rect.top;
+    const maxLines = Math.floor(height / lineHeight);
+    const empty = { lines: [], textRect: null };
+    if (maxWidth <= 0 || maxLines < 1) return empty;
+    const { lines, width } = texts.wrapToFit(item.id, item.text, fontSize, [{ maxWidth, maxLines }]);
+    // Un caractère peut être plus large que la partie encore visible après un zoom.
+    if (!width || width > maxWidth) return empty;
+    const textHeight = lines.length * lineHeight;
+    const paddingY = Math.min(ZONE_LABEL_PADDING_PX, (height - textHeight) / 2);
+    return {
+      lines,
+      textRect: boxAt(rect.left + ZONE_LABEL_PADDING_PX, rect.top + paddingY, width, textHeight),
+    };
   }
   if (shape === 'span') {
     const { lines, width } = texts.wrapToFit(item.id, item.text, fontSize, arrowTextRooms(0, 0));
@@ -278,10 +285,11 @@ function zoneText(
     return { lines, textRect: underLine(line, Math.ceil(width), lines.length * lineHeight, env) };
   }
   const { head, flare } = tallArrowHead(rect);
-  const maxLines = Math.min(EPISODE_MAX_LINES, Math.floor((rect.bottom - rect.top - 2 * flare) / lineHeight));
+  const heightOfBody = rect.bottom - rect.top;
+  const maxLines = Math.min(EPISODE_MAX_LINES, Math.floor(heightOfBody / lineHeight));
   // À mi-hauteur, le texte peut avancer dans la pointe : d'autant moins qu'il a de lignes.
   const rooms = Array.from({ length: maxLines }, (_, index) => index + 1).flatMap((count) => {
-    const slope = head * Math.min(1, count * lineHeight / (rect.bottom - rect.top));
+    const slope = endX === null ? 0 : head * count * lineHeight / (heightOfBody + 2 * flare);
     return arrowTextRooms(rect.right - rect.left - 2 * EPISODE_PADDING_PX - slope, count).slice(0, -1);
   }).concat(arrowTextRooms(0, 0));
   const { lines, width, room: chosen } = texts.wrapToFit(item.id, item.text, fontSize, rooms);

@@ -381,6 +381,18 @@ module.exports = configure(function (ctx) {
                 './src-electron/extra-resources/api/actograph-mcp-bridge.cjs'
               );
 
+              // NSIS closes every instance of the main executable. The client
+              // needs its own runtime, outside the installation being replaced.
+              if (process.platform === 'win32') {
+                const node = process.env.ACTOGRAPH_MCP_NODE || process.execPath;
+                const resources = './src-electron/extra-resources/api';
+                const binary = await fs.readFile(node);
+                const digest = require('crypto').createHash('sha256').update(binary).digest('hex');
+                await fs.writeFile(path.join(resources, 'node.exe.gz'), require('zlib').gzipSync(binary));
+                await fs.writeFile(path.join(resources, 'node.exe.sha256'), digest);
+                await fs.copy(path.join(path.dirname(node), 'LICENSE'), path.join(resources, 'node-LICENSE.txt'));
+              }
+
               // Copy only the native modules (better-sqlite3) with their prebuilds
               // These cannot be bundled and must be provided separately
               const nativeModules = ['better-sqlite3'];

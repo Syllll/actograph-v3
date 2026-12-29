@@ -4,8 +4,8 @@
  * Pont entre un client d'IA (messages JSON-RPC sur stdin et stdout, un par
  * ligne) et ActoGraph ouvert sur ce poste (HTTP sur 127.0.0.1, port aléatoire).
  *
- * Aucune dépendance, Node 20 au moins, CommonJS : lancé avec l'exécutable
- * d'ActoGraph et `ELECTRON_RUN_AS_NODE=1`.
+ * Aucune dépendance, Node 20 au moins, CommonJS. Sous Windows, Node est
+ * livré à part. Ailleurs, ActoGraph le fournit avec `ELECTRON_RUN_AS_NODE=1`.
  *
  *   ACTOGRAPH_MCP_KEY            clé copiée depuis les préférences d'ActoGraph
  *   ACTOGRAPH_MCP_ENDPOINT_FILE  fichier d'accès écrit par ActoGraph (le port)

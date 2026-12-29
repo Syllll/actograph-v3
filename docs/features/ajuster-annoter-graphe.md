@@ -103,7 +103,8 @@ Une annotation a une forme et une couleur, choisies avant de la poser (menu du b
 
 Huit couleurs (`ANNOTATION_COLORS`), `yellow` par défaut : une chronique d'avant garde le même aspect.
 
-- Le texte d'une flèche est dedans s'il y tient, à côté sinon.
+- Le titre d'une bande garde les retours à la ligne saisis. Il revient aussi à la ligne par mots selon la largeur visible. Si la hauteur manque, des points de suspension terminent la dernière ligne disponible. Le texte enregistré reste entier.
+- Le texte d'une flèche est dedans s'il y tient, à côté sinon. Si la flèche couvre des lignes, son corps prend toute leur hauteur. Seule la pointe dépasse légèrement en haut et en bas.
 - Dans le graphe d'un projet, une chronique réserve la place des bulles et des flèches posées sous son tracé (`annotation-extent.ts`) : elles ne couvrent pas la chronique suivante.
 - Une note au texte long s'élargit (340 px, 14 lignes) pour rester lisible en entier. C'est le seul changement d'aspect d'une chronique d'avant : une note qui se terminait par « … » montre désormais la suite.
 - Pendant la saisie, le graphe montre l'annotation telle qu'elle sera.

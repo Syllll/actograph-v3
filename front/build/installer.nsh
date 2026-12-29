@@ -11,8 +11,8 @@
 # l'installateur et dans le désinstallateur.
 #
 # Tous les processus d'ActoGraph portent le nom de son exécutable : la fenêtre,
-# le serveur local, et le pont lancé par un assistant IA, qui reste ouvert quand
-# ActoGraph se ferme.
+# le serveur local et les anciens ponts IA. Le nouveau pont utilise son propre
+# exécutable hors du dossier d'installation et reste connecté à l'assistant.
 
 
 # $R0 : 0 si l'utilisateur a encore un processus d'ActoGraph. $R2 : ce programme-ci.

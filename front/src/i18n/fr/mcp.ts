@@ -148,6 +148,9 @@ export default {
       'Ce bloc est incomplet : la clé n’est plus affichée. Une nouvelle clé remplace l’ancienne : recopiez ensuite le bloc dans chaque assistant déjà configuré.',
     newKeyForConfig: 'Créer une nouvelle clé pour obtenir un bloc complet',
     configFailed: 'ActoGraph n’a pas pu préparer la configuration.',
+    copyCommand: 'Copier la valeur de « command »',
+    windowsUpdate:
+      'Si le champ « command » de votre assistant indique encore ActoGraph-v3.exe ou ActoGraph Test.exe, remplacez uniquement la valeur de ce champ par celle ci-dessous, guillemets compris. Gardez votre clé et relancez l’assistant une fois. Le connecteur restera ouvert pendant les prochaines mises à jour.',
     moved: 'Si vous déplacez ActoGraph, recopiez le bloc de configuration.',
     issues: {
       translocated:

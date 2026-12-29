@@ -145,6 +145,9 @@ export default {
       'This block is incomplete: the key is no longer shown. A new key replaces the old one: then copy the block again into each assistant already set up.',
     newKeyForConfig: 'Create a new key to get a complete block',
     configFailed: 'ActoGraph could not prepare the configuration.',
+    copyCommand: 'Copy command value',
+    windowsUpdate:
+      'If the “command” field still points to ActoGraph, replace only its value with the one below, including the quotes. Keep your key and restart the assistant once. The connector will stay open during future updates.',
     moved: 'If you move ActoGraph, copy the configuration block again.',
     issues: {
       translocated:

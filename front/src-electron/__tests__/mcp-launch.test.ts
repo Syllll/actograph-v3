@@ -1,9 +1,13 @@
+import { execFileSync } from 'child_process';
+import { createHash } from 'crypto';
+import { gzipSync } from 'zlib';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import {
   describeMcpCommand,
   installMcpBridge,
+  installMcpRuntime,
   MCP_BRIDGE,
   refreshMcpBridge,
 } from '../mcp-launch';
@@ -87,5 +91,60 @@ describe('MCP bridge copy', () => {
   it('reports a first copy that fails', async () => {
     jest.spyOn(fs.promises, 'rename').mockRejectedValueOnce(new Error('EPERM'));
     await expect(installMcpBridge(source, folder)).rejects.toThrow('EPERM');
+  });
+
+  // Release CI supplies the actual unpacked Windows resources, for both channels.
+  const resources = process.env.ACTOGRAPH_MCP_RESOURCES;
+  if (resources) {
+    it('runs the shipped bridge independently of Electron', async () => {
+      const command = await installMcpRuntime(resources, folder);
+      const bridge = await installMcpBridge(path.join(resources, MCP_BRIDGE), folder);
+      const reply = execFileSync(command, [bridge], {
+        input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) + '\n',
+        encoding: 'utf8',
+        timeout: 10000,
+        env: { ...process.env, ACTOGRAPH_MCP_KEY: '', ACTOGRAPH_MCP_ENDPOINT_FILE: '' },
+      });
+      expect(JSON.parse(reply).result.tools[0].name).toBe('actograph_status');
+    }, 30000);
+  }
+
+  const pack = (binary: string) => {
+    fs.writeFileSync(path.join(root, 'node.exe.gz'), gzipSync(binary));
+    fs.writeFileSync(path.join(root, 'node.exe.sha256'), createHash('sha256').update(binary).digest('hex'));
+  };
+
+  it('keeps the Windows command outside the installation and updates it with the bridge', async () => {
+    pack('node one');
+    const command = await installMcpRuntime(root, folder);
+    expect(command).toBe(path.join(folder, 'actograph-mcp-node.exe'));
+    expect(fs.readFileSync(command, 'utf8')).toBe('node one');
+    installOld();
+    pack('node two');
+    await refreshMcpBridge(() => source, folder, true);
+    expect(fs.readFileSync(command, 'utf8')).toBe('node two');
+    expect(fs.readFileSync(target, 'utf8')).toBe('new');
+    const rename = jest.spyOn(fs.promises, 'rename');
+    await refreshMcpBridge(() => source, folder, true);
+    expect(rename).not.toHaveBeenCalled();
+  });
+
+  it('leaves a running Windows bridge alone and retries the update later', async () => {
+    pack('running');
+    const command = await installMcpRuntime(root, folder);
+    pack('upgrade');
+    jest.spyOn(fs.promises, 'rename').mockRejectedValueOnce(Object.assign(new Error(), { code: 'EPERM' }));
+    expect(await installMcpRuntime(root, folder)).toBe(command);
+    expect(fs.readFileSync(command, 'utf8')).toBe('running');
+    expect(fs.readdirSync(folder)).toEqual([path.basename(command)]);
+    expect(await installMcpRuntime(root, folder)).toBe(command);
+    expect(fs.readFileSync(command, 'utf8')).toBe('upgrade');
+  });
+
+  it('never publishes a damaged executable', async () => {
+    pack('original');
+    fs.writeFileSync(path.join(root, 'node.exe.gz'), gzipSync('corrupt'));
+    await expect(installMcpRuntime(root, folder)).rejects.toThrow('Invalid MCP runtime');
+    expect(fs.readdirSync(folder)).toEqual([]);
   });
 });

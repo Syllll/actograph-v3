@@ -151,6 +151,7 @@ Trois outils, sur la page Graphe et dans l'Atelier : **Consulter** ne modifie ri
 **Annoter**
 - Poser une bulle avec une flèche, réduite si l'on veut à une pastille dont le texte s'ouvre au survol, ou une zone colorée avec un titre.
 - Étendre une zone ou une flèche sur une ou plusieurs catégories, ou sur quelques observables, en tirant ses bords.
+- 🧪 Le corps des flèches pleines couvre toute la hauteur des lignes choisies. Dans une zone colorée, le titre conserve les retours à la ligne et se répartit sur la largeur visible, à l'écran comme à l'export.
 - Choisir la forme (cadre, bulle de parole, nuage, éclat, texte seul, zone, flèche d'épisode) et la couleur. Elles n'ont pas de sens imposé : chacun peut leur donner un nom, par exemple « Verbatims ».
 - Masquer une annotation sans la supprimer, pour garder un graphe de travail complet et en sortir une image allégée.
 - Ouvrir la liste des annotations à côté du graphe : les relire par heure, forme ou couleur, les corriger, écrire sa synthèse, tout copier dans un document.
@@ -209,6 +210,7 @@ Le thème sombre couvre toutes les pages et les fenêtres détachées. Le graphe
 - **La démarche laisse une trace.** ActoGraph refuse une nouvelle catégorie si l'IA ne déclare pas comment elle a été décidée. Dans les préférences, « Derniers changements de votre assistant » montre cette déclaration : d'où vient le protocole, ce que l'utilisateur veut observer, ses hypothèses.
 - Éteindre l'accès à tout moment : la coupure est immédiate. L'allumer demande de lire un avertissement, repris sur le web dans l'écran d'accord.
 - Sur le bureau : créer une clé et coller un bloc de configuration dans l'application d'IA. ActoGraph doit rester ouvert.
+- 🧪 Sous Windows, le connecteur reste ouvert quand ActoGraph se met à jour. Pour un assistant déjà configuré, remplacer une fois la valeur de `command` indiquée dans Préférences > Assistants IA et relancer l'assistant. La clé reste valable.
 - Sur le web : l'application d'IA demande l'accès, et un écran d'accord montre où l'accès repart et si l'application est reconnue. Les applications connectées se coupent une à une.
 - L'IA peut lire les chroniques, calculer les statistiques, exporter, dessiner le graphe, créer une chronique complète avec des dizaines de relevés d'un coup, et corriger en masse.
 - Votre assistant peut ranger les catégories dans des groupes (les grandes catégories dans l'Atelier d'un Parcours) : créer un groupe, y placer une catégorie ou l'en sortir, le renommer, le réordonner, le dissoudre. Il propose, vous décidez, et tout s'annule.

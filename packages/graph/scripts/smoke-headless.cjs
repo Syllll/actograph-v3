@@ -20,7 +20,16 @@ const chronicle = {
   id: 1,
   name: 'Essai',
   mode: 'calendar',
-  meta: { timeZone: 'Europe/Paris' },
+  meta: {
+    timeZone: 'Europe/Paris',
+    annotations: {
+      v: 1, visible: true,
+      items: [{
+        id: 'a_zone', kind: 'zone', text: 'zone verticale\nessai',
+        at: Date.parse('2026-12-14T08:03:00Z'), to: Date.parse('2026-12-14T08:09:00Z'),
+      }],
+    },
+  },
   protocol: {
     items: JSON.stringify([
       {
@@ -55,6 +64,9 @@ async function main() {
 
   assert.match(first.svg, /^<svg [^>]+>.*<\/svg>$/s);
   assert.ok(first.svg.includes('Posture') && first.svg.includes('Assis &lt;/svg&gt;'));
+  for (const { svg } of [first, zoomed]) {
+    assert.match(svg, />zone verticale<\/tspan><tspan [^>]+>essai<\/tspan>/);
+  }
   assert.equal(first.svg, second.svg);
   assert.ok(first.width > 1200 && first.height > 100);
   assert.deepEqual(zoomed.period, {

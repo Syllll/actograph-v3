@@ -106,6 +106,7 @@ export interface McpWebConnection {
 
 /** Ce qu'un client d'IA doit lancer pour joindre l'application de bureau. */
 export interface McpLaunch {
+  standalone?: boolean;
   command: string;
   bridgePath: string;
   platform: string;

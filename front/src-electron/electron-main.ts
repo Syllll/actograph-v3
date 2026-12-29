@@ -37,6 +37,7 @@ import { ensureTestDirectory } from './test-desktop-paths';
 import {
   describeMcpCommand,
   installMcpBridge,
+  installMcpRuntime,
   MCP_BRIDGE,
   refreshMcpBridge,
 } from './mcp-launch';
@@ -394,6 +395,7 @@ function findMcpBridge(): string {
   return source;
 }
 
+const standaloneMcp = platform === 'win32' && app.isPackaged;
 const mcpBridgeFolder = () => path.join(app.getPath('userData'), 'mcp');
 
 function createBackend(port: number): BackendSupervisor {
@@ -573,7 +575,7 @@ if (!hasInstanceLock) {
       ensureActographFolder();
       log.info('Application log:', log.transports.file.getFile().path);
       // Never awaited: AI access must not delay or fail the start-up.
-      refreshMcpBridge(findMcpBridge, mcpBridgeFolder()).catch((error) =>
+      refreshMcpBridge(findMcpBridge, mcpBridgeFolder(), standaloneMcp).catch((error) =>
         log.warn('Could not refresh the MCP bridge', error)
       );
       if (process.env.PROD) {
@@ -771,10 +773,15 @@ handleIpc('get-backend-connection', () => {
 
 handleIpc('get-mcp-launch', async () => {
   try {
+    const source = findMcpBridge();
+    const folder = mcpBridgeFolder();
+    const launch = standaloneMcp
+      ? { command: await installMcpRuntime(path.dirname(source), folder), standalone: true }
+      : describeMcpCommand(process.execPath, process.env.APPIMAGE);
     return {
       success: true,
-      ...describeMcpCommand(process.execPath, process.env.APPIMAGE),
-      bridgePath: await installMcpBridge(findMcpBridge(), mcpBridgeFolder()),
+      ...launch,
+      bridgePath: await installMcpBridge(source, folder),
       platform,
     };
   } catch (error) {

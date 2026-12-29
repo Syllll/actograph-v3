@@ -130,6 +130,24 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Ship a supported, standalone runtime for Windows MCP clients.
+      # Keep the existing Node version for the Electron build itself.
+      - name: Set up Node.js for the Windows MCP bridge
+        if: matrix.os == 'windows-latest'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Select the signed Windows MCP runtime
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $node = node -p "process.execPath"
+          if ((Get-AuthenticodeSignature -FilePath $node).Status -ne 'Valid') {
+            throw "Invalid Node.js signature"
+          }
+          "ACTOGRAPH_MCP_NODE=$node" >> $env:GITHUB_ENV
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -429,6 +447,13 @@ jobs:
           fi
           cd front
           yarn test --runInBand src-electron/__tests__/test-desktop-updates.test.ts src-electron/__tests__/test-native-install.test.ts src-electron/__tests__/update-controller.test.ts
+
+      - name: Check the packaged Windows MCP bridge
+        if: matrix.os == 'windows-latest'
+        working-directory: front
+        env:
+          ACTOGRAPH_MCP_RESOURCES: dist/electron/Packaged/win-unpacked/resources/src-electron/extra-resources/api
+        run: yarn test --runInBand src-electron/__tests__/mcp-launch.test.ts
 
       - name: Verify Windows code signature
         if: matrix.os == 'windows-latest'
