@@ -1,13 +1,19 @@
 /** Faux hôte des outils du graphe : 10 ms par pixel, tracé de (100, 50) à (500, 350). */
 import { Container } from 'pixi.js';
 import { DisplayModeEnum, type ResolvedAnnotation } from '@actograph/core';
-import type { GraphToolHost, RowAnchor } from '../interaction/types';
+import type { GraphToolHost, PlotRow, RowAnchor } from '../interaction/types';
 
 export const ROWS: Record<string, RowAnchor> = {
   'cat:On': { y: 100, top: 80, bottom: 140, displayMode: DisplayModeEnum.Normal },
   'cat:Off': { y: 130, top: 80, bottom: 140, displayMode: DisplayModeEnum.Normal },
   cat: { y: 110, top: 80, bottom: 140, displayMode: DisplayModeEnum.Normal },
 };
+
+/** Lignes de l'axe Y : la seule catégorie affichée, et ses deux observables. */
+export const PLOT_ROWS: PlotRow[] = [{
+  categoryId: 'cat', top: 80, bottom: 140,
+  lines: [{ observableName: 'On', top: 80, bottom: 115 }, { observableName: 'Off', top: 115, bottom: 140 }],
+}];
 
 /** Sans `getRevision`, chaque lecture est une vue nouvelle : rien n'est jugé inchangé d'avance. */
 export function fakeHost(overrides: Partial<GraphToolHost> = {}) {
@@ -28,6 +34,7 @@ export function fakeHost(overrides: Partial<GraphToolHost> = {}) {
       Math.abs(y - 100) <= 15
         ? { categoryId: 'cat', continuous: true, observableName: 'On', timeMs: (x - 100) * 10, range: null }
         : null),
+    getPlotRows: (): PlotRow[] => PLOT_ROWS,
     getSeriesColor: () => '#000000',
     getSeriesStyle: () => ({ width: 2, solid: true }),
     getOpenStateEndMs: (): number | null => null,

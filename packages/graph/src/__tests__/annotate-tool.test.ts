@@ -205,7 +205,7 @@ describe('AnnotateTool : tracer une zone', () => {
     tool.setKind('zone');
     expect(gesture(tool, pointer(300, 100), pointer(200, 250))).toBe(true);
     expect(host.emit).toHaveBeenCalledWith('annotationCreate', {
-      kind: 'zone', atMs: 1000, toMs: 2000, categoryId: 'cat', client: { x: 205, y: 257 },
+      kind: 'zone', atMs: 1000, toMs: 2000, rows: [{ categoryId: 'cat' }], client: { x: 205, y: 257 },
     });
     expect(overlay.container.children).toHaveLength(1);
   });
@@ -264,26 +264,25 @@ describe('AnnotateTool : flèches et doubles flèches', () => {
     expect(changes(item, [398, 200], [430, 240])).toEqual([{ toMs: 3320 }]);
   });
 
-  it('une bande ne change jamais de hauteur', () => {
+  it('une bande sur tout le tracé ne change pas de hauteur par son texte', () => {
     expect(changes(zone(), LABEL, [LABEL[0], 200])).toEqual([]);
     expect(changes(zone(), LABEL, [LABEL[0] + 30, 200])).toEqual([{ atMs: 1800, toMs: 2800 }]);
   });
 
-  it('crée avec l’écart à la ligne, sinon une hauteur relative, et l’ébauche prend le style', () => {
+  it('crée à la hauteur de la catégorie, sinon à une hauteur relative, et l’ébauche prend le style', () => {
     const { tool, host, overlay } = setup();
     tool.setKind('zone', { shape: 'arrow', color: 'red' });
     tool.onPointerDown(pointer(300, 100));
     tool.onPointerMove(pointer(400, 100));
-    expect(overlay.getLayout('__draft__')).toMatchObject({ kind: 'episode', shape: 'arrow', color: 'red' });
+    expect(overlay.getLayout('__draft__')).toMatchObject({ kind: 'zone', shape: 'arrow', color: 'red' });
     tool.onPointerUp(pointer(400, 100));
-    // La ligne « cat » est à y = 110.
     expect(host.emit.mock.calls[0]![1]).toStrictEqual({
-      kind: 'zone', atMs: 2000, toMs: 3000, categoryId: 'cat', offset: { dx: 0, dy: -10 },
+      kind: 'zone', atMs: 2000, toMs: 3000, rows: [{ categoryId: 'cat' }],
       client: { x: 405, y: 107 },
     });
     gesture(tool, pointer(300, 200), pointer(400, 200));
     expect(host.emit.mock.calls[1]![1]).toStrictEqual({
-      kind: 'zone', atMs: 2000, toMs: 3000, yRatio: 0.5, client: { x: 405, y: 207 },
+      kind: 'zone', atMs: 2000, toMs: 3000, yRatio: 0.5, offset: { dx: 0, dy: 0 }, client: { x: 405, y: 207 },
     });
   });
 
@@ -376,7 +375,7 @@ describe('AnnotateTool : interruption et survol', () => {
       return host.setCursor.mock.calls.at(-1)![0];
     };
     expect(cursorAt(...LABEL)).toBe('grab');
-    expect(highlight).toHaveBeenLastCalledWith('z');
+    expect(highlight).toHaveBeenLastCalledWith('z', true);
     expect(cursorAt(250, 300)).toBe('ew-resize');
     expect(cursorAt(300, 300)).toBe('crosshair');
     expect(cursorAt(450, 300)).toBe('crosshair');

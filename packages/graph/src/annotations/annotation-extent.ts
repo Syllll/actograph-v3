@@ -45,6 +45,8 @@ export function annotationsBottom(
     fontSize: normalizeAxisFontSize(fontSize),
     timeToX: (ms) => ms,
     getRowAnchor,
+    // Une zone à la hauteur de ses lignes ne dépasse pas le tracé.
+    getPlotRows: () => [],
     texts: createAnnotationTexts(),
     collapsible: false,
     openedId: null,

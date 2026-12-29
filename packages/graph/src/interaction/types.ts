@@ -12,6 +12,7 @@ import type {
   AdjustMark,
   AdjustSegment,
   AnnotationStyle,
+  CoveredRow,
   DisplayModeEnum,
 } from '@actograph/core';
 import type { GraphContext } from '../engine/GraphContext';
@@ -72,6 +73,15 @@ export interface RowAnchor {
   displayMode: DisplayModeEnum;
 }
 
+/** Catégorie qui a sa place sur l'axe Y, de haut en bas ; ses lignes d'observables se touchent. */
+export interface PlotRow {
+  categoryId: string;
+  top: number;
+  bottom: number;
+  /** Une ligne par observable ; vide pour une frise. */
+  lines: Array<{ observableName: string; top: number; bottom: number }>;
+}
+
 /** Rectangle en pixels écran. */
 export interface ScreenRect {
   left: number;
@@ -113,6 +123,8 @@ export interface GraphToolHost {
   msPerPixel(): number | null;
   /** `null` si la catégorie ou l'observable n'est pas affiché (masqué, supprimé). */
   getRowAnchor(categoryId: string, observableName?: string | null): RowAnchor | null;
+  /** Catégories affichées sur l'axe Y, de haut en bas : ni masquées, ni en arrière-plan, ni en trait vertical. */
+  getPlotRows(): PlotRow[];
   hitTestPlot(x: number, y: number): PlotHit | null;
   /** Couleur de dessin d'un observable (ou de la catégorie). */
   getSeriesColor(categoryId: string, observableName?: string | null): string;
@@ -220,7 +232,9 @@ export interface AnnotationCreateEvent {
   categoryId?: string;
   observableName?: string;
   yRatio?: number;
-  /** Hauteur choisie d'une durée qui n'est pas une bande. */
+  /** Lignes dont une zone prend la hauteur. */
+  rows?: CoveredRow[];
+  /** Hauteur libre d'une flèche ou d'une double flèche. */
   offset?: { dx: number; dy: number };
   client: { x: number; y: number };
 }
@@ -234,6 +248,8 @@ export interface AnnotationChangeEvent {
     categoryId?: string | null;
     observableName?: string | null;
     yRatio?: number;
+    /** Lignes dont la zone prend la hauteur ; `null` : `offset` lui donne une hauteur libre. */
+    rows?: CoveredRow[] | null;
     offset?: { dx: number; dy: number };
   };
 }

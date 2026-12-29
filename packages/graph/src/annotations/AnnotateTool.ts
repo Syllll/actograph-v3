@@ -1,4 +1,4 @@
-import { resolveAnnotationShape, type AnnotationStyle, type ResolvedAnnotation } from '@actograph/core';
+import { resolveAnnotationShape, type AnnotationStyle, type CoveredRow, type ResolvedAnnotation } from '@actograph/core';
 import {
   ANNOTATION_HIT_RADIUS_MOUSE_PX,
   ANNOTATION_HIT_RADIUS_TOUCH_PX,
@@ -20,13 +20,18 @@ import type {
   ToolPointer,
 } from '../interaction/types';
 import type { AnnotationHit, AnnotationOverlay } from './AnnotationOverlay';
-import type { Point } from './annotation-layout';
+import type { Point, ZoneEdges } from './annotation-layout';
+import { categoriesBetween, moveRows, resizeRows, sameRows, type VerticalExtent } from './zone-rows';
 
 /** Partie d'une annotation prise en main. */
 interface PartDrag {
   kind: 'part';
   item: ResolvedAnnotation;
   part: AnnotationHit['part'];
+  /** Bords d'une zone pris en main. */
+  edges: ZoneEdges;
+  /** Hauteur d'une zone telle qu'elle est affichée. */
+  extent?: VerticalExtent;
   origin: ToolPointer;
   last: ToolPointer;
   /** Pointe d'une note. */
@@ -41,16 +46,25 @@ interface PartDrag {
 interface ZoneDrag {
   kind: 'zone';
   startX: number;
-  categoryId?: string;
-  /** Hauteur du tracé, pour les formes qui n'occupent pas toute la ligne. */
-  height: Pick<AnnotationCreateEvent, 'yRatio' | 'offset'>;
+  startY: number;
+  /** Catégories traversées, ou hauteur libre d'une flèche. */
+  height: ZoneHeight;
   last: ToolPointer;
   span: { atMs: number; toMs: number } | null;
 }
 
+type ZoneHeight = Pick<AnnotationCreateEvent, 'categoryId' | 'rows' | 'yRatio' | 'offset'>;
+
+/** Curseur au-dessus des bords d'une zone. */
+function edgeCursor({ x, y }: ZoneEdges): string {
+  if (!y) return 'ew-resize';
+  if (!x) return 'ns-resize';
+  return (x === 'start') === (y === 'top') ? 'nwse-resize' : 'nesw-resize';
+}
+
 /**
  * Outil Annoter : poser une bulle ou une zone, ouvrir une annotation, déplacer
- * la bulle, la pointe, une zone par son libellé ou l'un de ses bords. Émet `annotationTap`,
+ * la bulle, la pointe, une zone par son texte, l'un de ses bords ou un coin. Émet `annotationTap`,
  * `annotationCreate` et `annotationChange` ; n'écrit rien lui-même.
  */
 export class AnnotateTool implements GraphTool {
@@ -145,11 +159,11 @@ export class AnnotateTool implements GraphTool {
       return;
     }
     const hit = this.overlay.hitTest(pointer.x, pointer.y, ANNOTATION_HIT_RADIUS_MOUSE_PX);
-    this.overlay.setHighlighted(hit?.id ?? null);
+    this.overlay.setHighlighted(hit?.id ?? null, hit !== null);
     if (hit) {
       this.openedId = hit.id;
       this.overlay.setOpened(hit.id);
-      this.host.setCursor(hit.part === 'zone-start' || hit.part === 'zone-end' ? 'ew-resize' : 'grab');
+      this.host.setCursor(hit.edges ? edgeCursor(hit.edges) : 'grab');
       return;
     }
     this.closeOpenedIfAway(pointer);
@@ -206,12 +220,11 @@ export class AnnotateTool implements GraphTool {
     if (!hit) {
       const plot = this.host.getPlotRect();
       if (!plot) return false;
-      const categoryId = this.host.hitTestPlot(origin.x, origin.y)?.categoryId;
       this.dragging = {
         kind: 'zone',
         startX: clamp(origin.x, plot.left, plot.right),
-        categoryId,
-        height: this.zoneHeight(plot, origin.y, categoryId),
+        startY: origin.y,
+        height: this.zoneHeight(plot, origin.y, origin.y),
         last: origin,
         span: null,
       };
@@ -220,7 +233,9 @@ export class AnnotateTool implements GraphTool {
     const item = this.overlay.getItem(hit.id);
     const layout = this.overlay.getLayout(hit.id);
     if (!item || !layout) return false;
-    const drag: PartDrag = { kind: 'part', item, part: hit.part, origin, last: origin, patch: null };
+    const drag: PartDrag = {
+      kind: 'part', item, part: hit.part, edges: hit.edges ?? {}, origin, last: origin, patch: null,
+    };
     if (layout.kind === 'note') {
       drag.tip = layout.tip;
       if (layout.bubble) {
@@ -230,11 +245,12 @@ export class AnnotateTool implements GraphTool {
         };
       }
     }
+    if (layout.kind !== 'note') drag.extent = { top: layout.rect.top, bottom: layout.rect.bottom };
     if (layout.kind === 'episode') {
       drag.offset = { dx: 0, dy: (layout.rect.top + layout.rect.bottom) / 2 - layout.rowY };
     }
     this.dragging = drag;
-    this.overlay.setHighlighted(item.id);
+    this.overlay.setHighlighted(item.id, true);
     return true;
   }
 
@@ -259,9 +275,8 @@ export class AnnotateTool implements GraphTool {
     zone.span = Math.abs(x - zone.startX) >= ZONE_MIN_WIDTH_PX && atMs !== null && toMs !== null && atMs < toMs
       ? { atMs, toMs }
       : null;
-    this.overlay.setDraft(zone.span && {
-      ...this.style, ...zone.span, ...zone.height, categoryId: zone.categoryId,
-    });
+    zone.height = this.zoneHeight(plot, zone.startY, pointer.y);
+    this.overlay.setDraft(zone.span && { ...this.style, ...zone.span, ...zone.height });
   }
 
   /** `null` : rien ne change. */
@@ -289,11 +304,16 @@ export class AnnotateTool implements GraphTool {
       return { atMs, categoryId: null, observableName: null, yRatio: this.yRatio(plot, y) };
     }
 
-    if (part === 'zone-label' && drag.offset && Math.abs(dy) > tolerance) {
-      const height = { offset: { dx: 0, dy: Math.round(drag.offset.dy + dy) } };
-      return { ...(stillX ? null : this.patchFor(drag, dx, 0)), ...height };
-    }
-    if (stillX || item.toMs === undefined) return null;
+    const time = stillX ? null : this.zoneTimePatch(drag, plot, dx);
+    const height = Math.abs(dy) <= tolerance ? null : this.zoneHeightPatch(drag, plot, dy);
+    return time || height ? { ...time, ...height } : null;
+  }
+
+  /** Nouveaux instants d'une zone, `null` s'ils ne changent pas. */
+  private zoneTimePatch(
+    { item, part, edges }: PartDrag, plot: ScreenRect, dx: number,
+  ): Pick<AnnotationChangeEvent['patch'], 'atMs' | 'toMs'> | null {
+    if (item.toMs === undefined) return null;
     const startX = this.host.timeToX(item.atMs);
     const endX = this.host.timeToX(item.toMs);
     if (startX === null || endX === null) return null;
@@ -304,15 +324,40 @@ export class AnnotateTool implements GraphTool {
       const delta = Math.round(to - from);
       return delta ? { atMs: item.atMs + delta, toMs: item.toMs + delta } : null;
     }
-
-    if (part === 'zone-start') {
+    if (edges.x === 'start') {
       const x = Math.min(clamp(startX + dx, plot.left, plot.right), endX - ZONE_MIN_WIDTH_PX);
       const atMs = this.timeAt(x);
       return atMs === null || atMs === item.atMs || atMs >= item.toMs ? null : { atMs };
     }
+    if (edges.x !== 'end') return null;
     const x = Math.max(clamp(endX + dx, plot.left, plot.right), startX + ZONE_MIN_WIDTH_PX);
     const toMs = this.timeAt(x);
     return toMs === null || toMs === item.toMs || toMs <= item.atMs ? null : { toMs };
+  }
+
+  /**
+   * Nouvelle hauteur d'une zone, `null` si elle ne change pas : d'autres lignes,
+   * ou un autre décalage pour une flèche à hauteur libre. Une flèche emmenée hors
+   * du tracé quitte ses lignes ; une bande en a toujours.
+   */
+  private zoneHeightPatch(
+    { item, part, edges, extent, offset, origin }: PartDrag, plot: ScreenRect, dy: number,
+  ): AnnotationChangeEvent['patch'] | null {
+    if (!extent) return null;
+    const plotRows = this.host.getPlotRows();
+    let rows: CoveredRow[] | null = null;
+    if (edges.y) {
+      rows = resizeRows(plotRows, item.rows ?? [], extent, edges.y, extent[edges.y] + dy);
+    } else if (part === 'zone-label' && offset) {
+      return { offset: { dx: 0, dy: Math.round(offset.dy + dy) } };
+    } else if (part === 'zone-label' && item.rows) {
+      const y = origin.y + dy;
+      if (resolveAnnotationShape('zone', item.shape) !== 'band' && (y < plot.top || y > plot.bottom)) {
+        return { rows: null, categoryId: null, observableName: null, ...this.freeHeight(plot, y) };
+      }
+      rows = moveRows(plotRows, item.rows, dy);
+    }
+    return rows && !sameRows(item.rows, rows) ? { rows } : null;
   }
 
   /**
@@ -342,7 +387,6 @@ export class AnnotateTool implements GraphTool {
         kind: 'zone',
         ...drag.span,
         ...drag.height,
-        ...(drag.categoryId ? { categoryId: drag.categoryId } : {}),
       });
     } else if (drag?.patch) {
       this.host.emit('annotationChange', { id: drag.item.id, patch: drag.patch });
@@ -350,7 +394,9 @@ export class AnnotateTool implements GraphTool {
   }
 
   private tap(hit: AnnotationHit | null, down: ToolPointer, pointer: ToolPointer): void {
-    if (hit) {
+    // Le bord haut ou bas d'une zone suit une ligne du graphe : un toucher y pose une bulle.
+    const onRowLimit = this.kind === 'note' && hit?.edges?.y !== undefined && !hit.edges.x && this.canCreateAt(down);
+    if (hit && !onRowLimit) {
       this.host.emit('annotationTap', {
         id: hit.id,
         client: { x: pointer.clientX, y: pointer.clientY },
@@ -379,13 +425,25 @@ export class AnnotateTool implements GraphTool {
     this.host.emit('annotationCreate', { ...event, client: { x: pointer.clientX, y: pointer.clientY } });
   }
 
-  /** Hauteur où le geste commence, pour une forme qui a la sienne : par rapport à la ligne, sinon au tracé. */
-  private zoneHeight(plot: ScreenRect, y: number, categoryId?: string): ZoneDrag['height'] {
-    if (!this.isFreeHeight()) return {};
-    const anchor = categoryId ? this.host.getRowAnchor(categoryId) : null;
-    if (anchor) return { offset: { dx: 0, dy: Math.round(y - anchor.y) } };
-    const beyond = Math.round(y - clamp(y, plot.top, plot.bottom));
-    return { yRatio: this.yRatio(plot, y), ...(beyond ? { offset: { dx: 0, dy: beyond } } : {}) };
+  /**
+   * Hauteur d'une zone tracée de `from` à `to` : toutes les catégories traversées.
+   * Une flèche commencée hors du tracé, ou une double flèche sur une seule
+   * catégorie, a une hauteur libre. Une bande hors des lignes prend tout le tracé.
+   */
+  private zoneHeight(plot: ScreenRect, from: number, to: number): ZoneHeight {
+    const shape = resolveAnnotationShape('zone', this.style.shape);
+    const outside = from < plot.top || from > plot.bottom;
+    const rows = outside ? [] : categoriesBetween(this.host.getPlotRows(), from, to);
+    if (rows.length > (shape === 'span' ? 1 : 0)) return { rows };
+    if (shape === 'band') return {};
+    const anchor = rows[0] && this.host.getRowAnchor(rows[0].categoryId);
+    if (!rows[0] || !anchor) return this.freeHeight(plot, from);
+    return { categoryId: rows[0].categoryId, offset: { dx: 0, dy: Math.round(from - anchor.y) } };
+  }
+
+  /** Hauteur libre, par rapport au tracé et au-delà. */
+  private freeHeight(plot: ScreenRect, y: number): { yRatio: number; offset: { dx: number; dy: number } } {
+    return { yRatio: this.yRatio(plot, y), offset: { dx: 0, dy: Math.round(y - clamp(y, plot.top, plot.bottom)) } };
   }
 
   private timeAt(x: number): number | null {

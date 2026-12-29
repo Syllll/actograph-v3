@@ -2,6 +2,7 @@ import { Container, Graphics, Text } from 'pixi.js';
 import {
   ANNOTATION_COLORS,
   type AnnotationStyle,
+  type CoveredRow,
   type ResolvedAnnotation,
 } from '@actograph/core';
 import type { AnnotationChangeEvent, GraphToolHost } from '../interaction/types';
@@ -16,9 +17,12 @@ import {
   type AnnotationPart,
   type EpisodeLayout,
   type NoteLayout,
+  type ZoneEdges,
   type ZoneLayout,
 } from './annotation-layout';
-import { EPISODE_SHAPES, HIGHLIGHT_WIDTH_PX, LABEL_FILL_ALPHA, NOTE_SHAPES, paintOf, type Pen } from './annotation-shapes';
+import {
+  drawZoneHandles, EPISODE_SHAPES, HIGHLIGHT_WIDTH_PX, LABEL_FILL_ALPHA, NOTE_SHAPES, paintOf, ZONE_SHAPES, type Pen,
+} from './annotation-shapes';
 import { AnnotationTextCache } from './annotation-text';
 
 const FONT_FAMILY = 'Arial';
@@ -27,7 +31,6 @@ const FONT_FAMILY = 'Arial';
 export const createAnnotationTexts = (): AnnotationTextCache =>
   new AnnotationTextCache((text, fontSize) => measureAxisTextWidth(text, fontSize, FONT_FAMILY));
 export const ANNOTATION_TEXT_COLOR = '#3B3B3B';
-const ZONE_FILL_ALPHA = 0.18;
 const LABEL_MARGIN_PX = 3;
 const DRAFT_ID = '__draft__';
 
@@ -37,6 +40,7 @@ export interface AnnotationDraftZone extends Partial<AnnotationStyle> {
   toMs: number;
   categoryId?: string;
   yRatio?: number;
+  rows?: CoveredRow[];
   offset?: { dx: number; dy: number };
 }
 
@@ -44,6 +48,8 @@ export interface AnnotationDraftZone extends Partial<AnnotationStyle> {
 export interface AnnotationHit {
   id: string;
   part: AnnotationPart;
+  /** Bords pris (`zone-edge`). */
+  edges?: ZoneEdges;
 }
 
 interface AnnotationView {
@@ -68,6 +74,8 @@ export class AnnotationOverlay {
   private exporting = false;
   private openedId: string | null = null;
   private highlightedId: string | null = null;
+  /** La surbrillance montre aussi les poignées des bords. */
+  private handles = false;
   private preview: { id: string; patch: AnnotationChangeEvent['patch'] } | null = null;
   private draft: AnnotationDraftZone | null = null;
   private layouts: AnnotationLayout[] = [];
@@ -119,9 +127,11 @@ export class AnnotationOverlay {
     return this.openedId;
   }
 
-  public setHighlighted(id: string | null): void {
-    if (id === this.highlightedId) return;
+  /** `handles` : l'annotation se saisit, une zone montre les poignées de ses bords. */
+  public setHighlighted(id: string | null, handles = false): void {
+    if (id === this.highlightedId && handles === this.handles) return;
     this.highlightedId = id;
+    this.handles = handles;
     this.redraw();
   }
 
@@ -200,12 +210,15 @@ export class AnnotationOverlay {
         ...this.draft, id: DRAFT_ID, kind: 'zone', text: '', show: 'always',
       }];
     }
+    // Lues une fois : les mêmes pour toutes les zones.
+    const plotRows = items.some(({ kind }) => kind === 'zone') ? this.host.getPlotRows() : [];
     return layoutAnnotations(items, {
       plot,
       frame: this.host.getCanvasSize(),
       fontSize: this.host.getFontSize(),
       timeToX: (ms) => this.host.timeToX(ms),
       getRowAnchor: (categoryId, name) => this.host.getRowAnchor(categoryId, name),
+      getPlotRows: () => plotRows,
       texts: this.texts,
       collapsible: this.interactive && !this.exporting,
       openedId: this.openedId,
@@ -234,15 +247,14 @@ export class AnnotationOverlay {
         changed = true;
       }
       const highlighted = layout.id === highlightedId;
-      const signature = JSON.stringify([layout, highlighted, fontSize]);
+      const signature = JSON.stringify([layout, highlighted, highlighted && this.handles, fontSize]);
       if (signature === view.signature) continue;
       view.signature = signature;
       changed = true;
       view.graphics.clear();
-      const pen: Pen = { paint: paintOf(layout), highlighted };
-      if (layout.kind === 'zone') this.drawZone(view, layout, pen, fontSize);
-      else if (layout.kind === 'episode') this.drawEpisode(view, layout, pen, fontSize);
-      else this.drawNote(view, layout, pen, fontSize);
+      const pen: Pen = { paint: paintOf(layout), highlighted, handles: highlighted && this.handles };
+      if (layout.kind === 'note') this.drawNote(view, layout, pen, fontSize);
+      else this.drawZone(view, layout, pen, fontSize);
     }
     return changed;
   }
@@ -284,42 +296,19 @@ export class AnnotationOverlay {
     text.position.set(x, y);
   }
 
-  private drawZone(view: AnnotationView, zone: ZoneLayout, { paint, highlighted }: Pen, fontSize: number): void {
+  private drawZone(view: AnnotationView, zone: ZoneLayout | EpisodeLayout, pen: Pen, fontSize: number): void {
     const { graphics } = view;
-    const { left, top, right, bottom } = zone.rect;
-    graphics.rect(left, top, right - left, bottom - top)
-      .fill({ color: paint.border, alpha: ZONE_FILL_ALPHA });
-    if (highlighted) {
-      graphics.rect(left, top, right - left, bottom - top)
-        .stroke({ color: paint.ink, width: HIGHLIGHT_WIDTH_PX });
-    } else {
-      for (const x of [zone.startX, zone.endX]) {
-        if (x !== null) graphics.moveTo(x, top).lineTo(x, bottom);
-      }
-      if (zone.startX !== null || zone.endX !== null) {
-        graphics.stroke({ color: paint.border, width: 1 });
-      }
-    }
-    // Le nom reste lisible sur un arrière-plan de n'importe quelle couleur.
-    if (zone.labelRect) {
-      const label = zone.labelRect;
-      graphics.rect(label.left - LABEL_MARGIN_PX, label.top,
-        label.right - label.left + 2 * LABEL_MARGIN_PX, label.bottom - label.top)
-        .fill({ color: paint.fill, alpha: LABEL_FILL_ALPHA });
-    }
-    this.setText(view, zone.label, zone.labelRect?.left ?? 0, zone.labelRect?.top ?? 0, fontSize);
-  }
-
-  private drawEpisode(view: AnnotationView, episode: EpisodeLayout, pen: Pen, fontSize: number): void {
-    const { graphics } = view;
-    const { textRect } = episode;
-    if (textRect && episode.textAside) {
+    const { textRect } = zone;
+    if (zone.kind === 'zone') ZONE_SHAPES[zone.shape](graphics, zone, pen);
+    // Le texte reste lisible sur un arrière-plan de n'importe quelle couleur.
+    if (textRect && (zone.kind === 'zone' || zone.textAside)) {
       graphics.rect(textRect.left - LABEL_MARGIN_PX, textRect.top,
         textRect.right - textRect.left + 2 * LABEL_MARGIN_PX, textRect.bottom - textRect.top)
         .fill({ color: pen.paint.fill, alpha: LABEL_FILL_ALPHA });
     }
-    EPISODE_SHAPES[episode.shape](graphics, episode, pen);
-    this.setText(view, episode.lines.join('\n'), textRect?.left ?? 0, textRect?.top ?? 0, fontSize);
+    if (zone.kind === 'episode') EPISODE_SHAPES[zone.shape](graphics, zone, pen);
+    if (pen.handles) drawZoneHandles(graphics, zone, pen);
+    this.setText(view, zone.lines.join('\n'), textRect?.left ?? 0, textRect?.top ?? 0, fontSize);
   }
 
   private drawNote(view: AnnotationView, note: NoteLayout, pen: Pen, fontSize: number): void {

@@ -30,6 +30,7 @@ import {
   type AnnotationsResult,
   type AnnotationsState,
   type AnnotationStyle,
+  type CoveredRow,
   type IProtocolItem,
 } from '@actograph/core';
 import type { PixiApp } from '@actograph/graph';
@@ -51,6 +52,7 @@ type CreateEvent = {
   categoryId?: string;
   observableName?: string;
   yRatio?: number;
+  rows?: CoveredRow[];
   offset?: { dx: number; dy: number };
   client: { x: number; y: number };
 };
@@ -63,6 +65,7 @@ type ChangeEvent = {
     categoryId?: string | null;
     observableName?: string | null;
     yRatio?: number;
+    rows?: CoveredRow[] | null;
     offset?: { dx: number; dy: number };
   };
 };
@@ -116,6 +119,10 @@ function rowFor(
   }
   return row;
 }
+
+/** Lignes couvertes par une zone, désignées par identifiant et par nom. */
+const rowsFor = (protocol: readonly IProtocolItem[], rows: readonly CoveredRow[]): AnnotationRow[] =>
+  rows.flatMap(({ categoryId, observableName }) => rowFor(protocol, categoryId, observableName) ?? []);
 
 const historyText = (text: string): string =>
   text.length > HISTORY_TEXT_LENGTH ? `${text.slice(0, HISTORY_TEXT_LENGTH - 1)}…` : text;
@@ -288,11 +295,13 @@ export function useGraphAnnotations() {
     const row = event.categoryId
       ? rowFor(protocol(), event.categoryId, event.observableName)
       : undefined;
+    const rows = rowsFor(protocol(), event.rows ?? []);
     const added = addAnnotation(state.value, {
       kind: event.kind,
       at: event.atMs,
       ...(event.toMs !== undefined ? { to: event.toMs } : {}),
       ...(row ? { row } : {}),
+      ...(rows.length ? { rows } : {}),
       ...(!row && event.yRatio !== undefined ? { y: event.yRatio } : {}),
       text: '',
       ...tools.annotationStyle.value,
@@ -406,7 +415,10 @@ export function useGraphAnnotations() {
     if (patch.atMs !== undefined) next.at = patch.atMs;
     if (patch.toMs !== undefined) next.to = patch.toMs;
     if (patch.offset) next.offset = patch.offset;
-    if (patch.categoryId) {
+    if (patch.rows) {
+      const rows = rowsFor(protocol(), patch.rows);
+      if (rows.length) next.rows = rows;
+    } else if (patch.categoryId) {
       const row = rowFor(protocol(), patch.categoryId, patch.observableName);
       if (row) {
         next.row = row;

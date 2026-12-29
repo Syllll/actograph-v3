@@ -75,12 +75,16 @@ export function wrapText(text: string, maxWidth: number, maxLines: number, measu
 export interface WrappedText {
   lines: string[];
   width: number;
+  /** Rang de la place choisie. */
+  room: number;
 }
 
 /** Place proposée à un texte. */
 export interface TextRoom {
   maxWidth: number;
   maxLines: number;
+  /** Refuse la place si un mot doit y être coupé. */
+  wholeWords?: boolean;
 }
 
 /** Libellé sur une ligne et sa largeur. */
@@ -99,24 +103,23 @@ export class AnnotationTextCache {
 
   constructor(private readonly measure: (text: string, fontSize: number) => number) {}
 
-  public wrap(id: string, text: string, fontSize: number, maxWidth: number, maxLines: number): WrappedText {
-    return this.wrapToFit(id, text, fontSize, [{ maxWidth, maxLines }]);
-  }
-
   /** Dans la première place où le texte tient en entier ; coupé à la dernière. */
   public wrapToFit(id: string, text: string, fontSize: number, rooms: readonly TextRoom[]): WrappedText {
-    const key = `${fontSize}|${rooms.map(({ maxWidth, maxLines }) => `${maxWidth}x${maxLines}`).join()}|${text}`;
+    const key = `${fontSize}|${rooms.map(({ maxWidth, maxLines, wholeWords }) => `${maxWidth}x${maxLines}${wholeWords ? 'w' : ''}`).join()}|${text}`;
     let entry = this.wrapped.get(id);
     if (entry?.key !== key) {
       const measure = (part: string) => this.measure(part, fontSize);
       let lines: string[] = [];
-      for (const { maxWidth, maxLines } of rooms) {
+      let room = 0;
+      for (const [index, { maxWidth, maxLines, wholeWords }] of rooms.entries()) {
+        room = index;
+        const cut = wholeWords && text.split(/\s+/).some((word) => measure(word) > maxWidth);
         // Une ligne de plus que permis : le texte ne tient pas.
         lines = wrapText(text, maxWidth, maxLines + 1, measure);
-        if (lines.length <= maxLines) break;
+        if (lines.length <= maxLines && !cut) break;
         lines = wrapText(text, maxWidth, maxLines, measure);
       }
-      entry = { key, lines, width: Math.max(0, ...lines.map(measure)) };
+      entry = { key, lines, room, width: Math.max(0, ...lines.map(measure)) };
       this.wrapped.set(id, entry);
     }
     return entry;

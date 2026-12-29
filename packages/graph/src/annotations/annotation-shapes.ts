@@ -9,7 +9,7 @@ import type { Graphics } from 'pixi.js';
 import { ANNOTATION_PAINTS, type AnnotationPaint, type NoteShape, type ZoneShape } from '@actograph/core';
 import { clamp } from '../interaction/screen-geometry';
 import type { ScreenRect } from '../interaction/types';
-import type { EpisodeLayout, NoteLayout, Point } from './annotation-layout';
+import type { EpisodeLayout, NoteLayout, Point, ZoneLayout } from './annotation-layout';
 
 const CORNER_RADIUS_PX = 6;
 const CORNER_STEPS = 5;
@@ -20,10 +20,15 @@ export const LABEL_FILL_ALPHA = 0.85;
 /** Avancée de la pointe d'une flèche épaisse, et débord de cette pointe. */
 export const BLOCK_ARROW_HEAD_PX = 14;
 export const BLOCK_ARROW_FLARE_PX = 6;
+/** Une zone laisse voir le graphe qu'elle couvre. */
+const ZONE_FILL_ALPHA = 0.18;
+const HANDLE_RADIUS_PX = 3.5;
 
 export interface Pen {
   paint: AnnotationPaint;
   highlighted: boolean;
+  /** Montre les poignées des bords d'une zone. */
+  handles?: boolean;
 }
 
 interface NoteShapeSpec {
@@ -206,15 +211,26 @@ export const NOTE_SHAPES: Record<NoteShape, NoteShapeSpec> = {
   },
 };
 
+/** Avancée et débord de la pointe d'une flèche qui prend la hauteur de ses lignes : ils grandissent avec elle. */
+export function tallArrowHead({ left, top, right, bottom }: ScreenRect): { head: number; flare: number } {
+  const height = bottom - top;
+  return {
+    head: Math.min(clamp(height * 0.4, BLOCK_ARROW_HEAD_PX, 40), (right - left) * 0.6),
+    flare: Math.min(clamp(height * 0.14, BLOCK_ARROW_FLARE_PX, 18), height / 4),
+  };
+}
+
 /** Flèche épaisse. Sans vraie fin à l'écran, elle continue : pas de pointe. */
-function blockArrow({ rect, endX }: EpisodeLayout): Point[] {
+function blockArrow(
+  { rect, endX }: Pick<EpisodeLayout, 'rect' | 'endX'>, { head, flare }: { head: number; flare: number },
+): Point[] {
   const { left, top, right, bottom } = rect;
-  const bodyTop = top + BLOCK_ARROW_FLARE_PX;
-  const bodyBottom = bottom - BLOCK_ARROW_FLARE_PX;
+  const bodyTop = top + flare;
+  const bodyBottom = bottom - flare;
   if (endX === null) {
     return [{ x: left, y: bodyTop }, { x: right, y: bodyTop }, { x: right, y: bodyBottom }, { x: left, y: bodyBottom }];
   }
-  const neck = right - Math.min(BLOCK_ARROW_HEAD_PX, (right - left) * 0.6);
+  const neck = right - head;
   return [
     { x: left, y: bodyTop }, { x: neck, y: bodyTop }, { x: neck, y: top },
     { x: right, y: (top + bottom) / 2 },
@@ -222,24 +238,75 @@ function blockArrow({ rect, endX }: EpisodeLayout): Point[] {
   ];
 }
 
+/** Trait à mi-hauteur, avec une pointe à chaque vrai bout. */
+function traceSpan(graphics: Graphics, { rect, startX, endX }: Pick<EpisodeLayout, 'rect' | 'startX' | 'endX'>): void {
+  const y = (rect.top + rect.bottom) / 2;
+  const reach = Math.min(ARROW_HEAD_PX, (rect.right - rect.left) / 2);
+  graphics.moveTo(rect.left, y).lineTo(rect.right, y);
+  for (const [x, inward, real] of [[rect.left, 1, startX], [rect.right, -1, endX]] as const) {
+    if (real === null) continue;
+    for (const side of [-1, 1]) graphics.moveTo(x, y).lineTo(x + inward * reach, y + side * reach * 0.7);
+  }
+}
+
 export type EpisodeShape = Exclude<ZoneShape, 'band'>;
 
 export const EPISODE_SHAPES: Record<EpisodeShape, (graphics: Graphics, episode: EpisodeLayout, pen: Pen) => void> = {
   arrow(graphics, episode, pen) {
-    graphics.poly(flat(blockArrow(episode)))
+    const { left, right } = episode.rect;
+    const head = Math.min(BLOCK_ARROW_HEAD_PX, (right - left) * 0.6);
+    graphics.poly(flat(blockArrow(episode, { head, flare: BLOCK_ARROW_FLARE_PX })))
       .fill({ color: pen.paint.fill, alpha: LABEL_FILL_ALPHA }).stroke(strokeOf(pen, 1.5));
   },
-  span(graphics, { rect, startX, endX }, pen) {
-    const y = (rect.top + rect.bottom) / 2;
-    const reach = Math.min(ARROW_HEAD_PX, (rect.right - rect.left) / 2);
-    graphics.moveTo(rect.left, y).lineTo(rect.right, y);
-    for (const [x, inward, real] of [[rect.left, 1, startX], [rect.right, -1, endX]] as const) {
-      if (real === null) continue;
-      for (const side of [-1, 1]) graphics.moveTo(x, y).lineTo(x + inward * reach, y + side * reach * 0.7);
-    }
+  span(graphics, episode, pen) {
+    traceSpan(graphics, episode);
     graphics.stroke({ color: pen.paint.ink, width: pen.highlighted ? 3 : 2 });
   },
 };
+
+/** Vrais bords d'une zone, sur toute sa hauteur. */
+function traceEnds(graphics: Graphics, { rect, startX, endX }: ZoneLayout): boolean {
+  const ends = [startX, endX].filter((x): x is number => x !== null);
+  for (const x of ends) graphics.moveTo(x, rect.top).lineTo(x, rect.bottom);
+  return ends.length > 0;
+}
+
+/** Zones qui prennent la hauteur de leurs lignes. */
+export const ZONE_SHAPES: Record<ZoneShape, (graphics: Graphics, zone: ZoneLayout, pen: Pen) => void> = {
+  band(graphics, zone, pen) {
+    const { left, top, right, bottom } = zone.rect;
+    graphics.rect(left, top, right - left, bottom - top).fill({ color: pen.paint.border, alpha: ZONE_FILL_ALPHA });
+    if (pen.highlighted) graphics.rect(left, top, right - left, bottom - top).stroke(strokeOf(pen));
+    else if (traceEnds(graphics, zone)) graphics.stroke(strokeOf(pen));
+  },
+  arrow(graphics, zone, pen) {
+    graphics.poly(flat(blockArrow(zone, tallArrowHead(zone.rect))))
+      .fill({ color: pen.paint.border, alpha: ZONE_FILL_ALPHA }).stroke(strokeOf(pen, 1.5));
+  },
+  span(graphics, zone, pen) {
+    const { left, top, right, bottom } = zone.rect;
+    graphics.rect(left, top, right - left, bottom - top)
+      .fill({ color: pen.paint.border, alpha: ZONE_FILL_ALPHA / 2 });
+    traceEnds(graphics, zone);
+    traceSpan(graphics, zone);
+    graphics.stroke({ color: pen.paint.ink, width: pen.highlighted ? 3 : 2 });
+  },
+};
+
+/** Poignées au milieu des bords qui se déplacent : la hauteur se règle comme la largeur. */
+export function drawZoneHandles(
+  graphics: Graphics, { rect, startX, endX, resizableY }: ZoneLayout | EpisodeLayout, { paint }: Pen,
+): void {
+  const middle = { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 };
+  const points = [
+    ...(startX === null ? [] : [{ x: startX, y: middle.y }]),
+    ...(endX === null ? [] : [{ x: endX, y: middle.y }]),
+    ...(resizableY ? [{ x: middle.x, y: rect.top }, { x: middle.x, y: rect.bottom }] : []),
+  ];
+  for (const { x, y } of points) {
+    graphics.circle(x, y, HANDLE_RADIUS_PX).fill({ color: '#FFFFFF' }).stroke({ color: paint.ink, width: 1.5 });
+  }
+}
 
 export const paintOf = (layout: { color: keyof typeof ANNOTATION_PAINTS }): AnnotationPaint =>
   ANNOTATION_PAINTS[layout.color];

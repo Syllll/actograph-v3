@@ -65,6 +65,7 @@ function laidOut(shape: NoteLayout['shape'], text: string): NoteLayout & { bubbl
     fontSize: 10,
     timeToX: (ms) => 100 + ms / 10,
     getRowAnchor: () => ({ y: 100 }) as never,
+    getPlotRows: () => [],
     texts: new AnnotationTextCache((t) => t.length * 6),
     collapsible: true,
     openedId: null,
