@@ -193,7 +193,7 @@ describe('GraphToolStrip', () => {
     find('graph-annotation-zone')?.click();
     await nextTick();
     expect(mockKind.value).toBe('zone');
-    expect(find('annotate-hint')?.textContent?.trim()).toBe('Faites glisser du début à la fin de la période, en hauteur pour couvrir plusieurs catégories.');
+    expect(find('annotate-hint')?.textContent?.trim()).toBe('Glissez sur la période et les catégories.');
     find('graph-annotations-list')?.click();
     expect(mockTogglePanel).toHaveBeenCalledTimes(1);
   });

@@ -138,6 +138,20 @@ describe('zone à la hauteur de ses lignes', () => {
     expect([at(LONG, 1700), at(LONG, 1700, [LIEU])]).toEqual([false, false]);
   });
 
+  it('un mot court tient dans une flèche haute et très étroite, jusque dans sa pointe', () => {
+    // 40 px de large, dont 24 de pointe ; le texte en prend 18.
+    const { overlay } = setup([long({ shape: 'arrow', rows: [LIEU], toMs: 1400, text: 'ess' })]);
+    const { rect, textRect } = overlay.getLayout('z') as ZoneLayout;
+    expect(textRect!.left).toBeGreaterThan(rect.left);
+    expect(textRect!.right).toBeLessThan(rect.right);
+  });
+
+  it('une flèche finie au bord du tracé garde sa pointe, coupée plus loin elle la perd', () => {
+    // Le tracé finit à x = 500, soit 4 000 ms.
+    const endX = (toMs: number) => (setup([long({ shape: 'arrow', toMs })]).overlay.getLayout('z') as ZoneLayout).endX;
+    expect([endX(4002), endX(4100)]).toEqual([500, null]);
+  });
+
   it.each(SHAPES)('%s : le bord du bas s’étend sur d’autres catégories, un coin change aussi la durée', (shape) => {
     const item = long({ shape, rows: [LIEU] });
     expect(setup([item]).drag([300, 120], [300, 168])).toMatchObject({ event: 'annotationChange', patch: { rows: [LIEU, OUTIL] } });
