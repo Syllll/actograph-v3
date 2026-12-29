@@ -62,14 +62,23 @@ describe('MCP bridge copy', () => {
     expect(fs.existsSync(folder)).toBe(false);
   });
 
-  it('replaces an old copy at start-up, in one step', async () => {
+  it('keeps an open reader intact and updates the bridge once the file is free', async () => {
     installOld();
+    const rename = jest.spyOn(fs.promises, 'rename');
     const reader = fs.openSync(target, 'r');
+    try {
+      await refreshMcpBridge(() => source, folder);
+      expect(rename).toHaveBeenCalledTimes(1);
+      expect(fs.readFileSync(reader, 'utf8')).toBe('old');
+      // Windows can refuse a rename while the previous file is still open.
+      const visible = fs.readFileSync(target, 'utf8');
+      if (process.platform === 'win32') expect(['old', 'new']).toContain(visible);
+      else expect(visible).toBe('new');
+    } finally {
+      fs.closeSync(reader);
+    }
     await refreshMcpBridge(() => source, folder);
     expect(fs.readFileSync(target, 'utf8')).toBe('new');
-    // Who had opened the old file still reads all of it.
-    expect(fs.readFileSync(reader, 'utf8')).toBe('old');
-    fs.closeSync(reader);
     expect(fs.readdirSync(folder)).toEqual([MCP_BRIDGE]);
   });
 
