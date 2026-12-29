@@ -97,6 +97,8 @@ export const useGraphSettings = () => {
   // timeDisplayFormat ci-dessus : restauré à l'ouverture, sauvegardé à
   // chaque changement de réglage.
   const axisStretch = reactive({ x: 1, y: 1 });
+  /** Étirement du temps à l'écran : plus petit que le réglage quand un cadrage l'a réduit. */
+  const shownStretchX = ref(1);
   const axisLabels = reactive({ xAxisFontSize: 12, yAxisFontSize: 12,
     xAxisLabelOrientation: 45 as XAxisLabelOrientation });
   const axisOrientationOptions = computed(() => [
@@ -268,6 +270,7 @@ export const useGraphSettings = () => {
       }
       axisStretch.x = 1;
       axisStretch.y = 1;
+      shownStretchX.value = 1;
       graph.setAxisStretch({ x: 1, y: 1 }, { redraw: false });
       graph.clearScheduledRedraw();
       await graph.sharedState.pixiApp.resetView();
@@ -379,10 +382,13 @@ export const useGraphSettings = () => {
       } as typeof observation.sharedState.currentObservation;
       persistGraphMetaQueue.schedule(current.id, patch, persistObservationGraphMeta);
     },
+    /** Étirement que le graphe vient de dessiner ; le réglage ne change pas. */
+    showTimeStretch: (x: number) => { shownStretchX.value = x; },
     setAxisStretch: (next: { x?: number; y?: number }) => {
       axisStretch.x = next.x ?? axisStretch.x;
       axisStretch.y = next.y ?? axisStretch.y;
-      graph.setAxisStretch(next);
+      if (next.x !== undefined) shownStretchX.value = next.x;
+      graph.setAxisStretch(next, { chosen: next.x !== undefined });
       void methods.persistAxisStretch({ x: axisStretch.x, y: axisStretch.y });
     },
     // Même pattern que persistTimeDisplayFormat ci-dessus : sauvegarde non
@@ -731,6 +737,8 @@ export const useGraphSettings = () => {
       if (!observation.sharedState.currentObservation) return;
       const nextX = typeof xFromMeta === 'number' && Number.isFinite(xFromMeta) ? xFromMeta : 1;
       const nextY = typeof yFromMeta === 'number' && Number.isFinite(yFromMeta) ? yFromMeta : 1;
+      // Toute écriture de `meta` passe ici : l'étirement dessiné ne change qu'avec le réglage.
+      if (nextX !== axisStretch.x) shownStretchX.value = nextX;
       axisStretch.x = nextX;
       axisStretch.y = nextY;
       graph.setAxisStretch({ x: nextX, y: nextY });
@@ -805,6 +813,7 @@ export const useGraphSettings = () => {
     timeDisplayFormat,
     timeFormatOptions,
     axisStretch,
+    shownStretchX,
     axisLabels,
     axisOrientationOptions,
     axisOriginField,

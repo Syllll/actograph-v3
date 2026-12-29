@@ -279,7 +279,7 @@ export default defineComponent({
   },
   setup(props) {
     const { t } = useI18n();
-    const { graphControlsDisabled, state, methods, axisStretch, axisLabels } = props.settings;
+    const { graphControlsDisabled, state, methods, axisStretch, shownStretchX, axisLabels } = props.settings;
     const zoomActions = computed(() => [
       { icon: 'mdi-minus', label: t('graphUi.tooltipZoomOut'), run: methods.zoomOut,
         disabled: graphControlsDisabled.value || state.zoomLevel <= 0.1 },
@@ -289,7 +289,7 @@ export default defineComponent({
         disabled: graphControlsDisabled.value },
     ]);
     const axisSliders = computed(() => [
-      { label: t('graphUi.axisScaleXLabel'), value: axisStretch.x, unit: '×', min: 0.5, max: 3, step: 0.25,
+      { label: t('graphUi.axisScaleXLabel'), value: shownStretchX.value, unit: '×', min: 0.5, max: 3, step: 0.25,
         update: methods.onAxisStretchXChange },
       { label: t('graphUi.axisScaleYLabel'), value: axisStretch.y, unit: '×', min: 0.4, max: 1, step: 0.1,
         update: methods.onAxisStretchYChange },

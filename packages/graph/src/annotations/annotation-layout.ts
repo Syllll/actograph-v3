@@ -8,11 +8,15 @@ import {
   type AnnotationColor,
   type NoteShape,
   type ResolvedAnnotation,
+  type ZoneShape,
 } from '@actograph/core';
 import { clamp, isInRect } from '../interaction/screen-geometry';
-import type { AnnotationChangeEvent, RowAnchor, ScreenRect } from '../interaction/types';
-import { BLOCK_ARROW_FLARE_PX, BLOCK_ARROW_HEAD_PX, NOTE_SHAPES, type EpisodeShape } from './annotation-shapes';
-import type { AnnotationTextCache } from './annotation-text';
+import type { AnnotationChangeEvent, PlotRow, RowAnchor, ScreenRect } from '../interaction/types';
+import {
+  BLOCK_ARROW_FLARE_PX, BLOCK_ARROW_HEAD_PX, NOTE_SHAPES, tallArrowHead, type EpisodeShape,
+} from './annotation-shapes';
+import type { AnnotationTextCache, TextRoom } from './annotation-text';
+import { extentOfRows, type VerticalExtent } from './zone-rows';
 
 export const BUBBLE_MAX_TEXT_WIDTH_PX = 220;
 export const BUBBLE_MAX_LINES = 8;
@@ -22,8 +26,9 @@ const LONG_BUBBLE_MAX_LINES = 14;
 export const ZONE_LABEL_PADDING_PX = 4;
 export const PIN_RADIUS_PX = 7;
 const EPISODE_PADDING_PX = 5;
-/** Largeur libre à partir de laquelle le texte tient dans la flèche ; sinon il est écrit à côté. */
+/** Largeur libre à partir de laquelle un long texte va dans la flèche ; en dessous, seulement s'il est court. */
 const EPISODE_INSIDE_MIN_PX = 90;
+const EPISODE_SHORT_MAX_LINES = 2;
 const EPISODE_SIDE_TEXT_WIDTH_PX = 170;
 const EPISODE_MAX_LINES = 6;
 /** Une durée très courte se voit et se touche encore. */
@@ -51,9 +56,11 @@ export interface NoteLayout {
   arrow: { from: Point; to: Point } | null;
 }
 
+/** Durée qui prend la hauteur de ses lignes, ou de tout le tracé. Le graphe se voit au travers. */
 export interface ZoneLayout {
   id: string;
   kind: 'zone';
+  shape: ZoneShape;
   color: AnnotationColor;
   /** Partie visible de la zone. */
   rect: ScreenRect;
@@ -61,13 +68,15 @@ export interface ZoneLayout {
   startX: number | null;
   /** Abscisse de la vraie fin, `null` si elle est hors du tracé. */
   endX: number | null;
-  /** Libellé tronqué à la largeur visible, éventuellement vide. */
-  label: string;
-  /** Emplacement du libellé, `null` s'il est vide. */
-  labelRect: ScreenRect | null;
+  /** Texte affiché ; celui d'une bande tient sur une ligne, tronqué à la largeur visible. */
+  lines: string[];
+  /** Emplacement du texte, `null` s'il est vide. */
+  textRect: ScreenRect | null;
+  /** Vrai : ses bords haut et bas se déplacent. */
+  resizableY: boolean;
 }
 
-/** Durée dessinée à une hauteur choisie : flèche épaisse ou double flèche. */
+/** Durée dessinée à une hauteur libre : flèche épaisse ou double flèche. */
 export interface EpisodeLayout {
   id: string;
   kind: 'episode';
@@ -84,11 +93,19 @@ export interface EpisodeLayout {
   textRect: ScreenRect | null;
   /** Vrai : le texte est hors de la forme, sur un fond clair. */
   textAside: boolean;
+  /** Vrai : en déplaçant son bord haut ou bas, elle prend la hauteur des lignes. */
+  resizableY: boolean;
 }
 
 export type AnnotationLayout = NoteLayout | ZoneLayout | EpisodeLayout;
 
-export type AnnotationPart = 'bubble' | 'tip' | 'pin' | 'zone-label' | 'zone-start' | 'zone-end';
+export type AnnotationPart = 'bubble' | 'tip' | 'pin' | 'zone-label' | 'zone-edge';
+
+/** Bords d'une zone sous le pointeur ; les deux à un coin. */
+export interface ZoneEdges {
+  x?: 'start' | 'end';
+  y?: 'top' | 'bottom';
+}
 
 export interface LayoutEnvironment {
   plot: ScreenRect;
@@ -97,6 +114,7 @@ export interface LayoutEnvironment {
   fontSize: number;
   timeToX(ms: number): number | null;
   getRowAnchor(categoryId: string, observableName?: string | null): Pick<RowAnchor, 'y' | 'top' | 'bottom'> | null;
+  getPlotRows(): PlotRow[];
   texts: AnnotationTextCache;
   /** Faux : les infobulles sont dessinées en bulles (export, graphe non interactif). */
   collapsible: boolean;
@@ -111,8 +129,9 @@ export function applyAnnotationPatch(
   item: ResolvedAnnotation,
   patch: AnnotationChangeEvent['patch'],
 ): ResolvedAnnotation {
-  const { categoryId, observableName, ...rest } = patch;
+  const { categoryId, observableName, rows, ...rest } = patch;
   const next: ResolvedAnnotation = { ...item, ...rest };
+  if (rows !== undefined) next.rows = rows ?? undefined;
   if (categoryId !== undefined) next.categoryId = categoryId ?? undefined;
   if (observableName !== undefined) next.observableName = observableName ?? undefined;
   return next;
@@ -163,45 +182,6 @@ function layoutNote(item: ResolvedAnnotation, env: LayoutEnvironment): NoteLayou
   return note;
 }
 
-function layoutZone(item: ResolvedAnnotation, env: LayoutEnvironment): ZoneLayout | null {
-  const a = env.timeToX(item.atMs);
-  const b = env.timeToX(item.toMs ?? item.atMs);
-  if (a === null || b === null || !Number.isFinite(a) || !Number.isFinite(b)) return null;
-  const { plot } = env;
-
-  let top = plot.top;
-  let bottom = plot.bottom;
-  if (item.categoryId) {
-    const anchor = env.getRowAnchor(item.categoryId, item.observableName);
-    if (!anchor) return null;
-    top = Math.max(top, anchor.top);
-    bottom = Math.min(bottom, anchor.bottom);
-  }
-  const start = Math.min(a, b);
-  const end = Math.max(a, b);
-  const left = Math.max(start, plot.left);
-  const right = Math.min(end, plot.right);
-  if (right <= left || bottom <= top) return null;
-
-  const { label, width } = env.texts.truncate(
-    item.id, item.text, env.fontSize, right - left - 2 * ZONE_LABEL_PADDING_PX,
-  );
-  const labelLeft = left + ZONE_LABEL_PADDING_PX;
-  const labelTop = top + ZONE_LABEL_PADDING_PX;
-  return {
-    id: item.id,
-    kind: 'zone',
-    color: item.color,
-    rect: { left, top, right, bottom },
-    startX: start >= plot.left && start <= plot.right ? start : null,
-    endX: end >= plot.left && end <= plot.right ? end : null,
-    label,
-    labelRect: label ? {
-      left: labelLeft, top: labelTop, right: labelLeft + width, bottom: labelTop + lineHeightOf(env.fontSize),
-    } : null,
-  };
-}
-
 /** Partie visible d'une durée ; `startX` et `endX` : ses vrais bouts, `null` hors du tracé. */
 function visibleSpan(item: ResolvedAnnotation, env: LayoutEnvironment): {
   left: number; right: number; startX: number | null; endX: number | null;
@@ -213,11 +193,106 @@ function visibleSpan(item: ResolvedAnnotation, env: LayoutEnvironment): {
   const left = Math.max(start, plot.left);
   const right = Math.min(end, plot.right);
   if (right <= left) return null;
-  return { left, right, startX: start === left ? start : null, endX: end === right ? end : null };
+  // Un instant posé au bord du tracé est arrondi à la milliseconde : il peut le dépasser d'une fraction de pixel.
+  const isShown = (x: number, edge: number) => Math.abs(x - edge) < 0.5;
+  return { left, right, startX: isShown(start, left) ? left : null, endX: isShown(end, right) ? right : null };
 }
 
 const boxAt = (left: number, top: number, width: number, height: number): ScreenRect =>
   ({ left, top, right: left + width, bottom: top + height });
+
+/** Place du texte à côté d'une forme : à droite, à gauche si la place manque. */
+function besideRect(rect: ScreenRect, width: number, height: number, { frame }: LayoutEnvironment): ScreenRect {
+  const after = rect.right + EPISODE_PADDING_PX;
+  const before = rect.left - EPISODE_PADDING_PX - width;
+  const left = after + width <= frame.width || before < 0 ? after : before;
+  const top = (rect.top + rect.bottom - height) / 2;
+  return boxAt(left, clamp(top, 0, Math.max(0, frame.height - height)), width, height);
+}
+
+/** Place du texte sous un trait horizontal, au-dessus si elle manque. */
+function underLine(rect: ScreenRect, width: number, height: number, { frame }: LayoutEnvironment): ScreenRect {
+  const left = clamp((rect.left + rect.right - width) / 2, 0, Math.max(0, frame.width - width));
+  return boxAt(left, rect.bottom + height <= frame.height ? rect.bottom : rect.top - height, width, height);
+}
+
+/** Places du texte d'une flèche, dans l'ordre : dedans s'il y tient, sinon à côté. */
+const arrowTextRooms = (width: number, maxLines: number): TextRoom[] => {
+  const room = Math.floor(width);
+  const aside = { maxWidth: EPISODE_SIDE_TEXT_WIDTH_PX, maxLines: EPISODE_MAX_LINES };
+  return room > 0 && maxLines > 0 ? [{ maxWidth: room, maxLines, wholeWords: true }, aside] : [aside];
+};
+
+/** Zone qui prend la hauteur de ses lignes ; une bande sans ligne, celle du tracé. */
+function layoutZone(shape: ZoneShape, item: ResolvedAnnotation, env: LayoutEnvironment): ZoneLayout | null {
+  const span = visibleSpan(item, env);
+  const { plot, fontSize } = env;
+  const plotRows = env.getPlotRows();
+  const extent = item.rows ? zoneExtent(item.rows, plotRows, env) : plot;
+  if (!span || !extent) return null;
+  const top = Math.max(plot.top, extent.top);
+  const bottom = Math.min(plot.bottom, extent.bottom);
+  if (bottom <= top) return null;
+  const { left, right, startX, endX } = span;
+  const rect = { left, top, right, bottom };
+  return {
+    id: item.id, kind: 'zone', shape, color: item.color, rect, startX, endX, ...zoneText(shape, item, rect, env),
+    resizableY: plotRows.length > 0 && (!item.rows || extentOfRows(plotRows, item.rows) !== null),
+  };
+}
+
+/**
+ * De la plus haute à la plus basse des lignes couvertes. Si aucune n'a de place sur
+ * l'axe (arrière-plan, trait vertical) : l'étendue où elles sont dessinées.
+ */
+function zoneExtent(
+  covered: NonNullable<ResolvedAnnotation['rows']>, plotRows: readonly PlotRow[], env: LayoutEnvironment,
+): VerticalExtent | null {
+  const extent = extentOfRows(plotRows, covered);
+  if (extent) return extent;
+  const drawn = covered.flatMap(({ categoryId }) => env.getRowAnchor(categoryId) ?? []);
+  return drawn.length ? {
+    top: Math.min(...drawn.map(({ top }) => top)), bottom: Math.max(...drawn.map(({ bottom }) => bottom)),
+  } : null;
+}
+
+function zoneText(
+  shape: ZoneShape, item: ResolvedAnnotation, rect: ScreenRect, env: LayoutEnvironment,
+): Pick<ZoneLayout, 'lines' | 'textRect'> {
+  const { texts, fontSize } = env;
+  const lineHeight = lineHeightOf(fontSize);
+  if (!item.text.trim()) return { lines: [], textRect: null };
+  if (shape === 'band') {
+    const { label, width } = texts.truncate(
+      item.id, item.text, fontSize, rect.right - rect.left - 2 * ZONE_LABEL_PADDING_PX,
+    );
+    return label ? {
+      lines: [label],
+      textRect: boxAt(rect.left + ZONE_LABEL_PADDING_PX, rect.top + ZONE_LABEL_PADDING_PX, width, lineHeight),
+    } : { lines: [], textRect: null };
+  }
+  if (shape === 'span') {
+    const { lines, width } = texts.wrapToFit(item.id, item.text, fontSize, arrowTextRooms(0, 0));
+    const middle = (rect.top + rect.bottom) / 2;
+    const line = { ...rect, top: middle - SPAN_HEIGHT_PX / 2, bottom: middle + SPAN_HEIGHT_PX / 2 };
+    return { lines, textRect: underLine(line, Math.ceil(width), lines.length * lineHeight, env) };
+  }
+  const { head, flare } = tallArrowHead(rect);
+  const maxLines = Math.min(EPISODE_MAX_LINES, Math.floor((rect.bottom - rect.top - 2 * flare) / lineHeight));
+  // À mi-hauteur, le texte peut avancer dans la pointe : d'autant moins qu'il a de lignes.
+  const rooms = Array.from({ length: maxLines }, (_, index) => index + 1).flatMap((count) => {
+    const slope = head * Math.min(1, count * lineHeight / (rect.bottom - rect.top));
+    return arrowTextRooms(rect.right - rect.left - 2 * EPISODE_PADDING_PX - slope, count).slice(0, -1);
+  }).concat(arrowTextRooms(0, 0));
+  const { lines, width, room: chosen } = texts.wrapToFit(item.id, item.text, fontSize, rooms);
+  const height = lines.length * lineHeight;
+  return {
+    lines,
+    textRect: chosen < rooms.length - 1
+      ? boxAt(rect.left + EPISODE_PADDING_PX, (rect.top + rect.bottom - height) / 2, Math.ceil(width), height)
+      : besideRect(rect, Math.ceil(width), height, env),
+  };
+}
 
 function layoutEpisode(shape: EpisodeShape, item: ResolvedAnnotation, env: LayoutEnvironment): EpisodeLayout | null {
   const span = visibleSpan(item, env);
@@ -227,11 +302,12 @@ function layoutEpisode(shape: EpisodeShape, item: ResolvedAnnotation, env: Layou
   const { left, startX, endX } = span;
   const right = Math.max(span.right, left + EPISODE_MIN_WIDTH_PX);
   const room = right - left - 2 * EPISODE_PADDING_PX - BLOCK_ARROW_HEAD_PX / 2;
-  const inside = shape === 'arrow' && room >= EPISODE_INSIDE_MIN_PX;
 
-  const text = env.texts.wrap(
-    item.id, item.text, fontSize, inside ? room : EPISODE_SIDE_TEXT_WIDTH_PX, EPISODE_MAX_LINES,
-  );
+  const rooms: TextRoom[] = shape === 'arrow' && room >= EPISODE_INSIDE_MIN_PX
+    ? [{ maxWidth: Math.floor(room), maxLines: EPISODE_MAX_LINES }]
+    : arrowTextRooms(shape === 'arrow' ? room : 0, EPISODE_SHORT_MAX_LINES);
+  const text = env.texts.wrapToFit(item.id, item.text, fontSize, rooms);
+  const inside = shape === 'arrow' && rooms[text.room]!.maxWidth === Math.floor(room);
   const lines = item.text.trim() ? text.lines : [];
   const textWidth = Math.ceil(text.width);
   const textHeight = lines.length * lineHeightOf(fontSize);
@@ -242,22 +318,11 @@ function layoutEpisode(shape: EpisodeShape, item: ResolvedAnnotation, env: Layou
   const rect = { left, right, top: middle - height / 2, bottom: middle + height / 2 };
 
   let textRect: ScreenRect | null = null;
-  if (lines.length && inside) {
-    textRect = boxAt(left + EPISODE_PADDING_PX, middle - textHeight / 2, textWidth, textHeight);
-  } else if (lines.length && shape === 'arrow') {
-    // À droite de la flèche, à gauche si la place manque.
-    const after = right + EPISODE_PADDING_PX;
-    const before = left - EPISODE_PADDING_PX - textWidth;
-    const x = after + textWidth <= frame.width || before < 0 ? after : before;
-    textRect = boxAt(x, clamp(middle - textHeight / 2, 0, Math.max(0, frame.height - textHeight)), textWidth, textHeight);
-  } else if (lines.length) {
-    // Sous la double flèche, au-dessus si la place manque.
-    const x = clamp((left + right - textWidth) / 2, 0, Math.max(0, frame.width - textWidth));
-    const y = rect.bottom + textHeight <= frame.height ? rect.bottom : rect.top - textHeight;
-    textRect = boxAt(x, y, textWidth, textHeight);
-  }
+  if (lines.length && inside) textRect = boxAt(left + EPISODE_PADDING_PX, middle - textHeight / 2, textWidth, textHeight);
+  else if (lines.length) textRect = (shape === 'arrow' ? besideRect : underLine)(rect, textWidth, textHeight, env);
   return {
     id: item.id, kind: 'episode', shape, color: item.color, rect, rowY, startX, endX, lines, textRect, textAside: !inside,
+    resizableY: env.getPlotRows().length > 0,
   };
 }
 
@@ -268,8 +333,11 @@ function layoutEpisode(shape: EpisodeShape, item: ResolvedAnnotation, env: Layou
  */
 export function layoutAnnotations(
   items: readonly ResolvedAnnotation[],
-  env: LayoutEnvironment,
+  source: LayoutEnvironment,
 ): AnnotationLayout[] {
+  // Lues une fois : toutes les zones se placent sur les mêmes lignes.
+  const plotRows = source.getPlotRows();
+  const env = { ...source, getPlotRows: () => plotRows };
   const zones: AnnotationLayout[] = [];
   const episodes: AnnotationLayout[] = [];
   const notes: AnnotationLayout[] = [];
@@ -280,29 +348,51 @@ export function layoutAnnotations(
       continue;
     }
     const shape = resolveAnnotationShape('zone', item.shape);
-    const layout = shape === 'band' ? layoutZone(item, env) : layoutEpisode(shape, item, env);
+    const layout = shape === 'band' || item.rows ? layoutZone(shape, item, env) : layoutEpisode(shape, item, env);
     if (layout) (layout.kind === 'zone' ? zones : episodes).push(layout);
   }
   return [...zones, ...episodes, ...notes];
 }
 
-/** Bord de zone à portée. Dans une zone étroite, le milieu reste du vide. */
-function zoneEdge(zone: ZoneLayout | EpisodeLayout, x: number, y: number, radius: number): 'zone-start' | 'zone-end' | null {
-  const { rect } = zone;
-  if (y < rect.top || y > rect.bottom) return null;
-  const within = x >= rect.left && x <= rect.right;
-  const tolerance = within ? Math.min(radius, (rect.right - rect.left) / 3) : radius;
-  const toStart = zone.startX === null ? Infinity : Math.abs(x - zone.startX);
-  const toEnd = zone.endX === null ? Infinity : Math.abs(x - zone.endX);
-  if (Math.min(toStart, toEnd) > tolerance) return null;
-  return toStart <= toEnd ? 'zone-start' : 'zone-end';
+/** Bord à portée parmi deux ; `null` pour un bord hors du tracé. */
+function nearestEdge<T extends string>(
+  at: number, low: number | null, high: number | null, tolerance: number, names: readonly [T, T],
+): T | undefined {
+  const toLow = low === null ? Infinity : Math.abs(at - low);
+  const toHigh = high === null ? Infinity : Math.abs(at - high);
+  if (Math.min(toLow, toHigh) > tolerance) return undefined;
+  return toLow <= toHigh ? names[0] : names[1];
 }
 
-/** Vrai sur le libellé, élargi vers le bas dans la zone : au doigt, une ligne de texte est étroite. */
-function isOnLabel({ rect, labelRect }: ZoneLayout, x: number, y: number, radius: number): boolean {
-  return labelRect !== null && isInRect({
-    left: labelRect.left, top: rect.top, right: labelRect.right,
-    bottom: Math.min(rect.bottom, labelRect.bottom + radius / 2),
+/**
+ * Bords de zone à portée, deux à un coin. Dans une zone étroite ou basse, le
+ * milieu reste libre. En haut et en bas la portée est moindre : les lignes du
+ * graphe y sont proches, et on doit pouvoir les annoter. Une flèche à hauteur
+ * libre est trop basse pour partager son corps : il la déplace, sa hauteur se
+ * prend sur le trait et au-dehors.
+ */
+function zoneEdges(zone: ZoneLayout | EpisodeLayout, x: number, y: number, radius: number): ZoneEdges | null {
+  const { left, top, right, bottom } = zone.rect;
+  const reach = (inside: boolean, wanted: number, size: number) => (inside ? Math.min(wanted, size / 3) : wanted);
+  const reachX = reach(x >= left && x <= right, radius, right - left);
+  const insideY = y >= top && y <= bottom;
+  const wantedY = insideY && zone.kind === 'episode' ? 2 : radius / 2;
+  const reachY = zone.resizableY ? reach(insideY, wantedY, bottom - top) : 0;
+  if (x < left - reachX || x > right + reachX || y < top - reachY || y > bottom + reachY) return null;
+  const edges: ZoneEdges = {};
+  const edgeX = nearestEdge(x, zone.startX, zone.endX, reachX, ['start', 'end']);
+  const edgeY = zone.resizableY ? nearestEdge(y, top, bottom, reachY, ['top', 'bottom']) : undefined;
+  if (edgeX) edges.x = edgeX;
+  if (edgeY) edges.y = edgeY;
+  return edgeX || edgeY ? edges : null;
+}
+
+/** Vrai sur le texte, élargi vers le bas dans la zone : au doigt, une ligne de texte est étroite. */
+function isOnLabel({ rect, textRect }: ZoneLayout, x: number, y: number, radius: number): boolean {
+  return textRect !== null && isInRect({
+    ...textRect,
+    top: textRect.top - rect.top <= ZONE_LABEL_PADDING_PX ? rect.top : textRect.top,
+    bottom: Math.max(textRect.bottom, Math.min(rect.bottom, textRect.bottom + radius / 2)),
   }, x, y);
 }
 
@@ -314,17 +404,29 @@ function partAt(
   x: number,
   y: number,
   radius: number,
-): AnnotationPart | null {
-  if (layout.kind === 'episode') {
-    // Les bouts d'abord : le texte et le corps couvrent toute la forme.
+): { part: AnnotationPart; edges?: ZoneEdges } | null {
+  if (layout.kind !== 'note') {
+    const edge = (): ReturnType<typeof partAt> => {
+      const edges = zoneEdges(layout, x, y, radius);
+      return edges && { part: 'zone-edge', edges };
+    };
+    if (layout.kind === 'zone') {
+      if (part === 'label') return isOnLabel(layout, x, y, radius) ? { part: 'zone-label' } : null;
+      return part === 'edge' ? edge() : null;
+    }
+    // Les bords d'abord : le corps couvre toute la forme. Un texte à côté ne les gêne pas.
     if (part !== 'label') return null;
-    return zoneEdge(layout, x, y, radius)
-      ?? (isInRect(layout.rect, x, y) || (layout.textRect && isInRect(layout.textRect, x, y)) ? 'zone-label' : null);
+    const { rect, textRect, textAside } = layout;
+    if (textRect && textAside && isInRect(textRect, x, y)) return { part: 'zone-label' };
+    return edge() ?? (isInRect(rect, x, y) ? { part: 'zone-label' } : null);
   }
-  if (layout.kind === 'zone') {
-    if (part === 'label') return isOnLabel(layout, x, y, radius) ? 'zone-label' : null;
-    return part === 'edge' ? zoneEdge(layout, x, y, radius) : null;
-  }
+  const notePart = notePartAt(layout, part, x, y, radius);
+  return notePart && { part: notePart };
+}
+
+function notePartAt(
+  layout: NoteLayout, part: (typeof PARTS)[number], x: number, y: number, radius: number,
+): AnnotationPart | null {
   if (part === 'bubble') {
     return layout.bubble && isInRect(layout.bubble, x, y) ? 'bubble' : null;
   }
@@ -335,7 +437,7 @@ function partAt(
 }
 
 /**
- * Partie sous le pointeur : pointe, bulle, pastille, libellé puis bords de
+ * Partie sous le pointeur : pointe, bulle, pastille, texte puis bords de
  * zone ; à partie égale, l'annotation du dessus. Le reste d'une zone est du
  * vide : on peut y annoter.
  */
@@ -344,12 +446,12 @@ export function hitTestAnnotations(
   x: number,
   y: number,
   radius: number,
-): { id: string; part: AnnotationPart } | null {
+): { id: string; part: AnnotationPart; edges?: ZoneEdges } | null {
   for (const wanted of PARTS) {
     for (let i = layouts.length - 1; i >= 0; i--) {
       const layout = layouts[i]!;
       const part = partAt(layout, wanted, x, y, radius);
-      if (part) return { id: layout.id, part };
+      if (part) return { id: layout.id, ...part };
     }
   }
   return null;

@@ -262,7 +262,7 @@ export const useGraph = (options?: {
    */
   const setAxisStretch = (
     next: { x?: number; y?: number },
-    options?: { redraw?: boolean },
+    options?: { redraw?: boolean; chosen?: boolean },
   ): void => {
     const resolved = {
       x: next.x ?? sharedState.axisStretch.x,
@@ -271,12 +271,13 @@ export const useGraph = (options?: {
     const unchanged =
       resolved.x === sharedState.axisStretch.x && resolved.y === sharedState.axisStretch.y;
     sharedState.axisStretch = resolved;
-    if (unchanged) return;
+    if (unchanged && !options?.chosen) return;
     if (observation.sharedState.loading) return;
     const pixiApp = readyPixiApp();
     if (pixiApp) {
       void pixiApp.setAxisStretch(next, {
         redraw: options?.redraw !== false,
+        chosen: options?.chosen === true,
       });
     }
   };

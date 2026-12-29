@@ -280,7 +280,8 @@ export function useAdjustTap(options: AdjustTapOptions) {
   ) => {
     const data = options.timeRange.data();
     const shown = options.timeRange.shown() ?? data;
-    const magnification = Math.max(1, pixiApp.getZoomLevel());
+    // Le cadrage qui suit remet à plat la loupe et un temps trop étiré.
+    const magnification = Math.max(1, pixiApp.getZoomLevel()) * Math.max(1, pixiApp.getAxisStretch().x);
     const zoomed = shown && zoomedVisibleRange(
       shown, data, mark.atMs, (shown.endMs - shown.startMs) / magnification / DENSE_ZOOM_FACTOR);
     // Au même instant, agrandir ne suffit pas toujours : les dates se corrigent alors dans l'éditeur.
@@ -300,7 +301,7 @@ export function useAdjustTap(options: AdjustTapOptions) {
     }, event.client);
     if (choice?.kind === 'zoom' && zoomed) {
       options.timeRange.set(zoomed);
-      if (pixiApp.isViewMoved()) await pixiApp.fitView();
+      if (pixiApp.isViewMoved() || pixiApp.getTimeFit()?.whole === false) await pixiApp.fitView();
     } else if (choice?.kind === 'exact') {
       await openEditor(range ? { kind: 'segment', range, atMs: null } : { kind: 'event', mark }, event);
     }

@@ -14,7 +14,8 @@ const FRAME_WIDTH_PX = 900;
 
 const bottomOf = (layout: AnnotationLayout): number => {
   if (layout.kind === 'note') return layout.bubble?.bottom ?? 0;
-  if (layout.kind === 'zone') return 0;
+  // Une zone reste dans le tracé, pas toujours le texte écrit à côté ou dessous.
+  if (layout.kind === 'zone') return layout.textRect?.bottom ?? 0;
   return Math.max(layout.rect.bottom, layout.textRect?.bottom ?? 0);
 };
 
@@ -45,6 +46,8 @@ export function annotationsBottom(
     fontSize: normalizeAxisFontSize(fontSize),
     timeToX: (ms) => ms,
     getRowAnchor,
+    // Une zone prend alors l'étendue de ses catégories entières.
+    getPlotRows: () => [],
     texts: createAnnotationTexts(),
     collapsible: false,
     openedId: null,

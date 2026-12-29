@@ -17,9 +17,12 @@ import {
 } from '../annotations/annotation-layout';
 import { EPISODE_SHAPES, paintOf } from '../annotations/annotation-shapes';
 import { AnnotationTextCache, truncateText, wrapText } from '../annotations/annotation-text';
-import { ROWS, note, zone } from './annotation-test.helpers';
+import { PLOT_ROWS, ROWS, note, zone } from './annotation-test.helpers';
 
 const measure = (text: string) => text.length * 6;
+
+/** Les bords d'une zone, sinon la partie touchée. */
+const edgesOr = (hit: ReturnType<typeof hitTestAnnotations>) => hit?.edges ?? hit?.part ?? null;
 
 function env(extra: Partial<LayoutEnvironment> = {}): LayoutEnvironment {
   return {
@@ -28,6 +31,7 @@ function env(extra: Partial<LayoutEnvironment> = {}): LayoutEnvironment {
     fontSize: 10,
     timeToX: (ms) => 100 + ms / 10,
     getRowAnchor: (id, name) => ROWS[name ? `${id}:${name}` : id] ?? null,
+    getPlotRows: () => PLOT_ROWS,
     texts: new AnnotationTextCache(measure),
     collapsible: true,
     openedId: null,
@@ -85,14 +89,14 @@ describe('disposition des zones', () => {
   });
 
   it('suit l’étendue de la catégorie et tronque le libellé', () => {
-    const item = zone({ categoryId: 'cat', atMs: 1000, toMs: 1300, text: 'Un libellé très long' });
+    const item = zone({ rows: [{ categoryId: 'cat' }], atMs: 1000, toMs: 1300, text: 'Un libellé très long' });
     const [layout] = layoutAnnotations([item], env()) as ZoneLayout[];
     expect(layout!.rect).toEqual({ left: 200, top: 80, right: 230, bottom: 140 });
-    expect(layout!.label).toBe('Un…');
+    expect(layout!.lines).toEqual(['Un…']);
   });
 
   it('est absente hors champ ou sur une catégorie non affichée', () => {
-    const items = [zone({ atMs: 6000, toMs: 7000 }), zone({ categoryId: 'masquee' })];
+    const items = [zone({ atMs: 6000, toMs: 7000 }), zone({ rows: [{ categoryId: 'masquee' }] })];
     expect(layoutAnnotations(items, env())).toEqual([]);
   });
 
@@ -130,7 +134,7 @@ describe('disposition des flèches et doubles flèches', () => {
   });
 
   it('l’écrit à droite d’une flèche étroite, à gauche près du bord du cadre', () => {
-    const after = episode();
+    const after = episode({ toMs: 2000, text: LONG });
     expect([after.textAside, after.textRect!.left > after.rect.right]).toEqual([true, true]);
     const before = episode({ atMs: 3800, toMs: 4000, text: LONG });
     expect(before.textRect!.right).toBeLessThan(before.rect.left);
@@ -164,8 +168,8 @@ describe('disposition des flèches et doubles flèches', () => {
   it.each(['arrow', 'span'] as const)('%s : les bouts passent avant le corps et le texte', (shape) => {
     const layout = episode({ shape, atMs: 1000, toMs: 3000, yRatio: 0.5 });
     const y = (layout.rect.top + layout.rect.bottom) / 2;
-    const part = (x: number, at = y) => hitTestAnnotations([layout], x, at, 10)?.part ?? null;
-    expect([part(202), part(398), part(300)]).toEqual(['zone-start', 'zone-end', 'zone-label']);
+    const part = (x: number, at = y) => edgesOr(hitTestAnnotations([layout], x, at, 10));
+    expect([part(202), part(398), part(300)]).toEqual([{ x: 'start' }, { x: 'end' }, 'zone-label']);
     const text = layout.textRect!;
     expect(part((text.left + text.right) / 2, text.bottom - 1)).toBe('zone-label');
     expect(part(300, 60)).toBeNull();
@@ -239,8 +243,8 @@ describe('test de position', () => {
     expect(hit(200, 100)).toEqual({ id: 'n', part: 'tip' });
     expect(hit(bubble.left + 2, bubble.top + 2)).toEqual({ id: 'n', part: 'bubble' });
     expect(hit(400, 100)).toEqual({ id: 'h', part: 'pin' });
-    expect(hit(148, 300)).toEqual({ id: 'z', part: 'zone-start' });
-    expect(hit(352, 300)).toEqual({ id: 'z', part: 'zone-end' });
+    expect(hit(148, 300)).toEqual({ id: 'z', part: 'zone-edge', edges: { x: 'start' } });
+    expect(hit(352, 300)).toEqual({ id: 'z', part: 'zone-edge', edges: { x: 'end' } });
     expect(hit(160, 60)).toEqual({ id: 'z', part: 'zone-label' });
     expect(hit(450, 300)).toBeNull();
   });
@@ -258,7 +262,7 @@ describe('test de position', () => {
   it('laisse du vide au milieu d’une zone étroite', () => {
     const narrow = layoutAnnotations([zone({ atMs: 1000, toMs: 1300 })], env());
     expect(hitTestAnnotations(narrow, 215, 300, 22)).toBeNull();
-    expect(hitTestAnnotations(narrow, 202, 300, 22)!.part).toBe('zone-start');
+    expect(hitTestAnnotations(narrow, 202, 300, 22)!.edges).toEqual({ x: 'start' });
   });
 });
 

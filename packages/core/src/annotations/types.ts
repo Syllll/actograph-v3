@@ -10,6 +10,8 @@ export const ANNOTATIONS_META_KEY = 'annotations';
 export const ANNOTATIONS_VERSION = 1;
 export const ANNOTATIONS_MAX_ITEMS = 500;
 export const ANNOTATION_TEXT_MAX_LENGTH = 500;
+/** Lignes couvertes gardées à l'écriture : au-delà, aucun protocole lisible. */
+export const ANNOTATION_ROWS_MAX = 200;
 
 export const ANNOTATION_KINDS = ['note', 'zone'] as const;
 export type AnnotationKind = (typeof ANNOTATION_KINDS)[number];
@@ -42,13 +44,21 @@ export interface AnnotationItem {
   /** Fin d'une zone. */
   to?: number;
   row?: AnnotationRow;
+  /**
+   * Lignes qu'une zone couvre, quand ce n'est pas toute la catégorie de `row` :
+   * chacune est une catégorie entière, ou un seul de ses observables. La zone va
+   * de la plus haute à la plus basse de celles qui sont affichées. `row` est
+   * toujours la première : une version antérieure ne lit qu'elle. Voir `coveredRows`.
+   */
+  rows?: AnnotationRow[];
   /** Hauteur relative (0 en haut, 1 en bas du tracé) quand il n'y a pas de ligne. */
   y?: number;
   text: string;
   show?: AnnotationShow;
   /**
    * Décalage de la bulle par rapport à la pointe, en pixels écran. Pour une
-   * flèche ou une double flèche, `dy` est l'écart à sa ligne.
+   * flèche ou une double flèche posée à une hauteur libre, `dy` est l'écart à sa
+   * ligne ; sans décalage, elle prend la hauteur des lignes couvertes.
    */
   offset?: { dx: number; dy: number };
   /** Forme, propre à la sorte (`ANNOTATION_SHAPES`). Absente : celle par défaut. */
@@ -90,6 +100,12 @@ export type AnnotationsResult =
   | { ok: true; state: AnnotationsState }
   | { ok: false; error: AnnotationsError };
 
+/** Ligne couverte par une zone : la catégorie entière, ou un seul observable. */
+export interface CoveredRow {
+  categoryId: string;
+  observableName?: string;
+}
+
 /** Annotation prête à dessiner : ligne résolue contre le protocole courant. */
 export interface ResolvedAnnotation {
   id: string;
@@ -100,6 +116,8 @@ export interface ResolvedAnnotation {
   categoryId?: string;
   observableName?: string;
   yRatio?: number;
+  /** Lignes dont une zone prend la hauteur ; absent : une note, tout le tracé ou une hauteur libre. */
+  rows?: CoveredRow[];
   text: string;
   show: AnnotationShow;
   offset: { dx: number; dy: number };

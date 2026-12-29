@@ -46,6 +46,7 @@ import { clampAxisLabelViewport, fitAxisLabelViewport } from '../utils/axis-labe
 import { computePlotBoundsInOverlay } from '../utils/hover-bounds.utils';
 import {
   clampViewport,
+  computeFitScale,
   computeFitViewport,
   isDegenerateCanvasSize,
   preserveViewportOnResize,
@@ -93,6 +94,14 @@ export interface PixiAppOptions {
 }
 
 const MIN_AXIS_STRETCH = 0.25;
+
+/** Ce que montre la vue du dernier dessin. */
+export interface GraphTimeFit {
+  /** Tout le temps et toutes les lignes tiennent dans la vue. */
+  whole: boolean;
+  /** Étirement du temps dessiné, plus petit que celui choisi quand un cadrage l'a réduit. */
+  stretchX: number;
+}
 
 /** Zone du tracé imposée par un hôte qui dessine lui-même l'axe du temps (px et ms). */
 export interface GraphHostFrame {
@@ -258,7 +267,7 @@ export class PixiApp {
 
   /**
    * Émetteur d'événements : `zoom`, `timeRange`, `wheelTimeRange`,
-   * `viewMoved`, `layout`, `drawErrors`, `drawError`. Les événements des outils
+   * `viewMoved`, `timeFit`, `layout`, `drawErrors`, `drawError`. Les événements des outils
    * sont décrits dans `interaction/types.ts`.
    */
   public events = new EventEmitter();
@@ -326,6 +335,19 @@ export class PixiApp {
     minStretch: MIN_AXIS_STRETCH,
     maxStretch: 4,
   };
+
+  /** Étirement du temps choisi par la personne ; `axisStretch.x` est plus petit quand un cadrage l'a réduit. */
+  private wantedStretchX = 1;
+
+  /**
+   * Les cadrages gardent-ils toute la chronique dans la vue, quitte à réduire
+   * l'étirement du temps ? Vrai après « Tout afficher » ou si l'étirement
+   * choisi tient dans la vue ; faux si la personne l'a voulu plus large ;
+   * `null` : décidé au prochain dessin.
+   */
+  private keepsWholeTime: boolean | null = null;
+
+  private timeFit: GraphTimeFit | null = null;
 
   constructor(options: PixiAppOptions = {}) {
     this.app = options.application ?? new Application();
@@ -683,7 +705,8 @@ export class PixiApp {
       return false;
     }
 
-    if (this.layoutFitPending && this.isInteractive) {
+    // Une vue entière, jamais déplacée à la main, le reste quand le canevas change de taille.
+    if (this.isInteractive && (this.layoutFitPending || (this.timeFit?.whole && !this.viewMoved))) {
       this.needsInitialFit = true;
     }
 
@@ -816,6 +839,8 @@ export class PixiApp {
     if (!this.isInitialized || !this.isInteractive) return;
     this.resizeFromCanvas({ skipRender: true });
     this.needsInitialFit = true;
+    // Le premier dessin a pu juger l'étirement sur un canevas provisoire.
+    this.keepsWholeTime = null;
     await this.draw();
     const { width, height } = this.getCanvasSize();
     if (!isDegenerateCanvasSize(width, height)) {
@@ -1343,21 +1368,14 @@ export class PixiApp {
       // Axis draw() clears graphics first — stay midDraw until the full scene
       // has been rendered, so hover/pan cannot paint emptied axes.
       this.dirtyRegistry.markAllMidDraw();
-      this.yAxis.setFitScale(this.predictFitScale());
-      if (!this.graphEngine.prepareWorld()) {
-        // Axes were painted into back buffers but not committed. Do not flush
-        // or clear midDraw — keep the last coherent canvas visible.
-        throw new Error('prepareWorld incomplete: missing axis bounds');
-      }
-      if (!this.hasCommittedAxisStrokes()) {
-        // Series may have swapped while axis commitPaint skipped empty bounds.
-        // Do not present or mark the world committed: requestRender would
-        // freeze a graph without axis lines.
-        throw new Error('prepareWorld incomplete: missing axis strokes');
-      }
+      this.buildWorld();
 
       if (this.isInteractive) {
         this.updateWorldBounds();
+        if (this.applyTimeStretch()) {
+          this.buildWorld();
+          this.updateWorldBounds();
+        }
         this.recalculateFitViewport();
         if (this.needsInitialFit) {
           this.needsInitialFit = false;
@@ -1378,6 +1396,7 @@ export class PixiApp {
             { emitZoom: false, skipRender: true, skipLabelRefresh: true },
           );
         }
+        this.updateTimeFit();
       } else {
         this.updateWorldTransforms();
       }
@@ -1424,6 +1443,83 @@ export class PixiApp {
       this.consumePendingCanvasResizeAfterIdle();
       // Do not resumeHoverAfterDraw: user must move again after a full redraw.
     }
+  }
+
+  private buildWorld(): void {
+    this.yAxis.setFitScale(this.predictFitScale());
+    if (!this.graphEngine.prepareWorld()) {
+      // Axes were painted into back buffers but not committed. Do not flush
+      // or clear midDraw — keep the last coherent canvas visible.
+      throw new Error('prepareWorld incomplete: missing axis bounds');
+    }
+    if (!this.hasCommittedAxisStrokes()) {
+      // Series may have swapped while axis commitPaint skipped empty bounds.
+      // Do not present or mark the world committed: requestRender would
+      // freeze a graph without axis lines.
+      throw new Error('prepareWorld incomplete: missing axis strokes');
+    }
+  }
+
+  /** Échelle du cadrage pour un étirement du temps donné, largeur étirée comprise. */
+  private fitScaleAt(stretchX: number): number {
+    const { minScale, maxScale } = this.zoomState;
+    if (this.usesAxisLabelBounds()) {
+      return fitAxisLabelViewport(this.worldBounds, this.getCanvasSize(), this.getAxisLabelDescriptors(),
+        { x: stretchX, y: this.axisStretch.y }, minScale, maxScale).scaleX;
+    }
+    return computeFitScale({
+      width: this.worldBounds.width * stretchX,
+      height: this.worldBounds.height * (this.reserveAxisLabelSpace ? this.axisStretch.y : 1),
+    }, this.getCanvasSize(), minScale, maxScale);
+  }
+
+  /** Plus grand étirement du temps, au plus celui choisi, qui tient dans la vue sans réduire les lignes. */
+  private wholeTimeStretch(): number {
+    const wanted = this.wantedStretchX;
+    if (wanted <= 1) return wanted;
+    let lower = 1;
+    const scale = this.fitScaleAt(lower) - 1e-6;
+    if (this.fitScaleAt(wanted) >= scale) return wanted;
+    let upper = wanted;
+    while (upper - lower > 0.005) {
+      const middle = (lower + upper) / 2;
+      if (this.fitScaleAt(middle) >= scale) lower = middle;
+      else upper = middle;
+    }
+    // Au centième, valeur montrée dans les réglages.
+    return Math.floor(lower * 100) / 100;
+  }
+
+  /** Avant un cadrage : étirement du temps à dessiner. Rend vrai s'il change. */
+  private applyTimeStretch(): boolean {
+    if (this.keepsWholeTime !== null && !this.needsInitialFit) return false;
+    const wanted = this.wantedStretchX;
+    const whole = this.keepsWholeTime === false ? wanted : this.wholeTimeStretch();
+    this.keepsWholeTime ??= whole >= wanted;
+    const next = this.keepsWholeTime ? whole : wanted;
+    if (!this.needsInitialFit || next === this.axisStretch.x) return false;
+    this.axisStretch.x = next;
+    this.shareAxisStretch();
+    return true;
+  }
+
+  private updateTimeFit(): void {
+    // Une vue d'export est provisoire.
+    if (this.exportInProgress) return;
+    // Avec les étiquettes, le cadrage qui vient d'être calculé compte déjà l'étirement.
+    const fitScale = this.usesAxisLabelBounds() ? this.fitViewport.scaleX : this.fitScaleAt(this.axisStretch.x);
+    const next = {
+      whole: fitScale >= this.zoomState.scale - 1e-4,
+      stretchX: this.axisStretch.x,
+    };
+    if (next.whole === this.timeFit?.whole && next.stretchX === this.timeFit.stretchX) return;
+    this.timeFit = next;
+    this.events.emit('timeFit', next);
+  }
+
+  /** `null` avant le premier dessin. Chaque changement émet `timeFit`. */
+  public getTimeFit(): GraphTimeFit | null {
+    return this.timeFit;
   }
 
   /**
@@ -2480,6 +2576,7 @@ export class PixiApp {
       return Promise.resolve();
     }
     this.axisStretch.x = 1;
+    this.wantedStretchX = 1;
     this.axisStretch.y = 1;
     const stretch = { x: 1, y: 1 };
     this.yAxis?.setAxisStretch(stretch);
@@ -2502,13 +2599,15 @@ export class PixiApp {
   }
 
   /**
-   * Recadre la vue (zoom caméra et déplacement) comme à l'ouverture, sans
-   * toucher à l'étirement des axes ni à la plage de temps.
+   * Recadre la vue (zoom caméra et déplacement) sur tout le graphe, sans
+   * toucher à la plage de temps. Un temps trop étiré pour la vue est ramené à
+   * sa largeur (`getTimeFit().stretchX`) : les lignes gardent leur hauteur.
    */
   public fitView(): Promise<void> {
     if (!this.isInteractive || !this.isInitialized) {
       return Promise.resolve();
     }
+    this.keepsWholeTime = true;
     this.needsInitialFit = true;
     return this.draw();
   }
@@ -2592,21 +2691,25 @@ export class PixiApp {
    * par-dessus le zoom uniforme existant (pan/molette/+-, inchangé).
    * Redessine les axes/données pour appliquer axisStretch aux marques monde
    * (ticks, frises) ; les labels d'axe sont en screen-space (AxisLabelOverlay).
+   * `chosen` : geste de la personne, et non réglage relu.
    * Passer `{ redraw: false }` pour mettre à jour le stretch sans peindre
    * (redrawFromObservation appelle toujours draw() après setData).
    */
   public setAxisStretch(
     next: { x?: number; y?: number },
-    options?: { redraw?: boolean },
+    options?: { redraw?: boolean; chosen?: boolean },
   ): Promise<void> {
     const prevX = this.axisStretch.x;
     const prevY = this.axisStretch.y;
 
     if (typeof next.x === 'number' && Number.isFinite(next.x)) {
-      this.axisStretch.x = Math.max(
-        this.axisStretch.minStretch,
-        Math.min(this.axisStretch.maxStretch, next.x),
-      );
+      const wanted = Math.max(this.axisStretch.minStretch, Math.min(this.axisStretch.maxStretch, next.x));
+      // Le même réglage relu ne défait pas un cadrage ; le même choisi de nouveau, si.
+      if (options?.chosen || wanted !== this.wantedStretchX) {
+        this.wantedStretchX = wanted;
+        if (wanted !== prevX) this.keepsWholeTime = null;
+        this.axisStretch.x = wanted;
+      }
     }
     if (typeof next.y === 'number' && Number.isFinite(next.y)) {
       this.axisStretch.y = Math.max(

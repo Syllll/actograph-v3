@@ -221,7 +221,7 @@ Dans `overlayRoot`, de bas en haut : tracé d'origine (`ghost/`), libellés de f
 
 ### Hôte
 
-`GraphToolHost` (`interaction/types.ts`, construit par `graph-tool-host.ts`) est tout ce que les outils voient du graphe, en pixels écran : lignes et zone du tracé (`getRowAnchor`, `getPlotRect`), révision des positions (`getRevision`), conversions temps ↔ abscisse, couleurs, rendu à la demande, prise et maintien du geste, émission d'événements.
+`GraphToolHost` (`interaction/types.ts`, construit par `graph-tool-host.ts`) est tout ce que les outils voient du graphe, en pixels écran : lignes et zone du tracé (`getRowAnchor`, `getPlotRows`, `getPlotRect`), révision des positions (`getRevision`), conversions temps ↔ abscisse, couleurs, rendu à la demande, prise et maintien du geste, émission d'événements.
 
 ### API et événements de `PixiApp`
 
