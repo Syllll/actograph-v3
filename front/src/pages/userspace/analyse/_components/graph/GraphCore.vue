@@ -150,7 +150,7 @@ export default defineComponent({
     const cutOff = ref(false);
     const onTimeFit = (fit: GraphTimeFit) => {
       cutOff.value = !fit.whole;
-      props.settings.axisStretch.x = fit.stretchX;
+      props.settings.methods.showTimeStretch(fit.stretchX);
     };
     const viewChanged = computed(() => viewMoved.value || cutOff.value);
     const onWheelTimeRange = (range: { start: Date; end: Date } | null) => {

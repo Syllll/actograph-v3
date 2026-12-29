@@ -326,7 +326,8 @@ test('Annoter : une flèche couvre deux catégories ; « Tout afficher » ramèn
   const showAll = page.locator('[data-test=time-range-show-all]');
   await expect(showAll).toBeDisabled();
   await page.getByTestId('graph-display-menu').click();
-  await page.getByRole('slider', { name: 'Étirer l\'axe du temps' }).press('End');
+  const stretch = await page.locator('.graph-display-menu .q-slider[aria-label="Étirer l\'axe du temps"]').boundingBox();
+  await page.mouse.click(stretch.x + stretch.width - 2, stretch.y + stretch.height / 2);
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await observationNamed(page, name)).meta.graphXStretch).toBe(3);
   await showAll.click();
