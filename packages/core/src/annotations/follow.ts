@@ -1,6 +1,7 @@
 /**
  * Annotations qui suivent les relevés quand ceux-ci changent.
  */
+import { coveredRows } from './read-write';
 import type {
   AnnotationItem,
   AnnotationObservableChange,
@@ -29,7 +30,7 @@ export function followReadingMove(
 ): { state: AnnotationsState; changed: boolean } {
   const { categoryId, fromMs, toMs } = move;
   return mapItems(state, (item) => {
-    if (item.row?.categoryId !== categoryId || fromMs === toMs) return item;
+    if (fromMs === toMs || !coveredRows(item).some((row) => row.categoryId === categoryId)) return item;
     const at = item.at === fromMs ? toMs : item.at;
     if (item.kind !== 'zone' || item.to === undefined) {
       return at === item.at ? item : { ...item, at };
@@ -43,7 +44,8 @@ export function followReadingMove(
 /**
  * Les annotations posées sur l'observable remplacé, dans l'intervalle
  * `[startMs, endMs)`, passent sur le nouveau. L'identifiant d'observable est
- * retiré : la réconciliation le retrouve par le nom.
+ * retiré : la réconciliation le retrouve par le nom. Une zone qui dit les lignes
+ * qu'elle couvre (`rows`) ne vise pas un segment : elle ne bouge pas.
  */
 export function followObservableChange(
   state: AnnotationsState,
@@ -52,6 +54,7 @@ export function followObservableChange(
   const { categoryId, from, to, startMs, endMs } = change;
   return mapItems(state, (item) => {
     const { row } = item;
+    if (item.rows) return item;
     if (row?.categoryId !== categoryId || row.observable !== from || from === to) return item;
     if (item.at < startMs || (endMs !== null && item.at >= endMs)) return item;
     const next = { ...row, observable: to };

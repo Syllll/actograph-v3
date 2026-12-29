@@ -5,6 +5,7 @@ import { isRecord } from '../utils/is-record';
 import { ANNOTATION_COLORS, ANNOTATION_SHAPES, type AnnotationColor, type AnnotationShape } from './style';
 import {
   ANNOTATION_KINDS,
+  ANNOTATION_ROWS_MAX,
   ANNOTATION_TEXT_MAX_LENGTH,
   ANNOTATIONS_MAX_ITEMS,
   ANNOTATIONS_META_KEY,
@@ -25,6 +26,7 @@ export interface AnnotationDraft {
   at: number;
   to?: number;
   row?: AnnotationRow;
+  rows?: AnnotationRow[];
   y?: number;
   text: string;
   show?: AnnotationShow;
@@ -48,7 +50,7 @@ function isOptionalString(value: unknown): boolean {
   return value === undefined || typeof value === 'string';
 }
 
-function isRow(value: unknown): value is AnnotationRow {
+export function isAnnotationRow(value: unknown): value is AnnotationRow {
   return (
     isRecord(value) &&
     typeof value.category === 'string' &&
@@ -56,6 +58,20 @@ function isRow(value: unknown): value is AnnotationRow {
     isOptionalString(value.observable) &&
     isOptionalString(value.observableId)
   );
+}
+
+/**
+ * Lignes que l'annotation vise : celles que couvre une zone, sinon sa ligne.
+ * Une zone sans `rows` couvre toute la catégorie, même si `row` nomme un
+ * observable. Ce qui n'est pas compris dans `rows` est ignoré.
+ */
+export function coveredRows({ kind, row, rows }: Pick<AnnotationItem, 'kind' | 'row' | 'rows'>): AnnotationRow[] {
+  if (kind !== 'zone') return row ? [row] : [];
+  const covered: AnnotationRow[] = Array.isArray(rows) ? (rows as unknown[]).filter(isAnnotationRow) : [];
+  if (covered.length) return covered;
+  if (!row) return [];
+  const { observable: _observable, observableId: _observableId, ...category } = row;
+  return [category];
 }
 
 /** Texte ramené à la longueur permise. */
@@ -85,13 +101,14 @@ function understandItem(value: unknown): AnnotationItem | null {
   if (!(ANNOTATION_KINDS as readonly unknown[]).includes(kind)) return null;
   if (!isFiniteNumber(at) || typeof text !== 'string') return null;
   if (kind === 'zone' && !(isFiniteNumber(to) && to > at)) return null;
-  if (row !== undefined && !isRow(row)) return null;
+  if (row !== undefined && !isAnnotationRow(row)) return null;
   return { ...value, text } as AnnotationItem;
 }
 
 /**
  * Valeurs saisies, avant écriture : texte coupé à la longueur permise, affichage
  * inconnu ramené à « toujours », hauteur, décalage, forme et couleur invalides ignorés.
+ * Des lignes couvertes donnent aussi `row`, la première.
  */
 function sanitizeDraft<T extends Partial<AnnotationDraft>>(draft: T): T {
   const clean = { ...draft };
@@ -101,6 +118,12 @@ function sanitizeDraft<T extends Partial<AnnotationDraft>>(draft: T): T {
   if (clean.offset !== undefined && !isAnnotationOffset(clean.offset)) delete clean.offset;
   if (clean.shape !== undefined && !KNOWN_SHAPES.includes(clean.shape)) delete clean.shape;
   if (clean.color !== undefined && !KNOWN_COLORS.includes(clean.color)) delete clean.color;
+  if (clean.rows !== undefined) {
+    const rows: AnnotationRow[] = Array.isArray(clean.rows)
+      ? (clean.rows as unknown[]).filter(isAnnotationRow).slice(0, ANNOTATION_ROWS_MAX) : [];
+    if (rows.length) Object.assign(clean, { rows, row: rows[0] });
+    else delete clean.rows;
+  }
   return clean;
 }
 
@@ -222,6 +245,8 @@ export function addAnnotation(
 /**
  * Modifie une annotation. Une clé de `patch` à `undefined` est retirée ; les
  * valeurs que `patch` ne donne pas sont gardées telles quelles, même non comprises.
+ * Donner `row` seule remplace les lignes couvertes ; donner `rows` met la zone à
+ * leur hauteur, donc retire sa hauteur libre (`offset`, `y`).
  */
 export function updateAnnotation(
   state: AnnotationsState,
@@ -231,7 +256,11 @@ export function updateAnnotation(
   if (state.readOnly) return { ok: false, error: 'read-only' };
   const current = state.items.find((item) => item.id === id);
   if (!current) return { ok: false, error: 'unknown-annotation' };
-  const merged: Record<string, unknown> = { ...current, ...sanitizeDraft(patch), id };
+  const { rows: _rows, ...withoutRows } = current;
+  const { offset: _offset, y: _y, ...withoutHeight } = current;
+  const clean = sanitizeDraft(patch);
+  const base = clean.rows ? withoutHeight : 'row' in patch ? withoutRows : current;
+  const merged: Record<string, unknown> = { ...base, ...clean, id };
   for (const key of Object.keys(patch)) {
     if (merged[key] === undefined) delete merged[key];
   }
@@ -270,6 +299,9 @@ export function mergeAnnotations(
     for (const source of state.items) {
       const item: AnnotationItem = { ...source };
       if (item.row) item.row = mapRowIds(item.row, itemIds);
+      if (Array.isArray(item.rows)) {
+        item.rows = item.rows.map((row: unknown) => (isAnnotationRow(row) ? mapRowIds(row, itemIds) : row) as AnnotationRow);
+      }
       if (taken.has(item.id)) item.id = generateAnnotationId(reserved, options.random);
       taken.add(item.id);
       reserved.add(item.id);
