@@ -95,6 +95,8 @@ export interface ProjectEdit {
   session?: { reference: number; others: number[] };
   /** Different situations at the same time: all of them count. One set, or several. */
   separate?: number[] | number[][];
+  /** Replaces every set declared different so far, to take an answer back. Empty: none. */
+  separated?: number[][];
   /** Null: back to what the sessions show. */
   ungrouped?: 'duo' | 'none' | null;
   /** Every chronicle of the project, in the order the user wants to see them: the

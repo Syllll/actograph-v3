@@ -1029,6 +1029,14 @@ describe('chronicles of one session', () => {
     expect(refs(p).map((r) => r[1])).toEqual([null, null, null]);
     expect(asked(p, all)).toEqual([]);
     expect(editProject(p, all, { remove: [3, 4] })).not.toHaveProperty('separate');
+    // Taken back: the sets given replace the others, and the question comes again.
+    expect(asked(editProject(p, all, { separated: [] }), all).map((g) => g.ids)).toEqual([
+      [1, 3, 4],
+    ]);
+    expect(editProject(p, all, { separated: [] })).not.toHaveProperty('separate');
+    expect(editProject(p, all, { separated: [[3, 4]] }).separate).toEqual([[3, 4]]);
+    for (const separated of [[1, 3], [[1]], [[1, 1]], null])
+      expect(() => editProject(p, all, { separated } as never)).toThrow(ProjectError);
     expect(() => editProject(p, all, { separate: [1] })).toThrow(ProjectError);
     expect(() => editProject(p, all, { separate: [1, 9] })).toThrow(ProjectError);
   });

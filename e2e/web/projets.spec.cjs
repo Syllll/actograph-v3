@@ -10,14 +10,16 @@ async function auth(page) {
 
 let day = 0;
 /** Each chronicle has its own day, unless `on` places it on a given one. */
-async function seed(page, name, first, change, duration, on = ++day) {
+async function seed(page, name, first, change, duration, on = ++day, colors = {}) {
   const instant = seconds => new Date(Date.UTC(2026, 0, on, 9, 0, seconds)).toISOString();
   const data = {
     version: '1.0.0', exportedAt: instant(duration),
     observation: { name, mode: 'calendar', createdAt: instant(0), updatedAt: instant(duration) },
     protocol: { name: 'Poste', items: [{
       type: 'category', action: 'continuous', name: 'Activité', order: 0,
-      children: [first, 'Classer'].map((name, order) => ({ type: 'observable', name, order })),
+      children: [first, 'Classer'].map((name, order) => ({
+        type: 'observable', name, order, ...(colors[name] && { graphPreferences: { color: colors[name] } }),
+      })),
     }] },
     readings: [[0, 'start', ''], [0, 'data', first], [change, 'data', 'Classer'], [duration, 'stop', '']]
       .map(([s, type, name]) => ({ dateTime: instant(s), type, name })),
@@ -484,7 +486,14 @@ async function openCopies(page, student) {
 test('même période : une copie en trop quitte le projet sans être supprimée', async ({ page }) => {
   const { ids, question } = await openCopies(page, 970);
   await question.getByRole('radio', { name: 'Une copie, ajoutée au projet par erreur' }).click();
-  await question.getByRole('button', { name: /^Retirer.*Copie de Matin/ }).click();
+  // Nothing is removed before the button, which says what it does.
+  const remove = question.getByRole('button', { name: /^Retirer/ });
+  await expect(remove).toBeDisabled();
+  await question.getByRole('checkbox', { name: 'Copie de Matin', exact: true }).click();
+  await expect(question).toContainText('« Copie de Matin » quitte le projet et reste dans « Mes chroniques ».');
+  await expect(question).toContainText('« Matin » reste dans le projet.');
+  await expect(remove).toHaveText('Retirer 1 chronique du projet');
+  await remove.click();
   await expect(page.locator('.questions__one li')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Ouvrir /, exact: false })).toHaveText(['Matin', 'Soir']);
   const kept = await page.request.get(origin + '/api/observations/' + ids[1], { headers: await auth(page) });
@@ -495,7 +504,7 @@ test('même période : deux observateurs, une seule référence comptée et l’
   const { question } = await openCopies(page, 971);
   await question.getByRole('radio', { name: 'La même séance, notée par plusieurs observateurs' }).click();
   // No reference is ticked for the user: the button waits for the choice and says why.
-  const save = question.getByRole('button', { name: 'Enregistrer', exact: true });
+  const save = question.getByRole('button', { name: 'Enregistrer cette réponse', exact: true });
   await expect(question.getByRole('radiogroup', { name: 'Quelle chronique faut-il compter dans les statistiques ?' })).toBeVisible();
   await expect(question.locator('[role=radio][aria-checked=true]')).toHaveCount(1);
   await expect(save).toBeDisabled();
@@ -517,6 +526,115 @@ test('même période : deux observateurs, une seule référence comptée et l’
   await page.reload();
   // The answer is kept: the list says which chronicle is not counted.
   await expect(page.locator('.observation-item').filter({ hasText: 'Copies' })).toContainText('dont 1 qui ne compte pas dans les statistiques');
+});
+
+test('même période : trois copies et une autre chronique se règlent pas à pas, et une réponse s’annule', async ({ page }) => {
+  page.setDefaultTimeout(7500);
+  await login(page, 976);
+  const names = ['Tri', 'Copie de Tri', 'Copie (2) de Tri'];
+  const ids = [];
+  for (const name of names) ids.push(await seed(page, name, 'Lire', 15, 60, 70));
+  ids.push(await seed(page, 'Quai', 'Lire', 40, 60, 70));
+  const created = await page.request.post(origin + '/api/projects', {
+    headers: await auth(page), data: { name: 'Pas à pas', add: ids, separate: [ids[0], ids[3]] },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { id } = await created.json();
+  await page.reload();
+  await page.locator('.observation-item').getByText('Pas à pas', { exact: true }).click();
+  await page.locator('.questions__bar').click();
+  const question = page.locator('.questions__one');
+  await expect(question).toContainText('Ces 3 chroniques ont exactement les mêmes relevés.');
+  await expect(question).toContainText('Réglons cela pas à pas');
+  const answers = question.getByRole('radio');
+  await expect(answers).toHaveCount(3);
+  await expect(answers.first()).toHaveAccessibleName('Des copies, ajoutées au projet par erreur');
+  await answers.first().click();
+  for (const name of names) await question.getByRole('checkbox', { name, exact: true }).click();
+  await expect(question).toContainText('ne se trouvent pas en entier dans les chroniques gardées.');
+  await question.getByRole('checkbox', { name: 'Tri', exact: true }).click();
+  await question.getByRole('checkbox', { name: 'Copie de Tri', exact: true }).click();
+  await expect(question).not.toContainText('Attention');
+  await expect(question).toContainText('Il restera ensuite à répondre pour');
+  const saved = () => response(page, 'PATCH', '/' + id);
+  let answer = saved();
+  await question.getByRole('button', { name: 'Retirer 1 chronique du projet' }).click();
+  expect((await answer).status()).toBe(200);
+  const said = page.locator('.answer-done');
+  await expect(said).toContainText('C’est noté : « Copie (2) de Tri » n’est plus dans le projet');
+  await expect(said).toContainText('Il reste à répondre pour « Tri », « Copie de Tri » et « Quai ».');
+  expect((await stored(page, id)).members.map(m => m.observationId)).toEqual([ids[0], ids[1], ids[3]]);
+  // Taken back: same chronicles, same order, and what was declared before still holds.
+  answer = saved();
+  await said.getByRole('button', { name: 'Annuler' }).click();
+  expect((await answer).status()).toBe(200);
+  await expect(said).toHaveCount(0);
+  const again = await stored(page, id);
+  expect(again.members.map(m => m.observationId)).toEqual(ids);
+  expect(again.separate).toEqual([[ids[0], ids[3]]]);
+  // Different situations, then back: the question comes again.
+  await answers.nth(1).click();
+  for (const name of [...names, 'Quai']) await question.getByRole('checkbox', { name, exact: true }).click();
+  await question.getByRole('button', { name: 'Enregistrer cette réponse' }).click();
+  await expect(page.locator('.questions__bar')).toHaveCount(0);
+  await expect(said).toContainText('comptent chacune dans les statistiques');
+  await said.getByRole('button', { name: 'Annuler' }).click();
+  await expect(question).toContainText('Réglons cela pas à pas');
+  expect((await stored(page, id)).separate).toEqual([[ids[0], ids[3]]]);
+  // The same question from the statistics: the window stays to say it is noted, and takes it back.
+  await page.locator('.project-nav-steps').getByText('Statistiques', { exact: true }).click();
+  await page.getByRole('button', { name: 'Dire de quoi il s’agit' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Chroniques notées en même temps' });
+  await dialog.getByRole('radio').nth(1).click();
+  for (const name of [...names, 'Quai']) await dialog.getByRole('checkbox', { name, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Enregistrer cette réponse' }).click();
+  await expect(said).toContainText('comptent chacune dans les statistiques');
+  await dialog.getByRole('button', { name: 'Annuler' }).click();
+  await expect(dialog.getByRole('radio')).toHaveCount(3);
+});
+
+test('couleurs communes : les différences sont listées, choisies une à une ou d’un coup, puis remises', async ({ page }) => {
+  page.setDefaultTimeout(7500);
+  await login(page, 977);
+  const ids = [];
+  for (const [name, lire, classer] of [
+    ['Lundi', '#aa0000', '#0000aa'], ['Mardi', '#00aa00', '#0000aa'], ['Jeudi', '#00aa00', '#444444'],
+  ]) ids.push(await seed(page, name, 'Lire', 15, 60, undefined, { Lire: lire, Classer: classer }));
+  const created = await page.request.post(origin + '/api/projects', {
+    headers: await auth(page), data: { name: 'Teintes', add: ids },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { id } = await created.json();
+  const colors = async () => Object.values((await stored(page, id)).display.colors);
+  await page.reload();
+  await page.locator('.observation-item').getByText('Teintes', { exact: true }).click();
+  await page.getByRole('button', { name: 'Choisir une couleur commune', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Couleurs communes' });
+  const line = name => dialog.getByRole('group', { name, exact: true });
+  const apply = dialog.getByRole('button', { name: 'Appliquer', exact: true });
+  await expect(dialog.locator('fieldset')).toHaveCount(2);
+  // Nothing is chosen for the user.
+  await expect(line('Lire').getByRole('radio', { name: 'Laisser différentes' })).toBeChecked();
+  await expect(apply).toBeDisabled();
+  await line('Lire').getByText('1 chronique', { exact: true }).click();
+  await expect(line('Lire').getByRole('radio', { name: 'Couleur de « Lundi »' })).toBeChecked();
+  await expect(dialog).toContainText('Couleur commune pour 1 sur 2');
+  await dialog.locator('.q-select').click();
+  await page.getByRole('option', { name: 'La couleur la plus fréquente de chaque observable' }).click();
+  await expect(line('Lire').getByRole('radio', { name: 'Couleur de « Mardi » et « Jeudi »' })).toBeChecked();
+  expect(await colors()).toEqual([]);
+  await apply.click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await colors()).sort()).toEqual(['#0000aa', '#00aa00']);
+  await expect(page.locator('.graphs__colors')).toHaveCount(0);
+  await expect(page.getByTestId('project-legend').locator('i')).toHaveCount(2);
+  // The window stays available, to change the choice or go back.
+  await openDisplay(page);
+  await menu(page, 'Couleurs communes').click();
+  await dialog.getByRole('button', { name: 'Remettre les couleurs de chaque chronique' }).click();
+  await apply.click();
+  await expect.poll(colors).toEqual([]);
+  await expect(page.locator('.graphs__colors')).toBeVisible();
 });
 
 test('l’aide au rangement d’après le nom propose, se refuse sans rien changer, puis s’accepte ; six groupes tiennent sur un téléphone', async ({ page }) => {

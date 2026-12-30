@@ -99,24 +99,61 @@ export default {
   sameTimeStats:
     'Some chronicles were recorded on the same day at the same time. Until you answer, they are all counted.',
   later: 'Later',
+  sameTimeDialog: 'Chronicles recorded at the same time',
+  sameTimeNone: 'There is no question left.',
   sameTimeTitle: 'What are they?',
+  sameTimeMany: 'Let’s take this step by step: what applies to some of them?',
+  sameTimeSteps:
+    'Choose an answer, then tick the chronicles it is about. You can then answer differently for the others. Until you answer, they are all counted in the statistics.',
   sameTimeIntro:
     'Your answer avoids counting the same session twice in the statistics. You can change it later.',
-  readings_same: 'They contain exactly the same readings.',
-  readings_some: 'Some of their readings are identical.',
-  readings_different:
-    'They were recorded on the same day at the same time, but their readings are different.',
+  // What the chronicles share. n: how many the sentence is about.
+  sameReadings: 'These {n} chronicles have exactly the same readings.',
+  readings_overlap:
+    'Recorded at the same time as {names}, at least in part, with different readings. | Recorded at the same time as {names}, at least in part, with different readings.',
+  readings_inside:
+    'All its readings are also in {names}. | All their readings are also in {names}.',
+  readings_contains:
+    'Contains all the readings of {names}, and more. | Contain all the readings of {names}, and more.',
+  readings_partial:
+    'One of its sessions is also in {names}. | One of their sessions is also in {names}.',
+  readings_contained:
+    'Also contains a session of {names}. | Also contain a session of {names}.',
+  answer_copy: 'A copy, added to the project by mistake',
+  answerHint_copy:
+    'You choose the one to remove from the project. It is not deleted: you keep it in “My chronicles”.',
+  answer_copies: 'Copies, added to the project by mistake',
+  answerHint_copies:
+    'You choose the ones to remove from the project. They are not deleted: you keep them in “My chronicles”.',
   answer_session: 'The same session, recorded by several observers',
   answerHint_session:
     'Only one chronicle is counted in the statistics: you choose which one. The others stay visible, and you can see whether the observers recorded the same thing.',
   whichReference: 'Which chronicle should be counted in the statistics?',
   answer_separate: 'Different situations',
   answerHint_separate:
-    'Example: one observer was at the reception desk while another was in the workshop. All the chronicles are counted in the statistics.',
-  answer_copy: 'A copy, added to the project by mistake',
-  answerHint_copy: 'Choose the one to remove from the project. It is not deleted: you keep it in “My chronicles”.',
-  sessionSaved: 'Answer saved. “{name}” is counted in the statistics, the others stay visible in the project.',
-  separateSaved: 'Answer saved. All these chronicles are counted in the statistics.',
+    'All the chronicles are counted in the statistics. Example: one observer was at the reception desk while another was in the workshop.',
+  // The effect of the answer, before and after the click
+  effectTitle: 'What will happen:',
+  effectOut:
+    '{names} leaves the project and stays in “My chronicles”. | {names} leave the project and stay in “My chronicles”.',
+  effectIn: '{names} stays in the project. | {names} stay in the project.',
+  effectLost:
+    'Careful: the readings of {names} are not all in the chronicles you keep. | Careful: the readings of {names} are not all in the chronicles you keep.',
+  effectSeparate: '{names} is counted in the statistics. | {names} are each counted in the statistics, as they are now.',
+  effectReference: '{names} is counted in the statistics.',
+  effectSecond:
+    '{names} stays visible in the project, but is no longer counted in the statistics. | {names} stay visible in the project, but are no longer counted in the statistics.',
+  effectRest: 'You will then have to answer for {names}.',
+  effectUndo: 'You can undo this right afterwards.',
+  saveAnswer_copy: 'Remove from the project',
+  saveAnswer_separate: 'Save this answer',
+  saveAnswer_session: 'Save this answer',
+  done_copy:
+    'Noted: {names} is no longer in the project, but stays in “My chronicles”. | Noted: {names} are no longer in the project, but stay in “My chronicles”.',
+  done_separate:
+    'Noted: {names} is counted in the statistics. | Noted: {names} are each counted in the statistics.',
+  done_session:
+    'Noted: {name} is counted in the statistics, {names} stays visible without being counted. | Noted: {name} is counted in the statistics, {names} stay visible without being counted.',
   cause_second:
     '{names} is not counted in the statistics: it records the same session as another chronicle. | {names} are not counted in the statistics: they record the same sessions as other chronicles.',
   seeAgreement: 'See whether the two observers recorded the same thing',
@@ -124,11 +161,16 @@ export default {
   onlyOne: 'Only one of the two protocols contains {names}. The other observer could not record it: that time counts as a disagreement.',
   cause_secondWaiting:
     '{names} is not counted yet: it records the same session as a chronicle that is not counted yet. | {names} are not counted yet: they record the same sessions as chronicles that are not counted yet.',
-  whichOnes: 'Tick the chronicles your answer is about.',
-  whyChosen: 'Tick at least two chronicles.',
+  whichOnes_copy: 'Tick the copies to remove from the project.',
+  whichOnes_separate: 'Tick the chronicles that show different situations.',
+  whichOnes_session: 'Tick the chronicles that record the same session.',
+  whyCopy: 'Tick at least one copy. Nothing changes until you confirm.',
+  whyAll: 'Keep at least one of these chronicles in the project.',
+  whyChosen: 'Tick at least two chronicles. Nothing changes until you confirm.',
   whyReference: 'Say which chronicle counts in the statistics.',
-  stillToSay: 'Still to answer: {pairs}.',
-  dupRemove: 'Remove “{name}” from the project',
+  stillToSay: 'You still have to answer for {names}.',
+  removeOne: 'Remove “{name}” from the project',
+  dupRemove: 'Remove 1 chronicle from the project | Remove {n} chronicles from the project',
   gapsHint: 'A session runs from a “Start” reading to the next “End” reading.',
   noGroup: 'All together, without groups',
   pauses: 'Include pauses',

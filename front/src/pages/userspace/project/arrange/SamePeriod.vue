@@ -32,7 +32,7 @@
         class="same__answer"
         :label="
           answer === 'copy'
-            ? $t('projects.dupRemove', { name: o.name })
+            ? $t('projects.removeOne', { name: o.name })
             : o.name
         "
         @click="$emit(answer === 'copy' ? 'remove' : 'count', o.id)"
@@ -45,8 +45,8 @@ import { computed, defineComponent, ref, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ProjectCandidate } from '@actograph/core';
 import { useProjectFormat } from 'src/composables/use-projects/format';
+import { SAME_TIME_ANSWERS, type SameTimeAnswer } from '../same-time';
 
-const answers = ['session', 'separate', 'copy'] as const;
 /** Two chronicles of the same period: only the user knows what they are. */
 export default defineComponent({
   props: {
@@ -56,9 +56,9 @@ export default defineComponent({
   setup(props) {
     const { t } = useI18n(),
       { quotedList } = useProjectFormat();
-    const answer = ref<(typeof answers)[number] | ''>('');
+    const answer = ref<SameTimeAnswer | ''>('');
     return {
-      answers,
+      answers: SAME_TIME_ANSWERS,
       answer,
       list: computed(() => quotedList(props.pair.map((o) => o.name))),
       detail: computed(() =>

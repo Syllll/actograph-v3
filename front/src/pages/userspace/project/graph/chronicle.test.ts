@@ -8,7 +8,14 @@ import {
   type ProjectChronicle,
   type ProjectDisplay,
 } from '@actograph/core';
-import { chronicleDisplay, differentColors, hasOwnDisplay, withGraphScale } from './chronicle';
+import {
+  chronicleDisplay,
+  colorChoices,
+  colorClashes,
+  differentColors,
+  hasOwnDisplay,
+  withGraphScale,
+} from './chronicle';
 
 function chronicle(id: number, preferences: IGraphPreferences, color: string): ProjectChronicle {
   return {
@@ -123,4 +130,53 @@ it('finds the observables drawn in several colours, until the project gives them
   expect(found(setup())).toEqual(['X']);
   expect(found(setup({ colors: { [code]: '#123456' } }))).toEqual([]);
   expect(differentColors([{ codes: [{ key: 'a', name: 'A', colors: ['#ABCDEF', '#abcdef'] }] }])).toEqual([]);
+});
+
+describe('common colours', () => {
+  const palettes = [
+    ['#111111', '#222222', '#333333'],
+    ['#444444', '#222222', '#555555'],
+    ['#444444', '#222222', '#333333'],
+  ];
+  const sources = palettes.map(
+    (colors, i): ProjectChronicle => ({
+      ...chronicle(i + 1, {}, '#000000'),
+      itemIds: ['x', 'y', 'z'],
+      items: [
+        {
+          id: 'a',
+          name: 'A',
+          action: ProtocolItemActionEnum.Continuous,
+          children: colors.map((color, n) => ({ id: 'xyz'[n], name: 'XYZ'[n], graphPreferences: { color } })),
+        },
+      ] as ProjectChronicle['items'],
+    })
+  );
+  const data = editProject(emptyProject('Test'), sources, { add: [1, 2, 3] });
+  const view = analyzeProject(data, sources);
+  const { display } = data;
+  const [x, , z] = view.protocol.categories[0].codes.map((n) => n.key);
+
+  it('lists only the observables drawn in several colours, the most frequent first', () => {
+    const list = colorChoices(view, display, view.rows);
+    expect(list.map((c) => c.codes.map((n) => n.name))).toEqual([['X', 'Z']]);
+    expect(list[0].codes[0].options).toEqual([
+      { color: '#444444', ids: [2, 3] },
+      { color: '#111111', ids: [1] },
+    ]);
+    // Still there once a common colour is chosen: the choice can be changed.
+    expect(colorChoices(view, { ...display, colors: { [x]: '#444444' } }, view.rows)).toEqual(list);
+    const hidden = { [view.protocol.categories[0].key]: { visible: false, mode: 'normal' as const } };
+    expect(colorChoices(view, { ...display, categories: hidden }, view.rows)).toEqual([]);
+  });
+
+  it('warns when two observables would become alike', () => {
+    const clashes = (colors: Record<string, string>) => [...colorClashes(view, display, view.rows, colors)];
+    expect(clashes({ [x]: '#444444', [z]: '#333333' })).toEqual([]);
+    expect(clashes({ [x]: '#222222' })).toEqual([[x, ['Y']]]);
+    expect(clashes({ [x]: '#333333', [z]: '#333333' })).toEqual([
+      [x, ['Z']],
+      [z, ['X']],
+    ]);
+  });
 });
