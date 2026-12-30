@@ -10,9 +10,16 @@ import {
 } from '../desktop-harness';
 import { ChildProcess, spawn } from 'node:child_process';
 import { createHash, createHmac } from 'node:crypto';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { McpServerFactory } from '../../server/mcp-server';
 import { Era, ERAS } from '../../test/mcp-harness';
@@ -57,24 +64,22 @@ const failure = ({ result }: any): string => {
   return result.content[0].text;
 };
 
+const SCRIPT = join(__dirname, 'actograph-mcp-bridge.cjs');
+
 /** Le pont, lancé et interrogé comme par un client d'IA. */
 class Bridge {
   readonly child: ChildProcess;
   stdout = '';
   stderr = '';
 
-  constructor(key: string | undefined) {
-    this.child = spawn(
-      process.execPath,
-      [join(__dirname, 'actograph-mcp-bridge.cjs')],
-      {
-        env: {
-          ELECTRON_RUN_AS_NODE: '1',
-          ACTOGRAPH_MCP_ENDPOINT_FILE: endpointFile,
-          ...(key && { ACTOGRAPH_MCP_KEY: key }),
-        },
+  constructor(key: string | undefined, script = SCRIPT) {
+    this.child = spawn(process.execPath, [script], {
+      env: {
+        ELECTRON_RUN_AS_NODE: '1',
+        ACTOGRAPH_MCP_ENDPOINT_FILE: endpointFile,
+        ...(key && { ACTOGRAPH_MCP_KEY: key }),
       },
-    );
+    });
     this.child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
       this.stdout += chunk;
     });
@@ -485,6 +490,33 @@ describe('MCP desktop bridge', () => {
       const online = await shape(open());
       await h.door.stop();
       expect(await shape(open())).toEqual(online);
+    });
+
+    it('tells an assistant set up before the standalone runtime what to change', async () => {
+      // Sous Windows, ActoGraph pose son exécutable à part à côté du pont.
+      const folder = mkdtempSync(join(tmpdir(), 'actograph-bridge-'));
+      const script = join(folder, 'actograph-mcp-bridge.cjs');
+      copyFileSync(SCRIPT, script);
+      const instructions = async () => {
+        const bridge = new Bridge(key, script);
+        bridges.push(bridge);
+        return (await bridge.hello(era)).result.instructions as string;
+      };
+      const NOTE = /replace only that value[^]*quit this assistant completely/;
+      try {
+        const plain = await instructions();
+        expect(plain).not.toMatch(NOTE);
+        writeFileSync(join(folder, 'actograph-mcp-node.exe'), '');
+        // Lancé par un autre programme que cet exécutable : l'ancienne commande.
+        const noted = await instructions();
+        expect(noted.startsWith(plain)).toBe(true);
+        expect(noted).toMatch(NOTE);
+        await h.door.stop();
+        expect(await instructions()).toMatch(NOTE);
+      } finally {
+        for (const { child } of bridges) child.kill();
+        rmSync(folder, { recursive: true, force: true });
+      }
     });
 
     it('offers one tool that says what to do, then follows ActoGraph', async () => {

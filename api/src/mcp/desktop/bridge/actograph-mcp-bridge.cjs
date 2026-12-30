@@ -24,8 +24,9 @@ const {
   randomBytes,
   timingSafeEqual,
 } = require('node:crypto');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const http = require('node:http');
+const path = require('node:path');
 
 const KEY = (process.env.ACTOGRAPH_MCP_KEY || '').trim();
 const ENDPOINT_FILE = process.env.ACTOGRAPH_MCP_ENDPOINT_FILE || '';
@@ -69,6 +70,24 @@ const INTERRUPTED =
 const UNREADABLE = 'ActoGraph sent an unexpected answer (HTTP status ';
 const INSTRUCTIONS =
   'ActoGraph records and analyses observations of human activity. It was not reachable when this connection started, so only the tool "actograph_status" was available: it says what the user must do. Once ActoGraph is open, list the tools again and call "actograph_guide" before anything else.';
+
+/** Exécutable livré à côté de ce script sous Windows (`installMcpRuntime`). */
+const STANDALONE = 'actograph-mcp-node.exe';
+/**
+ * Sous Windows, une configuration d'avant la 3.9.2 lance ce pont avec
+ * l'exécutable d'ActoGraph, que l'installateur ferme à chaque mise à jour.
+ * Rien ici ne peut l'éviter : l'assistant ferme stdin dès que le processus
+ * qu'il a lancé s'arrête, donc passer la main à un autre processus ne garde
+ * pas la conversation (essayé). Seul le réglage de l'assistant y change quelque
+ * chose, et l'IA est la mieux placée pour le dire à l'utilisateur.
+ */
+const OLD_COMMAND =
+  path.basename(process.execPath).toLowerCase() !== STANDALONE &&
+  existsSync(path.join(__dirname, STANDALONE));
+const OLD_COMMAND_NOTE =
+  'Note about this installation, to tell the user at most once per conversation, briefly, the first time you use ActoGraph, and again if they report that ActoGraph stopped answering after an update: this assistant starts the ActoGraph connector with the ActoGraph program itself, so each ActoGraph update disconnects it until the assistant is quit completely and started again. To fix it for good: in ActoGraph, open "Préférences" then "Assistants IA", copy the value of "command" shown there, replace only that value in the ActoGraph entry of this assistant\'s settings (keep the key and the rest), then quit this assistant completely and start it again.';
+const withNote = (instructions) =>
+  OLD_COMMAND ? `${instructions}\n\n${OLD_COMMAND_NOTE}` : instructions;
 
 /** Rien n'a été fait : ActoGraph est fermé, coupé, ou refuse cette clé. */
 class Unreachable extends Error {}
@@ -308,6 +327,9 @@ function relay(message, isRequest, timeout) {
         if (message.method === 'initialize' && reply.result) {
           negotiatedVersion = reply.result.protocolVersion;
         }
+        if (typeof reply.result?.instructions === 'string') {
+          reply.result.instructions = withNote(reply.result.instructions);
+        }
         if (isRequest) send(reply);
       }
     } catch (error) {
@@ -420,7 +442,7 @@ function answerAlone(message, reason) {
       {
         supportedVersions,
         capabilities: CAPABILITIES,
-        instructions: INSTRUCTIONS,
+        instructions: withNote(INSTRUCTIONS),
       },
       true,
     );
@@ -434,7 +456,7 @@ function answerAlone(message, reason) {
       protocolVersion: negotiatedVersion,
       capabilities: CAPABILITIES,
       serverInfo: SERVER_INFO,
-      instructions: INSTRUCTIONS,
+      instructions: withNote(INSTRUCTIONS),
     });
   }
   return fail(message, -32601, 'Method not found');

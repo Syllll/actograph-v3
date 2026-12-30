@@ -150,7 +150,7 @@ export default {
     configFailed: 'ActoGraph n’a pas pu préparer la configuration.',
     copyCommand: 'Copier la valeur de « command »',
     windowsUpdate:
-      'Si le champ « command » de votre assistant indique encore ActoGraph-v3.exe ou ActoGraph Test.exe, remplacez uniquement la valeur de ce champ par celle ci-dessous, guillemets compris. Gardez votre clé et relancez l’assistant une fois. Le connecteur restera ouvert pendant les prochaines mises à jour.',
+      'Assistant relié avant la version 3.9.2 : chaque mise à jour d’ActoGraph le coupe. Quittez-le alors complètement (clic droit sur son icône près de l’horloge, puis « Quitter ») et relancez-le. Pour ne plus être coupé, remplacez une fois, dans ses réglages, la valeur du champ « command » par celle ci-dessous, guillemets compris. Gardez votre clé, puis relancez-le de la même façon.',
     moved: 'Si vous déplacez ActoGraph, recopiez le bloc de configuration.',
     issues: {
       translocated:
