@@ -24,7 +24,6 @@ const {
   randomBytes,
   timingSafeEqual,
 } = require('node:crypto');
-const { spawn } = require('node:child_process');
 const { existsSync, readFileSync } = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -71,6 +70,24 @@ const INTERRUPTED =
 const UNREADABLE = 'ActoGraph sent an unexpected answer (HTTP status ';
 const INSTRUCTIONS =
   'ActoGraph records and analyses observations of human activity. It was not reachable when this connection started, so only the tool "actograph_status" was available: it says what the user must do. Once ActoGraph is open, list the tools again and call "actograph_guide" before anything else.';
+
+/** Exécutable livré à côté de ce script sous Windows (`installMcpRuntime`). */
+const STANDALONE = 'actograph-mcp-node.exe';
+/**
+ * Sous Windows, une configuration d'avant la 3.9.2 lance ce pont avec
+ * l'exécutable d'ActoGraph, que l'installateur ferme à chaque mise à jour.
+ * Rien ici ne peut l'éviter : l'assistant ferme stdin dès que le processus
+ * qu'il a lancé s'arrête, donc passer la main à un autre processus ne garde
+ * pas la conversation (essayé). Seul le réglage de l'assistant y change quelque
+ * chose, et l'IA est la mieux placée pour le dire à l'utilisateur.
+ */
+const OLD_COMMAND =
+  path.basename(process.execPath).toLowerCase() !== STANDALONE &&
+  existsSync(path.join(__dirname, STANDALONE));
+const OLD_COMMAND_NOTE =
+  'Note about this installation, to tell the user at most once per conversation, briefly, the first time you use ActoGraph, and again if they report that ActoGraph stopped answering after an update: this assistant starts the ActoGraph connector with the ActoGraph program itself, so each ActoGraph update disconnects it until the assistant is quit completely and started again. To fix it for good: in ActoGraph, open "Préférences" then "Assistants IA", copy the value of "command" shown there, replace only that value in the ActoGraph entry of this assistant\'s settings (keep the key and the rest), then quit this assistant completely and start it again.';
+const withNote = (instructions) =>
+  OLD_COMMAND ? `${instructions}\n\n${OLD_COMMAND_NOTE}` : instructions;
 
 /** Rien n'a été fait : ActoGraph est fermé, coupé, ou refuse cette clé. */
 class Unreachable extends Error {}
@@ -310,6 +327,9 @@ function relay(message, isRequest, timeout) {
         if (message.method === 'initialize' && reply.result) {
           negotiatedVersion = reply.result.protocolVersion;
         }
+        if (typeof reply.result?.instructions === 'string') {
+          reply.result.instructions = withNote(reply.result.instructions);
+        }
         if (isRequest) send(reply);
       }
     } catch (error) {
@@ -422,7 +442,7 @@ function answerAlone(message, reason) {
       {
         supportedVersions,
         capabilities: CAPABILITIES,
-        instructions: INSTRUCTIONS,
+        instructions: withNote(INSTRUCTIONS),
       },
       true,
     );
@@ -436,7 +456,7 @@ function answerAlone(message, reason) {
       protocolVersion: negotiatedVersion,
       capabilities: CAPABILITIES,
       serverInfo: SERVER_INFO,
-      instructions: INSTRUCTIONS,
+      instructions: withNote(INSTRUCTIONS),
     });
   }
   return fail(message, -32601, 'Method not found');
@@ -511,71 +531,21 @@ async function handle(line) {
   }
 }
 
-/** Exécutable livré à côté de ce script sous Windows (`installMcpRuntime`). */
-const STANDALONE = 'actograph-mcp-node.exe';
-const HANDED_OVER = 'ACTOGRAPH_MCP_HANDED_OVER';
-
-/**
- * Sous Windows, une configuration d'avant la 3.9.2 lance ce pont avec
- * l'exécutable d'ActoGraph, que l'installateur ferme à chaque mise à jour. Le
- * pont passe alors la main à l'exécutable livré à côté de lui, qui hérite de
- * stdin et de stdout : l'assistant reste relié à lui quand l'installateur ferme
- * ce processus-ci, puisque ses deux flux restent ouverts. Aucun réglage de
- * l'assistant n'est à changer.
- *
- * Rend faux quand il n'y a pas lieu ; appelle `alone` si l'exécutable ne
- * démarre pas, avant d'avoir lu quoi que ce soit.
- */
-function handOver(alone) {
-  const runtime = path.join(__dirname, STANDALONE);
-  if (
-    process.platform !== 'win32' ||
-    process.env[HANDED_OVER] ||
-    path.basename(process.execPath).toLowerCase() === STANDALONE ||
-    !existsSync(runtime)
-  ) {
-    return false;
-  }
-  const env = { ...process.env, [HANDED_OVER]: '1' };
-  delete env.ELECTRON_RUN_AS_NODE;
-  let child;
-  try {
-    child = spawn(runtime, [__filename], {
-      stdio: 'inherit',
-      env,
-      windowsHide: true,
-    });
-  } catch {
-    return false;
-  }
-  child.once('error', () => {
-    log('the standalone runtime did not start: running in this process');
-    alone();
-  });
-  // Fermé par l'assistant (fin de stdin) : ce processus-ci s'arrête avec lui.
-  child.once('exit', (code) => process.exit(code ?? 0));
-  return true;
+// AppImage lancé sans FUSE : la liste des fichiers extraits sort sur stdout,
+// coupée au milieu d'une ligne. La suivante doit rester lisible.
+if (process.execPath.includes('/appimage_extracted_')) {
+  process.stdout.write('\n');
 }
 
-function start() {
-  // AppImage lancé sans FUSE : la liste des fichiers extraits sort sur stdout,
-  // coupée au milieu d'une ligne. La suivante doit rester lisible.
-  if (process.execPath.includes('/appimage_extracted_')) {
-    process.stdout.write('\n');
-  }
-
-  // Pas de `readline` : il coupe aussi aux séparateurs U+2028 et U+2029, permis
-  // tels quels dans du JSON et fréquents dans un texte collé.
-  let pending = '';
-  process.stdin.setEncoding('utf8');
-  process.stdin.on('data', (chunk) => {
-    const lines = (pending + chunk).split('\n');
-    pending = lines.pop();
-    for (const line of lines) if (line.trim()) void handle(line);
-  });
-  // Le client a fermé son côté : plus personne ne lira les réponses.
-  process.stdout.on('error', () => process.exit(0));
-  setInterval(watch, CHECK_INTERVAL).unref();
-}
-
-if (!handOver(start)) start();
+// Pas de `readline` : il coupe aussi aux séparateurs U+2028 et U+2029, permis
+// tels quels dans du JSON et fréquents dans un texte collé.
+let pending = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  const lines = (pending + chunk).split('\n');
+  pending = lines.pop();
+  for (const line of lines) if (line.trim()) void handle(line);
+});
+// Le client a fermé son côté : plus personne ne lira les réponses.
+process.stdout.on('error', () => process.exit(0));
+setInterval(watch, CHECK_INTERVAL).unref();

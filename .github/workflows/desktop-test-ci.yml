@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          (cd front && yarn test --runInBand src-electron/__tests__/test-desktop-updates.test.ts src-electron/__tests__/test-native-install.test.ts src-electron/__tests__/mcp-handover.test.ts)
+          (cd front && yarn test --runInBand src-electron/__tests__/test-desktop-updates.test.ts src-electron/__tests__/test-native-install.test.ts)
           bash scripts/desktop-test/encrypt.sh
           test "$(find sealed -name '*.gpg' | wc -l)" -eq 2
       - name: Install, open and check the Test banner and automatic startup check

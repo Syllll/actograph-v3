@@ -147,7 +147,7 @@ export default {
     configFailed: 'ActoGraph could not prepare the configuration.',
     copyCommand: 'Copy command value',
     windowsUpdate:
-      'If the “command” field still points to ActoGraph, replace only its value with the one below, including the quotes. Keep your key and restart the assistant once. The connector will stay open during future updates.',
+      'Assistant connected before version 3.9.2: each ActoGraph update disconnects it. When that happens, quit it completely (right-click its icon near the clock, then “Quit”) and start it again. To stop being disconnected, replace once, in its settings, the value of the “command” field with the one below, including the quotes. Keep your key, then restart it the same way.',
     moved: 'If you move ActoGraph, copy the configuration block again.',
     issues: {
       translocated:
