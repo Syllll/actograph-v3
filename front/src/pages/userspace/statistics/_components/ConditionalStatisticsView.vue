@@ -2,7 +2,8 @@
   <div class="column q-gutter-md">
     <DCard bgColor="background">
       <DCardSection>
-        <div class="text-h6 q-mb-md">{{ t('statisticsUi.conditionalTitle') }}</div>
+        <div class="text-h6 q-mb-xs">{{ t('statisticsUi.conditionalTitle') }}</div>
+        <p class="text-body2 text-grey-7 q-mb-md">{{ t('statisticsUi.conditionalExample') }}</p>
         <div class="column q-gutter-md">
           <div class="column q-gutter-sm">
             <div class="text-subtitle2">{{ t('statisticsUi.step1Title') }}</div>

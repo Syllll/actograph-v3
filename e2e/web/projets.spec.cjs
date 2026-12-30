@@ -10,18 +10,23 @@ async function auth(page) {
 
 let day = 0;
 /** Each chronicle has its own day, unless `on` places it on a given one. */
-async function seed(page, name, first, change, duration, on = ++day, colors = {}) {
+async function seed(page, name, first, change, duration, on, colors = {}) {
+  return importChronicle(page, name, [['Activité', 'continuous', [first, 'Classer']]],
+    [[0, first], [change, 'Classer']], duration, on, colors);
+}
+/** Categories: [name, 'continuous' or 'discrete', observables]. Readings: [second, observable]. */
+async function importChronicle(page, name, categories, readings, duration, on = ++day, colors = {}) {
   const instant = seconds => new Date(Date.UTC(2026, 0, on, 9, 0, seconds)).toISOString();
   const data = {
     version: '1.0.0', exportedAt: instant(duration),
     observation: { name, mode: 'calendar', createdAt: instant(0), updatedAt: instant(duration) },
-    protocol: { name: 'Poste', items: [{
-      type: 'category', action: 'continuous', name: 'Activité', order: 0,
-      children: [first, 'Classer'].map((name, order) => ({
+    protocol: { name: 'Poste', items: categories.map(([name, action, observables], order) => ({
+      type: 'category', action, name, order,
+      children: observables.map((name, order) => ({
         type: 'observable', name, order, ...(colors[name] && { graphPreferences: { color: colors[name] } }),
       })),
-    }] },
-    readings: [[0, 'start', ''], [0, 'data', first], [change, 'data', 'Classer'], [duration, 'stop', '']]
+    })) },
+    readings: [[0, 'start', ''], ...readings.map(([s, name]) => [s, 'data', name]), [duration, 'stop', '']]
       .map(([s, type, name]) => ({ dateTime: instant(s), type, name })),
   };
   const response = await page.request.post(origin + '/api/observations/import', {
@@ -155,13 +160,21 @@ test('projet « avant et après » : création en deux étapes, observable chois
   expect((await download('SVG', 'svg')).toString()).toContain('Accès étudiant');
   expect((await download('PNG', 'png')).toString('hex', 0, 8)).toBe('89504e470d0a1a0a');
 
-  const reading = page.locator('.group-bars__row').filter({ hasText: 'Lire' });
+  const timeSpent = page.locator('.category .q-card').filter({ hasText: 'Durée passée dans chaque observable' });
+  const reading = timeSpent.locator('.group-bars__row').filter({ hasText: 'Lire' });
   async function checkStats() {
     await nav(page, 'Statistiques').click();
+    // The overview is a table; the bars are one tab further, with their scale and the durations.
+    await expect(page.locator('.overview-table')).toContainText('Durée totale d’observation');
+    await expect(page.locator('.group-bars')).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Par catégorie' }).click();
+    await expect(page.getByRole('button', { name: 'Toutes les catégories', exact: true })).toHaveCount(0);
     await expect(page.locator('.student-stats-notice')).toBeVisible();
     // (15/60 + 90/120)/2 = 50 %, pas 105/180. Après rapprochement, 12/60 = 20 %.
     await expect(reading.locator('.group-bars__value')).toHaveText(['50,0 %', '20,0 %']);
+    await expect(reading.locator('.group-bars__beside')).toHaveText(['53s', '12s']);
     await expect(reading.locator('.group-bars__dot')).toHaveCount(3);
+    await expect(timeSpent.locator('.group-bars__tick').first()).toHaveText('0 %');
   }
   await checkStats();
   await expect(page.locator('.compare-by')).toContainText('Avant et après un changement');
@@ -409,8 +422,8 @@ test('un projet ancien garde ses groupes, et le choix de comparaison reste réve
   await nav(page, 'Statistiques').click();
   await expect(cards).toContainText('Équipe');
   await cards.click();
-  await option('Toutes ensemble, sans groupes').click();
-  await expect(cards).toContainText('Toutes ensemble, sans groupes');
+  await option('Toutes les chroniques, sans groupes').click();
+  await expect(cards).toContainText('Toutes les chroniques, sans groupes');
   // Without groups, neither the menu nor the list speaks of a comparison to change.
   await expect(nav(page, 'Vue d’ensemble')).toBeVisible();
   await expect(nav(page, 'Chroniques')).toBeVisible();
@@ -423,7 +436,7 @@ test('un projet ancien garde ses groupes, et le choix de comparaison reste réve
   await expect(dialog.getByRole('heading', { name: 'Que voulez-vous faire ?' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(cards).toContainText('Toutes ensemble, sans groupes');
+  await expect(cards).toContainText('Toutes les chroniques, sans groupes');
   await cards.click();
   await option('Équipe').click();
   await expect(cards).toContainText('Équipe');
@@ -446,7 +459,7 @@ test('un projet ancien garde ses groupes, et le choix de comparaison reste réve
   await expect(page.getByRole('heading', { name: 'Comparer « Avant le changement » et « Après le changement »' })).toBeVisible();
 
   await nav(page, 'Statistiques').click();
-  for (const name of ['Toutes ensemble, sans groupes', 'Équipe', 'Avant et après un changement']) {
+  for (const name of ['Toutes les chroniques, sans groupes', 'Équipe', 'Avant et après un changement']) {
     await cards.click();
     await option(name).click();
     await expect(cards).toContainText(name);
@@ -973,4 +986,197 @@ test('projet « voir ensemble » sur un téléphone : ordre, hauteur et agrandis
   await expect(graphs).not.toHaveClass(/graphs--large/);
   await expect.poll(() => noScroll(page)).toBe(true);
   expect(unexpected).toEqual([]);
+});
+
+/** A project made of these chronicles, open. `groups`: the group of each one. */
+async function openProject(page, name, ids, groups) {
+  const headers = await auth(page);
+  const url = origin + '/api/projects';
+  const made = await page.request.post(url, { headers, data: { name, add: ids } });
+  expect(made.status(), await made.text()).toBe(201);
+  const project = await made.json();
+  if (groups) {
+    const values = [...new Set(groups)].map((name, i) => ({ id: 'g' + i, name }));
+    const saved = await page.request.patch(url + '/' + project.id, { headers, data: { revision: project.revision, edit: {
+      criteria: [{ id: 'moment', name: 'Moment', values }], groupBy: 'moment',
+      assignments: ids.map((observationId, i) => ({ observationId, values: { moment: values.find(v => v.name === groups[i]).id }, secondOf: null })),
+    } } });
+    expect(saved.status(), await saved.text()).toBe(200);
+  }
+  await page.reload();
+  await page.locator('.observation-item').getByText(name, { exact: true }).click();
+  await expect(nav(page, 'Statistiques')).toBeVisible();
+  return project;
+}
+
+test('observables : des catégories renommées à l’identique se comptent ensemble, ou se réunissent à la main', async ({ page }) => {
+  const unexpected = collectPageErrors(page);
+  page.setDefaultTimeout(7500);
+  await login(page, 981);
+  const posture = ['Posture', 'continuous', ['Assis', 'Debout']];
+  const add = (name, events, observables) => importChronicle(page, name, [posture, [events, 'discrete', observables]],
+    [[0, 'Assis'], [10, observables[0]], [30, 'Debout']], 60);
+  // Nothing in common: neither the names nor the observables.
+  const names = ['Imprévus', 'Incidents', 'Dérangements'];
+  const ids = [
+    await add('Lundi', names[0], ['Appel']), await add('Mardi', names[1], ['Alarme']), await add('Jeudi', names[2], ['Visite']),
+  ];
+  const headers = await auth(page);
+  await openProject(page, 'Semaine', ids);
+  const question = page.locator('.match');
+  const dialog = page.getByRole('dialog');
+  await nav(page, 'Observables').click();
+  await expect(page.locator('.protocol-join')).toHaveCount(4);
+  await expect(question).toHaveCount(0);
+
+  // Renamed in the chronicles themselves: the project looks at the names again, and asks.
+  for (const [i, name] of names.entries()) {
+    const protocol = await (await page.request.get(origin + '/api/observations/protocols/from-observation/' + ids[i], { headers })).json();
+    const items = typeof protocol._items === 'object' ? protocol._items : JSON.parse(protocol.items);
+    const { id } = items.find(c => c.name === name);
+    const renamed = await page.request.patch(origin + '/api/observations/protocols/item/' + id, {
+      headers, data: { id, protocolId: protocol.id, type: 'category', name: 'Évènements' },
+    });
+    expect(renamed.status(), await renamed.text()).toBe(200);
+  }
+  await page.reload();
+  await page.locator('.observation-item').getByText('Semaine', { exact: true }).click();
+  await nav(page, 'Observables').click();
+  await expect(question).toContainText('Ces 3 catégories s’appellent maintenant « Évènements ». Faut-il les compter ensemble ?');
+  await question.getByRole('button', { name: 'Oui, les compter ensemble' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page.locator('.protocol-join')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Évènements Dans 3 chroniques sur 3' })).toBeVisible();
+
+  // A continuous category cannot be joined with events: the window says why.
+  await page.getByRole('button', { name: 'Réunir « Évènements » avec une autre catégorie' }).click();
+  await expect(dialog).toContainText('« Posture » est continue (elle dure), « Évènements » est ponctuelle');
+  await expect(dialog.getByRole('checkbox', { name: 'Posture' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Annuler' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // What was joined comes apart, then is joined again by hand, without any question.
+  const joined = page.locator('.protocol-row').filter({ has: page.getByRole('button', { name: 'Annuler', exact: true }) });
+  while (await joined.count()) {
+    const left = await joined.count();
+    await joined.first().getByRole('button', { name: 'Annuler', exact: true }).click();
+    await expect(joined).toHaveCount(left - 1);
+  }
+  await expect(page.locator('.protocol-join')).toHaveCount(4);
+  await page.locator('.protocol-join').nth(1).click();
+  await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /^Réunir/ })).toBeDisabled();
+  for (const box of await dialog.getByRole('checkbox', { name: 'Évènements' }).all()) await box.click();
+  await dialog.getByRole('button', { name: 'Réunir 3 catégories' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.protocol-join')).toHaveCount(2);
+
+  // Taking out a chronicle says what will have to be done again.
+  await page.locator('.q-drawer').getByText('Mes chroniques', { exact: true }).click();
+  await page.getByText('Voir toutes les chroniques', { exact: true }).click();
+  await page.getByRole('button', { name: 'Actions de la chronique « Mardi »', exact: true }).click();
+  await page.locator('.q-menu').getByText('Retirer du projet', { exact: true }).click();
+  await expect(top(page)).toContainText('il faudra refaire les rapprochements de ses noms');
+  await top(page).getByRole('button', { name: 'Annuler' }).click();
+  expect(unexpected).toEqual([]);
+});
+
+test('statistiques : toutes les catégories, transitions, conditions combinées et accès aux deux observateurs', async ({ page }) => {
+  const unexpected = collectPageErrors(page);
+  page.setDefaultTimeout(7500);
+  await login(page, 982);
+  const categories = [['Posture', 'continuous', ['Debout', 'Assis']], ['Regard', 'continuous', ['Écran', 'Route']]];
+  const min = 60;
+  const ids = [
+    await importChronicle(page, 'Court', categories,
+      [[0, 'Debout'], [0, 'Écran'], [15 * min, 'Route'], [30 * min, 'Assis'], [45 * min, 'Écran']], 60 * min),
+    await importChronicle(page, 'Long', categories,
+      [[0, 'Assis'], [0, 'Route'], [60 * min, 'Debout'], [75 * min, 'Écran']], 120 * min),
+  ];
+  await openProject(page, 'Conduite', ids);
+  await nav(page, 'Statistiques').click();
+  const tab = name => page.getByRole('tab', { name }).click();
+  const button = name => page.getByRole('button', { name, exact: true });
+  const chart = id => page.getByTestId(id);
+  const bar = (where, name) => where.locator('.group-bars__row').filter({ hasText: name });
+  await expect(page.getByRole('tab')).toHaveText([
+    'Vue globale', 'Par catégorie', 'Transitions', 'Statistiques conditionnelles', 'Entre observateurs',
+  ]);
+
+  // One title per category; the length of each chronicle is said on its point.
+  await tab('Par catégorie');
+  await expect(button('Toutes les catégories')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.category__name')).toHaveText(['Posture', 'Regard']);
+  await expect(page.locator('.category').first().getByRole('button', { name: 'Long : 50,0 % (1h 0min)' }).first()).toBeVisible();
+  await button('Regard').click();
+  await expect(page.locator('.category__name')).toHaveText(['Regard']);
+
+  // The initial state first, then what follows, then one transition with its delay.
+  await tab('Transitions');
+  await expect(chart('next-states')).toHaveCount(0);
+  await page.getByTestId('initial-state').click();
+  await page.getByRole('option', { name: 'Écran' }).click();
+  await page.keyboard.press('Escape');
+  await expect(bar(chart('next-states'), 'Route').locator('.group-bars__value')).toHaveText('100,0 %');
+  // A single state is left: it is the next one.
+  await expect(page.getByTestId('transition-title')).toHaveText('Passage de « Écran » à « Route »');
+  await expect(page.getByTestId('lost')).toContainText('(5min) : 1.');
+  await page.getByTestId('return-delay').click();
+  await page.getByRole('option', { name: '30min' }).click();
+  await expect(page.getByTestId('lost')).toHaveCount(0);
+  await expect(page.locator('.group-bars--bare .group-bars__row:not(.group-bars__axis) .group-bars__value')).toHaveText(['0,5', '30min', '30min']);
+
+  // The category stays, conditions are added one by one.
+  await tab('Statistiques conditionnelles');
+  await expect(button('Regard')).toHaveAttribute('aria-pressed', 'true');
+  const condition = page.getByTestId('condition');
+  await condition.locator('.q-select').click();
+  await page.getByRole('option', { name: 'Posture · Debout' }).click();
+  const value = (id, name, part = 'value') => bar(chart(id), name).locator('.group-bars__' + part);
+  await expect(chart('cond-time').locator('.group-bars__beside').last()).toHaveText('45min');
+  await expect(value('cond-shares', 'Écran')).toHaveText('62,5 %');
+  await expect(value('cond-shares', 'Écran', 'beside')).toHaveText('30min');
+  await expect(value('cond-shares', 'Route')).toHaveText('37,5 %');
+  await expect(value('cond-counts', 'Route', 'beside')).toHaveText('1 fois');
+  await condition.getByTestId('condition-off').click();
+  await expect(value('cond-shares', 'Écran')).toHaveText('25,0 %');
+  await condition.getByTestId('condition-on').click();
+  await button('Ajouter une condition').click();
+  await condition.nth(1).locator('.q-select').click();
+  await page.getByRole('option', { name: 'Posture · Assis' }).click();
+  // Sitting and standing at once never happens; one or the other always does.
+  await expect(page.getByTestId('cond-never')).toBeVisible();
+  await page.getByTestId('condition-or').click();
+  await expect(chart('cond-time').locator('.group-bars__value').last()).toHaveText('100,0 %');
+  await expect(value('cond-shares', 'Écran')).toHaveText('43,8 %');
+
+  // Nobody else coded a session: the tab leads to the place where it is said.
+  await tab('Entre observateurs');
+  await button('Dire quelles chroniques notent la même séance').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Quelles chroniques notent la même séance ?' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(unexpected).toEqual([]);
+});
+
+test('statistiques sur un téléphone : onglets lisibles, échelle et durées sans défilement de côté', async ({ page }) => {
+  await login(page, 983);
+  const ids = [await seed(page, 'Matin', 'Lire', 900, 3600), await seed(page, 'Soir', 'Lire', 1800, 3600)];
+  await openProject(page, 'Lecture', ids, ['Avant', 'Après']);
+  await nav(page, 'Statistiques').click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('tab', { name: 'Par catégorie' }).click();
+  const row = page.locator('.group-bars__row').filter({ hasText: 'Lire' }).first();
+  await expect(row.locator('.group-bars__value')).toHaveText(['25,0 %', '50,0 %']);
+  await expect(row.locator('.group-bars__beside')).toHaveText(['15min', '30min']);
+  expect(await noScroll(page)).toBe(true);
+  // The names of two tabs never cover each other.
+  const labels = await page.locator('.project-tabs .q-tab__label').evaluateAll(l => l.map(e => {
+    const { left, right } = e.getBoundingClientRect();
+    return [left, right];
+  }));
+  for (let i = 1; i < labels.length; i++) expect(labels[i][0]).toBeGreaterThanOrEqual(labels[i - 1][1]);
+  await row.locator('.group-bars__dot').first().click();
+  await expect(page.locator('.q-menu')).toContainText('25,0 % (15min)');
 });

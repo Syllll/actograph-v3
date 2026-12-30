@@ -83,45 +83,63 @@
           </div>
           <overview-panel v-else-if="tab === 'general'" @open="open" />
           <template v-else>
-            <div
-              v-if="categories.length > 1 && categories.length <= FEW"
-              class="cat-pick"
-              role="group"
-              :aria-label="$t(chooseLabel)"
-            >
-              <span aria-hidden="true">{{ $t(chooseLabel) }}</span>
+            <stat-card v-if="tab === 'agree' && !hasSecond" data-testid="no-second">
+              <p>{{ $t('projects.noSecond') }}</p>
               <q-btn
-                v-for="c in categories"
-                :key="c.key"
-                no-caps
                 outline
-                rounded
-                :label="c.name"
-                :class="{ 'cat-pick__on': c.key === key }"
-                :aria-pressed="c.key === key"
-                @click="key = c.key"
-              />
-            </div>
-            <stat-card v-else-if="categories.length">
-              <q-select
-                v-model="key"
-                :display-value="cat?.name"
-                :label="$t(tab === 'advanced' ? 'projects.target' : 'projects.choose')"
-                dense
-                outlined
-                emit-value
-                map-options
-                :options="categories.map((c) => ({ value: c.key, label: c.name }))"
+                no-caps
+                color="accent"
+                :label="$t('projects.saySameSession')"
+                @click="saySameSession"
               />
             </stat-card>
-            <p v-if="!cat">{{ $t(categories.length ? 'projects.chooseHint_' + tab : 'projects.noData') }}</p>
-            <agreement-panel v-else-if="tab === 'agree'" :category="cat.key" />
-            <analysis-panel
-              v-else
-              :key="tab + cat.key + cat.codes.map((n) => n.key).join()"
-              :cat="cat"
-              :tab="tab"
-            />
+            <template v-else>
+              <div
+                v-if="categories.length > 1 && categories.length <= FEW"
+                class="cat-pick"
+                role="group"
+                :aria-label="$t(chooseLabel)"
+              >
+                <span aria-hidden="true">{{ $t(chooseLabel) }}</span>
+                <q-btn
+                  v-for="c in choices"
+                  :key="c.value"
+                  no-caps
+                  outline
+                  rounded
+                  :label="c.label"
+                  :class="{ 'cat-pick__on': c.value === chosen }"
+                  :aria-pressed="c.value === chosen"
+                  @click="key = c.value"
+                />
+              </div>
+              <stat-card v-else-if="categories.length > 1">
+                <q-select
+                  :model-value="chosen"
+                  :label="$t(tab === 'advanced' ? chooseLabel : 'projects.choose')"
+                  dense
+                  outlined
+                  emit-value
+                  map-options
+                  :options="choices"
+                  @update:model-value="key = $event"
+                />
+              </stat-card>
+              <p v-if="!categories.length">{{ $t('projects.noData') }}</p>
+              <category-list
+                v-else-if="tab === 'category'"
+                :key="cat?.key ?? ''"
+                :categories="cat ? [cat] : categories"
+              />
+              <p v-else-if="!cat">{{ $t('projects.chooseHint_' + tab) }}</p>
+              <agreement-panel v-else-if="tab === 'agree'" :category="cat.key" />
+              <transitions-panel
+                v-else-if="tab === 'cuts'"
+                :key="cat.key + cat.codes.map((n) => n.key).join()"
+                :cat="cat"
+              />
+              <conditions-panel v-else :cat="cat" />
+            </template>
             <q-expansion-item dense icon="mdi-help-circle-outline" :label="$t('projects.how')"
               ><p class="note q-pa-md">{{ $t('projects.' + help[tab]) }}</p></q-expansion-item
             >
@@ -140,7 +158,7 @@ import type { ProjectRow } from '@actograph/core';
 import { computed, defineComponent, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { useProjects } from 'src/composables/use-projects';
+import { editor, useProjects } from 'src/composables/use-projects';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 import { compactWorkspace } from 'src/composables/use-drawer';
 import { view, project, snapshot, sameTimeOpen, useProjectData } from 'src/composables/use-projects/data';
@@ -152,12 +170,26 @@ import CompareBy from './CompareBy.vue';
 import StatCard from './statistics/StatCard.vue';
 import OverviewPanel from './statistics/OverviewPanel.vue';
 import AgreementPanel from './statistics/AgreementPanel.vue';
-import AnalysisPanel from './statistics/AnalysisPanel.vue';
+import CategoryList from './statistics/CategoryList.vue';
+import ConditionsPanel from './statistics/ConditionsPanel.vue';
+import TransitionsPanel from './statistics/TransitionsPanel.vue';
 /** Up to this many categories, all of them are shown as buttons. */
 const FEW = 6;
+/** Tabs that also count the observables that have no duration. */
+const EVENTS = new Set(['category', 'advanced']);
 export default defineComponent({
   name: 'ProjectStatisticsPage',
-  components: { ProjectHeader, ProjectEmpty, CompareBy, StatCard, OverviewPanel, AgreementPanel, AnalysisPanel },
+  components: {
+    ProjectHeader,
+    ProjectEmpty,
+    CompareBy,
+    StatCard,
+    OverviewPanel,
+    CategoryList,
+    TransitionsPanel,
+    ConditionsPanel,
+    AgreementPanel,
+  },
   setup() {
     const p = useProjectData(),
       { locale, t } = useI18n(),
@@ -169,10 +201,11 @@ export default defineComponent({
       key = ref('');
     const categories = computed(() =>
       view.value.protocol.categories.filter(
-        (c) => c.codes.length && (tab.value === 'category' || c.kind === 'continuous')
+        (c) => c.codes.length && (EVENTS.has(tab.value) || c.kind === 'continuous')
       )
     );
-    // Nothing is chosen for the user, unless there is only one category to look at.
+    // No choice yet: all of them where they can be read together. Nothing is chosen for
+    // the user elsewhere, unless there is only one category to look at.
     const cat = computed(
       () => categories.value.find((c) => c.key === key.value) ?? (categories.value.length === 1 ? categories.value[0] : undefined)
     );
@@ -196,7 +229,17 @@ export default defineComponent({
       key,
       categories,
       FEW,
-      chooseLabel: computed(() => (tab.value === 'advanced' ? 'projects.target' : 'projects.chooseShort')),
+      chooseLabel: computed(() =>
+        tab.value === 'advanced' ? 'statisticsUi.step1Title' : 'projects.chooseShort'
+      ),
+      // '' : no category in particular.
+      chosen: computed(() => cat.value?.key ?? (tab.value === 'category' ? '' : undefined)),
+      choices: computed(() => [
+        ...(tab.value === 'category' ? [{ value: '', label: t('projects.allCategories') }] : []),
+        ...categories.value.map((c) => ({ value: c.key, label: c.name })),
+      ]),
+      hasSecond: computed(() => view.value.rows.some((o) => o.status === 'second')),
+      saySameSession: () => (editor.value = { mode: 'compare', id: project.value.id, kind: 'duo' }),
       cat,
       isStudentAccess,
       sameTimeOpen,
@@ -206,7 +249,7 @@ export default defineComponent({
       settings: ['includePauses', 'includeSessionGaps'] as const,
       setSetting: (key: keyof typeof project.value.settings, value: boolean) =>
         p.save(({ settings }) => ({ settings: { ...settings, [key]: value } })),
-      tabs: ['general', 'category', 'cuts', 'agree', 'advanced'],
+      tabs: ['general', 'category', 'cuts', 'advanced', 'agree'],
       open: (id: string) => {
         key.value = id;
         tab.value = 'category';
@@ -326,15 +369,16 @@ export default defineComponent({
     > * {
       flex: none;
     }
+    // A card that wraps its column is measured too high when its content wraps as well.
+    .column {
+      flex-wrap: nowrap;
+    }
   }
   .statistics-cards .q-card .fit {
     height: auto !important;
   }
   .statistics-cards .q-card .column > .col {
     flex: none;
-  }
-  .statistics-cards .q-card .column {
-    flex-wrap: nowrap;
   }
   .scroll-x {
     overflow-x: auto;
@@ -350,12 +394,23 @@ export default defineComponent({
     color: var(--text-muted);
     font-size: 0.875rem;
   }
-  .sentence {
-    gap: 8px 10px;
+  .chart-title {
+    margin: 0 0 4px;
     font-size: 0.9375rem;
-    .q-field {
-      min-width: 150px;
-    }
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .field {
+    flex: 1 1 260px;
+    max-width: 560px;
+  }
+  .field--short {
+    flex: 0 1 180px;
   }
   .codings {
     display: grid;
@@ -418,9 +473,6 @@ export default defineComponent({
   }
   .statistics-cards {
     overflow-wrap: anywhere;
-  }
-  .sentence .q-field {
-    flex: 1;
   }
 }
 </style>

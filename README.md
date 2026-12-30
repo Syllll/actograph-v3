@@ -42,7 +42,7 @@ Zoomez, choisissez pour chaque catégorie des lignes, une frise ou un arrière-p
 
 ### 4. Mesurez
 
-Durée, nombre d'occurrences et part du temps de chaque observable. Le mode avancé croise les catégories : combien de temps penché pendant l'emballage ?
+Durée, nombre d'occurrences et part du temps de chaque observable. Les statistiques conditionnelles croisent les catégories : combien de temps penché pendant l'emballage ?
 
 ![Écran Statistiques, avec la répartition du temps entre les actions](docs/images/statistiques.png)
 

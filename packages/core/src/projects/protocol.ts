@@ -5,6 +5,7 @@ import { mergeGraphPreferences } from '../utils/graph-preferences';
 import { farthestColor, isDistinctColor, PROJECT_POINT_COLOR } from './colors';
 import { ProjectData, ProjectSource, ProjectMember, projectName, check, required } from './model';
 import { IProtocolItem } from '../types';
+import { ProjectMatch, projectMatches } from './matches';
 
 export interface ProjectNode {
   key: string;
@@ -25,6 +26,8 @@ export interface ProjectProtocol {
   categories: ProjectCategory[];
   extras: ProjectNode[];
   pending: ProjectNode[];
+  /** Categories, then observables, that may be one and the same. Only a question. */
+  matches: ProjectMatch[];
 }
 
 interface Entry {
@@ -242,13 +245,17 @@ export function reconcileProject(input: ProjectData, sources: ProjectSource[]): 
       .filter((n) => n.category && n.link === 'apart')
       .map((n) => n.category + '|' + projectName(n.name)),
   );
+  const matches = projectMatches(all, categories);
+  // "They have the same name now" is asked instead of "only in some chronicles".
+  const twins = new Set(matches.flatMap((m) => (m.category ? m.nodes.map((n) => n.key) : [])));
   const pending = extras.filter(
     (n) =>
       !n.link &&
+      !twins.has(n.key) &&
       half(n) <= required(byKey.get(n.category ?? '')).ids.length &&
       !apart.has(n.category + '|' + projectName(n.name)),
   );
-  return { data, nodes: all, categories, extras, pending };
+  return { data, nodes: all, categories, extras, pending, matches };
 }
 
 export function projectOverlap(candidate: ProjectSource, others: ProjectSource[]) {

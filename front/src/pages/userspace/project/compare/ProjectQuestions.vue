@@ -64,6 +64,12 @@
           @click="p.goTo('groups')"
         />
       </template>
+      <match-question
+        v-else-if="question.match"
+        :key="question.id"
+        :match="question.match"
+        :answered="matched"
+      />
       <template v-else-if="question.name">
         <p>{{ textOf(question.name) }}</p>
         <q-btn
@@ -123,7 +129,9 @@ import {
 } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 import AnswerDone from '../AnswerDone.vue';
+import MatchQuestion from '../MatchQuestion.vue';
 import SameTimeQuestion, { type SameTimeDone } from '../SameTimeQuestion.vue';
+import { useMatches, type MatchAnswer } from '../use-matches';
 
 /** Until the application is closed: questions put off, and projects without questions. */
 const later = reactive(new Set<string>());
@@ -131,11 +139,12 @@ const hidden = reactive(new Set<number>());
 
 /** What only the user knows about the chronicles. Everything is counted meanwhile. */
 export default defineComponent({
-  components: { AnswerDone, SameTimeQuestion },
+  components: { AnswerDone, MatchQuestion, SameTimeQuestion },
   props: { nameOf: { type: Function, required: true } },
   setup(props) {
     const { t } = useI18n(),
       p = useProjects(),
+      matches = useMatches(),
       { quotedList } = useProjectFormat();
     const names = (ids: number[]) =>
       quotedList(ids.map((id) => props.nameOf(id)));
@@ -147,6 +156,7 @@ export default defineComponent({
             id: 'same|' + same.ids.join(),
             same,
             unset: undefined,
+            match: undefined,
             name: undefined,
           })
         ),
@@ -157,15 +167,24 @@ export default defineComponent({
                 id: 'unset|' + unset.join(),
                 unset,
                 same: undefined,
+                match: undefined,
                 name: undefined,
               },
             ]
           : []),
+        ...view.value.protocol.matches.map((match) => ({
+          id: 'match|' + match.id,
+          match,
+          same: undefined,
+          unset: undefined,
+          name: undefined,
+        })),
         ...projectNameQuestions(view.value).map((name) => ({
           id: 'name|' + name.id,
           name,
           same: undefined,
           unset: undefined,
+          match: undefined,
         })),
       ];
     });
@@ -233,6 +252,16 @@ export default defineComponent({
         };
       }
     }
+    /** Categories or observables of the same name, or nearly. */
+    function matched({ text, settled, done: nodes }: MatchAnswer) {
+      last.value = {
+        text,
+        settled,
+        revision: current.value?.revision,
+        undo: () => matches.undo(nodes),
+      };
+      if (settled) answered.value++;
+    }
     async function undo() {
       const taken = done.value;
       if (!taken || !(await taken.undo())) return;
@@ -262,6 +291,7 @@ export default defineComponent({
       open,
       done,
       say,
+      matched,
       answer,
       undo,
       toggle() {

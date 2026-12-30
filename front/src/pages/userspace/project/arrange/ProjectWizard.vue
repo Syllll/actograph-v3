@@ -281,7 +281,10 @@ export default defineComponent({
       dropped.value = [];
       forget();
       start(emptyArrangement('none', words));
-      if (live.value) return;
+      if (live.value) {
+        if (request.kind) choose(request.kind);
+        return;
+      }
       await load();
       const preset = candidates.value.find((o) => o.id === request.preset);
       if (editor.value !== request || !preset) return;

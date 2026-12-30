@@ -140,7 +140,7 @@
           <CategoryStatisticsView />
         </q-tab-panel>
 
-        <!-- Mode avancé -->
+        <!-- Statistiques conditionnelles -->
         <q-tab-panel name="advanced" class="q-pa-md">
           <ConditionalStatisticsView />
         </q-tab-panel>

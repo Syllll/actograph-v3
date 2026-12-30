@@ -135,6 +135,9 @@
       .q-tabs { width: 100%; min-width: 0; }
       .q-tab { padding-inline: 3px; flex: 1 1 0; min-width: 0; min-height: 44px; }
       .q-tab__label { font-size: 12px; white-space: normal; line-height: 1.25; text-transform: none; }
+      // Five long names: the row scrolls instead of cutting them.
+      .project-tabs .q-tab { padding-inline: 10px; flex: none; }
+      .project-tabs .q-tab__label { white-space: nowrap; }
       .statistics-export-btn { min-height: 40px; }
     }
     .q-tab-panel { padding: 8px; }

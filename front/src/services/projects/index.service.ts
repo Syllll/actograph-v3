@@ -34,6 +34,12 @@ export const projectService = {
   async read(id: number) {
     return (await (api() as AxiosInstance).get<{ project: Project }>(url('/' + id))).data.project;
   },
+  /** With the protocols of its chronicles. */
+  async readSources(id: number) {
+    return (
+      await (api() as AxiosInstance).get<{ project: Project; sources: ProjectSource[] }>(url('/' + id))
+    ).data;
+  },
   async analysis(id: number) {
     return (await (api() as AxiosInstance).get<Snapshot>(url('/' + id + '/analysis'), slow)).data;
   },

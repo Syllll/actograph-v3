@@ -1,9 +1,9 @@
 <template>
   <p class="note">{{ $t('projects.agreeIntro') }}</p>
   <stat-card :title="$t('projects.pair')">
-    <div v-if="other" class="codings">
+    <div class="codings">
       <q-input
-        :model-value="name(other.secondOf!)"
+        :model-value="name(other?.secondOf ?? 0)"
         dense
         outlined
         readonly
@@ -20,7 +20,6 @@
       />
       <q-select v-model="tolerance" dense outlined :label="$t('projects.tolerance')" :options="seconds" />
     </div>
-    <p v-else>{{ $t(together ? 'projects.noSecondNone' : 'projects.noSecond') }}</p>
   </stat-card>
   <stat-card v-if="result?.n">
     <div class="row q-gutter-x-lg q-mb-md">
@@ -88,8 +87,8 @@
 <script lang="ts">
 import { computed, defineComponent, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { projectAgreement, projectKind } from '@actograph/core';
-import { project, view } from 'src/composables/use-projects/data';
+import { projectAgreement } from '@actograph/core';
+import { view } from 'src/composables/use-projects/data';
 import { useProjectFormat, UNDEFINED_VALUE } from 'src/composables/use-projects/format';
 import StatCard from './StatCard.vue';
 export default defineComponent({
@@ -130,7 +129,6 @@ export default defineComponent({
       () => 1000 / bands.value.reduce((n, b) => Math.max(n, b.segs[b.segs.length - 1]?.end ?? 0), 1)
     );
     return {
-      together: computed(() => projectKind(project.value) === 'none'),
       ...format,
       onlyOne: computed(() =>
         result.value?.onlyOne.length ? quotedList(result.value.onlyOne.map((x) => x.name)) : ''

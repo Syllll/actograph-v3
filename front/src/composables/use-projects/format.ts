@@ -33,6 +33,8 @@ export function useProjectFormat() {
       ''
     );
   };
+  /** Seconds only matter below ten minutes. */
+  const time = (ms: number) => fd(ms, ms < 600000);
   const date = (o: ProjectChronicle) =>
     o.timeZone === null
       ? t('projects.relative')
@@ -66,5 +68,5 @@ export function useProjectFormat() {
       max
     );
   const color = (key: string) => colors.value.get(key);
-  return { fd, dec, pct, date, group, name, label, color, quoted, quotedList, nameList };
+  return { fd, time, dec, pct, date, group, name, label, color, quoted, quotedList, nameList };
 }

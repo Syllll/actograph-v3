@@ -19,6 +19,8 @@ export type {
   ProjectSource,
 } from './model';
 export * from './protocol';
+export * from './matches';
+export * from './conditions';
 export { editProject, projectEditIds } from './edit';
 export * from './periods';
 export * from './analysis';

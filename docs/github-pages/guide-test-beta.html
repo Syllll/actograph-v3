@@ -492,7 +492,7 @@ const CHAPTERS = [
 },
 {
   id:"ch4", title:"Chapitre IV — Statistiques",
-  objectif:"Générer des statistiques (à partir d'un enregistrement complet START–STOP), vérifier le Mode avancé (diagrammes de durées et d'occurrences) et les exports.",
+  objectif:"Générer des statistiques (à partir d'un enregistrement complet START–STOP), vérifier les statistiques conditionnelles (diagrammes de durées et d'occurrences) et les exports.",
   duree:"45 à 60 mn",
   tests:[
     {num:"Prérequis", titre:"Condition d'accès aux statistiques", type:"guide", duree:"2 mn", desc:[
@@ -510,22 +510,22 @@ const CHAPTERS = [
     {num:"2bis", titre:"Préparer les données — exemple « Faire le café »", type:"guide", duree:"10 mn", desc:[
       "Depuis l'Accueil, dans le panneau « Centre d'aide », section « Exemples intégrés », cliquez sur <strong>« Exemple Faire le café »</strong> (icône tasse à café) — différent de « Découvrir avec l'exemple intégré ». Faites un « Enregistrer sous » pour travailler sur une copie.",
       "Ouvrez l'onglet Protocole et repérez les 3 catégories fournies : <strong>Lieu</strong> (continu : Cuisine, Salon, Autre Lieu), <strong>Action</strong> (continu : Préparer le café, Verser le café, Boire le café, Autre Action) et <strong>Evènements</strong> (ponctuel : Téléphone, Sifflement cafetière).",
-      "Dans l'onglet Observations, la chronique fournie ne contient qu'une seule occurrence de « Téléphone » et de « Sifflement cafetière ». Pour que les diagrammes du mode avancé (étapes suivantes) soient parlants, ajoutez plusieurs lignes par duplication d'un relevé existant : dupliquez « Téléphone » et « Sifflement cafetière » 2 ou 3 fois chacun, en changeant à chaque fois l'horodatage, pour obtenir plusieurs occurrences de chaque observable ponctuel.",
+      "Dans l'onglet Observations, la chronique fournie ne contient qu'une seule occurrence de « Téléphone » et de « Sifflement cafetière ». Pour que les diagrammes des statistiques conditionnelles (étapes suivantes) soient parlants, ajoutez plusieurs lignes par duplication d'un relevé existant : dupliquez « Téléphone » et « Sifflement cafetière » 2 ou 3 fois chacun, en changeant à chaque fois l'horodatage, pour obtenir plusieurs occurrences de chaque observable ponctuel.",
       "Ajoutez de la même façon quelques relevés supplémentaires dans les catégories Lieu et Action (dupliquer un relevé existant, puis changer l'observable et/ou l'horodatage), pour obtenir des durées « on » différenciées entre observables.",
       "Vérifiez que le graphe (onglet Graph) reflète bien tous les relevés ajoutés avant de passer aux statistiques."]},
-    {num:"3", titre:"Mode avancé — diagramme de durées (catégorie continue)", type:"scenario", duree:"10 mn", desc:[
-      "Dans l'onglet Statistiques > Mode avancé, à l'étape « 1. Choisir la catégorie à étudier », choisissez la catégorie continue <strong>Action</strong>.",
+    {num:"3", titre:"Statistiques conditionnelles — diagramme de durées (catégorie continue)", type:"scenario", duree:"10 mn", desc:[
+      "Dans l'onglet Statistiques > Statistiques conditionnelles, à l'étape « 1. Choisir la catégorie à étudier », choisissez la catégorie continue <strong>Action</strong>.",
       "À l'étape « 2. Ajouter des conditions », ajoutez une condition : observable « Cuisine » (catégorie Lieu), état On. Cliquez sur « Calculer les statistiques ».",
       "Vérifiez que le bandeau au-dessus des diagrammes annonce une <strong>durée</strong> (« Durée totale lorsque la condition Cuisine est valide : ») et affiche bien un temps, pas un nombre.",
       "Vérifiez que le diagramme secteur (camembert) de répartition des durées s'affiche pour cette catégorie continue.",
       "Vérifiez que l'histogramme, lui, affiche un <strong>nombre d'occurrences</strong> par observable (pas une durée), même si la catégorie choisie est continue.",
       "Ajoutez une 2e condition (ex. « Salon » à Off) avec l'opérateur ET, recalculez, et vérifiez que le bandeau nomme bien les deux conditions au pluriel (« lorsque les conditions ... sont valides »)."]},
-    {num:"3bis", titre:"Mode avancé — diagramme d'occurrences (catégorie ponctuelle)", type:"scenario", duree:"8 mn", desc:[
-      "Toujours en Mode avancé, choisissez cette fois la catégorie ponctuelle <strong>Evènements</strong> comme catégorie à étudier, avec une condition (ex. « Préparer le café » à On).",
+    {num:"3bis", titre:"Statistiques conditionnelles — diagramme d'occurrences (catégorie ponctuelle)", type:"scenario", duree:"8 mn", desc:[
+      "Toujours dans Statistiques conditionnelles, choisissez cette fois la catégorie ponctuelle <strong>Evènements</strong> comme catégorie à étudier, avec une condition (ex. « Préparer le café » à On).",
       "Vérifiez qu'aucun camembert ne s'affiche (une catégorie d'évènements ponctuels n'a pas de durée à répartir).",
       "Vérifiez que l'histogramme s'affiche avec le nombre d'occurrences de « Téléphone » et de « Sifflement cafetière » dans la fenêtre filtrée.",
       "Vérifiez que le bandeau au-dessus annonce cette fois un <strong>nombre total d'occurrences</strong> (« Nombre total d'occurrences lorsque la condition ... est valide : »), et non une durée."]},
-    {num:"3ter", titre:"Mode avancé — conditions restreintes aux catégories continues (bonus)", type:"bonus", duree:"5 mn", desc:[
+    {num:"3ter", titre:"Statistiques conditionnelles — conditions restreintes aux catégories continues (bonus)", type:"bonus", duree:"5 mn", desc:[
       "Dans la liste déroulante des observables proposés comme condition (étape 2), vérifiez que seuls des observables de catégories continues sont proposés (ex. Cuisine, Salon, Préparer le café...) et que « Téléphone » et « Sifflement cafetière » (catégorie ponctuelle) n'y apparaissent pas — un évènement ponctuel n'a pas d'état on/off filtrable.",
       "Choisissez des conditions qui ne peuvent jamais être valides simultanément (ex. Cuisine à On ET Salon à On) et vérifiez qu'un message signale bien qu'aucune période ne correspond."]},
     {num:"4", titre:"Export des graphiques et légendes", type:"guide", duree:"5 mn", desc:[
