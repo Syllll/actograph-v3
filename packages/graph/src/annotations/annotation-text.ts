@@ -86,6 +86,10 @@ export interface TextRoom {
   maxLines: number;
   /** Refuse la place si un mot doit y être coupé. */
   wholeWords?: boolean;
+  /** Accepte la place même si la fin du texte y manque. */
+  mayTruncate?: boolean;
+  /** Met les lignes saisies bout à bout. */
+  joinLines?: boolean;
 }
 
 /**
@@ -99,19 +103,22 @@ export class AnnotationTextCache {
 
   /** Dans la première place où le texte tient en entier ; coupé à la dernière. */
   public wrapToFit(id: string, text: string, fontSize: number, rooms: readonly TextRoom[]): WrappedText {
-    const key = `${fontSize}|${rooms.map(({ maxWidth, maxLines, wholeWords }) => `${maxWidth}x${maxLines}${wholeWords ? 'w' : ''}`).join()}|${text}`;
+    const key = `${fontSize}|${rooms.map(({ maxWidth, maxLines, wholeWords, mayTruncate, joinLines }) => (
+      `${maxWidth}x${maxLines}${wholeWords ? 'w' : ''}${mayTruncate ? 't' : ''}${joinLines ? 'j' : ''}`)).join()}|${text}`;
     let entry = this.wrapped.get(id);
     if (entry?.key !== key) {
       const measure = (part: string) => this.measure(part, fontSize);
       let lines: string[] = [];
       let room = 0;
-      for (const [index, { maxWidth, maxLines, wholeWords }] of rooms.entries()) {
+      for (const [index, { maxWidth, maxLines, wholeWords, mayTruncate, joinLines }] of rooms.entries()) {
         room = index;
+        const content = joinLines ? text.replace(/\s+/g, ' ') : text;
         const cut = wholeWords && text.split(/\s+/).some((word) => measure(word) > maxWidth);
         // Une ligne de plus que permis : le texte ne tient pas.
-        lines = wrapText(text, maxWidth, maxLines + 1, measure);
+        lines = wrapText(content, maxWidth, maxLines + 1, measure);
         if (lines.length <= maxLines && !cut) break;
-        lines = wrapText(text, maxWidth, maxLines, measure);
+        lines = wrapText(content, maxWidth, maxLines, measure);
+        if (mayTruncate && !cut) break;
       }
       entry = { key, lines, room, width: Math.max(0, ...lines.map(measure)) };
       this.wrapped.set(id, entry);

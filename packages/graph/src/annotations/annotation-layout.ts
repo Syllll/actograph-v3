@@ -31,6 +31,8 @@ const EPISODE_INSIDE_MIN_PX = 90;
 const EPISODE_SHORT_MAX_LINES = 2;
 const EPISODE_SIDE_TEXT_WIDTH_PX = 170;
 const EPISODE_MAX_LINES = 6;
+/** Titre d'une bande trop étroite pour lui : lignes au plus quand il déborde à droite. */
+const BAND_ASIDE_MAX_LINES = 4;
 /** Une durée très courte se voit et se touche encore. */
 const EPISODE_MIN_WIDTH_PX = 12;
 const SPAN_HEIGHT_PX = 14;
@@ -68,6 +70,8 @@ export interface ZoneLayout {
   startX: number | null;
   /** Abscisse de la vraie fin, `null` si elle est hors du tracé. */
   endX: number | null;
+  /** Vrai : le texte monte le long d'une bande trop étroite pour lui. */
+  vertical: boolean;
   /** Lignes affichées dans la place visible. */
   lines: string[];
   /** Emplacement du texte, `null` s'il est vide. */
@@ -223,20 +227,30 @@ const arrowTextRooms = (width: number, maxLines: number): TextRoom[] => {
   return room > 0 && maxLines > 0 ? [{ maxWidth: room, maxLines, wholeWords: true }, aside] : [aside];
 };
 
+/** Une zone et sa place, avant celle de son texte. */
+interface ZoneBox extends Pick<ZoneLayout, 'rect' | 'startX' | 'endX'> {
+  shape: ZoneShape;
+  item: ResolvedAnnotation;
+}
+
 /** Zone qui prend la hauteur de ses lignes ; une bande sans ligne, celle du tracé. */
-function layoutZone(shape: ZoneShape, item: ResolvedAnnotation, env: LayoutEnvironment): ZoneLayout | null {
+function zoneBox(shape: ZoneShape, item: ResolvedAnnotation, env: LayoutEnvironment): ZoneBox | null {
   const span = visibleSpan(item, env);
-  const { plot, fontSize } = env;
-  const plotRows = env.getPlotRows();
-  const extent = item.rows ? zoneExtent(item.rows, plotRows, env) : plot;
+  const { plot } = env;
+  const extent = item.rows ? zoneExtent(item.rows, env.getPlotRows(), env) : plot;
   if (!span || !extent) return null;
   const top = Math.max(plot.top, extent.top);
   const bottom = Math.min(plot.bottom, extent.bottom);
   if (bottom <= top) return null;
   const { left, right, startX, endX } = span;
-  const rect = { left, top, right, bottom };
+  return { shape, item, rect: { left, top, right, bottom }, startX, endX };
+}
+
+function layoutZone(box: ZoneBox, boxes: readonly ZoneBox[], env: LayoutEnvironment): ZoneLayout {
+  const { shape, item, rect, startX, endX } = box;
+  const plotRows = env.getPlotRows();
   return {
-    id: item.id, kind: 'zone', shape, color: item.color, rect, startX, endX, ...zoneText(shape, item, rect, endX, env),
+    id: item.id, kind: 'zone', shape, color: item.color, rect, startX, endX, ...zoneText(box, boxes, env),
     resizableY: plotRows.length > 0 && (!item.rows || extentOfRows(plotRows, item.rows) !== null),
   };
 }
@@ -256,25 +270,66 @@ function zoneExtent(
   } : null;
 }
 
+type BandRoom = TextRoom & { vertical?: boolean };
+
+/**
+ * Places du titre d'une bande, dans l'ordre : dedans, ou en débordant à droite jusqu'à la zone
+ * suivante. Dedans, la fin peut manquer si la hauteur est trop faible. Quand un mot est plus
+ * large que la bande, le titre monte le long d'elle. Un mot n'est jamais réparti sur deux lignes.
+ */
+function bandTextRooms(box: ZoneBox, boxes: readonly ZoneBox[], env: LayoutEnvironment): BandRoom[] {
+  const { rect } = box;
+  const lineHeight = lineHeightOf(env.fontSize);
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  const inside = {
+    maxWidth: Math.floor(width - 2 * ZONE_LABEL_PADDING_PX), maxLines: Math.floor(height / lineHeight), wholeWords: true,
+  };
+  if (inside.maxWidth <= 0) return [];
+  const free = asideWidth(box, boxes, Math.min(inside.maxLines, BAND_ASIDE_MAX_LINES) * lineHeight, env);
+  const aside = { ...inside, maxWidth: free, maxLines: Math.min(inside.maxLines, BAND_ASIDE_MAX_LINES) };
+  const upright = {
+    maxWidth: Math.floor(height - 2 * ZONE_LABEL_PADDING_PX), maxLines: Math.floor(width / lineHeight),
+    wholeWords: true, vertical: true,
+  };
+  const oneLine = { ...upright, maxLines: 1, joinLines: true };
+  const cut = (room: BandRoom): BandRoom => ({ ...room, mayTruncate: true });
+  const rooms: BandRoom[] = [
+    inside, aside, cut(inside), upright, oneLine, cut(aside),
+    { ...oneLine, wholeWords: false }, { ...inside, maxLines: 1, wholeWords: false },
+  ];
+  return rooms.filter((room) => room.maxWidth >= inside.maxWidth && room.maxLines > 0 && (!room.vertical || upright.maxLines > 0));
+}
+
+/** Largeur libre pour un titre qui déborde de sa bande, 0 si son début est hors champ. */
+function asideWidth({ rect, startX }: ZoneBox, boxes: readonly ZoneBox[], height: number, { frame }: LayoutEnvironment): number {
+  if (startX === null) return 0;
+  const limit = boxes.reduce((x, { rect: other }) => (
+    other.left > rect.left && other.top < rect.top + height && other.bottom > rect.top ? Math.min(x, other.left) : x
+  ), frame.width);
+  return Math.min(EPISODE_SIDE_TEXT_WIDTH_PX, Math.floor(limit - rect.left - 2 * ZONE_LABEL_PADDING_PX));
+}
+
 function zoneText(
-  shape: ZoneShape, item: ResolvedAnnotation, rect: ScreenRect, endX: number | null, env: LayoutEnvironment,
-): Pick<ZoneLayout, 'lines' | 'textRect'> {
+  box: ZoneBox, boxes: readonly ZoneBox[], env: LayoutEnvironment,
+): Pick<ZoneLayout, 'lines' | 'textRect' | 'vertical'> {
+  const { shape, item, rect, endX } = box;
   const { texts, fontSize } = env;
   const lineHeight = lineHeightOf(fontSize);
-  if (!item.text.trim()) return { lines: [], textRect: null };
+  if (!item.text.trim()) return { lines: [], textRect: null, vertical: false };
   if (shape === 'band') {
-    const maxWidth = Math.floor(rect.right - rect.left - 2 * ZONE_LABEL_PADDING_PX);
-    const height = rect.bottom - rect.top;
-    const maxLines = Math.floor(height / lineHeight);
-    const empty = { lines: [], textRect: null };
-    if (maxWidth <= 0 || maxLines < 1) return empty;
-    const { lines, width } = texts.wrapToFit(item.id, item.text, fontSize, [{ maxWidth, maxLines }]);
-    // Un caractère peut être plus large que la partie encore visible après un zoom.
-    if (!width || width > maxWidth) return empty;
+    const rooms = bandTextRooms(box, boxes, env);
+    const { lines, width, room } = texts.wrapToFit(item.id, item.text, fontSize, rooms);
+    // Même « … » peut être plus large que la partie encore visible après un zoom.
+    if (!width || width > rooms[room]!.maxWidth) return { lines: [], textRect: null, vertical: false };
     const textHeight = lines.length * lineHeight;
-    const paddingY = Math.min(ZONE_LABEL_PADDING_PX, (height - textHeight) / 2);
+    if (rooms[room]!.vertical) {
+      const left = (rect.left + rect.right - textHeight) / 2;
+      return { lines, textRect: boxAt(left, rect.top + ZONE_LABEL_PADDING_PX, textHeight, width), vertical: true };
+    }
+    const paddingY = Math.min(ZONE_LABEL_PADDING_PX, (rect.bottom - rect.top - textHeight) / 2);
     return {
-      lines,
+      lines, vertical: false,
       textRect: boxAt(rect.left + ZONE_LABEL_PADDING_PX, rect.top + paddingY, width, textHeight),
     };
   }
@@ -282,7 +337,7 @@ function zoneText(
     const { lines, width } = texts.wrapToFit(item.id, item.text, fontSize, arrowTextRooms(0, 0));
     const middle = (rect.top + rect.bottom) / 2;
     const line = { ...rect, top: middle - SPAN_HEIGHT_PX / 2, bottom: middle + SPAN_HEIGHT_PX / 2 };
-    return { lines, textRect: underLine(line, Math.ceil(width), lines.length * lineHeight, env) };
+    return { lines, vertical: false, textRect: underLine(line, Math.ceil(width), lines.length * lineHeight, env) };
   }
   const { head, flare } = tallArrowHead(rect);
   const heightOfBody = rect.bottom - rect.top;
@@ -295,7 +350,7 @@ function zoneText(
   const { lines, width, room: chosen } = texts.wrapToFit(item.id, item.text, fontSize, rooms);
   const height = lines.length * lineHeight;
   return {
-    lines,
+    lines, vertical: false,
     textRect: chosen < rooms.length - 1
       ? boxAt(rect.left + EPISODE_PADDING_PX, (rect.top + rect.bottom - height) / 2, Math.ceil(width), height)
       : besideRect(rect, Math.ceil(width), height, env),
@@ -346,7 +401,7 @@ export function layoutAnnotations(
   // Lues une fois : toutes les zones se placent sur les mêmes lignes.
   const plotRows = source.getPlotRows();
   const env = { ...source, getPlotRows: () => plotRows };
-  const zones: AnnotationLayout[] = [];
+  const boxes: ZoneBox[] = [];
   const episodes: AnnotationLayout[] = [];
   const notes: AnnotationLayout[] = [];
   for (const item of items) {
@@ -356,10 +411,15 @@ export function layoutAnnotations(
       continue;
     }
     const shape = resolveAnnotationShape('zone', item.shape);
-    const layout = shape === 'band' || item.rows ? layoutZone(shape, item, env) : layoutEpisode(shape, item, env);
-    if (layout) (layout.kind === 'zone' ? zones : episodes).push(layout);
+    if (shape === 'band' || item.rows) {
+      const box = zoneBox(shape, item, env);
+      if (box) boxes.push(box);
+    } else {
+      const episode = layoutEpisode(shape, item, env);
+      if (episode) episodes.push(episode);
+    }
   }
-  return [...zones, ...episodes, ...notes];
+  return [...boxes.map((box) => layoutZone(box, boxes, env)), ...episodes, ...notes];
 }
 
 /** Bord à portée parmi deux ; `null` pour un bord hors du tracé. */

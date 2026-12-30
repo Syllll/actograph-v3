@@ -99,7 +99,35 @@ describe('disposition des zones', () => {
     expect(narrow.textRect!.bottom - narrow.textRect!.top).toBe(39);
     expect(hitTestAnnotations([narrow], narrow.textRect!.left + 5, narrow.textRect!.bottom - 2, 10)?.part)
       .toBe('zone-label');
-    expect(at(0.01).textRect).toBeNull();
+    // Trop étroite même pour un mot : le titre déborde. Presque invisible : il disparaît.
+    expect(at(0.01).lines).toEqual(['zone verticale', 'essai']);
+    expect(at(0.005).textRect).toBeNull();
+  });
+
+  it('ne coupe pas un mot dans une bande étroite : le titre déborde jusqu’à la zone suivante', () => {
+    const narrow = zone({ text: 'Réunion', atMs: 1000, toMs: 1300 });
+    const at = (...others: ReturnType<typeof zone>[]) => layoutAnnotations([narrow, ...others], env())[0] as ZoneLayout;
+    const alone = at();
+    expect(alone.lines).toEqual(['Réunion']);
+    expect(alone.textRect!.left).toBe(alone.rect.left + 4);
+    expect(alone.textRect!.right).toBeGreaterThan(alone.rect.right);
+    // La zone suivante commence juste après : le titre ne la couvre pas.
+    const near = at(zone({ id: 'z2', atMs: 1300, toMs: 1600 }));
+    expect([near.lines, near.vertical, alone.vertical]).toEqual([['Réunion'], true, false]);
+    expect(near.textRect!.left).toBeGreaterThanOrEqual(near.rect.left);
+    expect(near.textRect!.right).toBeLessThanOrEqual(near.rect.right);
+    expect(near.textRect!.bottom - near.textRect!.top).toBeGreaterThan(near.textRect!.right - near.textRect!.left);
+    // Une zone placée plus bas ne gêne pas ; une zone un peu plus loin non plus.
+    const top = zone({ text: 'Réunion', atMs: 1000, toMs: 1300, rows: [{ categoryId: 'cat', observableName: 'On' }] });
+    const below = zone({ id: 'z2', atMs: 1300, toMs: 1600, rows: [{ categoryId: 'cat', observableName: 'Off' }] });
+    expect((layoutAnnotations([top, below], env())[0] as ZoneLayout).lines).toEqual(['Réunion']);
+    expect(at(zone({ id: 'z2', atMs: 2000, toMs: 2300 })).lines).toEqual(['Réunion']);
+    // Ni la largeur ni la hauteur ne suffisent : le début du texte, jamais des mots hachés.
+    const low = [{ ...top, text: 'Consultation' }, zone({ id: 'z2', atMs: 1300, toMs: 1600, rows: top.rows })];
+    expect((layoutAnnotations(low, env())[0] as ZoneLayout).lines).toEqual([expect.stringMatching(/^[^…]+…$/)]);
+    // Début hors champ : rien ne déborde d'une bande qui sort de l'écran.
+    const leaving = layoutAnnotations([{ ...narrow, atMs: -500, toMs: 300 }], env())[0] as ZoneLayout;
+    expect(leaving.textRect!.right).toBeLessThanOrEqual(leaving.rect.right);
   });
 
   it('ne tronque qu’à la dernière ligne disponible dans la catégorie', () => {
