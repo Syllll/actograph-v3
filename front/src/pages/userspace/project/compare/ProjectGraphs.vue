@@ -12,7 +12,6 @@
       <slot name="bar" />
       <q-space />
       <graph-options
-        ref="options"
         :zoomed="zoomed"
         :labelled="labelled"
         :empty="!rows.length"
@@ -20,7 +19,9 @@
         :can-fold="chart.blocks.length > 1"
         :folded="!!closed.size"
         :fit="fit"
+        :colors="colorCount"
         @order="ordering = true"
+        @colors="coloring = true"
         @fold="foldAll"
         @zoom="zoom"
         @fitted="flow && reveal()"
@@ -72,7 +73,7 @@
           dense
           no-caps
           :label="$t('compare.colorsChoose')"
-          @click="options?.open(different[0].key)"
+          @click="coloring = true"
         />
         <q-btn
           flat
@@ -337,6 +338,7 @@
       />
     </div>
     <order-dialog v-model="ordering" />
+    <colors-dialog v-model="coloring" :rows="rows" />
   </section>
 </template>
 <script lang="ts">
@@ -355,13 +357,22 @@ import TimeRangeSlider from '../../analyse/_components/graph/TimeRangeSlider.vue
 import StudentWatermark from '@components/student-watermark/Index.vue';
 import { useProjects } from 'src/composables/use-projects';
 import { useProjectFormat } from 'src/composables/use-projects/format';
-import { colorNoteHidden, project } from 'src/composables/use-projects/data';
+import {
+  colorNoteHidden,
+  project,
+  view,
+} from 'src/composables/use-projects/data';
 import OrderDialog from '../OrderDialog.vue';
-import { differentColors, withGraphScale } from '../graph/chronicle';
+import {
+  colorChoices,
+  differentColors,
+  withGraphScale,
+} from '../graph/chronicle';
 import GraphAxis from '../graph/GraphAxis.vue';
 import GraphRow from '../graph/GraphRow.vue';
 import { AXIS_HEIGHT, COMPACT_UNDER, type Marks } from '../graph/layout';
 import { useProjectGraph } from '../graph/use-project-graph';
+import ColorsDialog from './ColorsDialog.vue';
 import GraphOptions from './GraphOptions.vue';
 import { useLarge } from './use-large';
 import SegmentCard, { type PickedSegment } from './SegmentCard.vue';
@@ -373,6 +384,7 @@ export default defineComponent({
     StudentWatermark,
     GraphAxis,
     GraphRow,
+    ColorsDialog,
     GraphOptions,
     OrderDialog,
     SegmentCard,
@@ -401,8 +413,7 @@ export default defineComponent({
       { date, label, quotedList } = useProjectFormat();
     const root = ref<HTMLElement>(),
       body = ref<HTMLElement>(),
-      enlarge = ref<{ $el: HTMLElement }>(),
-      options = ref<InstanceType<typeof GraphOptions>>();
+      enlarge = ref<{ $el: HTMLElement }>();
     const { large, setLarge } = useLarge(root, () => enlarge.value?.$el);
     // Enlarged on a narrow screen, the graphs scroll by themselves.
     const flow = computed(() =>
@@ -429,12 +440,20 @@ export default defineComponent({
       root,
       body,
       enlarge,
-      options,
       flow,
       large,
       setLarge,
       projectName: computed(() => project.value.name),
       ordering: ref(false),
+      coloring: ref(false),
+      /** Observables the chronicles draw in several colours, common colour or not. */
+      colorCount: computed(() =>
+        colorChoices(
+          view.value,
+          project.value.display,
+          graph.rows.value
+        ).reduce((n, c) => n + c.codes.length, 0)
+      ),
       canOrder: computed(
         () => project.value.members.filter((m) => !m.secondOf).length > 1
       ),

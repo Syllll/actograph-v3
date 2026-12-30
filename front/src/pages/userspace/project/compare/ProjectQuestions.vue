@@ -10,7 +10,7 @@
       >
         <q-icon name="mdi-help-circle-outline" size="20px" />
         <span class="col">{{
-          $t('compare.toSettle', { n: total }, total)
+          $t('compare.toSettle', { n: announced }, announced)
         }}</span>
         <q-icon
           :name="open ? 'mdi-chevron-up' : 'mdi-chevron-down'"
@@ -29,13 +29,22 @@
       >
     </div>
     <!-- One at a time, never answered in place of the user. -->
-    <section v-if="asked && open && question" class="questions__one">
+    <section v-if="showing" class="questions__one">
+      <answer-done
+        v-if="done"
+        class="q-mb-sm"
+        :text="done.text"
+        :busy="busy"
+        @undo="undo"
+      />
+      <p v-if="total > 1" class="questions__step">
+        {{ $t('projects.questionOf', { n: step, total }) }}
+      </p>
       <same-time-question
         v-if="question.same"
         :key="question.id"
-        class="questions__same"
         :ids="question.same.ids"
-        :readings="question.same.readings"
+        :answered="say"
       />
       <template v-else-if="question.unset">
         <p>
@@ -79,23 +88,24 @@
         @click="later.add(question.id)"
       />
     </section>
-    <p v-if="done" class="questions__done" role="status">
-      <q-icon name="mdi-check" size="18px" />
-      <span class="col">{{ done.text }}</span>
-      <q-btn
-        flat
-        dense
-        no-caps
-        class="q-px-sm"
-        :label="$t('compare.undo')"
-        :disable="busy"
-        @click="undo"
-      />
-    </p>
+    <answer-done
+      v-if="done && !showing"
+      class="q-mt-sm"
+      :text="done.text"
+      :busy="busy"
+      @undo="undo"
+    />
   </div>
 </template>
 <script lang="ts">
-import { computed, defineComponent, reactive, ref, shallowRef } from 'vue';
+import {
+  computed,
+  defineComponent,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   projectDuplicateGroups,
@@ -105,13 +115,15 @@ import {
 } from '@actograph/core';
 import { useProjects } from 'src/composables/use-projects';
 import {
+  current,
   nodeTitle,
   project,
   snapshot,
   view,
 } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
-import SameTimeQuestion from '../SameTimeQuestion.vue';
+import AnswerDone from '../AnswerDone.vue';
+import SameTimeQuestion, { type SameTimeDone } from '../SameTimeQuestion.vue';
 
 /** Until the application is closed: questions put off, and projects without questions. */
 const later = reactive(new Set<string>());
@@ -119,7 +131,7 @@ const hidden = reactive(new Set<number>());
 
 /** What only the user knows about the chronicles. Everything is counted meanwhile. */
 export default defineComponent({
-  components: { SameTimeQuestion },
+  components: { AnswerDone, SameTimeQuestion },
   props: { nameOf: { type: Function, required: true } },
   setup(props) {
     const { t } = useI18n(),
@@ -160,7 +172,34 @@ export default defineComponent({
     const questions = computed(() => all.value.filter((q) => !later.has(q.id)));
     const deferred = computed(() => all.value.length - questions.value.length);
     const open = ref(false);
-    const done = shallowRef<{ text: string; keys: string[] }>();
+    const question = computed(() => questions.value[0]);
+    const asked = computed(
+      () => all.value.length > 0 && !hidden.has(project.value.id)
+    );
+    /** Answered since the page was opened, to number the questions. */
+    const answered = ref(0);
+    const total = computed(() => answered.value + all.value.length);
+    const last = shallowRef<{
+      text: string;
+      settled: boolean;
+      revision?: string;
+      undo: () => Promise<boolean>;
+    }>();
+    // Another change since then: taking the answer back could undo it too.
+    const done = computed(() =>
+      last.value?.revision === current.value?.revision ? last.value : undefined
+    );
+    watch(
+      () => current.value?.id,
+      () => {
+        answered.value = 0;
+        last.value = undefined;
+      }
+    );
+    function say({ text, settled, revision, undo }: SameTimeDone) {
+      last.value = { text, settled, revision, undo: () => p.save(undo) };
+      if (settled) answered.value++;
+    }
     async function answer(q: ProjectNameQuestion, yes: boolean) {
       const keys: string[] = [];
       for (const n of q.nodes) {
@@ -175,37 +214,54 @@ export default defineComponent({
       const codes = quotedList(
         q.nodes.filter((n) => keys.includes(n.key)).map((n) => n.name)
       );
-      if (keys.length)
-        done.value = {
-          keys,
+      if (keys.length) {
+        const settled = keys.length === q.nodes.length;
+        if (settled) answered.value++;
+        last.value = {
+          settled,
+          revision: current.value?.revision,
+          async undo() {
+            for (const from of keys)
+              if (!(await p.save({ link: { from, to: null } }))) return false;
+            return true;
+          },
           text: t(
             yes ? 'compare.wordDone' : 'compare.wordKept',
             { codes, target: q.target.name },
             keys.length
           ),
         };
+      }
     }
     async function undo() {
-      for (const from of done.value?.keys ?? [])
-        if (!(await p.save({ link: { from, to: null } }))) return;
-      done.value = undefined;
+      const taken = done.value;
+      if (!taken || !(await taken.undo())) return;
+      last.value = undefined;
+      if (taken.settled) answered.value--;
     }
     return {
       p,
       busy: p.busy,
       names,
       questions,
-      question: computed(() => questions.value[0]),
-      deferred,
-      total: computed(() => questions.value.length || deferred.value),
+      question,
+      total,
+      /** Those put off come before the one shown. */
+      step: computed(() => answered.value + deferred.value + 1),
+      /** Folded, only what is left to answer. */
+      announced: computed(() =>
+        open.value && questions.value.length
+          ? total.value
+          : questions.value.length || deferred.value
+      ),
+      showing: computed(() => asked.value && open.value && !!question.value),
       later,
       hidden,
       project,
-      asked: computed(
-        () => all.value.length > 0 && !hidden.has(project.value.id)
-      ),
+      asked,
       open,
       done,
+      say,
       answer,
       undo,
       toggle() {
@@ -286,17 +342,10 @@ export default defineComponent({
     min-height: 40px;
     margin: 0 6px 6px 0;
   }
-  // The box already has its own border.
-  .questions__same {
-    padding-top: 0;
-    border-top: 0;
-  }
 }
-.questions .questions__done {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 8px 0 0;
-  color: var(--text-muted);
+.questions .questions__step {
+  margin-bottom: 8px;
+  font-weight: 600;
+  color: var(--accent-text);
 }
 </style>

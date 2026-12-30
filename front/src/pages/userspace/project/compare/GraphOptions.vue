@@ -10,16 +10,14 @@
     :aria-label="$t('projects.display')"
   >
     <q-menu
-      ref="menu"
       anchor="bottom right"
       self="top right"
       :offset="offset"
       max-height="78vh"
       @before-show="place"
-      @show="reach"
       @hide="hidden"
     >
-      <div ref="content" class="options__menu">
+      <div class="options__menu">
         <section>
           <h3>{{ $t('compare.startTitle') }}</h3>
           <graph-segmented
@@ -88,6 +86,15 @@
               ><q-icon name="mdi-chevron-right" size="20px"
             /></q-item-section>
           </q-item>
+          <q-item v-if="colors" v-close-popup clickable @click="$emit('colors')">
+            <q-item-section>{{ $t('compare.colorsTitle') }}</q-item-section>
+            <q-item-section side>
+              <span class="options__more"
+                >{{ $t('compare.colorsNow', colors)
+                }}<q-icon name="mdi-chevron-right" size="20px"
+              /></span>
+            </q-item-section>
+          </q-item>
           <q-item v-if="canFold" clickable @click="$emit('fold')">
             <q-item-section>{{
               $t(folded ? 'compare.unfoldAll' : 'compare.foldAll')
@@ -95,7 +102,6 @@
           </q-item>
           <q-expansion-item
             ref="looksItem"
-            v-model="looks"
             :label="$t('compare.looks')"
             @after-show="showLooks"
           >
@@ -130,12 +136,22 @@
                   :key="n.key"
                   class="options__row options__code"
                 >
-                  <span class="col">{{ n.name }}</span>
+                  <span class="col">
+                    {{ n.name }}
+                    <span
+                      v-if="(drawn.get(n.key)?.length ?? 0) > 1"
+                      class="options__several"
+                      ><i
+                        v-for="color in drawn.get(n.key)"
+                        :key="color"
+                        :style="{ background: color }"
+                      />{{ $t('compare.colorsSeveral') }}</span
+                    >
+                  </span>
                   <input
                     type="color"
-                    :data-color="n.key"
                     :value="
-                      display.colors[n.key] ?? colors.get(n.key)?.[0] ?? n.color
+                      display.colors[n.key] ?? drawn.get(n.key)?.[0] ?? n.color
                     "
                     :aria-label="$t('projects.color', { name: n.name })"
                     @change="changeColor(n.key, $event)"
@@ -209,13 +225,15 @@ export default defineComponent({
     empty: Boolean,
     canOrder: Boolean,
     canFold: Boolean,
+    /** How many observables the chronicles draw in several colours. */
+    colors: { type: Number, default: 0 },
     /** Some groups are folded: the command unfolds them. */
     folded: Boolean,
     /** Shows every chronicle on the screen. False: they do not all fit. */
     fit: { type: Function as PropType<() => Promise<boolean>>, required: true },
   },
   /** `fitted`: the menu is closed; on a narrow screen, the graphs are further down in the page. */
-  emits: ['zoom', 'order', 'fold', 'fitted'],
+  emits: ['zoom', 'order', 'colors', 'fold', 'fitted'],
   setup(props, { emit }) {
     const { t } = useI18n(),
       { save } = useProjectData();
@@ -288,27 +306,19 @@ export default defineComponent({
       tight.value = !(await props.fit());
     }
     const button = ref<{ $el: HTMLElement }>(),
-      menu = ref<{ show: () => void }>(),
-      content = ref<HTMLElement>(),
-      looks = ref(false),
       looksItem = ref<{ $el: HTMLElement }>(),
-      offset = ref([0, 4]),
-      wanted = ref('');
+      offset = ref([0, 4]);
     const height = ref(display.value.friezeHeight);
     watch(display, (d) => (height.value = d.friezeHeight));
     return {
       button,
-      menu,
-      content,
-      looks,
       looksItem,
       /** In a low window, what was just unfolded is below the menu. */
       showLooks() {
-        if (!wanted.value)
-          looksItem.value?.$el.scrollIntoView({
-            block: 'start',
-            behavior: 'smooth',
-          });
+        looksItem.value?.$el.scrollIntoView({
+          block: 'start',
+          behavior: 'smooth',
+        });
       },
       offset,
       PROJECT_GRAPH_SCALE_MIN,
@@ -345,29 +355,14 @@ export default defineComponent({
           ];
       },
       hidden() {
-        wanted.value = '';
         tight.value = false;
         if (asked) emit('fitted');
         asked = false;
       },
-      /** Called by the page: opens the menu on the colour of one observable. */
-      open(key: string) {
-        wanted.value = key;
-        looks.value = true;
-        menu.value?.show();
-      },
-      reach() {
-        const input = [
-          ...(content.value?.querySelectorAll<HTMLElement>('[data-color]') ??
-            []),
-        ].find((el) => el.dataset.color === wanted.value);
-        input?.scrollIntoView({ block: 'center' });
-        input?.focus();
-      },
       view,
       display,
       own,
-      colors: computed(() => own.value.colors(view.value.rows)),
+      drawn: computed(() => own.value.colors(view.value.rows)),
       height,
       update,
       setCat,
@@ -468,6 +463,25 @@ export default defineComponent({
   overflow-wrap: anywhere;
   .q-select {
     width: 176px;
+  }
+}
+.options__more {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.8125rem;
+}
+.options__several {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 4px;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    vertical-align: -1px;
   }
 }
 .options__code {

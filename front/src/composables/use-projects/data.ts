@@ -184,7 +184,7 @@ export function useProjectData() {
         else {
           const chronicles = old.chronicles.filter((o) => !edit.remove?.includes(o.id));
           const duplicates =
-            edit.remove || edit.assignments || edit.session || edit.separate
+            edit.remove || edit.assignments || edit.session || edit.separate || edit.separated
               ? projectDuplicates(next, chronicles)
               : old.duplicates;
           accept(

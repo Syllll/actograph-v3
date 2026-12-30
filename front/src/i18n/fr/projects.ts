@@ -99,24 +99,61 @@ export default {
   sameTimeStats:
     'Des chroniques ont été notées le même jour, à la même heure. En attendant votre réponse, elles comptent toutes.',
   later: 'Plus tard',
+  sameTimeDialog: 'Chroniques notées en même temps',
+  sameTimeNone: 'Il n’y a plus de question en attente.',
   sameTimeTitle: 'De quoi s’agit-il ?',
+  sameTimeMany: 'Réglons cela pas à pas : de quoi s’agit-il pour certaines d’entre elles ?',
+  sameTimeSteps:
+    'Choisissez une réponse, puis cochez les chroniques concernées. Vous pourrez ensuite répondre autrement pour les autres. En attendant, toutes comptent dans les statistiques.',
   sameTimeIntro:
     'Votre réponse évite de compter deux fois la même séance dans les statistiques. Vous pourrez la modifier plus tard.',
-  readings_same: 'Elles contiennent exactement les mêmes relevés.',
-  readings_some: 'Une partie de leurs relevés est identique.',
-  readings_different:
-    'Elles ont été notées le même jour, à la même heure, mais leurs relevés sont différents.',
+  // What the chronicles share. n: how many the sentence is about.
+  sameReadings: 'Ces {n} chroniques ont exactement les mêmes relevés.',
+  readings_overlap:
+    'Notée en même temps que {names}, au moins en partie, avec des relevés différents. | Notées en même temps que {names}, au moins en partie, avec des relevés différents.',
+  readings_inside:
+    'Tous ses relevés se trouvent aussi dans {names}. | Tous leurs relevés se trouvent aussi dans {names}.',
+  readings_contains:
+    'Contient tous les relevés de {names}, et d’autres en plus. | Contiennent tous les relevés de {names}, et d’autres en plus.',
+  readings_partial:
+    'Une de ses séances se trouve aussi dans {names}. | Une de leurs séances se trouve aussi dans {names}.',
+  readings_contained:
+    'Contient aussi une séance de {names}. | Contiennent aussi une séance de {names}.',
+  answer_copy: 'Une copie, ajoutée au projet par erreur',
+  answerHint_copy:
+    'Vous choisissez celle à retirer du projet. Elle n’est pas supprimée : vous la gardez dans « Mes chroniques ».',
+  answer_copies: 'Des copies, ajoutées au projet par erreur',
+  answerHint_copies:
+    'Vous choisissez celles à retirer du projet. Elles ne sont pas supprimées : vous les gardez dans « Mes chroniques ».',
   answer_session: 'La même séance, notée par plusieurs observateurs',
   answerHint_session:
     'Une seule chronique compte dans les statistiques : vous choisissez laquelle. Les autres restent visibles, et vous pouvez voir si les observateurs ont noté la même chose.',
   whichReference: 'Quelle chronique faut-il compter dans les statistiques ?',
   answer_separate: 'Des situations différentes',
   answerHint_separate:
-    'Exemple : un observateur était à l’accueil pendant qu’un autre était à l’atelier. Toutes les chroniques comptent dans les statistiques.',
-  answer_copy: 'Une copie, ajoutée au projet par erreur',
-  answerHint_copy: 'Choisissez celle à retirer du projet. Elle n’est pas supprimée : vous la gardez dans « Mes chroniques ».',
-  sessionSaved: 'Réponse enregistrée. « {name} » est comptée dans les statistiques, les autres restent visibles dans le projet.',
-  separateSaved: 'Réponse enregistrée. Toutes ces chroniques sont comptées dans les statistiques.',
+    'Toutes les chroniques comptent dans les statistiques. Exemple : un observateur était à l’accueil pendant qu’un autre était à l’atelier.',
+  // The effect of the answer, before and after the click
+  effectTitle: 'Ce qui va se passer :',
+  effectOut:
+    '{names} quitte le projet et reste dans « Mes chroniques ». | {names} quittent le projet et restent dans « Mes chroniques ».',
+  effectIn: '{names} reste dans le projet. | {names} restent dans le projet.',
+  effectLost:
+    'Attention : les relevés de {names} ne se trouvent pas en entier dans les chroniques gardées. | Attention : les relevés de {names} ne se trouvent pas en entier dans les chroniques gardées.',
+  effectSeparate: '{names} compte dans les statistiques. | {names} comptent chacune dans les statistiques, comme maintenant.',
+  effectReference: '{names} compte dans les statistiques.',
+  effectSecond:
+    '{names} reste visible dans le projet, mais ne compte plus dans les statistiques. | {names} restent visibles dans le projet, mais ne comptent plus dans les statistiques.',
+  effectRest: 'Il restera ensuite à répondre pour {names}.',
+  effectUndo: 'Vous pourrez annuler juste après.',
+  saveAnswer_copy: 'Retirer du projet',
+  saveAnswer_separate: 'Enregistrer cette réponse',
+  saveAnswer_session: 'Enregistrer cette réponse',
+  done_copy:
+    'C’est noté : {names} n’est plus dans le projet, mais reste dans « Mes chroniques ». | C’est noté : {names} ne sont plus dans le projet, mais restent dans « Mes chroniques ».',
+  done_separate:
+    'C’est noté : {names} compte dans les statistiques. | C’est noté : {names} comptent chacune dans les statistiques.',
+  done_session:
+    'C’est noté : {name} compte dans les statistiques, {names} reste visible sans compter. | C’est noté : {name} compte dans les statistiques, {names} restent visibles sans compter.',
   cause_second:
     '{names} ne compte pas dans les statistiques : elle note la même séance qu’une autre chronique. | {names} ne comptent pas dans les statistiques : elles notent les mêmes séances que d’autres chroniques.',
   seeAgreement: 'Voir si les deux observateurs ont noté la même chose',
@@ -124,11 +161,16 @@ export default {
   onlyOne: 'Le protocole d’une seule des deux chroniques contient {names}. L’autre observateur ne pouvait pas le relever : ce temps compte comme un désaccord.',
   cause_secondWaiting:
     '{names} ne compte pas encore : elle note la même séance qu’une chronique qui n’est pas encore comptée. | {names} ne comptent pas encore : elles notent les mêmes séances que des chroniques pas encore comptées.',
-  whichOnes: 'Cochez les chroniques que votre réponse concerne.',
-  whyChosen: 'Cochez au moins deux chroniques.',
+  whichOnes_copy: 'Cochez les copies à retirer du projet.',
+  whichOnes_separate: 'Cochez les chroniques qui montrent des situations différentes.',
+  whichOnes_session: 'Cochez les chroniques qui notent la même séance.',
+  whyCopy: 'Cochez au moins une copie. Rien ne change avant que vous ne validiez.',
+  whyAll: 'Gardez au moins une de ces chroniques dans le projet.',
+  whyChosen: 'Cochez au moins deux chroniques. Rien ne change avant que vous ne validiez.',
   whyReference: 'Dites quelle chronique compte dans les statistiques.',
-  stillToSay: 'Il reste à répondre pour {pairs}.',
-  dupRemove: 'Retirer « {name} » du projet',
+  stillToSay: 'Il reste à répondre pour {names}.',
+  removeOne: 'Retirer « {name} » du projet',
+  dupRemove: 'Retirer 1 chronique du projet | Retirer {n} chroniques du projet',
   gapsHint: 'Une séance va d’un relevé « Début » au relevé « Fin » suivant.',
   noGroup: 'Toutes ensemble, sans groupes',
   pauses: 'Compter les pauses',

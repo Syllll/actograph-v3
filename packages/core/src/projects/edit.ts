@@ -150,7 +150,7 @@ export function validateData(p: ProjectData, maxMembers = 300) {
 export function projectEditIds(edit: ProjectEdit) {
   fields(
     edit,
-    'name description add remove criteria groupBy assignments session separate ungrouped order settings display link split',
+    'name description add remove criteria groupBy assignments session separate separated ungrouped order settings display link split',
   );
   if (edit.session !== undefined) {
     fields(edit.session, 'reference others');
@@ -214,7 +214,7 @@ export function editProject(
     members.push({ observationId, values: {}, secondOf: null, bindings: [] });
   if (edit.order) members = ordered(members, edit.order);
   const { name, description, groupBy, settings, display, links, nextKey } = input;
-  const p = {
+  const p: ProjectData = {
     name,
     description,
     groupBy,
@@ -261,6 +261,11 @@ export function editProject(
       if (change.values !== undefined) m.values = change.values;
       if (change.secondOf !== undefined) m.secondOf = change.secondOf;
     }
+  }
+  if (edit.separated !== undefined) {
+    check(Array.isArray(edit.separated));
+    if (edit.separated.length) Object.assign(p, { separate: edit.separated });
+    else delete p.separate;
   }
   if (edit.session) {
     const separate = joinSession(members, p.separate, edit.session);

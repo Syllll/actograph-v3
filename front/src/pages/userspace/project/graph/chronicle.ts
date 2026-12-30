@@ -29,6 +29,69 @@ export const differentColors = (legend: { codes: { key: string; name: string; co
     .flatMap((c) => c.codes)
     .filter((n) => new Set(n.colors.map((color) => color.toLowerCase())).size > 1);
 
+/** An observable drawn in several colours by the chronicles themselves. */
+export interface ColorChoice {
+  key: string;
+  name: string;
+  /** Most frequent first, then in the order of the project. */
+  options: { color: string; ids: number[] }[];
+}
+type ColorView = Parameters<typeof chronicleDisplay>[0];
+/** What can be given a common colour, whatever was already chosen for the project. */
+export function colorChoices(view: ColorView, display: ProjectDisplay, rows: ProjectRow[]) {
+  const own = chronicleDisplay(view, { ...display, colors: {} });
+  const optionsOf = (key: string) => {
+    const found = new Map<string, number[]>();
+    for (const row of rows) {
+      const color = row.codes.includes(key) && own.color(row, key)?.toLowerCase();
+      if (color) found.set(color, [...(found.get(color) ?? []), row.observationId]);
+    }
+    return [...found]
+      .map(([color, ids]) => ({ color, ids }))
+      .sort((a, b) => b.ids.length - a.ids.length);
+  };
+  return view.protocol.categories
+    .filter((c) => own.categoryVisible(c.key))
+    .map(({ key, name, kind, codes }) => ({
+      key,
+      name,
+      kind,
+      codes: codes
+        .map((n): ColorChoice => ({ key: n.key, name: n.name, options: optionsOf(n.key) }))
+        .filter((n) => n.options.length > 1),
+    }))
+    .filter((c) => c.codes.length);
+}
+
+/** Observables of one category that the colours chosen make look the same, though no
+ * chronicle draws them alike: in a frieze, only the colour tells them apart. */
+export function colorClashes(
+  view: ColorView,
+  display: ProjectDisplay,
+  rows: ProjectRow[],
+  chosen: Record<string, string>
+) {
+  const before = chronicleDisplay(view, { ...display, colors: {} });
+  const after = chronicleDisplay(view, { ...display, colors: chosen });
+  const alike = (own: typeof before, a: string, b: string) =>
+    rows.some(
+      (row) =>
+        row.codes.includes(a) &&
+        row.codes.includes(b) &&
+        own.color(row, a)?.toLowerCase() === own.color(row, b)?.toLowerCase()
+    );
+  const result = new Map<string, string[]>();
+  for (const { codes } of view.protocol.categories)
+    for (const a of codes) {
+      if (!chosen[a.key]) continue;
+      const names = codes
+        .filter((b) => b !== a && alike(after, a.key, b.key) && !alike(before, a.key, b.key))
+        .map((b) => b.name);
+      if (names.length) result.set(a.key, names);
+    }
+  return result;
+}
+
 /**
  * Each chronicle is drawn as in its own graph: its lines, friezes, colours and
  * settings. Only what the user chose for the project is laid over them.
