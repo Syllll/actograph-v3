@@ -1,6 +1,6 @@
 {
   "version": "3.11.0",
-  "date": "2026-12-30",
+  "date": "2026-12-31",
   "targets": ["desktop", "desktop-test", "web"],
   "fr": {
     "title": "Des statistiques de projet plus claires",
