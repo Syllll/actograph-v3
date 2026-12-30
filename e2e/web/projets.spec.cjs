@@ -1041,6 +1041,19 @@ test('observables : des catégories renommées à l’identique se comptent ense
   }
   await page.reload();
   await page.locator('.observation-item').getByText('Semaine', { exact: true }).click();
+
+  // The same question waits on the first page, where the answer can be taken back.
+  const bar = page.locator('.questions__bar');
+  const reply = page.locator('.answer-done');
+  await bar.click();
+  await question.getByRole('button', { name: 'Non, les compter séparément' }).click();
+  await expect(reply).toContainText('Les 3 « Évènements » restent comptés séparément.');
+  await reply.getByRole('button', { name: 'Annuler' }).click();
+  await expect(reply).toHaveCount(0);
+  await question.getByRole('button', { name: 'Oui, les compter ensemble' }).click();
+  await expect(reply).toContainText('Les 3 « Évènements » sont maintenant comptés ensemble.');
+  await reply.getByRole('button', { name: 'Annuler' }).click();
+  await expect(question).toBeVisible();
   await nav(page, 'Observables').click();
   await expect(question).toContainText('Ces 3 catégories s’appellent maintenant « Évènements ». Faut-il les compter ensemble ?');
   await question.getByRole('button', { name: 'Oui, les compter ensemble' }).click();

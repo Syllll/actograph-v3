@@ -21,7 +21,7 @@ export type {
 export * from './protocol';
 export * from './matches';
 export * from './conditions';
-export { editProject, projectEditIds } from './edit';
+export { editProject, projectEditIds, undoProjectLinks } from './edit';
 export * from './periods';
 export * from './analysis';
 export * from './advanced';

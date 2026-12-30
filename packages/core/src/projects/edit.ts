@@ -1,6 +1,7 @@
 import {
   ProjectData,
   ProjectEdit,
+  ProjectLink,
   ProjectSource,
   ProjectLabel,
   ProjectError,
@@ -11,7 +12,7 @@ import {
   separateSets,
   PROJECT_GRAPH_SCALE_MIN,
 } from './model';
-import { projectColor, reconcileProject, type ProjectNode } from './protocol';
+import { projectColor, reconcileProject } from './protocol';
 import { joinSession, resolveSessions, separateSessions } from './sessions';
 import { MAX_GRAPH_FRIEZE_HEIGHT, MIN_GRAPH_FRIEZE_HEIGHT } from '../utils/observation-graph-meta';
 
@@ -150,7 +151,7 @@ export function validateData(p: ProjectData, maxMembers = 300) {
 export function projectEditIds(edit: ProjectEdit) {
   fields(
     edit,
-    'name description add remove criteria groupBy assignments session separate separated ungrouped order settings display link links split',
+    'name description add remove criteria groupBy assignments session separate separated ungrouped order settings display link split',
   );
   if (edit.session !== undefined) {
     fields(edit.session, 'reference others');
@@ -217,12 +218,21 @@ function keepMatches(p: ProjectData) {
   p.display = { ...p.display, colors: moved(colors), categories: moved(categories) };
 }
 
-/** Return a new snapshot. Never accept bindings or nextKey from a PATCH. */
+/** Return a new snapshot. Never accept bindings, nextKey or links from a PATCH. */
 export function editProject(
   input: ProjectData,
   sources: ProjectSource[],
   edit: ProjectEdit,
 ): ProjectData {
+  if (Array.isArray(edit.link)) {
+    // One after the other: each one is checked on the result of those before it.
+    const [first, ...others] = edit.link;
+    check(first && others.length < 200);
+    return others.reduce(
+      (p, link) => editProject(p, sources, { link }),
+      editProject(input, sources, { ...edit, link: first }),
+    );
+  }
   const add = projectEditIds(edit);
   const ids = new Set(input.members.map((m) => m.observationId));
   const removed = new Set(edit.remove);
@@ -296,11 +306,6 @@ export function editProject(
   }
   for (const set of separateSets(edit))
     Object.assign(p, { separate: separateSessions(members, p.separate, set) });
-  if (edit.links !== undefined) {
-    check(!edit.link && !edit.split && !edit.remove && !edit.add);
-    record(edit.links);
-    p.links = { ...edit.links };
-  }
   // A trash restore on desktop can take a full project above the creation
   // limit. It must remain readable and allow members to be removed.
   validateData(p, add.length ? 300 : Math.max(300, input.members.length));
@@ -330,57 +335,45 @@ export function editProject(
   }
   if (edit.link !== undefined) {
     fields(edit.link, 'from to');
-    const { to } = edit.link;
-    const several = Array.isArray(edit.link.from);
-    const list = [edit.link.from].flat();
-    const byKey = new Map(nodes.map((n) => [n.key, n]));
-    check(list.length && new Set(list).size === list.length);
-    const lines = list.map((from) => required(byKey.get(from)));
-    if (to === null) for (const from of list) delete data.links[from];
-    else if (to === 'apart') for (const from of list) data.links[from] = to;
+    const { from, to } = edit.link;
+    const a = nodes.find((n) => n.key === from);
+    check(a);
+    if (to === null) delete data.links[from];
+    else if (to === 'apart') data.links[from] = to;
     else {
-      const b = byKey.get(to);
+      const b = nodes.find((n) => n.key === to);
       check(
         b &&
-          (!b.link || b.link === 'apart') &&
-          lines.every((a) => a.key !== to && a.category === b.category && a.kind === b.kind),
+          from !== to &&
+          a.category === b.category &&
+          a.kind === b.kind &&
+          (!b.link || b.link === 'apart'),
       );
-      const redirects = new Map(list.map((from) => [from, to]));
-      if (!b.category) {
-        const effective = (n: ProjectNode) => (n.link && n.link !== 'apart' ? n.link : n.key);
-        const sources = new Map<string, number[]>();
-        const codes = new Map<string, ProjectNode[]>();
-        for (const n of nodes)
-          if (n.category) {
-            const own = codes.get(n.category) ?? [];
-            own.push(n);
-            codes.set(n.category, own);
-          } else {
-            const ids = sources.get(effective(n)) ?? [];
-            for (const s of n.sources) ids.push(s.observationId);
-            sources.set(effective(n), ids);
-          }
+      const redirects = new Map([[from, to]]);
+      if (!a.category) {
         // One source cannot contribute overlapping timelines.
-        const owners = new Set(sources.get(to));
-        const peers = new Map(
-          (codes.get(to) ?? []).map((n) => [projectName(n.name), effective(n)]),
+        const owners = new Set(
+          nodes
+            .filter((n) => n.key === to || n.link === to)
+            .flatMap((n) => n.sources.map((s) => s.observationId)),
         );
-        for (const from of list) {
-          const ids = sources.get(from) ?? [];
-          check(!ids.some((id) => owners.has(id)));
-          for (const id of ids) owners.add(id);
-          const own = codes.get(from) ?? [];
-          for (const n of own) {
-            const peer = !n.link && peers.get(projectName(n.name));
+        check(
+          !nodes.some(
+            (n) =>
+              (n.key === from || n.link === from) &&
+              n.sources.some((s) => owners.has(s.observationId)),
+          ),
+        );
+        const peers = new Map(
+          nodes
+            .filter((n) => n.category === to)
+            .map((n) => [projectName(n.name), n.link && n.link !== 'apart' ? n.link : n.key]),
+        );
+        for (const n of nodes)
+          if (n.category === from && !n.link) {
+            const peer = peers.get(projectName(n.name));
             if (peer) redirects.set(n.key, peer);
           }
-          // The next categories find these names too, as if joined one after the other.
-          for (const n of own) {
-            const name = projectName(n.name);
-            const key = effective(n);
-            if (!peers.has(name)) peers.set(name, redirects.get(key) ?? key);
-          }
-        }
       }
       // Move incoming matches together, including those of homonymous codes
       // matched automatically when joining two categories.
@@ -393,9 +386,31 @@ export function editProject(
         if (data.links[destination] !== 'apart') delete data.links[destination];
         data.links[key] = destination;
       }
-      // It is no longer apart, since the others are counted with it.
-      if (several && data.links[to] === 'apart') delete data.links[to];
     }
   }
   return reconcileProject(data, sources).data;
+}
+
+/** The links that give back the decisions of `before`, on the project `after` that an
+ * answer produced from it. */
+export function undoProjectLinks(
+  before: ProjectData,
+  after: ProjectData,
+  sources: ProjectSource[],
+): ProjectLink[] {
+  const links: ProjectLink[] = [];
+  let now = after;
+  const apply = (link: ProjectLink) => {
+    now = editProject(now, sources, { link });
+    links.push(link);
+  };
+  // Categories first: joining or parting them also moves their observables.
+  for (const prefix of ['c', 'o']) {
+    const changed = Object.keys({ ...now.links, ...before.links }).filter(
+      (key) => key.startsWith(prefix) && now.links[key] !== before.links[key],
+    );
+    for (const from of changed) if (now.links[from]) apply({ from, to: null });
+    for (const from of changed) if (before.links[from]) apply({ from, to: before.links[from] });
+  }
+  return links;
 }

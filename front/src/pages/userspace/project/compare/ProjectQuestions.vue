@@ -225,12 +225,12 @@ export default defineComponent({
         text,
         settled: true,
         revision: current.value?.revision,
-        undo: () => p.save({ links: before }),
+        undo: () => matches.undo(before),
       };
       answered.value++;
     }
     async function answer(q: ProjectNameQuestion, yes: boolean) {
-      const before = await matches.link(q.nodes, yes ? q.target.key : 'apart');
+      const before = await matches.link(q.nodes, yes ? q.target : 'apart');
       if (!before) return;
       const codes = quotedList(q.nodes.map((n) => n.name));
       matched({

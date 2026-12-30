@@ -12,6 +12,7 @@ import {
   ProtocolItemTypeEnum as T,
   ReadingTypeEnum as R,
   reconcileProject,
+  undoProjectLinks,
 } from '../index';
 
 /** Identifiers stay when a name changes, as in the application. */
@@ -149,22 +150,37 @@ it('joins or keeps several categories at once, and gives back what was decided b
   const [lieu, endroit, place, zone] = ['Lieu', 'Endroit', 'Place', 'Zone'].map(
     (name) => reconcileProject(p, s).categories.find((c) => c.name === name)?.key ?? '',
   );
-  const all = editProject(p, s, { link: { from: [endroit, place], to: lieu } });
+  const to = (target: string | null, ...from: string[]) => ({
+    link: from.map((key) => ({ from: key, to: target })),
+  });
+  const all = editProject(p, s, to(lieu, endroit, place));
   // The same as one after the other.
   const first = editProject(p, s, { link: { from: endroit, to: lieu } });
-  expect(all.links).toEqual(editProject(first, s, { link: { from: place, to: lieu } }).links);
+  expect(all).toEqual(editProject(first, s, { link: { from: place, to: lieu } }));
   expect(reconcileProject(all, s).categories.map((c) => c.codes.map((n) => n.name))).toEqual([
     ['A', 'B', 'C'],
     ['A'],
   ]);
-  // One impossible line refuses the whole request.
-  expect(() => editProject(p, s, { link: { from: [endroit, zone], to: lieu } })).toThrow();
-  expect(() => editProject(p, s, { link: { from: [endroit, endroit], to: lieu } })).toThrow();
-  expect(() => editProject(p, s, { link: { from: [], to: lieu } })).toThrow();
-  const apart = editProject(p, s, { link: { from: [endroit, place], to: 'apart' } });
+  // One impossible line refuses the whole request, and links are never taken as they are.
+  expect(() => editProject(p, s, to(lieu, endroit, zone))).toThrow();
+  expect(() => editProject(p, s, { link: [] })).toThrow();
+  expect(() => editProject(p, s, { links: {} } as object)).toThrow();
+
+  const undone = (before: ProjectData, after: ProjectData) => {
+    const link = undoProjectLinks(before, after, s);
+    return link.length ? editProject(after, s, { link }) : after;
+  };
+  const apart = editProject(p, s, to('apart', endroit, place));
   expect(apart.links).toEqual({ [endroit]: 'apart', [place]: 'apart' });
-  const joined = editProject(apart, s, { link: { from: [place], to: endroit } });
-  expect(joined.links[endroit]).toBeUndefined();
-  expect(editProject(joined, s, { links: apart.links })).toEqual(apart);
-  expect(editProject(all, s, { links: { ...p.links, x9: 'x8' } })).toEqual(p);
+  const joined = editProject(apart, s, {
+    link: [
+      { from: endroit, to: null },
+      { from: place, to: endroit },
+    ],
+  });
+  const codes = reconcileProject(first, s).categories[0].codes;
+  const renamed = editProject(first, s, { link: { from: codes[0].key, to: codes[1].key } });
+  const moved = editProject(renamed, s, to(place, lieu));
+  const states = [p, all, first, apart, joined, renamed, moved];
+  for (const before of states) for (const after of states) expect(undone(before, after)).toEqual(before);
 });

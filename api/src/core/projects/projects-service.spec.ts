@@ -309,7 +309,9 @@ describe('projects service', () => {
       await keyOf('Place'),
       await keyOf('Site'),
     ];
-    await save({ link: { from: [endroit, place, site], to: lieu } });
+    await save({
+      link: [endroit, place, site].map((from) => ({ from, to: lieu })),
+    });
     expect(await lines()).toEqual([['Lieu', [a, b, c, d]]]);
     // One member of the match is in the trash when the one that names it is removed.
     await db.manager.softDelete(Observation, d);

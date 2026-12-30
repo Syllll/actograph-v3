@@ -79,6 +79,11 @@ export interface ProjectSource {
   items: IProtocolItem[];
   parcours: boolean;
 }
+/** `to`: the line it is counted with, `apart`, or null when nothing is decided. */
+export interface ProjectLink {
+  from: string;
+  to: string | null;
+}
 export interface ProjectEdit {
   name?: string;
   description?: string;
@@ -104,11 +109,8 @@ export interface ProjectEdit {
   order?: number[];
   settings?: ProjectSettings;
   display?: ProjectDisplay;
-  /** Several lines at once: all of them, or none. */
-  link?: { from: string | string[]; to: string | null };
-  /** Every decision of an earlier version of the project, to take an answer back. Those
-   * that no longer apply are ignored. */
-  links?: Record<string, string>;
+  /** Several: applied in order, all of them or none. */
+  link?: ProjectLink | ProjectLink[];
   split?: { key: string; observationIds: number[] };
 }
 
