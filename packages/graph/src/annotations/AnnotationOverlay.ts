@@ -301,14 +301,17 @@ export class AnnotationOverlay {
     const { textRect } = zone;
     if (zone.kind === 'zone') ZONE_SHAPES[zone.shape](graphics, zone, pen);
     // Le texte reste lisible sur un arrière-plan de n'importe quelle couleur.
+    const vertical = zone.kind === 'zone' && zone.vertical;
     if (textRect && (zone.kind === 'zone' || zone.textAside)) {
-      graphics.rect(textRect.left - LABEL_MARGIN_PX, textRect.top,
-        textRect.right - textRect.left + 2 * LABEL_MARGIN_PX, textRect.bottom - textRect.top)
+      const [marginX, marginY] = vertical ? [0, LABEL_MARGIN_PX] : [LABEL_MARGIN_PX, 0];
+      graphics.rect(textRect.left - marginX, textRect.top - marginY,
+        textRect.right - textRect.left + 2 * marginX, textRect.bottom - textRect.top + 2 * marginY)
         .fill({ color: pen.paint.fill, alpha: LABEL_FILL_ALPHA });
     }
     if (zone.kind === 'episode') EPISODE_SHAPES[zone.shape](graphics, zone, pen);
     if (pen.handles) drawZoneHandles(graphics, zone, pen);
-    this.setText(view, zone.lines.join('\n'), textRect?.left ?? 0, textRect?.top ?? 0, fontSize);
+    view.text.rotation = vertical ? -Math.PI / 2 : 0;
+    this.setText(view, zone.lines.join('\n'), textRect?.left ?? 0, (vertical ? textRect?.bottom : textRect?.top) ?? 0, fontSize);
   }
 
   private drawNote(view: AnnotationView, note: NoteLayout, pen: Pen, fontSize: number): void {
