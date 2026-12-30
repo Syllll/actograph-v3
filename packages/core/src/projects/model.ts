@@ -104,7 +104,11 @@ export interface ProjectEdit {
   order?: number[];
   settings?: ProjectSettings;
   display?: ProjectDisplay;
-  link?: { from: string; to: string | null };
+  /** Several lines at once: all of them, or none. */
+  link?: { from: string | string[]; to: string | null };
+  /** Every decision of an earlier version of the project, to take an answer back. Those
+   * that no longer apply are ignored. */
+  links?: Record<string, string>;
   split?: { key: string; observationIds: number[] };
 }
 

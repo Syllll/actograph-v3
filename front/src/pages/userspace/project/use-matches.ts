@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n';
 import type { ProjectMatch, ProjectNode } from '@actograph/core';
-import { view, useProjectData } from 'src/composables/use-projects/data';
+import { project, useProjectData } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 
 /** Lines that may be one and the same: the question, and what the answers do. */
@@ -13,16 +13,13 @@ export function useMatches() {
       nodes.map((n) => n.name),
       6
     );
-  /** One request per line, the first failure stops: returns the lines that were changed. */
-  async function link(nodes: ProjectNode[], to: string | null) {
-    const done: ProjectNode[] = [];
-    for (const n of nodes) {
-      if (!(await save({ link: { from: n.key, to } }))) break;
-      done.push(n);
-    }
-    return done;
+  /** All the lines in one request. Gives back the decisions of before, to undo. */
+  async function link(nodes: ProjectNode[], to: string) {
+    const { links } = project.value;
+    return (await save({ link: { from: nodes.map((n) => n.key), to } })) ? links : undefined;
   }
   return {
+    link,
     text(m: ProjectMatch) {
       const [{ name }] = m.nodes;
       const n = m.nodes.length;
@@ -43,36 +40,29 @@ export function useMatches() {
     /** Count these lines with `target`, which gives the name. */
     async join(nodes: ProjectNode[], target: ProjectNode) {
       const others = nodes.filter((n) => n.key !== target.key);
-      const fresh = view.value.protocol.nodes.find((n) => n.key === target.key);
-      // It is no longer apart, since others are counted with it.
-      if (fresh?.link === 'apart' && !(await link([target], null)).length) return undefined;
-      const done = await link(others, target.key);
-      if (!done.length) return undefined;
-      const all = [target, ...done];
-      const same = all.every((n) => n.name === target.name);
+      const before = await link(others, target.key);
+      if (!before) return undefined;
+      const same = others.every((n) => n.name === target.name);
       return {
-        done,
-        settled: done.length === others.length,
+        before,
         text: same
-          ? t('projects.joinedSame', { n: all.length, target: target.name })
-          : t('projects.joinedCategories', { names: names(all), target: target.name }),
+          ? t('projects.joinedSame', { n: nodes.length, target: target.name })
+          : t('projects.joinedCategories', { names: names([target, ...others]), target: target.name }),
       };
     },
     /** The most used one stays as it is: a new chronicle can still be compared with it. */
     async keep(m: ProjectMatch) {
-      const others = m.nodes.slice(1);
-      const done = await link(others, 'apart');
-      if (!done.length) return undefined;
+      const before = await link(m.nodes.slice(1), 'apart');
+      if (!before) return undefined;
       return {
-        done,
-        settled: done.length === others.length,
+        before,
         text:
           m.kind === 'same'
             ? t('projects.keptSame', { n: m.nodes.length, target: m.nodes[0].name })
             : t('projects.keptCategories', { names: names(m.nodes) }),
       };
     },
-    undo: async (nodes: ProjectNode[]) => (await link(nodes, null)).length === nodes.length,
   };
 }
+/** What was done, and the decisions (`links`) of the project before it. */
 export type MatchAnswer = NonNullable<Awaited<ReturnType<ReturnType<typeof useMatches>['join']>>>;

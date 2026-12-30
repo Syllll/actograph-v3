@@ -137,3 +137,34 @@ it('keeps the other categories together when the one that gave the name leaves',
   const same = [source(1, [cat('a', 'Lieu', ['A'])]), source(2, [cat('b', 'Lieu', ['A'])])];
   expect(projectRemovalLoss(reconcileProject(project(same), same), 1)).toEqual({ groups: false, names: false });
 });
+
+it('joins or keeps several categories at once, and gives back what was decided before', () => {
+  const s = [
+    source(1, [cat('a', 'Lieu', ['A', 'B'])]),
+    source(2, [cat('b', 'Endroit', ['A', 'C'])]),
+    source(3, [cat('c', 'Place', ['C', 'B'])]),
+    source(4, [cat('d', 'Lieu', ['A']), cat('e', 'Zone', ['A'])]),
+  ];
+  const p = project(s);
+  const [lieu, endroit, place, zone] = ['Lieu', 'Endroit', 'Place', 'Zone'].map(
+    (name) => reconcileProject(p, s).categories.find((c) => c.name === name)?.key ?? '',
+  );
+  const all = editProject(p, s, { link: { from: [endroit, place], to: lieu } });
+  // The same as one after the other.
+  const first = editProject(p, s, { link: { from: endroit, to: lieu } });
+  expect(all.links).toEqual(editProject(first, s, { link: { from: place, to: lieu } }).links);
+  expect(reconcileProject(all, s).categories.map((c) => c.codes.map((n) => n.name))).toEqual([
+    ['A', 'B', 'C'],
+    ['A'],
+  ]);
+  // One impossible line refuses the whole request.
+  expect(() => editProject(p, s, { link: { from: [endroit, zone], to: lieu } })).toThrow();
+  expect(() => editProject(p, s, { link: { from: [endroit, endroit], to: lieu } })).toThrow();
+  expect(() => editProject(p, s, { link: { from: [], to: lieu } })).toThrow();
+  const apart = editProject(p, s, { link: { from: [endroit, place], to: 'apart' } });
+  expect(apart.links).toEqual({ [endroit]: 'apart', [place]: 'apart' });
+  const joined = editProject(apart, s, { link: { from: [place], to: endroit } });
+  expect(joined.links[endroit]).toBeUndefined();
+  expect(editProject(joined, s, { links: apart.links })).toEqual(apart);
+  expect(editProject(all, s, { links: { ...p.links, x9: 'x8' } })).toEqual(p);
+});

@@ -185,7 +185,10 @@ export default defineComponent({
     // One tab stop per line: the arrow keys move from one point to the next.
     const active = reactive<Record<string, number>>({});
     const lineKey = (code: string, g: Group) => code + '|' + (g.key ?? '');
-    const stop = (code: string, g: Group) => active[lineKey(code, g)] ?? values(g)[0]?.id;
+    const stop = (code: string, g: Group) => {
+      const list = values(g);
+      return (list.find((v) => v.id === active[lineKey(code, g)]) ?? list[0])?.id;
+    };
     function move(e: KeyboardEvent, g: Group, id: number) {
       const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
       if (!keys.includes(e.key)) return;

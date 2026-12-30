@@ -142,6 +142,7 @@ export default {
   effectReference: '{names} compte dans les statistiques.',
   effectSecond:
     '{names} reste visible dans le projet, mais ne compte plus dans les statistiques. | {names} restent visibles dans le projet, mais ne comptent plus dans les statistiques.',
+  effectNames: 'Si vous remettez plus tard une chronique retirée, il faudra refaire les rapprochements de ses noms.',
   effectRest: 'Il restera ensuite à répondre pour {names}.',
   effectUndo: 'Vous pourrez annuler juste après.',
   saveAnswer_copy: 'Retirer du projet',
@@ -179,7 +180,7 @@ export default {
   noProtocolHint:
     'Les observables viennent du protocole des chroniques. Ajoutez des chroniques au projet pour les voir ici.',
   merged:
-    'Les observables qui portent le même nom sont comptés ensemble. Si les noms diffèrent, vous décidez. Vos chroniques gardent leurs noms.',
+    'Dans une même catégorie, les observables de même nom sont comptés ensemble, sauf s’ils portaient des noms différents au départ : dans ce cas, comme pour des noms différents, vous décidez. Vos chroniques gardent leurs noms.',
   kindsHint:
     'Continue : dure un certain temps (par exemple « Assis »). Ponctuelle : arrive à un instant, sans durée (par exemple « Appel téléphonique »).',
   cancelLink: 'Annuler',
@@ -195,7 +196,7 @@ export default {
   separate: 'Compté séparément',
   link: 'Même chose qu’un autre ?',
   match: '« {name} » désigne la même chose que…',
-  rejoin: 'Compter de nouveau ensemble tous les observables de ce nom',
+  rejoin: 'Compter de nouveau ensemble tout ce qui porte ce nom',
   reconsider: 'Reposer la question',
   undo: 'Ne plus les compter ensemble',
   split: 'Ce nom ne désigne pas la même chose partout…',
@@ -262,6 +263,8 @@ export default {
   longestHint:
     'La plus longue période passée dans l’état initial, sans passer à un autre état. Exemple : 25 min, c’est vingt-cinq minutes de suite.',
   lost: 'Passages sans retour dans ce délai ({delay}) : {count}. Ils ne sont pas comptés dans ce temps.',
+  lostEver:
+    'Passages sans retour avant la fin de la séance : {count}. Ils ne sont pas comptés dans ce temps.',
   whyCuts:
     'Une transition est le passage direct d’un état à un autre dans la même catégorie. ActoGraph ne dit pas si c’est une interruption : c’est à vous d’en juger. Il mesure le temps entre le passage à l’état suivant et le retour à l’état initial, si ce retour a lieu dans le délai choisi. La médiane est la durée du milieu : la moitié des retours sont plus rapides, l’autre moitié plus lents.',
   pair: 'Ont-ils noté la même chose ?',
@@ -281,7 +284,7 @@ export default {
   whyAgree: 'Les deux chroniques sont comparées seconde par seconde. Deux observateurs peuvent aussi être d’accord par hasard : le kappa de Cohen en tient compte.',
   condition: 'Observable',
   whyCond:
-    'Pour chaque chronique, ActoGraph ne garde que le temps où les conditions sont remplies, puis montre ce qui se passe pendant ce temps. Une chronique est laissée de côté si son protocole ne contient pas l’un des observables choisis, ou si les conditions n’y sont jamais remplies. La barre est la moyenne des autres.',
+    'Pour chaque chronique, ActoGraph ne garde que le temps où les conditions sont remplies, puis montre ce qui se passe pendant ce temps. Une chronique est laissée de côté si son protocole ne contient pas l’un des observables choisis. Si les conditions n’y sont jamais remplies, elle compte pour 0 % dans le premier graphique et reste hors des suivants. La barre est la moyenne des chroniques gardées.',
   group: 'Groupe',
   cat: 'Catégorie',
   observable: 'Observable',
@@ -325,7 +328,8 @@ export default {
   noEquivalent: 'absent des autres groupes',
   fraction:
     '{n}/{size} : {n} chronique sur {size} a cet observable dans son protocole. La moyenne ne porte que sur elle. | {n}/{size} : {n} chroniques sur {size} ont cet observable dans leur protocole. La moyenne ne porte que sur elles.',
-  scope: 'Calculé pour {n} chroniques sur {total} : celles dont le protocole contient ces observables.',
+  scope:
+    'Calculé pour {n} chronique sur {total} : celle dont le protocole contient ces observables. | Calculé pour {n} chroniques sur {total} : celles dont le protocole contient ces observables.',
   condNote:
     '100 % correspond au temps où les conditions sont remplies. Si le total est plus bas, aucun relevé de cette catégorie n’était en cours pendant une partie de ce temps.',
   partial:
@@ -356,7 +360,7 @@ export default {
   condCounts: 'Nombre d’occurrences par heure, pendant que les conditions sont remplies',
   condNever: 'Ces conditions ne sont jamais remplies dans les chroniques comptées.',
   condScope:
-    'Calculé pour {n} chronique sur {total} : celle dont le protocole contient ces observables et où les conditions sont remplies au moins une fois. | Calculé pour {n} chroniques sur {total} : celles dont le protocole contient ces observables et où les conditions sont remplies au moins une fois.',
+    'La suite est calculée pour {n} chronique sur {total} : celle dont le protocole contient ces observables et où les conditions sont remplies au moins une fois. | La suite est calculée pour {n} chroniques sur {total} : celles dont le protocole contient ces observables et où les conditions sont remplies au moins une fois.',
   fractionCond:
     '{n}/{size} : la moyenne porte sur {n} chronique sur {size}. Le protocole des autres ne contient pas cet observable, ou les conditions n’y sont jamais remplies. | {n}/{size} : la moyenne porte sur {n} chroniques sur {size}. Le protocole des autres ne contient pas cet observable, ou les conditions n’y sont jamais remplies.',
   saySameSession: 'Dire quelles chroniques notent la même séance',
@@ -384,7 +388,7 @@ export default {
     'Aucune autre catégorie ne peut être réunie avec « {name} ». La raison est indiquée sous chacune.',
   joinName: 'Quel nom garder dans le projet ?',
   joinHint:
-    'Les observables de même nom seront comptés ensemble. Vos chroniques gardent leurs noms, et vous pourrez annuler à tout moment.',
+    'Les observables de même nom seront comptés ensemble. Vos chroniques gardent leurs noms, et vous pourrez de nouveau compter ces catégories séparément quand vous voudrez.',
   joinWhyPick: 'Cochez au moins une catégorie.',
   joinWhyName: 'Choisissez le nom à garder.',
   joinSubmit: 'Réunir les catégories | Réunir {n} catégories',

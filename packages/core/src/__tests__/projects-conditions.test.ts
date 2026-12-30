@@ -137,6 +137,9 @@ it('averages chronicles, leaves out those without the observables or where the c
   const r = projectConditions(a, regard, [debout]);
   expect(r.n).toBe(2);
   expect(r.lines[0].shares[0]).toMatchObject({ n: 2, size: 4, mean: 70 });
+  // Never standing is a time of zero, not a missing one.
+  expect(r.spanShares[0].values.map((v) => v.value)).toEqual([100, 100, 0]);
+  expect(r.spans[0]).toMatchObject({ n: 3, mean: 10000 });
   expect(r.lines[0].durations[0].mean).toBe(12000);
   expect(r.lines[0].rates[0].mean).toBe((360 + 180) / 2);
   expect(projectConditional(a, regard, debout.code)[0].groups).toEqual(r.lines[0].shares);
@@ -173,4 +176,18 @@ it('takes several first states as one, and measures a return within the chosen d
   expect(back(59999)).toMatchObject({ back: null, lost: 1 });
   expect(back(Infinity)).toMatchObject({ back: 60000 });
   expect(() => back(0)).toThrow();
+  // Coming back to either of them ends the wait.
+  const either = row(2, [
+    at(0, R.START),
+    at(0, R.DATA, 'Écran'),
+    at(10, R.DATA, 'Collègue'),
+    at(30, R.DATA, 'Papier'),
+    at(90, R.DATA, 'Écran'),
+    at(100, R.STOP),
+  ]);
+  const b = analyze([either]);
+  const keys = ['Écran', 'Papier'].map((n) => keyOf(b, n));
+  const cuts = projectInterruptions(b, keyOf(b, 'Regard'), keyOf(b, 'Collègue'), keys);
+  expect(cuts.details[0]).toMatchObject({ back: 20000, lost: 0 });
+  expect(cuts.details[0].cuts[0]).toMatchObject({ direct: true });
 });

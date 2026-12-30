@@ -60,7 +60,7 @@
         {{ $t('projects.fromTo', { from: names(from), to: quoted(label(to) ?? '') }) }}
       </h3>
       <p class="note" data-testid="cuts-scope">
-        {{ $t('projects.scope', { n: cuts.details.length, total: counted }) }}
+        {{ $t('projects.scope', { n: cuts.details.length, total: counted }, cuts.details.length) }}
       </p>
       <template v-if="cuts.details.length">
         <div v-for="key in keys" :key="key" class="q-mt-md">
@@ -74,7 +74,7 @@
             :no-legend="key !== 'rate'"
           />
           <p v-if="key === 'back' && cuts.lost" class="note" data-testid="lost">
-            {{ $t('projects.lost', { count: cuts.lost, delay: delayName }) }}
+            {{ $t(within === Infinity ? 'projects.lostEver' : 'projects.lost', { count: cuts.lost, delay: delayName }) }}
           </p>
         </div>
       </template>

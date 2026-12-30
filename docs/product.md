@@ -2,7 +2,7 @@
 
 ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
 
-Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.10.0** du 30 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
+Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.11.0** du 30 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
 
 - [Les mots du produit](#les-mots-du-produit)
 - [Les types de chronique](#les-types-de-chronique)
@@ -239,9 +239,9 @@ Détails : [historique des versions](features/historique-des-versions.md).
 
 | Application | Pour qui, pour quoi | État au 28 décembre 2026 |
 |---|---|---|
-| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.10.0** |
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.11.0** |
 | **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
-| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.10.0** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
+| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.11.0** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
 
 Le site [actograph.io](https://actograph.io/fr/), l'espace client et le cloud sont développés dans un autre dépôt.
@@ -264,7 +264,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 
 ## Ce qui est disponible, ce qui est en test
 
-La version **3.10.0** du 30 décembre 2026 guide pas à pas quand des chroniques d'un projet se ressemblent, propose des couleurs communes et ne coupe plus les mots dans le titre d'une zone étroite. Les versions **3.9.1** (web) et **3.9.2** (bureau) de la veille corrigent les titres des zones et la hauteur des flèches. Sous Windows, la **3.9.2** permet de garder le connecteur de l’assistant IA ouvert pendant les mises à jour. La **3.9.0** du même jour simplifie les projets, le menu « Affichage » du graphe, les bulles et les préférences. La **3.8.0** du même jour permet, au bureau et sur le web, d'étendre une zone ou une flèche du graphe sur plusieurs catégories, et « Tout afficher » montre toute la chronique même quand l'axe du temps est étiré. La **3.7.0** du 28 décembre avait apporté les formes et les couleurs des annotations, leur masquage une par une et leur liste avec une synthèse. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
+La version **3.11.0** du 30 décembre 2026 refait les statistiques des projets (toutes les catégories avec part du temps et durée, transitions, statistiques conditionnelles à plusieurs conditions) et propose de réunir les catégories de même nom ou presque. La **3.10.0** du même jour guide pas à pas quand des chroniques d'un projet se ressemblent, propose des couleurs communes et ne coupe plus les mots dans le titre d'une zone étroite. Les versions **3.9.1** (web) et **3.9.2** (bureau) du 29 décembre corrigent les titres des zones et la hauteur des flèches. Sous Windows, la **3.9.2** permet de garder le connecteur de l’assistant IA ouvert pendant les mises à jour. La **3.9.0** du même jour simplifie les projets, le menu « Affichage » du graphe, les bulles et les préférences. La **3.8.0** du même jour permet, au bureau et sur le web, d'étendre une zone ou une flèche du graphe sur plusieurs catégories, et « Tout afficher » montre toute la chronique même quand l'axe du temps est étiré. La **3.7.0** du 28 décembre avait apporté les formes et les couleurs des annotations, leur masquage une par une et leur liste avec une synthèse. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
 Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 

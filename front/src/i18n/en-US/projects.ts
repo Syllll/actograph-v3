@@ -142,6 +142,7 @@ export default {
   effectReference: '{names} is counted in the statistics.',
   effectSecond:
     '{names} stays visible in the project, but is no longer counted in the statistics. | {names} stay visible in the project, but are no longer counted in the statistics.',
+  effectNames: 'If you put a removed chronicle back later, its names will have to be matched again.',
   effectRest: 'You will then have to answer for {names}.',
   effectUndo: 'You can undo this right afterwards.',
   saveAnswer_copy: 'Remove from the project',
@@ -179,7 +180,7 @@ export default {
   noProtocolHint:
     'Observables come from the protocol of your chronicles. Add chronicles to the project to see them here.',
   merged:
-    'Observables with the same name are counted together. When names differ, you decide. Your chronicles keep their own names.',
+    'Within a category, observables with the same name are counted together, unless they had different names at first: then, as when names differ, you decide. Your chronicles keep their own names.',
   kindsHint:
     'Continuous: lasts for some time (for example “Sitting”). Event-based: happens at one moment, with no duration (for example “Phone call”).',
   cancelLink: 'Undo',
@@ -195,7 +196,7 @@ export default {
   separate: 'Counted separately',
   link: 'Same thing as another?',
   match: '“{name}” means the same thing as…',
-  rejoin: 'Count all the observables with this name together again',
+  rejoin: 'Count everything with this name together again',
   reconsider: 'Ask again',
   undo: 'Stop counting them together',
   split: 'This name does not mean the same thing everywhere…',
@@ -262,6 +263,7 @@ export default {
   longestHint:
     'The longest period spent in the initial state without changing to another one. Example: 25 min is twenty-five minutes in a row.',
   lost: 'Changes without a return within this delay ({delay}): {count}. They are not counted in this time.',
+  lostEver: 'Changes without a return before the end of the session: {count}. They are not counted in this time.',
   whyCuts:
     'A transition is a direct change from one state to another in the same category. ActoGraph does not say whether it is an interruption: that is for you to judge. It measures the time between the change to the next state and the return to the initial state, if this return happens within the chosen delay. The median is the middle duration: half of the returns are faster, half are slower.',
   pair: 'Did they record the same thing?',
@@ -281,7 +283,7 @@ export default {
   whyAgree: 'The two chronicles are compared second by second. Two observers may also agree by chance: Cohen’s kappa takes this into account.',
   condition: 'Observable',
   whyCond:
-    'For each chronicle, ActoGraph keeps only the time when the conditions are met, then shows what happens during that time. A chronicle is left aside if its protocol lacks one of the chosen observables, or if the conditions are never met in it. The bar is the average of the others.',
+    'For each chronicle, ActoGraph keeps only the time when the conditions are met, then shows what happens during that time. A chronicle is left aside if its protocol lacks one of the chosen observables. If the conditions are never met in it, it counts as 0% in the first chart and is left out of the next ones. The bar is the average of the chronicles that are kept.',
   group: 'Group',
   cat: 'Category',
   observable: 'Observable',
@@ -324,7 +326,8 @@ export default {
   noEquivalent: 'absent from the other groups',
   fraction:
     '{n}/{size}: {n} chronicle out of {size} has this observable in its protocol. The mean only covers that one. | {n}/{size}: {n} chronicles out of {size} have this observable in their protocol. The mean only covers those.',
-  scope: 'Calculated for {n} chronicles out of {total}: those whose protocol contains these observables.',
+  scope:
+    'Calculated for {n} chronicle out of {total}: the one whose protocol contains these observables. | Calculated for {n} chronicles out of {total}: those whose protocol contains these observables.',
   condNote:
     '100% is the time when the conditions are met. If the total is lower, no reading of this category was in progress for part of that time.',
   partial:
@@ -354,7 +357,7 @@ export default {
   condCounts: 'Occurrences per hour, while the conditions are met',
   condNever: 'These conditions are never met in the chronicles that are counted.',
   condScope:
-    'Calculated for {n} chronicle out of {total}: the one whose protocol contains these observables and where the conditions are met at least once. | Calculated for {n} chronicles out of {total}: those whose protocol contains these observables and where the conditions are met at least once.',
+    'What follows is calculated for {n} chronicle out of {total}: the one whose protocol contains these observables and where the conditions are met at least once. | What follows is calculated for {n} chronicles out of {total}: those whose protocol contains these observables and where the conditions are met at least once.',
   fractionCond:
     '{n}/{size}: the mean covers {n} chronicle out of {size}. The protocol of the others does not contain this observable, or the conditions are never met in them. | {n}/{size}: the mean covers {n} chronicles out of {size}. The protocol of the others does not contain this observable, or the conditions are never met in them.',
   saySameSession: 'Say which chronicles record the same session',
@@ -380,7 +383,7 @@ export default {
   joinNothing: 'No other category can be joined with “{name}”. The reason is given below each one.',
   joinName: 'Which name should the project keep?',
   joinHint:
-    'Observables with the same name will be counted together. Your chronicles keep their own names, and you can undo this at any time.',
+    'Observables with the same name will be counted together. Your chronicles keep their own names, and you can count these categories separately again whenever you like.',
   joinWhyPick: 'Tick at least one category.',
   joinWhyName: 'Choose the name to keep.',
   joinSubmit: 'Join the categories | Join {n} categories',

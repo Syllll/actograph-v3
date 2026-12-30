@@ -62,12 +62,8 @@
   <template v-else-if="result">
     <stat-card>
       <h3 class="chart-title">{{ $t('projects.condTime') }}</h3>
-      <p class="note" data-testid="cond-scope">
-        {{ $t('projects.condScope', { n: result.n, total: counted }, result.n) }}
-      </p>
       <group-bars
         bare
-        fraction="projects.fractionCond"
         :rows="[{ code: '', groups: result.spanShares, beside: result.spans }]"
         :format="pct"
         unit="percent"
@@ -76,6 +72,9 @@
         data-testid="cond-time"
       />
     </stat-card>
+    <p v-if="rates.length && result.n < counted" class="note" data-testid="cond-scope">
+      {{ $t('projects.condScope', { n: result.n, total: counted }, result.n) }}
+    </p>
     <stat-card v-if="shares.length" :title="cat.name">
       <h3 class="chart-title">{{ $t('projects.timeInWhile') }}</h3>
       <group-bars

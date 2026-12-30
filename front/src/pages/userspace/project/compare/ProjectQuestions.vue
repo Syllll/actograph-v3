@@ -219,48 +219,28 @@ export default defineComponent({
       last.value = { text, settled, revision, undo: () => p.save(undo) };
       if (settled) answered.value++;
     }
-    async function answer(q: ProjectNameQuestion, yes: boolean) {
-      const keys: string[] = [];
-      for (const n of q.nodes) {
-        if (
-          !(await p.save({
-            link: { from: n.key, to: yes ? q.target.key : 'apart' },
-          }))
-        )
-          break;
-        keys.push(n.key);
-      }
-      const codes = quotedList(
-        q.nodes.filter((n) => keys.includes(n.key)).map((n) => n.name)
-      );
-      if (keys.length) {
-        const settled = keys.length === q.nodes.length;
-        if (settled) answered.value++;
-        last.value = {
-          settled,
-          revision: current.value?.revision,
-          async undo() {
-            for (const from of keys)
-              if (!(await p.save({ link: { from, to: null } }))) return false;
-            return true;
-          },
-          text: t(
-            yes ? 'compare.wordDone' : 'compare.wordKept',
-            { codes, target: q.target.name },
-            keys.length
-          ),
-        };
-      }
-    }
-    /** Categories or observables of the same name, or nearly. */
-    function matched({ text, settled, done: nodes }: MatchAnswer) {
+    /** Lines joined or kept apart: undoing gives back every decision of before. */
+    function matched({ text, before }: MatchAnswer) {
       last.value = {
         text,
-        settled,
+        settled: true,
         revision: current.value?.revision,
-        undo: () => matches.undo(nodes),
+        undo: () => p.save({ links: before }),
       };
-      if (settled) answered.value++;
+      answered.value++;
+    }
+    async function answer(q: ProjectNameQuestion, yes: boolean) {
+      const before = await matches.link(q.nodes, yes ? q.target.key : 'apart');
+      if (!before) return;
+      const codes = quotedList(q.nodes.map((n) => n.name));
+      matched({
+        before,
+        text: t(
+          yes ? 'compare.wordDone' : 'compare.wordKept',
+          { codes, target: q.target.name },
+          q.nodes.length
+        ),
+      });
     }
     async function undo() {
       const taken = done.value;

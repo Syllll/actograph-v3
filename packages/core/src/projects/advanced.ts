@@ -72,7 +72,8 @@ export function projectInterruptions(
         run = focus.has(s.code) ? run + o.time(s.end) - o.time(s.start) : 0;
         longest = Math.max(longest, run);
         if (s.code === cutBy && prev && focus.has(prev.code) && adjacent(prev, s)) {
-          const delay = (next.get(prev.code) ?? Infinity) - s.start;
+          // Several initial states count as one: the first of them to come back.
+          const delay = Math.min(...tracked.map((c) => next.get(c) ?? Infinity)) - s.start;
           const following = adjacent(s, after) ? after.code : null;
           while (
             eventIndex >= 0 &&
@@ -90,7 +91,7 @@ export function projectInterruptions(
             length: o.time(s.end) - o.time(s.start),
             back: counted(s.start, delay),
             next: following,
-            direct: following === prev.code,
+            direct: following !== null && focus.has(following),
           });
         }
         next.set(s.code, s.start);

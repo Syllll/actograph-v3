@@ -30,9 +30,15 @@ export function looseProjectName(name: string) {
     .join(' ');
 }
 
+/** Read once per version of the protocol: a window can compare hundreds of categories. */
+const owned = new WeakMap<ProjectNode[], Map<string, Set<number>>>();
+
 /** Chronicles of each line and of what is counted with it, second codings included. */
 function chroniclesOf(nodes: ProjectNode[]) {
+  const known = owned.get(nodes);
+  if (known) return known;
   const result = new Map<string, Set<number>>();
+  owned.set(nodes, result);
   for (const n of nodes) {
     const key = n.link && n.link !== 'apart' ? n.link : n.key;
     const ids = result.get(key) ?? new Set<number>();

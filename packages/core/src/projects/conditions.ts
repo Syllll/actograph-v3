@@ -139,6 +139,8 @@ export function projectConditions(
   check(conditions.every((c) => parents.has(c.code)));
   const target = new Set(category.codes.map((n) => n.key));
   const results = new Map<number, ReturnType<typeof measure>>();
+  // Conditions that never hold are a time of zero, not a missing one.
+  const spans = new Map<number, number>();
   for (const row of a.groups.flatMap((g) => g.items)) {
     if (!row.segments[key] || !conditions.every((c) => row.metrics[c.code])) continue;
     const result = measure(
@@ -149,6 +151,7 @@ export function projectConditions(
       operator,
       a.protocol.data.settings.includeSessionGaps,
     );
+    spans.set(row.observationId, result.span);
     if (result.span) results.set(row.observationId, result);
   }
   const line = (get: (r: ReturnType<typeof measure>, row: ProjectRow) => number | null) =>
@@ -177,9 +180,14 @@ export function projectConditions(
   return {
     /** Chronicles where the conditions hold at least once. */
     n: results.size,
-    /** Time during which they hold, in milliseconds and in percent of the observed time. */
-    spans: line((r) => r.span),
-    spanShares: line((r, row) => (row.duration ? (r.span / row.duration) * 100 : null)),
+    /** Time during which they hold, in milliseconds and in percent of the observed time.
+     * Zero where they never do. */
+    spans: projectLine(a.groups, (row) => spans.get(row.observationId)),
+    spanShares: projectLine(a.groups, (row) => {
+      const span = spans.get(row.observationId);
+      if (span === undefined) return undefined;
+      return row.duration ? (span / row.duration) * 100 : null;
+    }),
     lines,
   };
 }
