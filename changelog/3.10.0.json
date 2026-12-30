@@ -1,0 +1,49 @@
+{
+  "version": "3.10.0",
+  "date": "2026-12-30",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "Des projets plus faciles à préparer",
+    "summary": [
+      "Projets : ActoGraph vous guide pas à pas quand des chroniques se ressemblent, et vous aide à donner aux observables une couleur commune.",
+      "Graphe : le titre d’une zone étroite se lit sans mot coupé."
+    ],
+    "details": {
+      "added": [
+        "Couleurs communes, dans un projet : une fenêtre montre les observables qui n’ont pas la même couleur dans toutes les chroniques. Choisissez une couleur pour chacun, ou pour tous d’un coup. Le graphe de chaque chronique garde ses propres couleurs."
+      ],
+      "improved": [
+        "Chroniques notées en même temps : choisissez une réponse, cochez les chroniques concernées, puis répondez autrement pour les autres. Les chroniques aux mêmes relevés sont réunies à l’écran.",
+        "ActoGraph dit ce que votre réponse va changer avant que vous validiez, et vous pouvez l’annuler aussitôt.",
+        "Quand il reste plusieurs questions sur vos chroniques, ActoGraph indique où vous en êtes : « Question 1 sur 8 ».",
+        "Menu « Affichage » d’un projet : les observables de couleurs différentes sont signalés.",
+        "Sous Windows, si votre assistant IA a été relié à ActoGraph avant la version 3.9.2, il vous explique maintenant lui-même le réglage à changer pour ne plus être coupé à chaque mise à jour. Pour cela, quittez complètement l’assistant après la mise à jour, puis relancez-le."
+      ],
+      "fixed": [
+        "Dans une zone étroite du graphe, les mots du titre ne sont plus coupés en deux. Le titre dépasse à droite, ou s’écrit à la verticale quand une autre zone est juste à côté. Les images exportées suivent la même règle."
+      ]
+    }
+  },
+  "en": {
+    "title": "Projects that are easier to prepare",
+    "summary": [
+      "Projects: ActoGraph guides you step by step when chronicles look alike, and helps you give observables a common color.",
+      "Graph: the title of a narrow zone reads without any word cut in two."
+    ],
+    "details": {
+      "added": [
+        "Common colors, in a project: a window shows the observables that do not have the same color in every chronicle. Choose a color for each one, or for all at once. The graph of each chronicle keeps its own colors."
+      ],
+      "improved": [
+        "Chronicles recorded at the same time: choose an answer, tick the chronicles it is about, then answer differently for the others. Chronicles with the same readings are shown together.",
+        "ActoGraph says what your answer will change before you confirm, and you can undo it right away.",
+        "When there are several questions about your chronicles, ActoGraph shows where you are: “Question 1 of 8”.",
+        "“Display” menu of a project: observables with different colors are marked.",
+        "On Windows, if your AI assistant was connected to ActoGraph before version 3.9.2, it now tells you itself which setting to change so that updates no longer disconnect it. For this, quit the assistant completely after the update, then start it again."
+      ],
+      "fixed": [
+        "In a narrow zone of the graph, the words of the title are no longer cut in two. The title extends to the right, or is written vertically when another zone is right next to it. Exported images follow the same rule."
+      ]
+    }
+  }
+}
