@@ -24,8 +24,10 @@ const {
   randomBytes,
   timingSafeEqual,
 } = require('node:crypto');
-const { readFileSync } = require('node:fs');
+const { spawn } = require('node:child_process');
+const { existsSync, readFileSync } = require('node:fs');
 const http = require('node:http');
+const path = require('node:path');
 
 const KEY = (process.env.ACTOGRAPH_MCP_KEY || '').trim();
 const ENDPOINT_FILE = process.env.ACTOGRAPH_MCP_ENDPOINT_FILE || '';
@@ -509,21 +511,71 @@ async function handle(line) {
   }
 }
 
-// AppImage lancé sans FUSE : la liste des fichiers extraits sort sur stdout,
-// coupée au milieu d'une ligne. La suivante doit rester lisible.
-if (process.execPath.includes('/appimage_extracted_')) {
-  process.stdout.write('\n');
+/** Exécutable livré à côté de ce script sous Windows (`installMcpRuntime`). */
+const STANDALONE = 'actograph-mcp-node.exe';
+const HANDED_OVER = 'ACTOGRAPH_MCP_HANDED_OVER';
+
+/**
+ * Sous Windows, une configuration d'avant la 3.9.2 lance ce pont avec
+ * l'exécutable d'ActoGraph, que l'installateur ferme à chaque mise à jour. Le
+ * pont passe alors la main à l'exécutable livré à côté de lui, qui hérite de
+ * stdin et de stdout : l'assistant reste relié à lui quand l'installateur ferme
+ * ce processus-ci, puisque ses deux flux restent ouverts. Aucun réglage de
+ * l'assistant n'est à changer.
+ *
+ * Rend faux quand il n'y a pas lieu ; appelle `alone` si l'exécutable ne
+ * démarre pas, avant d'avoir lu quoi que ce soit.
+ */
+function handOver(alone) {
+  const runtime = path.join(__dirname, STANDALONE);
+  if (
+    process.platform !== 'win32' ||
+    process.env[HANDED_OVER] ||
+    path.basename(process.execPath).toLowerCase() === STANDALONE ||
+    !existsSync(runtime)
+  ) {
+    return false;
+  }
+  const env = { ...process.env, [HANDED_OVER]: '1' };
+  delete env.ELECTRON_RUN_AS_NODE;
+  let child;
+  try {
+    child = spawn(runtime, [__filename], {
+      stdio: 'inherit',
+      env,
+      windowsHide: true,
+    });
+  } catch {
+    return false;
+  }
+  child.once('error', () => {
+    log('the standalone runtime did not start: running in this process');
+    alone();
+  });
+  // Fermé par l'assistant (fin de stdin) : ce processus-ci s'arrête avec lui.
+  child.once('exit', (code) => process.exit(code ?? 0));
+  return true;
 }
 
-// Pas de `readline` : il coupe aussi aux séparateurs U+2028 et U+2029, permis
-// tels quels dans du JSON et fréquents dans un texte collé.
-let pending = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => {
-  const lines = (pending + chunk).split('\n');
-  pending = lines.pop();
-  for (const line of lines) if (line.trim()) void handle(line);
-});
-// Le client a fermé son côté : plus personne ne lira les réponses.
-process.stdout.on('error', () => process.exit(0));
-setInterval(watch, CHECK_INTERVAL).unref();
+function start() {
+  // AppImage lancé sans FUSE : la liste des fichiers extraits sort sur stdout,
+  // coupée au milieu d'une ligne. La suivante doit rester lisible.
+  if (process.execPath.includes('/appimage_extracted_')) {
+    process.stdout.write('\n');
+  }
+
+  // Pas de `readline` : il coupe aussi aux séparateurs U+2028 et U+2029, permis
+  // tels quels dans du JSON et fréquents dans un texte collé.
+  let pending = '';
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', (chunk) => {
+    const lines = (pending + chunk).split('\n');
+    pending = lines.pop();
+    for (const line of lines) if (line.trim()) void handle(line);
+  });
+  // Le client a fermé son côté : plus personne ne lira les réponses.
+  process.stdout.on('error', () => process.exit(0));
+  setInterval(watch, CHECK_INTERVAL).unref();
+}
+
+if (!handOver(start)) start();

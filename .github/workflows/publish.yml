@@ -453,7 +453,7 @@ jobs:
         working-directory: front
         env:
           ACTOGRAPH_MCP_RESOURCES: dist/electron/Packaged/win-unpacked/resources/src-electron/extra-resources/api
-        run: yarn test --runInBand src-electron/__tests__/mcp-launch.test.ts
+        run: yarn test --runInBand src-electron/__tests__/mcp-launch.test.ts src-electron/__tests__/mcp-handover.test.ts
 
       - name: Verify Windows code signature
         if: matrix.os == 'windows-latest'
