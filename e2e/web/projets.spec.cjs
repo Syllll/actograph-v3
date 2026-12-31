@@ -1210,7 +1210,8 @@ test('les statistiques d’une chronique gardent leurs diagrammes après celles 
   const drawn = async () => {
     await expect(charts).toHaveCount(2);
     for (const chart of await charts.all()) {
-      await expect.poll(async () => (await chart.boundingBox())?.height ?? 0).toBe(400);
+      // Firefox can report 400.00006.
+      await expect.poll(async () => Math.round((await chart.boundingBox())?.height ?? 0)).toBe(400);
       await expect.poll(() => chart.locator('canvas').first().evaluate(canvas =>
         canvas.width > 0 && canvas.height > 0
         && canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value > 0)
