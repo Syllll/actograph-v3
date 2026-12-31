@@ -40,7 +40,7 @@ const PARCOURS = {
 
 async function importFile(page, file) {
   const imported = page.waitForResponse(response =>
-    response.url().endsWith('/observations/import') && response.request().method() === 'POST');
+    new URL(response.url()).pathname.endsWith('/observations/import') && response.request().method() === 'POST');
   const [picker] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByText('Importer depuis un fichier', { exact: true })

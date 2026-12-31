@@ -48,7 +48,7 @@ test('réimporte les chroniques, les protocoles CSV et les classeurs Excel tél�
   expect(exported.content.observation.name).toMatch(/Test/);
   expect(exported.content.protocol.items).toHaveLength(4);
 
-  const importedAgain = page.waitForResponse((response) => response.url().endsWith('/observations/import') && response.request().method() === 'POST');
+  const importedAgain = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/observations/import') && response.request().method() === 'POST');
   await chooseFile(page, importButton, exported.file);
   expect((await importedAgain).status()).toBe(201);
   const roundTrip = await exportChronicle(page, testInfo, 'round-trip.jchronic');
