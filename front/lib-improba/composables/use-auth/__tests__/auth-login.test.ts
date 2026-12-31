@@ -65,4 +65,11 @@ describe('login navigation during desktop startup', () => {
     await auth.methods.login('user', 'password');
     expect(router.push).toHaveBeenCalledWith('/');
   });
+
+  test('returns to the startup page, which signs the local user in again', async () => {
+    await auth.methods.login('user', 'password', { redirect: false });
+    auth.methods.logout();
+    expect(localStorage.getItem('token')).toBeNull();
+    expect(router.push).toHaveBeenCalledWith({ name: 'gateway' });
+  });
 });

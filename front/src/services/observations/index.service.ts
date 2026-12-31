@@ -4,6 +4,7 @@ import {
   PaginationOptions,
   PaginationResponse,
 } from '@lib-improba/utils/pagination.utils';
+import { getLocalTimeZone } from '@actograph/core';
 import { IUser } from '@services/users/user.interface';
 import { IObservation, ObservationModeEnum } from './interface';
 import { IChronicExport } from './export.interface';
@@ -154,6 +155,9 @@ export const observationService: IObservationService = {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
+      // Un fichier .chronic ne note que l'heure de l'horloge : le serveur la lit
+      // dans le fuseau de l'utilisateur, pas dans le sien.
+      params: { timeZone: getLocalTimeZone() },
       // L'import peut véhiculer de gros fichiers (jusqu'à 300MB côté API) :
       // on désactive le timeout global pour ne pas couper un upload long.
       timeout: 0,

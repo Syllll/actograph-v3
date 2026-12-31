@@ -361,6 +361,7 @@ export class ObservationController extends BaseController {
   async importObservation(
     @Req() req: any,
     @UploadedFile() file: Express.Multer.File,
+    @Query('timeZone') timeZone?: string,
   ): Promise<Observation> {
     const user = req.user;
 
@@ -387,6 +388,7 @@ export class ObservationController extends BaseController {
       fileContent,
       file.originalname,
       user.id,
+      timeZone,
     );
 
     return observation;

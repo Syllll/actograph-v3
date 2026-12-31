@@ -92,6 +92,8 @@ export function configureDesktopTest(envPath: string | undefined): string {
     ADMINUSER_PASSWORD: '',
     SENDGRID_API_KEY: '',
     JWT_SECRET: token,
+    // 30 jours, comme la version officielle : une longue veille garde la session.
+    JWT_REFRESH_GRACE_PERIOD_SECONDS: '2592000',
     UPLOAD_FOLDER: uploads,
     PUBLIC_UPLOADS_FOLDER: uploads,
     TMPDIR: temporary,

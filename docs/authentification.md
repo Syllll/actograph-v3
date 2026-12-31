@@ -23,7 +23,7 @@ Les appels métier portent `Authorization: Bearer <token>`. L'API signe les JWT 
 
 `attemptLogin` conserve un repli de compatibilité vers l'ancien cookie nommé `APP_NAME`, puis écrit le token renouvelé dans localStorage. La déconnexion retire la clé `token`, supprime l'ancien cookie et arrête le timer de refresh.
 
-Le refresh intervient au rétablissement de la session, dans le parcours des intercepteurs et via un timer proactif de **25 minutes**. Un échec de refresh silencieux ne déconnecte pas immédiatement sur une erreur transitoire. L'intercepteur traite les erreurs d'authentification des requêtes. Les mots de passe locaux sont hashés avec `bcryptjs`, 10 rounds.
+Le refresh intervient au rétablissement de la session, dans le parcours des intercepteurs et via un timer proactif de **25 minutes**. Un échec de refresh silencieux ne déconnecte pas immédiatement sur une erreur transitoire. L'intercepteur traite les erreurs d'authentification des requêtes : celles qui sont refusées en même temps, par exemple au réveil de l'ordinateur, attendent un seul renouvellement, puis repartent. Si la session ne peut pas être renouvelée, l'application revient à sa page de démarrage, qui reconnecte l'utilisateur local. Les mots de passe locaux sont hashés avec `bcryptjs`, 10 rounds.
 
 <a id="version-web-étudiante"></a>
 

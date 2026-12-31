@@ -17,24 +17,31 @@ function isInsideUrls(url: string, urls: string[]) {
   return false;
 }
 
-// Garde-fou contre les boucles de rafraîchissement : un seul refresh à la fois
-// pour éviter de lancer plusieurs attemptLogin en parallèle sur des 401 multiples.
-let isRefreshing = false;
+const LOGIN_REFRESH_TIME_MS = 1000 * 60 * 30; // 30 min
 
-async function tryToRefreshLoginToken(user: any, auth: any) {
-  const loginRefreshTime = 1000 * 60 * 30; // 30 min
+// Un seul renouvellement à la fois : les requêtes parties en même temps, par
+// exemple au réveil de l'ordinateur, attendent toutes le même.
+let pendingRefresh: Promise<void> | null = null;
 
-  const lastLoginDate = new Date(user.loginDate);
-  // console.log(new Date().getTime() - lastLoginDate.getTime())
-  if (new Date().getTime() - lastLoginDate.getTime() >= loginRefreshTime) {
-    // Silencieux : un échec transitoire (backend brièvement occupé) ne doit pas
-    // déconnecter l'utilisateur. L'intercepteur 401 gérera la déconnexion si une
-    // vraie requête authentifiée échoue ensuite.
-    try {
-      await auth.methods.attemptLogin(false, { silent: true });
-    } catch (err: any) {
-      console.warn('Proactive token refresh failed:', err);
+function refreshLogin(auth: any): Promise<void> {
+  pendingRefresh ??= Promise.resolve(auth.methods.attemptLogin(true)).finally(
+    () => {
+      pendingRefresh = null;
     }
+  );
+  return pendingRefresh;
+}
+
+async function tryToRefreshLoginToken(auth: any) {
+  const lastLogin = new Date(auth.sharedState.loginDate).getTime();
+  if (Date.now() - lastLogin < LOGIN_REFRESH_TIME_MS) return;
+  // Silencieux : un échec transitoire (backend brièvement occupé) ne doit pas
+  // déconnecter l'utilisateur. L'intercepteur 401 gérera la déconnexion si une
+  // vraie requête authentifiée échoue ensuite.
+  try {
+    await refreshLogin(auth);
+  } catch (err: any) {
+    console.warn('Proactive token refresh failed:', err);
   }
 }
 
@@ -69,12 +76,12 @@ export const init = async (auth: { methods: any; sharedState: any }) => {
       if (
         user &&
         token &&
-        user.loginDate &&
+        auth.sharedState.loginDate &&
         request.method !== 'OPTIONS' &&
         request.url &&
         !isInsideUrls(request.url, urlsThatDoNotTriggerLoginRefresh)
       ) {
-        await tryToRefreshLoginToken(user, auth);
+        await tryToRefreshLoginToken(auth);
         // After refresh, ensure the token is still in headers
         const refreshedToken = localStorage.getItem('token');
         if (refreshedToken) {
@@ -108,25 +115,22 @@ export const init = async (auth: { methods: any; sharedState: any }) => {
         is401 &&
         !isAuthUrl &&
         error?.config &&
-        !error.config._retriedAfterRefresh &&
-        !isRefreshing
+        !error.config._retriedAfterRefresh
       ) {
         error.config._retriedAfterRefresh = true;
-        isRefreshing = true;
         try {
-          await auth.methods.attemptLogin(true);
-          const refreshedToken = localStorage.getItem('token');
-          if (refreshedToken) {
-            error.config.headers = error.config.headers || {};
-            error.config.headers.Authorization = 'Bearer ' + refreshedToken;
-          }
-          isRefreshing = false;
-          return axiosInstance.request(error.config);
-        } catch (refreshError: any) {
-          isRefreshing = false;
-          auth.methods.logout();
+          await refreshLogin(auth);
+        } catch {
+          // Une seule déconnexion, même si plusieurs requêtes attendaient.
+          if (localStorage.getItem('token')) auth.methods.logout();
           return Promise.reject(error);
         }
+        const refreshedToken = localStorage.getItem('token');
+        if (refreshedToken) {
+          error.config.headers = error.config.headers || {};
+          error.config.headers.Authorization = 'Bearer ' + refreshedToken;
+        }
+        return axiosInstance.request(error.config);
       }
 
       return Promise.reject(error);

@@ -93,7 +93,7 @@ const observation = await importService.importFromFile(filePath);
 
 L'API détecte le format, parse et normalise la chronique, puis crée observation, protocole et relevés avec de nouveaux IDs, dans une seule transaction : un import refusé ne laisse rien. Un relevé sans date lisible fait refuser le fichier, avec le nom du relevé. L'import se fait pour l'utilisateur local connecté. Le frontend recharge l'observation importée.
 
-Pour le format V1, le parser partagé se trouve dans `packages/core/src/import/chronic-v1/`. Les clés techniques provenant du fichier sont transformées en éléments du protocole et relevés V3. Ne pas présenter le format V1 comme du JSON, ni tenter une lecture texte de son contenu binaire.
+Pour le format V1, le parser partagé se trouve dans `packages/core/src/import/chronic-v1/`. Les clés techniques provenant du fichier sont transformées en éléments du protocole et relevés V3. Ne pas présenter le format V1 comme du JSON, ni tenter une lecture texte de son contenu binaire. Il note l'heure affichée par l'horloge, sans fuseau : l'interface envoie celui de l'utilisateur dans le paramètre `timeZone` de la requête, car le serveur web tourne en UTC. Les durées du chronomètre se lisent sans fuseau.
 
 La route HTTP et le traitement d'import acceptent un `File` fourni par un client web. `importService.importFromFile` utilise les dialogues et la lecture native d'Electron.
 

@@ -138,7 +138,8 @@ export const useAuth = (router: Router) => {
     logout(revoke = true) {
       if (isWeb) return webAuth.logout(revoke);
       removeCurrentUser();
-      router.push({ name: 'home' });
+      // La page de démarrage reconnecte l'utilisateur local.
+      router.push({ name: 'gateway' });
     },
     async create(username: string, password: string) {
       const input = {
