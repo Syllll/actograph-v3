@@ -3,7 +3,7 @@
  * Manages statistics data and calculations for observations
  */
 
-import { reactive, computed, watch } from 'vue';
+import { reactive, computed, effectScope, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useObservation } from 'src/composables/use-observation';
 import { statisticsService } from '@services/observations/statistics.service';
@@ -44,7 +44,17 @@ const sharedState = reactive({
 
 let statisticsObservationWatchRegistered = false;
 
+type StatisticsKind = 'generalStatistics' | 'categoryStatistics' | 'conditionalStatistics';
+/** Dernière demande de chaque sorte : une réponse plus ancienne, arrivée en retard, est ignorée. */
+const latestRequest: Record<StatisticsKind, number> = {
+  generalStatistics: 0, categoryStatistics: 0, conditionalStatistics: 0,
+};
+let requestCount = 0;
+let runningRequests = 0;
+
 const resetStatisticsCache = () => {
+  // Les calculs en cours portent sur la chronique précédente.
+  for (const kind of Object.keys(latestRequest) as StatisticsKind[]) latestRequest[kind] = ++requestCount;
   sharedState.generalStatistics = null;
   sharedState.categoryStatistics = null;
   sharedState.conditionalStatistics = null;
@@ -111,14 +121,13 @@ export const useStatistics = () => {
 
   if (!statisticsObservationWatchRegistered) {
     statisticsObservationWatchRegistered = true;
-    watch(
+    // Hors du composant appelant : sinon la surveillance s'arrête en quittant la page.
+    effectScope(true).run(() => watch(
       () => observation.sharedState.currentObservation?.id,
-      (observationId, previousObservationId) => {
-        if (observationId !== previousObservationId) {
-          resetStatisticsCache();
-        }
-      },
-    );
+      resetStatisticsCache,
+      // Tout de suite : un calcul demandé pour la nouvelle chronique vient après.
+      { flush: 'sync' },
+    ));
   }
 
   /**
@@ -152,93 +161,57 @@ export const useStatistics = () => {
     if (shownConditionalRequest) await methods.loadConditionalStatistics(shownConditionalRequest);
   };
 
+  /** Lance un calcul pour la chronique ouverte et garde sa réponse si rien ne l'a remplacé depuis. */
+  const load = async <K extends StatisticsKind>(
+    kind: K,
+    request: (observationId: number) => Promise<(typeof sharedState)[K]>,
+  ): Promise<void> => {
+    const observationId = observation.sharedState.currentObservation?.id;
+    if (!observationId) throw new Error('No observation loaded');
+    const ticket = ++requestCount;
+    latestRequest[kind] = ticket;
+    runningRequests++;
+    sharedState.loading = true;
+    sharedState.error = null;
+    try {
+      const result = await request(observationId);
+      if (latestRequest[kind] === ticket) sharedState[kind] = result;
+    } catch (error) {
+      if (latestRequest[kind] === ticket) {
+        sharedState.error = error instanceof Error ? error.message : 'Unknown error';
+      }
+      throw error;
+    } finally {
+      sharedState.loading = --runningRequests > 0;
+    }
+  };
+
   const methods = {
     /**
      * Load general statistics
      */
-    loadGeneralStatistics: async () => {
-      const currentObservation = observation.sharedState.currentObservation;
-      if (!currentObservation?.id) {
-        throw new Error('No observation loaded');
-      }
-
-      try {
-        sharedState.loading = true;
-        sharedState.error = null;
-
-        sharedState.generalStatistics = await statisticsService.getGeneralStatistics(
-          currentObservation.id,
-          pausesCounted.value,
-          sessionGapsCounted.value,
-        );
-      } catch (error) {
-        sharedState.error =
-          error instanceof Error ? error.message : 'Unknown error';
-        throw error;
-      } finally {
-        sharedState.loading = false;
-      }
-    },
+    loadGeneralStatistics: () => load('generalStatistics', (id) =>
+      statisticsService.getGeneralStatistics(id, pausesCounted.value, sessionGapsCounted.value)),
 
     /**
      * Load category statistics
      */
-    loadCategoryStatistics: async (categoryId: string) => {
-      const currentObservation = observation.sharedState.currentObservation;
-      if (!currentObservation?.id) {
-        throw new Error('No observation loaded');
-      }
-
-      try {
-        sharedState.loading = true;
-        sharedState.error = null;
-        sharedState.lastCategoryId = categoryId;
-
-        sharedState.categoryStatistics = await statisticsService.getCategoryStatistics(
-          currentObservation.id,
-          categoryId,
-          pausesCounted.value,
-          sessionGapsCounted.value,
-        );
-      } catch (error) {
-        sharedState.error =
-          error instanceof Error ? error.message : 'Unknown error';
-        throw error;
-      } finally {
-        sharedState.loading = false;
-      }
-    },
+    loadCategoryStatistics: (categoryId: string) => load('categoryStatistics', (id) => {
+      sharedState.lastCategoryId = categoryId;
+      return statisticsService.getCategoryStatistics(
+        id, categoryId, pausesCounted.value, sessionGapsCounted.value,
+      );
+    }),
 
     /**
      * Load conditional statistics
      */
-    loadConditionalStatistics: async (
-      request: IConditionalStatisticsRequest,
-    ) => {
-      const currentObservation = observation.sharedState.currentObservation;
-      if (!currentObservation?.id) {
-        throw new Error('No observation loaded');
-      }
-
-      try {
-        sharedState.loading = true;
-        sharedState.error = null;
-        sharedState.lastConditionalRequest = request;
-
-        sharedState.conditionalStatistics = await statisticsService.getConditionalStatistics(
-          currentObservation.id,
-          request,
-          pausesCounted.value,
-          sessionGapsCounted.value,
-        );
-      } catch (error) {
-        sharedState.error =
-          error instanceof Error ? error.message : 'Unknown error';
-        throw error;
-      } finally {
-        sharedState.loading = false;
-      }
-    },
+    loadConditionalStatistics: (request: IConditionalStatisticsRequest) => load('conditionalStatistics', (id) => {
+      sharedState.lastConditionalRequest = request;
+      return statisticsService.getConditionalStatistics(
+        id, request, pausesCounted.value, sessionGapsCounted.value,
+      );
+    }),
 
     /** Compte ou exclut les pauses, puis recalcule ce qui est affiché. */
     setPausesCounted: async (counted: boolean) => {

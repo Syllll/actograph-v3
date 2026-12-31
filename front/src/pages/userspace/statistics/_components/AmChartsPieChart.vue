@@ -164,24 +164,6 @@ export default defineComponent({
       });
     };
 
-    const updateChart = () => {
-      if (!chart || !root || !hasData.value) {
-        createChart();
-        return;
-      }
-
-      const series = chart.series.getIndex(0) as am5percent.PieSeries | undefined;
-      if (series) {
-        series.data.setAll(props.data);
-
-        // Update legend
-        const legend = chart.children.getIndex(0) as am5.Legend | undefined;
-        if (legend) {
-          legend.data.setAll(series.dataItems);
-        }
-      }
-    };
-
     const refreshChartIfVisible = () => {
       if (!isElementVisible(chartContainer.value)) {
         return;
@@ -207,33 +189,8 @@ export default defineComponent({
       disposeChart();
     });
 
-    watch(
-      () => props.data,
-      () => {
-        updateChart();
-      },
-      { deep: true }
-    );
-
-    watch(
-      () => props.colors,
-      () => {
-        if (chart && root) {
-          const series = chart.series.getIndex(0) as am5percent.PieSeries | undefined;
-          if (series && props.colors.length > 0) {
-            const colorSet = am5.ColorSet.new(root, {
-              colors: props.colors.map((color) => am5.color(color)),
-            });
-            series.set('colors', colorSet);
-          }
-        }
-      },
-      { deep: true }
-    );
-
-    watch(locale, () => {
-      updateChart();
-    });
+    // Redrawn as a whole: slices, colors and legend always describe the same data.
+    watch([() => props.data, () => props.colors, locale], createChart, { deep: true });
 
     return {
       t,

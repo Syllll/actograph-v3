@@ -143,13 +143,16 @@ export default defineComponent({
       },
     };
 
+    // Une première catégorie est toujours montrée. D'une chronique à l'autre, cette vue
+    // peut rester en place, et le protocole arrive avant la chronique elle-même.
     watch(
-      categoryOptions,
-      (options) => {
-        if (options.length > 0 && !state.selectedCategoryId) {
-          state.selectedCategoryId = options[0].value;
-          methods.loadCategoryStatistics();
-        }
+      [categoryOptions, () => observation.sharedState.currentObservation?.id] as const,
+      ([options, observationId], [, previousId]) => {
+        if (!observationId) return;
+        const known = options.some(({ value }) => value === state.selectedCategoryId);
+        if (known && observationId === previousId) return;
+        if (!known) state.selectedCategoryId = options[0]?.value ?? null;
+        void methods.loadCategoryStatistics();
       },
       { immediate: true },
     );

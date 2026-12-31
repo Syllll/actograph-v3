@@ -2,7 +2,7 @@
   <DPage>
     <template #header><project-header /></template>
     <project-empty v-if="!view.rows.length" icon="mdi-chart-box-outline" />
-    <div v-else class="statistics-workspace fit column no-wrap relative-position">
+    <div v-else class="statistics-workspace project-statistics fit column no-wrap relative-position">
       <div class="row items-center justify-between statistics-toolbar">
         <q-tabs
           v-model="tab"
@@ -289,7 +289,9 @@ export default defineComponent({
   padding-left: 40px;
   color: var(--text-muted);
 }
-.statistics-workspace {
+// Not scoped, for the panels: these rules stay loaded when the user leaves this page. Under
+// `.statistics-workspace`, also on the page of a chronicle, they emptied its charts.
+.project-statistics {
   .statistics-toolbar {
     flex-shrink: 0;
     min-height: 40px;
