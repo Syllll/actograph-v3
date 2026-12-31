@@ -1219,6 +1219,14 @@ test('les statistiques d’une chronique gardent leurs diagrammes après celles 
   };
   await page.getByRole('tab', { name: 'Par catégorie' }).click();
   await drawn();
+  // The page stays in place from one chronicle to the next.
+  for (const [button, name, observable] of [['suivante', 'Soir', 'Déchiffrer'], ['précédente', 'Matin', 'Lire']]) {
+    const loaded = page.waitForResponse(r => /\/statistics\/.*category/i.test(r.url()) && r.ok());
+    await page.getByRole('button', { name: 'Chronique ' + button }).click();
+    await expect(page.getByTestId('chronicle-header')).toContainText(name);
+    expect(JSON.stringify(await (await loaded).json())).toContain(observable);
+    await drawn();
+  }
   await page.getByRole('tab', { name: 'Statistiques conditionnelles' }).click();
   await page.locator('.q-tab-panel .q-select').first().click();
   await page.getByRole('option', { name: 'Activité' }).click();

@@ -2,7 +2,7 @@
  * Réglages « Compter les pauses » et « Compter le temps entre les séances » :
  * lus dans la chronique, transmis au calcul, enregistrés dans sa `meta`.
  */
-import { reactive } from 'vue';
+import { effectScope, nextTick, reactive } from 'vue';
 import { ReadingTypeEnum } from '@actograph/core';
 
 const mockGeneral = jest.fn().mockResolvedValue({ totalDuration: 0, categories: [] });
@@ -134,5 +134,47 @@ describe('useStatistics : temps entre les séances', () => {
     expect(statistics.methods.describeSetAsideTime(category))
       .toEqual(['statisticsUi.pausesCountedCaption', 'statisticsUi.sessionGapsExcludedCaption']);
     expect(statistics.methods.describeSetAsideTime({ pauseDuration: 0 })).toEqual([]);
+  });
+});
+
+describe('useStatistics : réponses en retard', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockObservation.sharedState.currentObservation = { id: 7, meta: undefined };
+  });
+  const later = () => {
+    let send: (value: unknown) => void = () => undefined;
+    const answer = new Promise((resolve) => { send = resolve; });
+    return { answer, send };
+  };
+
+  it('garde la dernière catégorie demandée, quel que soit l’ordre des réponses', async () => {
+    const { methods, sharedState } = useStatistics();
+    const [first, second] = [later(), later()];
+    mockCategory.mockReturnValueOnce(first.answer).mockReturnValueOnce(second.answer);
+    const loads = [methods.loadCategoryStatistics('a'), methods.loadCategoryStatistics('b')];
+    second.send({ categoryId: 'b', observables: [] });
+    await loads[1];
+    expect(sharedState.loading).toBe(true);
+    first.send({ categoryId: 'a', observables: [] });
+    await loads[0];
+    expect(sharedState.loading).toBe(false);
+    expect(sharedState.categoryStatistics?.categoryId).toBe('b');
+  });
+
+  it('oublie la chronique précédente, même après la fermeture de la page qui surveillait', async () => {
+    const scope = effectScope();
+    const { methods, sharedState } = scope.run(() => useStatistics())!;
+    await methods.loadCategoryStatistics('c');
+    const slow = later();
+    mockGeneral.mockReturnValueOnce(slow.answer);
+    const load = methods.loadGeneralStatistics();
+    scope.stop();
+    mockObservation.sharedState.currentObservation = { id: 8, meta: undefined };
+    await nextTick();
+    slow.send({ totalDuration: 1, categories: [] });
+    await load;
+    expect(sharedState.categoryStatistics).toBeNull();
+    expect(sharedState.generalStatistics).toBeNull();
   });
 });
