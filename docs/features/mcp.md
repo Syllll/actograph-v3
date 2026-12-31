@@ -240,7 +240,7 @@ Pour une catégorie continue, envoyer sa clé dans `category` et choisir une ana
 |---|---|
 | `after` | Ce qui suit immédiatement le code choisi, proportions de 0 à 1 |
 | `condition` | Parts du temps pendant un état d’une autre catégorie |
-| `cutBy` et `tracked` | Interruptions des états suivis et reprises |
+| `cutBy` et `tracked` | Transitions : passages des états suivis (`tracked`, état initial) à l’état `cutBy` (état suivant), et retours dans les cinq minutes |
 | `second` et éventuellement `tolerance` | Accord avec le second codage désigné par son identifiant de chronique, tolérance de 0 à 60 secondes. Un kappa indéfini vaut `null` |
 
 `export_project` remet le fichier [`.jproject`](projets.md#fichier-et-transactions) en texte, dans le dossier du bureau ou par lien web selon sa taille. Comme pour `export_chronicle`, les chemins vidéo locaux sont retirés. Rattacher les vidéos après import.

@@ -2,7 +2,7 @@
 
 ActoGraph sert à observer une activité humaine et à l'analyser : on prépare une grille d'observation, on relève ce qui se passe en direct, sur une vidéo ou d'après des notes, puis on obtient un graphe d'activité et des statistiques. Il s'adresse aux ergonomes, aux chercheurs, aux enseignants et aux étudiants.
 
-Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.10.0** du 30 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
+Cette page décrit les fonctionnalités de `main`. La version officielle du bureau et du web est la **3.11.0** du 31 décembre 2026. Le logiciel de bureau se télécharge sur [actograph.io](https://actograph.io/fr/download).
 
 - [Les mots du produit](#les-mots-du-produit)
 - [Les types de chronique](#les-types-de-chronique)
@@ -61,8 +61,8 @@ Pour voir ensemble, le menu du projet dit **Vue d’ensemble** et **Chroniques**
 
 - **Comparaison** est la page d’arrivée. Vous choisissez l’observable qui vous intéresse, puis ActoGraph écrit ce que vous avez noté dans chaque groupe (par exemple : « Assis » occupe 5 % du temps avant le changement, contre 56 % après), place un point par chronique et explique comment lire ces chiffres, sans verdict. Les graphes de chaque chronique sont à côté, chacune avec l’apparence de son propre graphe. **Changer de comparaison** rouvre les situations proposées sans perdre les rangements déjà faits.
 - **Groupes** montre les groupes du projet. Au départ ils sont vides : vous y ajoutez des chroniques, ou vous demandez de l’aide pour ranger d’après le nom, l’heure, le jour ou la date d’un changement, en voyant un aperçu avant d’accepter. Seules les chroniques que vous cochez changent de groupe. Quand des chroniques couvrent la même période, ActoGraph demande de quoi il s’agit : la même séance notée par deux observateurs, des situations différentes, ou une copie ajoutée par erreur. À partir de trois chroniques, vous répondez pas à pas : une réponse, les chroniques concernées, puis les autres. ActoGraph dit ce que la réponse va changer avant que vous validiez, et vous pouvez l’annuler aussitôt. Quand la même séance a été notée par plusieurs observateurs, vous choisissez la chronique comptée dans les statistiques. Les autres restent visibles et servent à voir si les observateurs ont noté la même chose.
-- **Observables** réunit les observables qui portent le même nom. Si les noms diffèrent, c’est vous qui décidez : ActoGraph pose une question, ne rapproche rien tout seul, et vous pouvez séparer des homonymes ou garder un observable à part.
-- **Statistiques** donne le même poids à chaque chronique. Un observable prévu mais jamais relevé vaut zéro. Si le protocole ne le prévoit pas, la chronique reste hors de cette moyenne. Une seule liste, **Comparer selon**, change la comparaison ou en prépare une autre. Les observables suivent l’ordre du protocole ou, au choix, le plus grand écart d’abord, et les groupes restent lisibles à dix ou vingt. On peut examiner les interruptions, les enchaînements, les activités simultanées et l’accord entre deux observateurs, puis exporter les tableaux en CSV ou Excel.
+- **Observables** réunit les observables qui portent le même nom. Si les noms diffèrent, c’est vous qui décidez : ActoGraph pose une question, ne rapproche rien tout seul, et vous pouvez séparer des homonymes ou garder un observable à part. Les catégories aux noms proches, ou devenues identiques après un renommage, font l’objet d’une question avant les observables. **Réunir avec une autre catégorie…** en réunit plusieurs d’un coup sous le nom que vous choisissez, et dit pourquoi quand c’est impossible.
+- **Statistiques** donne le même poids à chaque chronique. Un observable prévu mais jamais relevé vaut zéro. Si le protocole ne le prévoit pas, la chronique reste hors de cette moyenne. Une seule liste, **Comparer selon**, change la comparaison ou en prépare une autre. **Vue globale** donne le tableau général ; **Par catégorie** montre toutes les catégories ou une seule, avec la part du temps, la durée moyenne et la valeur de chaque chronique, dans l’ordre du protocole ou le plus grand écart d’abord. **Transitions** part d’un état initial et montre ce qui le suit, la fréquence d’un passage et le temps avant le retour. **Statistiques conditionnelles** montre une catégorie pendant que des conditions sont remplies (ET, OU, On, Off), comme dans une chronique. **Entre observateurs** mesure l’accord sur une même séance. Les tableaux s’exportent en CSV ou Excel.
 
 Les chroniques vides ou sans fin sont signalées et écartées des moyennes. Les Parcours ne peuvent pas être ajoutés. Une chronique convertie en Parcours reste signalée dans la liste et sort des calculs. Si elle redevient une saisie manuelle, ses rapprochements reprennent effet, sauf si vous les avez remplacés entre-temps.
 
@@ -182,8 +182,8 @@ Détails : [Parcours](features/parcours.md), [Atelier](features/atelier.md).
 
 - **Vue globale** : durée d'observation, nombre de relevés, pauses, durée par catégorie, et par groupe.
 - **Par catégorie** : part du temps, durée et nombre d'occurrences de chaque observable, avec diagrammes.
-- **Mode avancé** : croiser les catégories sous conditions, par exemple « les postures pendant l'emballage ».
-- Compter ou exclure les pauses, au choix pour chaque chronique, avec le même effet dans les trois vues. En mode avancé, un état en cours reste « on » pendant une pause exclue.
+- **Statistiques conditionnelles** : croiser les catégories sous conditions, par exemple « les postures pendant l'emballage ».
+- Compter ou exclure les pauses, au choix pour chaque chronique, avec le même effet dans les trois vues. Dans les statistiques conditionnelles, un état en cours reste « on » pendant une pause exclue.
 - Compter ou exclure le temps entre deux séances, de la même façon.
 - Exporter les tableaux en Excel ou CSV, les diagrammes en PNG ou JPEG. L'export donne aussi les durées en secondes et les pourcentages en nombres, à utiliser dans une formule.
 
@@ -239,9 +239,9 @@ Détails : [historique des versions](features/historique-des-versions.md).
 
 | Application | Pour qui, pour quoi | État au 28 décembre 2026 |
 |---|---|---|
-| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.10.0** |
+| **Bureau** (Windows, macOS, Linux) | Le logiciel complet, hors ligne | Version officielle **3.11.0** |
 | **Mobile** (Android, iOS) | Relever sur le terrain, consulter relevés et graphe, échanger par le cloud. Sans statistiques, vidéo ni mise en forme du graphe. Parcours, saisies manuelles et vidéos : consultation seulement | Code en version 1.3.8 (Android 7 ou plus récent, iOS 14 ou plus récent). [Google Play](https://play.google.com/store/apps/details?id=com.actograph.mobile), [App Store](https://apps.apple.com/fr/app/id1320016064) |
-| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.10.0** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
+| **Web** | Les écrans du bureau dans un navigateur, avec connexion permanente | Version **3.11.0** sur [v3.actograph.io](https://v3.actograph.io), [détails](web.md) |
 | **ActoGraph Test** | Essayer la prochaine version à côté de l'officielle | Réservé aux testeurs ([recette](plans/20261217-recette-bureau.md)) |
 
 Le site [actograph.io](https://actograph.io/fr/), l'espace client et le cloud sont développés dans un autre dépôt.
@@ -264,7 +264,7 @@ Offres, cas des établissements d'enseignement, comptes et sièges : [comptes et
 
 ## Ce qui est disponible, ce qui est en test
 
-La version **3.10.0** du 30 décembre 2026 guide pas à pas quand des chroniques d'un projet se ressemblent, propose des couleurs communes et ne coupe plus les mots dans le titre d'une zone étroite. Les versions **3.9.1** (web) et **3.9.2** (bureau) de la veille corrigent les titres des zones et la hauteur des flèches. Sous Windows, la **3.9.2** permet de garder le connecteur de l’assistant IA ouvert pendant les mises à jour. La **3.9.0** du même jour simplifie les projets, le menu « Affichage » du graphe, les bulles et les préférences. La **3.8.0** du même jour permet, au bureau et sur le web, d'étendre une zone ou une flèche du graphe sur plusieurs catégories, et « Tout afficher » montre toute la chronique même quand l'axe du temps est étiré. La **3.7.0** du 28 décembre avait apporté les formes et les couleurs des annotations, leur masquage une par une et leur liste avec une synthèse. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
+La version **3.11.0** du 31 décembre 2026 refait les statistiques des projets (toutes les catégories avec part du temps et durée, transitions, statistiques conditionnelles à plusieurs conditions) et propose de réunir les catégories de même nom ou presque. La **3.10.0** de la veille guide pas à pas quand des chroniques d'un projet se ressemblent, propose des couleurs communes et ne coupe plus les mots dans le titre d'une zone étroite. Les versions **3.9.1** (web) et **3.9.2** (bureau) du 29 décembre corrigent les titres des zones et la hauteur des flèches. Sous Windows, la **3.9.2** permet de garder le connecteur de l’assistant IA ouvert pendant les mises à jour. La **3.9.0** du même jour simplifie les projets, le menu « Affichage » du graphe, les bulles et les préférences. La **3.8.0** du même jour permet, au bureau et sur le web, d'étendre une zone ou une flèche du graphe sur plusieurs catégories, et « Tout afficher » montre toute la chronique même quand l'axe du temps est étiré. La **3.7.0** du 28 décembre avait apporté les formes et les couleurs des annotations, leur masquage une par une et leur liste avec une synthèse. Ce que chaque version a apporté se lit dans l'[historique des versions](../changelog/).
 
 Une fonctionnalité ajoutée ensuite sur `main` porte la marque 🧪 jusqu'à la version officielle suivante. À la publication de celle-ci, retirer les marques devenues inutiles et mettre à jour les numéros de version.
 

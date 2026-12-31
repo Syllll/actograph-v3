@@ -384,9 +384,25 @@ export class ProjectsService {
     if (previous && hidden.length) {
       const oldConfig: ProjectData = JSON.parse(previous.entity.configuration);
       const keys = new Set(members.flatMap((x) => x.bindings.map((b) => b[1])));
-      for (const [k, v] of Object.entries(oldConfig.links))
-        if (!keys.has(k) || (!keys.has(v) && v !== 'apart' && !links[k]))
+      const waiting = new Set<string>();
+      for (const r of hidden)
+        for (const [, key] of JSON.parse(r.configuration).bindings ?? [])
+          waiting.add(key);
+      // Another line now gives its name to a match, because the first one has left the
+      // project or is in the trash: what is in the trash follows the new one.
+      const heirs = new Map<string, string>();
+      const targets = new Set(Object.values(links));
+      const former = Object.entries(oldConfig.links);
+      for (const [k, v] of former) {
+        if (v === 'apart' || keys.has(v) || !keys.has(k)) continue;
+        const now = links[k] ?? (targets.has(k) || !waiting.has(v) ? k : v);
+        if (now !== 'apart' && now !== v && !heirs.has(v)) heirs.set(v, now);
+      }
+      for (const [k, v] of former)
+        if (!keys.has(k)) links[k] = heirs.get(v) ?? v;
+        else if (waiting.has(v) && !keys.has(v) && !links[k] && !heirs.has(v))
           links[k] = v;
+      for (const [v, now] of heirs) if (waiting.has(v)) links[v] = now;
       for (const k of ['colors', 'categories'] as const)
         for (const [key, value] of Object.entries(oldConfig.display[k])) {
           if (!keys.has(key)) Object.assign(display[k], { [key]: value });

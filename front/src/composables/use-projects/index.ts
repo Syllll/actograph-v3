@@ -2,7 +2,7 @@ import { computed, onUnmounted, shallowRef, watch, inject, provide, type Injecti
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Notify } from 'quasar';
-import { projectKind } from '@actograph/core';
+import { projectKind, type ProjectKind } from '@actograph/core';
 import { observationGraphMetaPersistQueue } from 'src/utils/observation-meta-update';
 import { useObservation } from '../use-observation';
 import { useChronicleNavigation } from '../use-chronicle-navigation';
@@ -21,7 +21,13 @@ import { projectService, type Summary } from '@services/projects/index.service';
 import { current, summaries, pending, reset, notice, useProjectData } from './data';
 import { saveFile } from '@services/projects/save';
 
-export const editor = shallowRef<{ mode: 'create' | 'edit' | 'add' | 'compare'; id?: number; preset?: number }>();
+export const editor = shallowRef<{
+  mode: 'create' | 'edit' | 'add' | 'compare';
+  id?: number;
+  preset?: number;
+  /** Goes straight to the groups of this situation. */
+  kind?: ProjectKind;
+}>();
 const pages: Record<string, string> = {
   user_protocol: 'project_protocol',
   user_observation: 'project_groups',

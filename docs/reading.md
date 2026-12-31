@@ -182,7 +182,7 @@ du 1er au 3 du mois, 2 jours. La durée d'une catégorie ponctuelle s'affiche
 **Sessions.** Dans les statistiques comme dans le graphe et les plages, un STOP
 clôt l'état en cours : après une reprise (START), rien n'est « on » avant le
 prochain relevé de la catégorie. Un état encore ouvert faute de STOP dure
-jusqu'au dernier relevé, en vue globale comme en mode avancé. La durée totale
+jusqu'au dernier relevé, en vue globale comme dans les statistiques conditionnelles. La durée totale
 reste mesurée du premier START au dernier STOP, coupures entre sessions
 comprises.
 

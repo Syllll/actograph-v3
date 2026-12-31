@@ -79,6 +79,11 @@ export interface ProjectSource {
   items: IProtocolItem[];
   parcours: boolean;
 }
+/** `to`: the line it is counted with, `apart`, or null when nothing is decided. */
+export interface ProjectLink {
+  from: string;
+  to: string | null;
+}
 export interface ProjectEdit {
   name?: string;
   description?: string;
@@ -104,7 +109,8 @@ export interface ProjectEdit {
   order?: number[];
   settings?: ProjectSettings;
   display?: ProjectDisplay;
-  link?: { from: string; to: string | null };
+  /** Several: applied in order, all of them or none. */
+  link?: ProjectLink | ProjectLink[];
   split?: { key: string; observationIds: number[] };
 }
 

@@ -93,7 +93,7 @@
 <script lang="ts">
 import { computed, defineComponent, ref, watch, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { projectDuplicateGroups, type ProjectEdit } from '@actograph/core';
+import { projectDuplicateGroups, projectRemovalLoss, type ProjectEdit } from '@actograph/core';
 import { useProjects } from 'src/composables/use-projects';
 import { current, snapshot, view } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
@@ -176,6 +176,9 @@ export default defineComponent({
                 ids.filter((id) => !picked.includes(id))
               ),
               ...say('effectLost', sameTimeLost(ids, pairs(), picked)),
+              ...(picked.some((id) => projectRemovalLoss(view.value.protocol, id).names)
+                ? [t('projects.effectNames')]
+                : []),
             ]
           : key === 'separate'
           ? say('effectSeparate', picked)

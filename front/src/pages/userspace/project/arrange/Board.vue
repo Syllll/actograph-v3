@@ -304,6 +304,8 @@ import {
   takeOut,
 } from './board';
 import { useArrangeWords, useCountText, useWhen } from './use-board';
+import { analysis } from 'src/composables/use-projects/data';
+import { removalLoss } from 'src/composables/use-projects/removal';
 import BoardItem from './BoardItem.vue';
 import ChroniclePicker from './ChroniclePicker.vue';
 import HelpDialog from './HelpDialog.vue';
@@ -590,12 +592,17 @@ export default defineComponent({
         remove: (id: number) => {
           const next = heirOf(props.a, id);
           const name = next === undefined ? '' : nameIn(next);
+          // A chronicle taken out of a project, not out of one being prepared.
+          const loss = props.existing && analysis.value ? removalLoss(analysis.value.protocol, id) : '';
           act(
             takeOut(props.a, id),
             [
               t('compare.removed', { name: nameIn(id) }),
               name && t('compare.nowCounts', { name }),
-            ].join(' ')
+              loss && t(loss),
+            ]
+              .filter(Boolean)
+              .join(' ')
           );
           heir.value = name;
           void focus('.board__undo');

@@ -1,0 +1,57 @@
+{
+  "version": "3.11.0",
+  "date": "2026-12-31",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "Des statistiques de projet plus claires",
+    "summary": [
+      "Projets : les statistiques montrent la part du temps et la durée, pour toutes les catégories à la fois, et retrouvent les mêmes conditions que dans une chronique.",
+      "Projets : quand des catégories ont le même nom ou presque, ActoGraph vous demande si c’est la même chose, et vous pouvez les réunir vous-même."
+    ],
+    "details": {
+      "added": [
+        "Page « Observables » d’un projet : après un renommage, ActoGraph vous demande si les catégories de même nom, ou de nom très proche, désignent la même chose. Rien n’est réuni sans votre réponse, et il ne redemande pas ce que vous avez choisi de garder séparé.",
+        "Bouton « Réunir avec une autre catégorie… » : cochez une ou plusieurs catégories et choisissez le nom à garder. Quand c’est impossible, ActoGraph dit pourquoi.",
+        "Statistiques d’un projet, « Statistiques conditionnelles » : comme dans une chronique, combinez plusieurs conditions avec ET ou OU, chacune sur On ou Off. Le résultat donne la part du temps, la durée et le nombre d’occurrences.",
+        "Statistiques d’un projet, « Transitions » (à la place d’« Interruptions ») : choisissez d’abord un état initial, voyez ce qui le suit, puis étudiez un passage précis avec le délai de retour de votre choix."
+      ],
+      "improved": [
+        "« Par catégorie » montre toutes les catégories à la suite, ou une seule. Vous pouvez placer en premier celles où les groupes diffèrent le plus.",
+        "La durée moyenne est écrite à côté du pourcentage, et la durée de chaque chronique s’affiche sur son point. Les graphiques ont une échelle graduée et leur légende est en haut.",
+        "La part du temps et le nombre d’occurrences par heure sont dans deux graphiques séparés, avec un titre qui dit ce qui est mesuré.",
+        "« Vue globale » est un tableau simple, sans barres. Un bouton mène au bon réglage quand aucune séance n’a de deuxième observateur.",
+        "Avant de retirer une chronique d’un projet, ActoGraph vous prévient si son groupe ou ses rapprochements seront à refaire en cas de retour.",
+        "Sur un téléphone, les onglets des statistiques défilent sans se chevaucher."
+      ],
+      "fixed": [
+        "Des catégories réunies le restent quand on retire du projet la chronique qui leur donnait son nom."
+      ]
+    }
+  },
+  "en": {
+    "title": "Clearer project statistics",
+    "summary": [
+      "Projects: statistics show the share of time and the duration, for all categories at once, and offer the same conditions as in a chronicle.",
+      "Projects: when categories have the same name or nearly, ActoGraph asks whether they are the same thing, and you can join them yourself."
+    ],
+    "details": {
+      "added": [
+        "“Observables” page of a project: after a renaming, ActoGraph asks whether categories with the same name, or a very similar one, mean the same thing. Nothing is joined without your answer, and it does not ask again about what you chose to keep separate.",
+        "“Join with another category…” button: tick one or more categories and choose the name to keep. When this is not possible, ActoGraph says why.",
+        "Project statistics, “Conditional statistics”: as in a chronicle, combine several conditions with AND or OR, each one On or Off. The result gives the share of time, the duration and the number of occurrences.",
+        "Project statistics, “Transitions” (replaces “Interruptions”): choose an initial state first, see what follows it, then study one specific change with the return delay of your choice."
+      ],
+      "improved": [
+        "“By category” shows all the categories one after the other, or a single one. You can put first those where the groups differ most.",
+        "The mean duration is written next to the percentage, and the duration of each chronicle appears on its point. Charts have a graduated scale and their legend is at the top.",
+        "The share of time and the number of occurrences per hour are in two separate charts, with a title that says what is measured.",
+        "“Overview” is a simple table, without bars. A button leads to the right setting when no session has a second observer.",
+        "Before you remove a chronicle from a project, ActoGraph warns you if its group or its matched names will have to be set again if you put it back.",
+        "On a phone, the statistics tabs scroll without overlapping."
+      ],
+      "fixed": [
+        "Joined categories stay together when the chronicle that gave them their name is removed from the project."
+      ]
+    }
+  }
+}

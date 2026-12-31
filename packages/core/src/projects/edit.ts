@@ -1,6 +1,7 @@
 import {
   ProjectData,
   ProjectEdit,
+  ProjectLink,
   ProjectSource,
   ProjectLabel,
   ProjectError,
@@ -194,12 +195,44 @@ function ordered(members: ProjectMember[], order: number[]) {
   return order.map((id) => required(byId.get(id)));
 }
 
+/** A name kept for several lines may leave with the only chronicle that uses it. The
+ * others stay together: the next one gives its name, with the choices made for them. */
+function keepMatches(p: ProjectData) {
+  const used = new Set(p.members.flatMap((m) => [...m.bindings, ...(m.dormant ?? [])]).map((b) => b[1]));
+  const heirs = new Map<string, string>();
+  const links: ProjectData['links'] = {};
+  for (const m of p.members)
+    for (const [, key] of m.bindings) {
+      const to = p.links[key];
+      if (to && to !== 'apart' && !used.has(to) && !heirs.has(to)) heirs.set(to, key);
+    }
+  if (!heirs.size) return;
+  for (const [key, to] of Object.entries(p.links)) {
+    const next = heirs.get(to) ?? to;
+    if (next !== key) links[key] = next;
+  }
+  const moved = <T>(values: Record<string, T>) =>
+    Object.fromEntries(Object.entries(values).map(([key, v]) => [heirs.get(key) ?? key, v]));
+  const { colors, categories } = p.display;
+  p.links = links;
+  p.display = { ...p.display, colors: moved(colors), categories: moved(categories) };
+}
+
 /** Return a new snapshot. Never accept bindings, nextKey or links from a PATCH. */
 export function editProject(
   input: ProjectData,
   sources: ProjectSource[],
   edit: ProjectEdit,
 ): ProjectData {
+  if (Array.isArray(edit.link)) {
+    // One after the other: each one is checked on the result of those before it.
+    const [first, ...others] = edit.link;
+    check(first && others.length < 200);
+    return others.reduce(
+      (p, link) => editProject(p, sources, { link }),
+      editProject(input, sources, { ...edit, link: first }),
+    );
+  }
   const add = projectEditIds(edit);
   const ids = new Set(input.members.map((m) => m.observationId));
   const removed = new Set(edit.remove);
@@ -276,6 +309,7 @@ export function editProject(
   // A trash restore on desktop can take a full project above the creation
   // limit. It must remain readable and allow members to be removed.
   validateData(p, add.length ? 300 : Math.max(300, input.members.length));
+  if (removed.size && !edit.display) keepMatches(p);
   const { data, nodes } = reconcileProject(p, sources);
   if (edit.display) {
     check(
@@ -355,4 +389,28 @@ export function editProject(
     }
   }
   return reconcileProject(data, sources).data;
+}
+
+/** The links that give back the decisions of `before`, on the project `after` that an
+ * answer produced from it. */
+export function undoProjectLinks(
+  before: ProjectData,
+  after: ProjectData,
+  sources: ProjectSource[],
+): ProjectLink[] {
+  const links: ProjectLink[] = [];
+  let now = after;
+  const apply = (link: ProjectLink) => {
+    now = editProject(now, sources, { link });
+    links.push(link);
+  };
+  // Categories first: joining or parting them also moves their observables.
+  for (const prefix of ['c', 'o']) {
+    const changed = Object.keys({ ...now.links, ...before.links }).filter(
+      (key) => key.startsWith(prefix) && now.links[key] !== before.links[key],
+    );
+    for (const from of changed) if (now.links[from]) apply({ from, to: null });
+    for (const from of changed) if (before.links[from]) apply({ from, to: before.links[from] });
+  }
+  return links;
 }

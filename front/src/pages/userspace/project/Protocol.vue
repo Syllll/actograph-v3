@@ -18,7 +18,17 @@
       <template v-else>
         <p class="protocol-hint q-mb-xs">{{ $t('projects.merged') }}</p>
         <p class="protocol-hint">{{ $t('projects.kindsHint') }}</p>
-        <q-banner v-if="question" rounded class="protocol-ask q-mb-md" role="group">
+        <!-- Categories first: joining them often answers the questions about their observables. -->
+        <q-banner v-if="match" rounded class="protocol-ask q-mb-md">
+          <template #avatar><q-icon name="mdi-link-variant" size="24px" /></template>
+          <match-question :key="match.id" :match="match" :answered="say" />
+          <div v-if="total > 1" class="row items-center">
+            <q-space />
+            <span class="protocol-ask__count">{{ $t('projects.questionOf', { n: position + 1, total }) }}</span>
+            <q-btn flat dense no-caps color="accent" :label="$t('projects.nextQuestion')" @click="asked++" />
+          </div>
+        </q-banner>
+        <q-banner v-else-if="question" rounded class="protocol-ask q-mb-md" role="group">
           <template #avatar><q-icon name="mdi-link-variant" size="24px" /></template>
           <i18n-t :keypath="question.key" tag="span" scope="global">
             <template #code
@@ -57,10 +67,10 @@
               :label="$t('projects.apart')"
               @click="link(question.node, 'apart')"
             />
-            <template v-if="protocol.pending.length > 1">
+            <template v-if="total > 1">
               <q-space />
               <span class="protocol-ask__count">{{
-                $t('projects.questionOf', { n: position + 1, total: protocol.pending.length })
+                $t('projects.questionOf', { n: position + 1, total })
               }}</span>
               <q-btn flat dense no-caps color="accent" :label="$t('projects.nextQuestion')" @click="asked++" />
             </template>
@@ -80,14 +90,27 @@
                 no-caps
                 :icon="folded.has(cat.key) ? 'mdi-chevron-right' : 'mdi-chevron-down'"
                 :aria-expanded="!folded.has(cat.key)"
-                :label="cat.name"
+                :label="title(cat)"
                 class="text-weight-bold"
                 @click="folded.has(cat.key) ? folded.delete(cat.key) : folded.add(cat.key)"
               />
               <q-badge class="protocol-kind" :title="$t('projects.' + cat.kind + 'Hint')">{{
                 $t('projects.' + cat.kind)
               }}</q-badge>
-              <q-space /><count-menu :node="cat" :ids="cat.ids" />
+              <q-space />
+              <q-btn
+                v-if="protocol.categories.length > 1"
+                flat
+                dense
+                no-caps
+                color="accent"
+                class="protocol-join"
+                :label="$t('projects.join')"
+                :aria-label="$t('projects.joinOf', { name: title(cat) })"
+                :disable="busy"
+                @click="join(cat.key)"
+              />
+              <count-menu :node="cat" :ids="cat.ids" />
             </div>
             <div v-if="!folded.has(cat.key)" class="branch">
               <div
@@ -100,7 +123,7 @@
                   ><q-icon v-if="n.link && n.link !== 'apart'" name="mdi-subdirectory-arrow-right" />{{
                     title(n)
                   }}
-                  <small v-if="n.link && n.link !== 'apart'">→ {{ label(n.link) }}</small></span
+                  <small v-if="n.link && n.link !== 'apart' && label(n.link) !== n.name">→ {{ label(n.link) }}</small></span
                 >
                 <q-btn
                   v-if="n.link && n.link !== 'apart'"
@@ -117,6 +140,7 @@
             </div>
           </div>
         </section>
+        <join-dialog v-model="joining" :category="joined" :joined="say" />
       </template>
     </div>
   </DPage>
@@ -127,21 +151,26 @@ import { useI18n } from 'vue-i18n';
 import type { ProjectNode, ProjectCategory } from '@actograph/core';
 import ProjectHeader from './ProjectHeader.vue';
 import CountMenu from './CountMenu.vue';
+import JoinDialog from './JoinDialog.vue';
+import MatchQuestion from './MatchQuestion.vue';
+import type { MatchAnswer } from './use-matches';
 import { editor } from 'src/composables/use-projects';
 import { view, project, nodeTitle, notice, useProjectData } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 export default defineComponent({
   name: 'ProjectProtocolPage',
-  components: { ProjectHeader, CountMenu },
+  components: { ProjectHeader, CountMenu, JoinDialog, MatchQuestion },
   setup() {
     const { save, busy } = useProjectData(),
       { t } = useI18n(),
       { label, name, quotedList } = useProjectFormat();
     const asked = ref(0);
     // One question at a time. The sources include second codings, which are not asked about.
-    const position = computed(() => asked.value % Math.max(1, protocol.value.pending.length));
+    const total = computed(() => protocol.value.matches.length + protocol.value.pending.length);
+    const position = computed(() => asked.value % Math.max(1, total.value));
+    const match = computed(() => protocol.value.matches[position.value]);
     const question = computed((): { node: ProjectNode; key: string; name?: string; count?: number; groups?: string } | undefined => {
-      const node = protocol.value.pending[position.value];
+      const node = protocol.value.pending[position.value - protocol.value.matches.length];
       if (!node) return undefined;
       const main = new Set(view.value.rows.filter((o) => !o.secondOf).map((o) => o.observationId));
       const all = [...new Set(node.sources.map((s) => s.observationId))];
@@ -173,10 +202,21 @@ export default defineComponent({
       protocol.value.nodes
         .filter((n) => n.link === key)
         .map((n) => ({ ...n, ids: n.sources.map((s) => s.observationId) }));
+    const joining = ref(false),
+      joined = ref('');
     return {
       editor,
       project,
       protocol,
+      match,
+      total,
+      say: ({ text }: MatchAnswer) => notice(text),
+      joining,
+      joined,
+      join(key: string) {
+        joined.value = key;
+        joining.value = true;
+      },
       parts,
       label,
       folded: reactive(new Set<string>()),
@@ -224,6 +264,9 @@ export default defineComponent({
 .protocol-ask__count {
   font-size: 0.8125rem;
   color: var(--text-muted);
+}
+.protocol-join {
+  font-size: 0.8125rem;
 }
 .protocol-kind {
   background: color-mix(in srgb, var(--control) 16%, transparent) !important;

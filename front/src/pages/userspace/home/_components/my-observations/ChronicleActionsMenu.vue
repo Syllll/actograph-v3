@@ -60,6 +60,8 @@ import { editor } from 'src/composables/use-projects';
 import { useProjectData, projectsOf, current, summaries, notice } from 'src/composables/use-projects/data';
 import { projectService } from '@services/projects/index.service';
 import { useI18n } from 'vue-i18n';
+import { reconcileProject } from '@actograph/core';
+import { removalLoss } from 'src/composables/use-projects/removal';
 import { askDialog, confirmDialog } from 'src/utils/dialog-promise';
 export default defineComponent({
   name: 'ChronicleActionsMenu',
@@ -88,17 +90,18 @@ export default defineComponent({
     );
     async function remove() {
       const item = chosen.value;
-      if (
-        !item ||
-        !(await confirmDialog({
+      if (!item) return;
+      try {
+        const { project, sources } = await projectService.readSources(item.id);
+        const loss = removalLoss(reconcileProject(project, sources), props.observation.id);
+        const message = [t('projects.keep', { name: item.name }), loss && t(loss)].filter(Boolean).join(' ');
+        const sure = await confirmDialog({
           title: t('projects.detach'),
-          message: t('projects.keep', { name: item.name }),
+          message,
           cancel: t('dialogs.cancel'),
           ok: { label: t('projects.detachOk'), color: 'negative', noCaps: true },
-        }))
-      )
-        return;
-      try {
+        });
+        if (!sure) return;
         if (await save({ remove: [props.observation.id] }, await projectService.read(item.id)))
           notice(t('projects.detached', { name: props.observation.name }));
       } catch (e) {

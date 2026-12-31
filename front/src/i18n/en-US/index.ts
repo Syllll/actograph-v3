@@ -732,8 +732,10 @@ export default {
       'The chronicle has no START marker: the statistics below are computed from the existing readings and may be incomplete or misleading. Start the observation on the Observation page for reliable statistics.',
     tabGeneral: 'Overview',
     tabByCategory: 'By category',
-    tabAdvanced: 'Advanced',
+    tabAdvanced: 'Conditional statistics',
     conditionalTitle: 'Conditional statistics',
+    conditionalExample:
+      'Example: where does the person look while standing? Choose the gaze category, then the condition “Standing is On”.',
     step1Title: '1. Choose a category to analyze',
     selectCategoryPlaceholder: 'Select a category',
     step2Title: '2. Add conditions (optional)',

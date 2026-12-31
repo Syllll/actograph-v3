@@ -738,8 +738,10 @@ export default {
       'La chronique n\'a pas de repère de départ (START) : les statistiques ci-dessous sont calculées à partir des relevés existants et peuvent être incomplètes ou trompeuses. Démarrez l\'observation dans la page Observation pour des statistiques fiables.',
     tabGeneral: 'Vue globale',
     tabByCategory: 'Par catégorie',
-    tabAdvanced: 'Mode avancé',
+    tabAdvanced: 'Statistiques conditionnelles',
     conditionalTitle: 'Statistiques conditionnelles',
+    conditionalExample:
+      'Exemple : où va le regard pendant que la personne est debout ? Choisissez la catégorie du regard, puis la condition « Debout est On ».',
     step1Title: '1. Choisir la catégorie à étudier',
     selectCategoryPlaceholder: 'Sélectionner une catégorie',
     step2Title: '2. Ajouter des conditions (optionnel)',

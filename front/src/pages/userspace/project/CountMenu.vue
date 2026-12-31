@@ -149,7 +149,8 @@ export default defineComponent({
         () =>
           !!props.node.link ||
           pending.value ||
-          (peers.value.length > 0 && props.ids.length < all.value.length)
+          // A category has a button of its own, which also says why it cannot be joined.
+          (!!props.node.category && peers.value.length > 0 && props.ids.length < all.value.length)
       ),
       link: async (to: string | null) => {
         if (!(await save({ link: { from: props.node.key, to } })) || !to) return;

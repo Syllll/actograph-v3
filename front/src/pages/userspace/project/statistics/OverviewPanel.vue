@@ -1,38 +1,5 @@
 <template>
   <p v-if="single" class="note" data-testid="one-only">{{ $t('projects.oneOnly') }}</p>
-  <stat-card>
-    <div class="overview-head">
-      <div class="text-h6">{{ title }}</div>
-      <graph-segmented
-        v-if="overview.length && compared && lines.length > 1"
-        v-model="sorted"
-        small
-        density="medium"
-        :options="sorts"
-        :aria-label="$t('projects.sortBy')"
-      />
-    </div>
-    <template v-if="overview.length">
-      <group-bars :rows="overview" :format="hasShares ? pct : dec" :no-legend="single" legend-first />
-      <q-btn
-        v-if="lines.length > LIMIT"
-        flat
-        dense
-        no-caps
-        color="accent"
-        :label="all ? $t('projects.showFewer') : $t('projects.showAll', { n: lines.length })"
-        @click="all = !all"
-      />
-      <p v-if="partial" class="note q-mt-sm" data-testid="partial-note">
-        {{ $t('projects.partial', { names: partial }) }}
-      </p>
-    </template>
-    <p v-else class="note">{{ $t(view.shared.length ? 'projects.noData' : 'projects.nothing') }}</p>
-  </stat-card>
-  <stat-card v-if="view.own.length" :title="$t('projects.own')">
-    <p class="note">{{ messages.PROJECT_OWN }}</p>
-    <own-bands @open="$emit('open', $event)" />
-  </stat-card>
   <stat-card :title="$t('projects.overall')">
     <!-- With many groups, one line per group reads better than one column per group. -->
     <q-markup-table flat bordered class="overview-table">
@@ -61,58 +28,39 @@
         </tr>
       </tbody>
     </q-markup-table>
-    <p v-if="view.uneven" class="note">{{ $t('projects.uneven') }}</p>
+    <p v-if="view.uneven" class="note q-mt-sm">{{ $t('projects.uneven') }}</p>
+    <p v-if="!view.shared.length" class="note q-mt-sm">{{ $t('projects.nothing') }}</p>
+    <q-btn
+      v-if="view.shared.length || view.own.length"
+      flat
+      dense
+      no-caps
+      color="accent"
+      icon-right="mdi-arrow-right"
+      class="q-mt-sm"
+      :label="$t('projects.seeCategories')"
+      @click="$emit('open', '')"
+    />
+  </stat-card>
+  <stat-card v-if="view.own.length" :title="$t('projects.own')">
+    <p class="note">{{ messages.PROJECT_OWN }}</p>
+    <own-bands @open="$emit('open', $event)" />
   </stat-card>
 </template>
 <script lang="ts">
-import { computed, defineComponent, ref } from 'vue';
+import { computed, defineComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { view, useProjectData } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
-import GraphSegmented from 'src/components/graph-tools/GraphSegmented.vue';
-import GroupBars from '../GroupBars.vue';
 import OwnBands from '../OwnBands.vue';
 import StatCard from './StatCard.vue';
-const LIMIT = 8;
 export default defineComponent({
-  components: { GraphSegmented, GroupBars, OwnBands, StatCard },
-  emits: ['open'],
+  components: { OwnBands, StatCard },
+  /** A category to look at, or '' for all of them. */
+  emits: { open: (_category: string) => true },
   setup() {
     const { t } = useI18n(),
       fmt = useProjectFormat();
-    const compared = computed(() => view.value.groups.length > 1);
-    const hasShares = computed(() => view.value.shared.some((l) => l.shares.length));
-    // Every observable, in the order of the protocol. Sorting by gap is the user's choice.
-    const sorted = ref<'protocol' | 'gap'>('protocol'),
-      all = ref(false);
-    const lines = computed(() => {
-      const list = hasShares.value
-        ? view.value.shared.filter((l) => l.shares.some((g) => g.mean !== null))
-        : view.value.shared;
-      return sorted.value === 'gap' ? [...list].sort((a, b) => (b.gap ?? -1) - (a.gap ?? -1)) : list;
-    });
-    const overview = computed(() =>
-      (all.value ? lines.value : lines.value.slice(0, LIMIT)).map((l) => ({
-        ...l,
-        groups: hasShares.value ? l.shares : l.rates,
-      }))
-    );
-    const counted = computed(() => view.value.groups.reduce((n, g) => n + g.items.length, 0));
-    const title = computed(() => t(hasShares.value ? 'projects.timeShare' : 'projects.rates'));
-    const sorts = computed(() => [
-      { id: 'protocol', icon: '', label: t('projects.byProtocol'), testid: 'overview-by-protocol' },
-      { id: 'gap', icon: '', label: t('projects.byGap'), testid: 'overview-by-gap' },
-    ]);
-    // Observables that some of the protocols of their category do not have.
-    const partial = computed(() => {
-      const names = new Set<string>();
-      for (const l of overview.value) {
-        const cat = view.value.protocol.categories.find((c) => c.key === l.category);
-        const code = cat?.codes.find((c) => c.key === l.code);
-        if (cat && code && code.ids.length < cat.ids.length) names.add(code.name);
-      }
-      return names.size ? fmt.quotedList([...names]) : '';
-    });
     const metrics = computed(() => {
       const { general, uneven, protocol } = view.value;
       function row(label: string, get: (g: (typeof general)[number]) => string) {
@@ -133,17 +81,7 @@ export default defineComponent({
       ...fmt,
       view,
       metrics,
-      overview,
-      lines,
-      compared,
-      hasShares,
-      sorted,
-      sorts,
-      all,
-      LIMIT,
-      title,
-      partial,
-      single: computed(() => counted.value === 1),
+      single: computed(() => view.value.groups.reduce((n, g) => n + g.items.length, 0) === 1),
       byGroup: computed(() => view.value.groups.length > 4),
       messages: useProjectData().messages,
     };
@@ -151,13 +89,6 @@ export default defineComponent({
 });
 </script>
 <style lang="scss" scoped>
-.overview-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 16px;
-}
 .overview-table {
   max-width: 100%;
 }

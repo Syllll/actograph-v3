@@ -6,6 +6,7 @@ import {
   projectRate,
   projectMean,
 } from './analysis';
+import { projectConditions } from './conditions';
 import { check } from './model';
 
 function category(a: ProjectAnalysis, key: string) {
@@ -24,9 +25,12 @@ export function projectInterruptions(
   key: string,
   cutBy: string,
   tracked: string[],
+  /** A return later than this is not measured, in milliseconds of counted time. */
+  within = 300000,
 ) {
   const cat = category(a, key);
   const codes = new Set(cat.codes.map((n) => n.key));
+  check(within > 0);
   check(
     tracked.length && !tracked.includes(cutBy) && [cutBy, ...tracked].every((c) => codes.has(c)),
   );
@@ -51,11 +55,11 @@ export function projectInterruptions(
         direct: boolean;
       }[] = [];
       const next = new Map<string, number>();
-      // The five minutes are counted time: pauses left out do not use them up.
+      // The delay is counted time: pauses left out do not use it up.
       const counted = (from: number, delay: number) => {
         if (!Number.isFinite(delay)) return null;
         const length = o.time(from + delay) - o.time(from);
-        return length <= 300000 ? length : null;
+        return length <= within ? length : null;
       };
       for (let i = list.length - 1; i >= 0; i--) {
         const s = list[i],
@@ -68,7 +72,8 @@ export function projectInterruptions(
         run = focus.has(s.code) ? run + o.time(s.end) - o.time(s.start) : 0;
         longest = Math.max(longest, run);
         if (s.code === cutBy && prev && focus.has(prev.code) && adjacent(prev, s)) {
-          const delay = (next.get(prev.code) ?? Infinity) - s.start;
+          // Several initial states count as one: the first of them to come back.
+          const delay = Math.min(...tracked.map((c) => next.get(c) ?? Infinity)) - s.start;
           const following = adjacent(s, after) ? after.code : null;
           while (
             eventIndex >= 0 &&
@@ -86,7 +91,7 @@ export function projectInterruptions(
             length: o.time(s.end) - o.time(s.start),
             back: counted(s.start, delay),
             next: following,
-            direct: following === prev.code,
+            direct: following !== null && focus.has(following),
           });
         }
         next.set(s.code, s.start);
@@ -116,19 +121,21 @@ export function projectInterruptions(
   };
 }
 
-export function projectAfter(a: ProjectAnalysis, key: string, after: string) {
+/** What comes right after a state, or after several states taken as one. */
+export function projectAfter(a: ProjectAnalysis, key: string, after: string | string[]) {
   const cat = category(a, key);
-  check(cat.codes.some((n) => n.key === after));
+  const from = new Set(typeof after === 'string' ? [after] : after);
+  check(from.size && [...from].every((c) => cat.codes.some((n) => n.key === c)));
   const counts = new Map<ProjectRow, { total: number; hits: Map<string, number> }>();
   for (const g of a.groups)
     for (const o of g.items) {
-      if (!o.metrics[after]) continue;
+      if (![...from].every((c) => o.metrics[c])) continue;
       const list = o.segments[key],
         hits = new Map<string, number>();
       let total = 0;
       list.forEach((s, i) => {
         const next = list[i + 1];
-        if (s.code === after && adjacent(s, next)) {
+        if (from.has(s.code) && adjacent(s, next) && !from.has(next.code)) {
           total++;
           hits.set(next.code, (hits.get(next.code) ?? 0) + 1);
         }
@@ -136,7 +143,7 @@ export function projectAfter(a: ProjectAnalysis, key: string, after: string) {
       counts.set(o, { total, hits });
     }
   return cat.codes
-    .filter((n) => n.key !== after)
+    .filter((n) => !from.has(n.key))
     .map(({ key: code }) => ({
       code,
       groups: a.groups.flatMap((g) => {
@@ -172,42 +179,11 @@ export function projectAfter(a: ProjectAnalysis, key: string, after: string) {
     .filter((l) => l.groups.length);
 }
 
+/** Shares of a continuous category while one observable is going on. */
 export function projectConditional(a: ProjectAnalysis, key: string, condition: string) {
-  const cat = category(a, key);
-  const from = a.protocol.categories.find(
-    (c) => c.kind === 'continuous' && c.key !== key && c.codes.some((n) => n.key === condition),
-  );
-  check(from);
-  const results = new Map<ProjectRow, Map<string, number>>();
-  for (const group of a.groups)
-    for (const o of group.items) {
-      if (!o.metrics[condition] || !o.segments[key]) continue;
-      const windows = o.segments[from.key].filter((s) => s.code === condition);
-      const span = windows.reduce((t, w) => t + o.time(w.end) - o.time(w.start), 0);
-      const sums = new Map<string, number>();
-      let i = 0;
-      for (const s of o.segments[key]) {
-        while (i < windows.length && windows[i].end <= s.start) i++;
-        for (let j = i; j < windows.length && windows[j].start < s.end; j++) {
-          const w = windows[j];
-          const d = o.time(Math.min(s.end, w.end)) - o.time(Math.max(s.start, w.start));
-          sums.set(s.code, (sums.get(s.code) ?? 0) + d);
-        }
-      }
-      if (span)
-        results.set(
-          o,
-          new Map(
-            cat.codes
-              .filter((c) => o.metrics[c.key])
-              .map((c) => [c.key, ((sums.get(c.key) ?? 0) / span) * 100]),
-          ),
-        );
-    }
-  return cat.codes
-    .map(({ key: code }) => ({
-      code,
-      groups: projectLine(a.groups, (o) => results.get(o)?.get(code)),
-    }))
-    .filter((l) => l.groups.length);
+  category(a, key);
+  return projectConditions(a, key, [{ code: condition, on: true }]).lines.map((l) => ({
+    code: l.code,
+    groups: l.shares,
+  }));
 }

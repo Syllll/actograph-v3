@@ -184,6 +184,12 @@ export function compareProject(
               o.metrics[code.key] && !o.duration ? null : o.metrics[code.key]?.onPercentage,
             )
           : [];
+      const durations =
+        cat.kind === 'continuous'
+          ? projectLine(groups, (o) =>
+              o.metrics[code.key] && !o.duration ? null : o.metrics[code.key]?.onDuration,
+            )
+          : [];
       const means = shares.flatMap((s) => (s.mean === null ? [] : [s.mean]));
       return [
         {
@@ -191,6 +197,7 @@ export function compareProject(
           code: code.key,
           rates,
           shares,
+          durations,
           own: groups.length > 1 && rates.length === 1,
           gap: means.length > 1 ? Math.max(...means) - Math.min(...means) : null,
         },

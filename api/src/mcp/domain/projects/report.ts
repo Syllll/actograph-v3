@@ -103,7 +103,7 @@ export function projectWarnings(
       messages.PROJECT_DUPLICATE +
         ' See duplicates in get_project. Ask the user what they are, never decide.',
     );
-  if (protocol.pending.length)
+  if (protocol.pending.length || protocol.matches.length)
     warnings.push(
       'Ask the observer before matching differently named observables.',
     );
@@ -294,6 +294,12 @@ export function report(
         criteria,
         nodes: protocolRows,
         pending: protocol.pending.map((n) => n.key),
+        // Comptés à part, peut-être la même chose : même nom depuis un
+        // renommage, ou noms et observables proches.
+        matches: protocol.matches.map((m) => ({
+          kind: m.kind,
+          nodes: m.nodes.map((n) => n.key),
+        })),
         nameQuestions: projectNameQuestions(view).map((q) => ({
           from: q.nodes.map((n) => n.key),
           to: q.target.key,
@@ -338,8 +344,10 @@ export function report(
     .filter(
       (l) => request.category === undefined || l.category === request.category,
     )
+    // Les durées par chronique sont dans `measurements`.
     .map((l) => ({
       ...l,
+      durations: undefined,
       rates: l.rates.map(side),
       shares: l.shares.map(side),
       name: names.get(l.code),

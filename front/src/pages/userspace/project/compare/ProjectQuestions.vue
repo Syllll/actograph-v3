@@ -64,6 +64,12 @@
           @click="p.goTo('groups')"
         />
       </template>
+      <match-question
+        v-else-if="question.match"
+        :key="question.id"
+        :match="question.match"
+        :answered="matched"
+      />
       <template v-else-if="question.name">
         <p>{{ textOf(question.name) }}</p>
         <q-btn
@@ -123,7 +129,9 @@ import {
 } from 'src/composables/use-projects/data';
 import { useProjectFormat } from 'src/composables/use-projects/format';
 import AnswerDone from '../AnswerDone.vue';
+import MatchQuestion from '../MatchQuestion.vue';
 import SameTimeQuestion, { type SameTimeDone } from '../SameTimeQuestion.vue';
+import { useMatches, type MatchAnswer } from '../use-matches';
 
 /** Until the application is closed: questions put off, and projects without questions. */
 const later = reactive(new Set<string>());
@@ -131,11 +139,12 @@ const hidden = reactive(new Set<number>());
 
 /** What only the user knows about the chronicles. Everything is counted meanwhile. */
 export default defineComponent({
-  components: { AnswerDone, SameTimeQuestion },
+  components: { AnswerDone, MatchQuestion, SameTimeQuestion },
   props: { nameOf: { type: Function, required: true } },
   setup(props) {
     const { t } = useI18n(),
       p = useProjects(),
+      matches = useMatches(),
       { quotedList } = useProjectFormat();
     const names = (ids: number[]) =>
       quotedList(ids.map((id) => props.nameOf(id)));
@@ -147,6 +156,7 @@ export default defineComponent({
             id: 'same|' + same.ids.join(),
             same,
             unset: undefined,
+            match: undefined,
             name: undefined,
           })
         ),
@@ -157,15 +167,24 @@ export default defineComponent({
                 id: 'unset|' + unset.join(),
                 unset,
                 same: undefined,
+                match: undefined,
                 name: undefined,
               },
             ]
           : []),
+        ...view.value.protocol.matches.map((match) => ({
+          id: 'match|' + match.id,
+          match,
+          same: undefined,
+          unset: undefined,
+          name: undefined,
+        })),
         ...projectNameQuestions(view.value).map((name) => ({
           id: 'name|' + name.id,
           name,
           same: undefined,
           unset: undefined,
+          match: undefined,
         })),
       ];
     });
@@ -200,38 +219,28 @@ export default defineComponent({
       last.value = { text, settled, revision, undo: () => p.save(undo) };
       if (settled) answered.value++;
     }
+    /** Lines joined or kept apart: undoing gives back every decision of before. */
+    function matched({ text, before }: MatchAnswer) {
+      last.value = {
+        text,
+        settled: true,
+        revision: current.value?.revision,
+        undo: () => matches.undo(before),
+      };
+      answered.value++;
+    }
     async function answer(q: ProjectNameQuestion, yes: boolean) {
-      const keys: string[] = [];
-      for (const n of q.nodes) {
-        if (
-          !(await p.save({
-            link: { from: n.key, to: yes ? q.target.key : 'apart' },
-          }))
-        )
-          break;
-        keys.push(n.key);
-      }
-      const codes = quotedList(
-        q.nodes.filter((n) => keys.includes(n.key)).map((n) => n.name)
-      );
-      if (keys.length) {
-        const settled = keys.length === q.nodes.length;
-        if (settled) answered.value++;
-        last.value = {
-          settled,
-          revision: current.value?.revision,
-          async undo() {
-            for (const from of keys)
-              if (!(await p.save({ link: { from, to: null } }))) return false;
-            return true;
-          },
-          text: t(
-            yes ? 'compare.wordDone' : 'compare.wordKept',
-            { codes, target: q.target.name },
-            keys.length
-          ),
-        };
-      }
+      const before = await matches.link(q.nodes, yes ? q.target : 'apart');
+      if (!before) return;
+      const codes = quotedList(q.nodes.map((n) => n.name));
+      matched({
+        before,
+        text: t(
+          yes ? 'compare.wordDone' : 'compare.wordKept',
+          { codes, target: q.target.name },
+          q.nodes.length
+        ),
+      });
     }
     async function undo() {
       const taken = done.value;
@@ -262,6 +271,7 @@ export default defineComponent({
       open,
       done,
       say,
+      matched,
       answer,
       undo,
       toggle() {

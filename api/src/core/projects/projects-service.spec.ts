@@ -4,6 +4,7 @@ import {
   prepareProjectChronicle,
   ProjectError,
   ReadingTypeEnum as R,
+  reconcileProject,
 } from '@actograph/core';
 import * as projectFiles from '@actograph/core/projects/file';
 import { DataSource } from 'typeorm';
@@ -268,6 +269,65 @@ describe('projects service', () => {
     expect(await members()).toEqual([
       [null, 'y'],
       [a, 'x'],
+    ]);
+  });
+
+  it('keeps a match together when its name goes while another chronicle is in the trash', async () => {
+    const named = (name: string) => [{ ...BASE[0], name }];
+    const a = await chronicle('A', named('Lieu'));
+    const b = await chronicle('B', named('Endroit'));
+    const c = await chronicle('C', named('Place'));
+    const d = await chronicle('D', named('Site'));
+    const p = await service.run((m) =>
+      service.create(m, user.id, { name: 'P', add: [a, b, c, d] }),
+    );
+    const read = () => service.run((m) => service.read(m, user.id, p.id));
+    const save = async (edit: object) => {
+      const { project } = await read();
+      await service.run((m) =>
+        service.update(m, user.id, p.id, project.revision, edit),
+      );
+    };
+    const lines = async () => {
+      const { project, sources } = await read();
+      return reconcileProject(project, sources).categories.map((x) => [
+        x.name,
+        x.ids,
+      ]);
+    };
+    const keyOf = async (name: string) => {
+      const { project, sources } = await read();
+      return (
+        reconcileProject(project, sources).categories.find(
+          (x) => x.name === name,
+        )?.key ?? ''
+      );
+    };
+    const [lieu, endroit, place, site] = [
+      await keyOf('Lieu'),
+      await keyOf('Endroit'),
+      await keyOf('Place'),
+      await keyOf('Site'),
+    ];
+    await save({
+      link: [endroit, place, site].map((from) => ({ from, to: lieu })),
+    });
+    expect(await lines()).toEqual([['Lieu', [a, b, c, d]]]);
+    // One member of the match is in the trash when the one that names it is removed.
+    await db.manager.softDelete(Observation, d);
+    await save({ remove: [a] });
+    expect(await lines()).toEqual([['Endroit', [b, c]]]);
+    await save({ name: 'Q' });
+    await db.manager.restore(Observation, d);
+    expect(await lines()).toEqual([['Endroit', [b, c, d]]]);
+    // The one that names it is in the trash: the others are joined again without it.
+    await db.manager.softDelete(Observation, b);
+    expect(await lines()).toHaveLength(2);
+    await save({ link: { from: site, to: place } });
+    expect(await lines()).toEqual([['Place', [c, d]]]);
+    await db.manager.restore(Observation, b);
+    expect(await lines()).toEqual([
+      ['Place', expect.arrayContaining([b, c, d])],
     ]);
   });
 

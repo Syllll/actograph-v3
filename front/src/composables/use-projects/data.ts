@@ -49,7 +49,11 @@ export const analysis = computed(() =>
 export const view = computed(() => analysis.value!);
 export const project = computed(() => current.value!);
 export const unreadable = computed(() => new Set(snapshot.value?.unreadable ?? []));
-export const pending = computed(() => analysis.value?.protocol.pending ?? []);
+/** Questions about the names that wait on the page of the observables. */
+export const pending = computed(() => {
+  const protocol = analysis.value?.protocol;
+  return protocol ? [...protocol.matches, ...protocol.pending] : [];
+});
 
 /**
  * Name of a protocol line. Two lines of one category sharing a name (after a
