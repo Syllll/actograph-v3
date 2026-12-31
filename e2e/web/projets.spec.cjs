@@ -1193,3 +1193,36 @@ test('statistiques sur un téléphone : onglets lisibles, échelle et durées sa
   await row.locator('.group-bars__dot').first().click();
   await expect(page.locator('.q-menu')).toContainText('25,0 % (15min)');
 });
+
+test('les statistiques d’une chronique gardent leurs diagrammes après celles d’un projet', async ({ page }) => {
+  page.setDefaultTimeout(7500);
+  const unexpected = collectPageErrors(page);
+  await openPair(page, 984);
+  // The styles of the project page stay loaded until the application is closed.
+  await nav(page, 'Statistiques').click();
+  await expect(page.locator('.project-tabs')).toBeVisible();
+  await nav(page, 'Comparer').or(nav(page, 'Vue d’ensemble')).click();
+  await openChronicle(page, 'Matin').click();
+  await page.locator('.chronicle-nav-block').getByText('Statistiques', { exact: true }).click();
+
+  const charts = page.locator('.chart-sheet');
+  // Drawn, not only present: a chart without height leaves an empty space.
+  const drawn = async () => {
+    await expect(charts).toHaveCount(2);
+    for (const chart of await charts.all()) {
+      await expect.poll(async () => (await chart.boundingBox())?.height ?? 0).toBe(400);
+      await expect.poll(() => chart.locator('canvas').first().evaluate(canvas =>
+        canvas.width > 0 && canvas.height > 0
+        && canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value > 0)
+      )).toBe(true);
+    }
+  };
+  await page.getByRole('tab', { name: 'Par catégorie' }).click();
+  await drawn();
+  await page.getByRole('tab', { name: 'Statistiques conditionnelles' }).click();
+  await page.locator('.q-tab-panel .q-select').first().click();
+  await page.getByRole('option', { name: 'Activité' }).click();
+  await page.getByRole('button', { name: 'Calculer les statistiques' }).click();
+  await drawn();
+  expect(unexpected).toEqual([]);
+});
