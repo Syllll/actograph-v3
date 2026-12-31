@@ -1,0 +1,29 @@
+{
+  "version": "3.11.1",
+  "date": "2026-12-31",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "Les diagrammes des statistiques sont de retour",
+    "summary": [
+      "Les diagrammes des statistiques d’une chronique s’affichent de nouveau, même après avoir consulté les statistiques d’un projet."
+    ],
+    "details": {
+      "fixed": [
+        "Statistiques d’une chronique, « Par catégorie » et « Statistiques conditionnelles » : les diagrammes ne disparaissent plus quand vous avez ouvert les statistiques d’un projet avant. Les calculs n’étaient pas touchés.",
+        "Quand vous changez de langue pendant qu’un diagramme circulaire est affiché, sa légende et ses durées suivent."
+      ]
+    }
+  },
+  "en": {
+    "title": "Statistics charts are back",
+    "summary": [
+      "The charts in a chronicle’s statistics are displayed again, even after you have looked at the statistics of a project."
+    ],
+    "details": {
+      "fixed": [
+        "Statistics of a chronicle, “By category” and “Conditional statistics”: the charts no longer disappear when you have opened the statistics of a project before. The calculations were not affected.",
+        "When you change the language while a pie chart is displayed, its legend and its durations follow."
+      ]
+    }
+  }
+}
