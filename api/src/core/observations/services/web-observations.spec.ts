@@ -698,8 +698,10 @@ describe(`web observations with two accounts (${
     const legacy = await http
       .post('/observations/import')
       .set('x-test-account', 'bob')
+      .query({ timeZone: 'Europe/Paris' })
       .attach('file', legacyFixture)
       .expect(201);
+    expect(legacy.body.meta).toMatchObject({ timeZone: 'Europe/Paris' });
     expect(
       await db.manager.findOneBy(Observation, {
         id: legacy.body.id,
@@ -711,6 +713,15 @@ describe(`web observations with two accounts (${
         observation: { id: legacy.body.id },
       }),
     ).toBeGreaterThan(0);
+    // 11 h 12 à l'horloge de Paris, même lu par un serveur en UTC.
+    const [firstReading] = await db.manager.find(Reading, {
+      where: { observation: { id: legacy.body.id } },
+      order: { dateTime: 'ASC' },
+      take: 1,
+    });
+    expect(firstReading.dateTime.toISOString()).toBe(
+      '2019-09-25T09:12:28.718Z',
+    );
   });
 
   it('rejects overlarge uploads and multiple files before processing an import', async () => {

@@ -446,8 +446,9 @@ export default defineComponent({
             // Utilisateur déconnecté, réouvrir le login
             methods.openCloud();
           } else if (result.action === 'downloaded' && result.observationId) {
-            // Chronique téléchargée, recharger la liste et charger la chronique
             methods.loadChronicles();
+            // Ouvrir une autre chronique arrêterait l'enregistrement en cours.
+            if (chronicle.sharedState.isPlaying || chronicle.sharedState.isPaused) return;
             methods.loadChronicle(result.observationId);
           }
         });

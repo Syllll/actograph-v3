@@ -90,18 +90,20 @@ export class Import {
    *
    * @param parsedData Données parsées depuis le fichier
    * @param format Format du fichier source
+   * @param timeZone Fuseau de l'utilisateur, pour les heures d'un fichier .chronic
    * @returns Données normalisées pour création d'observation
    */
   public normalizeImportData(
     parsedData: IJchronicImport | IChronicV1Wrapper,
     format: 'jchronic' | 'chronic',
+    timeZone?: string,
   ): INormalizedImport {
     try {
       if (format === 'jchronic') {
         return normalizeJchronicData(parsedData as IJchronicImport);
       } else {
         const wrapper = parsedData as IChronicV1Wrapper;
-        return normalizeChronicV1Data(wrapper.chronic);
+        return normalizeChronicV1Data(wrapper.chronic, { timeZone });
       }
     } catch (error) {
       if (error instanceof ImportError) {
@@ -117,18 +119,20 @@ export class Import {
    * @param fileContent Contenu du fichier
    * @param fileName Nom du fichier
    * @param userId ID de l'utilisateur
+   * @param timeZone Fuseau de l'utilisateur, pour les heures d'un fichier .chronic
    * @returns Observation créée
    */
   public async importFromFile(
     fileContent: string | Buffer,
     fileName: string,
     userId: number,
+    timeZone?: string,
   ) {
     // Parse file
     const { format, data } = this.parseFile(fileContent, fileName);
 
     // Normalize data
-    const normalizedData = this.normalizeImportData(data, format);
+    const normalizedData = this.normalizeImportData(data, format, timeZone);
 
     // Create observation
     const observation = await this.observationService.create(
