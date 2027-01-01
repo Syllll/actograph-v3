@@ -122,6 +122,8 @@ Quand un même observable n’a pas la même couleur dans toutes les chroniques,
 
 La fenêtre (`ColorsDialog.vue`) ne montre que les observables dont la couleur diffère, avec chaque couleur en usage et le nombre de chroniques qui l’emploient. L’utilisateur garde les couleurs différentes (choix de départ), en prend une ou en choisit une autre. Une liste règle tous les observables d’un coup : la couleur la plus fréquente, ou celles d’une chronique. Si deux observables d’une même catégorie reçoivent la même couleur, la fenêtre le signale sans l’interdire. Rien ne change avant **Appliquer**, qui écrit `display.colors`, et **Remettre les couleurs de chaque chronique** revient en arrière.
 
+**Axe du temps** : un seul, sous les graphes. Les repères s’écrivent `00:05`, avec les secondes puis les millisecondes quand la plage est courte. La mention à droite donne la base et l’unité : « temps écoulé (hh:mn) » ou « heure de la journée (hh:mn) ».
+
 L’export en image (SVG ou PNG, bouton **Exporter**) suit la hauteur et l’ordre choisis. Les groupes y ont un bandeau de titre ; un projet sans groupes n’en a pas.
 
 - `projectImposedMode` dit si un mode a été choisi. Jusqu’à la version 3.4.3, `mode:'frieze'` était enregistré sans choix de l’utilisateur : seul, il vaut « comme dans la chronique ». Un choix s’écrit avec `imposed:true`. Un ancien `mode:'normal'` reste un choix.

@@ -13,7 +13,9 @@ import {
   AnnotationShape,
   AnnotationShow,
   AnnotationsLegend,
+  isAnnotationOffset,
   removeAnnotation,
+  resolveAnnotationStyle,
   setAnnotationLegendName,
   setAnnotationsSummary,
   updateAnnotation,
@@ -39,6 +41,8 @@ interface AnnotationInput {
   shape?: AnnotationShape;
   color?: AnnotationColor;
   hidden?: boolean;
+  /** Place du cadre d'une note, ou hauteur d'une flèche. Null : celle par défaut. */
+  offset?: { dx?: number; dy?: number } | null;
 }
 
 export interface AnnotationsInput {
@@ -240,6 +244,45 @@ export function editAnnotations(
     });
     return found.length === rows.length ? found : undefined;
   };
+  /**
+   * Décalage à écrire : ce qui n'est pas envoyé garde sa valeur. Une flèche n'a
+   * qu'une hauteur ; une bande a toujours celle de ses lignes.
+   */
+  const offsetOf = (
+    { offset, rows }: AnnotationInput,
+    item: Pick<AnnotationItem, 'kind' | 'shape' | 'offset'>,
+    at: string,
+  ): { offset?: AnnotationItem['offset'] } | undefined => {
+    if (offset === undefined) return {};
+    const isNote = item.kind === 'note';
+    if (offset === null) return { offset: isNote ? NOTE_OFFSET : undefined };
+    const refusal = isNote
+      ? null
+      : resolveAnnotationStyle(item).shape === 'band'
+      ? 'a "band" always has the height of its rows. Send "rows" to change it, or the shape "arrow" or "span".'
+      : rows
+      ? '"rows" already gives the height of the zone. Send one or the other.'
+      : offset.dx
+      ? '"dx" only moves the frame of a note. To move a zone in time, send "at" and "to".'
+      : null;
+    if (refusal) {
+      problems.add({
+        field: `${at}.offset`,
+        code: 'INVALID_OFFSET',
+        message: `${at}.offset: ${refusal}`,
+      });
+      return undefined;
+    }
+    const { dx, dy } = isAnnotationOffset(item.offset)
+      ? item.offset
+      : { dx: 0, dy: 0 };
+    return {
+      offset: {
+        dx: isNote ? Math.round(offset.dx ?? dx) : 0,
+        dy: Math.round(offset.dy ?? dy),
+      },
+    };
+  };
   const checkZone = (
     { kind, at, to }: Pick<AnnotationItem, 'kind'> & Partial<AnnotationItem>,
     sentTo: boolean,
@@ -298,6 +341,7 @@ export function editAnnotations(
     const rows = rowsOf(input, item?.kind, field);
     const row = input.rows ? undefined : rowOf(input, field);
     if (!item) return;
+    const moved = offsetOf(input, { ...item, ...(shape && { shape }) }, field);
     const patch = {
       ...(at !== undefined && { at }),
       ...(to !== undefined && { to }),
@@ -312,6 +356,7 @@ export function editAnnotations(
         row,
       }),
       ...(rows && { rows }),
+      ...moved,
     };
     if (Object.keys(input).length === 1) {
       problems.add({
@@ -325,7 +370,7 @@ export function editAnnotations(
     if (!checkZone({ ...item, ...patch }, input.to !== undefined, field)) {
       return;
     }
-    if (!shapeFits) return;
+    if (!shapeFits || !moved) return;
     const result = updateAnnotation(annotations.state, item.id, patch);
     if (result.ok) annotations.state = result.state;
   });
@@ -340,11 +385,18 @@ export function editAnnotations(
     const rows = rowsOf(input, kind, field);
     const row = input.rows ? undefined : rowOf(input, field);
     const shapeFits = checkShape(kind, shape, field);
+    const placed = offsetOf(
+      input,
+      { kind, shape, ...(kind === 'note' && { offset: NOTE_OFFSET }) },
+      field,
+    );
     // Une fin refusée est déjà signalée : ne pas la dire aussi manquante.
     const missing = input.to !== undefined && to === undefined;
     if (missing && kind === 'zone') return;
     if (!checkZone({ kind, at, to }, input.to !== undefined, field)) return;
-    if (at === undefined || text === undefined || !shapeFits) return;
+    if (at === undefined || text === undefined || !shapeFits || !placed) {
+      return;
+    }
     const result = addAnnotation(annotations.state, {
       kind,
       at,
@@ -356,6 +408,7 @@ export function editAnnotations(
       ...(color !== undefined && { color }),
       ...(hidden && { hidden }),
       ...(kind === 'note' && { show: show ?? 'always', offset: NOTE_OFFSET }),
+      ...placed,
     });
     if (result.ok) {
       annotations.state = result.state;

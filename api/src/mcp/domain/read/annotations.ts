@@ -1,16 +1,34 @@
 import {
+  type AnnotationItem,
   ANNOTATION_COLORS,
   ANNOTATION_LEGEND_NAME_MAX_LENGTH,
   ANNOTATION_SHAPES,
   ANNOTATIONS_SUMMARY_MAX_LENGTH,
   coveredRows,
   isAnnotationHidden,
+  isAnnotationOffset,
   readAnnotations,
   resolveAnnotationShow,
   resolveAnnotationStyle,
 } from '@actograph/core';
 import type { Clock } from './times';
 import { timeFields } from './times';
+
+/**
+ * Place du cadre d'une note, ou hauteur libre d'une flèche, en pixels. Une zone
+ * qui prend la hauteur de ses lignes n'en a pas.
+ */
+function offsetOf(item: AnnotationItem): {
+  offset?: { dx?: number; dy: number };
+} {
+  const stored = isAnnotationOffset(item.offset) ? item.offset : null;
+  if (item.kind === 'note') {
+    return { offset: { dx: stored?.dx ?? 0, dy: stored?.dy ?? 0 } };
+  }
+  return stored && resolveAnnotationStyle(item).shape !== 'band'
+    ? { offset: { dy: stored.dy } }
+    : {};
+}
 
 /** Annotations du graphe, dans l'ordre du temps. */
 export function describeAnnotations(
@@ -41,6 +59,7 @@ export function describeAnnotations(
       text: item.text,
       ...(item.kind === 'note' && { show: resolveAnnotationShow(item.show) }),
       ...resolveAnnotationStyle(item),
+      ...offsetOf(item),
       ...(isAnnotationHidden(item) && { hidden: true }),
     }));
 }

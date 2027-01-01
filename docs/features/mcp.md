@@ -125,6 +125,17 @@ Un groupe qui n'a plus aucune catégorie disparaît, comme dans l'application. `
 - Les lignes suivent le protocole : renommage, déplacement, observable réattribué. Les bords d'une zone suivent un relevé déplacé dans n'importe quelle catégorie couverte.
 - `annotations.visible` montre ou masque toutes les annotations d'un coup, sans les supprimer.
 
+**Placer une bulle ou une flèche.** `offset`, dans `annotations.add` et `annotations.update`, change la place du dessin sans toucher au moment ni à la ligne visés, comme à la souris. Les valeurs sont en pixels, de -2000 à 2000 ; `dy` négatif va vers le haut.
+
+```json
+{"annotations": {"update": [{"id": "a_1", "offset": {"dx": 120, "dy": -70}}]}}
+```
+
+- Note : `dx` et `dy` vont de la pointe au centre du cadre. Par défaut, `{"dx": 0, "dy": -56}`, juste au-dessus de la pointe. Le cadre reste toujours dans l'image.
+- Flèche (`arrow`) et double flèche (`span`) : `dy` seul, de la ligne visée (la première de `rows`) au milieu de la flèche. Elle a alors sa propre hauteur au lieu de celle de ses lignes.
+- Une valeur non envoyée est gardée ; `null` rend la place par défaut. Envoyer `rows` retire la hauteur d'une flèche.
+- Refusés (`INVALID_OFFSET`) : `offset` sur une bande, avec `rows`, ou `dx` sur une flèche.
+
 **Réglages du graphe.** L'objet `graph` ne change que les champs envoyés :
 
 | Champ | Valeurs | Par défaut |
@@ -139,7 +150,7 @@ Une valeur hors limites est refusée, jamais ramenée à la plus proche. `axisUn
 
 Le format des heures (« Format d'affichage du temps ») n'est pas proposé : « Date seule » change aussi la saisie des relevés et le calcul des durées affichées.
 
-**Relire.** `get_chronicle` donne `graph` (seulement ce qui diffère du réglage par défaut), `annotations.visible` quand il vaut `false`, et pour chaque annotation `rows` et `show`. Dans le protocole, il donne aussi ce que `setDisplay` écrit : `strokeWidth`, `backgroundPattern`, `showLabel`, et `targetCategory` ou `targetGroup` pour une catégorie en arrière-plan ou en trait vertical. Un observable ne porte que ses propres réglages ; sans eux, il suit sa catégorie. Si le protocole est trop long pour la réponse, ces réglages de tracé sont omis avec les descriptions (`drawingOmitted`).
+**Relire.** `get_chronicle` donne `graph` (seulement ce qui diffère du réglage par défaut), `annotations.visible` quand il vaut `false`, et pour chaque annotation `rows`, `show` et `offset` (toujours pour une note ; pour une flèche, seulement si elle a sa propre hauteur). Dans le protocole, il donne aussi ce que `setDisplay` écrit : `strokeWidth`, `backgroundPattern`, `showLabel`, et `targetCategory` ou `targetGroup` pour une catégorie en arrière-plan ou en trait vertical. Un observable ne porte que ses propres réglages ; sans eux, il suit sa catégorie. Si le protocole est trop long pour la réponse, ces réglages de tracé sont omis avec les descriptions (`drawingOmitted`).
 
 `render_graph` applique tous ces réglages. `from` et `to` y remplacent la plage enregistrée, sans la modifier.
 

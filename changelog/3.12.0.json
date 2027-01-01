@@ -1,0 +1,47 @@
+{
+  "version": "3.12.0",
+  "date": "2027-01-01",
+  "targets": ["desktop", "desktop-test", "web"],
+  "fr": {
+    "title": "L’accueil par date et l’heure sous les graphes d’un projet",
+    "summary": [
+      "Accueil : les projets et les chroniques sont dans une seule liste, du plus récent au plus ancien. Ce que vous venez de créer est en tête.",
+      "Projets : l’axe du temps sous les graphes s’écrit en heures et minutes (00:05) et dit son unité."
+    ],
+    "details": {
+      "improved": [
+        "Accueil : les projets ne passent plus systématiquement avant les chroniques plus récentes.",
+        "Graphes d’un projet : la mention sous l’axe précise « temps écoulé (hh:mn) », ou « heure de la journée (hh:mn) » selon votre choix dans « Affichage ». Quand vous zoomez, elle passe à hh:mn:ss.",
+        "MCP ActoGraph : améliorations et corrections."
+      ],
+      "fixed": [
+        "Graphes d’un projet : la dernière heure de l’axe n’est plus coupée au bord de l’image quand elle comporte des secondes.",
+        "Web : une ancienne sauvegarde ActoGraph (.chronic) importée garde ses heures d’origine. Elles étaient décalées d’une ou deux heures ; les durées étaient justes. Si vous en avez déjà importé une, importez-la de nouveau.",
+        "Bureau : après une longue mise en veille de l’ordinateur, la première action ne provoque plus d’erreur.",
+        "Bureau : si votre session ne peut pas être rétablie, ActoGraph revient à sa page de démarrage au lieu de rester bloqué.",
+        "Bureau : une ancienne sauvegarde au chronomètre (.chronic) s’importe avec les bonnes durées."
+      ]
+    }
+  },
+  "en": {
+    "title": "Home page by date, and hours under the graphs of a project",
+    "summary": [
+      "Home page: projects and chronicles are in a single list, from the most recent to the oldest. What you have just created is at the top.",
+      "Projects: the time axis under the graphs is written in hours and minutes (00:05) and states its unit."
+    ],
+    "details": {
+      "improved": [
+        "Home page: projects no longer always come before more recent chronicles.",
+        "Graphs of a project: the note under the axis reads “elapsed time (hh:mm)”, or “time of day (hh:mm)” depending on your choice in “Display”. When you zoom in, it changes to hh:mm:ss.",
+        "ActoGraph MCP: improvements and fixes."
+      ],
+      "fixed": [
+        "Graphs of a project: the last time on the axis is no longer cut off at the edge of the image when it includes seconds.",
+        "Web: an old ActoGraph save (.chronic) that you import keeps its original times. They were shifted by one or two hours; durations were correct. If you have already imported one, import it again.",
+        "Desktop: after the computer has been asleep for a long time, your first action no longer causes an error.",
+        "Desktop: if your session cannot be restored, ActoGraph returns to its start page instead of getting stuck.",
+        "Desktop: an old stopwatch save (.chronic) is imported with the right durations."
+      ]
+    }
+  }
+}

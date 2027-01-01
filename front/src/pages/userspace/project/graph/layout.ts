@@ -78,7 +78,9 @@ export function shortLabels(groups: { name: string | null; rows: ProjectRow[] }[
 }
 
 /** Height of the time axis drawn under the graphs. */
-export const AXIS_HEIGHT = 72;
+export const AXIS_HEIGHT = 80;
+/** Room on the right of the axis: its last label is slanted and can have seconds. */
+const AXIS_END = 36;
 /** Room of the title of a group, of a chronicle name above its graph, and between two
  * chronicles. `top`: above everything. */
 export interface Heads {
@@ -113,7 +115,7 @@ export function fitScale(room: number, heightAt: (percent: number) => number, le
 }
 
 export function axis(width: number, { startMs, endMs }: Range, left: number) {
-  const right = Math.max(left + 1, width - 24);
+  const right = Math.max(left + 1, width - AXIS_END);
   const span = Math.max(1, endMs - startMs);
   const x = (t: number) => left + ((t - startMs) / span) * (right - left);
   const spacing = span / Math.max(1, Math.floor((right - left) / 75));
@@ -125,15 +127,20 @@ export function axis(width: number, { startMs, endMs }: Range, left: number) {
   const ticks = [];
   const pad = (n: number) => String(Math.floor(n)).padStart(2, '0');
   for (let t = Math.ceil(startMs / step) * step; t <= endMs; t += step) {
+    // A second observer can have started before the first one.
+    const ms = Math.abs(t);
     const label =
-      Math.floor(t / 3600000) +
+      (t < 0 ? '-' : '') +
+      pad(ms / 3600000) +
       ':' +
-      pad((t % 3600000) / 60000) +
-      (step < 60000 ? ':' + pad((t % 60000) / 1000) : '') +
-      (step < 1000 ? '.' + String(t % 1000).padStart(3, '0') : '');
+      pad((ms % 3600000) / 60000) +
+      (step < 60000 ? ':' + pad((ms % 60000) / 1000) : '') +
+      (step < 1000 ? '.' + String(ms % 1000).padStart(3, '0') : '');
     ticks.push({ x: x(t), label });
   }
-  return { left, right, startMs, endMs, x, ticks };
+  // What the labels are made of, written next to the name of the axis.
+  const unit = step < 1000 ? 'Millisecond' : step < 60000 ? 'Second' : 'Minute';
+  return { left, right, startMs, endMs, x, ticks, unit } as const;
 }
 
 /** Where each chronicle goes, from the height its own graph needs. */

@@ -22,6 +22,8 @@ const TIME = { type: 'string', maxLength: 40 };
 const SHAPES = Object.values(ANNOTATION_SHAPES).flat();
 const names = (ids: readonly string[]) =>
   closedObject(Object.fromEntries(ids.map((id) => [id, { type: 'string' }])));
+/** Au-delà de tout écran ; le graphe garde de toute façon le cadre dans l'image. */
+const PIXELS = { type: 'number', minimum: -2000, maximum: 2000 };
 const annotation = {
   at: { ...TIME, description: 'Time of a note, or start of a zone.' },
   to: { ...TIME, description: 'End of a zone.' },
@@ -62,6 +64,18 @@ const annotation = {
   hidden: {
     type: 'boolean',
     description: 'true: kept in the list, left out of the graph and images.',
+  },
+  offset: {
+    ...closedObject({
+      dx: {
+        ...PIXELS,
+        description: 'Note only. Positive: to the right.',
+      },
+      dy: { ...PIXELS, description: 'Negative: higher. Positive: lower.' },
+    }),
+    type: ['object', 'null'],
+    description:
+      'Where it is drawn, in pixels, as when the user drags it. It changes neither the time nor the row it points at. Note: from its tip to the centre of its frame; default {"dx": 0, "dy": -56}, just above the tip. To uncover a label or another note, change this, never "at". "arrow" or "span": "dy" only, from the row it points at (the first of its "rows") to its middle; it then has its own height instead of that of its rows. Not for a "band". The part not sent keeps its value; null: back to the default place. The frame always stays inside the image: check with render_graph.',
   },
 };
 const CATEGORY =
@@ -111,7 +125,7 @@ export const editChronicleTool: McpToolDefinition<EditChronicleInput> = {
           update: {
             type: 'array',
             description:
-              'Only the fields sent change. "rows" replaces the rows covered; "category" or "observable" alone goes back to one row.',
+              'Only the fields sent change. "rows" replaces the rows covered and removes the "offset" of an arrow; "category" or "observable" alone goes back to one row.',
             items: closedObject(
               {
                 id: { type: 'string' },

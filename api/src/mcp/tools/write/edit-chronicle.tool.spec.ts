@@ -416,6 +416,83 @@ describe('edit_chronicle', () => {
       expect(after.meta?.annotations.items[1]).not.toHaveProperty('hidden');
     });
 
+    it('moves the frame of a note without changing what it points at', async () => {
+      const { edit: apply, call, stored } = tools();
+      const offsets = async () => {
+        const read = await call('get_chronicle', { id: `desk-${id}` });
+        const items: any[] = read.annotations.items;
+        return Object.fromEntries(items.map((x) => [x.text, x.offset]));
+      };
+      const { annotations } = await apply('edit_chronicle', id, {
+        annotations: {
+          add: [
+            NOTE,
+            { ...NOTE, text: 'Là', offset: { dx: 80.4 } },
+            { ...ZONE, shape: 'arrow' },
+            { ...ZONE, shape: 'span', text: 'Haut', offset: { dy: -30 } },
+          ],
+        },
+      });
+      const [note, , arrow, span] = annotations.addedIds;
+      expect(await offsets()).toEqual({
+        Ici: { dx: 0, dy: -56 },
+        Là: { dx: 80, dy: -56 },
+        Pic: undefined,
+        Haut: { dy: -30 },
+      });
+      const before = (await stored(id)).meta?.annotations.items;
+
+      await apply('edit_chronicle', id, {
+        annotations: {
+          update: [
+            { id: note, offset: { dx: -120 } },
+            { id: arrow, offset: { dx: 0, dy: 40 } },
+          ],
+        },
+      });
+      const after = (await stored(id)).meta?.annotations.items;
+      expect(after[0]).toEqual({ ...before[0], offset: { dx: -120, dy: -56 } });
+      expect(after[2]).toEqual({ ...before[2], offset: { dx: 0, dy: 40 } });
+
+      // `rows` et null rendent la place par défaut.
+      await apply('edit_chronicle', id, {
+        annotations: {
+          update: [
+            { id: note, offset: null },
+            { id: arrow, offset: null },
+            { id: span, rows: [{ category: 'Posture' }] },
+          ],
+        },
+      });
+      const last = (await stored(id)).meta?.annotations.items;
+      expect(last[0]).toEqual(before[0]);
+      expect(last[2]).toEqual(before[2]);
+      expect(last[3]).not.toHaveProperty('offset');
+    });
+
+    it('refuses an offset that a zone cannot have', async () => {
+      const problems = await refusals({
+        annotations: {
+          add: [
+            { ...ZONE, offset: { dy: 10 } },
+            { ...ZONE, shape: 'arrow', offset: { dx: 10 } },
+            {
+              ...ZONE,
+              observable: undefined,
+              rows: [{ category: 'Posture' }],
+              shape: 'span',
+              offset: { dy: 10 },
+            },
+          ],
+        },
+      });
+      expect(problems.map(({ field, code }) => `${field} ${code}`)).toEqual([
+        'annotations.add[0].offset INVALID_OFFSET',
+        'annotations.add[1].offset INVALID_OFFSET',
+        'annotations.add[2].offset INVALID_OFFSET',
+      ]);
+    });
+
     it('refuses a shape of the other kind', async () => {
       const { edit: apply } = tools();
       const { annotations } = await apply('edit_chronicle', id, {
