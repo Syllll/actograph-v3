@@ -60,6 +60,10 @@ if [[ -f "$base/postgres-ready" ]]; then
     active_volume=$(< "$base/postgres-ready")
 fi
 
+version_of_tag() {
+    (parse_release_tag "$1" && printf '%s\n' "$RELEASE_VERSION")
+}
+
 mounted_volume() {
     local id
     id=$("${compose[@]}" ps --status running -q postgres)
@@ -158,5 +162,18 @@ mv -f -- "$base/postgres-ready.next" "$base/postgres-ready"
 rm -f -- "$base/allow-first-start" "$base/allow-postgres-cutover"
 ln -sfn "$PWD" "$base/current.next"
 mv -Tf "$base/current.next" "$base/current"
+# Version remplacée, gardée pour un retour arrière. Réinstaller la même version
+# ne change pas la précédente.
+if [[ -s "$base/current-tag" ]]; then
+    replaced=$(< "$base/current-tag")
+    [[ $(version_of_tag "$replaced") = "$RELEASE_VERSION" ]] || echo "$replaced" > "$base/previous-tag"
+fi
 echo "$1" > "$base/current-tag"
 echo "Local HTTP checks passed for $1"
+# La version est en service : un nettoyage incomplet n’est pas un échec.
+if [[ -s "$base/previous-tag" ]] && ! {
+    previous=$(version_of_tag "$(< "$base/previous-tag")") &&
+        bash scripts/web/clean-images.sh "$COMPOSE_PROJECT_NAME" "$RELEASE_VERSION" "$previous"
+}; then
+    echo 'Image cleanup incomplete, check the disk space' >&2
+fi
