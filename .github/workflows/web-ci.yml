@@ -37,6 +37,7 @@ jobs:
           python3 -B scripts/web/test_rotate.py
           bash e2e/web/deploy-config.sh
           bash e2e/web/deploy-gate.sh
+          bash e2e/web/clean-images.sh
 
   shared:
     if: ${{ !inputs.release }}
