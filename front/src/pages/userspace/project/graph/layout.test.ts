@@ -87,6 +87,16 @@ it('gives each chronicle the height of its own graph, and nothing to a closed gr
   expect(rows[2].y).toBe(rows[1].y + rows[1].height);
   expect(axis(360, { startMs: 500, endMs: 800 }, 94).ticks.length).toBeLessThan(6);
 });
+it('writes the time of the axis in hours and minutes, and says so', () => {
+  const read = (startMs: number, endMs: number) => {
+    const { ticks, unit } = axis(700, { startMs, endMs }, 100);
+    return [ticks.map((tick) => tick.label).slice(0, 2).join(' '), unit];
+  };
+  expect(read(0, 600000)).toEqual(['00:00 00:02', 'Minute']);
+  expect(read(0, 30000)).toEqual(['00:00:00 00:00:05', 'Second']);
+  expect(read(0, 500)).toEqual(['00:00:00.000 00:00:00.100', 'Millisecond']);
+  expect(read(-1800000, 9000000)).toEqual(['-00:30 00:00', 'Minute']);
+});
 it('draws the other codings of a session under their reference, on the same clock', () => {
   const sources = fixture(4).rows.map((r) => ({
     ...r.source,
@@ -117,7 +127,7 @@ it('still draws a coding whose reference is not finished', () => {
 });
 it('finds the segment under the pointer, or the nearest one', () => {
   const [row] = fixture(1).rows;
-  const scale = axis(324, { startMs: 0, endMs: 1000 }, 100);
+  const scale = axis(336, { startMs: 0, endMs: 1000 }, 100);
   const at = (x: number) =>
     segmentAt(
       {
@@ -202,7 +212,7 @@ it('finds the largest height that shows everything', () => {
 });
 it('points out moments without covering the axis, and hides the rest of the time', () => {
   const [row] = fixture(1).rows;
-  const scale = axis(324, { startMs: 0, endMs: 1000 }, 100);
+  const scale = axis(336, { startMs: 0, endMs: 1000 }, 100);
   const paths = (spans: { start: number; end: number }[], top = 20) =>
     markPaths(row, { category: 'k', color: '#123456', spans }, 'start', scale, {
       top,

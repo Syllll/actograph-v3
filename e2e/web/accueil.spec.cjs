@@ -75,3 +75,21 @@ test('recherche sur petit écran, conserve le filtre après une panne et ouvre a
   await match.press('Enter');
   await expect(page.locator('.active-chronicle .text-h5')).toHaveText(name);
 });
+
+test('mêle projets et chroniques, du plus récent au plus ancien', async ({ page }) => {
+  await login(page, 933);
+  const headers = { Authorization: 'Bearer ' + await page.evaluate(() => localStorage.getItem('token')) };
+  const create = async (path, data) => {
+    const response = await page.request.post(origin + path, { headers, data });
+    expect(response.status(), await response.text()).toBe(201);
+    return (await response.json()).id;
+  };
+  const chronicle = name => create('/api/observations', { name, mode: 'calendar' });
+  await chronicle('La plus ancienne');
+  const stored = await chronicle('Dans le projet');
+  await create('/api/projects', { name: 'Le projet', add: [stored] });
+  await chronicle('La plus récente');
+  await page.reload();
+  await expect(page.locator('.my-observations .observation-item .text-weight-medium'))
+    .toHaveText(['La plus récente', 'Le projet', 'La plus ancienne']);
+});

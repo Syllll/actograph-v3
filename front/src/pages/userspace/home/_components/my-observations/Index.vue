@@ -14,67 +14,67 @@
         @retry="methods.fetchRecent()"
       />
       <q-list dense separator>
-        <q-item
-          v-for="item in shownProjects"
-          :key="'p' + item.id"
-          clickable
-          :ripple="false"
-          class="observation-item"
-          :active="current?.id === item.id"
-          active-class="active-item"
-          @click="projects.open(item.id)"
-        >
-          <q-item-section side><project-chip icon-only /></q-item-section>
-          <q-item-section>
-            <q-item-label class="text-weight-medium">{{ item.name }}</q-item-label>
-            <q-item-label caption>{{ count(item) }}</q-item-label>
-          </q-item-section>
-          <q-item-section v-if="!compactWorkspace" side><project-chip /></q-item-section>
-          <q-item-section side
-            ><q-item-label caption>{{ methods.formatDate(item.updatedAt) }}</q-item-label></q-item-section
+        <template v-for="{ key, project: item, chronicle: obs } in recent" :key="key">
+          <q-item
+            v-if="item"
+            clickable
+            :ripple="false"
+            class="observation-item"
+            :active="current?.id === item.id"
+            active-class="active-item"
+            @click="projects.open(item.id)"
           >
-          <q-item-section side><ProjectActionsMenu :project="item" /></q-item-section>
-        </q-item>
-        <q-item
-          v-for="obs in shownChronicles"
-          :key="obs.id"
-          clickable
-          :ripple="false"
-          @click="methods.loadObservation(obs.id)"
-          :active="methods.isActive(obs.id)"
-          active-class="active-item"
-          class="observation-item"
-        >
-          <q-item-section side>
-            <!-- Avec la puce à libellé à droite, la pastille est décorative pour un lecteur d'écran. -->
-            <chronicle-type-chip
-              :observation="obs"
-              icon-only
-              class="q-ma-none"
-              :aria-hidden="compactWorkspace ? undefined : 'true'"
-            />
-          </q-item-section>
-          <q-item-section>
-            <q-item-label
-              class="text-weight-medium"
-              :class="{ 'text-weight-bold': methods.isActive(obs.id) }"
+            <q-item-section side><project-chip icon-only /></q-item-section>
+            <q-item-section>
+              <q-item-label class="text-weight-medium">{{ item.name }}</q-item-label>
+              <q-item-label caption>{{ count(item) }}</q-item-label>
+            </q-item-section>
+            <q-item-section v-if="!compactWorkspace" side><project-chip /></q-item-section>
+            <q-item-section side
+              ><q-item-label caption>{{ methods.formatDate(item.updatedAt) }}</q-item-label></q-item-section
             >
-              {{ obs.name }}
-            </q-item-label>
-            <q-item-label v-if="owners(obs.id)" caption
-              ><q-icon name="mdi-folder-outline" /> {{ owners(obs.id) }}</q-item-label
-            >
-          </q-item-section>
-          <q-item-section v-if="!compactWorkspace" side>
-            <chronicle-type-chip :observation="obs" class="q-ma-none" />
-          </q-item-section>
-          <q-item-section side>
-            <q-item-label caption>{{ methods.formatDate(obs.updatedAt) }}</q-item-label>
-          </q-item-section>
-          <q-item-section side>
-            <ChronicleActionsMenu :observation="obs" />
-          </q-item-section>
-        </q-item>
+            <q-item-section side><ProjectActionsMenu :project="item" /></q-item-section>
+          </q-item>
+          <q-item
+            v-else-if="obs"
+            clickable
+            :ripple="false"
+            @click="methods.loadObservation(obs.id)"
+            :active="methods.isActive(obs.id)"
+            active-class="active-item"
+            class="observation-item"
+          >
+            <q-item-section side>
+              <!-- Avec la puce à libellé à droite, la pastille est décorative pour un lecteur d'écran. -->
+              <chronicle-type-chip
+                :observation="obs"
+                icon-only
+                class="q-ma-none"
+                :aria-hidden="compactWorkspace ? undefined : 'true'"
+              />
+            </q-item-section>
+            <q-item-section>
+              <q-item-label
+                class="text-weight-medium"
+                :class="{ 'text-weight-bold': methods.isActive(obs.id) }"
+              >
+                {{ obs.name }}
+              </q-item-label>
+              <q-item-label v-if="owners(obs.id)" caption
+                ><q-icon name="mdi-folder-outline" /> {{ owners(obs.id) }}</q-item-label
+              >
+            </q-item-section>
+            <q-item-section v-if="!compactWorkspace" side>
+              <chronicle-type-chip :observation="obs" class="q-ma-none" />
+            </q-item-section>
+            <q-item-section side>
+              <q-item-label caption>{{ methods.formatDate(obs.updatedAt) }}</q-item-label>
+            </q-item-section>
+            <q-item-section side>
+              <ChronicleActionsMenu :observation="obs" />
+            </q-item-section>
+          </q-item>
+        </template>
       </q-list>
       <p v-if="storedCount" class="stored-note" role="note">
         {{ $t('projects.stored', storedCount) }}
@@ -122,7 +122,7 @@ import { resolveChronicleType } from '@actograph/core';
 import { useI18n } from 'vue-i18n';
 import { useAppResume } from 'src/composables/use-app-resume';
 import { catalogue, type Summary } from '@services/projects/index.service';
-import { catalogueRows } from './catalogue-rows';
+import { catalogueRows, recentRows } from './catalogue-rows';
 import { IObservation } from '@services/observations/interface';
 import { useObservation } from 'src/composables/use-observation';
 import { useLeaveRecording } from 'src/composables/use-leave-recording';
@@ -282,6 +282,7 @@ export default defineComponent({
       const hidden = new Set(stored.value.map((o) => o.id));
       return kept.value.filter((o) => !hidden.has(o.id)).slice(0, MAX_RECENT_ITEMS);
     });
+    const recent = computed(() => recentRows(shownProjects.value, shownChronicles.value));
     const matching = computed(() => shownProjects.value.length + kept.value.length);
     const owners = (id: number) =>
       projectsOf(id)
@@ -294,6 +295,7 @@ export default defineComponent({
       filter,
       shownProjects,
       shownChronicles,
+      recent,
       chronicles,
       matching,
       storedCount: computed(() => stored.value.length),

@@ -15,6 +15,7 @@
     </g>
     <text :x="width - 12" :y="AXIS_HEIGHT - 10" text-anchor="end" font-style="italic" font-size="11" fill="#586474">
       {{ $t(base === 'clock' ? 'projects.axisClock' : 'projects.axisElapsed') }}
+      ({{ $t(`projects.axis${scale.unit}`) }})
     </text>
   </g>
 </template>
