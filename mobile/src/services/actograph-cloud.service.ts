@@ -2,7 +2,6 @@ import { CapacitorHttp, type HttpResponse } from '@capacitor/core';
 import {
   actographAuthService,
   CLOUD_UNREACHABLE_MESSAGE,
-  type ILoginResult,
 } from './actograph-auth.service';
 
 const ACTOGRAPH_API_URL = 'https://actograph.io/api';
@@ -70,7 +69,6 @@ interface ICloudChronicleRaw {
  * - Suppression de fichiers
  */
 class ActographCloudService {
-  private reconnectPromise: Promise<ILoginResult> | null = null;
   private sessionLostHandler: (() => void) | null = null;
 
   /**
@@ -103,7 +101,7 @@ class ActographCloudService {
     });
 
     if (response.status === 401) {
-      const reconnection = await this.doAutoReconnect();
+      const reconnection = await actographAuthService.tryAutoReconnect();
       const newToken = actographAuthService.getToken();
 
       if (reconnection.success && newToken) {
@@ -120,18 +118,6 @@ class ActographCloudService {
     }
 
     return response;
-  }
-
-  private async doAutoReconnect(): Promise<ILoginResult> {
-    if (this.reconnectPromise) {
-      return this.reconnectPromise;
-    }
-    this.reconnectPromise = actographAuthService.tryAutoReconnect();
-    try {
-      return await this.reconnectPromise;
-    } finally {
-      this.reconnectPromise = null;
-    }
   }
 
   /**

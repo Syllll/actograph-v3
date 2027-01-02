@@ -154,11 +154,11 @@ export default defineComponent({
           const result = await cloud.methods.login(state.email, state.password);
 
           if (result.success) {
-            if (result.passwordSaved === false) {
+            if (result.sessionSaved === false) {
               $q.notify({
                 type: 'warning',
-                message: 'Mot de passe non enregistré',
-                caption: 'Vous êtes connecté, mais ce téléphone n’a pas pu garder le mot de passe. Il vous sera redemandé dans quelques heures.',
+                message: 'Connexion non mémorisée',
+                caption: 'Vous êtes connecté, mais ce téléphone n’a pas pu garder votre session. Votre mot de passe vous sera redemandé dans quelques heures.',
                 timeout: 8000,
               });
             }

@@ -37,12 +37,23 @@ describe('cloud session expired', () => {
     for (const store of [mockPrefs, mockSecure]) Object.keys(store).forEach((key) => delete store[key]);
     SecureStoragePlugin.set.mockImplementation(async ({ key, value }) => { mockSecure[key] = value; return { value: true }; });
 
-    server = { password: 'bon', token: null, count: 0, auth: null, list: null };
-    CapacitorHttp.post.mockImplementation(async ({ data }) => {
+    // Serveur : `sessions` contient les jetons de session encore ouverts.
+    server = { password: 'bon', token: null, count: 0, sessions: new Set(), auth: null, list: null, calls: [] };
+    CapacitorHttp.post.mockImplementation(async ({ url, data }) => {
+      const path = url.replace('https://actograph.io/api', '');
+      server.calls.push(path);
+      if (path === '/cloud-sessions/revoke') { server.sessions.delete(data.refreshToken); return { status: 204, data: '' }; }
       if (server.auth) return server.auth();
-      if (data.password !== server.password) return { status: 400, data: { message: 'Invalid credentials' } };
+      if (path === '/cloud-sessions/refresh') {
+        if (!server.sessions.has(data.refreshToken)) return { status: 401, data: { code: 'session-expired' } };
+        server.token = `t${++server.count}`;
+        return { status: 200, data: { accessToken: server.token } };
+      }
+      if (path !== '/cloud-sessions') return { status: 404, data: {} };
+      if (data.password !== server.password) return { status: 401, data: { code: 'invalid-credentials' } };
       server.token = `t${++server.count}`;
-      return { status: 201, data: { value: server.token } };
+      server.sessions.add(`s${server.count}`);
+      return { status: 201, data: { accessToken: server.token, refreshToken: `s${server.count}` } };
     });
     CapacitorHttp.request.mockImplementation(async ({ headers }) => {
       if (server.list) return server.list();
@@ -51,23 +62,24 @@ describe('cloud session expired', () => {
 
     cloud = useCloud();
     await cloud.methods.logout();
-    expect(await cloud.methods.login('a@b.fr', 'bon')).toEqual({ success: true, passwordSaved: true });
+    expect(await cloud.methods.login('a@b.fr', 'bon')).toEqual({ success: true, sessionSaved: true });
     expect(cloud.sharedState).toMatchObject({ isListLoaded: true, needsReconnect: false });
     server.token = 'expired elsewhere';
   });
   afterEach(() => jest.restoreAllMocks());
 
-  test('a valid saved password reconnects silently', async () => {
+  test('an open session reconnects silently, and the password is never stored', async () => {
     await cloud.methods.refreshList();
     expect(cloud.sharedState).toMatchObject({ isAuthenticated: true, needsReconnect: false, error: null });
     expect(cloud.sharedState.remoteChronicles).toHaveLength(1);
+    expect(JSON.stringify([mockPrefs, mockSecure])).not.toContain('bon');
   });
 
   test.each([
-    ['refused', () => { server.password = 'nouveau'; }],
-    ['missing or unreadable', () => { delete mockSecure.actograph_password; }],
-  ])('a %s password asks for it again, never showing an empty cloud', async (_name, breakPassword) => {
-    breakPassword();
+    ['closed by a password change', () => { server.password = 'nouveau'; server.sessions.clear(); }],
+    ['missing or unreadable', () => { delete mockSecure.actograph_session; }],
+  ])('a session %s asks for the password, never showing an empty cloud', async (_name, breakSession) => {
+    breakSession();
     await cloud.methods.refreshList();
     expect(cloud.sharedState).toMatchObject({
       isAuthenticated: false, needsReconnect: true, isListLoaded: false, currentEmail: 'a@b.fr',
@@ -100,12 +112,12 @@ describe('cloud session expired', () => {
     expect(cloud.sharedState.isListLoaded).toBe(false);
   });
 
-  test('a password the phone silently failed to save opens the session and is reported', async () => {
-    delete mockSecure.actograph_password;
+  test('a session the phone silently failed to save still opens and is reported', async () => {
+    delete mockSecure.actograph_session;
     SecureStoragePlugin.set.mockResolvedValue({ value: true });
-    expect(await cloud.methods.login('a@b.fr', 'bon')).toEqual({ success: true, passwordSaved: false });
+    expect(await cloud.methods.login('a@b.fr', 'bon')).toEqual({ success: true, sessionSaved: false });
     SecureStoragePlugin.set.mockRejectedValue(new Error('error'));
-    expect(await cloud.methods.login('a@b.fr', 'bon')).toEqual({ success: true, passwordSaved: false });
+    expect(await cloud.methods.login('a@b.fr', 'bon')).toEqual({ success: true, sessionSaved: false });
     expect(cloud.sharedState.isAuthenticated).toBe(true);
   });
 
@@ -124,11 +136,67 @@ describe('cloud session expired', () => {
 
   test('a refused login speaks French, and sharing a file also detects the lost session', async () => {
     expect(await cloud.methods.login('a@b.fr', 'faux')).toMatchObject({ success: false, error: 'Email ou mot de passe incorrect.' });
-    server.password = 'nouveau';
+    server.sessions.clear();
     CapacitorHttp.post.mockClear();
     const result = await actographCloudService.uploadChronicle('Terrain', '', '{}');
     expect(result).toMatchObject({ success: false, error: expect.stringMatching(/session cloud a expiré/) });
     expect(CapacitorHttp.post).toHaveBeenCalledTimes(1);
     expect(cloud.sharedState.needsReconnect).toBe(true);
+  });
+
+  describe('password kept by version 1.3.9 and earlier', () => {
+    const { actographAuthService } = require('../src/services/actograph-auth.service');
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    beforeEach(() => {
+      delete mockSecure.actograph_session;
+      mockSecure.actograph_password = 'bon';
+      server.calls = [];
+    });
+
+    test('is exchanged for a session at startup, then erased', async () => {
+      await actographAuthService.init();
+      await settle();
+      expect(server.calls).toEqual(['/cloud-sessions']);
+      expect(Object.keys(mockSecure)).toEqual(['actograph_session']);
+      await cloud.methods.refreshList();
+      expect(cloud.sharedState).toMatchObject({ isListLoaded: true, error: null });
+    });
+
+    test('is exchanged once even if the list is requested meanwhile', async () => {
+      await actographAuthService.init();
+      await cloud.methods.refreshList();
+      expect(server.calls).toEqual(['/cloud-sessions']);
+      expect(cloud.sharedState.isListLoaded).toBe(true);
+    });
+
+    test('is kept while the server cannot answer, and erased once refused', async () => {
+      server.auth = () => ({ status: 404, data: {} });
+      await actographAuthService.tryAutoReconnect();
+      expect(mockSecure.actograph_password).toBe('bon');
+      server.auth = null;
+      server.password = 'nouveau';
+      await cloud.methods.refreshList();
+      expect(mockSecure).toEqual({});
+      expect(cloud.sharedState.needsReconnect).toBe(true);
+    });
+  });
+
+  test('signing out closes the session on the server and erases everything', async () => {
+    await cloud.methods.logout();
+    await Promise.resolve();
+    expect(server.sessions.size).toBe(0);
+    expect([mockPrefs, mockSecure]).toEqual([{}, {}]);
+  });
+
+  test('a late answer never reopens an account the user has left', async () => {
+    let answer;
+    server.auth = () => new Promise((resolve) => { answer = resolve; });
+    const refresh = cloud.methods.refreshList();
+    while (!answer) await new Promise((resolve) => setImmediate(resolve));
+    await cloud.methods.logout();
+    answer({ status: 200, data: { accessToken: 'old' } });
+    await refresh;
+    expect([mockPrefs, mockSecure]).toEqual([{}, {}]);
+    expect(cloud.sharedState).toMatchObject({ isAuthenticated: false, needsReconnect: false, currentEmail: null });
   });
 });
