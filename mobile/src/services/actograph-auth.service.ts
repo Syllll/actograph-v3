@@ -176,6 +176,31 @@ class ActographAuthService {
   }
 
   /**
+   * Demande l'envoi du lien pour choisir un nouveau mot de passe. Le serveur
+   * répond la même chose que le compte existe ou non.
+   */
+  async requestPasswordReset(email: string): Promise<{ success: boolean; error?: string }> {
+    try {
+      const response = await CapacitorHttp.post({
+        url: `${ACTOGRAPH_API_URL}/auth/forgot-password`,
+        headers: { 'Content-Type': 'application/json' },
+        data: { username: email },
+      });
+
+      if (response.status === 429) {
+        return { success: false, error: 'Trop de demandes. Réessayez dans une heure.' };
+      }
+      if (response.status < 200 || response.status >= 300 || response.data?.success !== true) {
+        return { success: false, error: CLOUD_UNREACHABLE_MESSAGE };
+      }
+      return { success: true };
+    } catch (error) {
+      console.error('Password reset request error:', error);
+      return { success: false, error: CLOUD_UNREACHABLE_MESSAGE };
+    }
+  }
+
+  /**
    * Déconnexion
    */
   async logout(): Promise<void> {

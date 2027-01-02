@@ -54,6 +54,23 @@
             </template>
             {{ state.error }}
           </q-banner>
+
+          <div v-if="state.resetSentTo" class="text-body2" role="status">
+            Si un compte existe pour {{ state.resetSentTo }}, un email vient de partir avec un lien pour
+            choisir un nouveau mot de passe. Le lien est valable une heure. Revenez ensuite ici pour vous connecter.
+          </div>
+          <div v-else>
+            <q-btn
+              flat
+              dense
+              no-caps
+              color="control"
+              label="Mot de passe oublié ?"
+              :loading="state.isRequestingReset"
+              :disable="state.isLoading"
+              @click="methods.requestPasswordReset"
+            />
+          </div>
         </q-form>
       </q-card-section>
 
@@ -76,6 +93,7 @@
 import { defineComponent, reactive } from 'vue';
 import { useDialogPluginComponent, useQuasar } from 'quasar';
 import { useCloud } from '@composables/use-cloud';
+import { actographAuthService } from '@services/actograph-auth.service';
 
 export default defineComponent({
   name: 'CloudLoginDialog',
@@ -95,6 +113,8 @@ export default defineComponent({
       showPassword: false,
       isLoading: false,
       error: null as string | null,
+      isRequestingReset: false,
+      resetSentTo: '',
     });
 
     const isValidEmail = (email: string): boolean => {
@@ -103,6 +123,27 @@ export default defineComponent({
     };
 
     const methods = {
+      async requestPasswordReset() {
+        const email = state.email.trim();
+        state.error = null;
+        if (!isValidEmail(email)) {
+          state.error = 'Indiquez d’abord votre adresse email, puis touchez de nouveau « Mot de passe oublié ? ».';
+          return;
+        }
+
+        state.isRequestingReset = true;
+        try {
+          const result = await actographAuthService.requestPasswordReset(email);
+          if (result.success) {
+            state.resetSentTo = email;
+          } else {
+            state.error = result.error ?? null;
+          }
+        } finally {
+          state.isRequestingReset = false;
+        }
+      },
+
       async submit() {
         if (!state.email || !state.password) return;
 

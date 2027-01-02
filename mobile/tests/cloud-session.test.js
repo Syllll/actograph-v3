@@ -109,6 +109,19 @@ describe('cloud session expired', () => {
     expect(cloud.sharedState.isAuthenticated).toBe(true);
   });
 
+  test('a forgotten password asks the site for a reset link', async () => {
+    const { actographAuthService } = require('../src/services/actograph-auth.service');
+    CapacitorHttp.post.mockResolvedValue({ status: 200, data: { success: true } });
+    expect(await actographAuthService.requestPasswordReset('a@b.fr')).toEqual({ success: true });
+    expect(CapacitorHttp.post).toHaveBeenLastCalledWith(expect.objectContaining({
+      url: 'https://actograph.io/api/auth/forgot-password', data: { username: 'a@b.fr' },
+    }));
+    CapacitorHttp.post.mockResolvedValue({ status: 429, data: {} });
+    expect(await actographAuthService.requestPasswordReset('a@b.fr')).toMatchObject({ success: false, error: expect.stringMatching(/Trop/) });
+    CapacitorHttp.post.mockRejectedValue(new Error('offline'));
+    expect(await actographAuthService.requestPasswordReset('a@b.fr')).toMatchObject({ success: false, error: expect.stringMatching(/injoignable/) });
+  });
+
   test('a refused login speaks French, and sharing a file also detects the lost session', async () => {
     expect(await cloud.methods.login('a@b.fr', 'faux')).toMatchObject({ success: false, error: 'Email ou mot de passe incorrect.' });
     server.password = 'nouveau';
