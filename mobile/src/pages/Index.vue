@@ -176,13 +176,16 @@
               <div v-if="cloud.sharedState.isAuthenticated" class="text-caption text-muted">
                 {{ cloud.sharedState.currentEmail }}
               </div>
+              <div v-else-if="cloud.sharedState.needsReconnect" class="text-caption text-muted">
+                Session expirée — {{ cloud.sharedState.currentEmail }}
+              </div>
               <div v-else class="text-caption text-muted">
                 Facultatif — connexion pour les échanges en ligne
               </div>
             </div>
           </div>
           <q-chip 
-            v-if="cloud.sharedState.isAuthenticated" 
+            v-if="cloud.sharedState.isListLoaded" 
             :color="cloud.isCloudFull.value ? 'warning' : 'primary'" 
             :text-color="cloud.isCloudFull.value ? 'primary' : 'white'" 
             dense
@@ -199,7 +202,7 @@
           <q-btn
             v-if="!cloud.sharedState.isAuthenticated"
             color="primary"
-            label="Se connecter"
+            :label="cloud.sharedState.needsReconnect ? 'Se reconnecter' : 'Se connecter'"
             icon="mdi-login"
             @click="methods.openCloud"
             class="col"
@@ -428,6 +431,7 @@ export default defineComponent({
           // Ouvrir le dialog de login
           $q.dialog({
             component: CloudLoginDialog,
+            componentProps: { email: cloud.sharedState.currentEmail ?? '' },
           }).onOk(() => {
             // Connexion réussie, ouvrir le dialog de sync
             methods.openCloudSyncDialog();
@@ -462,6 +466,7 @@ export default defineComponent({
           // Ouvrir le dialog de login d'abord
           $q.dialog({
             component: CloudLoginDialog,
+            componentProps: { email: cloud.sharedState.currentEmail ?? '' },
           }).onOk(() => {
             // Connexion réussie, uploader
             methods.doUpload(id, name);

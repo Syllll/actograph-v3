@@ -4,7 +4,7 @@
       <q-card-section class="bg-primary text-white">
         <div class="row items-center">
           <q-icon name="mdi-cloud" size="24px" class="q-mr-sm" />
-          <div class="text-h6">Connexion au Cloud</div>
+          <div class="text-h6">{{ email ? 'Se reconnecter au cloud' : 'Connexion au cloud' }}</div>
         </div>
         <div class="text-caption q-mt-xs">actograph.io</div>
       </q-card-section>
@@ -17,7 +17,7 @@
             type="email"
             outlined
             dense
-            autofocus
+            :autofocus="!email"
             :rules="[(val) => !!val || 'Email requis', (val) => isValidEmail(val) || 'Email invalide']"
             :disable="state.isLoading"
           >
@@ -32,6 +32,7 @@
             :type="state.showPassword ? 'text' : 'password'"
             outlined
             dense
+            :autofocus="!!email"
             :rules="[(val) => !!val || 'Mot de passe requis']"
             :disable="state.isLoading"
           >
@@ -53,6 +54,23 @@
             </template>
             {{ state.error }}
           </q-banner>
+
+          <div v-if="state.resetSentTo" class="text-body2" role="status">
+            Si un compte existe pour {{ state.resetSentTo }}, un email vient de partir avec un lien pour
+            choisir un nouveau mot de passe. Le lien est valable une heure. Revenez ensuite ici pour vous connecter.
+          </div>
+          <div v-else>
+            <q-btn
+              flat
+              dense
+              no-caps
+              color="control"
+              label="Mot de passe oublié ?"
+              :loading="state.isRequestingReset"
+              :disable="state.isLoading"
+              @click="methods.requestPasswordReset"
+            />
+          </div>
         </q-form>
       </q-card-section>
 
@@ -73,22 +91,30 @@
 
 <script lang="ts">
 import { defineComponent, reactive } from 'vue';
-import { useDialogPluginComponent } from 'quasar';
+import { useDialogPluginComponent, useQuasar } from 'quasar';
 import { useCloud } from '@composables/use-cloud';
+import { actographAuthService } from '@services/actograph-auth.service';
 
 export default defineComponent({
   name: 'CloudLoginDialog',
+  props: {
+    /** Adresse déjà connue, pour rouvrir une session expirée. */
+    email: { type: String, default: '' },
+  },
   emits: [...useDialogPluginComponent.emits],
-  setup() {
+  setup(props) {
     const { dialogRef, onDialogHide, onDialogOK, onDialogCancel } = useDialogPluginComponent();
+    const $q = useQuasar();
     const cloud = useCloud();
 
     const state = reactive({
-      email: '',
+      email: props.email,
       password: '',
       showPassword: false,
       isLoading: false,
       error: null as string | null,
+      isRequestingReset: false,
+      resetSentTo: '',
     });
 
     const isValidEmail = (email: string): boolean => {
@@ -97,6 +123,27 @@ export default defineComponent({
     };
 
     const methods = {
+      async requestPasswordReset() {
+        const email = state.email.trim();
+        state.error = null;
+        if (!isValidEmail(email)) {
+          state.error = 'Indiquez d’abord votre adresse email, puis touchez de nouveau « Mot de passe oublié ? ».';
+          return;
+        }
+
+        state.isRequestingReset = true;
+        try {
+          const result = await actographAuthService.requestPasswordReset(email);
+          if (result.success) {
+            state.resetSentTo = email;
+          } else {
+            state.error = result.error ?? null;
+          }
+        } finally {
+          state.isRequestingReset = false;
+        }
+      },
+
       async submit() {
         if (!state.email || !state.password) return;
 
@@ -107,6 +154,14 @@ export default defineComponent({
           const result = await cloud.methods.login(state.email, state.password);
 
           if (result.success) {
+            if (result.passwordSaved === false) {
+              $q.notify({
+                type: 'warning',
+                message: 'Mot de passe non enregistré',
+                caption: 'Vous êtes connecté, mais ce téléphone n’a pas pu garder le mot de passe. Il vous sera redemandé dans quelques heures.',
+                timeout: 8000,
+              });
+            }
             onDialogOK();
           } else {
             state.error = result.error || 'Identifiants invalides';
