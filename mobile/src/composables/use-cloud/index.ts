@@ -241,13 +241,6 @@ export function useCloud() {
         sharedState.isLoading = false;
       }
     },
-
-    /**
-     * Vérifie si des credentials sont sauvegardés
-     */
-    async hasStoredCredentials(): Promise<boolean> {
-      return actographAuthService.hasStoredCredentials();
-    },
   };
 
   return {

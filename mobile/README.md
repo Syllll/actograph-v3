@@ -8,7 +8,7 @@ Application mobile **gratuite**, utilisable **hors ligne** pour observations com
 - **Sans compte pour observer** - Création, import local, relevés et graphe accessibles sans inscription
 - **Stockage local** - Les chroniques sont conservées sur votre appareil ; un envoi vers le cloud est une action explicite
 - **Cloud facultatif** - Une connexion et un compte sont nécessaires uniquement pour les échanges avec le cloud
-- **Session du cloud** - Elle dure six heures, puis l'application la rouvre seule avec le mot de passe enregistré. Si ce mot de passe est refusé, absent ou illisible, elle propose « Se reconnecter » ; si le réseau ou le serveur ne répond pas, elle garde la session et propose « Réessayer »
+- **Session du cloud** - Le mot de passe n'est pas gardé sur le téléphone. L'application garde un jeton propre au cloud, dans le stockage sécurisé, et renouvelle seule son accès. Le mot de passe est redemandé après 180 jours sans utiliser le cloud, après une déconnexion ou s'il a changé. Si le réseau ou le serveur ne répond pas, l'application garde la session et propose « Réessayer »
 
 ## Fonctionnalités
 
