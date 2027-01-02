@@ -2,7 +2,7 @@
   <q-dialog ref="dialogRef" @hide="onDialogHide" maximized>
     <q-card class="cloud-sync-dialog column">
       <!-- Header -->
-      <q-card-section class="bg-primary text-white">
+      <q-card-section class="cloud-sync-header bg-primary text-white">
         <div class="row items-center justify-between">
           <div class="row items-center">
             <q-icon name="mdi-cloud" size="24px" class="q-mr-sm" />
@@ -12,7 +12,7 @@
             </div>
           </div>
           <div class="row items-center q-gutter-sm">
-            <q-chip color="white" text-color="primary" dense>
+            <q-chip v-if="cloud.sharedState.isListLoaded" color="white" text-color="primary" dense>
               {{ cloud.chroniclesCount.value }}/{{ cloud.cloudLimit }}
             </q-chip>
             <q-btn flat round icon="mdi-close" aria-label="Fermer" @click="onCloseClick" />
@@ -31,6 +31,7 @@
             label="Actualiser"
             @click="methods.refresh"
             :loading="cloud.sharedState.isLoading"
+            :disable="cloud.sharedState.needsReconnect"
           />
           <q-btn
             flat
@@ -43,22 +44,58 @@
         </div>
       </q-card-section>
 
-      <!-- Error banner -->
-      <q-banner v-if="cloud.sharedState.error" class="bg-negative text-white" dense>
+      <!-- La liste déjà reçue reste affichée si son actualisation échoue -->
+      <q-banner v-if="cloud.sharedState.error && cloud.sharedState.isListLoaded" class="bg-negative text-white" dense>
         <template v-slot:avatar>
           <q-icon name="mdi-alert-circle" />
         </template>
         {{ cloud.sharedState.error }}
         <template v-slot:action>
-          <q-btn flat label="OK" @click="cloud.methods.clearError()" />
+          <q-btn flat label="Réessayer" @click="methods.refresh" />
         </template>
       </q-banner>
 
       <!-- Chronicles list -->
       <q-card-section class="col q-pa-none scroll">
-        <q-list separator>
+        <!-- Session expirée -->
+        <div v-if="cloud.sharedState.needsReconnect" class="text-center q-pa-xl" role="alert">
+          <q-icon name="mdi-lock-clock" size="64px" class="q-mb-md text-muted" />
+          <div class="text-h6">Votre session a expiré</div>
+          <div class="text-body2 text-muted q-mt-sm">
+            Ressaisissez votre mot de passe pour retrouver vos fichiers. Ils sont toujours dans le cloud.
+          </div>
+          <q-btn
+            class="q-mt-lg"
+            color="primary"
+            icon="mdi-login"
+            label="Se reconnecter"
+            unelevated
+            @click="methods.reconnect"
+          />
+        </div>
+
+        <!-- Liste jamais reçue -->
+        <div
+          v-else-if="cloud.sharedState.error && !cloud.sharedState.isListLoaded && !cloud.sharedState.isLoading"
+          class="text-center q-pa-xl"
+          role="alert"
+        >
+          <q-icon name="mdi-cloud-alert" size="64px" class="q-mb-md text-muted" />
+          <div class="text-h6">Liste non chargée</div>
+          <div class="text-body2 text-muted q-mt-sm">{{ cloud.sharedState.error }}</div>
+          <q-btn
+            class="q-mt-lg"
+            color="primary"
+            icon="mdi-refresh"
+            label="Réessayer"
+            unelevated
+            @click="methods.refresh"
+          />
+        </div>
+
+        <q-list v-else separator>
           <!-- Empty state -->
-          <div v-if="cloud.sharedState.remoteChronicles.length === 0 && !cloud.sharedState.isLoading" class="text-center q-pa-xl text-muted">
+          <div v-if="cloud.sharedState.isListLoaded && cloud.sharedState.remoteChronicles.length === 0 && !cloud.sharedState.isLoading" class="text-center q-pa-xl text-muted">
             <q-icon name="mdi-cloud-off-outline" size="64px" class="q-mb-md" />
             <div class="text-h6">Aucun fichier dans le cloud</div>
             <div class="text-body2 q-mt-sm">
@@ -146,7 +183,7 @@
       </q-card-section>
 
       <!-- Footer -->
-      <q-card-section class="bg-grey-1 q-py-sm">
+      <q-card-section class="cloud-sync-footer bg-grey-1 q-py-sm">
         <div class="text-center text-caption text-muted">
           Limite : {{ cloud.cloudLimit }} fichiers par compte
         </div>
@@ -159,6 +196,7 @@
 import { defineComponent, reactive, onMounted } from 'vue';
 import { useDialogPluginComponent, useQuasar } from 'quasar';
 import { useCloud } from '@composables/use-cloud';
+import CloudLoginDialog from './CloudLoginDialog.vue';
 import { shareService } from '@services/share.service';
 import { actographCloudService, type ICloudChronicle } from '@services/actograph-cloud.service';
 import { toChronicleFileName } from '@utils/chronicle-name';
@@ -193,6 +231,14 @@ export default defineComponent({
     const methods = {
       async refresh() {
         await cloud.methods.refreshList();
+      },
+
+      reconnect() {
+        // La connexion recharge elle-même la liste.
+        $q.dialog({
+          component: CloudLoginDialog,
+          componentProps: { email: cloud.sharedState.currentEmail ?? '' },
+        });
       },
 
       async changeAccount() {
@@ -329,6 +375,16 @@ export default defineComponent({
 <style scoped lang="scss">
 .cloud-sync-dialog {
   height: 100%;
+}
+
+// La fenêtre couvre tout l'écran : dégager la barre d'état et la barre du bas.
+// Sur iPhone, Quasar le fait déjà (`q-ios-padding`).
+body:not(.q-ios-padding) .cloud-sync-header {
+  padding-top: calc(16px + env(safe-area-inset-top));
+}
+
+body:not(.q-ios-padding) .cloud-sync-footer {
+  padding-bottom: calc(8px + env(safe-area-inset-bottom)) !important;
 }
 
 .chronicle-item {

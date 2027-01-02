@@ -4,6 +4,9 @@ import { CapacitorHttp } from '@capacitor/core';
 
 const ACTOGRAPH_API_URL = 'https://actograph.io/api';
 
+export const CLOUD_UNREACHABLE_MESSAGE =
+  'Le cloud est injoignable. Vérifiez votre connexion internet, puis réessayez.';
+
 const STORAGE_KEYS = {
   TOKEN: 'actograph_token',
   EMAIL: 'actograph_email',
@@ -16,9 +19,18 @@ export interface IAuthToken {
   id: number;
 }
 
+/**
+ * - `credentials` : mot de passe refusé, absent ou illisible. Seule une nouvelle saisie débloque.
+ * - `unavailable` : réseau ou serveur en panne. Réessayer peut suffire.
+ */
+export type CloudFailureReason = 'credentials' | 'unavailable';
+
 export interface ILoginResult {
   success: boolean;
   error?: string;
+  reason?: CloudFailureReason;
+  /** Faux si le mot de passe n'a pas pu être enregistré : il faudra le ressaisir. */
+  passwordSaved?: boolean;
 }
 
 /**
@@ -65,31 +77,41 @@ class ActographAuthService {
       const { value } = await SecureStoragePlugin.get({ key: STORAGE_KEYS.PASSWORD });
       return value;
     } catch (error) {
-      // Le plugin throw une erreur si la clé n'existe pas
+      // Le plugin lève la même erreur si la clé n'existe pas ou n'est plus lisible
+      console.warn('Cloud password missing or unreadable');
       return null;
     }
   }
 
   /**
-   * Sauvegarde les credentials
+   * Enregistre le mot de passe, puis le relit : sur Android, le plugin répond
+   * « réussi » même quand il n'a rien écrit.
    */
-  private async saveCredentials(email: string, password: string, token: string): Promise<void> {
+  private async savePassword(password: string): Promise<boolean> {
+    try {
+      await SecureStoragePlugin.set({ key: STORAGE_KEYS.PASSWORD, value: password });
+    } catch (error) {
+      console.warn('Cloud password could not be saved');
+      return false;
+    }
+    return (await this.getStoredPassword()) === password;
+  }
+
+  /**
+   * Sauvegarde les credentials. Un mot de passe non enregistré n'empêche pas la
+   * session de s'ouvrir.
+   * @returns vrai si le mot de passe est bien enregistré
+   */
+  private async saveCredentials(email: string, password: string, token: string): Promise<boolean> {
     // Email et token dans Preferences (normal)
     await Preferences.set({ key: STORAGE_KEYS.EMAIL, value: email });
     await Preferences.set({ key: STORAGE_KEYS.TOKEN, value: token });
 
-    // Mot de passe dans le stockage sécurisé
-    try {
-      await SecureStoragePlugin.set({ key: STORAGE_KEYS.PASSWORD, value: password });
-    } catch (error) {
-      // Rollback: supprimer email et token si le mot de passe n'a pas pu être sauvegardé
-      await Preferences.remove({ key: STORAGE_KEYS.EMAIL });
-      await Preferences.remove({ key: STORAGE_KEYS.TOKEN });
-      throw error;
-    }
-
     this.email = email;
     this.token = token;
+
+    // Mot de passe dans le stockage sécurisé
+    return this.savePassword(password);
   }
 
   /**
@@ -122,28 +144,33 @@ class ActographAuthService {
 
       const data = response.data;
 
-      if (response.status >= 500) {
+      // Le serveur refuse un mauvais mot de passe par un 400 (401 et 403 par prudence).
+      if ([400, 401, 403].includes(response.status)) {
         return {
           success: false,
-          error: `Erreur serveur (${response.status}). Veuillez réessayer.`,
+          reason: 'credentials',
+          error: 'Email ou mot de passe incorrect.',
         };
       }
 
-      if (data?.code || data?.message === 'Invalid credentials' || !data?.value) {
+      // Panne, trop de requêtes, ou page d'un portail Wi-Fi à la place de la réponse
+      if (response.status < 200 || response.status >= 300 || !data?.value) {
         return {
           success: false,
-          error: data?.message || 'Identifiants invalides',
+          reason: 'unavailable',
+          error: `Le cloud ne répond pas correctement (${response.status}). Réessayez dans un instant.`,
         };
       }
 
-      await this.saveCredentials(email, password, data.value);
+      const passwordSaved = await this.saveCredentials(email, password, data.value);
 
-      return { success: true };
+      return { success: true, passwordSaved };
     } catch (error) {
       console.error('Login error:', error);
       return {
         success: false,
-        error: 'Erreur de connexion. Vérifiez votre connexion internet.',
+        reason: 'unavailable',
+        error: CLOUD_UNREACHABLE_MESSAGE,
       };
     }
   }
@@ -158,15 +185,14 @@ class ActographAuthService {
   /**
    * Tente une reconnexion automatique avec les credentials sauvegardés
    */
-  async tryAutoReconnect(): Promise<boolean> {
+  async tryAutoReconnect(): Promise<ILoginResult> {
     const password = await this.getStoredPassword();
 
     if (!this.email || !password) {
-      return false;
+      return { success: false, reason: 'credentials' };
     }
 
-    const result = await this.login(this.email, password);
-    return result.success;
+    return this.login(this.email, password);
   }
 
   /**

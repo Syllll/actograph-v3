@@ -1,8 +1,20 @@
 import { CapacitorHttp, type HttpResponse } from '@capacitor/core';
-import { actographAuthService } from './actograph-auth.service';
+import {
+  actographAuthService,
+  CLOUD_UNREACHABLE_MESSAGE,
+  type ILoginResult,
+} from './actograph-auth.service';
 
 const ACTOGRAPH_API_URL = 'https://actograph.io/api';
 const CLOUD_LIMIT = 10;
+
+/** Erreur dont le message, en français, est destiné à l'utilisateur. */
+class CloudRequestError extends Error {}
+
+function toUserMessage(error: unknown): string {
+  // Les erreurs réseau natives sont techniques et en anglais.
+  return error instanceof CloudRequestError ? error.message : CLOUD_UNREACHABLE_MESSAGE;
+}
 
 export interface ICloudChronicle {
   id: number;
@@ -58,7 +70,15 @@ interface ICloudChronicleRaw {
  * - Suppression de fichiers
  */
 class ActographCloudService {
-  private reconnectPromise: Promise<boolean> | null = null;
+  private reconnectPromise: Promise<ILoginResult> | null = null;
+  private sessionLostHandler: (() => void) | null = null;
+
+  /**
+   * Appelé quand seule une nouvelle saisie du mot de passe peut rouvrir la session.
+   */
+  onSessionLost(handler: () => void): void {
+    this.sessionLostHandler = handler;
+  }
 
   /**
    * Effectue une requête authentifiée via CapacitorHttp (bypass CORS)
@@ -74,7 +94,7 @@ class ActographCloudService {
     const token = actographAuthService.getToken();
 
     if (!token) {
-      throw new Error('Non authentifié');
+      throw new CloudRequestError('Connectez-vous au cloud pour continuer.');
     }
 
     let response = await CapacitorHttp.request({
@@ -83,26 +103,26 @@ class ActographCloudService {
     });
 
     if (response.status === 401) {
-      const reconnected = await this.doAutoReconnect();
+      const reconnection = await this.doAutoReconnect();
+      const newToken = actographAuthService.getToken();
 
-      if (reconnected) {
-        const newToken = actographAuthService.getToken();
-        if (!newToken) {
-          throw new Error('Token manquant après reconnexion');
-        }
+      if (reconnection.success && newToken) {
         response = await CapacitorHttp.request({
           ...options,
           headers: { ...options.headers, 'X-Auth-Token': newToken },
         });
+      } else if (reconnection.reason === 'unavailable') {
+        throw new CloudRequestError(reconnection.error ?? CLOUD_UNREACHABLE_MESSAGE);
       } else {
-        throw new Error('Session expirée. Veuillez vous reconnecter.');
+        this.sessionLostHandler?.();
+        throw new CloudRequestError('Votre session cloud a expiré. Reconnectez-vous pour continuer.');
       }
     }
 
     return response;
   }
 
-  private async doAutoReconnect(): Promise<boolean> {
+  private async doAutoReconnect(): Promise<ILoginResult> {
     if (this.reconnectPromise) {
       return this.reconnectPromise;
     }
@@ -133,8 +153,12 @@ class ActographCloudService {
       }
 
       const data = response.data;
+      // Un portail Wi-Fi peut répondre à la place du cloud : ce n'est pas une liste vide.
+      if (!Array.isArray(data)) {
+        return { success: false, error: CLOUD_UNREACHABLE_MESSAGE };
+      }
 
-      const chronicles: ICloudChronicle[] = (Array.isArray(data) ? data : [])
+      const chronicles: ICloudChronicle[] = data
         .map((item: ICloudChronicleRaw) => {
           const itemName = item.name ?? '';
           const fileName = item.file?.name ?? '';
@@ -161,7 +185,7 @@ class ActographCloudService {
       console.error('Error listing chronicles:', error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Erreur inconnue',
+        error: toUserMessage(error),
       };
     }
   }
@@ -176,20 +200,13 @@ class ActographCloudService {
   ): Promise<ICloudUploadResult> {
     try {
       const listResult = await this.listChronicles();
-      if (listResult.success && listResult.chronicles) {
-        if (listResult.chronicles.length >= CLOUD_LIMIT) {
-          return {
-            success: false,
-            error: `Limite de ${CLOUD_LIMIT} fichiers atteinte. Supprimez des fichiers pour en ajouter de nouveaux.`,
-          };
-        }
+      if (!listResult.success || !listResult.chronicles) {
+        return { success: false, error: listResult.error };
       }
-
-      const token = actographAuthService.getToken();
-      if (!token) {
+      if (listResult.chronicles.length >= CLOUD_LIMIT) {
         return {
           success: false,
-          error: 'Non authentifié',
+          error: `Limite de ${CLOUD_LIMIT} fichiers atteinte. Supprimez des fichiers pour en ajouter de nouveaux.`,
         };
       }
 
@@ -234,7 +251,7 @@ class ActographCloudService {
       console.error('Error uploading chronicle:', error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Erreur inconnue',
+        error: toUserMessage(error),
       };
     }
   }
@@ -271,7 +288,7 @@ class ActographCloudService {
       console.error('Error downloading chronicle:', error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Erreur inconnue',
+        error: toUserMessage(error),
       };
     }
   }
@@ -300,7 +317,7 @@ class ActographCloudService {
       console.error('Error deleting chronicle:', error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Erreur inconnue',
+        error: toUserMessage(error),
       };
     }
   }

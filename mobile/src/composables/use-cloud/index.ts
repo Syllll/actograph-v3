@@ -1,5 +1,5 @@
 import { reactive, computed } from 'vue';
-import { actographAuthService } from '@services/actograph-auth.service';
+import { actographAuthService, type ILoginResult } from '@services/actograph-auth.service';
 import {
   actographCloudService,
   type ICloudChronicle,
@@ -13,10 +13,25 @@ import { importService } from '@services/import.service';
 const sharedState = reactive({
   isInitialized: false,
   isAuthenticated: false,
+  // Session perdue : l'adresse est connue, le mot de passe est à ressaisir.
+  needsReconnect: false,
   currentEmail: null as string | null,
   remoteChronicles: [] as ICloudChronicle[],
+  // Faux tant que la liste n'a pas été reçue : ne pas la présenter comme vide.
+  isListLoaded: false,
   isLoading: false,
   error: null as string | null,
+});
+
+function forgetList() {
+  sharedState.remoteChronicles = [];
+  sharedState.isListLoaded = false;
+}
+
+actographCloudService.onSessionLost(() => {
+  sharedState.isAuthenticated = false;
+  sharedState.needsReconnect = true;
+  forgetList();
 });
 
 /**
@@ -57,7 +72,7 @@ export function useCloud() {
     /**
      * Connexion à actograph.io
      */
-    async login(email: string, password: string): Promise<{ success: boolean; error?: string }> {
+    async login(email: string, password: string): Promise<ILoginResult> {
       sharedState.isLoading = true;
       sharedState.error = null;
 
@@ -66,11 +81,11 @@ export function useCloud() {
 
         if (result.success) {
           sharedState.isAuthenticated = true;
+          sharedState.needsReconnect = false;
           sharedState.currentEmail = actographAuthService.getEmail();
+          forgetList();
           // Charger la liste des fichiers après connexion
           await methods.refreshList();
-        } else {
-          sharedState.error = result.error || 'Erreur de connexion';
         }
 
         return result;
@@ -85,8 +100,9 @@ export function useCloud() {
     async logout(): Promise<void> {
       await actographAuthService.logout();
       sharedState.isAuthenticated = false;
+      sharedState.needsReconnect = false;
       sharedState.currentEmail = null;
-      sharedState.remoteChronicles = [];
+      forgetList();
       sharedState.error = null;
     },
 
@@ -104,6 +120,7 @@ export function useCloud() {
 
         if (result.success && result.chronicles) {
           sharedState.remoteChronicles = result.chronicles;
+          sharedState.isListLoaded = true;
         } else {
           sharedState.error = result.error || 'Erreur de chargement';
         }
@@ -230,13 +247,6 @@ export function useCloud() {
      */
     async hasStoredCredentials(): Promise<boolean> {
       return actographAuthService.hasStoredCredentials();
-    },
-
-    /**
-     * Efface l'erreur courante
-     */
-    clearError(): void {
-      sharedState.error = null;
     },
   };
 
